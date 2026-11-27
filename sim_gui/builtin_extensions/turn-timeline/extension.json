@@ -1,0 +1,12 @@
+{
+  "name": "Turn timeline",
+  "names": { "ru": "Хронология хода", "en": "Turn timeline" },
+  "version": "1.0",
+  "description": "What each turn's time went on: waiting for the model, reading the prompt (and how much came from the server's cache), reasoning, writing, tools, waiting for you, and each subagent.",
+  "descriptions": {
+    "ru": "На что ушло время каждого хода: ожидание модели, чтение промпта (и сколько из него сервер взял из кэша), размышление, генерация ответа, инструменты, ожидание тебя и каждый субагент — полосами по времени, с итогами по видам работы.",
+    "en": "What each turn's time went on: waiting for the model, reading the prompt (and how much the server took from its cache), reasoning, writing, tools, waiting for you and each subagent, as bars over time with totals for each kind of work."
+  },
+  "place": "tab",
+  "data": ["timeline", "session"]
+}

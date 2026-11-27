@@ -1,0 +1,138 @@
+"""Native Qt shell. UI assets are bundled and work without a web server or Node."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import sys
+
+from PySide6 import __version_info__
+from PySide6.QtCore import Qt, QStandardPaths, QLockFile
+from PySide6.QtGui import QColor, QIcon, QPixmap, QPainter, QPen
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from .bridge import Bridge
+from .services.settings import Settings
+
+FRONTEND = Path(__file__).parent / "frontend"
+
+
+def configure_renderer(backend="software"):
+    """Configure both WebEngine and its Qt Quick scene graph before QApplication.
+
+    This window is the fallback for machines without Edge or Chrome; see web_host.py.
+    Software is its only supported mode: GPU composition on Qt 6.10 and 6.12 with D3D11
+    leaks one frame-sized texture per painted frame (about 12 MB at 2160x1410, never
+    released). A bare QWebEngineView reproduces it; run tests/qt_vram_runner.py against a
+    newer Qt before enabling it again. AGENT_SIM_GPU=1 exists only for that check.
+    """
+    if backend == "software":
+        os.environ["QT_OPENGL"] = "software"
+        os.environ["QT_QUICK_BACKEND"] = "software"
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        if "--disable-gpu" not in flags.split():
+            os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-gpu").strip()
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_UseSoftwareOpenGL)
+
+
+def app_icon():
+    pixmap = QPixmap(128, 128)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QColor("#c46c4b"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawRoundedRect(4, 4, 120, 120, 28, 28)
+    painter.translate(64, 64)
+    painter.setPen(QPen(QColor("#fff9ef"), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    for _ in range(12):
+        painter.drawLine(0, -17, 0, -37)
+        painter.rotate(30)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def __getattr__(name):
+    """The Qt window loads on demand; see qt_window.py."""
+    if name in {"Window", "LocalPage"}:
+        from . import qt_window
+        return getattr(qt_window, name)
+    raise AttributeError(name)
+
+
+def log_output(directory: Path, limit: int = 2 * 1024 * 1024):
+    """Started without a console (pythonw.exe), what the app prints goes to agent-sim.log in
+    its data folder; the previous log is kept as agent-sim.old.log once it grows past limit."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return None
+    log = directory / "agent-sim.log"
+    try:
+        if log.is_file() and log.stat().st_size > limit:
+            log.replace(directory / "agent-sim.old.log")
+        stream = open(log, "a", encoding="utf-8", errors="replace", buffering=1)
+    except OSError:
+        return None
+    if sys.stdout is None:
+        sys.stdout = stream
+    if sys.stderr is None:
+        sys.stderr = stream
+    return log
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Workroom Agent")
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--engine-path", default="")
+    parser.add_argument("--project", default="")
+    parser.add_argument("--smoke-test", type=Path, metavar="OUTPUT_DIR", help="Save a UI screenshot and boot report, then exit")
+    parser.add_argument("--qt-window", action="store_true", help="Use the slower built-in Qt window instead of Chrome or Edge")
+    parser.add_argument("--browser", choices=["auto", "chrome", "edge"], default="auto", help="Browser that draws the interface")
+    args = parser.parse_args()
+    if __version_info__ < (6, 10, 3):
+        if sys.stderr is None:  # no console (pythonw.exe): main.py shows it in a message box
+            raise RuntimeError("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.")
+        print("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.", file=sys.stderr)
+        return 1
+    from .web_host import find_browser, run as run_in_browser
+    browser = None if args.qt_window or args.smoke_test else find_browser(args.browser)
+    if browser is None:
+        configure_renderer("auto" if os.environ.get("AGENT_SIM_GPU") == "1" else "software")
+        # Qt WebEngine must be loaded before QApplication exists.
+        from . import qt_window  # noqa: F401
+    # The data folder keeps the earlier name (AgentSim/Agent Sim), so chats and settings stay where they are.
+    QApplication.setOrganizationName("AgentSim")
+    QApplication.setApplicationName("Agent Sim")
+    QApplication.setApplicationDisplayName("Workroom Agent")
+    app = QApplication(sys.argv[:1])
+    app.setWindowIcon(app_icon())
+    directory = args.data_dir or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
+    directory.mkdir(parents=True, exist_ok=True)
+    log_output(directory)
+    lock = QLockFile(str(directory / "desktop.lock"))
+    try:
+        settings = Settings(directory, args.engine_path)
+        if not lock.tryLock(100):
+            # The app already runs on this data folder (maybe only in the tray): it shows its window.
+            from .web_host import ask_running_instance
+            if not ask_running_instance(directory):
+                QMessageBox.information(None, "Workroom Agent", settings.text("alreadyOpen"))
+            return 0
+        if args.project:
+            project = Path(args.project).expanduser().resolve(strict=True)
+            if not project.is_dir():
+                raise ValueError("--project must be a directory")
+            settings.values["default_project"] = str(project)
+        if browser:
+            app.setQuitOnLastWindowClosed(False)
+            result = run_in_browser(settings, Bridge(settings), FRONTEND, app_icon(), browser)
+            lock.unlock()
+            return result
+        from .qt_window import Window
+        window = Window(settings, args.smoke_test)
+    except Exception as exc:
+        QMessageBox.critical(None, "Workroom Agent", str(exc))
+        return 1
+    window.show()
+    result = app.exec()
+    lock.unlock()
+    return result

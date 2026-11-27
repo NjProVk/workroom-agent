@@ -1,0 +1,6 @@
+.tools { display: grid; gap: 4px; padding: 2px 0 4px; }
+.line { display: grid; grid-template-columns: 10em 1fr 4.5em; gap: 8px; align-items: center; }
+.line code { font: 11px var(--font-code, Consolas, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { height: 6px; border-radius: 3px; background: var(--accent); opacity: .7; }
+.line b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.line b.failed { color: var(--danger, #b96c57); }

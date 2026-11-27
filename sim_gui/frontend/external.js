@@ -1,0 +1,119 @@
+/* Settings page for other models the agent may call as subagents: a model on another server or
+   API. Keys typed here go to Python and are stored protected; the page only learns whether one
+   is stored. */
+window.ExternalModels = (function externalModels() {
+  "use strict";
+  const PROVIDERS = [["auto", "Auto"], ["openai", "OpenAI-compatible"], ["openrouter", "OpenRouter"],
+    ["strata", "Strata"], ["llamacpp", "llama.cpp"], ["ollama", "Ollama"]];
+  const PRESETS = {
+    openrouter: { name: "OpenRouter", host: "https://openrouter.ai/api/v1", api_provider: "openrouter", access: "read" },
+    openai: { name: "OpenAI", host: "https://api.openai.com/v1", api_provider: "openai", access: "read" },
+    local: { name: "Local", host: "http://127.0.0.1:8080/v1", api_provider: "auto", access: "tools" },
+    ollama: { name: "Ollama", host: "http://127.0.0.1:11434", api_provider: "ollama", access: "tools" },
+  };
+  return { create(host) {
+    const { state, rpc, t, escape, icon, renderSettings } = host;
+    const $$ = (selector) => [...document.querySelectorAll(selector)];
+    const results = {};
+
+    const profiles = () => (state.settingsDraft.external_agents ||= []);
+    const option = (value, label, chosen) => `<option value="${escape(value)}" ${value === chosen ? "selected" : ""}>${escape(label)}</option>`;
+    const input = (index, key, label, value, attributes = "") =>
+      `<div class="setting-field"><label for="ext-${key}-${index}">${escape(t(label))}</label><input id="ext-${key}-${index}" data-ext="${key}" data-index="${index}" value="${escape(value || "")}" autocomplete="off" spellcheck="false" ${attributes}></div>`;
+    const select = (index, key, label, rows, value) =>
+      `<div class="setting-field"><label for="ext-${key}-${index}">${escape(t(label))}</label><select id="ext-${key}-${index}" data-ext="${key}" data-index="${index}">${rows.map(([v, text]) => option(v, text, value)).join("")}</select></div>`;
+
+    function card(row, index) {
+      const result = results[row.id];
+      const status = !result ? "" : result.pending
+        ? `<span class="spinner"></span>${escape(t("externalTesting"))}`
+        : result.ok
+          ? `${icon("check")}${escape(t("externalWorks"))} · ${escape(result.model)} · ${escape(String(result.seconds))} ${escape(t("secondsShort"))}${result.reply ? ` · «${escape(result.reply.slice(0, 40))}»` : ""}`
+          : `${icon("close")}${escape(result.error || t("externalFailed"))}`;
+      const models = (result?.models || []).slice(0, 40);
+      return `<section class="ext-card" data-ext-card="${escape(row.id)}">` +
+        `<header>${icon("link")}<strong>${escape(row.name || t("externalUnnamed"))}</strong><span>${escape(row.model || "")}</span>` +
+        `<button class="icon-button small" data-action="ext-remove" data-index="${index}" title="${escape(t("externalRemove"))}" aria-label="${escape(t("externalRemove"))}">${icon("trash")}</button></header>` +
+        `<div class="field-pair">${input(index, "name", "externalName", row.name, 'maxlength="80"')}${select(index, "api_provider", "providerType", PROVIDERS, row.api_provider || "auto")}</div>` +
+        input(index, "host", "baseUrl", row.host, 'placeholder="https://openrouter.ai/api/v1"') +
+        `<div class="field-pair">${input(index, "model", "modelId", row.model, 'list="ext-models-' + index + '"')}` +
+        `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : "externalKeyOptional"))}"></div></div>` +
+        `<datalist id="ext-models-${index}">${models.map((name) => `<option value="${escape(name)}">`).join("")}</datalist>` +
+        `<div class="field-pair">${select(index, "reasoning", "reasoning", [["default", t("externalReasoningDefault")], ["off", t("reasoningOff")], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], row.reasoning || "default")}` +
+        select(index, "access", "externalModelAccess", [["none", t("externalAccessNone")], ["read", t("externalAccessRead")], ["tools", t("externalAccessTools")], ["all", t("externalAccessAll")]], row.access || "none") + `</div>` +
+        `<div class="setting-field"><label for="ext-description-${index}">${escape(t("externalWhen"))}</label><textarea id="ext-description-${index}" data-ext="description" data-index="${index}" rows="2" maxlength="1200" placeholder="${escape(t("externalWhenPlaceholder"))}">${escape(row.description || "")}</textarea><small>${escape(t("externalWhenHelp"))}</small></div>` +
+        (row.has_key ? `<span class="ext-clear"><input type="checkbox" data-ext="clear_key" data-index="${index}" ${row.clear_key ? "checked" : ""} aria-label="${escape(t("clearKey"))}"> ${escape(t("clearKey"))}</span>` : "") +
+        `<div class="ext-test"><button class="btn" data-action="ext-test" data-index="${index}">${icon("refresh")}${escape(t("testConnection"))}</button><span class="ext-result ${result && !result.pending ? (result.ok ? "ok" : "error") : ""}">${status}</span></div>` +
+        (models.length > 1 ? `<div class="ext-models">${models.slice(0, 12).map((name) => `<button class="preset-chip small" data-action="ext-use-model" data-index="${index}" data-model="${escape(name)}">${escape(name)}</button>`).join("")}</div>` : "") +
+        `</section>`;
+    }
+
+    function page(toggle, field) {
+      const rows = profiles();
+      return `<p class="settings-description">${escape(t("externalDescription"))}</p>` +
+        toggle("external_agents_enabled", "externalEnable", "externalEnableHelp") +
+        toggle("external_agents_can_ask", "externalCanAsk", "externalCanAskHelp") +
+        field("external_agents_timeout", "externalTimeout", "externalTimeoutHelp", null, "number") +
+        `<div class="ext-list">${rows.map(card).join("") || `<div class="notice-block">${escape(t("externalEmpty"))}</div>`}</div>` +
+        `<div class="ext-add"><span>${escape(t("externalAdd"))}</span>` +
+        Object.entries(PRESETS).map(([name, preset]) => `<button class="btn" data-action="ext-add" data-preset="${name}">${icon("plus")}${escape(preset.name === "Local" ? t("externalLocal") : preset.name)}</button>`).join("") +
+        `<button class="btn" data-action="ext-add" data-preset="main">${icon("copy")}${escape(t("externalCopyMain"))}</button></div>`;
+    }
+
+    /* The page's fields into the draft, before a redraw or Save. */
+    function capture() {
+      if (!state.settingsDraft) return;
+      for (const element of $$("[data-ext]")) {
+        const row = profiles()[Number(element.dataset.index)];
+        if (row) row[element.dataset.ext] = element.type === "checkbox" ? element.checked : element.value;
+      }
+    }
+
+    async function handle(action, data) {
+      if (!action.startsWith("ext-") || !state.settingsDraft) return false;
+      capture();
+      const rows = profiles();
+      const index = Number(data.index);
+      switch (action) {
+        case "ext-add": {
+          const id = Math.random().toString(36).slice(2, 12);
+          const base = data.preset === "main"
+            ? { name: t("externalMainCopy"), host: state.settings.ollama_host || "", model: state.settings.model || "", api_provider: state.settings.api_provider || "auto", access: "tools" }
+            : { ...PRESETS[data.preset] };
+          if (base.name === "Local") base.name = t("externalLocal");
+          let name = base.name, number = 2;
+          while (rows.some((row) => row.name.toLowerCase() === name.toLowerCase())) name = `${base.name} ${number++}`;
+          rows.push({ id, model: "", reasoning: "default", description: "", ...base, name });
+          break;
+        }
+        case "ext-remove":
+          rows.splice(index, 1);
+          break;
+        case "ext-use-model":
+          rows[index].model = data.model;
+          break;
+        case "ext-test": {
+          const row = rows[index];
+          results[row.id] = { pending: true };
+          renderSettings();
+          try {
+            results[row.id] = await rpc("external_test", { profile: { ...row } });
+          } catch (error) {
+            results[row.id] = { ok: false, error: error.message };
+          }
+          if (state.settingsTab === "external" && state.settingsDraft) {
+            capture();
+            renderSettings();
+          }
+          return true;
+        }
+        default:
+          return false;
+      }
+      renderSettings();
+      return true;
+    }
+
+    return { page, capture, handle };
+  } };
+})();

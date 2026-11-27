@@ -1,0 +1,46 @@
+{
+  "format": "agent-sim-theme",
+  "version": 1,
+  "name": "Тихий графит",
+  "base": "dark",
+  "colors": {
+    "bg": "#232625",
+    "sidebar": "#1F2221",
+    "panel": "#262928",
+    "card": "#2C302E",
+    "ink": "#D5D8D2",
+    "muted": "#ACB2AB",
+    "subtle": "#949C94",
+    "line": "#3A3F3C",
+    "hover": "#323834",
+    "accent": "#8EC5AF",
+    "accent-hover": "#A3D1BC",
+    "accent-soft": "#2D4037",
+    "on-accent": "#172820",
+    "green": "#A2BD8C",
+    "code": "#1E211F",
+    "danger": "#D69892",
+    "warn": "#D4A384"
+  },
+  "fonts": {
+    "ui": "\"Segoe UI Variable\", \"Segoe UI\", sans-serif",
+    "serif": "Georgia, serif",
+    "code": "\"Cascadia Code\", Consolas, monospace"
+  },
+  "chat": {
+    "user-message-bg": "#2B332F",
+    "user-message-border": "#38433C"
+  },
+  "composer": {
+    "border": "#49514B",
+    "border-focus": "#79AB96"
+  },
+  "tool-call": {
+    "bg": "#252826",
+    "border": "#373C38",
+    "name": "#BBC7BD",
+    "output": "#BCC1BA",
+    "error": "#D69892"
+  },
+  "font_size": 15
+}

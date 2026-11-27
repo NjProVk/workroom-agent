@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- Loaded only into a sandboxed frame with an opaque origin (see extensions.js). A user's block
+         runs here: it may draw, but it cannot load anything or send data anywhere, the app included.
+         It talks to the app only by postMessage, and gets only the data its manifest asked for. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <style>
+      html, body { margin: 0; }
+      body {
+        background: transparent;
+        color: var(--ink, #2b2620);
+        font: 12px/1.5 var(--font-ui, "Segoe UI", system-ui, sans-serif);
+        overflow: hidden;
+      }
+      /* Its own tab: the whole tab is the block's, and it scrolls. */
+      html[data-place="tab"], html[data-place="tab"] body { height: 100%; }
+      html[data-place="tab"] body { overflow: auto; padding: 16px 20px; box-sizing: border-box; }
+      /* Under the composer: one slim line. */
+      html[data-place="composer"] body { font-size: 11px; line-height: 18px; white-space: nowrap; color: var(--muted, #7d7366); }
+    </style>
+    <script>
+      (() => {
+        "use strict";
+        const handlers = [];
+        let last = null;
+        let started = false;
+        let place = "activity";
+        let asked = 0;
+        const waiting = new Map();
+        const report = (error) =>
+          parent.postMessage({ extensionError: String((error && (error.message || error.reason)) || error).slice(0, 500) }, "*");
+        const short = (value) => {
+          const number = Number(value) || 0;
+          if (number >= 1e6) return (Math.round(number / 1e5) / 10) + "M";
+          if (number >= 1000) return (Math.round(number / 100) / 10) + "K";
+          return String(number);
+        };
+        // What a block can use: its data as it changes, the interface language and a few helpers.
+        // `AgentSim` is the same object under the app's earlier name, for blocks written before.
+        window.Workroom = window.AgentSim = Object.freeze({
+          onData(callback) {
+            handlers.push(callback);
+            if (last) {
+              try { callback(last.data, last); } catch (error) { report(error); }
+            }
+          },
+          get language() { return last?.language || "en"; },
+          // Where this frame is: "activity", "panel", "tab" or "composer".
+          get place() { return place; },
+          text(choices) { return choices[last?.language] ?? choices.en ?? Object.values(choices)[0]; },
+          shortNumber: short,
+          // Asks the app to open this extension's own tab (when its manifest has "tab").
+          openTab() { parent.postMessage({ extensionOpenTab: true }, "*"); },
+          // Asks the app to do one of the actions the manifest names ("actions") for the open
+          // chat; the promise settles when the app has done it or refused.
+          action(name) {
+            const id = ++asked;
+            return new Promise((resolve, reject) => {
+              waiting.set(id, { resolve, reject });
+              parent.postMessage({ extensionAction: String(name), id }, "*");
+            });
+          },
+        });
+        addEventListener("error", (event) => report(event.message));
+        addEventListener("unhandledrejection", (event) => report(event.reason));
+        function theme(values) {
+          for (const [key, value] of Object.entries(values || {})) document.documentElement.style.setProperty(key, value);
+        }
+        addEventListener("message", (event) => {
+          if (event.source !== parent || !event.data) return;
+          const message = event.data;
+          if (typeof message.extensionCode === "string" && !started) {
+            started = true;
+            place = String(message.place || "activity");
+            document.documentElement.dataset.place = place;
+            theme(message.theme);
+            if (message.extensionStyle) {
+              const style = document.createElement("style");
+              style.textContent = message.extensionStyle;
+              document.head.append(style);
+            }
+            const script = document.createElement("script");
+            script.textContent = message.extensionCode;
+            document.body.append(script);
+          } else if (message.extensionActionResult) {
+            const result = message.extensionActionResult;
+            const promise = waiting.get(result.id);
+            waiting.delete(result.id);
+            if (promise) result.ok ? promise.resolve(true) : promise.reject(new Error(String(result.error || "refused")));
+          } else if (message.extensionData) {
+            last = message.extensionData;
+            theme(last.theme);
+            for (const callback of handlers) {
+              try { callback(last.data, last); } catch (error) { report(error); }
+            }
+          }
+        });
+        const height = () => parent.postMessage({ extensionHeight: Math.ceil(document.documentElement.getBoundingClientRect().height) }, "*");
+        addEventListener("DOMContentLoaded", () => new ResizeObserver(height).observe(document.body));
+        parent.postMessage({ extensionReady: true }, "*");
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -1,0 +1,395 @@
+"""Record the README's demo GIFs and screenshots from the running application.
+
+    .venv\\Scripts\\python.exe scripts\\demo\\record.py              # every scene, into docs/media
+    .venv\\Scripts\\python.exe scripts\\demo\\record.py hero         # one scene
+    .venv\\Scripts\\python.exe scripts\\demo\\record.py --frames     # also keep the PNG frames
+
+What runs is the application itself: its Python side, the agent_sim engine next to it, the engine's
+real tools on a small demo project, approvals, the console, the cache numbers on their way through
+the app. Only the model is scripted (scenes.py): a local server that answers like llama.cpp,
+reasoning first, and reports how much of each prompt it found in its cache by comparing the
+prompt with the one before, as llama.cpp does.
+
+Everything lives in a temporary folder: a data folder of its own (no chats, settings or keys of
+yours), a stand-in API key, MCP servers and skills switched off. Needs Playwright's Chromium or
+Chrome, and ffmpeg on PATH for the GIFs.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+STAND_IN_KEY = "demo-key-not-a-secret"
+# Set before anything reads it: the engine takes this over a key in its config.ini.
+os.environ["AGENT_SIM_API_KEY"] = STAND_IN_KEY
+
+import scenes  # noqa: E402
+
+VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
+MODEL = "coder-30b-q4_k_m"
+
+
+# ---------------------------------------------------------------- the scripted model server
+
+def tokens(text: str) -> int:
+    return max(1, round(len(text) / 3.6))
+
+
+class Model(BaseHTTPRequestHandler):
+    """An OpenAI-compatible server with llama.cpp's extras: /v1/models with n_ctx, /tokenize, and
+    timings (cache_n, prompt_n) on the last chunk of every answer."""
+
+    def log_message(self, *_args):
+        pass
+
+    def reply_json(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.startswith("/health"):
+            return self.reply_json({"status": "ok"})
+        if self.path.startswith("/slots"):
+            return self.reply_json([{"id": 0, "n_ctx": 65536, "is_processing": False}])
+        self.reply_json({"object": "list", "data": [{"id": MODEL, "object": "model", "meta": {"n_ctx": 65536}}]})
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path.startswith("/tokenize"):
+            return self.reply_json({"tokens": list(range(tokens(str(request.get("content", "")))))})
+        state = self.server.state
+        # The engine sends llama.cpp servers its fixed placeholder; any other key must be the stand-in.
+        if self.headers.get("Authorization", "") not in ("", f"Bearer {STAND_IN_KEY}", "Bearer sk-no-key-required"):
+            # A key other than the stand-in reached the demo: stop, without showing it.
+            state["foreign_key"] = True
+        messages = request.get("messages") or []
+        move = state["scene"].answer(messages, request)
+        prompt = [json.dumps(request.get("tools") or [], sort_keys=True)] + \
+                 [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in messages]
+        previous, cached = state.get("prompt") or [], 0
+        for old, new in zip(previous, prompt):
+            if old != new:
+                break
+            cached += tokens(old)
+        state["prompt"] = prompt
+        total = sum(tokens(part) for part in prompt)
+        cached = min(cached, total - 1)
+        self.stream(move, request, cached, total)
+
+    def stream(self, move, request, cached, total):
+        streaming = bool(request.get("stream"))
+        text, thinking = move.get("text", ""), move.get("thinking", "")
+        call = move.get("tool")
+        written = tokens(text + thinking + json.dumps(call or ""))
+        timings = {"cache_n": cached, "prompt_n": total - cached, "predicted_n": written,
+                   "prompt_ms": (total - cached) / 1.9, "prompt_per_second": 1900.0,
+                   "predicted_ms": written * 21.0, "predicted_per_second": 47.6}
+        usage = {"prompt_tokens": total, "completion_tokens": written, "total_tokens": total + written,
+                 "prompt_tokens_details": {"cached_tokens": cached}}
+        finish = "tool_calls" if call else "stop"
+        if not streaming:
+            message = {"role": "assistant", "content": text}
+            if call:
+                message["tool_calls"] = [{"id": call["id"], "type": "function",
+                                          "function": {"name": call["name"], "arguments": json.dumps(call["arguments"])}}]
+            return self.reply_json({"id": "demo", "object": "chat.completion", "created": int(time.time()), "model": MODEL,
+                                    "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+                                    "usage": usage, "timings": timings})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+
+        def chunk(delta, finish_reason=None, **extra):
+            body = {"id": "demo", "object": "chat.completion.chunk", "created": int(time.time()), "model": MODEL,
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}], **extra}
+            self.wfile.write(("data: " + json.dumps(body, ensure_ascii=False) + "\n\n").encode())
+            self.wfile.flush()
+
+        try:
+            time.sleep(move.get("wait", 0.35))  # reading the new part of the prompt
+            chunk({"role": "assistant", "content": ""})
+            if thinking:
+                chunk({"content": "<think>\n"})
+                for piece in pieces(thinking, 7):
+                    chunk({"content": piece})
+                    time.sleep(0.028)
+                chunk({"content": "\n</think>\n"})
+            for piece in pieces(text, 6):
+                chunk({"content": piece})
+                time.sleep(0.022)
+            if call:
+                chunk({"tool_calls": [{"index": 0, "id": call["id"], "type": "function",
+                                       "function": {"name": call["name"], "arguments": json.dumps(call["arguments"])}}]})
+            chunk({}, finish, usage=usage, timings=timings)
+            self.wfile.write(b"data: [DONE]\n\n")
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+
+def pieces(text, size):
+    return [text[index:index + size] for index in range(0, len(text), size)]
+
+
+# ---------------------------------------------------------------- frames into a GIF
+
+class Frames:
+    """The page's own screencast: a crisp PNG whenever it repaints, with the time it did."""
+
+    def __init__(self, page, folder: Path):
+        self.folder = folder
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.shots = []
+        self.cdp = page.context.new_cdp_session(page)
+        self.cdp.on("Page.screencastFrame", self.frame)
+        self.recording = False
+
+    def frame(self, event):
+        try:
+            self.cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
+        except Exception:
+            return
+        if not self.recording:
+            return
+        path = self.folder / f"{len(self.shots):05d}.jpg"
+        path.write_bytes(base64.b64decode(event["data"]))
+        self.shots.append((event["metadata"]["timestamp"], path))
+
+    def start(self):
+        self.recording = True
+        self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
+                                               "maxWidth": VIEW["width"], "maxHeight": VIEW["height"]})
+
+    def stop(self):
+        self.recording = False
+        self.cdp.send("Page.stopScreencast")
+        self.until = time.time()
+
+    def slide(self, page, seconds):
+        """A still shown for this long: a slideshow instead of the screencast."""
+        path = self.folder / f"{len(self.shots):05d}.png"
+        page.screenshot(path=str(path))
+        clock = self.shots[-1][0] + self.hold if self.shots else 0.0
+        self.shots.append((clock, path))
+        self.hold = seconds
+
+    hold = 2.0
+
+    def gif(self, target: Path, width=1100, fps=12):
+        """The frames at their own times, as a GIF with one palette for the whole clip."""
+        hold = self.hold
+        if not self.shots:
+            raise RuntimeError("No frames were recorded")
+        listing = self.folder / "frames.txt"
+        lines = []
+        for index, (stamp, path) in enumerate(self.shots):
+            following = self.shots[index + 1][0] if index + 1 < len(self.shots) else stamp + hold
+            lines += [f"file '{path.as_posix()}'", f"duration {max(0.01, following - stamp):.3f}"]
+        lines.append(f"file '{self.shots[-1][1].as_posix()}'")
+        listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # One palette for the clip keeps the frames small (a palette per frame made them 30 times
+        # larger); ordered dithering does not crawl from frame to frame as error diffusion does.
+        graph = (f"fps={fps},scale={width}:-1:flags=lanczos,split[a][b];"
+                 "[a]palettegen=max_colors=256:stats_mode=full[p];"
+                 "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+                        "-vf", graph, "-loop", "0", str(target)], check=True)
+        return target
+
+
+# ---------------------------------------------------------------- the application
+
+def start_app(base: Path, scene):
+    from PySide6.QtWidgets import QApplication
+    from sim_gui.app import FRONTEND, app_icon
+    from sim_gui.bridge import Bridge
+    from sim_gui.services.settings import DEFAULT_ENGINE, Settings
+    from sim_gui.web_host import WebHost
+
+    app = QApplication.instance() or QApplication([])
+    model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    model.state = {"scene": scene}
+    threading.Thread(target=model.serve_forever, daemon=True).start()
+    projects = scene.make_projects(base)
+    settings = Settings(base / ".data", str(DEFAULT_ENGINE))
+    spaces = [{"id": f"demo{index}", "name": name, "folders": [str(folder)]} for index, (name, folder) in enumerate(projects)]
+    settings.save({
+        "language": "en", "theme": scene.theme, "font_size": 15,
+        "ollama_host": f"http://127.0.0.1:{model.server_port}/v1", "model": MODEL, "api_provider": "llamacpp",
+        "model_context_tokens": 65536, "default_project": str(projects[0][1]),
+        "workspaces": spaces, "active_workspace": spaces[0]["id"],
+        "use_mcp": False, "mcp_enabled": [], "skills_enabled": False, "persistent_memory": False,
+        "use_rag": False, "deep_research": False, "tray_enabled": False, "desktop_notifications": False,
+        "telegram_approvals": False, "schedules_enabled": False, "llama_slots": False,
+        "plan_read": True, "show_cache_stats": True, "show_message_tokens": True, "show_todo_panel": True,
+        **scene.extra_settings(),
+    })
+    bridge = Bridge(settings)
+    host = WebHost(bridge, FRONTEND, app_icon(), scene.theme, settings.directory)
+    host.idle.timeout.disconnect()
+    return app, model, bridge, host, projects
+
+
+def remove(folder: Path):
+    """The recording's own folder, read-only files included (Git writes its objects read-only)."""
+    def writable(function, path, _error):
+        os.chmod(path, stat.S_IWRITE)
+        function(path)
+    for _ in range(3):
+        try:
+            shutil.rmtree(folder, onexc=writable)
+            return
+        except OSError:
+            time.sleep(1)  # a console the app closed may still hold its folder for a moment
+    print(f"Could not remove {folder} completely")
+
+
+def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
+    from playwright.sync_api import sync_playwright
+
+    scene = scenes.SCENES[name]()
+    if folder is None:
+        base = Path(tempfile.mkdtemp(prefix="workroom-demo-"))
+    else:
+        # A short folder of its own, so the paths on screen say nothing about this computer.
+        if folder.exists():
+            raise SystemExit(f"{folder} exists already: choose a folder that does not")
+        folder.mkdir(parents=True)
+        base = folder
+    app, model, bridge, host, projects = start_app(base, scene)
+    done, failures = threading.Event(), []
+
+    def drive():
+        try:
+            with sync_playwright() as pw:
+                try:
+                    browser = pw.chromium.launch(channel="chrome", headless=True)
+                except Exception:
+                    browser = pw.chromium.launch(headless=True)
+                context = browser.new_context(viewport=VIEW, device_scale_factor=1, bypass_csp=True)
+                context.add_init_script(path=str(Path(__file__).with_name("cursor.js")))
+                page = context.new_page()
+                page.goto(host.url)
+                page.wait_for_function("window.agentSimReady === true")
+                page.wait_for_timeout(600)
+                frames = Frames(page, base / "frames" / name)
+                scene.run(Stage(page, frames, base / "shots", projects))
+                if model.state.get("foreign_key"):
+                    raise RuntimeError("A key other than the stand-in reached the demo server; nothing was kept")
+                for shot in (base / "shots").glob("*.png"):
+                    out.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(shot, out / shot.name)
+                if frames.shots:
+                    frames.gif(out / f"{name}.gif", **scene.gif)
+                    if keep_frames:
+                        shutil.copytree(frames.folder, out / f"{name}-frames", dirs_exist_ok=True)
+                browser.close()
+        except Exception as exc:  # noqa: BLE001
+            failures.append("".join(traceback.format_exception(exc)))
+        finally:
+            done.set()
+
+    threading.Thread(target=drive, daemon=True).start()
+    while not done.is_set():
+        app.processEvents()
+        time.sleep(0.01)
+    host.close()
+    bridge.close()
+    model.shutdown()
+    remove(base)
+    if failures:
+        raise SystemExit(failures[0])
+
+
+class Stage:
+    """What a scene does on the page: a visible cursor that moves before it clicks, typing at a
+    person's pace, waits, screenshots, and the recording around it."""
+
+    def __init__(self, page, frames, out, projects):
+        self.page, self.frames, self.out, self.projects = page, frames, out, projects
+
+    def record(self):
+        self.frames.start()
+
+    def stop(self):
+        self.frames.stop()
+
+    def pause(self, ms):
+        self.page.wait_for_timeout(ms)
+
+    def point(self, target, steps=22):
+        locator = self.page.locator(target).first if isinstance(target, str) else target
+        box = None
+        for _ in range(30):  # a page that draws itself again may replace the element in between
+            locator.wait_for(state="visible", timeout=90_000)
+            locator.scroll_into_view_if_needed()
+            box = locator.bounding_box()
+            if box:
+                break
+            self.page.wait_for_timeout(100)
+        x, y = box["x"] + min(box["width"] / 2, 60), box["y"] + box["height"] / 2
+        self.page.mouse.move(x, y, steps=steps)
+        return x, y
+
+    def click(self, target, steps=22, before=180):
+        x, y = self.point(target, steps)
+        self.pause(before)
+        self.page.mouse.click(x, y)
+
+    def slide(self, seconds):
+        self.page.evaluate("document.getElementById('demo-cursor')?.style.setProperty('display', 'none')")
+        self.frames.slide(self.page, seconds)
+
+    def type(self, text, delay=32):
+        self.page.keyboard.type(text, delay=delay)
+
+    def wait(self, target, timeout=90_000):
+        locator = self.page.locator(target) if isinstance(target, str) else target
+        locator.first.wait_for(state="visible", timeout=timeout)
+        return locator
+
+    def shot(self, name, target=None):
+        path = self.out / f"{name}.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        (self.page.locator(target) if target else self.page).screenshot(path=str(path))
+        return path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("scenes", nargs="*", help=", ".join(scenes.SCENES))
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "media")
+    parser.add_argument("--frames", action="store_true", help="keep each scene's frames beside its GIF")
+    parser.add_argument("--folder", type=Path, help="a short folder that does not exist yet (C:\\demo), made for the "
+                                                   "recording and removed after it; the paths on screen show it")
+    args = parser.parse_args()
+    if shutil.which("ffmpeg") is None:
+        raise SystemExit("ffmpeg is needed on PATH for the GIFs")
+    for name in args.scenes or list(scenes.SCENES):
+        started = time.monotonic()
+        run_scene(name, args.out, args.frames, args.folder)
+        print(f"{name}: {time.monotonic() - started:.0f} s")
+
+
+if __name__ == "__main__":
+    main()

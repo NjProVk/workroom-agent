@@ -1,0 +1,102 @@
+"use strict";
+
+// The form keeps its native value, while choices render inside the web page.
+window.InlineSelect = (() => {
+  const views = new WeakMap();
+  let active;
+  function close(focus = false) {
+    if (!active) return;
+    const { trigger, menu } = active;
+    active = null;
+    menu.remove();
+    trigger.setAttribute("aria-expanded", "false");
+    if (focus) trigger.focus();
+  }
+  function refresh(select) {
+    const trigger = views.get(select);
+    if (!trigger) return;
+    trigger.firstChild.textContent = select.selectedOptions[0]?.textContent || "—";
+    trigger.disabled = select.disabled || !select.options.length;
+  }
+  function show(select, trigger) {
+    close();
+    const menu = document.createElement("div");
+    menu.className = "inline-select-menu";
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", trigger.getAttribute("aria-label"));
+    const options = [...select.options].filter(option => !option.disabled);
+    if (!options.length) return;
+    const buttons = options.map(option => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", String(option.selected));
+      button.textContent = option.textContent;
+      button.onclick = () => {
+        select.value = option.value;
+        close(true);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      menu.append(button);
+      return button;
+    });
+    document.body.append(menu);
+    const rect = trigger.getBoundingClientRect();
+    const below = innerHeight - rect.bottom - 8;
+    const up = below < 180 && rect.top > below;
+    menu.style.width = Math.max(100, Math.min(rect.width, innerWidth - 16)) + "px";
+    menu.style.left = Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.maxHeight = Math.min(300, Math.max(65, up ? rect.top - 8 : below)) + "px";
+    menu.style.top = (up ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4) + "px";
+    trigger.setAttribute("aria-expanded", "true");
+    active = { trigger, menu };
+    buttons[Math.max(0, options.findIndex(option => option.selected))].focus();
+    menu.addEventListener("keydown", event => {
+      if (["Escape", "Tab"].includes(event.key)) {
+        close(true);
+        event.stopPropagation();
+        if (event.key === "Escape") event.preventDefault();
+      }
+      const index = buttons.indexOf(document.activeElement);
+      const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+      if (next !== undefined) {
+        event.preventDefault();
+        buttons[Math.min(buttons.length - 1, Math.max(0, next))].focus();
+      }
+    });
+  }
+  function attach(select) {
+    if (views.has(select)) return;
+    const wrapper = document.createElement("span");
+    wrapper.className = "inline-select";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "inline-select-trigger";
+    trigger.setAttribute("aria-label", select.getAttribute("aria-label") || select.labels[0]?.textContent || "Options");
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.append(document.createTextNode(""), document.createElement("i"));
+    select.before(wrapper);
+    wrapper.append(select, trigger);
+    select.tabIndex = -1;
+    select.setAttribute("aria-hidden", "true");
+    select.addEventListener("focus", () => trigger.focus());
+    select.addEventListener("change", () => refresh(select));
+    trigger.onclick = () => active?.trigger === trigger ? close() : show(select, trigger);
+    trigger.onkeydown = event => {
+      if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+        event.preventDefault();
+        show(select, trigger);
+      }
+    };
+    views.set(select, trigger);
+    refresh(select);
+  }
+  document.addEventListener("pointerdown", event => {
+    if (active && !active.menu.contains(event.target) && !active.trigger.contains(event.target)) close();
+  }, true);
+  window.addEventListener("resize", () => close());
+  window.addEventListener("blur", () => close());
+  return { attach, refresh, close };
+})();
+

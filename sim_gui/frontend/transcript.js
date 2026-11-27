@@ -1,0 +1,715 @@
+/* Persistent transcript nodes. Streaming must never recreate an article or <details>. */
+"use strict";
+window.Transcript = (() => {
+  const cache = new WeakMap();
+  const codepoints = (text) => Array.from(text || "");
+  const size = (bytes) =>
+    bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+  function toolIcon(name) {
+    if (name === "planning") return "plan";
+    if (name === "compact_context") return "layers";
+    if (name === "subagent_question" || name === "ask_parent_agent") return "chat";
+    if (/pause|wait|sleep/i.test(name)) return "clock";
+    if (/notebook|memory|recall/i.test(name)) return "book";
+    if (/mcp/i.test(name)) return "plug";
+    if (/command|console|terminal|ssh|shell|bash/i.test(name))
+      return "terminal";
+    if (/write|edit|create|patch|delete|rename|mkdir/i.test(name))
+      return "edit";
+    if (/browser|web|http|navigate|fetch|url/i.test(name)) return "globe";
+    if (/delegate|subagent|^call_model$|^continue_model$|^start_session$|^session_status$/i.test(name)) return "agents";
+    if (/image|screenshot|photo/i.test(name)) return "image";
+    if (/search|grep|find/i.test(name)) return "search";
+    return "files";
+  }
+  function build(tag, className, html = "") {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (html) node.innerHTML = html;
+    return node;
+  }
+  function markup(node, html) {
+    if (node._markup !== html) {
+      node.innerHTML = html;
+      node._markup = html;
+    }
+  }
+  function reconcile(parent, nodes) {
+    let position = parent.firstElementChild;
+    for (const node of nodes) {
+      if (node === position) position = position.nextElementSibling;
+      else parent.insertBefore(node, position);
+    }
+    while (position) {
+      const next = position.nextElementSibling;
+      position.remove();
+      position = next;
+    }
+  }
+
+  /* Everything before the returned offset is finished Markdown: a later token cannot
+     change how it parses. Scanning resumes from the previous boundary, never from zero. */
+  function stableBoundary(text, start) {
+    let fence = null;
+    let boundary = start;
+    let position = start;
+    while (position < text.length) {
+      const end = text.indexOf("\n", position);
+      if (end < 0) break;
+      const line = text.slice(position, end);
+      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (fence) {
+        if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !line.slice(marker[0].length).trim())
+          fence = null;
+      } else if (marker) fence = marker[1];
+      else if (!line.trim() && end + 1 < text.length && !/^(\s|[-*+] |\d+[.)] |>|\|)/.test(text.slice(end + 1, end + 12)))
+        boundary = end + 1;
+      position = end + 1;
+    }
+    return boundary;
+  }
+
+  function fragment(html) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.content;
+  }
+
+  /* SVG and HTML from the model can be shown rendered. The frame is sandboxed without
+     allow-same-origin: an opaque origin cannot reach this window, its URL token or the
+     local socket. preview.html's own policy decides what the rendered page may load. */
+  const REPORT_HEIGHT = "<script>(()=>{const send=()=>parent.postMessage({previewHeight:Math.ceil(document.documentElement.getBoundingClientRect().height)},'*');" +
+    "new ResizeObserver(send).observe(document.documentElement);addEventListener('load',send);send();})()<\/script>";
+  const SVG_PAGE = "<!doctype html><html><head><meta charset='utf-8'><style>html,body{margin:0}body{padding:10px;display:flex;" +
+    "justify-content:center;align-items:center}svg{max-width:100%;height:auto;max-height:640px}</style></head><body>";
+  const shownRenders = new Set();
+  const frameSources = new WeakMap();
+
+  function previewKind(code) {
+    const language = (/language-([\w-]+)/.exec(code.className) || [])[1]?.toLowerCase() || "";
+    const start = code.textContent.trimStart().slice(0, 120).toLowerCase();
+    if (language === "svg" || (["xml", "html", ""].includes(language) && start.startsWith("<svg"))) return "svg";
+    if (["html", "htm", "xhtml"].includes(language) || (!language && /^<(!doctype html|html)/.test(start))) return "html";
+    return "";
+  }
+
+  window.addEventListener("message", (event) => {
+    const frame = [...document.querySelectorAll("iframe.code-render")].find((node) => node.contentWindow === event.source);
+    if (!frame) return;
+    if (event.data?.previewReady) frame.contentWindow.postMessage({ preview: frameSources.get(frame) || "" }, "*");
+    else if (typeof event.data?.previewHeight === "number")
+      frame.style.height = Math.min(900, Math.max(60, Math.round(event.data.previewHeight))) + "px";
+  });
+
+  function create(options) {
+    const { icon, escape, t, markdown, rpc, error } = options;
+
+    function setRender(wrap, shown) {
+      const pre = wrap.querySelector("pre");
+      const text = pre.textContent;
+      const button = wrap.querySelector(".code-preview");
+      let frame = wrap.querySelector("iframe.code-render");
+      if (shown && !frame) {
+        frame = document.createElement("iframe");
+        frame.className = "code-render";
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.setAttribute("referrerpolicy", "no-referrer");
+        frame.title = t("renderedCode");
+        frameSources.set(frame, (wrap.dataset.preview === "svg" ? SVG_PAGE + text + "</body></html>" : text) + REPORT_HEIGHT);
+        frame.src = "preview.html";
+        pre.after(frame);
+      } else if (!shown && frame) frame.remove();
+      pre.hidden = shown;
+      shownRenders[shown ? "add" : "delete"](text);
+      button.innerHTML = icon(shown ? "code" : "eye");
+      button.title = t(shown ? "showCode" : "showRender");
+      button.setAttribute("aria-label", button.title);
+      button.classList.toggle("active", shown);
+    }
+
+    function enhanceCode(root) {
+      for (const pre of root.querySelectorAll("pre")) {
+        if (pre.parentNode.classList?.contains("code-copy-wrap") || !pre.querySelector("code")) continue;
+        const wrap = build("div", "code-copy-wrap");
+        const copy = build("button", "icon-button small code-copy", icon("copy"));
+        copy.type = "button";
+        copy.dataset.action = "copy-code";
+        copy.title = t("copyCode");
+        copy.setAttribute("aria-label", copy.title);
+        pre.before(wrap);
+        wrap.append(pre, copy);
+        const kind = previewKind(pre.querySelector("code"));
+        if (!kind) continue;
+        wrap.dataset.preview = kind;
+        const toggle = build("button", "icon-button small code-preview");
+        toggle.type = "button";
+        toggle.dataset.action = "preview-code";
+        wrap.append(toggle);
+        setRender(wrap, shownRenders.has(pre.textContent));
+      }
+    }
+
+    function appendHtml(node, html) {
+      const content = fragment(html);
+      enhanceCode(content);
+      const nodes = [...content.childNodes];
+      node.append(content);
+      return nodes;
+    }
+
+    /* Sanitizing is the costliest step, so a streaming answer only re-renders its open tail. */
+    function renderStream(node, view, text) {
+      let stream = view.stream;
+      if (!stream || !text.startsWith(stream.text)) {
+        node.replaceChildren();
+        node._markup = null;
+        stream = view.stream = { stable: 0, text: "", tail: [] };
+      }
+      const boundary = stableBoundary(text, stream.stable);
+      stream.tail.forEach((child) => child.remove());
+      stream.tail = [];
+      if (boundary > stream.stable) {
+        appendHtml(node, markdown(text.slice(stream.stable, boundary), true));
+        stream.stable = boundary;
+      }
+      const rest = text.slice(stream.stable);
+      if (rest.trim()) stream.tail = appendHtml(node, markdown(rest, true));
+      stream.text = text;
+    }
+
+    function blockNode(block, key, context) {
+      if (block.type === "tool") {
+        const node = build("details", "tool-block");
+        node.dataset.block = key;
+        const summary = build("summary", "tool-summary");
+        const body = build("div", "tool-body");
+        node.append(summary, body);
+        const view = {
+          node,
+          summary,
+          body,
+          block,
+          context,
+          key,
+          loaded: 0,
+          text: "",
+          resultKey: null,
+          media: new Map(),
+        };
+        node._view = view;
+        node.addEventListener("toggle", () => {
+          if (node.open) toolBody(view);
+        });
+        return node;
+      }
+      if (block.type === "thinking") {
+        const node = build(
+          "details",
+          "thought-block",
+          `<summary>${icon("activity")}<span></span>${icon("chevron-down")}</summary><div class="thought-body"></div>`,
+        );
+        node.dataset.block = key;
+        node._view = { block, key };
+        node.addEventListener("toggle", () => {
+          if (node.open) node.lastElementChild.textContent = node._view.block.text;
+        });
+        return node;
+      }
+      const node = build(
+        "div",
+        block.type === "content"
+          ? "markdown"
+          : block.type === "error"
+            ? "error-block"
+            : "notice-block",
+      );
+      node.dataset.block = key;
+      node._view = { block, key };
+      return node;
+    }
+
+    function toolBody(view) {
+      const block = view.block;
+      const fingerprint = JSON.stringify([
+        block.args,
+        block.result,
+        block.output,
+        block.media,
+      ]);
+      if (view.resultKey !== fingerprint) {
+        view.resultKey = fingerprint;
+        view.loaded =
+          block.output?.preview_chars ||
+          Math.min(4000, codepoints(block.result).length);
+        view.text = codepoints(block.result).slice(0, 4000).join("");
+        view.body.replaceChildren();
+        const argumentLabel = build("small", "", escape(t("args")));
+        const argumentsText = JSON.stringify(block.args || {}, null, 2);
+        const argumentPre = build("pre", "tool-arguments");
+        argumentPre.textContent = argumentsText.slice(0, 4000);
+        view.body.append(argumentLabel, argumentPre);
+        if (argumentsText.length > 4000) {
+          const expandArgs = build("button", "tool-more");
+          expandArgs.type = "button";
+          expandArgs.textContent = `${t("showMore")} · ${size(new TextEncoder().encode(argumentsText.slice(4000)).length)}`;
+          expandArgs.addEventListener("click", () => {
+            argumentPre.textContent = argumentsText;
+            expandArgs.remove();
+          });
+          view.body.append(expandArgs);
+        }
+        if (block.result || block.output) {
+          const label = build("small", "", escape(t("result")));
+          view.pre = build("pre", "tool-result");
+          view.pre.textContent = view.text;
+          view.more = build("button", "tool-more");
+          view.more.type = "button";
+          view.more.addEventListener("click", () => moreOutput(view));
+          view.body.append(label, view.pre, view.more);
+          updateMore(view);
+        }
+        // A session the agent started opens from its call.
+        const started = block.name === "start_session" && /\(id: ([0-9a-f]{32})\)/.exec(block.result || "");
+        if (started) {
+          const open = build("button", "btn tool-open-session", `${icon("chat")}${escape(t("openSession"))}`);
+          open.type = "button";
+          open.dataset.action = "session";
+          open.dataset.id = started[1];
+          view.body.append(open);
+        }
+        for (const descriptor of block.media || []) {
+          const figure = build("figure", "tool-image");
+          const caption = build(
+            "figcaption",
+            "",
+            `${icon("image")} ${size(descriptor.bytes)}`,
+          );
+          const image = build("img", "");
+          image.alt = t("toolImage");
+          image.loading = "lazy";
+          figure.append(image, caption);
+          view.body.append(figure);
+          if (view.media.has(descriptor.id))
+            image.src = view.media.get(descriptor.id);
+          else
+            rpc("tool_media", { id: view.context, media_id: descriptor.id })
+              .then((source) => {
+                view.media.set(descriptor.id, source);
+                if (image.isConnected) image.src = source;
+              })
+              .catch(error);
+        }
+      }
+    }
+    function updateMore(view, remaining) {
+      const total =
+        view.block.output?.chars ?? codepoints(view.block.result).length;
+      const count =
+        remaining?.remaining_chars ?? Math.max(0, total - view.loaded);
+      view.more.hidden = count <= 0;
+      const bytes =
+        remaining?.remaining_bytes ??
+        Math.max(
+          0,
+          (view.block.output?.bytes ||
+            view.block.result_bytes ||
+            new TextEncoder().encode(view.block.result || "").length) -
+            new TextEncoder().encode(view.text).length,
+        );
+      view.more.textContent = `${t("showMore")} · ${count.toLocaleString()} ${t("characters")} · ${size(bytes)}`;
+    }
+    async function moreOutput(view) {
+      if (view.more.disabled) return;
+      view.more.disabled = true;
+      try {
+        let page;
+        if (view.block.output)
+          page = await rpc("tool_output", {
+            id: view.context,
+            output_id: view.block.output.id,
+            offset: view.loaded,
+          });
+        else {
+          const all = codepoints(view.block.result);
+          page = {
+            text: all.slice(view.loaded, view.loaded + 24000).join(""),
+            next_offset: Math.min(all.length, view.loaded + 24000),
+          };
+        }
+        view.text += page.text;
+        view.loaded = page.next_offset;
+        view.pre.append(document.createTextNode(page.text));
+        updateMore(view, page);
+      } catch (exc) {
+        error(exc);
+      } finally {
+        view.more.disabled = false;
+      }
+    }
+
+    function updateBlock(node, block, context, streaming = false) {
+      const view = node._view;
+      view.block = block;
+      if (block.type === "tool") {
+        if (view.renderedBlock === block && view.context === context && view.language === document.documentElement.lang) return;
+        view.renderedBlock = block;
+        view.language = document.documentElement.lang;
+        view.context = context;
+        const description = block.name === "compact_context" ? compactDescription(block.args || {}) :
+          block.name === "subagent_setup" ? setupDescription(block.args || {}) :
+          block.name === "subagent_question" ? questionDescription(block.args || {}) :
+          block.args?.path ||
+          block.args?.file_path ||
+          block.args?.cmd_command ||
+          block.args?.command ||
+          block.args?.url ||
+          block.args?.query ||
+          block.args?.title ||
+          "";
+        const status =
+          block.state === "running"
+            ? "working"
+            : block.state === "error"
+              ? "error"
+              : block.state === "interrupted"
+                ? "interrupted"
+                : "done";
+        markup(
+          view.summary,
+          `${icon(toolIcon(block.name))}<span class="tool-name">${escape(toolTitle(block.name))}</span><span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span><span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
+        );
+        if (node.open) toolBody(view);
+      } else if (block.type === "thinking") {
+        const title = node.querySelector("summary span");
+        if (title.textContent !== t("thinking"))
+          title.textContent = t("thinking");
+        if (node.open) {
+          const body = node.lastElementChild;
+          if (body.textContent !== block.text) body.textContent = block.text;
+        }
+      } else if (block.type === "content") {
+        if (
+          view.text !== block.text ||
+          view.streaming !== streaming ||
+          view.language !== document.documentElement.lang ||
+          view.markdownKey !== (options.markdownKey ? options.markdownKey() : "")
+        ) {
+          const selection = window.getSelection();
+          if (
+            selection &&
+            !selection.isCollapsed &&
+            node.contains(selection.anchorNode)
+          ) {
+            options.defer?.();
+            return;
+          }
+          if (streaming) renderStream(node, view, block.text);
+          else {
+            view.stream = null;
+            markup(node, markdown(block.text));
+            enhanceCode(node);
+            for (const copy of node.querySelectorAll(".code-copy")) {
+              copy.title = t("copyCode");
+              copy.setAttribute("aria-label", copy.title);
+            }
+            for (const wrap of node.querySelectorAll("[data-preview]"))
+              setRender(wrap, wrap.querySelector("pre").hidden);
+          }
+          view.text = block.text;
+          view.streaming = streaming;
+          view.language = document.documentElement.lang;
+          // How the Markdown is drawn (file paths as links, Settings -> Appearance).
+          view.markdownKey = options.markdownKey ? options.markdownKey() : "";
+        }
+      } else {
+        const text = (block.key ? t(block.key) : block.text || "") + (block.key && block.detail ? " — " + block.detail : "");
+        if (node.textContent !== text) node.textContent = text;
+      }
+    }
+
+    /* Steps the app adds itself are named in the reader's language; tools keep their names. */
+    function toolTitle(name) {
+      const title = t("tool_" + name);
+      return title === "tool_" + name ? name : title;
+    }
+    function compactDescription(args) {
+      const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "ru");
+      const how = t(args.trigger === "manual" ? "compactManual" : "compactAuto");
+      return args.before ? `${how} · ${number(args.before)}${args.limit ? " / " + number(args.limit) : ""}` : how;
+    }
+    /* What a subagent was given: its model, tools, whether it knows the skills, and its limits. */
+    function setupDescription(args) {
+      const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "ru");
+      return [
+        args.model,
+        options.plural("toolsAvailable", Number(args.tools || 0)),
+        t(args.skills ? "setupSkillsYes" : "setupSkillsNo"),
+        `${t("setupTurns")}: ${Number(args.turns) ? number(args.turns) : "∞"}`,
+        args.context ? `${t("setupContext")}: ${number(args.context)}` : "",
+      ].filter(Boolean).join(" · ");
+    }
+    /* A subagent's question or approval and who settled it. */
+    function questionDescription(args) {
+      const kind = t(args.kind === "approval" ? "parentApproval" : "parentQuestion");
+      return [args.agent, kind, t("parentOutcome_" + (args.outcome || "answered"))].filter(Boolean).join(" · ");
+    }
+
+    function toolCount(count) {
+      return options.plural("toolCalls", count);
+    }
+
+    function groups(blocks) {
+      const result = [];
+      let sequence = null;
+      blocks.forEach((block, index) => {
+        if (block.type === "content" && !String(block.text || "").trim())
+          return;
+        if (["tool", "thinking"].includes(block.type)) {
+          if (!sequence) {
+            sequence = {
+              key: `sequence-${index}`,
+              type: "sequence",
+              blocks: [],
+            };
+            result.push(sequence);
+          }
+          sequence.blocks.push({ block, index });
+        } else {
+          sequence = null;
+          result.push({
+            key: `block-${index}`,
+            type: block.type,
+            block,
+            index,
+          });
+        }
+      });
+      return result;
+    }
+
+    function renderActions(view, message, context) {
+      const user = message.role !== "assistant";
+      view.actions.hidden = !user && !message.complete;
+      const actions = [["copy-message", "copy", user ? "copyMessage" : "copyResponse"]];
+      // A new chat from here: an answer once it is complete, or one of the user's own messages.
+      if (context.forkable && message.role !== "steering" && (user || message.complete))
+        actions.push(["message-fork", "git-branch", "forkChat"]);
+      // A message sent while the agent works, still waiting for its step to end: it can be taken back.
+      if (message.role === "steering" && message.pending)
+        actions.push(["steering-now", "zap", "steeringNow"], ["steering-take", "arrow-left", "steeringTake"]);
+      // What this turn changed with the file tools, and putting it back.
+      if (!user && message.complete && message.turn_files?.length && !message.reverted)
+        actions.push(["turn-files", "diff", "turnFiles"]);
+      // A bookmark to find the message again (the list is in "Bookmarks").
+      if (context.bookmarks && (user || message.complete))
+        actions.push(["message-bookmark", "bookmark", message.bookmark ? "bookmarkRemove" : "bookmarkAdd"]);
+      // The last answer, written again (Settings -> Appearance keeps the earlier ones as variants).
+      if (!user && message.complete && context.editable && context.regenerate && context.continuation === message.id)
+        actions.push(["message-regenerate", "refresh", "regenerate"]);
+      if (context.editable && message.role !== "steering")
+        actions.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
+      const resume = context.editable && context.continuation === message.id && (message.interrupted || message.cancelled);
+      markup(view.actions, actions.map(([action, ic, label]) =>
+        `<button class="icon-button small${action === "message-bookmark" && message.bookmark ? " on" : ""}" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`).join("") +
+        (resume ? `<button class="btn continue-button" data-action="continue-reply">${icon("arrow-right")}${escape(t("continueReply"))}</button>` : ""));
+    }
+
+    /* A closed group holds nothing the reader can see, so its rows are built on first open. */
+    function fillSequence(node) {
+      const pending = node._pending;
+      if (!pending || !node.open) return;
+      const { group, message, context } = pending;
+      const children = [];
+      for (const { block, index } of group.blocks) {
+        let child = node._items.get(index);
+        if (!child || child._view.block.type !== block.type) {
+          child = blockNode(block, message.id + "-" + index, context.id);
+          node._items.set(index, child);
+        }
+        updateBlock(child, block, context.id);
+        children.push(child);
+      }
+      reconcile(node.lastElementChild, children);
+      node._pending = null;
+    }
+
+    function groupNode(view, group, message, context, grouped) {
+      let node = view.groups.get(group.key);
+      if (group.type === "sequence") {
+        if (!node) {
+          node = build("details", "tool-sequence");
+          node.dataset.sequence = message.id + "-" + group.key;
+          const summary = build("summary", "sequence-summary");
+          const body = build("div", "sequence-body");
+          node.append(summary, body);
+          node._items = new Map();
+          node.addEventListener("toggle", () => fillSequence(node));
+          view.groups.set(group.key, node);
+        }
+        const tools = group.blocks.filter(
+          (item) => item.block.type === "tool",
+        );
+        const running =
+          tools.some((item) => item.block.state === "running") ||
+          (!message.complete && group === grouped.at(-1));
+        const latest = tools.at(-1)?.block;
+        markup(
+          node.firstElementChild,
+          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>` : icon("check")}</span>${icon("chevron-down")}`,
+        );
+        node._pending = { group, message, context };
+        fillSequence(node);
+      } else {
+        if (!node || node._view.block.type !== group.block.type) {
+          node = blockNode(
+            group.block,
+            message.id + "-" + group.index,
+            context.id,
+          );
+          view.groups.set(group.key, node);
+        }
+        updateBlock(node, group.block, context.id, !message.complete);
+      }
+      return node;
+    }
+
+    /* A finished answer leads with its result. Text, thinking and tool calls that came before
+       the final text fold into one row and are built only when opened. */
+    function workSplit(message, grouped) {
+      if (!message.complete || message.interrupted || message.cancelled) return 0;
+      let split = grouped.length;
+      while (split > 0 && grouped[split - 1].type === "content") split--;
+      if (split === grouped.length) return 0;
+      return grouped.slice(0, split).some((group) => group.type === "sequence") ? split : 0;
+    }
+
+    function fillWork(work) {
+      if (!work.open || !work._pending) return;
+      reconcile(work.lastElementChild, work._pending());
+      work._pending = null;
+    }
+
+    function updateArticle(article, message, context) {
+      const view = article._view;
+      if (message.role !== "assistant") {
+        // Sent by the app itself (a background command ended), not typed by the user.
+        article.classList.toggle("automatic", !!message.automatic);
+        const when = options.time ? options.time(message) : "";
+        if (view.time.textContent !== when) view.time.textContent = when;
+        view.time.hidden = !when;
+        if (view.text !== message.text || view.automatic !== !!message.automatic || view.scheduled !== (message.scheduled || "") ||
+            view.pending !== !!message.pending) {
+          view.text = message.text;
+          view.automatic = !!message.automatic;
+          view.scheduled = message.scheduled || "";
+          view.pending = !!message.pending;
+          view.textNode.textContent = message.text || "";
+          // /goal: the goal set, and each turn the app starts toward it.
+          if (message.goal) view.textNode.prepend(build("small", "automatic-label goal-label", escape(t(message.automatic ? "goalContinueLabel" : "goalSetLabel"))));
+          else if (message.automatic) view.textNode.prepend(build("small", "automatic-label", escape(t("automaticMessage"))));
+          // Started by a scheduled task (Settings -> Schedule), not typed just now.
+          else if (message.scheduled)
+            view.textNode.prepend(build("small", "automatic-label scheduled-label", escape(t("scheduledMessage").replace("{name}", message.scheduled))));
+          // Not with the agent yet: it waits for the agent's current step to end.
+          if (message.role === "steering" && message.pending)
+            view.textNode.prepend(build("small", "automatic-label pending-label", escape(t("steeringPending"))));
+        }
+        markup(
+          view.attachments,
+          (message.attachments || [])
+            .map(
+              (file) =>
+                `<span class="attachment-chip">${icon("files")}${escape(file.path)}</span>`,
+            )
+            .join("") +
+            (message.images || [])
+              .filter((image) => image.thumb)
+              .map((image) => `<img class="message-image" src="${escape(image.thumb)}" alt="${escape(image.name)}" title="${escape(image.name)}">`)
+              .join(""),
+        );
+        renderActions(view, message, context);
+        return;
+      }
+      markup(
+        view.label,
+        `${icon("spark")}<span>${escape(context.name || "Workroom Agent")}</span>${message.cancelled ? `<small>${escape(t("interrupted"))}</small>` : ""}` +
+          ((when) => (when ? `<small class="message-time">${escape(when)}</small>` : ""))(options.time ? options.time(message, true) : "") +
+          // The app's own additions to the answer's line (already escaped): its cache, its variants.
+          (options.labelExtra ? options.labelExtra(message, context) : ""),
+      );
+      const grouped = groups(message.blocks || []);
+      const split = workSplit(message, grouped);
+      const nodes = [];
+      if (split) {
+        let work = view.work;
+        if (!work) {
+          work = build("details", "work-group");
+          work.append(build("summary", "work-summary"), build("div", "work-body"));
+          work.addEventListener("toggle", () => fillWork(work));
+          view.work = work;
+        }
+        const early = grouped.slice(0, split);
+        const tools = early.reduce((sum, group) => sum + (group.type === "sequence"
+          ? group.blocks.filter((item) => item.block.type === "tool").length : 0), 0);
+        const parts = [t("workLog")];
+        if (message.elapsed && options.duration) parts.push(options.duration(message.elapsed));
+        if (tools) parts.push(toolCount(tools));
+        markup(work.firstElementChild, `${icon("activity")}<span class="work-label">${escape(parts.join(" · "))}</span>${icon("chevron-down")}`);
+        work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
+        fillWork(work);
+        nodes.push(work);
+      }
+      for (const group of grouped.slice(split))
+        nodes.push(groupNode(view, group, message, context, grouped));
+      reconcile(view.content, nodes);
+      renderActions(view, message, context);
+    }
+
+    function update(container, messages, context) {
+      let records = cache.get(container);
+      if (!records) {
+        records = new Map();
+        cache.set(container, records);
+      }
+      const nodes = [];
+      for (const message of messages) {
+        let article = records.get(message.id);
+        if (!article || article._role !== message.role) {
+          article = build("article", "message " + message.role);
+          article.dataset.message = message.id;
+          article._role = message.role;
+          article._view = { groups: new Map() };
+          if (message.role === "assistant") {
+            const label = build("div", "assistant-label");
+            const content = build("div", "message-content");
+            const actions = build("div", "message-actions");
+            article.append(label, content, actions);
+            Object.assign(article._view, { label, content, actions });
+          } else {
+            const textNode = build("span", "message-text");
+            const attachments = build("div", "attachment-chips");
+            const time = build("time", "message-time");
+            const actions = build("div", "message-actions user-actions");
+            article.append(textNode, attachments, time, actions);
+            Object.assign(article._view, { textNode, attachments, time, actions });
+          }
+          records.set(message.id, article);
+        }
+        const display = [context.id, context.name, context.editable, context.forkable, context.bookmarks, context.continuation === message.id,
+          document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
+        if (!message.complete || article._message !== message || article._display !== display) {
+          article.classList.toggle("bookmarked", !!message.bookmark);
+          updateArticle(article, message, context);
+          article._message = message;
+          article._display = display;
+        }
+        nodes.push(article);
+      }
+      reconcile(container, nodes);
+      const live = new Set(messages.map((message) => message.id));
+      for (const key of records.keys()) if (!live.has(key)) records.delete(key);
+    }
+    return { update, toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
+  }
+  return { create, toolIcon, markup, reconcile, stableBoundary };
+})();

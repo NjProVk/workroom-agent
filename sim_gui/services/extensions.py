@@ -1,0 +1,170 @@
+"""The user's own blocks for the interface, each in a folder of its own.
+
+    <data folder>/extensions/<id>/extension.json   what it is, where it shows (one place or several), what data it sees
+    <data folder>/extensions/<id>/block.js         the block itself
+    <data folder>/extensions/<id>/block.css        optional
+
+A block runs in a sandboxed frame (extension.html) with no way to reach the app, the local
+socket or the network; it gets only the data its manifest asks for, and only once the user
+has switched it on in Settings -> Extensions. No Python of an extension ever runs.
+
+Built-in extensions ship with the app in sim_gui/builtin_extensions, in the same format: they
+are on until the user switches them off, and cannot be removed. Any extension may name in its
+manifest the few app actions its buttons need ("actions"); the app runs nothing else for it.
+The format is in docs/EXTENSIONS.ru.md (and .en.md), written to be handed to another AI.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import shutil
+
+ID = re.compile(r"[a-z0-9][a-z0-9-]{1,59}")
+# activity: a block in the Statistics panel; panel: in the side panel's Extensions tab (can be
+# pinned beside the chat); tab: its own tab beside Code; composer: a slim line under the composer.
+PLACES = {"activity", "panel", "tab", "composer"}
+SCOPES = {"session", "stats", "context", "tools", "changes", "messages", "server", "timeline"}
+# What a block may ask the app to do for the open chat, when its manifest names it:
+# count the context again (estimate or with the server's tokenizer), or compact it now.
+ACTIONS = {"context_refresh", "context_exact", "compact"}
+LANGUAGE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
+CODE_LIMIT, STYLE_LIMIT, MANIFEST_LIMIT = 512 * 1024, 256 * 1024, 32 * 1024
+EXAMPLES = Path(__file__).resolve().parents[1] / "extension_examples"
+BUILTIN = Path(__file__).resolve().parents[1] / "builtin_extensions"
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+
+
+def folder_of(directory: Path) -> Path:
+    return Path(directory) / "extensions"
+
+
+def read_manifest(path: Path) -> dict:
+    """The manifest as the app uses it; raises ValueError saying what is wrong."""
+    raw = path / "extension.json"
+    if not raw.is_file():
+        raise ValueError("extension.json is missing")
+    if raw.stat().st_size > MANIFEST_LIMIT:
+        raise ValueError("extension.json is larger than 32 KB")
+    try:
+        data = json.loads(raw.read_text(encoding="utf-8-sig"))
+    except ValueError as exc:
+        raise ValueError(f"extension.json is not valid JSON: {exc}") from None
+    if not isinstance(data, dict):
+        raise ValueError("extension.json must contain an object")
+    name = str(data.get("name") or "").strip()
+    if not name:
+        raise ValueError("name is required")
+    place = data.get("place") or "activity"
+    places = [place] if isinstance(place, str) else place
+    if not isinstance(places, list) or not places or not all(isinstance(row, str) for row in places):
+        raise ValueError("place must be a name or a list of names")
+    wrong = sorted(set(places) - PLACES)
+    if wrong:
+        raise ValueError(f"unknown place: {', '.join(wrong)}; known: {', '.join(sorted(PLACES))}")
+    places = list(dict.fromkeys(places))
+    scopes = data.get("data") or []
+    if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
+        raise ValueError("data must be a list of names")
+    unknown = sorted(set(scopes) - SCOPES)
+    if unknown:
+        raise ValueError(f"unknown data: {', '.join(unknown)}; known: {', '.join(sorted(SCOPES))}")
+    actions = data.get("actions") or []
+    if not isinstance(actions, list) or not all(isinstance(action, str) for action in actions):
+        raise ValueError("actions must be a list of names")
+    unknown = sorted(set(actions) - ACTIONS)
+    if unknown:
+        raise ValueError(f"unknown action: {', '.join(unknown)}; known: {', '.join(sorted(ACTIONS))}")
+    # A name and description per interface language, beside the plain ones.
+    names, descriptions = data.get("names") or {}, data.get("descriptions") or {}
+    if not isinstance(names, dict) or not isinstance(descriptions, dict):
+        raise ValueError('names and descriptions must be objects such as {"ru": "...", "en": "..."}')
+    try:
+        height = int(data.get("height") or 160)
+    except (TypeError, ValueError):
+        raise ValueError("height must be a number of pixels") from None
+    if not (path / "block.js").is_file():
+        raise ValueError("block.js is missing")
+    if (path / "block.js").stat().st_size > CODE_LIMIT:
+        raise ValueError("block.js is larger than 512 KB")
+    style = path / "block.css"
+    if style.is_file() and style.stat().st_size > STYLE_LIMIT:
+        raise ValueError("block.css is larger than 256 KB")
+    return {"name": name[:80], "version": str(data.get("version") or "")[:20],
+            "description": str(data.get("description") or "")[:300], "places": places,
+            "data": sorted(set(scopes)), "actions": sorted(set(actions)), "height": max(40, min(1200, height)),
+            "names": {key: str(value).strip()[:80] for key, value in names.items() if LANGUAGE.fullmatch(str(key)) and str(value).strip()},
+            "descriptions": {key: str(value).strip()[:300] for key, value in descriptions.items()
+                             if LANGUAGE.fullmatch(str(key)) and str(value).strip()}}
+
+
+def builtin_ids() -> list[str]:
+    return sorted(path.name for path in BUILTIN.iterdir() if path.is_dir() and ID.fullmatch(path.name)) if BUILTIN.is_dir() else []
+
+
+def with_code(row: dict, path: Path) -> dict:
+    if row["enabled"]:
+        row["code"] = (path / "block.js").read_text(encoding="utf-8-sig", errors="replace")
+        style = path / "block.css"
+        row["css"] = style.read_text(encoding="utf-8-sig", errors="replace") if style.is_file() else ""
+    return row
+
+
+def list_extensions(directory: Path, enabled, builtin_off=()) -> list[dict]:
+    """The app's own extensions first (on unless switched off), then every folder in
+    extensions/: valid ones with their manifest (and code, when switched on), broken ones with
+    what is wrong, so the settings page can say it."""
+    rows, builtins = [], builtin_ids()
+    for name in builtins:
+        row = {"id": name, "builtin": True, "enabled": name not in set(builtin_off or [])}
+        try:
+            row.update(read_manifest(BUILTIN / name))
+        except (ValueError, OSError) as exc:
+            row["error"] = str(exc)
+            rows.append(row)
+            continue
+        rows.append(with_code(row, BUILTIN / name))
+    root = folder_of(directory)
+    if not root.is_dir():
+        return rows
+    for path in sorted(root.iterdir(), key=lambda item: item.name.lower()):
+        if not path.is_dir() or path.name.startswith("."):
+            continue
+        row = {"id": path.name, "enabled": path.name in set(enabled or [])}
+        if path.name in builtins:
+            row["error"] = "This name belongs to a built-in extension; rename the folder"
+            rows.append(row)
+            continue
+        if not ID.fullmatch(path.name):
+            row["error"] = "The folder name must be 2-60 lowercase letters, digits or dashes"
+            rows.append(row)
+            continue
+        try:
+            row.update(read_manifest(path))
+        except (ValueError, OSError) as exc:
+            row["error"] = str(exc)
+            rows.append(row)
+            continue
+        rows.append(with_code(row, path))
+    return rows
+
+
+def examples() -> list[str]:
+    return sorted(path.name for path in EXAMPLES.iterdir() if path.is_dir()) if EXAMPLES.is_dir() else []
+
+
+def install_example(directory: Path, name: str) -> str:
+    """Copies a bundled example into extensions/; an existing folder is never overwritten."""
+    if name not in examples():
+        raise ValueError("There is no such example")
+    target = folder_of(directory) / name
+    if target.exists():
+        raise ValueError("An extension with this name is already in the folder")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(EXAMPLES / name, target)
+    return name
+
+
+def docs(language: str) -> str:
+    path = DOCS / f"EXTENSIONS.{'ru' if language == 'ru' else 'en'}.md"
+    return path.read_text(encoding="utf-8")

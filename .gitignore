@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+build/
+dist/
+.test-artifacts/
+.local-data/
+# Logs: agent-sim.log lives in the data folder; agent-sim-start-error.log beside main.py
+*.log
+# Private notes and secrets
+themes/New Text Document.txt
+.env
+*.env
+# The demo recorder's frames (scripts/demo/record.py --frames)
+docs/media/*-frames/
+# Scratch and recovered data
+*.tmp
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

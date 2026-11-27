@@ -1,0 +1,720 @@
+"""One generation request to the model at a time, across every chat, subagent and engine
+process of this app. A server with a single slot then never sees two requests at once.
+
+The gate is a lock file in the data folder, so separate engine processes share it and the
+operating system frees it if a process dies. Only POST requests to generation endpoints wait;
+model lists, health checks and embeddings pass straight through.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import threading
+import time
+import weakref
+
+GENERATION_PATHS = ("/chat/completions", "/completions", "/responses", "/messages")
+# A request that waited this long goes ahead anyway; the server still queues it.
+MAX_WAIT = 600
+
+if os.name == "nt":
+    import msvcrt
+
+    def lock(handle):
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+
+    def unlock(handle):
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def lock(handle):
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def unlock(handle):
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+class Gate:
+    def __init__(self, path, on_wait=None):
+        self.path = path
+        self.local = threading.Lock()
+        self.handle = None
+        self.on_wait = on_wait or (lambda waiting: None)
+
+    def try_acquire(self):
+        # The file lock separates processes; the thread lock separates requests in one process.
+        if not self.local.acquire(blocking=False):
+            return False
+        try:
+            if self.handle is None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.handle = open(self.path, "a+b")
+            lock(self.handle)
+            return True
+        except OSError:
+            self.local.release()
+            return False
+
+    def releaser(self):
+        """Release exactly once, whichever of close, error or garbage collection comes first."""
+        done = threading.Lock()
+
+        def release():
+            if done.acquire(blocking=False):
+                try:
+                    unlock(self.handle)
+                finally:
+                    self.local.release()
+        return release
+
+    def acquire(self):
+        started = time.monotonic()
+        waited = False
+        while not self.try_acquire():
+            if time.monotonic() - started > MAX_WAIT:
+                break
+            if not waited:
+                waited = True
+                self.on_wait(True)
+            time.sleep(0.1)
+        else:
+            if waited:
+                self.on_wait(False)
+            return self.releaser()
+        self.on_wait(False)
+        return lambda: None
+
+    async def acquire_async(self):
+        started = time.monotonic()
+        waited = False
+        while not self.try_acquire():
+            if time.monotonic() - started > MAX_WAIT:
+                break
+            if not waited:
+                waited = True
+                self.on_wait(True)
+            await asyncio.sleep(0.1)
+        else:
+            if waited:
+                self.on_wait(False)
+            return self.releaser()
+        self.on_wait(False)
+        return lambda: None
+
+
+def generation(request):
+    return request.method == "POST" and request.url.path.rstrip("/").endswith(GENERATION_PATHS)
+
+
+CUT_NOTE = ("[The user stopped your reasoning because it was taking too long or going in circles. "
+            "What you had worked out so far:\n\n{reasoning}\n\nDo not think any further. Continue right away "
+            "from where you are: call the next tool, or write your answer.]")
+# Closes the reasoning in the model's own words when its answer is continued (prefill).
+CLOSE_NOTE = "The user stopped my reasoning here, so I act now on what I have worked out."
+REASONING_KEPT = 8000
+# How a stopped reasoning goes on (Settings -> Agent). None of the ways but "disable" changes the
+# request's settings: a server whose chat template puts the reasoning level at the start of the
+# prompt (Strata, gpt-oss) would otherwise read the whole context again.
+#   auto     prefill when the reasoning streams inside the answer as <think> (llama.cpp), else message
+#   prefill  the model's own answer goes on right after its reasoning is closed: nothing is read again
+#   message  a short message to the model with what it worked out; the context before it stays cached
+#   disable  the message, with thinking switched off (the way before; may re-read the whole context)
+STOP = {"mode": "auto", "note": CUT_NOTE, "close": CLOSE_NOTE}
+
+
+def set_thinking_stop(values):
+    values = values if isinstance(values, dict) else {}
+    STOP["mode"] = values.get("mode") if values.get("mode") in {"auto", "prefill", "message", "disable"} else "auto"
+    STOP["note"] = str(values.get("note") or "").strip() or CUT_NOTE
+    STOP["close"] = str(values.get("close") or "").strip() or CLOSE_NOTE
+
+
+def agent_key():
+    """Whose request this is: None for the chat's own agent, a subagent's id for a subagent."""
+    from sim_gui.engine.subagents import CURRENT_SUBAGENT
+    agent = CURRENT_SUBAGENT.get()
+    if agent is None:
+        return None
+    return str(agent.get("id") if isinstance(agent, dict) else agent)
+
+
+class ThinkingStop:
+    """Lets the user cut a model's reasoning short without ending the turn: the chat's own agent
+    or one subagent. The streamed answer is cut at an event boundary and continued by a second
+    request (see STOP); the engine reads one unbroken answer."""
+
+    FRESH = 3.0
+
+    def __init__(self):
+        self.at = 0.0
+        self.target = None
+        self.on_cut = lambda owner=None: None
+
+    def request(self, target=None):
+        """target: None for the chat's own agent, or a subagent's id."""
+        self.at = time.monotonic()
+        self.target = target
+
+    def take(self, owner=None):
+        """A request applies to that agent's answer streaming now, never to a later one, and
+        never to another agent's."""
+        if not self.at or self.target != owner:
+            return False
+        wanted = time.monotonic() - self.at < self.FRESH
+        self.at = 0.0
+        return wanted
+
+
+THINKING = ThinkingStop()
+# The chat's own agent's last request and its answer: a /goal check asks the same conversation.
+LAST_MAIN = {}
+GOAL_CHECK = __import__("contextvars").ContextVar("desktop_goal_check", default=False)
+
+
+def remember(request, body, answer=None):
+    """Keep the chat's own agent's request (not a subagent's, not a goal check's)."""
+    if GOAL_CHECK.get() or agent_key() is not None or not isinstance(body, dict):
+        return
+    LAST_MAIN.clear()
+    LAST_MAIN.update(url=str(request.url), body=body, answer=answer or "",
+                     headers={key: value for key, value in request.headers.items() if key.lower() != "content-length"})
+# Generation parameters from the app's settings, merged into every model request.
+OVERRIDES = {}
+
+
+def set_overrides(values):
+    OVERRIDES.clear()
+    OVERRIDES.update(values if isinstance(values, dict) else {})
+
+
+# KV-cache slots of a llama.cpp server (Settings -> Provider): the chat's own, the ones its
+# subagents may take, and which subagent has which.
+SLOTS = {"main": None, "spare": [], "agents": {}}
+
+
+def set_slots(main=None, spare=()):
+    SLOTS["main"] = main
+    SLOTS["spare"] = list(spare or [])
+    SLOTS["agents"] = {key: value for key, value in SLOTS["agents"].items() if value in SLOTS["spare"]}
+
+
+def slot_fields():
+    """id_slot for this request: the chat's slot, or a subagent's own spare one, so a subagent
+    working in between does not throw the chat's cache away."""
+    main = SLOTS["main"]
+    if main is None:
+        return {}
+    from sim_gui.engine.subagents import CURRENT_SUBAGENT
+    agent = CURRENT_SUBAGENT.get()
+    if agent is None:
+        return {"id_slot": main, "cache_prompt": True}
+    key = str(agent.get("id") if isinstance(agent, dict) else agent)
+    agents, spare = SLOTS["agents"], SLOTS["spare"] or [main]
+    if key not in agents:
+        agents[key] = spare[len(agents) % len(spare)]
+    return {"id_slot": agents[key], "cache_prompt": True}
+
+
+def with_overrides(httpx, request, body):
+    """The request with the user's parameters in its body; anything the engine set is replaced."""
+    extra = slot_fields() if isinstance(body, dict) else {}
+    if not (OVERRIDES or extra) or not isinstance(body, dict):
+        return request, body
+    body = {**body, **OVERRIDES, **extra}
+    headers = {key: value for key, value in request.headers.items() if key.lower() != "content-length"}
+    return httpx.Request(request.method, request.url, headers=headers, json=body, extensions=request.extensions), body
+
+
+def usage_of(data):
+    """Tokens the server says it holds for one answer: the prompt it read and what it wrote, and,
+    where it says so, how much of the prompt came from its cache ("cached") and how much it read
+    anew ("fresh"). llama.cpp sends timings (cache_n, prompt_n); OpenAI-style servers may send
+    usage.prompt_tokens_details.cached_tokens."""
+    if not isinstance(data, dict):
+        return None
+    timings = data.get("timings")
+    if isinstance(timings, dict) and isinstance(timings.get("prompt_n"), int):
+        cached = timings.get("cache_n") if isinstance(timings.get("cache_n"), int) else None
+        prompt = timings["prompt_n"] + (cached or 0)
+        completion = timings.get("predicted_n")
+        if prompt > 0:
+            return {"prompt": prompt, "completion": completion if isinstance(completion, int) else 0,
+                    "cached": cached, "fresh": timings["prompt_n"] if cached is not None else None}
+    usage = data.get("usage")
+    if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int) and usage["prompt_tokens"] > 0:
+        completion = usage.get("completion_tokens")
+        details = usage.get("prompt_tokens_details")
+        cached = details.get("cached_tokens") if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int) else None
+        return {"prompt": usage["prompt_tokens"], "completion": completion if isinstance(completion, int) else 0,
+                "cached": cached, "fresh": usage["prompt_tokens"] - cached if cached is not None else None}
+    return None
+
+
+# What each agent's last request looked like, to say what made the server read anew: a request
+# that keeps everything before its new part finds that part in the server's cache.
+CACHE_SEEN = {}
+
+
+def fingerprint(value):
+    import hashlib
+    return hashlib.sha1(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def cache_cause(body):
+    """Why this request may not find the server's cache, compared with the same agent's last one:
+    "first" (a new engine or chat), "model", "tools", "system" (the system prompt), "history" (an
+    earlier message changed: compaction, an edit), "slot", or "" when nothing before the new part
+    changed (then a large re-read means the server lost the cache: another chat, a subagent or a
+    restart took its place)."""
+    if not isinstance(body, dict):
+        return ""
+    messages = list(body.get("messages") or [])
+    system = [row for row in messages[:1] if isinstance(row, dict) and row.get("role") == "system"]
+    rest = messages[len(system):]
+    now = {"model": body.get("model"), "tools": fingerprint(body.get("tools") or []),
+           "system": fingerprint(system), "slot": body.get("id_slot"),
+           "messages": [fingerprint(row) for row in rest]}
+    key = agent_key() or "main"
+    before = CACHE_SEEN.get(key)
+    CACHE_SEEN[key] = now
+    if before is None:
+        return "first"
+    for name in ("model", "tools", "system", "slot"):
+        if before[name] != now[name]:
+            return name
+    return "" if now["messages"][:len(before["messages"])] == before["messages"] else "history"
+
+
+class Timeline:
+    """When each model call of a turn was sent, began, reasoned and wrote: the turn's timeline
+    (a built-in extension's tab). A broken listener never breaks a request."""
+
+    def __init__(self):
+        self.listener = None
+
+    def report(self, record):
+        if self.listener is not None:
+            try:
+                self.listener(record)
+            except Exception:
+                pass
+
+
+TIMELINE = Timeline()
+
+
+class UsageReport:
+    """Hands the server's token counts to whoever shows them; a broken listener never breaks a request."""
+
+    def __init__(self):
+        self.listener = None
+
+    def report(self, url, usage, meta=None):
+        if usage and self.listener is not None:
+            try:
+                self.listener(str(url), {**usage, **{key: value for key, value in (meta or {}).items()
+                                                     if key in {"cause", "agent", "slot_cache"}}})
+            except Exception:
+                pass
+
+
+USAGE = UsageReport()
+# The chat's own model server. Requests to other servers (another model the agent consults)
+# neither wait at the gate nor take the user's generation parameters.
+MAIN_HOSTS = set()
+
+
+def host_key(url):
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url))
+    port = parts.port or {"http": 80, "https": 443}.get(parts.scheme, 0)
+    return f"{(parts.hostname or '').lower()}:{port}"
+
+
+def set_main_host(url):
+    MAIN_HOSTS.clear()
+    if url:
+        MAIN_HOSTS.add(host_key(url))
+
+
+def is_main(request):
+    return not MAIN_HOSTS or host_key(request.url) in MAIN_HOSTS
+
+
+def side_request():
+    """The main agent answering a subagent: a short request that must not wait at the gate,
+    where a stream it is blocking could hold the turn, nor take the chat's own parameters."""
+    from sim_gui.engine.subagents import SIDE_REQUEST
+    return SIDE_REQUEST.get()
+
+
+class StreamState:
+    """Follows a chat-completions SSE stream far enough to know whether the model is still thinking."""
+
+    def __init__(self, url=None, meta=None):
+        self.reasoning = []
+        self.content = ""
+        self.acting = False
+        self.usage = None
+        self.url = url
+        # Whose call, why its cache may be gone, and when it was sent; then when its first byte,
+        # its reasoning and its answer came (the turn's timeline).
+        self.meta = dict(meta or {})
+        self.marks = {}
+        self.done = False
+
+    def mark(self, name, now):
+        self.marks.setdefault(name + "_start", now)
+        self.marks[name + "_end"] = now
+
+    def observe(self, event):
+        now = time.time()
+        self.marks.setdefault("first", now)
+        for line in event.split(b"\n"):
+            if not line.startswith(b"data:") or line[5:].strip() in {b"", b"[DONE]"}:
+                continue
+            try:
+                data = json.loads(line[5:])
+                usage = usage_of(data)
+                if usage and self.url is not None:
+                    # Reported at once: the client closes the stream right after [DONE].
+                    USAGE.report(self.url, usage, self.meta)
+                self.usage = usage or self.usage
+                choice = (data.get("choices") or [{}])[0]
+            except (ValueError, AttributeError, IndexError):
+                continue
+            delta = choice.get("delta") or {}
+            reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+            if isinstance(reasoning, str) and reasoning:
+                self.reasoning.append(reasoning)
+                self.mark("think", now)
+            if isinstance(delta.get("content"), str) and delta["content"]:
+                self.content += delta["content"]
+                self.mark("think" if self.think_open() else "write", now)
+            if delta.get("tool_calls") or delta.get("function_call"):
+                self.acting = True
+                self.mark("write", now)
+
+    def finish(self):
+        """The call is over: its place on the turn's timeline."""
+        if self.done or "sent" not in self.meta:
+            return
+        self.done = True
+        keep_slot(self.meta, self.usage)
+        TIMELINE.report({**self.meta, **self.marks, "end": time.time(),
+                         **({"cached": self.usage.get("cached"), "fresh": self.usage.get("fresh"),
+                             "prompt": self.usage.get("prompt")} if self.usage else {})})
+
+    def think_open(self):
+        # llama.cpp with reasoning_format "none" streams the reasoning inside <think> in content.
+        text = self.content.lstrip()
+        return text.startswith("<think>") and "</think>" not in text
+
+    def thinking(self):
+        return not self.acting and (self.think_open() or (bool(self.reasoning) and not self.content.strip()))
+
+    def reasoning_text(self):
+        text = "".join(self.reasoning) if self.reasoning else self.content.lstrip()[len("<think>"):]
+        return text if len(text) <= REASONING_KEPT else "…" + text[-REASONING_KEPT:]
+
+
+def continuation(body, state):
+    """The request that goes on after a stopped reasoning, as STOP says."""
+    mode = STOP["mode"]
+    if mode == "auto":
+        mode = "prefill" if state.think_open() else "message"
+    messages = list(body.get("messages") or [])
+    if mode == "prefill":
+        # The model's answer so far, its reasoning closed: the server holds all of it in its cache
+        # already and continues the same answer (llama.cpp does, unless --no-prefill-assistant).
+        so_far = state.content.rstrip() if state.think_open() else "<think>\n" + "".join(state.reasoning).rstrip()
+        return {**body, "messages": [*messages, {"role": "assistant", "content": so_far + "\n\n" + STOP["close"] + "\n</think>\n\n"}]}
+    note = STOP["note"].replace("{reasoning}", state.reasoning_text())
+    body = {**body, "messages": [*messages, {"role": "user", "content": note}]}
+    return body if mode == "message" else thinking_off(body)
+
+
+def thinking_off(body):
+    """Thinking off in each server's dialect (the "disable" way)."""
+    body = dict(body)
+    if "reasoning_effort" in body:
+        body["reasoning_effort"] = "none"
+    if isinstance(body.get("chat_template_kwargs"), dict):
+        body["chat_template_kwargs"] = {**body["chat_template_kwargs"], "enable_thinking": False}
+    if body.get("reasoning") is True:
+        body.pop("reasoning")
+    elif isinstance(body.get("reasoning"), dict):
+        body["reasoning"] = {"enabled": False}
+    return body
+
+
+def slot_cache(request, body, meta):
+    """At the gate, before the request leaves: the chat's cache saved or loaded back on the
+    server's disk (sim_gui.engine.slot_keeper). Its time is the timeline's own span."""
+    from sim_gui.engine.slot_keeper import KEEPER
+    if not KEEPER.enabled:
+        return
+    started = time.time()
+    try:
+        done = KEEPER.before(request.url, body, dict(request.headers))
+    except Exception:
+        done = None
+    if done:
+        meta["keeper"] = done
+        if "saved" in done or "restored" in done:
+            meta["slot_cache"] = {key: done[key] for key in ("saved", "restored", "ms") if key in done}
+            meta["slot_at"] = [started, time.time()]
+
+
+def keep_slot(meta, usage):
+    """The answer is in: the slot now holds this request's prompt and answer."""
+    if meta and meta.get("keeper") and usage:
+        from sim_gui.engine.slot_keeper import KEEPER
+        try:
+            KEEPER.after(meta["keeper"], usage)
+        except Exception:
+            pass
+
+
+def closing_think():
+    chunk = {"id": "thinking-stop", "object": "chat.completion.chunk", "created": 0, "model": "",
+             "choices": [{"index": 0, "delta": {"content": "\n</think>\n"}, "finish_reason": None}]}
+    return b"data: " + json.dumps(chunk).encode() + b"\n\n"
+
+
+def install(gate=None):
+    """Wrap the HTTP clients that model requests go through: httpx, and httpx2, the fork the
+    OpenAI client 3.x uses. With a gate, a streamed answer holds it until its response is
+    closed. Streamed answers can have their thinking cut."""
+    import importlib
+
+    for name in ("httpx", "httpx2"):
+        try:
+            module = importlib.import_module(name)
+        except ImportError:
+            continue
+        patch(module, gate)
+
+
+def patch(httpx, gate):
+    """httpx is the module to wrap; httpx2 has the same API."""
+    if getattr(httpx.Client.send, "_model_gate", None) is not None:
+        return
+    sync_send, async_send = httpx.Client.send, httpx.AsyncClient.send
+
+    class Spliced(httpx.AsyncByteStream):
+        def __init__(self, client, request, body, upstream, meta=None):
+            self.client, self.request, self.body, self.upstream = client, request, body, upstream
+            self.extra = None
+            self.owner = agent_key()  # whose answer this is: a stop is meant for one agent
+            self.main = self.owner is None and not GOAL_CHECK.get()
+            self.meta = meta or {}
+
+        async def __aiter__(self):
+            state, buffer, pending = StreamState(self.request.url, self.meta), b"", None
+            try:
+                async for chunk in self.flow(state, buffer, pending):
+                    yield chunk
+            finally:
+                state.finish()
+                if self.main:
+                    LAST_MAIN["answer"] = state.content + getattr(self, "rest_content", "")
+
+        async def flow(self, state, buffer, pending):
+            chunks = self.upstream.__aiter__()
+            while True:
+                if pending is None:
+                    pending = asyncio.ensure_future(chunks.__anext__())
+                # Waiting in short steps lets a stop apply even while the model is slow.
+                done, _ = await asyncio.wait({pending}, timeout=0.2)
+                if done:
+                    try:
+                        chunk = pending.result()
+                    except StopAsyncIteration:
+                        break
+                    pending = None
+                    buffer += chunk
+                    while b"\n\n" in buffer:
+                        event, buffer = buffer.split(b"\n\n", 1)
+                        state.observe(event)
+                        yield event + b"\n\n"
+                if not (THINKING.at and state.thinking() and THINKING.take(self.owner)):
+                    continue
+                state.marks["stopped"] = time.time()  # the reasoning the user stopped ends here
+                if pending is not None:
+                    pending.cancel()
+                    await asyncio.gather(pending, return_exceptions=True)
+                await self.upstream.aclose()
+                if state.think_open():
+                    yield closing_think()
+                headers = {key: value for key, value in self.request.headers.items() if key.lower() != "content-length"}
+                follow = httpx.Request("POST", self.request.url, headers=headers, json=continuation(self.body, state))
+                self.extra = await async_send(self.client, follow, stream=True)
+                THINKING.on_cut(self.owner)
+                rest_state, rest_buffer = StreamState(self.request.url, {**self.meta, "cause": "", "stopped": True,
+                                                                         "sent": time.time()}), b""
+                async for rest in self.extra.stream:
+                    rest_buffer += rest
+                    while b"\n\n" in rest_buffer:
+                        event, rest_buffer = rest_buffer.split(b"\n\n", 1)
+                        rest_state.observe(event)
+                    self.rest_content = "\n</think>\n" + rest_state.content
+                    yield rest
+                rest_state.finish()  # the answer that went on after the stop
+                return
+            if buffer:
+                state.observe(buffer)
+                yield buffer
+
+        async def aclose(self):
+            await self.upstream.aclose()
+            if self.extra is not None:
+                await self.extra.aclose()
+
+    class Watched(httpx.SyncByteStream):
+        """A streamed answer read in a thread: passed through unchanged, its usage reported."""
+
+        def __init__(self, request, upstream, meta=None):
+            self.request, self.upstream, self.meta = request, upstream, meta or {}
+
+        def __iter__(self):
+            state, buffer = StreamState(self.request.url, self.meta), b""
+            try:
+                for chunk in self.upstream:
+                    buffer += chunk
+                    while b"\n\n" in buffer:
+                        event, buffer = buffer.split(b"\n\n", 1)
+                        state.observe(event)
+                    yield chunk
+                if buffer:
+                    state.observe(buffer)
+            finally:
+                state.finish()
+
+        def close(self):
+            self.upstream.close()
+
+    def answered(request, response, meta=None):
+        """A whole (unstreamed) answer carries its usage in the body."""
+        try:
+            if response.status_code == 200:
+                usage = usage_of(response.json())
+                USAGE.report(request.url, usage, meta)
+                keep_slot(meta, usage)
+                if meta and "sent" in meta:
+                    TIMELINE.report({**meta, "first": time.time(), "write_start": meta["sent"], "write_end": time.time(),
+                                     "end": time.time(), **({"cached": usage.get("cached"), "fresh": usage.get("fresh"),
+                                                              "prompt": usage.get("prompt")} if usage else {})})
+        except Exception:
+            pass
+
+    def facts(body):
+        """Whose call this is and why its cache may be gone; the goal check is the app's own."""
+        if GOAL_CHECK.get():
+            return {"agent": agent_key(), "check": True}
+        return {"agent": agent_key(), "cause": cache_cause(body)}
+
+    def send(self, request, *args, **kwargs):
+        if not generation(request) or not is_main(request) or side_request():
+            return sync_send(self, request, *args, **kwargs)
+        body = None
+        try:
+            request, body = with_overrides(httpx, request, json.loads(request.content) if request.content else None)
+        except ValueError:
+            pass
+        meta = facts(body)
+        queued = time.time()
+        release = gate.acquire() if gate else (lambda: None)
+        slot_cache(request, body, meta)
+        meta["sent"] = time.time()
+        waited = meta["slot_at"][0] if meta.get("slot_at") else meta["sent"]
+        if waited - queued > 0.05:
+            # Waited for another request to the model (the cache saved or loaded back has its own span).
+            meta["queued"] = [queued, waited]
+        try:
+            response = sync_send(self, request, *args, **kwargs)
+        except BaseException:
+            release()
+            raise
+        if not kwargs.get("stream"):
+            release()
+            answered(request, response, meta)
+            return response
+        if response.status_code == 200 and isinstance(response.stream, httpx.SyncByteStream):
+            response.stream = Watched(request, response.stream, meta)
+        close = response.close
+
+        def closing():
+            try:
+                close()
+            finally:
+                release()
+        response.close = closing
+        weakref.finalize(response, release)
+        return response
+
+    async def asend(self, request, *args, **kwargs):
+        # Another model's server (one the agent consults) neither waits at the gate nor takes
+        # the parameters meant for the chat's own model.
+        if not generation(request) or not is_main(request) or side_request():
+            return await async_send(self, request, *args, **kwargs)
+        try:
+            body = json.loads(request.content) if request.content else None
+        except ValueError:
+            body = None
+        request, body = with_overrides(httpx, request, body)
+        streamed = kwargs.get("stream") and isinstance(body, dict) and body.get("stream")
+        if streamed:
+            # Raw bytes are spliced, so the body must arrive uncompressed.
+            request.headers["Accept-Encoding"] = "identity"
+        remember(request, body)
+        meta = facts(body)
+        queued = time.time()
+        release = await gate.acquire_async() if gate else (lambda: None)
+        from sim_gui.engine.slot_keeper import KEEPER
+        if KEEPER.enabled:
+            try:
+                await asyncio.to_thread(slot_cache, request, body, meta)
+            except BaseException:
+                release()
+                raise
+        meta["sent"] = time.time()
+        waited = meta["slot_at"][0] if meta.get("slot_at") else meta["sent"]
+        if waited - queued > 0.05:
+            # Waited for another request to the model (the cache saved or loaded back has its own span).
+            meta["queued"] = [queued, waited]
+        try:
+            response = await async_send(self, request, *args, **kwargs)
+        except BaseException:
+            release()
+            raise
+        if not kwargs.get("stream"):
+            release()
+            answered(request, response, meta)
+            if not GOAL_CHECK.get() and agent_key() is None and LAST_MAIN.get("body") is body:
+                try:  # an answer that was not streamed was read whole already
+                    message = (response.json().get("choices") or [{}])[0].get("message") or {}
+                    LAST_MAIN["answer"] = str(message.get("content") or "")
+                except Exception:
+                    pass
+            return response
+        if streamed and response.status_code == 200 and isinstance(response.stream, httpx.AsyncByteStream):
+            response.stream = Spliced(self, request, body, response.stream, meta)
+        aclose = response.aclose
+
+        async def closing():
+            try:
+                await aclose()
+            finally:
+                release()
+        response.aclose = closing
+        weakref.finalize(response, release)
+        return response
+
+    send._model_gate = asend._model_gate = gate
+    httpx.Client.send = send
+    httpx.AsyncClient.send = asend

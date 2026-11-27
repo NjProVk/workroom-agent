@@ -1,0 +1,248 @@
+/* Things around the chat that help follow long work (each can be switched off in Settings):
+   the agent's task list above the message field (what todo_write last said), the chat's outline
+   at its right edge (requests, errors, bookmarks, goals; a click goes there), and settings
+   profiles (Settings -> Profiles, and a switcher under the message field). */
+window.Workbench = (function workbench() {
+  "use strict";
+  return { create(host) {
+    const { state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings, applySettings, revealMessage, openSettings } = host;
+    const $ = (selector) => document.querySelector(selector);
+    const read = (key, fallback) => {
+      try {
+        return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    const write = (key, value) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        /* private window: kept for this visit only */
+      }
+    };
+
+    /* -- The agent's task list ---------------------------------------------------------------- */
+    let folded = read("todoFolded", false);
+    function latestTodos() {
+      const messages = state.current?.messages || [];
+      // The newest list the agent wrote, in its last few answers.
+      let answers = 0;
+      for (let index = messages.length - 1; index >= 0 && answers < 6; index--) {
+        const message = messages[index];
+        if (message.role !== "assistant") continue;
+        answers++;
+        const blocks = message.blocks || [];
+        for (let at = blocks.length - 1; at >= 0; at--) {
+          const block = blocks[at];
+          if (block.type === "tool" && block.name === "todo_write" && Array.isArray(block.args?.todos) && block.state !== "error")
+            return block.args.todos.filter((row) => row && typeof row === "object");
+        }
+      }
+      return null;
+    }
+    function renderTodo() {
+      const panel = $("#todo-panel");
+      const todos = state.settings.show_todo_panel === false ? null : latestTodos();
+      const running = ["running", "starting", "waiting"].includes(state.current?.status);
+      const done = todos ? todos.filter((row) => row.status === "completed").length : 0;
+      // Shown while there is work left, or while the turn that wrote it runs.
+      const shown = !!todos?.length && (done < todos.length || running);
+      panel.classList.toggle("hidden", !shown);
+      if (!shown) return;
+      const current = todos.find((row) => row.status === "in_progress");
+      const mark = (status) => status === "completed" ? icon("check") : status === "in_progress" ? '<span class="todo-spin"></span>' : '<span class="todo-open"></span>';
+      Transcript.markup(panel,
+        `<button class="todo-head" data-action="todo-fold" aria-expanded="${!folded}"><span class="todo-ring" style="--done:${Math.round((100 * done) / todos.length)}%"></span>` +
+        `<strong>${escape(t("todoTitle"))} ${done}/${todos.length}</strong>` +
+        `<span class="todo-now">${current ? escape(current.activeForm || current.content || "") : ""}</span>${icon(folded ? "chevron-right" : "chevron-down")}</button>` +
+        (folded ? "" : `<ol class="todo-list">${todos.map((row) =>
+          `<li class="todo-item ${escape(row.status || "pending")}">${mark(row.status)}<span>${escape(row.status === "in_progress" ? row.activeForm || row.content || "" : row.content || "")}</span></li>`).join("")}</ol>`));
+    }
+
+    /* -- The chat's outline -------------------------------------------------------------------- */
+    let outlineFrame = 0;
+    function marksOf(message) {
+      const marks = [];
+      if (message.role === "user" && !message.automatic) marks.push(message.goal ? "goal" : "user");
+      if (message.role === "assistant") {
+        const blocks = message.blocks || [];
+        if (message.interrupted || blocks.some((block) => block.type === "error" || (block.type === "tool" && block.state === "error")))
+          marks.push("error");
+        if (blocks.some((block) => block.type === "notice" && String(block.key || "").startsWith("goal"))) marks.push("goal");
+      }
+      if (message.bookmark) marks.push("bookmark");
+      return marks;
+    }
+    function snippetOf(message) {
+      const text = message.role === "assistant"
+        ? (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join(" ")
+        : message.text || "";
+      return text.replace(/\s+/g, " ").trim().slice(0, 140);
+    }
+    function renderOutline() {
+      cancelAnimationFrame(outlineFrame);
+      outlineFrame = requestAnimationFrame(drawOutline);
+    }
+    function drawOutline() {
+      const strip = $("#chat-outline"), scroller = $("#conversation-scroll");
+      const messages = state.current?.messages || [];
+      const shown = state.settings.show_outline !== false && messages.length >= 6 && !!scroller;
+      strip.classList.toggle("hidden", !shown);
+      if (!shown) return;
+      const total = Math.max(1, scroller.scrollHeight);
+      const top = scroller.offsetTop, height = scroller.clientHeight;
+      strip.style.top = top + "px";
+      strip.style.height = height + "px";
+      const rows = [];
+      for (const message of messages) {
+        const marks = marksOf(message);
+        if (!marks.length) continue;
+        const article = document.querySelector(`#messages [data-message="${CSS.escape(message.id)}"]`);
+        if (!article) continue;
+        const at = Math.min(97, Math.max(1, (100 * article.offsetTop) / total));
+        const kind = ["error", "goal", "bookmark", "user"].find((name) => marks.includes(name));
+        rows.push(`<button class="outline-mark ${kind}" style="top:${at}%" data-action="outline-jump" data-message="${escape(message.id)}" title="${escape(t("outline_" + kind) + (snippetOf(message) ? ": " + snippetOf(message) : ""))}" aria-label="${escape(t("outline_" + kind))}"></button>`);
+      }
+      const view = `<span class="outline-view" style="top:${(100 * scroller.scrollTop) / total}%;height:${Math.max(3, (100 * height) / total)}%"></span>`;
+      Transcript.markup(strip, view + rows.join(""));
+    }
+    document.addEventListener("scroll", (event) => {
+      if (event.target?.id === "conversation-scroll" && !$("#chat-outline").classList.contains("hidden")) {
+        const view = $("#chat-outline .outline-view"), scroller = event.target;
+        if (view) view.style.top = (100 * scroller.scrollTop) / Math.max(1, scroller.scrollHeight) + "%";
+      }
+    }, true);
+    addEventListener("resize", renderOutline);
+
+    /* -- Settings profiles --------------------------------------------------------------------- */
+    const profiles = () => state.settings.settings_profiles || [];
+    function profilesPage(toggle) {
+      const rows = profiles().map((row) => {
+        const active = state.settings.active_profile === row.id;
+        return `<div class="profile-row${active ? " active" : ""}" data-profile="${escape(row.id)}">` +
+          `<span class="profile-name"><strong>${escape(row.name)}</strong>` +
+          `<small>${active ? escape(t(row.changed ? "profileActiveChanged" : "profileActive")) + " · " : ""}${row.has_key ? escape(t("profileWithKey")) + " · " : ""}${escape(new Date((row.saved || 0) * 1000).toLocaleString(state.settings.language || "ru"))}</small></span>` +
+          `<button class="btn" data-action="profile-apply" data-id="${escape(row.id)}">${escape(t("profileApply"))}</button>` +
+          `<button class="icon-button small" data-action="profile-overwrite" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileOverwrite"))}" aria-label="${escape(t("profileOverwrite"))}">${icon("refresh")}</button>` +
+          `<button class="icon-button small" data-action="profile-rename" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileRename"))}" aria-label="${escape(t("profileRename"))}">${icon("edit")}</button>` +
+          `<button class="icon-button small" data-action="profile-delete" data-id="${escape(row.id)}" title="${escape(t("profileDelete"))}" aria-label="${escape(t("profileDelete"))}">${icon("trash")}</button></div>`;
+      }).join("");
+      return `<p class="settings-description">${escape(t("profilesDescription"))}</p>` +
+        toggle("profiles_switcher", "profilesSwitcher", "profilesSwitcherHelp") +
+        `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
+        `<input id="profile-new-name" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
+        `<small>${escape(t("profileSaveHelp"))}</small></div>` +
+        `<div class="profile-list">${rows || `<div class="sidebar-empty">${escape(t("profilesEmpty"))}</div>`}</div>`;
+    }
+    function renderProfileChip() {
+      const chip = $("#profile-chip");
+      const rows = profiles();
+      const shown = state.settings.profiles_switcher !== false && rows.length > 0;
+      chip.classList.toggle("hidden", !shown);
+      if (!shown) return;
+      const active = rows.find((row) => row.id === state.settings.active_profile);
+      Transcript.markup(chip, `${icon("layers")}<span>${escape(active ? active.name : t("profileNone"))}</span>${active?.changed ? "<b>*</b>" : ""}`);
+      chip.title = active?.changed ? t("profileChangedHint") : t("profileSwitch");
+    }
+    async function applyProfile(id) {
+      const settings = await rpc("profile_apply", { id });
+      applySettings(settings);
+      const row = profiles().find((item) => item.id === id);
+      toast(t("profileApplied").replace("{name}", row?.name || ""));
+    }
+    function profileMenu(anchor) {
+      const rows = profiles().map((row) =>
+        `<button class="menu-item" data-action="profile-pick" data-id="${escape(row.id)}">${icon(row.id === state.settings.active_profile ? "check" : "layers")}<span>${escape(row.name)}</span></button>`).join("");
+      popover(anchor, rows + `<div class="menu-separator"></div><button class="menu-item" data-action="profile-settings">${icon("settings")}<span>${escape(t("profilesManage"))}</span></button>`);
+    }
+
+    async function handle(action, data, button) {
+      switch (action) {
+        case "todo-fold":
+          folded = !folded;
+          write("todoFolded", folded);
+          renderTodo();
+          return true;
+        case "outline-jump":
+          revealMessage(data.message);
+          return true;
+        case "profile-menu":
+          profileMenu(button);
+          return true;
+        case "profile-settings":
+          closePopover();
+          await openSettings("profiles");
+          return true;
+        case "profile-pick":
+          closePopover();
+          await applyProfile(data.id);
+          return true;
+        case "profile-apply":
+          await applyProfile(data.id);
+          renderSettings();
+          return true;
+        case "profile-save": {
+          const name = $("#profile-new-name")?.value.trim();
+          if (!name) {
+            $("#profile-new-name")?.focus();
+            return true;
+          }
+          applySettings(await rpc("profile_save", { name }));
+          renderSettings();
+          toast(t("profileSaved").replace("{name}", name));
+          return true;
+        }
+        case "profile-overwrite":
+          if (button.dataset.armed !== "1") {
+            button.dataset.armed = "1";
+            button.classList.add("armed");
+            button.title = t("profileOverwriteConfirm");
+            return true;
+          }
+          applySettings(await rpc("profile_save", { name: data.name, id: data.id }));
+          renderSettings();
+          toast(t("profileSaved").replace("{name}", data.name));
+          return true;
+        case "profile-rename": {
+          const row = button.closest(".profile-row");
+          const name = row.querySelector(".profile-name");
+          name.innerHTML = `<input class="profile-rename-input" maxlength="60" value="${escape(data.name)}" data-id="${escape(data.id)}">`;
+          const input = name.querySelector("input");
+          input.focus();
+          input.select();
+          const done = async (save) => {
+            if (input.dataset.done) return;
+            input.dataset.done = "1";
+            if (save && input.value.trim() && input.value.trim() !== data.name)
+              applySettings(await rpc("profile_rename", { id: data.id, name: input.value.trim() }));
+            renderSettings();
+          };
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") done(true);
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              done(false);
+            }
+          });
+          input.addEventListener("blur", () => done(true));
+          return true;
+        }
+        case "profile-delete":
+          if (button.dataset.armed !== "1") {
+            button.dataset.armed = "1";
+            button.classList.add("armed");
+            button.title = t("profileDeleteConfirm");
+            return true;
+          }
+          applySettings(await rpc("profile_delete", { id: data.id }));
+          renderSettings();
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    return { renderTodo, renderOutline, profilesPage, renderProfileChip, applyProfile, handle, profiles };
+  } };
+})();

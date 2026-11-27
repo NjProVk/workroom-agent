@@ -1,0 +1,133 @@
+"""Find words in every chat: the user's messages, the agent's answers and its tool calls.
+
+Every word of the query must appear in the same piece (a message, or one tool call with its
+arguments and result); case does not matter. Runs away from the UI thread over a snapshot of
+the chats, so it only reads.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+
+SNIPPET_BEFORE, SNIPPET_AFTER = 70, 130
+PER_CHAT = 6
+
+
+def _pieces(message, errors_only=False):
+    """(kind, tool name, text) for each searchable part of a message; with errors_only, only
+    tool calls that failed and error notes."""
+    if errors_only:
+        for block in message.get("blocks") or []:
+            if block.get("type") == "tool" and block.get("state") == "error":
+                name = str(block.get("name") or "tool")
+                yield "tool", name, f"{name}\n{block.get('result') or ''}"
+            elif block.get("type") == "error":
+                yield "error", "", str(block.get("text") or "")
+        return
+    if message.get("role") in {"user", "steering"}:
+        yield ("automatic" if message.get("automatic") else message["role"]), "", str(message.get("text") or "")
+        return
+    for block in message.get("blocks") or []:
+        kind = block.get("type")
+        if kind == "content":
+            yield "assistant", "", str(block.get("text") or "")
+        elif kind == "tool":
+            try:
+                arguments = json.dumps(block.get("args") or {}, ensure_ascii=False)
+            except (TypeError, ValueError):
+                arguments = str(block.get("args"))
+            name = str(block.get("name") or "tool")
+            yield "tool", name, f"{name} {arguments}\n{block.get('result') or ''}"
+        elif kind == "error":
+            yield "error", "", str(block.get("text") or "")
+
+
+def _snippet(text, folded, words):
+    start = min(folded.find(word) for word in words) if words else 0
+    left, right = max(0, start - SNIPPET_BEFORE), min(len(text), start + SNIPPET_AFTER)
+    piece = re.sub(r"\s+", " ", text[left:right]).strip()
+    return ("…" if left else "") + piece + ("…" if right < len(text) else "")
+
+
+def _since(filters):
+    value = str((filters or {}).get("since") or "")
+    try:
+        moment = datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+    if moment is not None and moment.tzinfo is None:
+        moment = moment.astimezone()
+    return moment
+
+
+def _folder(path):
+    try:
+        return str(Path(path).resolve()).casefold()
+    except (OSError, ValueError):
+        return str(path or "").casefold()
+
+
+def search(sessions, query: str, limit: int = 80, filters: dict | None = None) -> dict:
+    """filters: bookmarks (only bookmarked messages), errors (only failed tool calls and errors),
+    since (an ISO time: messages from then on), folder (only chats in that project folder).
+    With a filter on, an empty query lists what the filter keeps."""
+    filters = filters or {}
+    words = [word for word in str(query or "").casefold().split() if word][:8]
+    filtered = bool(filters.get("bookmarks") or filters.get("errors") or filters.get("since") or filters.get("folder"))
+    if (not words or sum(map(len, words)) < 2) and not filtered:
+        return {"query": query, "results": [], "chats": 0, "more": False}
+    since, folder = _since(filters), _folder(filters["folder"]) if filters.get("folder") else ""
+    results, chats, more = [], 0, False
+    for session in sorted(sessions, key=lambda row: str(row.get("updated") or ""), reverse=True):
+        if folder and _folder(session.get("project")) != folder:
+            continue
+        found = 0
+        for agent_id, agent_name, message, kind, tool, text, folded in _hits(session, words, filters, since):
+            if found >= PER_CHAT or len(results) >= limit:
+                more = True
+                break
+            found += 1
+            results.append({"session_id": session["id"], "title": session.get("title") or "",
+                            "project": session.get("project") or "", "updated": session.get("updated") or "",
+                            "archived": bool(session.get("archived")), "message_id": message.get("id") or "",
+                            "agent_id": agent_id, "agent_name": agent_name, "kind": kind, "tool": tool,
+                            "at": message.get("at") or "", "snippet": _snippet(text, folded, words)})
+        chats += bool(found)
+        if len(results) >= limit and more:
+            break
+    return {"query": query, "results": results, "chats": chats, "more": more}
+
+
+def _when(message, session):
+    for value in (message.get("at"), session.get("updated")):
+        try:
+            moment = datetime.fromisoformat(str(value)) if value else None
+        except ValueError:
+            continue
+        if moment is not None:
+            return moment if moment.tzinfo else moment.astimezone()
+    return None
+
+
+def _hits(session, words, filters=None, since=None):
+    """Matching messages of a chat and of its subagents, one hit per message."""
+    filters = filters or {}
+    groups = [("", "", session.get("messages") or [])]
+    if not filters.get("bookmarks"):
+        groups += [(agent_id, str(agent.get("name") or agent_id), agent.get("messages") or [])
+                   for agent_id, agent in (session.get("subagents") or {}).items()]
+    for agent_id, agent_name, messages in groups:
+        for message in list(messages):
+            if filters.get("bookmarks") and not message.get("bookmark"):
+                continue
+            if since is not None:
+                moment = _when(message, session)
+                if moment is None or moment < since:
+                    continue
+            for kind, tool, text in _pieces(message, errors_only=bool(filters.get("errors"))):
+                folded = text.casefold()
+                if all(word in folded for word in words):
+                    yield agent_id, agent_name, message, kind, tool, text, folded
+                    break

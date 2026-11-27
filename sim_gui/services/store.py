@@ -1,0 +1,357 @@
+"""SQLite conversation storage; interrupted sessions recover on the next launch.
+
+Deleted chats go to a trash table first; a copy of the whole database is made once a day."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import queue
+import sqlite3
+import threading
+import time
+import uuid
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+FINISHED = {"completed", "error", "cancelled", "timeout", "interrupted"}
+UPSERT ="INSERT INTO sessions VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data"
+
+
+class Store:
+    def __init__(self, directory: Path):
+        directory.mkdir(parents=True, exist_ok=True)
+        self.path = directory / "sessions.sqlite3"
+        self.connection = sqlite3.connect(self.path)
+        self.connection.execute("PRAGMA journal_mode=WAL")
+        self.connection.execute("PRAGMA synchronous=NORMAL")
+        self.writes = queue.Queue()
+        self.writer = None
+        self.backup_lock = threading.Lock()  # the hourly check and a manual copy never overlap
+        self.connection.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, updated TEXT, data TEXT NOT NULL)")
+        self.connection.execute("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        # Deleted chats wait here until restored or until their time runs out.
+        self.connection.execute("CREATE TABLE IF NOT EXISTS trash (id TEXT PRIMARY KEY, deleted TEXT NOT NULL, data TEXT NOT NULL, draft TEXT)")
+        self.connection.commit()
+
+    def list(self) -> list[dict]:
+        return [json.loads(row[0]) for row in self.connection.execute("SELECT data FROM sessions ORDER BY updated DESC")]
+
+    def get(self, session_id: str) -> dict:
+        row = self.connection.execute("SELECT data FROM sessions WHERE id=?", (session_id,)).fetchone()
+        if not row:
+            raise ValueError("Session not found")
+        return json.loads(row[0])
+
+    def create(self, project: str, options: dict, identifier: str = "") -> dict:
+        session = {"id": identifier or uuid.uuid4().hex, "title": "", "project": str(Path(project).resolve()),
+                   "created": now(), "updated": now(), "pinned": False, "archived": False,
+                   "messages": [], "stats": {}, "options": options, "status": "idle"}
+        self.save(session)
+        return session
+
+    def save(self, session: dict) -> None:
+        self.settle()
+        self.connection.execute(UPSERT, (session["id"], session["updated"], json.dumps(session, ensure_ascii=False)))
+        self.connection.commit()
+
+    def save_later(self, session: dict) -> None:
+        """Serialize now, while the caller owns the dict; commit away from the UI thread."""
+        self.writes.put((session["id"], session["updated"], json.dumps(session, ensure_ascii=False)))
+        if self.writer is None:
+            self.writer = threading.Thread(target=self.write_queued, name="session-writer", daemon=True)
+            self.writer.start()
+
+    def write_queued(self) -> None:
+        connection = sqlite3.connect(self.path)
+        connection.execute("PRAGMA synchronous=NORMAL")
+        try:
+            while True:
+                row = self.writes.get()
+                try:
+                    if row is None:
+                        return
+                    connection.execute(UPSERT, row)
+                    connection.commit()
+                finally:
+                    self.writes.task_done()
+        finally:
+            connection.close()
+
+    def settle(self) -> None:
+        """Wait for queued writes so a later delete or read cannot be overtaken."""
+        if self.writer is not None:
+            self.writes.join()
+
+    def close(self) -> None:
+        if self.writer is not None:
+            self.writes.put(None)
+            self.writer.join(5)
+            self.writer = None
+        self.connection.close()
+
+    def delete(self, session_id: str) -> None:
+        self.settle()
+        with self.connection:
+            self.connection.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+            self.connection.execute("DELETE FROM drafts WHERE id=?", (session_id,))
+
+    def trash(self, session_id: str) -> None:
+        """Move a chat to the trash: it leaves the list but can be restored with its draft."""
+        self.settle()
+        with self.connection:
+            row = self.connection.execute("SELECT data FROM sessions WHERE id=?", (session_id,)).fetchone()
+            if not row:
+                raise ValueError("Session not found")
+            draft = self.connection.execute("SELECT data FROM drafts WHERE id=?", (session_id,)).fetchone()
+            self.connection.execute("INSERT OR REPLACE INTO trash VALUES (?,?,?,?)",
+                                    (session_id, now(), row[0], draft[0] if draft else None))
+            self.connection.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+            self.connection.execute("DELETE FROM drafts WHERE id=?", (session_id,))
+
+    def trashed(self) -> list[dict]:
+        """Chats in the trash, newest deletion first, without their messages."""
+        rows = []
+        for identifier, deleted, data in self.connection.execute("SELECT id, deleted, data FROM trash ORDER BY deleted DESC"):
+            try:
+                session = json.loads(data)
+            except ValueError:
+                continue
+            rows.append({"id": identifier, "deleted": deleted, "title": session.get("title", ""),
+                         "project": session.get("project", ""), "updated": session.get("updated", ""),
+                         "messages": len(session.get("messages") or [])})
+        return rows
+
+    def restore(self, session_id: str) -> dict:
+        """Put a chat from the trash back in the list, as it was when deleted."""
+        self.settle()
+        with self.connection:
+            row = self.connection.execute("SELECT data, draft FROM trash WHERE id=?", (session_id,)).fetchone()
+            if not row:
+                raise ValueError("This chat is no longer in the trash")
+            session = json.loads(row[0])
+            session["status"] = "idle"
+            session.pop("question", None)
+            self.connection.execute(UPSERT, (session_id, session.get("updated", now()), json.dumps(session, ensure_ascii=False)))
+            if row[1]:
+                self.connection.execute("INSERT OR REPLACE INTO drafts VALUES (?,?)", (session_id, row[1]))
+            self.connection.execute("DELETE FROM trash WHERE id=?", (session_id,))
+        return session
+
+    def purge(self, session_id: str = "", older_than_days: float | None = None) -> list[str]:
+        """Delete chats from the trash for good: one, everything, or those deleted long enough ago."""
+        self.settle()
+        rows = self.connection.execute("SELECT id, deleted FROM trash").fetchall()
+        if session_id:
+            chosen = [identifier for identifier, _ in rows if identifier == session_id]
+        elif older_than_days is not None:
+            limit = datetime.now(timezone.utc).timestamp() - older_than_days * 86400
+            chosen = []
+            for identifier, deleted in rows:
+                try:
+                    if datetime.fromisoformat(deleted).timestamp() < limit:
+                        chosen.append(identifier)
+                except ValueError:
+                    chosen.append(identifier)
+        else:
+            chosen = [identifier for identifier, _ in rows]
+        with self.connection:
+            self.connection.executemany("DELETE FROM trash WHERE id=?", [(identifier,) for identifier in chosen])
+        return chosen
+
+    def backup(self, folder: Path, keep: int) -> Path | None:
+        """Today's copy of the database (one a day), keeping the newest `keep` copies.
+        Uses its own connections, so it may run away from the UI thread."""
+        if keep <= 0:
+            return None
+        with self.backup_lock:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / f"sessions-{datetime.now().strftime('%Y-%m-%d')}.sqlite3"
+            made = None
+            if not target.exists():
+                temporary = folder / f".sessions-{uuid.uuid4().hex}.tmp"
+                source, copy = sqlite3.connect(self.path), sqlite3.connect(temporary)
+                try:
+                    source.backup(copy)
+                finally:
+                    copy.close()
+                    source.close()
+                temporary.replace(target)
+                made = target
+            for old in sorted(folder.glob("sessions-????-??-??.sqlite3"))[:-keep]:
+                old.unlink(missing_ok=True)
+            return made
+
+    def drafts(self) -> dict:
+        return {row[0]: json.loads(row[1]) for row in self.connection.execute("SELECT id,data FROM drafts")}
+
+    def save_draft(self, identifier: str, draft: dict) -> None:
+        self.connection.execute("INSERT INTO drafts VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+                                (identifier, json.dumps(draft, ensure_ascii=False)))
+        self.connection.commit()
+
+
+def backup_sessions(path: Path) -> list[dict]:
+    """The chats saved in a database copy, opened read-only (the copy is never changed)."""
+    connection = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        rows = connection.execute("SELECT data FROM sessions").fetchall()
+        try:
+            rows += connection.execute("SELECT data FROM trash").fetchall()
+        except sqlite3.OperationalError:
+            pass  # a copy made before the trash existed
+    finally:
+        connection.close()
+    sessions = {}
+    for (data,) in rows:
+        try:
+            session = json.loads(data)
+        except ValueError:
+            continue
+        if isinstance(session, dict) and session.get("id") and isinstance(session.get("messages"), list):
+            sessions.setdefault(session["id"], session)
+    return list(sessions.values())
+
+
+def apply_event(session: dict, event: dict) -> None:
+    """Project core stream events into a serializable transcript, in stream order."""
+    kind, payload = event.get("type"), event.get("payload")
+    messages = session["messages"]
+    if kind == "file_changes":
+        session["changes"] = payload
+        return
+    if kind in {"subagent_status", "subagent_event"}:
+        agents = session.setdefault("subagents", {})
+        identifier = payload["id"]
+        agent = agents.setdefault(identifier, {"id": identifier, "name": identifier, "status": "running", "messages": [], "stats": {}})
+        if kind == "subagent_status":
+            run = payload.get("run", 1)
+            if agent.get("status") in FINISHED and payload.get("status") == "running" and run <= agent.get("run", 1):
+                return  # a late "running" report must not revive a finished run; a follow-up is a new run
+            if payload.get("followup") and payload.get("status") == "running" and agent.get("followup_run") != run:
+                # The parent continued this subagent: its message joins the subagent's transcript.
+                agent["followup_run"] = run
+                agent["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": str(payload["followup"]),
+                                          "attachments": [], "images": []})
+            agent.update(payload)
+            if agent["status"] != "running":
+                apply_event(agent, {"type": "turn_finished"})
+                agent["status"] = payload["status"]
+        else:
+            apply_event(agent, payload["event"])
+        return
+    if kind in {"ready", "status"}:
+        if isinstance(payload, dict):
+            session["stats"].update(payload)
+        return
+    if kind == "stats":
+        if isinstance(payload, dict):
+            if "out_tok" in payload:
+                session["stats"]["total_tok"] = session["stats"].get("total_tok", 0) + payload.get("in_tok", 0) + payload["out_tok"]
+                # A live turn adds its wall-clock time when it finishes; replayed history has only this figure.
+                if "turn_started" not in session["stats"]:
+                    session["stats"]["total_elapsed"] = round(session["stats"].get("total_elapsed", 0) + payload.get("elapsed", 0), 2)
+                session["stats"]["total_estimated"] = session["stats"].get("total_estimated", False) or payload.get("tps_estimated", False)
+            session["stats"].update(payload)
+        return
+    if kind == "telemetry":
+        session["stats"].update(payload)
+        return
+    if kind in {"tool_catalog", "mcp_state", "pause"}:
+        session[kind] = payload
+        return
+    if kind in {"turn_finished", "worker_exit"}:
+        session["status"] = "idle"
+        session.pop("pause", None)
+        started = session.get("stats", {}).pop("turn_started", None)
+        if started:
+            spent = max(0.0, time.time() - started)
+            session["stats"]["total_elapsed"] = round(session["stats"].get("total_elapsed", 0) + spent, 2)
+            if messages and messages[-1]["role"] == "assistant":
+                messages[-1]["elapsed"] = round(messages[-1].get("elapsed", 0) + spent, 1)
+        if kind == "worker_exit" or not session.get("question", {}).get("subagent_id"):
+            session.pop("question", None)
+        elif session.get("question"):
+            session["question"]["return_status"] = "idle"
+        if messages and messages[-1]["role"] == "assistant":
+            if kind == "worker_exit" and not messages[-1].get("complete"):
+                messages[-1]["interrupted"] = True
+            messages[-1]["complete"] = True
+            for block in messages[-1]["blocks"]:
+                if block.get("state") == "running":
+                    block["state"] = "interrupted"
+        if kind == "worker_exit":
+            session.pop("engine_only", None)
+            session["browser_connected"] = False
+            for agent in session.get("subagents", {}).values():
+                if agent.get("status") == "running":
+                    apply_event(agent, {"type": "turn_finished"})
+                    agent["status"] = "interrupted"
+        return
+    if kind == "question":
+        session["question"] = {**payload, "return_status": session.get("status", "idle")}
+        if not (payload.get("subagent_id") and session.get("status") == "idle"):
+            session["status"] = "waiting"
+        return
+    if kind == "question_resolved":
+        previous = session.get("question", {}).get("return_status", "running")
+        if session.get("question", {}).get("id") == payload.get("id"):
+            session.pop("question", None)
+            session["status"] = "idle" if previous == "idle" else "running"
+        return
+    if kind not in {"content", "thinking", "thinking_done", "tool_args", "tool_call", "tool_result", "error", "cancelled", "done", "notice",
+                    "thinking_stopped"}:
+        return
+    if not messages or messages[-1]["role"] != "assistant" or messages[-1].get("complete"):
+        messages.append({"id": uuid.uuid4().hex, "role": "assistant", "blocks": [], "complete": False})
+    blocks = messages[-1]["blocks"]
+    if kind in {"content", "thinking"}:
+        if blocks and blocks[-1]["type"] == kind:
+            blocks[-1]["text"] += str(payload or "")
+        else:
+            blocks.append({"type": kind, "text": str(payload or "")})
+    elif kind == "tool_args":
+        # Avoid writing every partial JSON token to the database.
+        session["activity"] = str((payload or {}).get("name", "tool"))
+    elif kind == "tool_call":
+        data = payload if isinstance(payload, dict) else {"name": str(payload)}
+        blocks.append({"type": "tool", "name": data.get("name", "tool"), "args": data.get("args", {}),
+                       "call_id": data.get("call_id") or data.get("id", ""), "state": "running", "result": ""})
+    elif kind == "tool_result":
+        data = payload if isinstance(payload, dict) else {"content": str(payload)}
+        call_id = data.get("call_id") or data.get("tool_call_id")
+        block = next((b for b in blocks if b["type"] == "tool" and b["state"] == "running"
+                      and ((call_id and b.get("call_id") == call_id) or (not call_id and b["name"] == data.get("name")))), None)
+        if block is None:
+            block = {"type": "tool", "name": data.get("name", "tool"), "args": {}}
+            blocks.append(block)
+        block["result"] = str(data.get("content", ""))
+        if isinstance(data.get("args"), dict):
+            block["args"] = data["args"]  # a step the app shows says at the end how it went
+        for key in ("output", "media", "result_chars", "result_bytes"):
+            if key in data:
+                block[key] = data[key]
+        block["state"] = "error" if data.get("failed") or block["result"].lower().startswith(
+            ("error", "ошибка", "tool call denied")) else "done"
+    elif kind == "error":
+        messages[-1]["interrupted"] = True
+        blocks.append({"type": "error", "text": str(payload)})
+    elif kind == "notice":
+        if isinstance(payload, dict):
+            # A notice in the reader's language (key) with the raw detail beside it.
+            blocks.append({"type": "notice", "text": str(payload.get("detail") or ""), "key": payload.get("key"),
+                           "detail": str(payload.get("detail") or "")})
+        else:
+            blocks.append({"type": "notice", "text": str(payload)})
+    elif kind == "thinking_stopped":
+        # Shown in the reader's language; the text is the fallback.
+        blocks.append({"type": "notice", "text": "Reasoning stopped by the user.", "key": "thinkingStopped"})
+    elif kind == "cancelled":
+        messages[-1]["cancelled"] = True
+    elif kind == "done":
+        # AgentModel.done is a memory summary including traces; never replace streamed prose with it.
+        if not any(b["type"] == "content" for b in blocks) and payload and not any(b["type"] == "tool" for b in blocks):
+            blocks.append({"type": "content", "text": str(payload)})

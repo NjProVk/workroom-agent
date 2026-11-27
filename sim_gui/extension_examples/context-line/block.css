@@ -1,0 +1,10 @@
+.line { cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.line:hover { color: var(--ink); }
+.page { max-width: 720px; }
+.page h2 { font-size: 18px; font-weight: 600; margin: 0 0 2px; }
+.page h3 { font-size: 13px; font-weight: 600; margin: 22px 0 6px; }
+.muted { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+td { padding: 5px 8px; border-bottom: 1px solid var(--line); }
+td.number { text-align: right; width: 7em; }
+td.code { font-family: var(--font-code, Consolas, monospace); font-size: 11px; }

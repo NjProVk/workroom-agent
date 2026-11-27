@@ -1,0 +1,110 @@
+"""Desktop MCP configuration and explicit argument-scoped approval rules."""
+import ipaddress
+import json
+from pathlib import Path
+import re
+from urllib.parse import urlsplit
+
+NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
+ANY_TOOL = "*"
+LAN = tuple(ipaddress.ip_network(value) for value in (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7",
+))
+
+
+def local_url(url):
+    parsed = urlsplit(url)
+    try:
+        address = ipaddress.ip_address("127.0.0.1" if parsed.hostname == "localhost" else parsed.hostname or "")
+    except ValueError:
+        address = None
+    if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password or not any(address in net for net in LAN if address):
+        raise ValueError("Use an HTTP(S) URL with localhost or a literal loopback or private LAN IP")
+    return url
+
+
+def server_config(value):
+    if not isinstance(value, dict):
+        raise ValueError("MCP configuration must be an object")
+    transport = value.get("transport", "stdio")
+    if transport == "stdio":
+        command = value.get("command", "")
+        args = value.get("args", [])
+        env = value.get("env", {})
+        if not isinstance(command, str) or not command.strip() or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+            raise ValueError("Enter a command and an array of string arguments")
+        if not isinstance(env, dict) or not all(isinstance(a, str) for a in env.values()):
+            raise ValueError("Environment values must be strings")
+        return {"transport": "stdio", "command": command, "args": args, "env": env}
+    if transport not in {"streamable_http", "sse"}:
+        raise ValueError("Unknown MCP transport")
+    url = value.get("url", "")
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Enter an HTTP(S) MCP URL without credentials in the address")
+    headers = value.get("headers", {})
+    if not isinstance(headers, dict) or not all(isinstance(a, str) for a in headers.values()):
+        raise ValueError("HTTP header values must be strings")
+    return {"transport": transport, "url": url, "headers": headers}
+
+
+def import_servers(text):
+    """Accept the mcpServers JSON that MCP documentation usually shows."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ValueError(f"This is not valid JSON: {exc}") from exc
+    servers = data.get("mcpServers", data) if isinstance(data, dict) else None
+    if not isinstance(servers, dict) or not servers:
+        raise ValueError("Paste an object with mcpServers")
+    result = {}
+    for name, config in servers.items():
+        if not NAME.fullmatch(str(name)) or not isinstance(config, dict):
+            raise ValueError(f"Invalid MCP server: {name}")
+        transport = config.get("transport") or config.get("type") or ("streamable_http" if config.get("url") else "stdio")
+        transport = {"http": "streamable_http", "streamable-http": "streamable_http"}.get(transport, transport)
+        result[name] = server_config({**config, "transport": transport})
+    return result
+
+
+def configured_servers(engine, overrides):
+    try:
+        data = json.loads((Path(engine) / "mcp_servers.json").read_text(encoding="utf-8"))
+        inherited = data.get("mcpServers", data)
+    except (OSError, ValueError, AttributeError):
+        inherited = {}
+    servers = {k: v for k, v in inherited.items() if isinstance(v, dict)} if isinstance(inherited, dict) else {}
+    for name, config in overrides.items():
+        if config is None:
+            servers.pop(name, None)
+        else:
+            servers[name] = config
+    return servers
+
+
+def approval_rules(rules):
+    if not isinstance(rules, list) or len(rules) > 500:
+        raise ValueError("Expected a list of up to 500 MCP approvals")
+    for rule in rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get("server"), str) or not NAME.fullmatch(rule["server"]):
+            raise ValueError("Enter the exact MCP server name")
+        if not isinstance(rule.get("tool"), str) or not (rule["tool"] == ANY_TOOL or NAME.fullmatch(rule["tool"])):
+            raise ValueError("Enter the exact MCP tool name")
+        if rule.get("args") is not None and not isinstance(rule["args"], dict):
+            raise ValueError("Exact arguments must be a JSON object")
+        if rule.get("ask") is not None and (not isinstance(rule["ask"], bool) or (
+                rule["ask"] and (rule["tool"] == ANY_TOOL or rule.get("args") is not None))):
+            raise ValueError("An exception from allow-all names one tool")
+    return rules
+
+
+def matches(rules, server, tool, arguments):
+    """An "ask" rule exempts one tool from its server's allow-all; rules for the tool itself still apply."""
+    excluded = any(rule.get("ask") and rule["server"] == server and rule["tool"] == tool for rule in rules)
+    return any(not rule.get("ask") and rule["server"] == server
+               and (rule["tool"] == tool or (rule["tool"] == ANY_TOOL and not excluded))
+               and (rule.get("args") is None or fingerprint(rule["args"]) == fingerprint(arguments)) for rule in rules)
+
+
+def fingerprint(arguments):
+    return json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

@@ -1,0 +1,204 @@
+"""The page: the cache on answers, answer variants, the hunk review card, the task list, the chat's
+outline, settings profiles, hooks, the chat beside, and the turn timeline tab."""
+import json
+import re
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from test_frontend import builtin, page, preload  # noqa: F401,E402 (fixture)
+from test_interface_additions import setting  # noqa: E402
+
+
+def open_chat(page):  # noqa: F811
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+
+
+def change(page, script, *values):  # noqa: F811
+    page.evaluate("(values) => { const s = window.__fixture.session; (" + script + ")(s, ...values); window.__fixture.emit(); }", list(values))
+
+
+def last_call(page, method):  # noqa: F811
+    return page.evaluate("(method) => window.__fixture.calls.filter((c) => c.method === method).at(-1)?.args", method)
+
+
+def test_an_answer_shows_its_cache_and_what_was_lost(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { s.messages[1].usage = { read: 42000, written: 800, calls: 2, exact: true,
+      cache: { calls: 2, cached: 41000, fresh_first: 1200, fresh: 3400, lost: 39000, worst: 39500, cause: 'tools' } }; }""")
+    chip = page.locator('.message.assistant .cache-chip').first
+    expect(chip).to_contain_text('кэш 41K · заново 3,4K')
+    expect(chip).to_have_class(re.compile(r"\bwarn\b"))
+    expect(chip).to_contain_text('потеряно 39K: изменился набор инструментов')
+    assert "41 000" in chip.get_attribute("title").replace("\u00a0", " ")
+    setting(page, cache_warn_tokens=50000)
+    expect(page.locator('.message.assistant .cache-chip.warn')).to_have_count(0)
+    setting(page, show_cache_stats=False)
+    expect(page.locator('.message.assistant .cache-chip')).to_have_count(0)
+
+
+def test_the_last_answer_is_written_again_and_its_variants_paged(page):  # noqa: F811
+    open_chat(page)
+    answer = page.locator('.message.assistant').last
+    answer.hover()
+    answer.locator('[data-action="message-regenerate"]').click()
+    assert last_call(page, "regenerate")["id"] == "fixture-session"
+    change(page, """(s) => { const last = s.messages.at(-1); last.variants = [{ blocks: [{ type: 'content', text: 'An older answer.' }] }];
+      last.variant_index = 1; }""")
+    switch = page.locator('.message.assistant').last.locator('.variant-switch')
+    expect(switch).to_contain_text('2/2')
+    switch.locator('[data-action="variant"][data-index="0"]').click()
+    assert last_call(page, "variant")["index"] == 0
+    expect(page.locator('.message.assistant').last).to_contain_text('An older answer.')
+    expect(page.locator('.message.assistant').last.locator('.variant-switch')).to_contain_text('1/2')
+    setting(page, answer_variants=False)
+    expect(page.locator('.variant-switch')).to_have_count(0)
+
+
+def test_a_file_change_is_accepted_hunk_by_hunk(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { s.status = 'waiting'; s.question = { id: 'q-h', kind: 'hunks', message: 'Review',
+      hunks: { path: 'src/search.py', tool: 'write_file', new_file: false, items: [
+        { header: '@@ -1,3 +1,3 @@', lines: [' import os', '-old = 1', '+new = 1'], added: 1, removed: 1, cut: 0 },
+        { header: '@@ -10,3 +10,3 @@', lines: ['-x = 2', '+x = 3'], added: 1, removed: 1, cut: 0 }] } }; }""")
+    card = page.locator('#question')
+    expect(card).to_contain_text('src/search.py')
+    expect(card.locator('.hunk')).to_have_count(2)
+    expect(card.locator('.hunk .diff-add').first).to_have_text('+new = 1')
+    card.locator('[data-hunk-check="1"]').uncheck()
+    expect(card.locator('[data-action="hunks-apply"]')).to_have_text('Применить выбранное (1 из 2)')
+    card.locator('#hunk-note').fill('x stays 2')
+    card.locator('[data-action="hunks-apply"]').click()
+    answer = last_call(page, "answer")
+    assert answer["question_id"] == "q-h" and json.loads(answer["value"]) == {"accept": [0], "note": "x stays 2"}
+
+
+def test_the_agents_task_list_shows_above_the_field(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { s.status = 'running'; s.messages.push({ id: 'todo-a', role: 'assistant', complete: false, blocks: [
+      { type: 'tool', name: 'todo_write', state: 'done', args: { todos: [
+        { content: 'Read the parser', activeForm: 'Reading the parser', status: 'completed' },
+        { content: 'Fix the bug', activeForm: 'Fixing the bug', status: 'in_progress' },
+        { content: 'Run the tests', activeForm: 'Running the tests', status: 'pending' }] } }] }); }""")
+    panel = page.locator('#todo-panel')
+    expect(panel).to_contain_text('Задачи 1/3')
+    expect(panel.locator('.todo-now')).to_have_text('Fixing the bug')
+    expect(panel.locator('.todo-item.completed')).to_have_text('Read the parser')
+    panel.locator('[data-action="todo-fold"]').click()
+    expect(panel.locator('.todo-list')).to_have_count(0)
+    setting(page, show_todo_panel=False)
+    expect(panel).to_be_hidden()
+
+
+def test_a_long_chat_has_an_outline_to_jump_through(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { for (let n = 0; n < 8; n++) {
+      s.messages.push({ id: 'u' + n, role: 'user', text: 'Request ' + n + ' ' + 'word '.repeat(80), attachments: [] });
+      s.messages.push({ id: 'a' + n, role: 'assistant', complete: true, interrupted: n === 3, bookmark: n === 5,
+        blocks: [{ type: 'content', text: 'Answer ' + n + ' ' + 'line\\n\\n'.repeat(12) }] }); } }""")
+    outline = page.locator('#chat-outline')
+    expect(outline).to_be_visible()
+    expect(outline.locator('.outline-mark.error')).to_have_count(1)
+    expect(outline.locator('.outline-mark.bookmark')).to_have_count(1)
+    assert outline.locator('.outline-mark.user').count() >= 8
+    page.locator('#conversation-scroll').evaluate("node => { node.scrollTop = node.scrollHeight; }")
+    outline.locator('.outline-mark.error').click(force=True)
+    expect(page.locator('#messages [data-message="a3"]')).to_be_in_viewport()
+    setting(page, show_outline=False)
+    expect(outline).to_be_hidden()
+
+
+def test_settings_profiles_are_saved_and_switched(page):  # noqa: F811
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="profiles"]').click()
+    main = page.locator('#settings-main')
+    expect(main).to_contain_text('Профилей пока нет')
+    main.locator('#profile-new-name').fill('Локально, один слот')
+    main.locator('[data-action="profile-save"]').click()
+    assert last_call(page, "profile_save") == {"name": "Локально, один слот"}
+    expect(main.locator('.profile-row.active')).to_contain_text('Локально, один слот')
+    main.locator('#profile-new-name').fill('Облако')
+    main.locator('[data-action="profile-save"]').click()
+    page.keyboard.press('Escape')
+    chip = page.locator('#profile-chip')
+    expect(chip).to_contain_text('Облако')
+    chip.click()
+    page.locator('#popover [data-action="profile-pick"]').first.click()
+    assert last_call(page, "profile_apply") == {"id": "profile-1"}
+    expect(chip).to_contain_text('Локально, один слот')
+    setting(page, profiles_switcher=False)
+    expect(chip).to_be_hidden()
+
+
+def test_hooks_are_set_in_their_own_settings_page(page):  # noqa: F811
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="hooks"]').click()
+    main = page.locator('#settings-main')
+    main.locator('[data-setting="hooks_enabled"]').check()
+    main.locator('[data-action="hook-add"]').click()
+    row = main.locator('.hook-row')
+    row.locator('[data-hook="event"]').select_option('post_tool_use')
+    row.locator('[data-hook="match"]').fill('write_file|edit_file')
+    row.locator('[data-hook="command"]').fill('black .')
+    row.locator('[data-hook="timeout"]').fill('20')
+    expect(main.locator('.hook-help')).to_contain_text('Что получает и что отвечает хук')
+    page.locator('[data-action="save-settings"]').click()
+    saved = last_call(page, "save_settings")
+    assert saved["hooks_enabled"] is True
+    hook = saved["hooks"][0]
+    assert hook["event"] == "post_tool_use" and hook["match"] == "write_file|edit_file" and hook["command"] == "black ." and hook["timeout"] == 20
+
+
+def test_another_chat_opens_beside_the_open_one(page):  # noqa: F811
+    page.evaluate("""() => { const f = window.__fixture;
+      f.sessions.push({ id: 'docs', title: 'Документация', project: 'F:/work/atlas', status: 'idle', created: new Date().toISOString(),
+        updated: new Date().toISOString(), messages: [{ id: 'd1', role: 'user', text: 'Write the docs', attachments: [] },
+        { id: 'd2', role: 'assistant', complete: true, blocks: [{ type: 'content', text: 'The docs are written.' }] }],
+        options: {}, stats: {}, subagents: {} });
+      f.send('session_summary', f.sessions.at(-1)); }""")
+    open_chat(page)
+    page.locator('.session-row[data-id="docs"]').click(button="right")
+    page.locator('#popover [data-action="split-open"]').click()
+    pane = page.locator('#split-pane')
+    expect(pane).to_be_visible()
+    expect(pane.locator('.split-head')).to_contain_text('Документация')
+    expect(pane).to_contain_text('The docs are written.')
+    assert last_call(page, "split_watch") == {"id": "docs"}
+    expect(page.locator('#messages')).to_contain_text('Готово')  # the open chat stays
+    pane.locator('#split-prompt').fill('Add a section on search')
+    pane.locator('[data-action="split-send"]').click()
+    sent = last_call(page, "send")
+    assert sent["id"] == "docs" and sent["split"] is True and sent["text"] == "Add a section on search"
+    pane.locator('[data-action="split-close"]').click()
+    expect(pane).to_be_hidden()
+    assert last_call(page, "split_watch") == {"id": None}
+
+
+def test_the_turn_timeline_has_a_tab_of_its_own(page):  # noqa: F811
+    preload(page, [builtin("turn-timeline")])
+    open_chat(page)
+    change(page, """(s) => { const t0 = Date.now() / 1000 - 120; s.timeline = [{ id: 'turn-1', started: t0, ended: t0 + 95,
+      title: 'Fix the parser', spans: [
+        { lane: 'model', kind: 'prompt', start: t0 + 0.2, end: t0 + 6, label: '', cached: 41000, fresh: 1200, cause: '' },
+        { lane: 'model', kind: 'think', start: t0 + 6, end: t0 + 30, label: '' },
+        { lane: 'model', kind: 'write', start: t0 + 30, end: t0 + 33, label: '' },
+        { lane: 'tools', kind: 'tool', start: t0 + 33, end: t0 + 70, label: 'run_command' },
+        { lane: 'you', kind: 'approval', start: t0 + 33, end: t0 + 40, label: 'Run the tests?' },
+        { lane: 'agent:w1', kind: 'run', start: t0 + 40, end: t0 + 80, label: 'Reviewer' },
+        { lane: 'model', kind: 'write', start: t0 + 80, end: t0 + 95, label: '' }] }]; }""")
+    tab = page.locator('[data-tab-key="ext:turn-timeline"]')
+    expect(tab).to_contain_text('Хронология хода')
+    tab.locator('[data-action="extension-tab"]').click()
+    frame = page.frame_locator('#extension-tab-content .ext-block[data-extension="turn-timeline"] iframe')
+    expect(frame.locator('.tl-title')).to_have_text('Хронология хода')
+    expect(frame.locator('.tl-sub')).to_have_text('Fix the parser')
+    expect(frame.locator('.tl-total strong')).to_have_text('1 мин 35 с')
+    expect(frame.locator('.tl-card')).to_contain_text(['Чтение промпта'])
+    expect(frame.locator('.tl-cache')).to_contain_text('97% из кэша')
+    expect(frame.locator('.tl-cache')).to_contain_text('из кэша 41K · заново 1,2K')
+    expect(frame.locator('.tl-name')).to_have_text(['Модель', 'Инструменты', 'Ты', 'Reviewer'])
+    expect(frame.locator('.tl-span.k-tool')).to_contain_text('run_command')
+    frame.locator('.tl-span.k-prompt').hover()
+    expect(frame.locator('.tl-tip')).to_contain_text('из кэша 41K')

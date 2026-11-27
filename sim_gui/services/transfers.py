@@ -1,0 +1,189 @@
+"""Convert saved CLI and Desktop transcripts to the live block representation."""
+import base64
+import json
+import uuid
+
+from .store import apply_event
+
+
+def text_content(value):
+    if isinstance(value, list):
+        return "\n".join(str(item.get("text", "")) for item in value
+                         if isinstance(item, dict) and item.get("type") in {"text", "output_text"})
+    return str(value or "")
+
+
+def saved_rows(dump):
+    rows = []
+    for row in dump.get("messages", dump.get("history", [])):
+        if isinstance(row, dict):
+            value = {**row, **row["data"]} if isinstance(row.get("data"), dict) else dict(row)
+            value["role"] = value.get("role") or value.get("type") or ""
+            rows.append(value)
+    return rows
+
+
+def cli_transcript(dump, outputs):
+    view = {"messages": [], "stats": {}}
+    rows = saved_rows(dump)
+    journals = [row for row in (dump.get("working_memory") or []) if isinstance(row, dict)]
+    if not journals:
+        journals = [{"tools": cycle} for cycle in (dump.get("tool_cycles") or []) if isinstance(cycle, list)]
+
+    def emit(kind, payload=None):
+        apply_event(view, {"type": kind, "payload": payload})
+
+    def result(name, content, call_id="", failed=False):
+        emit("tool_result", outputs.capture({"name": name, "content": content, "call_id": call_id, "failed": failed}))
+
+    def journal(row):
+        if row.get("thought"):
+            emit("thinking", row["thought"])
+        for call in row.get("tools") or []:
+            if isinstance(call, dict):
+                name = str(call.get("name") or "tool")
+                emit("tool_call", {"name": name, "args": call.get("args", {})})
+                result(name, call.get("content", ""))
+
+    def role(row):
+        return row.get("role", row.get("type"))
+
+    structured = any(row.get("tool_calls") or role(row) == "tool" for row in rows)
+    # Legacy journals omit turns without activity. Do not guess where sparse entries belong.
+    aligned = not structured and bool(journals) and len(journals) == sum(role(row) in {"human", "user"} for row in rows)
+    pending = None
+    index = 0
+    for row in rows:
+        content = row.get("content", "")
+        if role(row) in {"user", "human"}:
+            emit("turn_finished")
+            pending = journals[index] if aligned else None
+            index += 1
+            view["messages"].append({"id": uuid.uuid4().hex, "role": "user",
+                                     "text": text_content(content), "attachments": []})
+        elif role(row) in {"assistant", "ai"}:
+            if pending is not None:
+                journal(pending)
+                pending = None
+            extra = row.get("additional_kwargs")
+            if isinstance(extra, dict):
+                thought = extra.get("reasoning_content") or extra.get("reasoning")
+                if thought:
+                    emit("thinking", text_content(thought))
+            if isinstance(content, list):
+                for part in content:
+                    if not isinstance(part, dict):
+                        continue
+                    kind = part.get("type")
+                    if kind in {"reasoning", "thinking"}:
+                        emit("thinking", part.get("reasoning") or part.get("thinking") or part.get("text") or "")
+                    elif kind in {"text", "output_text"}:
+                        emit("content", part.get("text", ""))
+            elif text_content(content):
+                emit("content", text_content(content))
+            for call in row.get("tool_calls") or []:
+                if isinstance(call, dict):
+                    function = call.get("function") or {}
+                    args = call.get("args", function.get("arguments", {}))
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except ValueError:
+                            pass
+                    emit("tool_call", {"name": call.get("name") or function.get("name") or "tool",
+                                       "args": args, "call_id": call.get("id", "")})
+        elif role(row) == "tool":
+            result(row.get("name") or "tool", content, row.get("tool_call_id", ""), row.get("status") == "error")
+    if pending is not None:
+        journal(pending)
+    emit("turn_finished")
+    if not aligned:
+        for row in journals:
+            if structured and not row.get("thought"):
+                continue
+            emit("notice", "CLI · Journal")
+            journal({"thought": row.get("thought")} if structured else row)
+            emit("turn_finished")
+    return view["messages"]
+
+
+def desktop_transcript(data, outputs):
+    source = data["session"]
+    bundled = data.get("outputs") or {}
+
+    def messages(rows):
+        result = []
+        for row in rows:
+            role = row.get("role")
+            message = {"id": uuid.uuid4().hex, "role": role}
+            if role in {"user", "steering"}:
+                message.update(text=text_content(row.get("text")), attachments=[])
+            elif role == "assistant":
+                message.update(complete=True, interrupted=bool(row.get("interrupted")),
+                               cancelled=bool(row.get("cancelled")), blocks=[])
+                for block in row.get("blocks", []):
+                    kind = block.get("type")
+                    if kind == "tool":
+                        identifier = block.get("output", {}).get("id")
+                        content = block.get("result", "")
+                        if identifier in bundled:
+                            content = base64.b64decode(bundled[identifier], validate=True).decode("utf-8")
+                        captured = outputs.capture({"content": content})
+                        images = []
+                        for image in block.get("media", []):
+                            if image.get("id") in bundled:
+                                raster = outputs.raster(base64.b64decode(bundled[image["id"]], validate=True))
+                                if raster:
+                                    images.append(raster)
+                        value = {"type": kind, "name": str(block.get("name", "tool")), "args": block.get("args", {}),
+                                 "state": block["state"] if block.get("state") in {"done", "error"} else "interrupted",
+                                 "result": captured.pop("content"), **captured}
+                        if images:
+                            value["media"] = images
+                        message["blocks"].append(value)
+                    elif kind in {"content", "thinking", "notice", "error"}:
+                        message["blocks"].append({"type": kind, "text": text_content(block.get("text"))})
+            else:
+                continue
+            result.append(message)
+        return result
+
+    agents = {}
+    for key, row in source.get("subagents", {}).items():
+        agents[key] = {k: row[k] for k in ("id", "name", "task", "agent", "stats") if k in row}
+        agents[key].update(status="interrupted" if row.get("status") == "running" else row.get("status", "completed"),
+                           messages=messages(row.get("messages", [])))
+    return {"messages": messages(source["messages"]), "subagents": agents,
+            "title": str(source.get("title", ""))[:180], "description": str(source.get("description", ""))[:3000]}
+
+
+def export_outputs(session, outputs):
+    bundled = {}
+    total = 0
+    for source in [session, *session.get("subagents", {}).values()]:
+        for message in source.get("messages", []):
+            for block in message.get("blocks", []):
+                identifiers = [block.get("output", {}).get("id"), *(image.get("id") for image in block.get("media", []))]
+                for identifier in identifiers:
+                    if not identifier or identifier in bundled:
+                        continue
+                    path = outputs.path(identifier)
+                    if path.is_file():
+                        total += path.stat().st_size
+                        if total > 48 * 1024 * 1024:
+                            raise ValueError("Bundled outputs exceed 48 MiB")
+                        bundled[identifier] = base64.b64encode(path.read_bytes()).decode("ascii")
+    return bundled
+
+
+def edited_memory(messages):
+    """Rebuild context after a history edit, excluding stale tool traces."""
+    result = []
+    for row in messages:
+        if row["role"] in {"user", "steering"}:
+            result.append({"role": "user", "content": row["text"]})
+        elif row["role"] == "assistant":
+            content = "\n\n".join(block.get("text", "") for block in row["blocks"] if block["type"] == "content")
+            if content:
+                result.append({"role": "assistant", "content": content})
+    return {"messages": result}

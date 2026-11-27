@@ -1,0 +1,174 @@
+/* Settings -> Statistics: what every chat's turns cost, from the figures each answer keeps — the
+   tokens the server read and wrote, the turn's time and how much of the prompts came from the
+   server's cache — by day and by model, with the longest turns and the chats that used the most. */
+window.StatsPage = (function statsPage() {
+  "use strict";
+  return { create(host) {
+    const { state, rpc, t, escape, icon, formatNumber, openTurn } = host;
+    const view = { days: 30, metric: "tokens", data: null, loading: false, error: "" };
+    const METRICS = ["tokens", "seconds", "turns", "cache"];
+
+    const short = (value) => {
+      const number = Number(value) || 0;
+      if (number >= 1e9) return formatNumber(Math.round(number / 1e8) / 10) + "B";
+      if (number >= 1e6) return formatNumber(Math.round(number / 1e5) / 10) + "M";
+      if (number >= 1e4) return formatNumber(Math.round(number / 1e3)) + "K";
+      if (number >= 1000) return formatNumber(Math.round(number / 100) / 10) + "K";
+      return formatNumber(Math.round(number));
+    };
+    function time(seconds) {
+      const value = Math.round(Number(seconds) || 0);
+      if (value < 60) return `${value} ${t("seconds")}`;
+      const minutes = Math.round(value / 60);
+      if (minutes < 60) return `${minutes} ${t("timeMinutes")}`;
+      return `${Math.floor(minutes / 60)} ${t("timeHours")} ${minutes % 60} ${t("timeMinutes")}`;
+    }
+    const share = (cached, fresh) => (cached + fresh ? Math.round((100 * cached) / (cached + fresh)) : null);
+    const dayLabel = (iso, long = false) => {
+      try {
+        return new Intl.DateTimeFormat(state.settings.language || "ru", long ? { day: "numeric", month: "long", weekday: "short" }
+          : { day: "numeric", month: "short" }).format(new Date(iso + "T12:00:00"));
+      } catch {
+        return iso;
+      }
+    };
+
+    function page(indexing) {
+      if (!indexing && !view.data && !view.loading) setTimeout(load, 0);
+      return `<p class="settings-description">${escape(t("statsDescription"))}</p><div id="stats-root" class="stats">${body()}</div>`;
+    }
+    async function load() {
+      view.loading = true;
+      view.error = "";
+      draw();
+      try {
+        view.data = await rpc("chat_stats", { days: view.days });
+      } catch (error) {
+        view.error = error.message;
+      }
+      view.loading = false;
+      draw();
+    }
+    function draw() {
+      const root = document.getElementById("stats-root");
+      if (root) root.innerHTML = body();
+    }
+
+    function body() {
+      const periods = [7, 30, 90].map((days) =>
+        `<button class="segment${view.days === days ? " active" : ""}" data-action="stats-days" data-days="${days}">${escape(t("statsDays").replace("{days}", days))}</button>`).join("");
+      const head = `<div class="stats-head"><div class="segmented">${periods}</div>` +
+        `<button class="icon-button" data-action="stats-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button></div>`;
+      if (view.error) return head + `<div class="stats-empty">${escape(view.error)}</div>`;
+      if (!view.data) return head + `<div class="stats-empty">${escape(t("loading"))}</div>`;
+      const data = view.data, total = data.total;
+      if (!total.turns) return head + `<div class="stats-empty">${icon("activity")}<p>${escape(t("statsEmpty"))}</p></div>`;
+      const cache = share(total.cached, total.fresh);
+      const tiles = [
+        ["statsTurns", formatNumber(total.turns), t("statsChats").replace("{count}", formatNumber(total.chats))],
+        ["statsRead", short(total.read), t("statsCalls").replace("{count}", formatNumber(total.calls))],
+        ["statsWritten", short(total.written), total.seconds ? t("statsSpeed").replace("{speed}", formatNumber(Math.round(total.written / total.seconds * 10) / 10)) : ""],
+        ["statsTime", time(total.seconds), total.turns ? t("statsPerTurn").replace("{time}", time(total.seconds / total.turns)) : ""],
+        ["statsCache", cache === null ? "—" : cache + "%", cache === null ? t("statsCacheNone") : t("statsLost").replace("{lost}", short(total.lost))],
+      ];
+      return head +
+        `<div class="stats-tiles">${tiles.map(([label, value, note]) =>
+          `<div class="stats-tile"><span>${escape(t(label))}</span><strong>${escape(value)}</strong><small>${escape(note)}</small></div>`).join("")}</div>` +
+        chart(data) + models(data) + longest(data) + chats(data);
+    }
+
+    /* One bar per day for the chosen measure; tokens are read and written, stacked. */
+    function chart(data) {
+      const tabs = METRICS.map((metric) =>
+        `<button class="segment${view.metric === metric ? " active" : ""}" data-action="stats-metric" data-metric="${metric}">${escape(t("statsMetric_" + metric))}</button>`).join("");
+      const days = data.by_day;
+      const value = (day) => view.metric === "tokens" ? day.read + day.written : view.metric === "seconds" ? day.seconds
+        : view.metric === "turns" ? day.turns : share(day.cached, day.fresh) ?? 0;
+      const top = Math.max(1, ...days.map(value));
+      const width = 640, height = 168, base = 140, gap = days.length > 60 ? 1 : 3;
+      const bar = (width - 40) / days.length;
+      let marks = "";
+      days.forEach((day, index) => {
+        const x = 36 + index * bar + gap / 2, w = Math.max(1, bar - gap);
+        const full = value(day), tall = (full / (view.metric === "cache" ? 100 : top)) * (base - 12);
+        const tip = `${dayLabel(day.day, true)}\n` + (view.metric === "tokens"
+          ? `${t("statsRead")}: ${formatNumber(day.read)}\n${t("statsWritten")}: ${formatNumber(day.written)}`
+          : view.metric === "seconds" ? time(day.seconds) : view.metric === "turns" ? `${t("statsTurns")}: ${day.turns}`
+          : (share(day.cached, day.fresh) === null ? t("statsCacheNone") : `${share(day.cached, day.fresh)}%`));
+        let body = "";
+        if (view.metric === "tokens" && full) {
+          const written = (day.written / full) * tall;
+          body = `<rect class="bar-a" x="${x}" y="${base - tall}" width="${w}" height="${Math.max(0, tall - written)}" rx="2"/>` +
+            `<rect class="bar-b" x="${x}" y="${base - written}" width="${w}" height="${written}" rx="1"/>`;
+        } else if (full) body = `<rect class="bar-a" x="${x}" y="${base - tall}" width="${w}" height="${tall}" rx="2"/>`;
+        marks += `<g class="stats-bar"><title>${escape(tip)}</title><rect class="bar-hit" x="${x - gap / 2}" y="8" width="${bar}" height="${base - 8}"/>${body}</g>`;
+      });
+      const step = Math.ceil(days.length / 8);
+      const labels = days.map((day, index) => index % step ? "" :
+        `<text x="${36 + index * bar + bar / 2}" y="${base + 18}" text-anchor="middle">${escape(dayLabel(day.day))}</text>`).join("");
+      const axis = view.metric === "cache" ? ["100%", "50%"] : view.metric === "seconds" ? [time(top), time(top / 2)] : [short(top), short(top / 2)];
+      const legend = view.metric === "tokens"
+        ? `<div class="stats-legend"><span><i class="bar-a"></i>${escape(t("statsRead"))}</span><span><i class="bar-b"></i>${escape(t("statsWritten"))}</span></div>` : "";
+      return `<section class="stats-card"><header><h4>${escape(t("statsByDay"))}</h4><div class="segmented small">${tabs}</div></header>` +
+        `<svg class="stats-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("statsByDay"))}">` +
+        `<line class="grid" x1="36" x2="${width - 4}" y1="${base - (base - 12)}" y2="${base - (base - 12)}"/>` +
+        `<line class="grid" x1="36" x2="${width - 4}" y1="${base - (base - 12) / 2}" y2="${base - (base - 12) / 2}"/>` +
+        `<line class="axis" x1="36" x2="${width - 4}" y1="${base}" y2="${base}"/>` +
+        `<text class="tick" x="32" y="${base - (base - 12) + 4}" text-anchor="end">${escape(axis[0])}</text>` +
+        `<text class="tick" x="32" y="${base - (base - 12) / 2 + 4}" text-anchor="end">${escape(axis[1])}</text>` +
+        marks + `<g class="labels">${labels}</g></svg>${legend}</section>`;
+    }
+
+    function models(data) {
+      if (!data.by_model.length) return "";
+      const rows = data.by_model.map((row) => {
+        const cache = share(row.cached, row.fresh);
+        return `<tr><td class="stats-name" title="${escape(row.model)}">${escape(row.model)}</td><td>${formatNumber(row.turns)}</td>` +
+          `<td>${short(row.read)}</td><td>${short(row.written)}</td><td>${escape(time(row.seconds))}</td>` +
+          `<td>${row.speed ? formatNumber(row.speed) : "—"}</td><td>${cache === null ? "—" : cache + "%"}</td></tr>`;
+      }).join("");
+      return `<section class="stats-card"><header><h4>${escape(t("statsByModel"))}</h4></header><div class="stats-table-wrap"><table class="stats-table">` +
+        `<thead><tr><th>${escape(t("statsModel"))}</th><th>${escape(t("statsTurns"))}</th><th>${escape(t("statsRead"))}</th>` +
+        `<th>${escape(t("statsWritten"))}</th><th>${escape(t("statsTime"))}</th><th title="${escape(t("statsSpeedHelp"))}">${escape(t("statsSpeedShort"))}</th>` +
+        `<th>${escape(t("statsCache"))}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    }
+
+    function longest(data) {
+      if (!data.longest.length) return "";
+      const top = Math.max(1, ...data.longest.map((row) => row.seconds));
+      const rows = data.longest.map((row) =>
+        `<button class="stats-turn" data-action="stats-open" data-chat="${escape(row.chat)}" data-message="${escape(row.message || "")}">` +
+        `<span class="stats-turn-bar" style="--fill:${Math.round((100 * row.seconds) / top)}%"></span>` +
+        `<span class="stats-turn-title">${escape(row.title || t("untitled"))}</span>` +
+        `<span class="stats-turn-meta">${escape(time(row.seconds))} · ${short(row.read)} / ${short(row.written)} · ${escape(row.model)}</span></button>`).join("");
+      return `<section class="stats-card"><header><h4>${escape(t("statsLongest"))}</h4></header><div class="stats-turns">${rows}</div></section>`;
+    }
+    function chats(data) {
+      if (!data.chats.length) return "";
+      const top = Math.max(1, ...data.chats.map((row) => row.read + row.written));
+      const rows = data.chats.map((row) =>
+        `<button class="stats-turn" data-action="stats-open" data-chat="${escape(row.id)}" data-message="">` +
+        `<span class="stats-turn-bar" style="--fill:${Math.round((100 * (row.read + row.written)) / top)}%"></span>` +
+        `<span class="stats-turn-title">${escape(row.title || t("untitled"))}</span>` +
+        `<span class="stats-turn-meta">${short(row.read + row.written)} · ${escape(t("statsTurnsCount").replace("{count}", row.turns))} · ${escape(time(row.seconds))}</span></button>`).join("");
+      return `<section class="stats-card"><header><h4>${escape(t("statsChatsTop"))}</h4></header><div class="stats-turns">${rows}</div></section>`;
+    }
+
+    async function handle(action, data) {
+      if (action === "stats-days") {
+        view.days = Number(data.days) || 30;
+        await load();
+      } else if (action === "stats-refresh") await load();
+      else if (action === "stats-metric") {
+        view.metric = METRICS.includes(data.metric) ? data.metric : "tokens";
+        draw();
+      } else if (action === "stats-open") await openTurn(data.chat, data.message);
+      else return false;
+      return true;
+    }
+    function reset() {
+      view.data = null;
+    }
+    return { page, handle, reset };
+  } };
+})();

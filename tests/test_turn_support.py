@@ -1,0 +1,182 @@
+import json
+import time
+
+import pytest
+
+from sim_gui.engine.turn_support import Speed, question_view, tool_digest
+from sim_gui.services.mcp import approval_rules, matches
+from sim_gui.services.notebook import Notebook
+from sim_gui.services.store import apply_event
+
+CONSOLE_PROMPT = """Внешний путь · чтение
+Инструмент: get_file_stats · вызов #call_342ffac479c34a4992e4e011
+
+Доступ за пределами песочницы
+Действие: чтение
+Путь: C:\\Users\\me\\downloads\\logo.svg
+Инструмент: get_file_stats
+Песочница: F:\\AI_Sandbox
+
+y: только этот вызов.
+a: всегда разрешать инструменту get_file_stats чтение в ЛЮБОМ внешнем каталоге.
+Выбор a сохраняется между запусками; сброс: /permissions clear.
+Разрешение на чтение не разрешает запись.
+
+y — выполнить один раз · n — отказать
+a / allowed — разрешить инструменту get_file_stats чтение в любом месте, включая следующие запуски
+r — отказать и написать причину для агента"""
+
+
+def test_approval_text_loses_console_keys_and_keeps_facts():
+    view = question_view(CONSOLE_PROMPT)
+    assert view["title"] == "Внешний путь · чтение"
+    assert ["Путь", "C:\\Users\\me\\downloads\\logo.svg"] in view["rows"]
+    assert [row for row in view["rows"] if row[0] == "Инструмент"] == [["Инструмент", "get_file_stats"]]
+    text = json.dumps(view, ensure_ascii=False)
+    assert "/permissions" not in text and "#call_" not in text and "y —" not in text
+    assert view["notes"] == ["Доступ за пределами песочницы", "Разрешение на чтение не разрешает запись."]
+    assert set(view["options"]) == {"y", "n", "a", "r"}
+    assert "включая следующие запуски" in view["options"]["a"]
+
+
+def test_short_values_are_not_mistaken_for_key_hints():
+    view = question_view("Вызов MCP\nn: 5\na: 1")
+    assert view["rows"] == [["n", "5"], ["a", "1"]] and view["options"] == {}
+
+
+def test_speed_ignores_tool_runs_and_prompt_reading():
+    speed = Speed()
+    for step in range(11):
+        speed.event(step * 0.1, "content", "abcd")  # 1 token every 0.1 s
+    speed.event(1.1, "tool_call", {"name": "slow"})
+    speed.event(31.0, "tool_result", {"content": "done"})
+    speed.event(33.0, "content", "abcd")  # first token after reading the prompt
+    for step in range(1, 11):
+        speed.event(33.0 + step * 0.1, "content", "abcd")
+    assert speed.rate() == pytest.approx(10.5, rel=0.05)
+    assert speed.rate(tokens=20) == pytest.approx(10, rel=0.05)
+
+
+def test_tool_arguments_count_only_what_was_added():
+    speed = Speed()
+    speed.event(0, "tool_args", {"name": "write_file", "args_partial": "{\"a\""})
+    speed.event(1, "tool_args", {"name": "write_file", "args_partial": "{\"a\": \"12345678\"}"})
+    assert speed.chars == len("{\"a\": \"12345678\"}")
+
+
+def test_previous_tools_fit_their_budget():
+    calls = [{"name": "read_file", "args": {"path": "a.py"}, "result": "x" * 9000} for _ in range(3)]
+    text = tool_digest(calls, 6000)
+    assert len(text) <= 6000 + len("\n… (cut)") and text.count("### read_file") == 3
+    assert tool_digest([], 6000) == ""
+
+
+def test_notebook_reads_whole_notes_and_edits_part_of_one(tmp_path):
+    notebook = Notebook(tmp_path)
+    body = "Начало.\n" + "строка\n" * 2000 + "Конец заметки."
+    notebook.save("User preferences", body)
+    assert notebook.get("user preferences")["body"].endswith("Конец заметки.")
+    notebook.edit("User preferences", old="Начало.", new="Старт.")
+    notebook.edit("User preferences", new="Новая строка в конце.")
+    note = notebook.edit("User preferences", new_title="Пользователь")
+    assert note["title"] == "Пользователь" and notebook.get("User preferences") is None
+    assert note["body"].startswith("Старт.") and note["body"].endswith("Конец заметки.\nНовая строка в конце.")
+    with pytest.raises(ValueError, match="occurs"):
+        notebook.edit("Пользователь", old="строка", new="")
+    with pytest.raises(ValueError, match="not found"):
+        notebook.edit("Пользователь", old="нет такого", new="")
+
+
+def test_notebook_search_matches_words_not_only_the_whole_phrase(tmp_path):
+    notebook = Notebook(tmp_path)
+    notebook.save("Электросеть и график отключений", "ДТЭК, очередь 3.2")
+    notebook.save("Браузер MCP", "load_page бывает медленным")
+    assert [n["title"] for n in notebook.search("графику отключений света")] == ["Электросеть и график отключений"]
+    related = notebook.related("покажи график отключений на завтра")
+    assert [n["title"] for n in related] == ["Электросеть и график отключений"]
+    assert notebook.related("привет") == []
+
+
+def test_allow_all_can_leave_one_tool_asking():
+    rules = approval_rules([{"server": "browser", "tool": "*", "args": None},
+                            {"server": "browser", "tool": "delete_all", "args": None, "ask": True}])
+    assert matches(rules, "browser", "click", {})
+    assert not matches(rules, "browser", "delete_all", {})
+    exact = rules + [{"server": "browser", "tool": "delete_all", "args": {"id": 1}}]
+    assert matches(exact, "browser", "delete_all", {"id": 1})
+    with pytest.raises(ValueError):
+        approval_rules([{"server": "browser", "tool": "*", "args": None, "ask": True}])
+
+
+def test_work_time_counts_the_whole_turn_once():
+    session = {"messages": [{"id": "1", "role": "assistant", "blocks": [], "complete": False}],
+               "stats": {"total_elapsed": 10, "turn_started": time.time() - 30}, "status": "running"}
+    apply_event(session, {"type": "stats", "payload": {"in_tok": 5, "out_tok": 7, "elapsed": 12}})
+    assert session["stats"]["total_elapsed"] == 10
+    apply_event(session, {"type": "turn_finished"})
+    assert 39 < session["stats"]["total_elapsed"] < 42 and "turn_started" not in session["stats"]
+    assert 29 < session["messages"][-1]["elapsed"] < 32
+    # Replayed history has no start time, so the engine's figure is used.
+    apply_event(session, {"type": "stats", "payload": {"in_tok": 1, "out_tok": 1, "elapsed": 5}})
+    assert 44 < session["stats"]["total_elapsed"] < 47
+
+
+def serve(routes):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = routes.get(self.path.split("?")[0])
+            self.send_response(200 if body is not None else 404)
+            self.end_headers()
+            self.wfile.write(json.dumps(body or {}).encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_context_comes_from_the_server_not_the_training_maximum():
+    from sim_gui.engine.turn_support import detect_context
+    llama = serve({"/props": {"default_generation_settings": {"n_ctx": 65536}},
+                   "/v1/models": {"data": [{"id": "swift", "meta": {"n_ctx_train": 262144}}]}})
+    other = serve({"/v1/models": {"data": [{"id": "a", "context_length": 8192}, {"id": "b/model", "context_length": 32768}]}})
+    try:
+        assert detect_context(f"http://127.0.0.1:{llama.server_port}/v1") == 65536
+        assert detect_context(f"http://127.0.0.1:{other.server_port}/v1", model="b/model") == 32768
+    finally:
+        llama.shutdown()
+        other.shutdown()
+    assert detect_context("http://127.0.0.1:9/v1", timeout=0.5) == 0
+
+
+def test_strata_style_servers_report_context_in_props_or_slots():
+    from sim_gui.engine.turn_support import detect_context
+    nested = serve({"/props": {"model": {"id": "strata", "context_length": 131072}},
+                    "/v1/models": {"data": [{"id": "strata", "meta": {"n_ctx_train": 262144}}]}})
+    slots = serve({"/slots": [{"id": 0, "n_ctx": 49152}], "/v1/models": {"data": [{"id": "strata"}]}})
+    trained = serve({"/v1/models": {"data": [{"id": "strata", "meta": {"n_ctx_train": 262144}}]}})
+    try:
+        assert detect_context(f"http://127.0.0.1:{nested.server_port}/v1", model="strata") == 131072
+        assert detect_context(f"http://127.0.0.1:{slots.server_port}/v1", model="strata") == 49152
+        assert detect_context(f"http://127.0.0.1:{trained.server_port}/v1", model="strata") == 262144
+    finally:
+        for server in (nested, slots, trained):
+            server.shutdown()
+
+
+def test_project_notes_hint_points_at_the_file(tmp_path):
+    from sim_gui.services.instructions import notes_hint
+    missing = notes_hint(tmp_path)
+    assert "no notes file yet" in missing and "Create AGENTS.md" in missing
+    (tmp_path / "Agent.md").write_text("# Project\n", encoding="utf-8")
+    present = notes_hint(tmp_path)
+    assert "## Project notes (Agent.md)" in present and "Read it before you start" in present
+    assert "included above" in notes_hint(tmp_path, included=True)
+    # Only existence matters, so the prompt stays the same while the file grows.
+    (tmp_path / "Agent.md").write_text("# Project\n" + "line\n" * 50, encoding="utf-8")
+    assert notes_hint(tmp_path) == present

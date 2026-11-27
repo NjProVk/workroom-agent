@@ -1,0 +1,116 @@
+"""Bounded, read-only file browsing and Git inspection outside the GUI thread."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import urllib.request
+import urllib.error
+
+SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "dist", "build", ".idea"}
+MAX_FILE = 512000
+
+
+def inside(project: str, relative: str = "") -> Path:
+    root = Path(project).resolve(strict=True)
+    path = (root / relative).resolve(strict=True)
+    if not path.is_relative_to(root):
+        raise ValueError("This path is outside the selected project")
+    return path
+
+
+def list_directory(project: str, relative: str = "") -> list[dict]:
+    root = Path(project).resolve(strict=True)
+    directory = inside(project, relative)
+    entries = []
+    for path in sorted(directory.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold())):
+        if path.name in SKIP or path.is_symlink():
+            continue
+        entries.append({"name": path.name, "path": path.relative_to(root).as_posix(), "directory": path.is_dir()})
+        if len(entries) >= 500:
+            break
+    return entries
+
+
+def read_file(project: str, relative: str) -> dict:
+    path = inside(project, relative)
+    if not path.is_file() or path.stat().st_size > MAX_FILE:
+        raise ValueError("Choose a text file smaller than 500 KB")
+    raw = path.read_bytes()
+    if b"\x00" in raw[:8192]:
+        raise ValueError("Binary file: open it in its associated application")
+    return {"path": relative, "content": raw.decode("utf-8-sig", errors="replace"), "size": len(raw)}
+
+
+def git(project: str, *args: str, timeout: int = 12) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", project, *args], capture_output=True, timeout=timeout,
+                          stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+
+def git_status(project: str) -> dict:
+    try:
+        branch = git(project, "branch", "--show-current")
+        if branch.returncode:
+            return {"available": False, "files": [], "branch": ""}
+        status = git(project, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
+        items = status.stdout.decode("utf-8", errors="replace").split("\x00")
+        files, index = [], 0
+        while index < len(items):
+            item = items[index]
+            index += 1
+            if len(item) < 4:
+                continue
+            state, path = item[:2], item[3:]
+            if "R" in state or "C" in state:
+                index += 1  # -z puts the old name in the next record
+            files.append({"path": path, "status": state.strip()})
+        counts = git(project, "diff", "HEAD", "--numstat", "--no-ext-diff").stdout.decode("utf-8", errors="replace")
+        for line in counts.splitlines():
+            parts = line.split("\t", 2)
+            if len(parts) == 3:
+                for file in files:
+                    if file["path"] == parts[2]:
+                        file.update(added=int(parts[0]) if parts[0].isdigit() else 0,
+                                    removed=int(parts[1]) if parts[1].isdigit() else 0)
+        return {"available": True, "branch": branch.stdout.decode().strip() or "detached HEAD", "files": files[:500]}
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"available": False, "files": [], "branch": "", "error": str(exc)}
+
+
+def diff_file(project: str, relative: str) -> dict:
+    # Resolve existing paths and symlinks; deleted paths must still be lexically in root.
+    root = Path(project).resolve(strict=True)
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Path outside project")
+    if path.exists() and path.stat().st_size > MAX_FILE:
+        raise ValueError("File is too large for the diff viewer")
+    result = git(project, "diff", "HEAD", "--no-ext-diff", "--no-color", "--", relative)
+    content = result.stdout.decode("utf-8", errors="replace")
+    if not content:
+        content = git(project, "diff", "--no-ext-diff", "--no-color", "--", relative).stdout.decode("utf-8", errors="replace")
+    if not content and path.is_file():
+        text = read_file(project, relative)["content"]
+        content = f"--- /dev/null\n+++ b/{relative}\n" + "\n".join("+" + line for line in text.splitlines())
+    return {"path": relative, "content": content[:300000]}
+
+
+def discover_models(settings: dict, key: str = "") -> dict:
+    host = settings.get("ollama_host") or "http://localhost:11434"
+    base = host.rstrip("/")
+    url = base + ("/models" if base.endswith("/v1") else "/v1/models")
+    headers = {"Accept": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            data = json.loads(response.read(4000000))
+        entries = data.get("data", data.get("models", []))
+        models = [str(row.get("id") or row.get("name") or row.get("model")) for row in entries if isinstance(row, dict)]
+        return {"models": sorted(set(models)), "connected": True}
+    except (OSError, ValueError) as exc:
+        # Do not put headers or credentials in diagnostics.
+        return {"models": [], "connected": False, "error": str(exc)[:300]}

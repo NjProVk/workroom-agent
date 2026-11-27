@@ -1,0 +1,5223 @@
+/* Local, dependency-light UI. All operating-system actions go through the allowlisted bridge. */
+"use strict";
+(() => {
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => [...document.querySelectorAll(selector)];
+  const icon = Icons.icon;
+  const escape = (value) =>
+    String(value ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const state = {
+    settings: { language: "ru", theme: "light", font_size: 15 },
+    sessions: [],
+    current: null,
+    model: "",
+    permission: "default",
+    attachments: [],
+    images: [],
+    // Files dragged in from anywhere (not only the project): their contents travel with the message.
+    files: [],
+    // Chats chosen together in the sidebar, and the one chosen last (the start of a Shift run).
+    selected: new Set(),
+    selectAnchor: "",
+    // What each simple setting is by default, for the "changed" marks in Settings.
+    defaults: {},
+    // Up and Down in an empty message field: which earlier message is shown (-1: none).
+    historyIndex: -1,
+    // Chat search filters (kept while the app is open).
+    searchFilters: { bookmarks: false, errors: false, period: "", folder: "" },
+    archive: false,
+    details: false,
+    tab: "changes",
+    folder: "",
+    git: null,
+    catalog: { modes: [], mcp: [], skills: [] },
+    models: [],
+    drafts: {},
+    settingsTab: "general",
+    settingsDraft: null,
+    panelGeneration: 0,
+    changeScope: "session",
+    // The changes tab above the chat: open or not, shown or not, and what it shows.
+    changesTab: false,
+    // The chat's console in a tab beside Code (Settings -> Console).
+    terminalTab: false,
+    surfaceTerminal: false,
+    surfaceChanges: false,
+    changesPage: { scope: "session", path: null },
+    selectedSubagent: null,
+    surfaceAgent: null,
+    closedAgents: new Set(),
+    openFile: null,
+    pendingSend: null,
+    lastSent: null,
+  };
+  const pending = new Map();
+  let desktop,
+    counter = 0,
+    renderQueued = false,
+    sending = false,
+    saving = false,
+    draftTimer,
+    lastFrame = 0,
+    renderDeferred = false,
+    resyncing = false,
+    pauseTimer = 0,
+    translations = {};
+  window.uiErrors = [];
+  window.addEventListener("error", (event) =>
+    window.uiErrors.push(String(event.message)),
+  );
+  window.addEventListener("unhandledrejection", (event) => {
+    window.uiErrors.push(String(event.reason));
+    toast(String(event.reason?.message || event.reason), true);
+  });
+  const t = (key) =>
+    translations[state.settings.language]?.[key] ?? translations.en?.[key] ?? translations.ru?.[key] ?? key;
+  const pluralRules = new Map();
+  function plural(key, count) {
+    const language = state.settings.language || "ru";
+    if (!pluralRules.has(language)) pluralRules.set(language, new Intl.PluralRules(language));
+    const forms = t(key);
+    return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
+  }
+  const basename = (path) =>
+    String(path || "")
+      .replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() || "";
+  const isRunning = () =>
+    ["starting", "running", "waiting"].includes(state.current?.status);
+  const currentProject = () =>
+    state.current?.project || state.settings.default_project || "";
+
+  function rpc(method, args = {}) {
+    return new Promise((resolve, reject) => {
+      if (!desktop) {
+        reject(new Error("Desktop bridge is unavailable"));
+        return;
+      }
+      const id = String(++counter);
+      const timeout = setTimeout(
+        () => {
+          pending.delete(id);
+          reject(new Error("Desktop request timed out: " + method));
+        },
+        [
+          "choose_project",
+          "choose_engine",
+          "choose_python",
+          "workspace_folder",
+          "attach",
+          "export",
+          "import",
+          "import_cli",
+        ].includes(method)
+          ? 900000
+          : method === "external_test" ? 120000 : 30000,
+      );
+      pending.set(id, { resolve, reject, timeout });
+      desktop.request(JSON.stringify({ id, method, args }));
+    });
+  }
+
+  function toast(message, error = false) {
+    const stack = $("#toasts");
+    // Python reports errors in English; known ones have a translation.
+    const text = t("errors")?.[message] ?? String(message);
+    // Repeats refresh the visible toast; a failing action must not build a wall of errors.
+    const same = [...stack.children].find((row) => row.textContent === text);
+    if (same) {
+      clearTimeout(same._timer);
+      same._timer = setTimeout(() => same.remove(), error ? 7500 : 3000);
+      return;
+    }
+    while (stack.children.length >= 3) stack.firstElementChild.remove();
+    const element = document.createElement("div");
+    element.className = "toast" + (error ? " error" : "");
+    element.textContent = text;
+    stack.append(element);
+    element._timer = setTimeout(() => element.remove(), error ? 7500 : 3000);
+  }
+
+  let promptMarkdown = null;
+  /* The user's own animations (Settings -> Appearance) in place of the spinner: while the model
+     reasons ("thinking") and while a tool works ("tool"). Shown as a CSS background picture. */
+  function applyAnimations(settings = state.settings) {
+    const root = document.documentElement;
+    for (const slot of ["thinking", "tool"]) {
+      const url = settings["anim_" + slot] || "";
+      root.toggleAttribute("data-anim-" + slot, !!url);
+      if (url) root.style.setProperty("--anim-" + slot, `url("${url}")`);
+      else root.style.removeProperty("--anim-" + slot);
+    }
+    root.style.setProperty("--anim-size", (Number(settings.anim_size) || 18) + "px");
+  }
+  function applyTheme(settings = state.settings) {
+    applyAnimations(settings);
+    // Markdown colours in the prompt box while typing (Settings → Appearance).
+    promptMarkdown ||= PromptMarkdown.attach(document.getElementById("prompt"));
+    promptMarkdown.enable(!!settings.composer_markdown);
+    // A theme of the user's own lies over the built-in light or dark one it names.
+    const own = Themes.apply(settings);
+    const theme = own
+      ? own.base
+      : settings.theme === "system"
+        ? matchMedia("(prefers-color-scheme:dark)").matches
+          ? "dark"
+          : "light"
+        : settings.theme;
+    document.documentElement.dataset.theme = theme || "light";
+    document.documentElement.lang = settings.language || "ru";
+    const size = own?.font_size || settings.font_size || 15;
+    document.documentElement.style.setProperty("--font-size", size + "px");
+    document.documentElement.style.setProperty("--text-scale", size / 15);
+  }
+
+  function translateStatic() {
+    $$("[data-i18n]").forEach(element => {
+      const text = t(element.dataset.i18n);
+      if (element.dataset.i18n === "welcomeDescription")
+        element.innerHTML = DOMPurify.sanitize(text, { ALLOWED_TAGS: ["br", "strong", "em"], ALLOWED_ATTR: [] });
+      else element.textContent = text;
+    });
+    $$("[data-i18n-title]").forEach((element) => { element.title = t(element.dataset.i18nTitle); });
+    $$("[data-i18n-label]").forEach((element) => element.setAttribute("aria-label", t(element.dataset.i18nLabel)));
+    controls.updateShortcutLabels();
+    $("#prompt").placeholder = t(
+      isRunning() ? "steerPlaceholder" : "placeholder",
+    );
+    renderHome();
+    renderSidebar();
+    renderComposer();
+    renderProject();
+  }
+
+  const dateFormats = new Map();
+  function dateLabel(value) {
+    const date = new Date(value),
+      today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    if (date.toDateString() === today.toDateString()) return t("today");
+    if (date.toDateString() === yesterday.toDateString()) return t("yesterday");
+    const language = state.settings.language || "ru";
+    if (!dateFormats.has(language))
+      dateFormats.set(language, new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }));
+    return dateFormats.get(language).format(date);
+  }
+
+  /* "14:32" beside a message (with the day when it is not today); an answer adds how long it
+     took. Settings -> Appearance can hide it; older chats have no times. */
+  const timeFormats = new Map();
+  function messageTime(message, answer = false) {
+    const parts = [];
+    const date = message?.at ? new Date(message.at) : null;
+    if (state.settings.show_message_time !== false && date && !Number.isNaN(date.getTime())) {
+      const language = state.settings.language || "ru";
+      const today = date.toDateString() === new Date().toDateString();
+      const key = language + (today ? ":t" : ":d");
+      if (!timeFormats.has(key))
+        timeFormats.set(key, new Intl.DateTimeFormat(language, today ? { hour: "2-digit", minute: "2-digit" }
+          : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+      parts.push(timeFormats.get(key).format(date));
+      if (answer && message.elapsed) parts.push(duration(message.elapsed));
+    }
+    // What the turn read (its last request to the model) and wrote, in tokens (Settings -> Appearance).
+    const usage = answer && message?.usage;
+    if (usage && state.settings.show_message_tokens !== false && (usage.read || usage.written))
+      parts.push(t("tokensUsage").replace("{read}", (usage.exact ? "" : "≈") + shortNumber(usage.read))
+        .replace("{written}", shortNumber(usage.written)));
+    return parts.join(" · ");
+  }
+  /* How much of the turn's prompts the server took from its cache and how much it read anew
+     (Settings -> Appearance). A call that lost what the server held before is marked, with what
+     probably made it: another model, other tools, a changed system prompt or history. */
+  function cacheChip(message) {
+    const cache = message?.usage?.cache;
+    if (!cache || state.settings.show_cache_stats === false) return "";
+    const warn = (cache.lost || 0) >= (Number(state.settings.cache_warn_tokens) || 8000);
+    const cause = t("cacheCause_" + (cache.cause || "evicted"));
+    const lines = [t("cacheTitle").replace("{cached}", formatNumber(cache.cached)).replace("{fresh}", formatNumber(cache.fresh_first))
+      .replace("{total}", formatNumber(cache.fresh)).replace("{calls}", cache.calls)];
+    if (cache.lost) lines.push(t("cacheLostTitle").replace("{lost}", formatNumber(cache.lost)).replace("{cause}", cause));
+    // Settings -> Provider: the chat's cache, saved while another agent had the slot, loaded back.
+    const restored = (cache.rows || []).reduce((sum, row) => sum + (Number(row.restored) || 0), 0);
+    if (restored) lines.push(t("cacheRestoredTitle").replace("{count}", formatNumber(restored)));
+    return `<small class="cache-chip${warn ? " warn" : ""}" title="${escape(lines.join("\n"))}">` +
+      `${escape(t("cacheShort").replace("{cached}", shortNumber(cache.cached)).replace("{fresh}", shortNumber(cache.fresh)))}` +
+      (warn ? `<b>${escape(t("cacheLost").replace("{lost}", shortNumber(cache.lost)).replace("{cause}", cause))}</b>` : "") + `</small>`;
+  }
+  /* An answer written again keeps the earlier ones (Settings -> Appearance): ‹ 2/3 › pages through
+     them on the last answer, and the chat goes on from the one shown. */
+  function variantSwitch(message, context) {
+    const variants = message.variants || [];
+    if (!variants.length || state.settings.answer_variants === false) return "";
+    const total = variants.length + 1, current = Math.min(total - 1, message.variant_index ?? variants.length);
+    const live = context.continuation === message.id && context.editable;
+    const button = (to, label, ic) =>
+      `<button class="variant-step" data-action="variant" data-id="${escape(message.id)}" data-index="${to}" ${live && to >= 0 && to < total ? "" : "disabled"} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+    return `<span class="variant-switch" title="${escape(t(live ? "variantsHelp" : "variantsOld"))}">${button(current - 1, "variantPrevious", "arrow-left")}` +
+      `<span>${current + 1}/${total}</span>${button(current + 1, "variantNext", "arrow-right")}</span>`;
+  }
+  function answerExtras(message, context) {
+    return cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
+  }
+  function shortNumber(value) {
+    const number = Number(value) || 0;
+    if (number >= 1e6) return formatNumber(Math.round(number / 1e5) / 10) + "M";
+    if (number >= 1000) return formatNumber(Math.round(number / 100) / 10) + "K";
+    return formatNumber(number);
+  }
+
+  /* The user's icons changed: every icon on the page is drawn again, and the tab's icon too. */
+  function iconsChanged() {
+    Icons.setCustom(state.settings.custom_icons, state.settings.app_logo);
+    Icons.hydrate();
+    const favicon = document.querySelector('link[rel="icon"]');
+    if (favicon) favicon.href = "favicon.png?v=" + Icons.version();
+    if (state.sessions) renderSidebar();
+    if (state.current) renderConversation();
+  }
+
+  function renderSidebar() {
+    $("#session-heading").textContent = t(state.archive ? "archivedSessions" : "workspaces");
+    $("#archive-toggle").classList.toggle("selected", state.archive);
+    // Chats that left the list (deleted elsewhere) cannot stay chosen.
+    const known = new Set(state.sessions.map((session) => session.id));
+    for (const id of [...state.selected]) if (!known.has(id)) state.selected.delete(id);
+    sidebar.render($("#sessions"));
+    renderBulkBar();
+  }
+
+  /* Several chats chosen at once: what can be done to all of them. */
+  function renderBulkBar() {
+    const bar = $("#bulk-bar");
+    const count = state.selected.size;
+    bar.classList.toggle("hidden", !count);
+    if (!count) {
+      bar.replaceChildren();
+      return;
+    }
+    const chosen = state.sessions.filter((session) => state.selected.has(session.id));
+    const archived = chosen.length && chosen.every((session) => session.archived);
+    const pinned = chosen.length && chosen.every((session) => session.pinned);
+    const action = (name, ic, label, extra = "") =>
+      `<button class="icon-button small" data-action="${name}" ${extra} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+    setMarkup(bar, `<span class="bulk-count">${escape(plural("chatsChosen", count))}</span>` +
+      action("bulk-action", "archive", archived ? "unarchive" : "archive", `data-bulk="${archived ? "unarchive" : "archive"}"`) +
+      action("bulk-action", "pin", pinned ? "unpin" : "pin", `data-bulk="${pinned ? "unpin" : "pin"}"`) +
+      ((state.settings.workspaces || []).length ? action("bulk-move", "folder", "moveToWorkspace") : "") +
+      action("bulk-trash", "trash", "bulkTrash") +
+      `<span class="bulk-gap"></span>` + action("bulk-all", "check", "bulkSelectAll") + action("bulk-clear", "close", "bulkClear"));
+  }
+
+  /* Ctrl+click adds or removes one chat, Shift+click a run of them up to the one chosen last. */
+  function chooseSession(id, range) {
+    if (range && state.selectAnchor) {
+      const order = sidebar.visibleOrder();
+      const from = order.indexOf(state.selectAnchor), to = order.indexOf(id);
+      if (from >= 0 && to >= 0) {
+        for (const row of order.slice(Math.min(from, to), Math.max(from, to) + 1)) state.selected.add(row);
+        renderSidebar();
+        return;
+      }
+    }
+    if (!state.selected.delete(id)) state.selected.add(id);
+    state.selectAnchor = id;
+    renderSidebar();
+  }
+
+  async function bulkAction(action, workspace = "") {
+    const ids = [...state.selected];
+    const result = await rpc("session_bulk", { ids, action, workspace });
+    state.sessions = result.sessions;
+    if (state.current && result.done.includes(state.current.id)) {
+      if (action === "trash") newSession(false);
+      else Object.assign(state.current, state.sessions.find((row) => row.id === state.current.id) || {});
+    }
+    state.selected = new Set(result.skipped || []);
+    renderSidebar();
+    renderProject();
+    toast(result.skipped?.length ? t("bulkSkipped").replace("{count}", result.skipped.length)
+      : plural("chatsDone", result.done.length));
+  }
+
+  const summaryKeys = ["title", "description", "project", "workspace_id", "pinned", "archived", "status", "updated", "created", "source",
+    "background_running", "unread"];
+  function updateSummary(session) {
+    const summary = { id: session.id };
+    for (const key of summaryKeys) if (key in session) summary[key] = session[key];
+    const index = state.sessions.findIndex((row) => row.id === session.id);
+    const previous = state.sessions[index];
+    if (index < 0) state.sessions.unshift(summary);
+    else state.sessions[index] = { ...previous, ...summary };
+    if (!previous || summaryKeys.some((key) => key in summary && previous[key] !== summary[key])) renderSidebar();
+  }
+
+  function currentWorkspace() {
+    const spaces = state.settings.workspaces || [];
+    const id = state.current ? state.current.workspace_id : state.settings.active_workspace;
+    return spaces.find((space) => space.id === id) || null;
+  }
+
+  function renderProject() {
+    const project = currentProject();
+    // Without a folder the chat works in one the app makes in Temp.
+    const name = !project || state.current?.temporary ? t("temporaryFolder") : basename(project);
+    const space = currentWorkspace();
+    $("#header-project").textContent = (space ? space.name + " · " : "") + (name || t("projectFolder"));
+    $("#header-project").parentElement.title = project;
+    setMarkup(
+      $("#composer-project"),
+      `${icon("folder")}<span>${escape(name || t("chooseFolder"))}</span>${icon("chevron-down")}`,
+    );
+    $("#composer-project").title = project || t("temporaryFolderHelp");
+  }
+
+  const permissions = [
+    ["default", "askPermission", "shield", "askDesc"],
+    ["acceptEdits", "acceptEdits", "edit", "editsDesc"],
+    ["plan", "plan", "plan", "planDesc"],
+    ["bypassPermissions", "bypass", "lock", "bypassDesc"],
+  ];
+
+  /* The start screen offers the task prompts marked for it in Settings → Prompts. */
+  function renderHome() {
+    $("#suggestions").innerHTML = prompts.home()
+      .map(
+        (row) =>
+          `<button class="suggestion" data-action="prompt-insert" data-id="${escape(row.id)}" title="${escape(row.text.slice(0, 400))}"><span class="suggestion-icon">${icon(row.icon || "spark")}</span><strong>${escape(row.name)}</strong><small>${escape(row.description || "")}</small><span class="suggestion-arrow">${icon("arrow-up-right")}</span></button>`,
+      )
+      .join("");
+  }
+
+  function renderComposer() {
+    voice.render();
+    const permission =
+      permissions.find((row) => row[0] === state.permission) || permissions[0];
+    setMarkup(
+      $("#permission-button"),
+      `${icon(permission[2])}<span>${escape(t(permission[1]))}</span>`,
+    );
+    $("#permission-button").title = t(permission[3]);
+    // The agent mode plans before acting; the switch applies from the next message.
+    const planning = $("#planning-button");
+    const plans = state.settings.planning_enabled !== false;
+    planning.hidden = (state.current?.options?.mode || state.settings.mode) !== "agent";
+    planning.classList.toggle("off", !plans);
+    planning.title = t(plans ? "planningOnHelp" : "planningOffHelp");
+    planning.setAttribute("aria-pressed", String(plans));
+    setMarkup(planning, `${icon("plan")}<span>${escape(t(plans ? "planningOn" : "planningOff"))}</span>`);
+    setMarkup(
+      $("#model-button"),
+      `<span>${escape(basename(state.model) || t("model"))}</span>${icon("chevron-down")}`,
+    );
+    $("#model-button").title = state.model;
+    const running = isRunning();
+    const hasPrompt = !!$("#prompt").value.trim() || state.images.length > 0 || state.files.length > 0;
+    const waiting = state.pendingSend;
+    const button = $("#send-button");
+    button.classList.toggle("stop", running && !hasPrompt && !waiting);
+    button.classList.toggle("pending", !!waiting);
+    // The ring empties while the message waits; the button takes the message back.
+    setMarkup(button, waiting
+      ? `${icon("close")}<svg class="send-countdown" viewBox="0 0 30 30" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="27" rx="8" pathLength="100" style="animation-duration:${waiting.delay}ms"></rect></svg>`
+      : icon(running && !hasPrompt ? "stop" : "arrow-up"));
+    button.disabled = !waiting && (sending || (!running && !hasPrompt));
+    const label = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : t("answer");
+    button.setAttribute("aria-label", label);
+    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : state.settings.shortcuts?.send || "Enter";
+    $("#composer").classList.toggle("sending-soon", !!waiting);
+    $("#composer-hint").textContent = waiting
+      ? t("sendPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "ru"))
+      : t(running ? "steerHint" : "composerHint")
+      .replace(/^Enter/, state.settings.shortcuts?.send || "Enter");
+    $("#prompt").placeholder = t(running ? "steerPlaceholder" : "placeholder");
+    setMarkup(
+      $("#attachments"),
+      state.attachments
+        .map(
+          (file, index) =>
+            `<span class="attachment-chip">${icon("files")} ${escape(basename(file.path))}<button data-action="remove-attachment" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
+        )
+        .join("") +
+        state.images
+          .map(
+            (image, index) =>
+              `<span class="attachment-chip image-chip"><img src="${escape(image.thumb)}" alt=""><span>${escape(image.name)}</span><button data-action="remove-image" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
+          )
+          .join("") +
+        state.files
+          .map(
+            (file, index) =>
+              `<span class="attachment-chip dropped-chip" title="${escape(t("droppedFileHelp"))}">${icon("files")} ${escape(file.name)} <small>${escape(fileSize(file.size))}</small><button data-action="remove-file" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
+          )
+          .join(""),
+    );
+    prompts.renderButton();
+    workbench.renderTodo();
+    workbench.renderProfileChip();
+    renderGoalBar();
+    renderRunStatus();
+    renderComposerStats();
+    renderQuestion();
+  }
+
+  function renderRunStatus() {
+    const running = isRunning();
+    $("#run-status").classList.toggle("hidden", !running);
+    if (!running) return;
+    const status = state.current.status;
+    const label = t(status === "starting" ? "starting" : status === "waiting" ? "waiting" : state.current.stats?.model_queued ? "modelQueued" : "running");
+    const phase = status === "running" && server.metrics && Date.now() - server.at < 5000 ? serverPhase(server.metrics.live) : "";
+    const stopThinking = status === "running" && thinkingNow() && Date.now() > thinkingStopAt + 3000
+      ? `<button data-action="stop-thinking" title="${escape(t("stopThinkingHelp"))}">${escape(t("stopThinking"))}</button>` : "";
+    const anim = status !== "running" ? "" : thinkingNow() ? "thinking" : toolRunning() ? "tool" : "";
+    setMarkup($("#run-status"),
+      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${state.current.activity ? " · " + escape(state.current.activity) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
+  }
+
+  /* A tool of the open answer works right now. */
+  function toolRunning() {
+    const last = state.current?.messages?.at(-1);
+    return last?.role === "assistant" && !last.complete && (last.blocks || []).some((block) => block.type === "tool" && block.state === "running");
+  }
+  /* The model is reasoning right now: the newest block of the open answer is a thought, or
+     the planning step is still running. */
+  let thinkingStopAt = 0;
+  function thinkingNow() {
+    const last = state.current?.messages?.at(-1);
+    if (last?.role !== "assistant" || last.complete) return false;
+    const block = last.blocks?.at(-1);
+    return block?.type === "thinking" || (block?.type === "tool" && block.name === "planning" && block.state === "running");
+  }
+
+  /* Strata reports what the model is doing right now; other servers answer nothing and are
+     asked again only rarely. */
+  const server = { metrics: null, at: 0, busy: false, timer: 0, misses: 0 };
+  const serverPhases = { "reading the prompt": "serverReading", reading: "serverReading", thinking: "serverThinking",
+    generating: "serverGenerating", answering: "serverGenerating", writing: "serverGenerating" };
+  function serverPhase(live) {
+    if (!live?.state || live.state === "idle") return "";
+    const key = serverPhases[live.phase] || serverPhases[live.state];
+    let text = key ? t(key) : live.phase || live.state;
+    if (live.prompt_total && live.prompt_read != null) text += ` ${Math.floor((100 * live.prompt_read) / live.prompt_total)}%`;
+    else if (live.tok_s) text += ` · ${formatNumber(live.tok_s)} ${t("tokenSecond")}`;
+    return text;
+  }
+  const activityVisible = () => (state.details && state.tab === "activity" && !state.openFile) || isPinned("activity");
+  async function pollServer() {
+    clearTimeout(server.timer);
+    const wanted = isRunning() || activityVisible();
+    if (wanted && !server.busy && !document.hidden) {
+      server.busy = true;
+      try {
+        server.metrics = await rpc("server_metrics");
+        server.at = Date.now();
+        server.misses = server.metrics ? 0 : server.misses + 1;
+      } catch {
+        server.metrics = null;
+        server.misses++;
+      } finally {
+        server.busy = false;
+      }
+      renderRunStatus();
+      for (const node of [...activityTargets]) if (node.isConnected && node.querySelector(".stat-grid")) renderActivity(node);
+    }
+    server.timer = setTimeout(pollServer, server.misses > 2 ? 15000 : wanted ? 1500 : 4000);
+  }
+
+  const markdownCache = new Map();
+  function safeMarkdown(text, transient = false) {
+    if (!window.marked || !window.DOMPurify)
+      return `<p>${escape(text).replace(/\n/g, "<br>")}</p>`;
+    const source = String(text || "");
+    const links = state.settings.clickable_paths !== false;
+    const key = (links ? "1" : "0") + source;
+    const cached = markdownCache.get(key);
+    if (cached !== undefined) return cached;
+    let html = DOMPurify.sanitize(
+      marked.parse(source, { gfm: true, breaks: false }),
+      {
+        FORBID_TAGS: [
+          "img",
+          "style",
+          "form",
+          "input",
+          "button",
+          "iframe",
+          "video",
+          "audio",
+          "svg",
+          "math",
+        ],
+        FORBID_ATTR: ["style", "id", "name"],
+        ALLOW_DATA_ATTR: false,
+      },
+    );
+    // Settings -> Appearance: a file path in inline code (or a relative link) opens the file.
+    if (links) html = ChatAids.linkPaths(html);
+    // Finished answers come back on every chat switch; streaming tails never repeat.
+    if (!transient) {
+      if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);
+      markdownCache.set(key, html);
+    }
+    return html;
+  }
+
+  const numberFormats = new Map();
+  function formatNumber(value) {
+    const lang = state.settings.language || "ru";
+    if (!numberFormats.has(lang)) numberFormats.set(lang, new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }));
+    return numberFormats.get(lang).format(value);
+  }
+
+  function showSession(session) {
+    state.current = session;
+    updateSummary(session);
+    renderConversation();
+  }
+  const controls = DesktopControls.create({
+    state, rpc, t, escape, icon, plural, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
+    saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
+    refreshDetails, updateSummary, transcript: () => transcript,
+  });
+
+  function contextUsage() {
+    const stats = state.current?.stats;
+    const limit = Number(stats?.ctx_limit || state.settings.model_context_tokens || 0);
+    const used = Number(stats?.context_used ?? stats?.in_tok ?? 0);
+    // exact: counted by the model server; otherwise the engine's estimate.
+    return { limit, used, exact: !!stats?.context_exact, percent: limit ? Math.min(100, Math.round(100 * used / limit)) : 0 };
+  }
+
+  function renderComposerStats() {
+    const stats = state.current?.stats;
+    const { limit, used, percent, exact } = contextUsage();
+    const target = $("#context-meter");
+    if (!state.current) {
+      target._indicator = null;
+      setMarkup(target, `${icon("shield")}<span>${escape(t("yourWorkspace"))}</span>`);
+    } else {
+      // Keep one element so a click during streaming is not lost to a rebuilt button.
+      if (!target._indicator) {
+        setMarkup(target, `<button data-action="show-activity" class="context-indicator"><span class="context-ring"></span><span class="context-text"></span><span class="context-speed"></span></button>`);
+        target._indicator = target.firstElementChild;
+      }
+      const label = `${t("contextUsed")} · ${percent}% · ${t(exact ? "contextFromServer" : "contextEstimated")}`;
+      const indicator = target._indicator;
+      if (indicator.title !== label) {
+        indicator.title = label;
+        indicator.setAttribute("aria-label", label);
+        indicator.firstElementChild.style.setProperty("--fill", percent + "%");
+        indicator.classList.toggle("warn", percent >= 80);
+      }
+      const text = (exact || !used ? "" : "≈") + formatNumber(used) + " / " + formatNumber(limit);
+      const speed = `${stats?.tps_estimated ? "≈" : ""}${formatNumber(stats?.tps || 0)} ${t("tokenSecond")}`;
+      if (indicator.children[1].textContent !== text) indicator.children[1].textContent = text;
+      if (indicator.children[2].textContent !== speed) indicator.children[2].textContent = speed;
+    }
+    renderPause();
+    renderBackgroundChip();
+    const line = $("#ext-composer");
+    if (line) extensionBlocks.mount(line, "composer", { server: () => server.metrics });
+  }
+
+  /* Background commands: a chip under the composer and a dialog with output and Stop. */
+  const backgroundOpen = new Set();
+  let backgroundTimer = 0;
+  function backgroundTasks() {
+    return state.current?.background_tasks || [];
+  }
+  function renderBackgroundChip() {
+    const chip = $("#background-chip");
+    if (!chip) return;
+    const tasks = backgroundTasks();
+    const running = tasks.filter((task) => task.status === "running").length;
+    chip.classList.toggle("hidden", !tasks.length);
+    chip.classList.toggle("running", running > 0);
+    const text = running ? t("backgroundRunning").replace("{count}", running) : t("backgroundFinishedChip").replace("{count}", tasks.length);
+    const markup = `${icon("terminal")}<span>${escape(text)}</span>`;
+    if (chip._markup !== markup) {
+      chip._markup = markup;
+      chip.innerHTML = markup;
+      chip.title = t("backgroundTasks");
+    }
+    // The open dialog follows status changes; its own timer refreshes the output.
+    const signature = (state.current?.id || "") + tasks.map((task) => task.id + task.status).join();
+    if (signature !== chip._signature) {
+      chip._signature = signature;
+      if ($("#background-body")) renderBackgroundDialog();
+    }
+  }
+  function backgroundDialog() {
+    closePopover();
+    $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal wide-modal background-modal" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t("backgroundTasks"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body" id="background-body"></div></section></div>`;
+    renderBackgroundDialog();
+  }
+  function renderBackgroundDialog() {
+    const body = $("#background-body");
+    if (!body) return;
+    clearTimeout(backgroundTimer);
+    const tasks = [...backgroundTasks()].reverse();
+    const now = Date.now() / 1000;
+    const rows = tasks.map((task) => {
+      const running = task.status === "running";
+      const spent = Math.max(0, (task.ended || (running ? now : task.started)) - (task.started || now));
+      const facts = [t("backgroundStatus_" + task.status) || task.status, duration(spent)];
+      if (!running && task.exit_code !== null && task.exit_code !== undefined) facts.push(`${t("backgroundExitCode")} ${task.exit_code}`);
+      const open = backgroundOpen.has(task.id);
+      return `<div class="background-row ${escape(task.status)}" data-task="${escape(task.id)}"><div class="background-head"><span class="background-dot"></span><code title="${escape(task.label)}">${escape(task.label || task.id)}</code><small>${escape(facts.join(" · "))}</small>` +
+        `<button class="btn small" data-action="background-output" data-task="${escape(task.id)}">${escape(t(open ? "backgroundHideOutput" : "backgroundOutput"))}</button>` +
+        (running ? `<button class="btn small danger" data-action="background-stop" data-task="${escape(task.id)}">${icon("stop")}${escape(t("backgroundStop"))}</button>` : "") +
+        `</div>${open ? `<pre class="background-output" data-output="${escape(task.id)}">${escape(body.querySelector(`[data-output="${CSS.escape(task.id)}"]`)?.textContent || "…")}</pre>` : ""}</div>`;
+    }).join("");
+    const keep = [...body.querySelectorAll(".background-output")].map((node) => [node.dataset.output, node.scrollTop, node.scrollHeight - node.scrollTop - node.clientHeight < 8]);
+    body.innerHTML = `<p class="settings-description">${escape(t("backgroundHelp"))}</p>` + (rows || `<div class="sidebar-empty">${escape(t("backgroundEmpty"))}</div>`);
+    for (const [id, top, bottom] of keep) {
+      const node = body.querySelector(`[data-output="${CSS.escape(id)}"]`);
+      if (node) node.scrollTop = bottom ? node.scrollHeight : top;
+    }
+    refreshBackgroundOutput();
+    if (tasks.some((task) => task.status === "running")) backgroundTimer = setTimeout(renderBackgroundDialog, 2000);
+  }
+  async function refreshBackgroundOutput() {
+    for (const id of backgroundOpen) {
+      const node = document.querySelector(`[data-output="${CSS.escape(id)}"]`);
+      if (!node || !state.current) continue;
+      try {
+        const output = await rpc("background_output", { id: state.current.id, task_id: id });
+        const text = output.missing ? t("backgroundOutputMissing") : output.text || t("backgroundNoOutput");
+        const live = document.querySelector(`[data-output="${CSS.escape(id)}"]`);
+        if (!live || live.textContent === text) continue;
+        const bottom = live.scrollHeight - live.scrollTop - live.clientHeight < 8 || live.textContent === "…";
+        live.textContent = text;
+        if (bottom) live.scrollTop = live.scrollHeight;
+      } catch (_error) {
+        backgroundOpen.delete(id);
+      }
+    }
+  }
+
+  /* An unanswered question is dropped after the time set in Settings -> Agent; this shows how long is left. */
+  let deadlineTimer = 0;
+  function renderDeadline() {
+    clearTimeout(deadlineTimer);
+    const node = $("#question .question-deadline span");
+    const deadline = state.current?.question?.deadline;
+    if (!node || !deadline) return;
+    const left = Math.max(0, Math.round(deadline - Date.now() / 1000));
+    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    node.textContent = t("questionDeadline").replace("{time}", time);
+    if (left > 0) deadlineTimer = setTimeout(renderDeadline, 1000);
+  }
+
+  /* A running countdown needs its own tick: the model sends nothing during a wait. */
+  function renderPause() {
+    const wait = state.current?.pause;
+    clearTimeout(pauseTimer);
+    if (!isRunning() || !wait) return;
+    const left = Math.max(0, Math.ceil(wait.until - Date.now() / 1000));
+    setMarkup($("#run-status"),
+      `<span class="pause-clock">${icon("clock")}${escape(t("paused"))} · ${left} ${escape(t("seconds"))}${wait.reason ? " · " + escape(wait.reason) : ""}</span><button data-action="end-wait">${escape(t("stopWait"))}</button>`);
+    pauseTimer = setTimeout(renderPause, 500);
+  }
+
+  const transcript = Transcript.create({
+    icon,
+    escape,
+    t,
+    markdown: safeMarkdown,
+    rpc,
+    plural,
+    duration,
+    time: messageTime,
+    labelExtra: answerExtras,
+    timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
+      Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
+      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool,
+      state.current?.status].join(),
+    markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : ""),
+    defer: () => { renderDeferred = true; },
+    error: (exc) => toast(exc.message || String(exc), true),
+  });
+  const setMarkup = Transcript.markup;
+  const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup });
+  const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
+    renderComposer, renderSettings, settingsModal, setMarkup });
+  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings });
+  const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
+  const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast });
+  /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
+     and an open Settings dialog shows them. */
+  function applySettings(settings) {
+    state.settings = settings;
+    if (state.settingsDraft) state.settingsDraft = draftOf(settings);
+    applyTheme();
+    translateStatic();
+    renderComposer();
+    renderAgentTray();
+  }
+  /* Bring a message of the open chat into view, briefly lit. */
+  function revealMessage(id) {
+    const article = [...document.querySelectorAll("#messages [data-message]")].find((node) => node.dataset.message === id);
+    if (!article) return;
+    follow.on = false;
+    article.scrollIntoView({ block: "center" });
+    article.classList.remove("search-flash");
+    void article.offsetWidth;
+    article.classList.add("search-flash");
+    setTimeout(() => article.classList.remove("search-flash"), 2400);
+  }
+  const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
+    applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
+  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
+    isBusy: () => false });
+  // The chat's console, quoting and links in the chat, statistics, voice input.
+  // A new chat has its console before its first message, by its folder (the draft's key).
+  const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
+    key: () => state.current?.id || draftKey(),
+    showTab: () => { state.terminalTab = true; renderAgentTray(); } });
+  const chatAids = ChatAids.create({ state, t, escape, icon });
+  const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber,
+    openTurn: async (chat, message) => {
+      closeModal();
+      if (state.current?.id !== chat) await selectSession(chat);
+      if (message) setTimeout(() => revealMessage(message), 80);
+    } });
+  const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send() });
+  function openTerminalTab() {
+    if (state.settings.terminal_enabled === false) return;
+    state.surfaceAgent = null;
+    state.surfaceBrowser = false;
+    state.surfaceChanges = false;
+    state.surfaceExtension = null;
+    state.terminalTab = state.surfaceTerminal = true;
+    renderConversation();
+  }
+  /* The console's key (Ctrl+`): open it, or back to the chat when it is in front. */
+  function toggleTerminal() {
+    if (state.surfaceTerminal && state.terminalTab) {
+      state.surfaceTerminal = false;
+      renderConversation();
+      $("#prompt")?.focus();
+    } else {
+      openTerminalTab();
+      setTimeout(() => $("#term-line")?.focus(), 0);
+    }
+  }
+  /* A file path in an answer: its changes when this chat changed it, else the file itself, at the line. */
+  async function openPath(path, line) {
+    const changed = chatAids.changed(path);
+    if (changed) {
+      openChangesTab(changed, "session");
+      return;
+    }
+    state.tab = "files";
+    if (!state.details) toggleDetails();
+    await openFile(chatAids.relative(path));
+    const row = Number(line) ? $$("#details-content .code-line")[Number(line) - 1] : null;
+    if (row) {
+      row.scrollIntoView({ block: "center" });
+      row.classList.add("line-flash");
+      setTimeout(() => row.classList.remove("line-flash"), 2400);
+    }
+  }
+  /* What an extension may ask for, when its manifest names it (Settings -> Extensions shows it):
+     count the open chat's context again, count it exactly, compact it. */
+  const extensionActions = {
+    context_refresh: () => rpc("context_breakdown", { id: requireChat().id, exact: false }),
+    context_exact: () => rpc("context_breakdown", { id: requireChat().id, exact: true }),
+    compact: async () => {
+      const session = requireChat();
+      if (isRunning()) throw new Error(t("ctxCompactBusy"));
+      showSession(await rpc("send", { id: session.id, text: "/compact", model: state.model, permission_mode: state.permission }));
+    },
+  };
+  function requireChat() {
+    if (!state.current) throw new Error(t("extensionNoChat"));
+    return state.current;
+  }
+  const extensionBlocks = Extensions.create({ state, rpc, t, escape, icon, openTab: (id) => openExtensionTab(id), actions: extensionActions });
+  /* An extension's own tab beside Code (its manifest has "tab"). */
+  function openExtensionTab(id) {
+    if (!state.current || !extensionBlocks.inPlace("tab").some((row) => row.id === id)) return;
+    state.surfaceExtension = id;
+    state.surfaceAgent = null;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+    renderConversation();
+  }
+  // Who drives the browser, shared by the side panel and the browser tab.
+  const browserDriver = { takenOver: null, changed: () => { browserPanel.refresh(); browserPage.refresh(); } };
+  const browserOptions = {
+    rpc,
+    escape,
+    icon,
+    t,
+    session: () => state.current,
+    settings: () => state.settings,
+    showSession,
+    error: (exc) => toast(exc.message || String(exc), true),
+    shared: browserDriver,
+  };
+  const browserPanel = BrowserPanel.create({ ...browserOptions, openPage: () => openBrowserTab() });
+  // The same browser at the size of the conversation, in a tab beside Code and the subagents.
+  const browserPage = BrowserPanel.create({ ...browserOptions, page: true });
+  function openBrowserTab() {
+    state.browserTab = true;
+    state.surfaceAgent = null;
+    state.surfaceBrowser = true;
+    state.surfaceChanges = state.surfaceTerminal = false;
+    renderConversation();
+  }
+
+  /* The file changes at the size of the conversation, in a tab of their own: the files on the
+     left, the chosen file's difference beside them. "session" is what this chat changed, "git"
+     what Git sees in the project. */
+  function openChangesTab(path = null, scope = null) {
+    if (!state.current) return;
+    if (scope && scope !== state.changesPage.scope) state.changesPage = { scope: scope === "git" ? "git" : "session", path: null };
+    state.changesTab = state.surfaceChanges = true;
+    state.surfaceAgent = null;
+    state.surfaceBrowser = state.surfaceTerminal = false;
+    state.surfaceExtension = null;
+    renderConversation();
+    if (path) loadChangesDiff(path);
+  }
+  function changesPageFiles() {
+    const page = state.changesPage;
+    if (page.scope === "git") return page.git?.files || null;
+    return (state.current?.changes || page.session)?.files || null;
+  }
+  async function renderChangesPage(reload = false) {
+    const target = $("#changes-tab-content"), page = state.changesPage, chat = state.current?.id;
+    if (!target || !chat) return;
+    if (!target.querySelector(".changes-page")) {
+      target.innerHTML = `<div class="changes-page"><aside class="changes-page-list"></aside><section class="changes-page-diff"></section></div>`;
+      target.querySelectorAll("aside, section").forEach((node) => { node._markup = null; });
+    }
+    if (page.chat !== chat) {
+      state.changesPage = { scope: page.scope, path: null, chat };
+      return renderChangesPage(true);
+    }
+    // The chat's own changes arrive as they happen; Git and a chat not yet counted are asked for.
+    if (reload || (page.scope === "git" ? !page.git : !state.current.changes && !page.session)) {
+      const generation = page.generation = (page.generation || 0) + 1;
+      page.loading = true;
+      drawChangesPage();
+      try {
+        if (page.scope === "git") page.git = await rpc("git_status", projectArgs());
+        else page.session = state.current.changes || await rpc("session_changes", { id: chat });
+        page.error = "";
+      } catch (error) {
+        page.error = error.message;
+      }
+      if (generation !== page.generation || state.changesPage !== page) return;
+      page.loading = false;
+      if (reload && page.path && changesPageFiles()?.some((file) => file.path === page.path)) loadChangesDiff(page.path);
+    }
+    // The open file changed again while it is shown: its difference is asked for anew.
+    const row = page.file && changesPageFiles()?.find((file) => file.path === page.path);
+    if (row && [row.added, row.removed, row.new_bytes, row.status].join() !== page.signature) loadChangesDiff(page.path);
+    drawChangesPage();
+  }
+  function drawChangesPage() {
+    const target = $("#changes-tab-content"), page = state.changesPage;
+    const list = target?.querySelector(".changes-page-list"), diff = target?.querySelector(".changes-page-diff");
+    if (!list) return;
+    const files = changesPageFiles();
+    const totals = page.scope === "session" && (state.current?.changes || page.session);
+    // Drawn again only when something it shows changed: streaming redraws the page many times a second.
+    const drawn = [files, totals, page.path, page.file, page.error, page.git, t("changes")];
+    if (page.drawn && page.drawn.length === drawn.length && page.drawn.every((value, index) => value === drawn[index])) return;
+    page.drawn = drawn;
+    const scope = (name, label) => `<button class="${page.scope === name ? "active" : ""}" data-action="changes-tab-scope" data-scope="${name}">${escape(t(label))}</button>`;
+    setMarkup(list,
+      `<div class="changes-page-head"><div class="change-scope">${scope("session", "sessionChanges")}${scope("git", "gitChanges")}</div>` +
+      `<button class="icon-button small" data-action="changes-tab-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button></div>` +
+      (page.scope === "git" && page.git?.branch ? `<div class="changes-page-branch">${icon("git-branch")}<span>${escape(page.git.branch)}</span></div>` : "") +
+      (totals?.count ? `<div class="changes-page-totals"><b class="added">+${totals.added || 0}</b> <b class="removed">−${totals.removed || 0}</b> ${escape(t("lines"))}</div>` : "") +
+      (page.error ? panelEmpty("info", t("error"), page.error)
+        : !files ? `<div class="sidebar-empty">${escape(t("loading"))}</div>`
+          : page.scope === "git" && page.git && !page.git.available ? panelEmpty("git-branch", t("noGit"), t("noGitDesc"))
+            : !files.length ? panelEmpty("check", t(page.scope === "git" ? "noChanges" : "noSessionChanges"), "")
+              : files.map((file) =>
+                `<button class="changes-page-file${file.path === page.path ? " active" : ""}" data-action="changes-tab-file" data-path="${escape(file.path)}" title="${escape(file.path)}">` +
+                `${icon(file.status === "A" || file.status === "??" ? "plus" : "edit")}<span class="filename">${escape(file.path)}</span>` +
+                `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span><b class="file-status">${escape(file.status || "")}</b></button>`).join("")));
+    const shown = page.file;
+    setMarkup(diff, !page.path
+      ? panelEmpty("diff", t("changesPickFile"), t("changesPickFileHelp"))
+      : !shown ? `<div class="sidebar-empty">${escape(t("loading"))}</div>`
+        : `<header class="changes-page-path"><strong title="${escape(shown.path)}">${escape(shown.path)}</strong>` +
+          (page.scope === "session" ? `<span class="added">+${shown.added || 0} ${escape(t("lines"))} · +${shown.chars_added || 0} ${escape(t("chars"))}</span><span class="removed">−${shown.removed || 0} ${escape(t("lines"))} · −${shown.chars_removed || 0} ${escape(t("chars"))}</span>` : "") +
+          `</header>` + (shown.error ? panelEmpty("info", t("error"), shown.error)
+            : shown.binary ? panelEmpty("files", t("binaryFile"), `${shown.old_bytes || 0} → ${shown.new_bytes || 0} B`)
+              : (shown.html ||= diffMarkup(shown.content || "", "changes-page-pre"))));
+  }
+  async function loadChangesDiff(path) {
+    const page = state.changesPage;
+    page.path = path;
+    page.file = null;
+    const row = changesPageFiles()?.find((file) => file.path === path);
+    page.signature = row ? [row.added, row.removed, row.new_bytes, row.status].join() : "";
+    if (page.loadingPath === path) return;  // already on its way
+    page.loadingPath = path;
+    drawChangesPage();
+    let file;
+    try {
+      file = await rpc(page.scope === "git" ? "diff" : "session_diff", { ...projectArgs(), path });
+    } catch (error) {
+      file = { path, error: error.message };
+    }
+    if (page.loadingPath === path) page.loadingPath = null;
+    if (state.changesPage !== page || page.path !== path) return;
+    page.file = file;
+    drawChangesPage();
+  }
+  const changesTabButton = (scope, path = "") =>
+    `<button class="icon-button small changes-tab-open" data-action="changes-tab-open" data-scope="${scope}"${path ? ` data-path="${escape(path)}"` : ""} title="${escape(t("openInTab"))}" aria-label="${escape(t("openInTab"))}">${icon("maximize")}</button>`;
+  /* A difference as coloured lines: added, removed, and the headers of its parts. */
+  function diffMarkup(content, extra = "") {
+    return `<pre class="file-preview ${extra}">${content.split("\n").map((line) =>
+      `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>`).join("")}</pre>`;
+  }
+
+  const pinnedPanels = () => state.settings.pinned_panels || [];
+  const isPinned = (tab) => pinnedPanels().some((row) => row.tab === tab);
+
+  function openPanel(tab) {
+    if (isPinned(tab)) {
+      renderPinned(true);
+      return;
+    }
+    state.tab = tab;
+    if (!state.details) toggleDetails();
+    else refreshDetails();
+  }
+  function renderChangeCard() {
+    const target = $("#change-card"),
+      changes = state.current?.changes;
+    const shown = state.settings.change_card !== false;
+    target.classList.toggle("hidden", !changes?.count || !shown);
+    // A closed card leaves a button in the chat header to bring it back.
+    const reopen = $("#show-change-card");
+    reopen.hidden = !changes?.count || shown;
+    if (!reopen.hidden) {
+      const count = String(changes.count);
+      if (reopen.lastElementChild.textContent !== count) reopen.lastElementChild.textContent = count;
+    }
+    if (state.current && state.changeScope === "session")
+      $("#changes-count").textContent = changes?.count || 0;
+    const list = $("#session-change-list");
+    if (list && changes && !state.openFile)
+      setMarkup(list, changeRows(changes));
+    if (!changes?.count || !shown) return;
+    setMarkup(
+      target,
+      `<div class="change-card-icon">${icon("diff")}</div><div class="change-card-text"><strong>${escape(t("editedFiles"))}: ${changes.count}</strong>` +
+      ((last) => last ? `<button class="link-button change-card-turn" data-action="turn-files" data-id="${escape(last.id)}">${escape(t("thisTurnFiles").replace("{count}", new Set(last.turn_files.map((row) => row.path)).size))}</button>` : "")(
+        [...(state.current.messages || [])].reverse().find((row) => row.role === "assistant" && row.turn_files?.length && !row.reverted)) +
+      `<span><b class="added">+${changes.added || 0}</b> <b class="removed">−${changes.removed || 0}</b> ${escape(t("lines"))}<i>·</i><b class="added">+${changes.chars_added || 0}</b> <b class="removed">−${changes.chars_removed || 0}</b> ${escape(t("chars"))}</span></div><button class="btn" data-action="view-session-changes">${escape(t("viewChanges"))}</button><button class="icon-button small change-card-close" data-action="toggle-change-card" title="${escape(t("hideChangeCard"))}" aria-label="${escape(t("hideChangeCard"))}">${icon("close")}</button>`,
+    );
+  }
+  /* The extension whose tab is shown, if it is still switched on and a chat is open. */
+  function extensionSurface() {
+    const id = state.surfaceExtension;
+    return id && state.current && !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal
+      && extensionBlocks.inPlace("tab").some((row) => row.id === id) ? id : null;
+  }
+  /* Tabs above the chat. The browser and the file changes keep to their side of the row
+     (Settings -> Appearance) and never scroll away; a subagent or an extension tab does the same
+     once pinned with a right click. The rest scroll between them. */
+  const tabPins = () => state.settings.pinned_tabs || [];
+  const pinOf = (key) => tabPins().find((row) => row.key === key)?.side || null;
+  const sideOf = (key) => (state.settings[key + "_tab_side"] === "right" ? "right" : "left");
+  const TOOL_TABS = new Set(["browser", "changes", "terminal"]);
+  function renderSurfaceTabs(agents) {
+    const open = agents.filter((agent) => !state.closedAgents.has(agent.id));
+    const closeButton = (action, id = "") =>
+      `<button class="tab-close" data-action="${action}"${id ? ` data-id="${escape(id)}"` : ""} title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button>`;
+    const tabs = [];
+    const add = (key, active, inner, close, extra = "") => {
+      const side = TOOL_TABS.has(key) ? sideOf(key) : pinOf(key);
+      const pinned = !!side && !TOOL_TABS.has(key);
+      tabs.push({ key, side, html: `<span class="surface-tab agent-tab ${extra}${active ? " active" : ""}${pinned ? " pinned" : ""}" data-tab-key="${escape(key)}">` +
+        inner + (pinned ? `<span class="tab-pin" title="${escape(t("tabPinned"))}">${icon("pin")}</span>` : close) + `</span>` });
+    };
+    if (state.browserTab && state.current)
+      add("browser", state.surfaceBrowser, `<button data-action="browser-tab">${icon("globe")}<span>${escape(t("browserTab"))}</span></button>`,
+        closeButton("browser-tab-close"), "browser-tab");
+    if (state.changesTab && state.current)
+      add("changes", state.surfaceChanges, `<button data-action="changes-tab">${icon("diff")}<span>${escape(t("changes"))}</span>` +
+        (state.current.changes?.count ? `<b class="tab-count">${state.current.changes.count}</b>` : "") + `</button>`,
+        closeButton("changes-tab-close"), "changes-tab");
+    if (state.terminalTab && state.settings.terminal_enabled !== false)
+      add("terminal", state.surfaceTerminal, `<button data-action="terminal-tab">${icon("terminal")}<span>${escape(t("terminalTab"))}</span></button>`,
+        closeButton("terminal-tab-close"), "terminal-tab");
+    // Extensions with a tab of their own; switching one off in Settings removes its tab.
+    if (state.current)
+      for (const row of extensionBlocks.inPlace("tab"))
+        add("ext:" + row.id, state.surfaceExtension === row.id,
+          `<button data-action="extension-tab" data-id="${escape(row.id)}" title="${escape(row.descriptions?.[state.settings.language] || row.description || row.name)}">` +
+          `${icon(row.builtin ? "activity" : "layers")}<span>${escape(row.names?.[state.settings.language] || row.name)}</span></button>`, "", "ext-tab");
+    for (const agent of open)
+      add("agent:" + agent.name, state.surfaceAgent === agent.id,
+        `<button data-action="agent-tab" data-id="${escape(agent.id)}" title="${escape(agent.task || agent.name)}">${agent.status === "running" ? '<span class="spinner"></span>' : icon("agents")}<span>${escape(agent.name)}</span></button>`,
+        closeButton("agent-tab-close", agent.id));
+    // At a side: the tool tabs at the outer edge (next to Code, or the far right), pins inside.
+    const order = (key) => tabPins().findIndex((row) => row.key === key);
+    // Within each group, the order the user dragged the tabs to (Settings -> Appearance).
+    const zone = (side) => {
+      const tools = chatAids.ordered(tabs.filter((tab) => tab.side === side && TOOL_TABS.has(tab.key)));
+      const pins = chatAids.ordered(tabs.filter((tab) => tab.side === side && !TOOL_TABS.has(tab.key)).sort((a, b) => order(a.key) - order(b.key)));
+      return (side === "left" ? [...tools, ...pins] : [...pins, ...tools]).map((tab) => tab.html).join("");
+    };
+    setMarkup($("#tabs-left"), zone("left"));
+    setMarkup($("#agent-tabs"), chatAids.ordered(tabs.filter((tab) => !tab.side)).map((tab) => tab.html).join(""));
+    setMarkup($("#tabs-right"), zone("right"));
+    chatAids.bindDrag((order) => rpc("save_settings", { tab_order: order }).then((settings) => {
+      state.settings = settings;
+      renderAgentTray();
+    }).catch((error) => toast(error.message, true)));
+    $("#code-tab").classList.toggle("active", !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal && !extensionSurface());
+  }
+  /* The right-click menu of a tab above the chat: which side it keeps to, or pin it there. */
+  function tabMenu(tab, event) {
+    const key = tab.dataset.tabKey, tool = TOOL_TABS.has(key), side = tool ? sideOf(key) : pinOf(key);
+    const item = (action, ic, label, more = "") =>
+      `<button class="menu-item" data-action="${action}" data-key="${escape(key)}"${more}>${icon(ic)}<span>${escape(t(label))}</span></button>`;
+    let html = tool
+      ? item("tab-side", side === "left" ? "check" : "arrow-left", "tabSideLeftKeep", ' data-side="left"') +
+        item("tab-side", side === "right" ? "check" : "arrow-right", "tabSideRightKeep", ' data-side="right"')
+      : side
+        ? item("tab-pin", side === "left" ? "arrow-right" : "arrow-left", side === "left" ? "tabMoveRight" : "tabMoveLeft",
+            ` data-side="${side === "left" ? "right" : "left"}"`) + item("tab-unpin", "pin", "tabUnpin")
+        : item("tab-pin", "pin", "tabPinLeft", ' data-side="left"') + item("tab-pin", "pin", "tabPinRight", ' data-side="right"');
+    const close = key === "browser" ? "browser-tab-close" : key === "changes" ? "changes-tab-close" : key === "terminal" ? "terminal-tab-close"
+      : key.startsWith("agent:") ? "agent-tab-close" : "";
+    const agent = key.startsWith("agent:") ? tab.querySelector('[data-action="agent-tab"]')?.dataset.id || "" : "";
+    if (agent && state.settings.split_view !== false)
+      html += `<button class="menu-item" data-action="split-agent" data-id="${escape(agent)}">${icon("panel-right")}<span>${escape(t("splitOpen"))}</span></button>`;
+    if (close)
+      html += `<div class="menu-separator"></div><button class="menu-item" data-action="${close}"${agent ? ` data-id="${escape(agent)}"` : ""}>${icon("close")}<span>${escape(t("close"))}</span></button>`;
+    popover(tab, html, event);
+  }
+  async function saveTabPins(pins) {
+    state.settings = await rpc("save_settings", { pinned_tabs: pins });
+    renderConversation();
+  }
+
+  function renderAgentTray() {
+    const agents = Object.values(state.current?.subagents || {}),
+      target = $("#agent-tray");
+    // Open agents are tabs; the tray only brings back the ones the reader closed.
+    const closed = agents.filter((agent) => state.closedAgents.has(agent.id));
+    target.classList.toggle("hidden", !closed.length);
+    $("#agents-count").textContent = agents.length;
+    renderSurfaceTabs(agents);
+    if (!closed.length) return;
+    setMarkup(
+      target,
+      closed
+        .map(
+          (agent) =>
+            `<button class="agent-chip ${escape(agent.status)}" data-action="agent-tab" data-id="${escape(agent.id)}">${icon("agents")}<span>${escape(agent.name)}</span>${agent.status === "running" ? '<span class="spinner"></span>' : icon(agent.status === "completed" ? "check" : "stop")}</button>`,
+        )
+        .join(""),
+    );
+  }
+  /* A subagent's own conversation: how full its context is, how many model calls of its limit
+     it made, the tool calls and the tokens it spent. */
+  /* The tool a subagent runs right now, if any: its call can be stopped with a reason. */
+  function subagentTool(agent) {
+    const last = [...(agent.messages || [])].reverse().find((message) => message.role === "assistant");
+    const running = [...(last?.blocks || [])].reverse().find((block) => block.type === "tool" && block.state === "running");
+    return running?.name || "";
+  }
+  /* The subagent is reasoning right now: the newest block of its open answer is a thought. */
+  const subagentThinkingStopped = {};
+  function subagentThinking(agent) {
+    const last = agent.messages?.at(-1);
+    return agent.status === "running" && last?.role === "assistant" && !last.complete && last.blocks?.at(-1)?.type === "thinking"
+      && Date.now() > (subagentThinkingStopped[agent.id] || 0) + 3000;
+  }
+
+  function subagentStats(agent) {
+    const stats = agent.stats || {};
+    if (stats.context_used == null && stats.model_calls == null) return "";
+    const limit = Number(stats.ctx_limit || agent.ctx_limit || 0);
+    const used = Number(stats.context_used || 0);
+    const percent = limit ? Math.min(100, Math.round(100 * used / limit)) : 0;
+    const turns = stats.turn_limit == null ? "" : " / " + (Number(stats.turn_limit) ? formatNumber(stats.turn_limit) : "∞");
+    const context = (stats.context_exact || !used ? "" : "≈") + formatNumber(used) + (limit ? ` / ${formatNumber(limit)} · ${percent}%` : "");
+    return `<div class="subagent-stats"><span class="subagent-stat context-indicator${percent >= 80 ? " warn" : ""}" title="${escape(t(stats.context_exact ? "contextFromServer" : "contextEstimated"))}"><span class="context-ring" style="--fill:${percent}%"></span>${escape(t("subagentContext"))}: ${escape(context)}</span><span class="subagent-stat">${escape(t("subagentCalls"))}: ${formatNumber(stats.model_calls || 0)}${escape(turns)}</span><span class="subagent-stat">${escape(t("subagentToolCalls"))}: ${formatNumber(stats.tool_calls || 0)}</span>${stats.total_tok ? `<span class="subagent-stat">${escape(t("subagentTokens"))}: ${formatNumber(stats.total_tok)}</span>` : ""}</div>`;
+  }
+  function renderSubagents(container = $("#details-content"), surface = false) {
+    const agents = Object.values(state.current?.subagents || {});
+    const selected = surface ? state.surfaceAgent : state.selectedSubagent;
+    if (!agents.length) {
+      setMarkup(
+        container,
+        panelEmpty("agents", t("noSubagents"), t("noSubagentsHelp")),
+      );
+      return;
+    }
+    const agent = agents.find(item => item.id === selected) || agents[0];
+    if (!surface) state.selectedSubagent = agent.id;
+    if (!container.querySelector(".subagent-panel")) {
+      container.innerHTML =
+        '<section class="subagent-panel"><div class="subagent-selector"></div><div class="subagent-header"></div><div class="subagent-messages"></div></section>';
+      container._markup = null;
+    }
+    setMarkup(
+      container.querySelector(".subagent-selector"),
+      (surface ? [] : agents)
+        .map(
+          (item) =>
+            `<button class="agent-chip ${item.id === agent.id ? "active" : ""}" data-action="select-subagent" data-id="${escape(item.id)}">${icon("agents")}${escape(item.name)}</button>`,
+        )
+        .join(""),
+    );
+    setMarkup(
+      container.querySelector(".subagent-header"),
+      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>${subagentStats(agent)}<p>${escape(agent.task || "")}</p>${agent.status === "running" ? `<div class="subagent-actions">${subagentThinking(agent) ? `<button class="btn" data-action="subagent-stop-thinking" data-id="${escape(agent.id)}" title="${escape(t("subagentStopThinkingHelp"))}">${icon("zap")}${escape(t("stopThinking"))}</button>` : ""}${subagentTool(agent) ? `<button class="btn" data-action="subagent-stop-tool" data-id="${escape(agent.id)}" data-tool="${escape(subagentTool(agent))}" title="${escape(t("subagentStopToolHelp"))}">${icon("close")}${escape(t("subagentStopTool"))}: ${escape(subagentTool(agent))}</button>` : ""}<button class="btn" data-action="cancel-subagent" data-id="${escape(agent.id)}">${icon("stop")}${escape(t("cancelSubagent"))}</button></div>` : ""}`,
+    );
+    const scroll = container.querySelector(".subagent-messages"),
+      stick =
+        scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    transcript.update(
+      container.querySelector(".subagent-messages"),
+      agent.messages || [],
+      { id: state.current.id, name: agent.name },
+    );
+    if (stick) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function changeRows(changes) {
+    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span><b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${file.old_bytes || 0} B → ${escape(t("newSize"))}: ${file.new_bytes || 0} B${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
+  }
+
+  function renderConversation() {
+    const session = state.current;
+    const hasMessages = !!session?.messages?.length;
+    $("#welcome").classList.toggle("hidden", hasMessages);
+    $("#suggestions").classList.toggle("hidden", hasMessages);
+    $("#welcome-bottom").classList.toggle("hidden", hasMessages);
+    $("#messages").classList.toggle("hidden", !hasMessages);
+    $("#session-topline").classList.toggle("hidden", !session);
+    $("#terminal-open").hidden = state.settings.terminal_enabled === false;
+    if (session) {
+      $("#session-title").textContent = session.title || t("untitled");
+      $("#session-subtitle").textContent =
+        [basename(session.project), dateLabel(session.created), session.description].filter(Boolean).join(" · ");
+      transcript.update($("#messages"), session.messages, {
+        id: session.id,
+        name: "Workroom Agent",
+        editable: !isRunning(),
+        forkable: true,
+        bookmarks: true,
+        regenerate: true,
+        variants: true,
+        continuation: session.messages.at(-1)?.id,
+      });
+    } else $("#messages").replaceChildren();
+    renderChangeCard();
+    renderAgentTray();
+    const surface = !!state.current?.subagents?.[state.surfaceAgent];
+    const browser = !surface && !!state.surfaceBrowser && !!state.current;
+    const changes = !surface && !browser && !!state.surfaceChanges && !!state.changesTab && !!state.current;
+    // The console needs no chat yet: a new chat's console waits for its first message.
+    const terminal = !surface && !browser && !changes && !!state.surfaceTerminal && !!state.terminalTab
+      && state.settings.terminal_enabled !== false;
+    const extension = !surface && !browser && !changes && !terminal ? extensionSurface() : null;
+    $("#conversation").classList.toggle("terminal-surface", terminal);
+    $("#terminal-tab-content").classList.toggle("hidden", !terminal);
+    if (terminal) terminalPage.mount($("#terminal-tab-content"));
+    $("#conversation").classList.toggle("agent-surface", surface);
+    $("#conversation").classList.toggle("browser-surface", browser);
+    $("#conversation").classList.toggle("changes-surface", changes);
+    $("#conversation").classList.toggle("extension-surface", !!extension);
+    $("#agent-tab-content").classList.toggle("hidden", !surface);
+    $("#browser-tab-content").classList.toggle("hidden", !browser);
+    $("#changes-tab-content").classList.toggle("hidden", !changes);
+    $("#extension-tab-content").classList.toggle("hidden", !extension);
+    if (changes) renderChangesPage();
+    if (surface) renderSubagents($("#agent-tab-content"), true);
+    if (browser) browserPage.mount($("#browser-tab-content"));
+    else browserPage.stop();
+    if (extension) extensionBlocks.mount($("#extension-tab-content"), "tab", { server: () => server.metrics }, extension);
+    if (state.details && state.tab === "extensions" && !state.openFile) renderExtensionPanel($("#details-content"));
+    if (state.details && state.tab === "activity" && !state.openFile) renderActivity();
+    renderPinned();
+    workbench.renderOutline();
+    if (state.split?.kind === "agent") split.render();
+    if (state.details && state.tab === "subagents") renderSubagents();
+    renderProject();
+    renderComposer();
+    if (follow.on) toEnd();
+  }
+
+  function renderQuestion() {
+    const question = state.current?.question;
+    const target = $("#question");
+    target.classList.toggle("hidden", !question);
+    if (!question) {
+      target.dataset.id = "";
+      return;
+    }
+    if (target.dataset.id === question.id) return;
+    target.dataset.id = question.id;
+    if (question.kind === "hunks") {
+      renderHunks(target, question);
+      return;
+    }
+    const isText = question.kind === "text";
+    const always = question.mcp ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
+    // The engine writes approvals for a console; the worker sends the facts apart from the key legend.
+    const view = isText ? null : question.view;
+    const shown = localApproval(question, view);
+    const tip = (key) => shown?.options?.[key] ? ` title="${escape(shown.options[key])}"` : "";
+    const engineText = shown?.engine
+      ? `<details class="question-engine"><summary>${escape(t("approvalEngineText"))}</summary><pre>${escape(shown.engine)}</pre></details>` : "";
+    const body = shown
+      ? (shown.rows.length ? `<dl class="question-facts">${shown.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+        shown.notes.map((note) => `<p>${escape(note)}</p>`).join("") + engineText
+      : escape(isText && ENGINE_REASON.test(question.message || "") && !russian() ? t("denyReasonPrompt") : question.message);
+    // Why the main agent passed a subagent's question or approval on to the user.
+    const note = question.note ? `<p class="question-note">${icon("agents")} ${escape(t("parentLeftToYou"))}: ${escape(question.note)}</p>` : "";
+    const deadline = question.deadline ? `<p class="question-deadline">${icon("clock")}<span></span></p>` : "";
+    // Answers the agent offered: one click sends one; the field below still takes any other.
+    const choices = isText && question.options?.length
+      ? `<div class="question-options" role="group" aria-label="${escape(t("questionOptions"))}">${question.options.map((option, index) =>
+        `<button class="btn question-option" data-action="answer" data-value="option" data-index="${index}"><kbd>${index + 1}</kbd><span>${escape(option)}</span></button>`).join("")}</div>`
+      : "";
+    target.innerHTML = `<div class="question-header">${icon(isText ? "chat" : "shield")}${escape(shown?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t("answer"))}</button><button class="btn" data-action="answer" data-value="">${escape(t("cancel"))}</button>` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    renderDeadline();
+  }
+
+  /* The engine writes its approvals in Russian, for a console. In any other language the card is
+     made from the call itself: its tool and arguments, a diff as it is (it reads the same in any
+     language), the buttons' tips in the reader's language; the engine's own words stay one click
+     away. In Russian the engine's card is shown as it was. */
+  const ENGINE_REASON = /^Причина отказа/;
+  const russian = () => (state.settings.language || "ru") === "ru";
+  function localApproval(question, view) {
+    if (!view || russian()) return view;
+    const call = question.call || {};
+    const rows = call.name ? [[t("approvalToolLabel"), call.name]] : [];
+    for (const [key, value] of Object.entries(call.args || {})) {
+      if (rows.length >= 6) break;
+      if (value === null || value === undefined || typeof value === "object") continue;
+      let text = String(value);
+      const firstLine = text.split("\n")[0];
+      if (firstLine.length < text.length || text.length > 240) text = firstLine.slice(0, 240) + " …";
+      rows.push([key, text]);
+    }
+    const diff = view.notes.filter((line) => /^(\+\+\+ |--- |@@ |[+-])/.test(line));
+    return {
+      title: call.name ? t("approvalTitle").replace("{tool}", call.name) : t("question"),
+      rows, notes: diff,
+      options: { y: t("approveTip"), a: t("allowSessionTip"), n: t("denyTip"), r: t("denyReasonTip") },
+      engine: question.message || "",
+    };
+  }
+
+  /* A file change hunk by hunk (Settings -> Agent): each one accepted or rejected, then written as
+     chosen. Every hunk starts accepted; the note goes to the agent with the answer. */
+  function renderHunks(target, question) {
+    const data = question.hunks || {};
+    const items = data.items || [];
+    const lines = (hunk) => hunk.lines.map((line) =>
+      `<span class="diff-line ${line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>`).join("") +
+      (hunk.cut ? `<span class="diff-line diff-header">${escape(t("hunkCut").replace("{count}", hunk.cut))}</span>` : "");
+    target.innerHTML =
+      `<div class="question-header">${icon("diff")}${escape(t("hunkTitle"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>` +
+      `<div class="hunk-file"><code title="${escape(data.path || "")}">${escape(data.path || "")}</code>${data.new_file ? `<em>${escape(t("hunkNewFile"))}</em>` : ""}<small>${escape(t("hunkCount").replace("{count}", items.length))}</small></div>` +
+      `<div class="hunk-list">${items.map((hunk, index) =>
+        `<section class="hunk on" data-hunk="${index}"><label class="hunk-head"><input type="checkbox" data-hunk-check="${index}" checked>` +
+        `<strong>${escape(t("hunkNumber").replace("{number}", index + 1))}</strong><code>${escape(hunk.header)}</code>` +
+        `<span><b class="added">+${hunk.added}</b> <b class="removed">−${hunk.removed}</b></span></label>` +
+        `<pre class="file-preview hunk-diff">${lines(hunk)}</pre></section>`).join("")}</div>` +
+      `<input class="question-input" id="hunk-note" placeholder="${escape(t("hunkNotePlaceholder"))}">` +
+      `<div class="question-actions"><button class="btn primary" data-action="hunks-apply">${escape(t("hunkApply").replace("{count}", items.length).replace("{total}", items.length))}</button>` +
+      `<button class="btn" data-action="hunks-all" data-value="1">${escape(t("hunkAcceptAll"))}</button>` +
+      `<button class="btn" data-action="hunks-all" data-value="0">${escape(t("hunkRejectAll"))}</button></div>`;
+    target.querySelectorAll("[data-hunk-check]").forEach((box) => box.addEventListener("change", () => hunkCount(target)));
+    renderDeadline();
+  }
+  function hunkCount(target) {
+    const boxes = [...target.querySelectorAll("[data-hunk-check]")];
+    for (const box of boxes) box.closest(".hunk").classList.toggle("on", box.checked);
+    const chosen = boxes.filter((box) => box.checked).length;
+    const apply = target.querySelector('[data-action="hunks-apply"]');
+    if (apply) apply.textContent = t("hunkApply").replace("{count}", chosen).replace("{total}", boxes.length);
+  }
+  async function answerHunks(accept) {
+    const question = state.current?.question;
+    if (!question || question.kind !== "hunks") return;
+    const note = $("#hunk-note")?.value.trim() || "";
+    await rpc("answer", { id: state.current.id, question_id: question.id, value: JSON.stringify({ accept, note }) });
+  }
+
+  /* "Deny always" on an approval card: the tool, commands starting the same way, or this file. */
+  function denyRules(question) {
+    const rows = [];
+    const call = question.call || null;
+    if (question.mcp?.server && question.mcp?.tool)
+      rows.push([`mcp__${question.mcp.server}__${question.mcp.tool}`, t("denyAlwaysTool").replace("{name}", question.mcp.tool)]);
+    if (call?.name) {
+      const args = call.args || {};
+      const command = String(args.cmd_command || args.command || "").trim();
+      if (call.name === "run_command" && command) {
+        const prefix = command.split(/\s+/).slice(0, 2).join(" ");
+        rows.push([`run_command(${prefix}*)`, t("denyAlwaysCommand").replace("{prefix}", prefix)]);
+      }
+      const path = args.path || args.file_path;
+      if (path) rows.push([`${call.name}(${path})`, t("denyAlwaysPath").replace("{path}", path)]);
+      if (!question.mcp) rows.push([call.name, t("denyAlwaysTool").replace("{name}", call.name)]);
+    }
+    return rows;
+  }
+
+  function queueRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    const interval = 1000 / (state.settings.render_fps || 30);
+    setTimeout(() => requestAnimationFrame(timestamp => {
+      renderQueued = false;
+      lastFrame = timestamp;
+      renderConversation();
+    }), Math.max(0, interval - (performance.now() - lastFrame)));
+  }
+
+  async function selectSession(identifier) {
+    closePopover();
+    cancelPendingSend(false);
+    saveDraft();
+    // The chat beside becomes the main one, or the subagent beside belonged to the chat left.
+    if (state.split && (state.split.kind === "agent" || state.split.id === identifier)) split.close();
+    const session = await rpc("get_session", { id: identifier });
+    const listed = state.sessions.find((row) => row.id === identifier);
+    if (listed) listed.unread = false; // seen now
+    state.surfaceAgent = null;
+    // Each chat has its own browser: its tab belongs to the chat that opened it.
+    state.browserTab = state.surfaceBrowser = false;
+    // The changes tab stays for the next chat, which opens on its conversation; so does the console's.
+    state.surfaceChanges = state.surfaceTerminal = false;
+    terminalPage.unmount();
+    state.closedAgents = new Set();
+    state.current = session;
+    state.model = session.options.model || state.settings.model || "";
+    state.permission =
+      session.options.permission_mode || state.settings.permission_mode;
+    restoreDraft();
+    $("#messages").replaceChildren();
+    renderSidebar();
+    renderConversation();
+    scrollToEnd();
+    state.folder = "";
+    state.git = null;
+    if (state.details) refreshDetails();
+  }
+
+  function scrollToEnd() {
+    follow.on = true;
+    toEnd();
+  }
+
+  /* The chat follows new output until the reader moves up, and follows again once they
+     return to the end. Only the reader's own input turns following off; growth from any
+     source (a token, an opened tool, a late image, a taller composer) keeps the end in view. */
+  const follow = { on: true, dragging: false };
+  const scroller = $("#conversation-scroll");
+  const atEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  function toEnd() {
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1)
+      scroller.scrollTop = scroller.scrollHeight;
+  }
+  scroller.addEventListener("wheel", (event) => {
+    if (event.deltaY < 0 && scroller.scrollTop > 0) follow.on = false;
+  }, { passive: true });
+  scroller.addEventListener("keydown", (event) => {
+    if (["PageUp", "ArrowUp", "Home"].includes(event.key) && !event.target.closest("input, textarea, [contenteditable]"))
+      follow.on = false;
+  });
+  scroller.addEventListener("pointerdown", (event) => {
+    // The scrollbar sits outside the client area.
+    if (event.offsetX >= scroller.clientWidth) follow.dragging = true;
+  });
+  window.addEventListener("pointerup", () => { follow.dragging = false; });
+  scroller.addEventListener("scroll", () => {
+    if (follow.dragging) follow.on = atEnd();
+    else if (!follow.on && atEnd()) follow.on = true;
+  }, { passive: true });
+  const growth = new ResizeObserver(() => { if (follow.on) toEnd(); });
+  growth.observe(scroller);
+  growth.observe($("#messages"));
+  growth.observe($("#change-card"));
+
+  function draftKey() {
+    return state.current?.id || "new:" + currentProject();
+  }
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    const id = draftKey(),
+      draft = { text: $("#prompt").value, attachments: state.attachments };
+    const had = !!state.drafts[id]?.text?.trim();
+    state.drafts[id] = draft;
+    if (had !== !!draft.text.trim()) renderSidebar();
+    rpc("save_draft", { id, ...draft }).catch((error) =>
+      toast(error.message, true),
+    );
+  }
+  /* A message begun in a new chat follows the reader to the new chat of the folder or
+     workspace they pick next, unless that one holds text of its own. Drafts of existing
+     chats stay where they are. */
+  const hasText = (draft) => !!draft?.text?.trim();
+  function carryNewDraft(key) {
+    const from = state.newDraftKey;
+    if (state.current || !from || from === key || hasText(state.drafts[key]) || !hasText(state.drafts[from])) return;
+    state.drafts[key] = { text: state.drafts[from].text, attachments: state.drafts[key]?.attachments || [] };
+    // Attached files belong to the folder they were picked in, so only the text moves.
+    state.drafts[from] = { text: "", attachments: state.drafts[from].attachments || [] };
+    for (const id of [from, key]) rpc("save_draft", { id, ...state.drafts[id] }).catch(() => {});
+  }
+  function restoreDraft() {
+    const key = draftKey();
+    carryNewDraft(key);
+    if (!state.current) state.newDraftKey = key;
+    const draft = state.drafts[key];
+    $("#prompt").value = draft?.text || "";
+    state.attachments = draft?.attachments || [];
+    resizePrompt();
+  }
+
+  function newSession(save = true) {
+    cancelPendingSend(false);
+    if (save) saveDraft();
+    if (state.current) rpc("show_session", { id: null }).catch(() => {});
+    state.current = null;
+    state.surfaceAgent = null;
+    state.browserTab = state.surfaceBrowser = false;
+    state.surfaceChanges = state.surfaceTerminal = false;
+    state.closedAgents = new Set();
+    state.archive = false;
+    state.model = state.settings.model || "";
+    state.permission = state.settings.permission_mode;
+    restoreDraft();
+    closePopover();
+    renderSidebar();
+    renderConversation();
+    state.folder = "";
+    state.git = null;
+    if (state.details) refreshDetails();
+    $("#prompt").focus();
+  }
+
+  /* A new chat starts where the reader is: same workspace, same folder. A message left
+     unfinished in a new chat brings the reader back to it, in the folder it was written for. */
+  async function startChat() {
+    saveDraft();
+    const unfinished = hasText(state.drafts[state.newDraftKey]) ? state.newDraftKey.slice(4) : "";
+    const folder = unfinished || state.current?.project;
+    if (folder) {
+      try {
+        state.settings = await rpc("use_folder", { folder });
+      } catch (_) {
+        // The folder was moved or deleted; a new chat simply starts from the default.
+      }
+    }
+    newSession(false);
+  }
+
+  async function chooseProject() {
+    saveDraft();
+    const path = await rpc("choose_project", { title: t("selectProject") });
+    if (!path) return false;
+    await useFolder(path);
+    return true;
+  }
+
+  async function useFolder(path) {
+    state.settings = await rpc("use_folder", { folder: path });
+    if (state.current && state.current.project !== state.settings.default_project) newSession();
+    else if (!state.current) restoreDraft();
+    state.folder = "";
+    state.git = null;
+    renderProject();
+    if (state.details) refreshDetails();
+  }
+
+  /* Pictures for the model, pasted or dropped. Large ones are scaled to 2048 px so a 4K
+     screenshot does not fill the context; a small thumbnail is kept for the chat. */
+  const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+  const MAX_IMAGES = 6;
+  function readDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+  function decodeImage(source) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error(t("imageUnreadable")));
+      image.src = source;
+    });
+  }
+  function scaled(image, side, type, quality) {
+    const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL(type, quality);
+  }
+  async function addImages(files) {
+    const pictures = [...files].filter((file) => IMAGE_TYPES.has(file.type));
+    for (const file of pictures) {
+      if (state.images.length >= MAX_IMAGES) {
+        toast(t("tooManyImages"), true);
+        break;
+      }
+      if (file.size > 25 * 2 ** 20) {
+        toast(t("imageTooLarge"), true);
+        continue;
+      }
+      try {
+        const original = await readDataUrl(file);
+        const image = await decodeImage(original);
+        const large = Math.max(image.naturalWidth, image.naturalHeight) > 2048 || file.size > 4 * 2 ** 20;
+        // A GIF keeps its frames only when sent as it is.
+        const data = large && file.type !== "image/gif" ? scaled(image, 2048, file.type === "image/png" ? "image/png" : "image/jpeg", 0.9) : original;
+        state.images.push({ name: file.name || "image.png", data, thumb: scaled(image, 320, "image/jpeg", 0.8) });
+      } catch (error) {
+        toast(error.message || t("imageUnreadable"), true);
+      }
+    }
+    if (pictures.length && state.settings.vision_enabled === false) {
+      state.settings = await rpc("save_settings", { vision_enabled: true });
+      toast(t("visionEnabled"));
+    }
+    renderComposer();
+    return pictures.length > 0;
+  }
+  /* Any other file dragged in or pasted, from any folder (a chat in a temporary folder takes a
+     file from a large project too): the page reads it, and the app keeps a copy in the chat's
+     own folder. A text file goes into the message; a large or binary one is a path the agent
+     opens with its tools. */
+  const MAX_FILES = 8, MAX_FILE_SIZE = 20 * 2 ** 20;
+  function fileSize(bytes) {
+    const units = ["B", "KB", "MB"];
+    let value = Number(bytes) || 0, unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+    return `${value.toLocaleString(state.settings.language || "ru", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+  }
+  async function addFiles(files) {
+    let added = 0;
+    for (const file of files) {
+      if (state.files.length >= MAX_FILES) {
+        toast(t("tooManyFiles"), true);
+        break;
+      }
+      if (!file.size && !file.type) {
+        toast(t("droppedFolder").replace("{name}", file.name), true); // a folder arrives as an empty file
+        continue;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        toast(t("fileTooLarge").replace("{name}", file.name), true);
+        continue;
+      }
+      try {
+        state.files.push({ name: file.name || "file", size: file.size, data: await readDataUrl(file) });
+        added++;
+      } catch (error) {
+        toast(t("fileUnreadable").replace("{name}", file.name) + (error?.message ? ": " + error.message : ""), true);
+      }
+    }
+    renderComposer();
+    return added;
+  }
+  async function addDropped(list) {
+    const files = [...(list || [])];
+    const pictures = files.filter((file) => IMAGE_TYPES.has(file.type));
+    if (pictures.length) await addImages(pictures);
+    const others = files.filter((file) => !IMAGE_TYPES.has(file.type));
+    if (others.length) await addFiles(others);
+    $("#prompt").focus();
+  }
+  document.addEventListener("paste", (event) => {
+    const files = [...(event.clipboardData?.files || [])];
+    const elsewhere = event.target.closest?.("input, textarea, [contenteditable]") && event.target.id !== "prompt";
+    if (elsewhere || !files.length) return;
+    event.preventDefault();
+    addDropped(files);
+  });
+  // A file dropped anywhere goes to the composer instead of replacing the page.
+  const dragsFiles = (event) => [...(event.dataTransfer?.types || [])].includes("Files");
+  window.addEventListener("dragover", (event) => {
+    if (!dragsFiles(event)) return;
+    event.preventDefault();
+    document.body.classList.add("dropping");
+  });
+  window.addEventListener("dragleave", (event) => {
+    if (!event.relatedTarget) document.body.classList.remove("dropping");
+  });
+  window.addEventListener("drop", (event) => {
+    document.body.classList.remove("dropping");
+    if (!dragsFiles(event)) return;
+    event.preventDefault();
+    // Over a dialog the drop is ignored, so a file never lands in a chat by mistake.
+    if ($("#modal-root").children.length) return;
+    addDropped(event.dataTransfer.files);
+  });
+
+  /* A message waits a moment before it leaves, so an accidental Enter can be taken back. */
+  function sendDelay() {
+    const value = Number(state.settings.send_delay_ms ?? 1000);
+    return Number.isFinite(value) ? Math.max(0, Math.min(5000, value)) : 1000;
+  }
+  function cancelPendingSend(notify = true) {
+    if (!state.pendingSend) return false;
+    clearTimeout(state.pendingSend.timer);
+    state.pendingSend = null;
+    renderComposer();
+    if (notify) toast(t("sendCancelled"));
+    return true;
+  }
+
+  /* Stop. While the engine is still starting or connecting the message has not reached the
+     model, so it is taken back into the composer at once instead of waiting for a connection. */
+  async function stopRun() {
+    const id = state.current?.id;
+    if (!id) return;
+    const result = await rpc("cancel", { id });
+    if (!result?.withdrawn) return;
+    const sent = state.lastSent?.session === id ? state.lastSent : null;
+    if (result.deleted) {
+      state.sessions = result.sessions || state.sessions.filter((session) => session.id !== id);
+      if (state.current?.id === id) newSession(false);
+    }
+    const here = result.deleted ? !state.current : state.current?.id === id;
+    if (sent && here && !$("#prompt").value.trim()) {
+      $("#prompt").value = sent.text;
+      state.attachments = sent.attachments;
+      state.images = sent.images;
+      state.files = sent.files || [];
+      resizePrompt();
+      saveDraft();
+    }
+    toast(t("sendWithdrawn"));
+  }
+
+  async function send() {
+    if (sending) return;
+    if (cancelPendingSend()) return;
+    const typed = $("#prompt").value.trim();
+    if (!typed && !state.images.length && !state.files.length && isRunning()) {
+      await stopRun();
+      return;
+    }
+    const text = typed || (state.images.length ? t("imagePrompt") : state.files.length ? t("filePrompt") : "");
+    if (!text) return;
+    // /skills opens the list of installed skills; /name (a skill) goes to the app like a message.
+    if (/^\/skills\s*$/.test(text)) {
+      $("#prompt").value = "";
+      $("#command-picker").classList.add("hidden");
+      settingsModal("skills");
+      return;
+    }
+    // Without a folder the app makes a temporary one for the chat.
+    const delay = sendDelay();
+    if (!delay) return dispatch(text);
+    closePopover();
+    state.pendingSend = { delay, text, timer: setTimeout(sendNow, delay) };
+    renderComposer();
+  }
+  function sendNow() {
+    const waiting = state.pendingSend;
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    state.pendingSend = null;
+    dispatch(waiting.text);
+  }
+
+  async function dispatch(text) {
+    if (sending) return;
+    sending = true;
+    renderComposer();
+    closePopover();
+    try {
+      const oldDraftKey = draftKey();
+      const written = { text: $("#prompt").value, attachments: [...state.attachments], images: [...state.images], files: [...state.files] };
+      const session = await rpc("send", {
+        id: state.current?.id,
+        text,
+        model: state.model,
+        permission_mode: state.permission,
+        attachments: state.attachments.map((file) => file.path),
+        images: state.images,
+        files: state.files.map(({ name, data }) => ({ name, data })),
+        system_prompt: prompts.active()?.text || "",
+        // A console opened in this new chat goes to the chat this message makes.
+        terminal_draft: state.current ? "" : oldDraftKey,
+      });
+      if (!state.current) terminalPage.adopt(oldDraftKey, session.id);
+      state.lastSent = { ...written, session: session.id };
+      state.sentHistory = [...(state.sentHistory || []), text].slice(-100);
+      state.historyIndex = -1;
+      state.current = session;
+      updateSummary(session);
+      $("#prompt").value = "";
+      state.attachments = [];
+      state.images = [];
+      state.files = [];
+      state.drafts[session.id] = { text: "", attachments: [] };
+      state.drafts[oldDraftKey] = { text: "", attachments: [] };
+      await rpc("save_draft", { id: oldDraftKey, text: "", attachments: [] });
+      saveDraft();
+      resizePrompt();
+      renderConversation();
+      scrollToEnd();
+      if (/^\/goal(\s+status)?\s*$/i.test(text)) goalDialog();  // /goal alone: how the goal goes
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      sending = false;
+      renderComposer();
+      $("#prompt").focus();
+    }
+  }
+
+  function setPrompt(text) {
+    const prompt = $("#prompt");
+    prompt.value = text;
+    resizePrompt();
+    prompt.focus();
+  }
+
+  /* Up in an empty message field brings back the messages sent before, newest first, as in a
+     terminal; Down goes forward again. A brought-back message that is changed is the user's own
+     text from then on. Settings -> General can turn it off. */
+  function sentTexts() {
+    const own = (state.current?.messages || [])
+      .filter((row) => (row.role === "user" && !row.automatic) || row.role === "steering")
+      .map((row) => row.text);
+    const texts = own.length ? own : state.sentHistory || [];
+    return [...new Set([...texts].reverse().filter((text) => String(text || "").trim()))];
+  }
+  function promptHistory(event) {
+    if (state.settings.composer_history === false || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.isComposing || !["ArrowUp", "ArrowDown"].includes(event.key) || !$("#command-picker").classList.contains("hidden"))
+      return false;
+    const prompt = $("#prompt");
+    const texts = sentTexts();
+    const shown = state.historyIndex >= 0 && prompt.value === texts[state.historyIndex];
+    if (!shown) state.historyIndex = -1;
+    if (event.key === "ArrowUp") {
+      if (!shown && prompt.value !== "") return false;
+      // Inside a long brought-back message the arrow moves the caret until the first line.
+      if (shown && prompt.value.lastIndexOf("\n", prompt.selectionStart - 1) !== -1) return false;
+      if (state.historyIndex + 1 >= texts.length) {
+        if (!texts.length) return false;
+        event.preventDefault();
+        return true; // the oldest one stays
+      }
+      state.historyIndex += 1;
+    } else {
+      if (!shown || prompt.value.indexOf("\n", prompt.selectionEnd) !== -1) return false;
+      state.historyIndex -= 1;
+    }
+    event.preventDefault();
+    setPrompt(state.historyIndex >= 0 ? texts[state.historyIndex] : "");
+    prompt.setSelectionRange(prompt.value.length, prompt.value.length);
+    renderComposer();
+    return true;
+  }
+
+  function resizePrompt() {
+    const prompt = $("#prompt");
+    prompt.style.height = "auto";
+    prompt.style.height =
+      Math.min(210, Math.max(86, prompt.scrollHeight)) + "px";
+    renderComposer();
+  }
+
+  function closePopover() {
+    $("#popover").classList.add("hidden");
+    $("#popover").innerHTML = "";
+  }
+  function popover(anchor, html, point = null) {
+    const target = $("#popover");
+    target.innerHTML = html;
+    target.classList.remove("hidden");
+    const box = point ? { left: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
+    target.style.left =
+      Math.min(
+        window.innerWidth - target.offsetWidth - 16,
+        Math.max(10, box.left),
+      ) + "px";
+    target.style.top =
+      (box.top > window.innerHeight / 2
+        ? Math.max(12, box.top - target.offsetHeight - 9)
+        : box.bottom + 9) + "px";
+  }
+
+  function permissionMenu(anchor) {
+    popover(
+      anchor,
+      `<div class="menu-label">${escape(t("permissions"))}</div>${permissions.map(([value, label, name, description]) => `<button class="menu-item ${state.permission === value ? "selected" : ""}" data-action="set-permission" data-value="${value}">${icon(name)}<span>${escape(t(label))}<small>${escape(t(description))}</small></span>${state.permission === value ? icon("check") : ""}</button>`).join("")}`,
+    );
+  }
+
+  function folderMenu(anchor) {
+    const space = currentWorkspace();
+    const current = currentProject();
+    const folders = space?.folders || [];
+    const rows = folders.map((folder) =>
+      `<button class="menu-item ${folder === current ? "selected" : ""}" data-action="use-folder" data-path="${escape(folder)}" title="${escape(folder)}">${icon("folder")}<span>${escape(basename(folder))}<small>${escape(folder)}</small></span>${folder === current ? icon("check") : ""}</button>`).join("");
+    const temporary = !current || !!state.current?.temporary;
+    popover(anchor, (rows ? `<div class="menu-label">${escape(space.name)}</div>${rows}<div class="menu-separator"></div>` : "") +
+      `<button class="menu-item" data-action="project">${icon("folder-plus")}<span>${escape(t("chooseOtherFolder"))}</span></button>` +
+      `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small>${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
+      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}</span></button>` : ""));
+  }
+
+  function modelMenu(anchor) {
+    const html = `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" value="${escape(state.model)}"><div class="menu-list" id="model-list"></div><div class="menu-separator"></div><button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`;
+    popover(anchor, html);
+    filterModels();
+    $("#model-search").focus();
+    $("#model-search").select();
+    if (!state.models.length) loadModels().catch(() => {});
+  }
+
+  function filterModels() {
+    const target = $("#model-list");
+    if (!target) return;
+    const query = $("#model-search").value.trim();
+    const models = [...new Set([state.model, ...state.models].filter(Boolean))]
+      .filter((model) => model.toLowerCase().includes(query.toLowerCase()))
+      .slice(0, 70);
+    target.innerHTML =
+      (query && !models.includes(query)
+        ? `<button class="menu-item" data-action="set-model" data-value="${escape(query)}">${icon("plus")}<span>${escape(t("useModel"))} ${escape(query)}</span></button>`
+        : "") +
+      models
+        .map(
+          (model) =>
+            `<button class="menu-item ${model === state.model ? "selected" : ""}" data-action="set-model" data-value="${escape(model)}">${icon("cpu")}<span title="${escape(model)}">${escape(model)}</span>${model === state.model ? icon("check") : ""}</button>`,
+        )
+        .join("") +
+      (!models.length && !query
+        ? `<div class="sidebar-empty">${escape(t("noModels"))}</div>`
+        : "");
+  }
+
+  async function loadModels(test = false) {
+    const result = await rpc("models");
+    state.models = result.models;
+    filterModels();
+    if (test && $("#connection-result")) {
+      $("#connection-result").className =
+        "connection-result " + (result.connected ? "ok" : "fail");
+      $("#connection-result").textContent = result.connected
+        ? `${t("connected")} ${result.models.length}`
+        : `${t("notConnected")} ${result.error}`;
+    } else if (!result.connected && !test) {
+      // Said inside the open menu: this runs on every open and is not worth a toast.
+      const list = $("#model-list");
+      if (list) list.insertAdjacentHTML("afterbegin", `<div class="sidebar-empty">${escape(t("modelsFailed"))}</div>`);
+    }
+    return result;
+  }
+
+  function sessionMenu(anchor, session = state.current, point = null) {
+    if (!session) return;
+    const menu = [
+      ["session-edit", "edit", t("rename") + " / " + t("sessionDescription")],
+      ["pin", "pin", t(session.pinned ? "unpin" : "pin")],
+      ["archive", "archive", t(session.archived ? "unarchive" : "archive")],
+      ["export", "export", t("exportSession")],
+    ];
+    const spaces = (state.settings.workspaces || []).filter((space) => space.id !== session.workspace_id);
+    const moves = spaces.map((space) =>
+      `<button class="menu-item" data-action="session-move" data-id="${escape(session.id)}" data-workspace="${escape(space.id)}">${icon("folder")}<span>${escape(space.name)}</span></button>`);
+    if (session.workspace_id) moves.push(`<button class="menu-item" data-action="session-move" data-id="${escape(session.id)}" data-workspace="">${icon("close")}<span>${escape(t("removeFromWorkspace"))}</span></button>`);
+    menu.push(["session-choose", "check", t(state.selected.has(session.id) ? "bulkUnchoose" : "bulkChoose")]);
+    if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
+      menu.splice(1, 0, ["split-open", "panel-right", t("splitOpen")]);
+    popover(anchor, menu.map(([action, ic, label]) =>
+      `<button class="menu-item" data-action="${action}" data-id="${escape(session.id)}">${icon(ic)}<span>${escape(label)}</span></button>`).join("") +
+      (moves.length ? `<div class="menu-separator"></div><div class="menu-label">${escape(t("moveToWorkspace"))}</div>${moves.join("")}` : "") +
+      `<div class="menu-separator"></div><button class="menu-item danger" data-action="session-delete" data-id="${escape(session.id)}">${icon("close")}<span>${escape(t("deleteSession"))}</span></button>`, point);
+  }
+
+  function workspaceMenu(anchor, identifier, point = null) {
+    const id = `data-id="${escape(identifier)}"`;
+    popover(anchor,
+      `<button class="menu-item" data-action="workspace-chat" ${id}>${icon("plus")}<span>${escape(t("newChatHere"))}</span></button>` +
+      `<button class="menu-item" data-action="workspace-edit" ${id}>${icon("edit")}<span>${escape(t("workspaceEdit"))}</span></button>` +
+      `<div class="menu-separator"></div><button class="menu-item danger" data-action="workspace-delete" ${id}>${icon("close")}<span>${escape(t("workspaceDelete"))}</span></button>`, point);
+  }
+
+  function panelEmpty(name, title, description) {
+    return `<div class="panel-empty">${icon(name)}<strong>${escape(title)}</strong><p>${escape(description)}</p></div>`;
+  }
+  function projectArgs() {
+    return state.current
+      ? { id: state.current.id }
+      : { project: currentProject() };
+  }
+
+  function toggleDetails() {
+    state.details = !state.details;
+    $("#details").classList.toggle("hidden", !state.details);
+    $("#resize-handle").classList.toggle("hidden", !state.details);
+    document.body.classList.toggle("details-open", state.details);
+    if (state.details) refreshDetails();
+    else if (!isPinned("browser")) browserPanel.stop();
+  }
+
+  function panelLabel(tab) {
+    return t(tab === "subagents" ? "agentsTab" : tab);
+  }
+
+  const pinnedNodes = new Map();
+  function pinnedNode(tab) {
+    let node = pinnedNodes.get(tab);
+    if (!node) {
+      node = document.createElement("section");
+      node.className = "pinned-panel";
+      node.dataset.tab = tab;
+      node.innerHTML = `<div class="details-toolbar"><span class="pinned-caption"></span><span class="pinned-actions"><button class="icon-button small" data-action="pinned-side" data-tab="${tab}"></button><button class="icon-button small" data-action="unpin-panel" data-tab="${tab}"></button></span></div><div class="details-content"></div>`;
+      pinnedNodes.set(tab, node);
+    }
+    return node;
+  }
+
+  function renderPinned(force = false) {
+    const panels = pinnedPanels();
+    for (const side of ["left", "right"]) {
+      const root = $("#pinned-" + side);
+      const nodes = panels.filter((row) => row.side === side).map((row) => pinnedNode(row.tab));
+      root.classList.toggle("hidden", !nodes.length);
+      Transcript.reconcile(root, nodes);
+    }
+    document.body.classList.toggle("has-pinned", panels.length > 0);
+    for (const { tab, side } of panels) {
+      const node = pinnedNode(tab);
+      setMarkup(node.querySelector(".pinned-caption"), escape(panelLabel(tab)));
+      const flip = node.querySelector('[data-action="pinned-side"]');
+      const close = node.querySelector('[data-action="unpin-panel"]');
+      setMarkup(flip, icon(side === "left" ? "arrow-right" : "arrow-left"));
+      flip.title = t(side === "left" ? "moveRight" : "moveLeft");
+      flip.setAttribute("aria-label", flip.title);
+      setMarkup(close, icon("close"));
+      close.title = t("unpinPanel");
+      close.setAttribute("aria-label", close.title);
+      renderPinnedBody(tab, node.lastElementChild, force);
+    }
+  }
+
+  /* The side panel's Extensions tab: the blocks whose manifest has "panel", kept loaded. */
+  function renderExtensionPanel(target) {
+    if (!extensionBlocks.inPlace("panel").length) {
+      setMarkup(target, panelEmpty("layers", t("extensionsPanelEmpty"), t("extensionsPanelEmptyDesc")));
+      return;
+    }
+    let host = target.querySelector(":scope > .ext-panel-host");
+    if (!host) {
+      target.replaceChildren();
+      target._markup = null;
+      host = document.createElement("div");
+      host.className = "ext-host ext-panel-host";
+      target.append(host);
+    }
+    extensionBlocks.mount(host, "panel", { server: () => server.metrics });
+  }
+
+  function renderPinnedBody(tab, target, force) {
+    if (tab === "extensions") renderExtensionPanel(target);
+    if (tab === "activity") renderActivity(target);
+    if (tab === "subagents") renderSubagents(target);
+    if (tab === "changes") {
+      const summary = state.current?.changes;
+      setMarkup(target, summary?.files?.length ? changeRows(summary)
+        : panelEmpty("check", t("noChanges"), t("noChangesDesc")));
+    }
+    if (tab === "browser") browserPanel.mount(target);
+    if (tab === "files") {
+      const project = currentProject();
+      if (!project) {
+        setMarkup(target, panelEmpty("folder", t("chooseFirst"), t("chooseFirstDesc")));
+        return;
+      }
+      if (!force && target.dataset.project === project) return;
+      target.dataset.project = project;
+      setMarkup(target, `<div class="sidebar-empty">${escape(t("loading"))}</div>`);
+      rpc("files", { ...projectArgs(), path: "" }).then((files) => {
+        if (!isPinned("files") || currentProject() !== project) return;
+        setMarkup(target, files.map((file) => `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}">${icon(file.directory ? "folder" : "files")}<span class="filename">${escape(file.name)}</span></button>`).join("") ||
+          `<div class="sidebar-empty">${escape(t("noFile"))}</div>`);
+      }).catch((error) => {
+        if (isPinned("files") && currentProject() === project)
+          setMarkup(target, panelEmpty("info", t("error"), error.message));
+      });
+    }
+  }
+
+  async function savePinned(panels) {
+    state.settings = await rpc("save_settings", { pinned_panels: panels });
+    renderPinned(true);
+    if (state.details) refreshDetails();
+  }
+
+  async function refreshDetails() {
+    state.openFile = null;
+    const generation = ++state.panelGeneration;
+    $$(".details-tabs button").forEach((button) =>
+      {
+        // The Extensions tab is there only when some switched-on block lives in the panel.
+        button.hidden = isPinned(button.dataset.tab) ||
+          (button.dataset.tab === "extensions" && !extensionBlocks.inPlace("panel").length);
+        button.classList.toggle("active", button.dataset.tab === state.tab);
+      },
+    );
+    $(".read-only-label").textContent =
+      state.tab === "browser"
+        ? "MCP"
+        : state.tab === "subagents" || state.tab === "extensions"
+          ? "Live"
+          : t("readOnly");
+    if (state.tab !== "browser" && !isPinned("browser")) browserPanel.stop();
+    if (state.tab === "extensions") {
+      $("#details-caption").textContent = t("extensions");
+      renderExtensionPanel($("#details-content"));
+      return;
+    }
+    if (state.tab === "browser") {
+      $("#details-caption").textContent = t("mcpBrowser");
+      browserPanel.mount($("#details-content"));
+      return;
+    }
+    if (state.tab === "subagents") {
+      $("#details-caption").textContent = t("subagents");
+      renderSubagents();
+      return;
+    }
+    if (!currentProject()) {
+      freshDetails().innerHTML = panelEmpty(
+        "folder",
+        t("chooseFirst"),
+        t("chooseFirstDesc"),
+      );
+      return;
+    }
+    $("#details-caption").textContent =
+      state.tab === "files"
+        ? state.folder || basename(currentProject())
+        : state.tab === "changes"
+          ? t("changes")
+          : t("activity");
+    freshDetails().innerHTML =
+      `<div class="sidebar-empty">${escape(t("loading"))}</div>`;
+    try {
+      if (state.tab === "changes") {
+        if (state.current && state.changeScope === "session") {
+          const changes =
+            state.current.changes ||
+            (await rpc("session_changes", { id: state.current.id }));
+          if (generation !== state.panelGeneration) return;
+          $("#changes-count").textContent = changes.count || 0;
+          freshDetails().innerHTML =
+            `<div class="change-scope"><button class="active" data-action="changes-session">${escape(t("sessionChanges"))}</button><button data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("session")}</div>` +
+            `<div id="session-change-list">${changeRows(changes)}</div>`;
+          return;
+        }
+        const git = await rpc("git_status", projectArgs());
+        if (generation !== state.panelGeneration) return;
+        state.git = git;
+        $("#changes-count").textContent = git.files.length;
+        $("#git-branch").textContent = git.branch || "—";
+        freshDetails().innerHTML =
+          (state.current
+            ? `<div class="change-scope"><button data-action="changes-session">${escape(t("sessionChanges"))}</button><button class="active" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("git")}</div>`
+            : "") +
+          (!git.available
+            ? panelEmpty("git-branch", t("noGit"), t("noGitDesc"))
+            : !git.files.length
+              ? panelEmpty("check", t("noChanges"), t("noChangesDesc"))
+              : git.files
+                  .map(
+                    (file) =>
+                      `<button class="file-row" data-action="open-diff" data-path="${escape(file.path)}">${icon("files")}<span class="filename" title="${escape(file.path)}">${escape(file.path)}</span>${file.added || file.removed ? `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span>` : ""}<span class="file-status">${escape(file.status)}</span></button>`,
+                  )
+                  .join(""));
+      } else if (state.tab === "files") {
+        const files = await rpc("files", {
+          ...projectArgs(),
+          path: state.folder,
+        });
+        if (generation !== state.panelGeneration) return;
+        freshDetails().innerHTML =
+          (state.folder
+            ? `<button class="file-back" data-action="folder-up">${icon("arrow-left")}${escape(t("back"))}</button>`
+            : "") +
+          (files.length
+            ? files
+                .map(
+                  (file) =>
+                    `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}">${icon(file.directory ? "folder" : "files")}<span class="filename">${escape(file.name)}</span>${file.directory ? icon("chevron-right") : ""}</button>`,
+                )
+                .join("")
+            : `<div class="sidebar-empty">${escape(t("noFile"))}</div>`);
+      } else renderActivity();
+    } catch (error) {
+      if (generation === state.panelGeneration)
+        freshDetails().innerHTML = panelEmpty(
+          "info",
+          t("error"),
+          error.message,
+        );
+    }
+  }
+
+  async function openFile(path, diff = false, sessionDiff = false) {
+    state.openFile = { path, diff, sessionDiff };
+    const generation = ++state.panelGeneration;
+    $("#details-caption").textContent = path;
+    const file = await rpc(
+      sessionDiff ? "session_diff" : diff ? "diff" : "read_file",
+      {
+        ...projectArgs(),
+        path,
+      },
+    );
+    if (generation !== state.panelGeneration) return;
+    const lines = file.content.split("\n");
+    const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "";
+    freshDetails().innerHTML =
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline"><span class="added">+${file.added || 0} ${escape(t("lines"))} · +${file.chars_added || 0} ${escape(t("chars"))}</span><span class="removed">−${file.removed || 0} ${escape(t("lines"))} · −${file.chars_removed || 0} ${escape(t("chars"))}</span></div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), `${file.old_bytes || 0} → ${file.new_bytes || 0} B`) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
+  }
+
+  function duration(value) {
+    const seconds = Math.round(Number(value) || 0);
+    if (seconds < 60) return `${seconds} ${t("seconds")}`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} ${t("timeMinutes")} ${seconds % 60} ${t("seconds")}`;
+    return `${Math.floor(minutes / 60)} ${t("timeHours")} ${minutes % 60} ${t("timeMinutes")}`;
+  }
+
+  /* Writes that bypass setMarkup must drop its cache, or the next identical render is skipped
+     and the panel keeps showing "Loading…". */
+  function freshDetails() {
+    const node = $("#details-content");
+    node._markup = null;
+    return node;
+  }
+
+  /* Only the turn's start is stored, so the clock keeps going while tools or approvals hold the model. */
+  function workSeconds(stats) {
+    const live = isRunning() && stats.turn_started ? Math.max(0, Date.now() / 1000 - stats.turn_started) : 0;
+    return (Number(stats.total_elapsed) || 0) + live;
+  }
+
+  function toolCallCount() {
+    let count = 0;
+    for (const message of state.current?.messages || [])
+      for (const block of message.blocks || []) if (block.type === "tool") count++;
+    return count;
+  }
+
+  function sparkline(values) {
+    if (!values?.length) return "";
+    const top = Math.max(1, ...values);
+    const points = values.map((value, index) => `${((100 * index) / Math.max(1, values.length - 1)).toFixed(1)},${(29 - (value / top) * 27).toFixed(1)}`).join(" ");
+    return `<svg class="server-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
+  }
+
+  function serverSection() {
+    const metrics = server.metrics;
+    if (!metrics?.live || Date.now() - server.at > 10000) return "";
+    const { live, gpu, cpu, ram, engine, totals, last } = metrics;
+    const gib = (bytes) => (bytes ? (bytes / 2 ** 30).toFixed(1) : "—");
+    const speed = (value) => (value ? `${formatNumber(value)} ${t("tokenSecond")}` : "—");
+    const reading = live.prompt_total && live.prompt_read != null;
+    const tile = (label, value, note = "") =>
+      `<div class="stat-tile"><span>${escape(t(label))}</span><strong>${escape(value)}</strong>${note ? `<small>${escape(note)}</small>` : ""}</div>`;
+    return `<section class="server-panel"><header>${icon("cpu")}<div><strong>${escape(t("serverTitle"))}</strong><small>${escape(["Strata " + (engine.version || ""), engine.kv && "KV " + engine.kv, engine.drafting].filter(Boolean).join(" · "))}</small></div></header>` +
+      `<div class="server-phase-line"><span>${escape(serverPhase(live) || t("serverIdle"))}</span>${reading ? `<small>${formatNumber(live.prompt_read)} / ${formatNumber(live.prompt_total)}</small>` : live.generated ? `<small>${formatNumber(live.generated)} ${escape(t("serverTokens"))}</small>` : ""}</div>` +
+      (reading ? `<div class="server-progress"><i style="width:${Math.floor((100 * live.prompt_read) / live.prompt_total)}%"></i></div>` : "") +
+      `<div class="stat-grid">` +
+      tile("serverDecode", speed(live.tok_s_mean || last?.decode_tok_s), totals.draft_acceptance != null ? `${t("serverDrafts")} ${Math.round(totals.draft_acceptance * 100)}%` : "") +
+      tile("serverPrefill", speed(live.prefill_tok_s), last?.hit_rate != null ? `${t("serverCacheHit")} ${Math.round(last.hit_rate * 100)}%` : "") +
+      tile("serverGpu", gpu.util != null ? `${gpu.util}%` : "—", [gpu.temp != null && `${gpu.temp} °C`, gpu.power != null && `${Math.round(gpu.power)} W`].filter(Boolean).join(" · ")) +
+      tile("serverVram", `${gib(gpu.mem_used)} / ${gib(gpu.mem_total)} GiB`, gpu.name || "") +
+      tile("serverCpu", cpu.util != null ? `${formatNumber(cpu.util)}%` : "—", cpu.name || "") +
+      tile("serverRam", `${gib(ram.used)} / ${gib(ram.total)} GiB`) +
+      `</div>${sparkline(metrics.history.tok_s)}</section>`;
+  }
+
+  const activityTargets = new Set();
+  let activityTimer = 0;
+  function tickActivity(running) {
+    clearTimeout(activityTimer);
+    if (!running) return;
+    activityTimer = setTimeout(() => {
+      for (const node of [...activityTargets]) {
+        if (node.isConnected && node.querySelector(".stat-grid")) renderActivity(node);
+        else activityTargets.delete(node);
+      }
+    }, 1000);
+  }
+
+  function renderActivity(target = $("#details-content")) {
+    const stats = state.current?.stats || {};
+    const changes = state.current?.changes;
+    const { limit, used, percent, exact } = contextUsage();
+    const metric = (key, value, note = "") =>
+      `<div class="stat-tile"><span>${escape(t(key))}</span><strong>${escape(value)}</strong>${note ? `<small>${note}</small>` : ""}</div>`;
+    const running = isRunning();
+    const live = running && stats.turn_started ? (stats.in_tok || 0) + (stats.out_tok || 0) : 0;
+    const source = stats.ctx_source ? t(stats.ctx_source === "api" ? "contextFromApi" : "contextManual") : "";
+    const providers = { strata: "Strata", llamacpp: "llama.cpp", ollama: "Ollama", openrouter: "OpenRouter" };
+    const engine = [providers[stats.provider] || stats.provider,
+      stats.reasoning ? `${t("reasoningLabel")}: ${stats.reasoning === "off" ? t("reasoningOff") : stats.reasoning}` : ""].filter(Boolean).join(" · ");
+    // The panel's own markup is redrawn often; the blocks beside it (the app's built-in ones under
+    // the figures, the user's at the end) are kept, so their frames are not reloaded every time.
+    let main = target.querySelector(":scope > .activity-main");
+    let builtins = target.querySelector(":scope > .ext-host.builtin");
+    let rest = target.querySelector(":scope > .activity-rest");
+    let blocks = target.querySelector(":scope > .ext-host.user");
+    if (!main || !builtins || !rest || !blocks) {
+      target.replaceChildren();
+      target._markup = null;
+      [main, builtins, rest, blocks] = ["activity-main", "ext-host builtin", "activity-rest", "ext-host user"].map((name) => {
+        const node = document.createElement("div");
+        node.className = name;
+        return node;
+      });
+      target.append(main, builtins, rest, blocks);
+    }
+    extensionBlocks.mount(builtins, "activity", { server: () => server.metrics }, null, "builtin");
+    extensionBlocks.mount(blocks, "activity", { server: () => server.metrics }, null, "user");
+    setMarkup(main,
+      `<div class="stat-context"><span class="context-ring large ${percent >= 80 ? "warn" : ""}" style="--fill:${percent}%"><b>${percent}%</b></span><div><strong>${escape(t("contextUsed"))}</strong><span>${exact || !used ? "" : "≈"}${escape(formatNumber(used))} / ${escape(formatNumber(limit))}</span><small>${escape([stats.model || state.model || "—", source, used ? t(exact ? "contextFromServer" : "contextEstimated") : ""].filter(Boolean).join(" · "))}</small>${engine ? `<small>${escape(engine)}</small>` : ""}</div></div>` +
+      `<div class="stat-grid">` +
+      metric("elapsedTotal", duration(workSeconds(stats)), running ? escape(t("running")) : "") +
+      metric("speed", `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps || 0)} ${t("tokenSecond")}`, escape(t("speedHint"))) +
+      metric("tokensIn", formatNumber(stats.in_tok || 0)) +
+      metric("tokensOut", (running ? "≈" : "") + formatNumber(stats.out_tok || 0)) +
+      metric("tokensTotal", (stats.total_estimated || live ? "≈" : "") + formatNumber((stats.total_tok || 0) + live)) +
+      metric("toolCallsTotal", formatNumber(toolCallCount())) +
+      `</div>`);
+    setMarkup(rest,
+      serverSection() +
+      (changes?.count
+        ? `<button class="stat-changes" data-action="view-session-changes">${icon("diff")}<span>${escape(plural("filesChanged", changes.count))}</span><b class="added">+${formatNumber(changes.added || 0)}</b><b class="removed">−${formatNumber(changes.removed || 0)}</b></button>`
+        : `<div class="stat-changes muted">${icon("diff")}<span>${escape(t("noSessionChanges"))}</span></div>`) +
+      (state.current
+        ? `<button class="file-row" data-action="diagnostics">${icon("terminal")}<span>${escape(t("diagnostics"))}</span>${icon("chevron-right")}</button>`
+        : `<div class="sidebar-empty">${escape(t("noActivity"))}</div>`));
+    activityTargets.add(target);
+    tickActivity(running);
+  }
+
+  /* Settings changed and not saved: closing asks first (Save and close / Close without saving /
+     Keep editing). Other dialogs close at once. */
+  const SECRET_FIELDS = ["api_key", "telegram_token", "clear_api_key", "clear_telegram_token"];
+  // Clicks that do not change the draft; anything else in Settings counts as a change.
+  const SETTINGS_SAFE_ACTIONS = new Set(["settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
+    "desktop-notify-test", "make-shortcut",
+    "settings-discard", "settings-save-close", "save-settings", "test-connection", "notify-test", "extensions-folder",
+    "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
+    "stats-days", "stats-refresh", "stats-metric", "stats-open"]);
+  let pressedOn = null;
+  document.addEventListener("pointerdown", (event) => { pressedOn = event.target; }, true);
+  // "Reset" keeps the focus where it is: leaving a field applies it (a new text size moves the
+  // page), and the button would move away from under the pointer before the click.
+  document.addEventListener("mousedown", (event) => {
+    if (event.target.closest?.('[data-action="setting-reset"]')) event.preventDefault();
+  });
+
+  function settingsChanged() {
+    if (!state.settingsDraft || !state.settingsTouched || !$(".settings-modal")) return false;
+    captureSettings();
+    const draft = state.settingsDraft, saved = state.settings;
+    if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
+    const same = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
+      ? JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+      : String(a ?? "") === String(b ?? "");
+    return Object.keys(draft).some((key) => !SECRET_FIELDS.includes(key) && !same(draft[key], saved[key]));
+  }
+
+  function requestCloseModal() {
+    if (!settingsChanged()) {
+      closeModal();
+      return;
+    }
+    const dialog = $(".settings-modal");
+    if (dialog.querySelector(".settings-confirm")) return;
+    dialog.insertAdjacentHTML("beforeend",
+      `<div class="settings-confirm" role="alertdialog" aria-modal="true" aria-labelledby="settings-confirm-title"><div class="settings-confirm-box">` +
+      `<h3 id="settings-confirm-title">${escape(t("settingsUnsavedTitle"))}</h3><p>${escape(t("settingsUnsavedText"))}</p>` +
+      `<div class="settings-confirm-actions"><button class="btn" data-action="settings-keep">${escape(t("settingsKeepEditing"))}</button>` +
+      `<button class="btn danger" data-action="settings-discard">${escape(t("settingsDiscard"))}</button>` +
+      `<button class="btn primary" data-action="settings-save-close">${escape(t("settingsSaveClose"))}</button></div></div></div>`);
+    dialog.querySelector('[data-action="settings-keep"]').focus();
+  }
+
+  function closeModal() {
+    InlineSelect.close();
+    closePopover();
+    if (state.settingsDraft) {
+      state.settingsDraft = null;
+      applyTheme();
+    }
+    $("#modal-root").replaceChildren();
+    $("#prompt").focus();
+  }
+
+  /* What one turn changed with the file tools; it can be put back (with every later turn). */
+  function turnFilesDialog(messageId) {
+    const messages = state.current?.messages || [];
+    const message = messages.find((row) => row.id === messageId);
+    if (!message) return;
+    const files = [...new Map((message.turn_files || []).map((row) => [row.path, row])).values()];
+    const later = messages.slice(messages.indexOf(message) + 1)
+      .filter((row) => row.role === "assistant" && row.turn_files?.length && !row.reverted).length;
+    const id = escape(message.id);
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal compact-modal wide-modal turn-files-modal" role="dialog" aria-modal="true">` +
+      `<header class="modal-header"><h2>${escape(t("turnFilesTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
+      `<div class="compact-modal-body">${message.reverted ? `<p class="notice-block">${escape(t("turnAlreadyReverted"))}</p>` : ""}` +
+      `<p class="settings-description">${escape(t("turnFilesHelp"))}</p><div class="turn-file-list">` +
+      files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name">${icon(row.backup ? "edit" : "plus")}<span>${escape(row.path)}</span></span></button>`).join("") +
+      `</div><pre class="turn-diff" id="turn-diff" hidden></pre></div>` +
+      `<footer class="settings-footer"><span>${later && !message.reverted ? escape(t("turnRevertLater").replace("{count}", later)) : ""}</span><div>` +
+      `<button class="btn" data-action="close-modal">${escape(t("close"))}</button>` +
+      (message.reverted ? "" : `<button class="btn danger" data-action="turn-revert" data-message="${id}">${escape(t("turnRevert"))}</button>`) +
+      `</div></footer></section></div>`;
+  }
+
+  async function runPageCommand(command) {
+    switch (command?.action) {
+      case "new_chat":
+        await startChat();
+        break;
+      case "settings":
+        await settingsModal(command.tab || "general");
+        break;
+      case "prompt":
+        await startChat();
+        setPrompt(String(command.text || ""));
+        break;
+      case "chat":
+        if (state.sessions.some((row) => row.id === command.id)) await selectSession(command.id);
+        break;
+    }
+  }
+
+  /* Bookmarks: the messages marked to be found again, in this chat or in every chat. */
+  /* /goal: what this chat works toward, how long it has, the checks so far and what the last one
+     said; Continue when it waits for the user, × to drop it. */
+  const goalMinutes = (goal) => Math.max(0, Math.round((Date.now() / 1000 - goal.started) / 60));
+  function goalState(goal) {
+    return goal.paused ? t("goalPausedShort_" + goal.paused) : goal.checking ? t("goalChecking")
+      : goal.waiting ? t("goalWaiting") : t("goalWorking");
+  }
+  function renderGoalBar() {
+    const goal = state.current?.goal, bar = $("#goal-bar");
+    bar.classList.toggle("hidden", !goal);
+    bar.classList.toggle("paused", !!goal?.paused);
+    if (!goal) return;
+    const meta = t("goalMeta").replace("{minutes}", goalMinutes(goal)).replace("{turns}", goal.turns || 0).replace("{checks}", goal.checks || 0);
+    setMarkup(bar,
+      `<button class="goal-main" data-action="goal-status" title="${escape(t("goalStatus"))}"><span class="goal-mark" aria-hidden="true">◎</span>` +
+      `<span class="goal-text"><strong title="${escape(goal.condition)}">${escape(goal.condition)}</strong>` +
+      `<small>${escape(goalState(goal))} · ${escape(meta)}${goal.reason ? ` · <span title="${escape(goal.reason)}">${escape(goal.reason)}</span>` : ""}</small></span></button>` +
+      (goal.paused ? `<button class="btn small" data-action="goal-resume">${escape(t("goalResume"))}</button>` : "") +
+      `<button class="icon-button small" data-action="goal-clear" title="${escape(t("goalClear"))}" aria-label="${escape(t("goalClear"))}">${icon("close")}</button>`);
+  }
+  function goalDialog() {
+    closePopover();
+    const goal = state.current?.goal, last = state.current?.goal_last;
+    const row = (label, value) => value === "" || value == null ? "" : `<div class="goal-row"><span>${escape(t(label))}</span><strong>${escape(String(value))}</strong></div>`;
+    let body;
+    if (goal)
+      body = row("goalCondition", goal.condition) + row("goalStateLabel", goalState(goal)) +
+        row("goalElapsed", t("goalMinutes").replace("{minutes}", goalMinutes(goal))) + row("goalTurns", goal.turns || 0) +
+        row("goalChecks", goal.checks || 0) + row("goalLastReason", goal.reason || "");
+    else if (last)
+      body = `<p class="settings-description">${escape(t("goalNone"))}</p>` + row("goalLast_" + last.status, last.condition) +
+        row("goalElapsed", t("goalMinutes").replace("{minutes}", Math.round((last.elapsed || 0) / 60))) +
+        row("goalTurns", last.turns || 0) + row("goalChecks", last.checks || 0) + row("goalLastReason", last.reason || "");
+    else body = `<p class="settings-description">${escape(t("goalNone"))}</p>`;
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal goal-modal" role="dialog" aria-modal="true" aria-label="${escape(t("goalTitle"))}">` +
+      `<div class="modal-header"><h2>◎ ${escape(t("goalTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div>` +
+      `<div class="goal-body">${body}<p class="goal-hint">${escape(t("goalHint"))}</p></div>` +
+      `<footer class="settings-footer"><span></span><div>${goal ? `<button class="btn" data-action="goal-clear">${escape(t("goalClear"))}</button>` : ""}` +
+      `<button class="btn primary" data-action="close-modal">${escape(t("close"))}</button></div></footer></section></div>`;
+  }
+
+  async function bookmarksDialog(scope = "all") {
+    closePopover();
+    const rows = await rpc("bookmarks", scope === "chat" && state.current ? { id: state.current.id } : {});
+    const tabs = (state.current ? [["chat", "bookmarksChat"]] : []).concat([["all", "bookmarksAll"]]).map(([name, label]) =>
+      `<button class="tab-button${scope === name ? " active" : ""}" data-action="bookmarks-open" data-scope="${name}">${escape(t(label))}</button>`).join("");
+    const list = rows.map((row) =>
+      `<button class="search-result" data-action="bookmark-hit" data-id="${escape(row.session_id)}" data-message="${escape(row.message_id)}">${icon("bookmark")}` +
+      `<span><strong>${escape(row.title || t("untitled"))}<em>${escape(t(row.role === "assistant" ? "searchKind_assistant" : "searchKind_user"))}${row.at && messageTime(row) ? " · " + escape(messageTime(row)) : ""}</em></strong>` +
+      `<small class="search-snippet">${escape(row.snippet || "")}</small></span>${icon("arrow-up-right")}</button>`).join("");
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal search-modal bookmarks-modal" role="dialog" aria-modal="true" aria-label="${escape(t("bookmarks"))}">` +
+      `<div class="search-header">${icon("bookmark")}<strong>${escape(t("bookmarks"))}</strong><span class="bookmark-tabs">${tabs}</span><kbd>Esc</kbd></div>` +
+      `<div class="search-results">${list || `<div class="sidebar-empty">${escape(t("bookmarksEmpty"))}</div>`}</div></section></div>`;
+  }
+
+  /* Command palette (Ctrl+Shift+P): every action and every setting, found by typing. */
+  let paletteRows = [], paletteShown = [], paletteIndex = 0;
+  function clickAction(action, data = {}) {
+    // The same path as the button that does it elsewhere in the app.
+    const node = document.createElement("button");
+    node.hidden = true;
+    Object.assign(node.dataset, { action, ...data });
+    document.body.append(node);
+    node.click();
+    node.remove();
+  }
+  function paletteCommands() {
+    const chat = state.current;
+    const busy = isRunning();
+    const key = (name) => controls.shortcutOf(name);
+    const rows = [
+      ["plus", t("newSession"), key("new"), () => startChat()],
+      ["search", t("searchSessions"), key("search"), () => searchModal()],
+      ["settings", t("settings"), key("settings"), () => settingsModal()],
+      ["keyboard", t("shortcutsSheet"), key("help"), () => shortcutSheet()],
+      ["bookmark", t("bookmarksAll"), "", () => bookmarksDialog("all")],
+      chat && ["bookmark", t("bookmarksChat"), "", () => bookmarksDialog("chat")],
+      ["panel-left", t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
+      ["panel-right", t("shortcutDetails"), key("details"), () => toggleDetails()],
+      chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
+      chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
+      ["plan", t(state.settings.planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => $("#planning-button").click()],
+      ...permissions.map(([mode, label, ic]) => [ic, `${t("palettePermission")}: ${t(label)}`, "", () => clickAction("set-permission", { value: mode })]),
+      ["cpu", t("paletteModel"), "", () => modelMenu($("#model-button"))],
+      chat && ["edit", t("rename"), "", () => clickAction("session-edit", { id: chat.id })],
+      chat && ["export", t("exportSession"), "", () => clickAction("export", { id: chat.id })],
+      chat && ["archive", t(chat.archived ? "unarchive" : "archive"), "", () => clickAction("archive", { id: chat.id })],
+      chat && !busy && ["refresh", t("paletteCompact"), "", () => extensionActions.compact()],
+      busy && ["stop", t("shortcutStop"), key("stop"), () => stopRun()],
+      ["trash", t("trash"), "", () => clickAction("trash")],
+      ["book", t("notebook"), "", () => clickAction("notebook")],
+      ["files", t("projectInstructions"), "", () => clickAction("instructions")],
+      ["import", t("importSession"), "", () => clickAction("import")],
+    ].filter(Boolean).map(([ic, label, hint, run]) => ({ icon: ic, label, hint, run, group: "" }));
+    // Every setting, as Settings' own search finds it.
+    const temporary = !state.settingsDraft;
+    if (temporary) state.settingsDraft = draftOf(state.settings);
+    try {
+      settingsIndex ||= buildSettingsIndex();
+    } finally {
+      if (temporary) state.settingsDraft = null;
+    }
+    for (const row of settingsIndex)
+      rows.push({ icon: "settings", label: row.label, hint: [t(row.tab), row.section].filter(Boolean).join(" · "), group: t("settings"),
+        run: async () => {
+          await settingsModal(row.tab);
+          if (row.key || row.label !== t(row.tab)) showSetting(row.tab, row.key, row.label);
+        } });
+    return rows;
+  }
+  function commandPalette() {
+    if ($("#modal-root").children.length) return;
+    closePopover();
+    paletteRows = paletteCommands();
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal search-modal palette-modal" role="dialog" aria-modal="true" aria-label="${escape(t("palette"))}">` +
+      `<div class="search-header">${icon("command")}<input id="palette-search" placeholder="${escape(t("palettePlaceholder"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
+      `<div class="search-results" id="palette-results"></div></section></div>`;
+    renderPalette("");
+    $("#palette-search").focus();
+  }
+  function renderPalette(query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    paletteShown = paletteRows.map((row, index) => ({ ...row, index }))
+      .filter((row) => words.every((word) => (row.label + " " + row.hint + " " + row.group).toLowerCase().includes(word)))
+      // Actions before settings while nothing is typed.
+      .slice(0, words.length ? 60 : 40);
+    paletteIndex = 0;
+    $("#palette-results").innerHTML = paletteShown.length
+      ? paletteShown.map((row, position) =>
+        `<button class="search-result palette-row${position === 0 ? " active" : ""}" data-action="palette-run" data-index="${row.index}">${icon(row.icon)}` +
+        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group || row.hint ? `<small>${escape([row.group, row.hint].filter(Boolean).join(" · "))}</small>` : ""}</span>` +
+        `${row.hint && !row.group ? `<kbd>${escape(row.hint)}</kbd>` : ""}</button>`).join("")
+      : `<div class="sidebar-empty">${escape(t("noResults"))}</div>`;
+  }
+  function paletteKeys(event) {
+    if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key) || !paletteShown.length) return false;
+    event.preventDefault();
+    if (event.key === "Enter") {
+      runPalette(paletteShown[paletteIndex].index).catch((error) => toast(error.message, true));
+      return true;
+    }
+    const rows = $$("#palette-results .palette-row");
+    paletteIndex = (paletteIndex + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+    rows.forEach((row, position) => row.classList.toggle("active", position === paletteIndex));
+    rows[paletteIndex].scrollIntoView({ block: "nearest" });
+    return true;
+  }
+  async function runPalette(index) {
+    const row = paletteRows[index];
+    closeModal();
+    if (row) await row.run();
+  }
+
+  /* The keys of the app on one page (F1). */
+  function shortcutSheet() {
+    closePopover();
+    const keys = controls.shortcutList().concat([
+      ["Shift+Enter", t("sheetNewLine")], ["Esc", t("sheetEscape")], ["↑ / ↓", t("sheetHistory")],
+      ["1–9", t("sheetOptions")], ["Ctrl+F", t("sheetSettingsSearch")], [t("sheetClickKeys"), t("sheetChoose")],
+      ["Ctrl+V", t("sheetPaste")],
+    ]);
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal compact-modal shortcut-sheet" role="dialog" aria-modal="true" aria-label="${escape(t("shortcutsSheet"))}">` +
+      `<header class="modal-header"><h2>${escape(t("shortcutsSheet"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
+      `<div class="compact-modal-body"><dl class="sheet">${keys.map(([key, label]) => `<div><dt><kbd>${escape(key)}</kbd></dt><dd>${escape(label)}</dd></div>`).join("")}</dl>` +
+      `<p class="settings-description">${escape(t("sheetChange"))}</p></div></section></div>`;
+    $("#modal-root .icon-button").focus();
+  }
+
+  function searchModal() {
+    closePopover();
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal search-modal" role="dialog" aria-modal="true" aria-label="${escape(t("searchSessions"))}"><div class="search-header">${icon("search")}<input id="session-search" placeholder="${escape(t("searchSessions"))}"><kbd>Esc</kbd></div><div class="search-filters" id="search-filters"></div><div class="search-results" id="search-results"></div></section></div>`;
+    renderSearchFilters();
+    renderSearch("");
+    $("#session-search").focus();
+  }
+
+  /* Titles match at once; the words inside every chat are searched in Python a moment later. */
+  let searchTimer = 0, searchAsked = "";
+  /* Filters: only bookmarks, only failed tool calls, a period, one folder. */
+  function searchFiltered() {
+    const filters = state.searchFilters;
+    return !!(filters.bookmarks || filters.errors || filters.period || filters.folder);
+  }
+  function renderSearchFilters() {
+    const filters = state.searchFilters;
+    const folders = [...new Set(state.sessions.filter((row) => !row.temporary && row.project).map((row) => row.project))].sort();
+    const chip = (name, ic, label) =>
+      `<button class="filter-chip${filters[name] ? " on" : ""}" data-action="search-filter" data-filter="${name}" aria-pressed="${!!filters[name]}">${icon(ic)}${escape(t(label))}</button>`;
+    $("#search-filters").innerHTML = chip("bookmarks", "bookmark", "searchOnlyBookmarks") + chip("errors", "bug", "searchOnlyErrors") +
+      `<select id="search-period" aria-label="${escape(t("searchPeriod"))}">${["", "today", "week", "month"].map((value) =>
+        `<option value="${value}" ${filters.period === value ? "selected" : ""}>${escape(t("searchPeriod_" + (value || "all")))}</option>`).join("")}</select>` +
+      `<select id="search-folder" aria-label="${escape(t("searchFolder"))}"><option value="">${escape(t("searchFolderAll"))}</option>${folders.map((folder) =>
+        `<option value="${escape(folder)}" ${filters.folder === folder ? "selected" : ""}>${escape(basename(folder))}</option>`).join("")}</select>`;
+  }
+  function searchSince(period) {
+    if (!period) return "";
+    const start = new Date();
+    if (period === "today") start.setHours(0, 0, 0, 0);
+    else start.setDate(start.getDate() - (period === "week" ? 7 : 30));
+    return start.toISOString();
+  }
+  function renderSearch(query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = searchFiltered();
+    const matches = state.sessions
+      .filter((session) => {
+        const text = (session.title + " " + session.project).toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+      .slice(0, words.length ? 20 : 70);
+    const titles = matches.length
+      ? matches
+          .map(
+            (session) =>
+              `<button class="search-result" data-action="search-select" data-id="${escape(session.id)}">${icon("chat")}<span><strong>${escape(session.title || t("untitled"))}</strong><small>${escape(basename(session.project))} · ${escape(dateLabel(session.updated))}${session.archived ? " · " + escape(t("archiveLabel")) : ""}</small></span>${icon("arrow-up-right")}</button>`,
+          )
+          .join("")
+      : "";
+    const deep = words.join("").length >= 2 || filtered;
+    // With a filter on, only the words inside the chats are looked at.
+    $("#search-results").innerHTML = filtered ? `<div class="search-section">${escape(t("searchInChats"))}</div><div id="search-hits"><div class="sidebar-empty">${escape(t("searchSearching"))}</div></div>` :
+      (deep ? `<div class="search-section">${escape(t("searchTitles"))}</div>` : "") +
+      (titles || (deep ? "" : `<div class="sidebar-empty">${escape(t("noResults"))}</div>`)) +
+      (deep ? `<div class="search-section">${escape(t("searchInChats"))}</div><div id="search-hits"><div class="sidebar-empty">${escape(t("searchSearching"))}</div></div>` : "");
+    clearTimeout(searchTimer);
+    searchAsked = query;
+    if (deep) searchTimer = setTimeout(() => searchContents(query), 250);
+  }
+
+  function highlighted(text, words) {
+    let html = escape(text);
+    for (const word of [...new Set(words)].sort((a, b) => b.length - a.length)) {
+      const pattern = new RegExp(escape(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      html = html.replace(pattern, (found) => `<mark>${found}</mark>`);
+    }
+    return html;
+  }
+
+  async function searchContents(query) {
+    let found;
+    try {
+      const filters = state.searchFilters;
+      found = await rpc("search", { query, filters: { bookmarks: filters.bookmarks, errors: filters.errors,
+        since: searchSince(filters.period), folder: filters.folder } });
+    } catch (error) {
+      found = { results: [], error: error.message };
+    }
+    const target = $("#search-hits");
+    if (!target || searchAsked !== query) return; // typed on, or the dialog closed
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = found.results || [];
+    target.innerHTML = rows.length
+      ? rows.map((hit) => {
+          const kind = t("searchKind_" + hit.kind) + (hit.tool ? ": " + hit.tool : "") + (hit.agent_name ? " · " + hit.agent_name : "");
+          return `<button class="search-result search-hit" data-action="search-hit" data-id="${escape(hit.session_id)}" data-message="${escape(hit.message_id)}" data-agent="${escape(hit.agent_id || "")}" data-kind="${escape(hit.kind)}">${icon(hit.kind === "tool" ? "terminal" : hit.kind === "assistant" ? "spark" : "chat")}<span><strong>${escape(hit.title || t("untitled"))}<em>${escape(kind)}${hit.at && messageTime(hit) ? " · " + escape(messageTime(hit)) : ""}</em></strong><small class="search-snippet">${highlighted(hit.snippet, words)}</small></span>${icon("arrow-up-right")}</button>`;
+        }).join("") + (found.more ? `<div class="sidebar-empty">${escape(t("searchMore"))}</div>` : "")
+      : `<div class="sidebar-empty">${escape(found.error || t("searchNothing"))}</div>`;
+  }
+
+  /* Open the chat of a search hit and bring its message into view. */
+  async function showSearchHit(data) {
+    closeModal();
+    if (state.current?.id !== data.id) await selectSession(data.id);
+    if (data.agent) {
+      state.closedAgents.delete(data.agent);
+      state.surfaceAgent = data.agent;
+      renderConversation();
+    }
+    requestAnimationFrame(() => {
+      const article = [...document.querySelectorAll("[data-message]")].find((node) => node.dataset.message === data.message);
+      if (!article) return;
+      if (data.kind === "tool") article.querySelector("details.work-group")?.setAttribute("open", "");
+      follow.on = false;
+      article.scrollIntoView({ block: "center" });
+      article.classList.remove("search-flash");
+      void article.offsetWidth;
+      article.classList.add("search-flash");
+      setTimeout(() => article.classList.remove("search-flash"), 2400);
+    });
+  }
+
+  /* A setting that differs from its default says so, with a button that puts the default back. */
+  function sameAsDefault(key, value) {
+    const fallback = state.defaults[key];
+    if (typeof fallback === "boolean") return Boolean(value) === fallback;
+    if (typeof fallback === "number") return Number(value) === fallback;
+    return String(value ?? "") === String(fallback ?? "");
+  }
+  function defaultLabel(key) {
+    const value = state.defaults[key];
+    if (typeof value === "boolean") return t(value ? "settingOn" : "settingOff");
+    return value === "" ? t("settingEmpty") : String(value);
+  }
+  function changedMark(key, value) {
+    if (!(key in state.defaults)) return "";
+    return `<span class="setting-changed"${sameAsDefault(key, value) ? " hidden" : ""}><em>${escape(t("settingChanged"))}</em>` +
+      `<button type="button" class="link-button" data-action="setting-reset" data-key="${escape(key)}" title="${escape(t("settingDefaultIs").replace("{value}", defaultLabel(key)))}">${icon("restore")}${escape(t("settingReset"))}</button></span>`;
+  }
+  function refreshChanged(input) {
+    const key = input?.dataset?.setting;
+    const mark = key && input.closest(".setting-field, .setting-toggle")?.querySelector(".setting-changed");
+    if (!mark) return;
+    mark.hidden = sameAsDefault(key, input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value);
+  }
+  function field(key, label, help = "", options = null, type = "text") {
+    const value = state.settingsDraft[key] ?? "";
+    const input = options
+      ? `<select data-setting="${key}" id="setting-${key}">${options.map(([val, text]) => `<option value="${escape(val)}" ${String(value) === String(val) ? "selected" : ""}>${escape(text)}</option>`).join("")}</select>`
+      : `<input id="setting-${key}" data-setting="${key}" type="${type}" value="${escape(value)}" autocomplete="off" spellcheck="false">`;
+    return `<div class="setting-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>${input}${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
+  }
+  function textArea(key, label, help = "", rows = 4) {
+    const value = state.settingsDraft[key] ?? "";
+    return `<div class="setting-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>` +
+      `<textarea id="setting-${key}" data-setting="${key}" rows="${rows}" spellcheck="false">${escape(value)}</textarea>${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
+  }
+  function toggle(key, label, help = "") {
+    // Only the switch changes the setting: its title and description are text to read, select or
+    // copy (a double click selects a word), never a second switch.
+    return `<div class="setting-toggle"><span><strong data-label>${escape(t(label))}</strong>${changedMark(key, !!state.settingsDraft[key])}${help ? `<small data-help>${escape(t(help))}</small>` : ""}</span><input class="switch" type="checkbox" id="toggle-${key}" data-setting="${key}" ${state.settingsDraft[key] ? "checked" : ""} aria-label="${escape(t(label))}"></div>`;
+  }
+  /* Generation parameters. A parameter with its switch off is not sent, so the server's own
+     value stays; the row then shows that value rather than an empty field. */
+  const SAMPLING_GROUPS = [
+    ["randomness", "spark", [
+      ["temperature", 0, 2, 0.05, 0.8],
+      ["top_p", 0, 1, 0.01, 0.95],
+      ["top_k", 0, 200, 1, 40],
+      ["min_p", 0, 1, 0.01, 0.05],
+    ]],
+    ["repeats", "refresh", [
+      ["repetition_penalty", 0.5, 2, 0.01, 1],
+      ["presence_penalty", -2, 2, 0.05, 0],
+      ["frequency_penalty", -2, 2, 0.05, 0],
+    ]],
+    ["length", "clock", [
+      ["max_tokens", 1, 1000000, 1, 4096, false],
+      ["seed", -1, 2147483647, 1, 42, false],
+    ]],
+  ];
+  const SAMPLING_SPECS = Object.fromEntries(SAMPLING_GROUPS.flatMap(([, , rows]) => rows.map((row) => [row[0], row])));
+  // Presets set the randomness group only; penalties, length and seed stay as they are.
+  const PRESET_KEYS = ["temperature", "top_p", "top_k", "min_p"];
+  const SAMPLING_PRESETS = {
+    server: {},
+    precise: { temperature: 0.2, top_p: 0.9, min_p: 0.05 },
+    balanced: { temperature: 0.7, top_p: 0.95, min_p: 0.05 },
+    creative: { temperature: 1.1, top_p: 0.98, min_p: 0.02 },
+  };
+  const rangeFill = (value, min, max) => `--fill:${Math.round((100 * (Math.min(max, Math.max(min, value)) - min)) / (max - min))}%`;
+
+  function paramRow([key, min, max, step, fallback, slider = true]) {
+    const own = state.settingsDraft.sampling?.[key];
+    const on = own != null;
+    const server = state.samplingDefaults?.[key];
+    const shown = on ? own : server ?? fallback;
+    const name = escape(t("sampling_" + key));
+    const range = slider
+      ? `<input type="range" class="param-range" min="${min}" max="${max}" step="${step}" value="${Math.min(max, Math.max(min, shown))}" style="${rangeFill(shown, min, max)}" data-param-range="${key}" ${on ? "" : "disabled"} aria-label="${name}">`
+      : "";
+    return `<div class="param-row${on ? "" : " off"}" data-param="${key}">` +
+      `<div class="param-info"><strong>${name}</strong><small>${escape(t("samplingHelp_" + key))}</small></div>` +
+      `<div class="param-control">${range}<input type="number" class="param-value${slider ? "" : " wide"}" min="${min}" max="${max}" step="${step}" value="${on ? own : ""}" placeholder="${escape(server != null ? String(server) : "—")}" data-sampling="${key}" ${on ? "" : "disabled"} aria-label="${name}"></div>` +
+      `<label class="param-own" title="${escape(t("samplingOwn"))}"><input class="switch" type="checkbox" data-param-toggle="${key}" ${on ? "checked" : ""} aria-label="${escape(t("samplingOwn"))}: ${name}"></label></div>`;
+  }
+
+  function generationSettings() {
+    const extra = state.settingsDraft.sampling_extra || "";
+    return `<p class="settings-description">${escape(t("samplingHelp"))}</p>` +
+      `<div class="param-presets" role="group" aria-label="${escape(t("samplingPresets"))}">` +
+      Object.keys(SAMPLING_PRESETS).map((name) =>
+        `<button class="preset-chip" data-action="sampling-preset" data-preset="${name}"><strong>${escape(t("samplingPreset_" + name))}</strong><small>${escape(t("samplingPresetHelp_" + name))}</small></button>`).join("") +
+      `</div><div class="param-summary" id="param-summary"></div>` +
+      SAMPLING_GROUPS.map(([group, ic, rows]) =>
+        `<section class="param-card"><header>${icon(ic)}<span>${escape(t("samplingGroup_" + group))}</span><em>${escape(t("samplingOwnColumn"))}</em></header>${rows.map(paramRow).join("")}</section>`).join("") +
+      `<details class="param-card param-advanced" ${extra ? "open" : ""}><summary>${icon("code")}<span>${escape(t("samplingExtra"))}</span>${icon("chevron-down")}</summary>` +
+      `<textarea id="setting-sampling_extra" data-setting="sampling_extra" rows="4" spellcheck="false" placeholder='{"typical_p": 0.9}'>${escape(extra)}</textarea>` +
+      `<small id="sampling-extra-note">${escape(t("samplingExtraHelp"))}</small></details>`;
+  }
+
+  const samplingValues = () => Object.fromEntries($$("[data-sampling]")
+    .filter((input) => !input.disabled && input.value.trim() !== "")
+    .map((input) => [input.dataset.sampling, Number(input.value)]));
+
+  function extraKeys() {
+    const text = $("#setting-sampling_extra")?.value.trim() || "";
+    if (!text) return [];
+    try {
+      const value = JSON.parse(text);
+      return value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function renderSamplingState() {
+    const summary = $("#param-summary");
+    if (!summary) return;
+    const values = samplingValues();
+    const keys = Object.keys(values);
+    const extra = extraKeys();
+    const textarea = $("#setting-sampling_extra");
+    textarea.classList.toggle("invalid", extra === null);
+    const note = $("#sampling-extra-note");
+    note.classList.toggle("error", extra === null);
+    note.textContent = t(extra === null ? "samplingExtraInvalid" : "samplingExtraHelp");
+    const chips = [...keys.map((key) => `<code>${escape(t("sampling_" + key))} ${escape(values[key].toLocaleString(state.settings.language || "ru", { maximumFractionDigits: 3 }))}</code>`),
+      ...(extra || []).map((key) => `<code>${escape(key)}</code>`)];
+    summary.innerHTML = chips.length
+      ? `<span>${escape(t("samplingSends"))}</span>${chips.join("")}<button class="link-button" data-action="sampling-reset">${escape(t("samplingResetAll"))}</button>`
+      : `<span>${icon("check")}${escape(t("samplingUsesServer"))}</span>`;
+    for (const chip of $$(".preset-chip")) {
+      const preset = SAMPLING_PRESETS[chip.dataset.preset];
+      const own = PRESET_KEYS.filter((key) => key in values);
+      chip.classList.toggle("active", own.length === Object.keys(preset).length && own.every((key) => preset[key] === values[key]));
+    }
+  }
+
+  /* value null puts the parameter back to the server's. */
+  function setParam(key, value) {
+    const row = $(`[data-param="${key}"]`);
+    if (!row) return;
+    const [, min, max, , fallback] = SAMPLING_SPECS[key];
+    const on = value != null;
+    const number = row.querySelector("[data-sampling]");
+    const range = row.querySelector("[data-param-range]");
+    const shown = on ? value : state.samplingDefaults?.[key] ?? fallback;
+    row.classList.toggle("off", !on);
+    row.querySelector("[data-param-toggle]").checked = on;
+    number.disabled = !on;
+    number.value = on ? value : "";
+    if (range) {
+      range.disabled = !on;
+      range.value = Math.min(max, Math.max(min, shown));
+      range.style.cssText = rangeFill(shown, min, max);
+    }
+  }
+
+  async function fillSamplingDefaults() {
+    if (!$("[data-sampling]")) return;
+    state.samplingDefaults = (await rpc("sampling_defaults").catch(() => ({}))) || {};
+    for (const input of $$("[data-sampling]")) {
+      const value = state.samplingDefaults[input.dataset.sampling];
+      input.placeholder = value != null ? String(value) : "—";
+      if (input.disabled) setParam(input.dataset.sampling, null);
+    }
+  }
+
+  function captureSettings() {
+    if ($("[data-hook]")) captureHooks();
+    prompts.capture();
+    externals.capture();
+    schedulePage.capture();
+    personalPages.capture();
+    if ($("[data-extension-toggle]")) {
+      state.settingsDraft.extensions_enabled = $$("[data-extension-toggle]:not([data-builtin]):checked").map((input) => input.dataset.extensionToggle);
+      // The app's own extensions are on unless switched off.
+      state.settingsDraft.builtin_extensions_off = $$("[data-extension-toggle][data-builtin]:not(:checked)").map((input) => input.dataset.extensionToggle);
+    }
+    if ($("[data-sampling]")) state.settingsDraft.sampling = samplingValues();
+    $$("[data-setting]").forEach((input) => {
+      state.settingsDraft[input.dataset.setting] =
+        input.type === "checkbox"
+          ? input.checked
+          : input.type === "number"
+            ? Number(input.value)
+            : input.value;
+    });
+  }
+
+  /* Settings are edited on a deep copy; nothing changes until Save. */
+  function draftOf(settings) {
+    return JSON.parse(JSON.stringify(settings));
+  }
+
+  /* The settings dialog can be resized by its corner and maximized; its size is kept for next time. */
+  function settingsWindow() {
+    const dialog = $(".settings-modal");
+    const button = $("#settings-maximize");
+    const label = () => {
+      const maximized = dialog.classList.contains("maximized");
+      button.innerHTML = icon(maximized ? "unmaximize" : "maximize");
+      button.title = t(maximized ? "settingsRestore" : "settingsMaximize");
+      button.setAttribute("aria-label", button.title);
+    };
+    label();
+    const remember = () => {
+      const maximized = dialog.classList.contains("maximized");
+      const kept = state.layout?.settings || {};
+      const value = maximized ? { ...kept, maximized: true }
+        : { width: Math.round(dialog.offsetWidth), height: Math.round(dialog.offsetHeight), maximized: false };
+      state.layout = { ...(state.layout || {}), settings: value };
+      rpc("layout", { key: "settings", value }).catch(() => {});
+    };
+    dialog._toggle = () => {
+      dialog.classList.toggle("maximized");
+      label();
+      remember();
+    };
+    dialog.querySelector(".modal-header").addEventListener("dblclick", (event) => {
+      if (!event.target.closest("button")) dialog._toggle();
+    });
+    // A drag of the corner: saved once the size settles, not on every pixel.
+    let first = true, timer = 0;
+    new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        return;
+      }
+      if (dialog.classList.contains("maximized") || !dialog.isConnected) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => dialog.isConnected && remember(), 500);
+    }).observe(dialog);
+  }
+
+  async function settingsModal(tab = "general") {
+    closePopover();
+    state.settingsTab = tab;
+    prompts.reset();
+    schedulePage.reset(); // the last and next runs are asked again
+    state.settingsDraft = draftOf(state.settings);
+    state.settingsTouched = false;
+    settingsIndex = null;
+    const layout = state.layout?.settings || {};
+    const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
+    $("#modal-root").innerHTML =
+      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs"></div></nav><div class="settings-main" id="settings-main"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
+    settingsWindow();
+    renderSettings();
+    try {
+      const catalog = await rpc("catalog");
+      const changed = JSON.stringify(catalog) !== JSON.stringify(state.catalog);
+      state.catalog = catalog;
+      if ($("#settings-main") && state.settingsDraft) {
+        // Rebuilding an unchanged page would only flash and drop focus.
+        if (changed) {
+          captureSettings();
+          renderSettings();
+        }
+        controls.settingsOpened(state.settingsTab);
+      }
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  /* Settings → Appearance: the user's own themes, the documentation to hand another AI, and a
+     place to paste or open the JSON it returns. Built-in light and dark stay as they are. */
+  const SAFE_COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d.,%\s/]+\)|[a-z]{3,24})$/i;
+  /* Settings -> Hooks: the user's own commands, run before or after the agent's tool calls. */
+  const hookRows = () => (state.settingsDraft.hooks ||= []);
+  function hooksPage() {
+    const option = (value, label, chosen) => `<option value="${value}" ${value === chosen ? "selected" : ""}>${escape(label)}</option>`;
+    const rows = hookRows().map((row, index) =>
+      `<section class="hook-row${row.enabled === false ? " off" : ""}"><div class="field-pair">` +
+      `<div class="setting-field"><label>${escape(t("hookEvent"))}</label><select data-hook="event" data-index="${index}">` +
+      option("pre_tool_use", t("hookBefore"), row.event) + option("post_tool_use", t("hookAfter"), row.event) + `</select></div>` +
+      `<div class="setting-field"><label>${escape(t("hookMatch"))}</label><input data-hook="match" data-index="${index}" value="${escape(row.match || "")}" placeholder="write_file|edit_file" spellcheck="false"></div></div>` +
+      `<div class="setting-field"><label>${escape(t("hookCommand"))}</label><input data-hook="command" data-index="${index}" value="${escape(row.command || "")}" placeholder="python .agent/hooks/check.py" spellcheck="false"></div>` +
+      `<div class="hook-foot"><label class="hook-timeout">${escape(t("hookTimeout"))} <input type="number" data-hook="timeout" data-index="${index}" value="${escape(String(row.timeout ?? 30))}" min="1" max="600"></label>` +
+      `<label class="hook-enabled"><input type="checkbox" data-hook="enabled" data-index="${index}" ${row.enabled !== false ? "checked" : ""}> ${escape(t("hookEnabled"))}</label>` +
+      `<button class="icon-button small" data-action="hook-remove" data-index="${index}" title="${escape(t("hookRemove"))}" aria-label="${escape(t("hookRemove"))}">${icon("trash")}</button></div></section>`).join("");
+    return `<p class="settings-description">${escape(t("hooksDescription"))}</p>` +
+      toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") +
+      `<div class="hook-list">${rows || `<div class="sidebar-empty">${escape(t("hooksEmpty"))}</div>`}</div>` +
+      `<button class="btn" data-action="hook-add">${icon("plus")}${escape(t("hookAdd"))}</button>` +
+      `<details class="hook-help"><summary>${escape(t("hookProtocolTitle"))}</summary><pre>${escape(t("hookProtocol"))}</pre></details>`;
+  }
+  function captureHooks() {
+    $$("[data-hook]").forEach((input) => {
+      const row = hookRows()[Number(input.dataset.index)];
+      if (!row) return;
+      const key = input.dataset.hook;
+      row[key] = input.type === "checkbox" ? input.checked : key === "timeout" ? Number(input.value) : input.value;
+    });
+  }
+
+  /* Settings -> Appearance: where the browser and changes tabs stand, and the pinned tabs. */
+  function tabsSection() {
+    const sides = [["left", t("tabSideLeft")], ["right", t("tabSideRight")]];
+    const pins = state.settingsDraft.pinned_tabs || [];
+    const kind = (key) => t(key.startsWith("ext:") ? "tabKindExtension" : "tabKindAgent");
+    return `<h4 class="settings-subheading">${icon("layers")}${escape(t("tabsTitle"))}</h4>` +
+      `<p class="settings-description">${escape(t("tabsHelp"))}</p>` +
+      `<div class="field-pair">` + field("browser_tab_side", "browserTabSide", "", sides) + field("changes_tab_side", "changesTabSide", "", sides) + `</div>` +
+      toggle("changes_open_in_tab", "changesOpenInTab", "changesOpenInTabHelp") +
+      `<div class="setting-field"><label>${escape(t("pinnedTabs"))}</label>` +
+      (pins.length ? `<div class="pinned-tab-list">${pins.map((row) =>
+        `<div class="pinned-tab-row">${icon(row.key.startsWith("ext:") ? "layers" : "agents")}<span><strong>${escape(row.label || row.key.slice(row.key.indexOf(":") + 1))}</strong><small>${escape(kind(row.key))} · ${escape(t(row.side === "right" ? "tabSideRight" : "tabSideLeft"))}</small></span>` +
+        `<button class="icon-button small" data-action="pinned-tab-remove" data-key="${escape(row.key)}" title="${escape(t("tabUnpin"))}" aria-label="${escape(t("tabUnpin"))}">${icon("close")}</button></div>`).join("")}</div>`
+        : `<small>${escape(t("pinnedTabsEmpty"))}</small>`) + `</div>`;
+  }
+
+  function themeSection() {
+    const draft = state.settingsDraft;
+    const rows = (draft.custom_themes || []).map((theme) => {
+      const active = draft.theme === "custom:" + theme.id;
+      const base = Object.fromEntries(Themes.COLORS.map((row) => [row[0], theme.base === "dark" ? row[4] : row[3]]));
+      const dots = ["bg", "card", "ink", "accent", "green"].map((key) => {
+        const color = theme.colors?.[key] || base[key];
+        return `<i style="background:${SAFE_COLOR.test(color) ? escape(color) : "transparent"}"></i>`;
+      }).join("");
+      return `<div class="theme-row${active ? " active" : ""}"><span class="theme-swatches">${dots}</span><span class="theme-name"><strong>${escape(theme.name)}</strong><small>${escape(t(theme.base === "dark" ? "dark" : "light"))}</small></span>` +
+        `${active ? `<span class="theme-current">${icon("check")}${escape(t("themeInUse"))}</span>` : `<button class="btn" data-action="theme-use" data-id="${escape(theme.id)}">${escape(t("themeUse"))}</button>`}` +
+        `<button class="icon-button small" data-action="theme-copy" data-id="${escape(theme.id)}" title="${escape(t("themeCopy"))}" aria-label="${escape(t("themeCopy"))}">${icon("copy")}</button>` +
+        `<button class="icon-button small" data-action="theme-save" data-id="${escape(theme.id)}" title="${escape(t("themeSave"))}" aria-label="${escape(t("themeSave"))}">${icon("export")}</button>` +
+        `<button class="icon-button small" data-action="theme-delete" data-id="${escape(theme.id)}" title="${escape(t("themeDelete"))}" aria-label="${escape(t("themeDelete"))}">${icon("trash")}</button></div>`;
+    }).join("");
+    // The theme being edited on one made-up conversation, with the key behind each part.
+    const sample = Themes.preview(state.settings.language === "ru").replace('class="theme-preview"', `class="theme-preview${state.themeKeys ? " keys" : ""}"`);
+    return `<section class="theme-section"><h3>${escape(t("customThemes"))}</h3><p class="settings-description">${escape(t("customThemesHelp"))}</p>` +
+      `<div class="theme-preview-head"><strong>${escape(t("themePreview"))}</strong><span class="theme-preview-actions"><span class="theme-keys-toggle"><input type="checkbox" data-action="theme-keys"${state.themeKeys ? " checked" : ""} aria-label="${escape(t("themeShowKeys"))}">${escape(t("themeShowKeys"))}</span><button class="btn" data-action="theme-preview-copy" title="${escape(t("themePreviewCopyHelp"))}">${icon("image")}${escape(t("themePreviewCopy"))}</button></span></div>${sample}<p class="theme-preview-info" id="theme-preview-info">${state.themePart ? themePartText(state.themePart) : escape(t("themeClickPart"))}</p>` +
+      `<div class="theme-actions"><button class="btn" data-action="theme-docs-copy">${icon("book")}${escape(t("themeDocsCopy"))}</button><button class="btn" data-action="theme-docs-save">${icon("export")}${escape(t("themeDocsSave"))}</button><button class="btn" data-action="theme-template">${icon("code")}${escape(t("themeTemplate"))}</button></div>` +
+      `<textarea class="theme-paste" id="theme-paste" spellcheck="false" placeholder="${escape(t("themePastePlaceholder"))}"></textarea>` +
+      `<div class="theme-actions"><button class="btn primary" data-action="theme-import">${icon("plus")}${escape(t("themeImport"))}</button><button class="btn" data-action="theme-open">${icon("import")}${escape(t("themeOpen"))}</button></div>` +
+      (rows ? `<div class="theme-list">${rows}</div>` : "") + `</section>`;
+  }
+  /* The full keys of a part of the preview the user clicked. */
+  function themePartText(keys) {
+    return `${escape(t("themePartKeys"))}: ${keys.split(" ").map((key) => `<code>${escape(key)}</code>`).join(", ")}`;
+  }
+  function showThemePart(element) {
+    document.querySelectorAll(".theme-preview [data-selected]").forEach((node) => node.removeAttribute("data-selected"));
+    element.setAttribute("data-selected", "");
+    state.themePart = element.dataset.keys;
+    const info = document.getElementById("theme-preview-info");
+    if (info) info.innerHTML = themePartText(state.themePart);
+  }
+  const themeById = (id) => (state.settingsDraft?.custom_themes || []).find((row) => row.id === id);
+  function previewTheme() {
+    applyTheme(state.settingsDraft);
+    renderSettings();
+  }
+  async function themeAction(action, id) {
+    captureSettings();
+    const draft = state.settingsDraft;
+    const theme = id ? themeById(id) : null;
+    const slug = (name) => String(name || "theme").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "theme";
+    switch (action) {
+      case "theme-docs-copy":
+        await rpc("copy", { text: Themes.docs(state.settings.language) });
+        toast(t("themeDocsCopied"));
+        break;
+      case "theme-docs-save":
+        if (await rpc("save_text_file", { name: "agent-sim-theme-format.md", text: Themes.docs(state.settings.language), kind: "md" }))
+          toast(t("themeFileSaved"));
+        break;
+      case "theme-template":
+        // Every key with today's values: a ready file to change, by hand or by another AI.
+        await rpc("copy", { text: Themes.template(document.documentElement.dataset.theme) });
+        toast(t("themeTemplateCopied"));
+        break;
+      case "theme-open": {
+        const text = await rpc("open_text_file", { kind: "json" });
+        if (!text) break;
+        $("#theme-paste").value = text;
+        await themeAction("theme-import");
+        break;
+      }
+      case "theme-import": {
+        let parsed;
+        try {
+          parsed = Themes.parse($("#theme-paste").value);
+        } catch (exc) {
+          toast(t("themeBadJson") + ": " + exc.message, true);
+          break;
+        }
+        // The app checks it as it will when saving, and says exactly what is wrong. Keys it
+        // does not know are left out with a hint; a bad value refuses the theme.
+        const { theme: checked, warnings } = await rpc("theme_check", { theme: parsed });
+        draft.custom_themes = [...(draft.custom_themes || []), checked];
+        draft.theme = "custom:" + checked.id;
+        previewTheme();
+        const notes = (warnings || []).map((line) => {
+          const match = String(line).match(/^(.+?): unknown key, left out(?: \(did you mean (.+)\?\))?$/);
+          return match ? t("themeUnknownKey").replace("{key}", match[1]) + (match[2] ? " " + t("themeDidYouMean").replace("{key}", match[2]) : "") : line;
+        });
+        toast(notes.length ? t("themeAddedSkipped") + "\n" + notes.join("\n") : t("themeAdded"), notes.length > 0);
+        break;
+      }
+      case "theme-keys":
+        state.themeKeys = !state.themeKeys;
+        $(".theme-preview")?.classList.toggle("keys", state.themeKeys);
+        break;
+      case "theme-preview-copy": {
+        // A picture of the preview as it is shown: with key labels when they are switched on.
+        const node = $(".theme-preview");
+        if (!node) break;
+        const png = await Themes.snapshot(node);
+        await rpc("copy_image", { data: png.slice(png.indexOf(",") + 1) });
+        toast(t(node.classList.contains("keys") ? "themePreviewCopied" : "themePreviewCopiedPlain"));
+        break;
+      }
+      case "theme-use":
+        draft.theme = "custom:" + id;
+        previewTheme();
+        break;
+      case "theme-copy":
+        if (theme) {
+          await rpc("copy", { text: Themes.exported(theme) });
+          toast(t("copied"));
+        }
+        break;
+      case "theme-save":
+        if (theme && await rpc("save_text_file", { name: slug(theme.name) + ".json", text: Themes.exported(theme), kind: "json" }))
+          toast(t("themeFileSaved"));
+        break;
+      case "theme-delete":
+        draft.custom_themes = (draft.custom_themes || []).filter((row) => row.id !== id);
+        if (draft.theme === "custom:" + id) draft.theme = theme?.base || "light";
+        previewTheme();
+        break;
+    }
+  }
+
+  /* One of the user's animations in Settings: what it looks like now, a file to choose, the way back. */
+  function animationRow(slot) {
+    const value = state.settingsDraft?.["anim_" + slot] || "";
+    const label = t(slot === "thinking" ? "animThinking" : "animTool");
+    return `<div class="anim-row" data-anim-row="${slot}"><span class="anim-preview">` +
+      (value ? `<img src="${escape(value)}" alt="">` : '<span class="spinner"></span>') + `</span>` +
+      `<strong>${escape(label)}</strong><span class="anim-actions">` +
+      `<label class="btn anim-pick">${icon("image")}${escape(t("animPick"))}<input type="file" hidden ` +
+      `accept=".svg,.gif,.webp,.png,image/svg+xml,image/gif,image/webp,image/png" data-anim-slot="${slot}" aria-label="${escape(label)}"></label>` +
+      (value ? `<button class="btn" data-action="anim-reset" data-slot="${slot}">${icon("restore")}${escape(t("animReset"))}</button>` : "") +
+      `</span></div>`;
+  }
+  /* A picture chosen for an animation: read here as a data URL, saved with the other settings. */
+  function animationChosen(input) {
+    const file = input.files?.[0], slot = input.dataset.animSlot;
+    input.value = "";
+    if (!file || !state.settingsDraft) return;
+    if (!/^image\/(svg\+xml|gif|webp|png|apng)$/.test(file.type) && !/\.(svg|gif|webp|png)$/i.test(file.name)) {
+      toast(t("animWrongType"), true);
+      return;
+    }
+    if (file.size > 900 * 1024) {
+      toast(t("animTooBig"), true);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      let url = String(reader.result || "");
+      // A file the system names nothing better than octet-stream still says what it is by its name.
+      if (url.startsWith("data:application/octet-stream") || url.startsWith("data:;")) {
+        const kind = { svg: "svg+xml", gif: "gif", webp: "webp", png: "png" }[file.name.split(".").pop().toLowerCase()];
+        url = url.replace(/^data:[^;]*;/, `data:image/${kind};`);
+      }
+      captureSettings();
+      state.settingsDraft["anim_" + slot] = url;
+      state.settingsTouched = true;
+      renderSettings();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // In groups, so seventeen pages stay easy to find; "About" sits at the bottom on its own.
+  const SETTINGS_GROUPS = [
+    ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
+      ["icons", "image"], ["profiles", "layers"], ["shortcuts", "settings"], ["voice", "mic"]]],
+    ["model", [["provider", "globe"], ["generation", "activity"]]],
+    ["agent", [["agent", "cpu"], ["prompts", "quote"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
+      ["schedules", "clock"]]],
+    ["tools", [["mcp", "plug"], ["builtins", "terminal"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
+      ["extensions", "layers"]]],
+    ["", [["about", "info"]]],
+  ];
+
+  function renderSettings() {
+    if (!state.settingsDraft) return;
+    const tabButton = ([name, ic]) =>
+      `<button class="${state.settingsTab === name && !settingsQuery() ? "active" : ""}" data-action="settings-tab" data-tab="${name}">${icon(ic)}${escape(t(name))}</button>`;
+    // Statistics can be switched off (Settings -> Appearance); its page goes with it.
+    const shown = (tabs) => tabs.filter(([name]) => name !== "statistics" || state.settings.stats_page !== false);
+    $("#settings-nav-tabs").innerHTML = SETTINGS_GROUPS
+      .map(([group, tabs]) => (group ? `<div class="settings-nav-group">${escape(t("settingsGroup_" + group))}</div>` : "") + shown(tabs).map(tabButton).join(""))
+      .join("");
+    InlineSelect.close();
+    $("#settings-main").innerHTML = settingsPage(state.settingsTab);
+    $$("#settings-main select").forEach(InlineSelect.attach);
+    if (state.settingsTab === "skills") renderSkills("");
+    if (state.settingsTab === "generation") {
+      renderSamplingState();
+      fillSamplingDefaults();
+    }
+  }
+
+  /* Settings search: every page is read once (labels and their help) and the matches are
+     listed; choosing one opens its page with the setting in view. */
+  let settingsIndex = null;
+  const settingsQuery = () => ($("#settings-search")?.value || "").trim();
+  function buildSettingsIndex() {
+    const rows = [];
+    for (const [group, tabs] of SETTINGS_GROUPS)
+      for (const [tab] of tabs) {
+        const box = document.createElement("template");
+        try {
+          box.innerHTML = settingsPage(tab, true);
+        } catch {
+          continue;
+        }
+        rows.push({ tab, group, key: "", label: t(tab), help: box.content.querySelector(".settings-description")?.textContent.trim() || "" });
+        // A setting under a heading of its page ("Loop guard") is found by that heading too.
+        let section = "";
+        for (const node of box.content.querySelectorAll(".settings-subheading, .setting-field, .setting-toggle, .param-row")) {
+          if (node.classList.contains("settings-subheading")) {
+            section = node.textContent.trim();
+            continue;
+          }
+          const label = (node.querySelector("[data-label], .param-info strong")?.textContent || "").trim();
+          if (!label) continue;
+          rows.push({ tab, group, label, section, help: (node.querySelector("[data-help], .param-info small")?.textContent || "").trim(),
+            key: node.querySelector("[data-setting]")?.dataset.setting || node.dataset.param || "" });
+        }
+      }
+    return rows;
+  }
+  function renderSettingsSearch() {
+    const query = settingsQuery();
+    if (!query) {
+      renderSettings();
+      return;
+    }
+    settingsIndex ||= buildSettingsIndex();
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = settingsIndex.filter((row) => {
+      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key].join(" ").toLowerCase();
+      return words.every((word) => text.includes(word));
+    }).slice(0, 80);
+    $$("#settings-nav-tabs button").forEach((button) => button.classList.remove("active"));
+    InlineSelect.close();
+    $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
+      ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape([t(row.tab), row.section].filter(Boolean).join(" · "))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
+      : `<div class="sidebar-empty">${escape(t("settingsSearchNothing"))}</div>`);
+  }
+  function showSetting(tab, key, label) {
+    $("#settings-search").value = "";
+    $("#settings-search").dataset.searching = "";
+    state.settingsTab = tab;
+    renderSettings();
+    controls.settingsOpened(state.settingsTab);
+    const main = $("#settings-main");
+    const exact = key && (main.querySelector(`[data-setting="${CSS.escape(key)}"]`)?.closest(".setting-field, .setting-toggle") ||
+      main.querySelector(`[data-param="${CSS.escape(key)}"]`));
+    const node = exact || [...main.querySelectorAll("[data-label], .param-info strong")]
+      .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row");
+    if (!node) return;
+    node.scrollIntoView({ block: "center" });
+    node.classList.remove("setting-flash");
+    void node.offsetWidth;
+    node.classList.add("setting-flash");
+    setTimeout(() => node.classList.remove("setting-flash"), 2400);
+    node.querySelector("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });
+  }
+
+  /* One page of Settings as markup; indexing (for the search) skips anything that loads. */
+  function settingsPage(tab, indexing = false) {
+    const draft = state.settingsDraft;
+    let html = `<h3>${escape(t(tab))}</h3>`;
+    switch (tab) {
+      case "general":
+        html +=
+          `<p class="settings-description">${escape(t("enginePathHelp"))}</p>` +
+          field("engine_path", "enginePath", "") +
+          `<button class="btn" data-action="choose-engine">${icon("folder")}${escape(t("browse"))}</button><div style="height:20px"></div>` +
+          field("python_path", "pythonPath", "pythonPathHelp") +
+          `<button class="btn" data-action="choose-python">${icon("terminal")}${escape(t("browse"))}</button><div style="height:20px"></div>` +
+          field(
+            "mode",
+            "agentMode",
+            "",
+            (state.catalog.modes.length
+              ? state.catalog.modes
+              : ["agent", "chat", "orchestrator", "debug"]
+            ).map((mode) => [mode, mode]),
+          ) +
+          field("send_delay_ms", "sendDelay", "sendDelayHelp", [
+            [0, t("sendDelayOff")], [500, "0,5 " + t("secondsShort")], [1000, "1 " + t("secondsShort")],
+            [2000, "2 " + t("secondsShort")], [3000, "3 " + t("secondsShort")],
+          ]) +
+          `<div class="field-pair">` +
+          field("trash_days", "trashDays", "trashDaysHelp", null, "number") +
+          field("backup_keep", "backupKeep", "backupKeepHelp", null, "number") +
+          `</div>` +
+          toggle("composer_history", "composerHistory", "composerHistoryHelp");
+        break;
+      case "extensions":
+        if (state.extensionsView) html += extensionBlocks.settingsPage(state.extensionsView);
+        else {
+          html += `<div class="sidebar-empty">${escape(t("loading"))}</div>`;
+          if (!indexing) extensionBlocks.load().then((view) => {
+            state.extensionsView = view;
+            if (state.settingsTab === "extensions") renderSettings();
+          });
+        }
+        break;
+      case "notifications":
+        html +=
+          `<p class="settings-description">${escape(t("notificationsDescription"))}</p>` +
+          toggle("notifications_enabled", "notificationsEnabled", "notificationsEnabledHelp") +
+          `<div class="setting-field"><label for="setting-telegram_token">${escape(t("telegramToken"))}</label><input id="setting-telegram_token" type="password" data-setting="telegram_token" value="${escape(draft.telegram_token || "")}" autocomplete="new-password" spellcheck="false" placeholder="${escape(draft.has_telegram_token ? "•••••• " + t("telegramTokenSaved") : "123456789:ABC…")}"><small>${escape(t("telegramTokenHelp"))}</small></div>` +
+          (draft.has_telegram_token ? toggle("clear_telegram_token", "clearTelegramToken") : "") +
+          field("telegram_chat_id", "telegramChatId", "telegramChatIdHelp") +
+          toggle("notify_when_waiting", "notifyWhenWaiting", "notifyWhenWaitingHelp") +
+          toggle("telegram_answers", "telegramAnswers", "telegramAnswersHelp") +
+          toggle("telegram_approvals", "telegramApprovals", "telegramApprovalsHelp") +
+          `<div style="height:18px"></div><button class="btn" data-action="notify-test">${icon("bell")}${escape(t("notifyTest"))}</button><div id="notify-result" class="connection-result"></div>` +
+          `<h4 class="settings-subheading">${icon("monitor")}${escape(t("desktopNotifications"))}</h4>` +
+          `<p class="settings-description">${escape(t("desktopNotificationsDescription"))}</p>` +
+          toggle("desktop_notifications", "desktopNotificationsEnabled", "desktopNotificationsEnabledHelp") +
+          toggle("desktop_notify_finished", "desktopNotifyFinished", "desktopNotifyFinishedHelp") +
+          toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp") +
+          toggle("desktop_notification_sound", "desktopNotificationSound", "desktopNotificationSoundHelp") +
+          `<div style="height:12px"></div><button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>`;
+        break;
+      case "appearance":
+        html +=
+          `<p class="settings-description">Workroom Agent · Desktop</p>` +
+          field("theme", "theme", "", [
+            ["light", t("light")],
+            ["dark", t("dark")],
+            ["system", t("system")],
+            ...(state.settingsDraft.custom_themes || []).map((row) => ["custom:" + row.id, row.name]),
+          ]) +
+          field("language", "language", "", [
+            ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || ({ ru: "Русский", en: "English" })[lang] || lang]),
+          ]) +
+          field("font_size", "fontSize", "", null, "number") +
+          field("render_fps", "renderFps", "renderFpsHelp", null, "number") +
+          toggle("composer_markdown", "composerMarkdown", "composerMarkdownHelp") +
+          toggle("show_message_time", "showMessageTime", "showMessageTimeHelp") +
+          toggle("show_message_tokens", "showMessageTokens", "showMessageTokensHelp") +
+          toggle("mark_unread", "markUnread", "markUnreadHelp") +
+          toggle("show_draft_marks", "showDraftMarks", "showDraftMarksHelp") +
+          // What the chat shows around its messages; each can be switched off.
+          `<h4 class="settings-subheading">${icon("zap")}${escape(t("cacheSettingsTitle"))}</h4>` +
+          toggle("show_cache_stats", "showCacheStats", "showCacheStatsHelp") +
+          field("cache_warn_tokens", "cacheWarnTokens", "cacheWarnTokensHelp", null, "number") +
+          `<h4 class="settings-subheading">${icon("layers")}${escape(t("chatAidsTitle"))}</h4>` +
+          toggle("show_todo_panel", "showTodoPanel", "showTodoPanelHelp") +
+          toggle("show_outline", "showOutline", "showOutlineHelp") +
+          toggle("answer_variants", "answerVariants", "answerVariantsHelp") +
+          toggle("split_view", "splitView", "splitViewHelp") +
+          field("split_width", "splitWidth", "splitWidthHelp", null, "number") +
+          toggle("quote_selection", "quoteSelection", "quoteSelectionHelp") +
+          toggle("clickable_paths", "clickablePaths", "clickablePathsHelp") +
+          toggle("chat_shortcuts", "chatShortcuts", "chatShortcutsHelp") +
+          toggle("tab_drag", "tabDrag", "tabDragHelp") +
+          toggle("stats_page", "statsPage", "statsPageHelp") +
+          `<h4 class="settings-subheading">${icon("spark")}${escape(t("animationsTitle"))}</h4>` +
+          `<p class="settings-description">${escape(t("animationsHelp"))}</p>` +
+          animationRow("thinking") + animationRow("tool") +
+          field("anim_size", "animSize", "animSizeHelp", null, "number") +
+          `<p class="settings-description">${escape(t("timelineSettingsHint"))}</p>` +
+          toggle("interface_gpu", "interfaceGpu", "interfaceGpuHelp") +
+          tabsSection() +
+          themeSection();
+        break;
+      case "provider":
+        html +=
+          `<p class="settings-description">${escape(t("baseUrlHelp"))}</p>` +
+          field("ollama_host", "baseUrl", "") +
+          `<div class="field-pair">` +
+          field("api_provider", "providerType", "", [
+            ["auto", "Auto"],
+            ["llamacpp", "llama.cpp"],
+            ["ollama", "Ollama"],
+            ["openrouter", "OpenRouter"],
+            ["strata", "Strata"],
+          ]) +
+          field("reasoning_effort", "reasoning", "", [
+            ["low", "Low"],
+            ["medium", "Medium"],
+            ["high", "High"],
+          ]) +
+          `</div>` +
+          field("model", "modelId", "modelIdHelp") +
+          field("model_silence_timeout", "modelSilence", "modelSilenceHelp", null, "number") +
+          toggle("single_model_stream", "singleStream", "singleStreamHelp") +
+          toggle("llama_slots", "llamaSlots", "llamaSlotsHelp") +
+          toggle("slot_save", "slotSave", "slotSaveHelp") +
+          field("slot_save_min_tokens", "slotSaveMinTokens", "slotSaveMinTokensHelp", null, "number") +
+          // A turn cut off by the network starts again; then, if set, another model takes over.
+          `<h4 class="settings-subheading">${icon("refresh")}${escape(t("retryTitle"))}</h4>` +
+          toggle("auto_retry_enabled", "autoRetry", "autoRetryHelp") +
+          `<div class="field-pair">` +
+          field("auto_retry_attempts", "autoRetryAttempts", "", null, "number") +
+          field("auto_retry_delay", "autoRetryDelay", "", null, "number") +
+          `</div>` +
+          field("fallback_model", "fallbackModel", "fallbackModelHelp", [["", t("fallbackOff")],
+            ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
+          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(draft.has_api_key ? "keyStored" : "keyPlaceholder"))}"><small>${escape(t("keyHelp"))}</small></div>` +
+          toggle("clear_api_key", "clearKey") +
+          `<div style="height:18px"></div><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button><div id="connection-result" class="connection-result">${escape(t("testSaved"))}</div>`;
+        break;
+      case "agent":
+        html +=
+          `<p class="settings-description">${escape(t("nextTurn"))}</p><div class="field-pair">` +
+          field("model_context_tokens", "contextLimit", "contextLimitHelp", null, "number") +
+          field("max_tool_concurrency", "concurrency", "", null, "number") +
+          `</div>` +
+          toggle("context_auto", "contextAuto", "contextAutoHelp") +
+          toggle("tool_preamble", "toolPreamble", "toolPreambleHelp") +
+          toggle("keep_turn_tools", "keepTurnTools", "keepTurnToolsHelp") +
+          toggle("carry_tool_results", "carryTools", "carryToolsHelp") +
+          toggle("project_instructions", "instructionsUse", "instructionsHint") +
+          toggle("project_notes", "projectNotes", "projectNotesHelp") +
+          toggle("global_notebook", "notebookUse", "notebookHelp") +
+          toggle("notebook_auto", "notebookAuto", "notebookAutoHelp") +
+          toggle("notebook_confirm", "notebookConfirm", "notebookConfirmHelp") +
+          toggle("use_think", "think", "thinkHelp") +
+          toggle("plan_read", "planRead", "planReadHelp") +
+          toggle(
+            "context_compression_enabled",
+            "compression",
+            "compressionHelp",
+          ) +
+          field("compact_trigger_percent", "compactTrigger", "compactTriggerHelp", null, "number") +
+          toggle("background_auto_continue", "backgroundAutoContinue", "backgroundAutoContinueHelp") +
+          toggle("steering_wait", "steeringWait", "steeringWaitHelp") +
+          field("ask_user_timeout", "askUserTimeout", "askUserTimeoutHelp", [
+            [0, t("askUserWait")],
+            ...[1, 2, 5, 10, 15, 30, 60, 120].map((minutes) => [minutes * 60, t("askUserAfter").replace("{minutes}", minutes)]),
+            // A value set elsewhere (settings.json) is shown as it is.
+            ...((current) => current > 0 && ![60, 120, 300, 600, 900, 1800, 3600, 7200].includes(current)
+              ? [[current, t("askUserAfter").replace("{minutes}", Math.round(current / 60))]] : [])(Number(draft.ask_user_timeout) || 0),
+          ]) +
+          // How long one turn may go before the user is asked, and the guard against loops.
+          `<h4 class="settings-subheading">${icon("clock")}${escape(t("turnLimitTitle"))}</h4>` +
+          toggle("turn_limit_enabled", "turnLimitEnabled", "turnLimitEnabledHelp") +
+          `<div class="field-pair">` +
+          field("turn_limit_minutes", "turnLimitMinutes", "", null, "number") +
+          field("turn_limit_calls", "turnLimitCalls", "", null, "number") +
+          `</div><div class="field-pair">` +
+          field("turn_limit_timeout", "turnLimitTimeout", "turnLimitTimeoutHelp", null, "number") +
+          field("turn_limit_default", "turnLimitDefault", "turnLimitDefaultHelp", [
+            ["continue", t("turnLimit_continue")], ["stop", t("turnLimit_stop")], ["answer", t("turnLimit_answer")]]) +
+          `</div>` +
+          `<h4 class="settings-subheading">${icon("refresh")}${escape(t("loopGuardTitle"))}</h4>` +
+          toggle("loop_guard_enabled", "loopGuardEnabled", "loopGuardEnabledHelp") +
+          `<div class="field-pair">` +
+          field("loop_guard_warn", "loopGuardWarn", "loopGuardWarnHelp", null, "number") +
+          field("loop_guard_ask", "loopGuardAsk", "loopGuardAskHelp", null, "number") +
+          `</div>` +
+          field("loop_guard_timeout", "loopGuardTimeout", "loopGuardTimeoutHelp", null, "number") +
+          // File changes: reviewed hunk by hunk before writing, and copies before console commands.
+          `<h4 class="settings-subheading">${icon("diff")}${escape(t("editsSettingsTitle"))}</h4>` +
+          toggle("hunk_review", "hunkReview", "hunkReviewHelp") +
+          toggle("hunk_review_full_access", "hunkReviewFullAccess", "hunkReviewFullAccessHelp") +
+          toggle("command_snapshots", "commandSnapshots", "commandSnapshotsHelp") +
+          field("command_snapshot_max_files", "commandSnapshotMaxFiles", "commandSnapshotMaxFilesHelp", null, "number") +
+          // What keeps the server's prompt cache: each switch has the way before as its other side.
+          `<h4 class="settings-subheading">${icon("zap")}${escape(t("promptCacheTitle"))}</h4>` +
+          `<p class="settings-description">${escape(t("promptCacheHelp"))}</p>` +
+          toggle("planning_shared_prefix", "planningSharedPrefix", "planningSharedPrefixHelp") +
+          toggle("stable_tool_list", "stableToolList", "stableToolListHelp") +
+          toggle("mode_in_system_prompt", "modeInSystemPrompt", "modeInSystemPromptHelp") +
+          toggle("notebook_titles_in_prompt", "notebookTitlesInPrompt", "notebookTitlesInPromptHelp") +
+          // /goal: who checks after each turn, and when the goal waits for the user.
+          `<h4 class="settings-subheading">◎ ${escape(t("goalSettingsTitle"))}</h4>` +
+          `<p class="settings-description">${escape(t("goalSettingsHelp"))}</p>` +
+          field("goal_judge", "goalJudge", "goalJudgeHelp", [["", t("goalJudgeChat")],
+            ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
+          `<div class="field-pair">` +
+          field("goal_max_turns", "goalMaxTurns", "goalMaxTurnsHelp", null, "number") +
+          field("goal_stall_turns", "goalStallTurns", "goalStallTurnsHelp", null, "number") +
+          `</div>` +
+          // "Stop thinking", for the main agent and in a subagent's tab.
+          `<h4 class="settings-subheading">${icon("zap")}${escape(t("thinkingStopTitle"))}</h4>` +
+          field("thinking_stop_mode", "thinkingStopMode", "thinkingStopModeHelp", [
+            ["auto", t("thinkingStop_auto")], ["prefill", t("thinkingStop_prefill")],
+            ["message", t("thinkingStop_message")], ["disable", t("thinkingStop_disable")]]) +
+          textArea("thinking_stop_note", "thinkingStopNote", "thinkingStopNoteHelp", 5) +
+          textArea("thinking_stop_close", "thinkingStopClose", "thinkingStopCloseHelp", 2) +
+          `<div style="height:12px"></div>` +
+          toggle("full_tools_and_skills", "fullTools", "fullToolsHelp") +
+          toggle("tools_memory", "toolsMemory", "toolsMemoryHelp") +
+          toggle(
+            "persistent_memory",
+            "persistentMemory",
+            "persistentMemoryHelp",
+          ) +
+          toggle("use_rag", "rag", "ragHelp") +
+          toggle("deep_research", "research", "researchHelp") +
+          toggle("vision_enabled", "vision", "visionHelp");
+        break;
+      case "subagents":
+        html +=
+          `<p class="settings-description">${escape(t("subagentsDescription"))}</p>` +
+          toggle(
+            "subagents_enabled",
+            "enableSubagents",
+            "enableSubagentsHelp",
+          ) +
+          toggle(
+            "subagents_allow_tools",
+            "subagentsTools",
+            "subagentsToolsHelp",
+          ) +
+          toggle("subagents_background", "subagentsBackground", "subagentsBackgroundHelp") +
+          toggle("subagents_allow_mcp", "subagentsMcp", "subagentsMcpHelp") +
+          toggle("subagents_can_ask", "subagentsAsk", "subagentsAskHelp") +
+          toggle("subagents_parent_answers", "subagentsParentAnswers", "subagentsParentAnswersHelp") +
+          '<div style="height:18px"></div>' +
+          field("subagents_max_turns", "subagentsMaxTurns", "subagentsMaxTurnsHelp", null, "number") +
+          field("subagents_timeout", "subagentsTimeout", "subagentsTimeoutHelp", null, "number") +
+          field(
+            "subagents_permission_mode",
+            "subagentsPermission",
+            "subagentsPermissionHelp",
+            [
+              ["inherit", t("inherit")],
+              ...permissions.map(([value, label]) => [value, t(label)]),
+            ],
+          ) +
+          field(
+            "subagents_max_concurrent",
+            "subagentsConcurrent",
+            "",
+            null,
+            "number",
+          );
+        break;
+      case "browser":
+        html +=
+          `<p class="settings-description">${escape(t("sameMcpBrowser"))}</p>` +
+          toggle("embedded_browser", "embeddedBrowser", "embeddedBrowserHelp") +
+          `<div class="notice-block">${escape(t("enableBrowserMcp"))}</div><button class="btn" data-action="settings-tab" data-tab="mcp">${escape(t("mcp"))}</button>`;
+        break;
+      case "permissions":
+        html +=
+          `<p class="settings-description">${escape(t("permissionHelp"))}</p>` +
+          field(
+            "permission_mode",
+            "permissionDefault",
+            "",
+            permissions.map(([value, label]) => [value, t(label)]),
+          ) +
+          field("external_access_mode", "externalAccess", "", [
+            ["ask", t("ask")],
+            ["allow", t("allow")],
+            ["deny", t("deny")],
+          ]) +
+          `<div class="catalog-list">${permissions.map(([value, label, ic, desc]) => `<div class="catalog-item">${icon(ic)}<div><strong>${escape(t(label))}</strong><small>${escape(t(desc))}</small></div></div>`).join("")}</div>` +
+          controls.permissionRules();
+        break;
+      case "profiles":
+        html += workbench.profilesPage(toggle);
+        break;
+      case "statistics":
+        html += statsPage.page(indexing);
+        break;
+      case "console":
+        html +=
+          `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
+          toggle("terminal_enabled", "terminalEnabled", "terminalEnabledHelp") +
+          field("terminal_shell", "terminalShell", "terminalShellHelp", [
+            ["auto", t("terminalShell_auto")], ["powershell", "Windows PowerShell"], ["pwsh", "PowerShell 7 (pwsh)"], ["bash", "bash"]]) +
+          toggle("terminal_agent", "terminalAgentTools", "terminalAgentToolsHelp") +
+          toggle("terminal_share", "terminalShare", "terminalShareHelp") +
+          `<div class="field-pair">` +
+          field("terminal_share_chars", "terminalShareChars", "terminalShareCharsHelp", null, "number") +
+          field("terminal_timeout", "terminalTimeout", "terminalTimeoutHelp", null, "number") +
+          `</div>`;
+        break;
+      case "voice":
+        html +=
+          `<p class="settings-description">${escape(t("voiceDescription"))}</p>` +
+          toggle("voice_enabled", "voiceEnabled", "voiceEnabledHelp") +
+          field("voice_api", "voiceApi", "voiceApiHelp", [["whispercpp", t("voiceApi_whispercpp")], ["openai", t("voiceApi_openai")]]) +
+          field("voice_url", "voiceUrl", "voiceUrlHelp") +
+          `<div class="field-pair">` +
+          field("voice_language", "voiceLanguage", "voiceLanguageHelp") +
+          field("voice_model", "voiceModel", "voiceModelHelp") +
+          `</div>` +
+          toggle("voice_auto_send", "voiceAutoSend", "voiceAutoSendHelp");
+        break;
+      case "hooks":
+        html += hooksPage();
+        break;
+      case "mcp":
+        html += toggle("use_mcp", "enableMcp", "enableMcpHelp") +
+          toggle("mcp_background", "mcpBackground", "mcpBackgroundHelp") + controls.mcpSettings();
+        break;
+      case "builtins":
+        html += controls.builtins();
+        break;
+      case "shortcuts":
+        html += controls.shortcutSettings();
+        break;
+      case "generation":
+        html += generationSettings();
+        break;
+      case "prompts":
+        html += prompts.page();
+        break;
+      case "external":
+        html += externals.page(toggle, field);
+        break;
+      case "schedules":
+        html += schedulePage.page(toggle, indexing);
+        break;
+      case "tray":
+        html += personalPages.trayPage(toggle);
+        break;
+      case "icons":
+        html += personalPages.iconsPage();
+        break;
+      case "skills":
+        html +=
+          `<p class="settings-description">${escape(t("skillsDescription"))}</p>` +
+          toggle("skills_enabled", "enableSkills", "enableSkillsHelp") +
+          field("skills_install_target", "skillsTarget", "skillsTargetHelp", [
+            ["test", t("skillsTargetTest")],
+            ["user", t("skillsTargetUser")],
+            ["engine", t("skillsTargetEngine")],
+            ["custom", t("skillsTargetCustom")],
+          ]) +
+          `<div class="skill-custom" id="skill-custom" ${draft.skills_install_target === "custom" ? "" : "hidden"}><code id="skill-custom-path">${escape(draft.skills_custom_path || t("skillsNoFolder"))}</code>` +
+          `<button class="btn" data-action="skill-choose-folder">${icon("folder")}${escape(t("skillsChooseFolder"))}</button></div>` +
+          `<h4 class="skill-heading">${escape(t("skillsInstallFrom"))}</h4>` +
+          `<div class="skill-install"><button class="btn" data-action="skill-install" data-kind="folder">${icon("folder")}${escape(t("skillFromFolder"))}</button>` +
+          `<button class="btn" data-action="skill-install" data-kind="zip">${icon("import")}${escape(t("skillFromZip"))}</button></div>` +
+          `<div class="skill-github"><input id="skill-url" placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
+          `<button class="btn" data-action="skill-install" data-kind="github">${icon("globe")}${escape(t("skillFromGithub"))}</button></div>` +
+          `<div id="skill-report" class="skill-report" hidden></div>` +
+          `<input class="search-input" id="skill-search" placeholder="${escape(t("searchSkills"))}"><div id="skills-list" class="catalog-list"></div>`;
+        break;
+      case "about":
+        html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail">Desktop ${escape(state.version || "")} · Python 3 · PySide6 / Qt</div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
+          // Windows: a shortcut that opens the window with no console beside it.
+          (state.settings.can_make_shortcut ? `<div class="about-detail"><strong>${escape(t("shortcutTitle"))}</strong><br>${escape(t("shortcutHelp"))}<br><button class="btn" data-action="make-shortcut" style="margin-top:12px">${icon("link")}${escape(t("shortcutMake"))}</button><div id="shortcut-result" class="connection-result"></div></div>` : "");
+        break;
+    }
+    return html;
+  }
+
+  function renderSkills(query = $("#skill-search")?.value || "") {
+    if (!$("#skills-list")) return;
+    const matches = state.catalog.skills.filter((skill) =>
+      (skill.name + " " + skill.description)
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+    );
+    const action = (name, ic, label, skill) =>
+      `<button class="icon-button small" data-action="${name}" data-path="${escape(skill.path || "")}" data-name="${escape(skill.name)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+    $("#skills-list").innerHTML =
+      matches
+        .slice(0, 150)
+        .map(
+          (skill) =>
+            `<div class="catalog-item skill-item ${skill.overridden ? "overridden" : ""}">${icon("book")}<div><strong>${escape(skill.name)}` +
+            `${skill.source ? `<em class="skill-source ${escape(skill.source)}">${escape(t("skillSource_" + skill.source))}</em>` : ""}` +
+            `${skill.overridden ? `<em class="skill-flag">${escape(t("skillOverridden"))}</em>` : ""}` +
+            `${skill.invocable === false ? `<em class="skill-flag">${escape(t("skillManual"))}</em>` : ""}</strong>` +
+            `<small>${escape(skill.description)}</small><pre class="skill-text" hidden></pre></div>` +
+            `<span class="inline-actions">${skill.path ? action("skill-view", "eye", "skillView", skill) + action("skill-open", "folder", "skillOpenFolder", skill) : ""}` +
+            `${action("use-skill", "plus", "useModel", skill)}${skill.path && skill.source !== "engine" ? action("skill-remove", "close", "skillRemove", skill) : ""}</span></div>`,
+        )
+        .join("") +
+      `<div class="inline-status">${Math.min(150, matches.length)} / ${matches.length}</div>`;
+  }
+
+  /* Installing works with the folder chosen on the page, saved or not. */
+  const skillTarget = () => $('[data-setting="skills_install_target"]')?.value || state.settingsDraft?.skills_install_target || "test";
+  const skillPlace = () => ({ target: skillTarget(), custom: state.settingsDraft?.skills_custom_path || "" });
+  function skillReport(html, error = false) {
+    const box = $("#skill-report");
+    if (!box) return;
+    box.hidden = !html;
+    box.classList.toggle("error", error);
+    box.innerHTML = html;
+  }
+  async function refreshSkills() {
+    state.catalog.skills = await rpc("skills", skillPlace());
+    renderSkills();
+  }
+  async function installSkill(kind, replace = false, path = "") {
+    const url = $("#skill-url")?.value.trim() || "";
+    if (kind === "github" && !url) {
+      skillReport(escape(t("skillUrlNeeded")), true);
+      return;
+    }
+    skillReport(`<span class="spinner"></span>${escape(t("skillInstalling"))}`);
+    try {
+      const report = await rpc("skill_install", { kind, url, path, replace, ...skillPlace() });
+      if (!report) {
+        skillReport("");
+        return;
+      }
+      if (report.conflicts?.length) {
+        skillReport(`${escape(t("skillExists"))}: <b>${escape(report.conflicts.join(", "))}</b> ` +
+          `<button class="btn" data-action="skill-replace" data-kind="${escape(kind)}" data-path="${escape(report.path || "")}">${escape(t("skillReplace"))}</button>`);
+        return;
+      }
+      state.catalog.skills = report.skills;
+      renderSkills();
+      skillReport(`${escape(t("skillInstalled"))}: <b>${escape(report.installed.join(", "))}</b> → <code>${escape(report.folder || "")}</code>` +
+        `<button class="btn" data-action="skill-open" data-folder="1" data-path="${escape(report.folder || "")}">${icon("folder")}${escape(t("skillOpenFolder"))}</button>` +
+        `<br>${escape(t("skillNextMessage"))}` +
+        (report.skipped?.length ? `<br>${escape(t("skillSkipped"))}: ${escape(report.skipped.join("; "))}` : ""));
+    } catch (error) {
+      skillReport(escape(error.message), true);
+    }
+  }
+
+  async function saveSettings(close = true) {
+    if (saving) return false;
+    captureSettings();
+    prompts.flush();
+    saving = true;
+    const button = $("#save-settings");
+    if (button) button.disabled = true;
+    try {
+      state.settings = await rpc("save_settings", state.settingsDraft);
+      state.model = state.settings.model;
+      state.permission = state.settings.permission_mode;
+      state.settingsDraft = draftOf(state.settings);
+      state.settingsTouched = false; // saved: nothing left to lose
+      iconsChanged();
+      applyTheme();
+      translateStatic();
+      state.extensionsView = null;
+      // Blocks switched on or off appear or go at once.
+      await extensionBlocks.load();
+      renderConversation();
+      if (state.details && state.tab === "activity" && !state.openFile) renderActivity();
+      toast(t("saved"));
+      if (close) closeModal();
+      return true;
+    } catch (error) {
+      toast(error.message, true);
+      return false;
+    } finally {
+      saving = false;
+      if (button) button.disabled = false;
+    }
+  }
+
+  const commands = [
+    ["/goal ", "commandGoal"],
+    ["/goal clear", "commandGoalClear"],
+    ["/compact", "commandCompact"],
+    ["/stats", "commandStats"],
+    ["/cost", "commandCost"],
+    ["/plan status", "commandPlanStatus"],
+    ["/plan on", "commandPlanOn"],
+    ["/rewind 1", "commandRewind"],
+    ["/vision status", "commandVision"],
+    ["/mcp status", "commandMcp"],
+    ["/permissions status", "commandPermissions"],
+    ["/recall-session last", "commandRecall"],
+    ["/subagents status", "commandSubagents"],
+  ];
+  /* "/" lists the app's and the engine's commands, then the installed skills: /name runs a skill
+     with the rest of the message as its task (the app sends the skill's instructions along). */
+  let skillsAsked = false;
+  function commandPicker() {
+    const value = $("#prompt").value;
+    if (value.startsWith("/") && !skillsAsked) {
+      // The skills are listed once the first "/" is typed (Settings lists them again when opened).
+      skillsAsked = true;
+      rpc("skills", {}).then((rows) => {
+        if (Array.isArray(rows)) state.catalog.skills = rows;
+        commandPicker();
+      }).catch(() => {});
+    }
+    const skills = (Array.isArray(state.catalog?.skills) ? state.catalog.skills : []).filter((skill) => !skill.overridden)
+      .map((skill) => ["/" + skill.name + " ", skill.description || t("commandSkill"), true]);
+    const all = [...commands, ["/skills", "commandSkills"], ...skills];
+    const matches =
+      value.startsWith("/") && !value.includes("\n")
+        ? all.filter(([command]) => command.startsWith(value)).slice(0, 14)
+        : [];
+    $("#command-picker").classList.toggle("hidden", !matches.length);
+    $("#command-picker").innerHTML = matches
+      .map(
+        ([command, description, skill]) =>
+          `<button data-action="command-select" data-value="${escape(command)}"><span>${escape(command)}</span>` +
+          (skill ? `<em class="command-skill">${escape(t("commandSkillBadge"))}</em>` : "") +
+          `<small>${escape(skill ? description : t(description))}</small></button>`,
+      )
+      .join("");
+  }
+
+  /* The web engine's own menu is disabled, so text editing needs its replacement here. */
+  function textMenu(target, event) {
+    const editable = target.closest("input:not([type=checkbox]):not([readonly]), textarea");
+    const selected = window.getSelection()?.toString() || "";
+    const rows = [];
+    if (editable) {
+      const range = editable.selectionEnd > editable.selectionStart;
+      if (range) rows.push(["text-cut", "copy", "menuCut"], ["text-copy", "copy", "menuCopy"]);
+      rows.push(["text-paste", "import", "menuPaste"], ["text-select", "check", "menuSelectAll"]);
+      state.textTarget = editable;
+    } else if (selected) {
+      rows.push(["text-copy", "copy", "menuCopy"]);
+      state.textTarget = null;
+    }
+    return rows.map(([action, ic, label]) =>
+      `<button class="menu-item" data-action="${action}">${icon(ic)}<span>${escape(t(label))}</span></button>`).join("");
+  }
+
+  document.addEventListener("contextmenu", function contextMenu(event) {
+    event.preventDefault();
+    const tab = event.target.closest(".surface-tabs [data-tab-key]");
+    if (tab) {
+      tabMenu(tab, event);
+      return;
+    }
+    const row = event.target.closest(".session-row");
+    if (row) {
+      sessionMenu(row, state.sessions.find((session) => session.id === row.dataset.id), event);
+      return;
+    }
+    const space = event.target.closest("[data-workspace]");
+    if (space) {
+      workspaceMenu(space, space.dataset.workspace, event);
+      return;
+    }
+    const text = textMenu(event.target, event);
+    const message = event.target.closest("#messages .message");
+    const record = message && state.current?.messages.find((row) => row.id === message.dataset.message);
+    const rows = [];
+    if (record && record.role !== "steering" && (record.role !== "assistant" || record.complete))
+      rows.push(["message-fork", "git-branch", "forkChat"]);
+    if (record && (record.role !== "assistant" || record.complete))
+      rows.push(["message-bookmark", "bookmark", record.bookmark ? "bookmarkRemove" : "bookmarkAdd"]);
+    if (message && !isRunning() && !message.classList.contains("steering"))
+      rows.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
+    const actions = rows.map(([action, ic, label]) =>
+      `<button class="menu-item" data-action="${action}" data-id="${escape(message.dataset.message)}">${icon(ic)}<span>${escape(t(label))}</span></button>`).join("");
+    if (text || actions)
+      popover(event.target, text + (text && actions ? '<div class="menu-separator"></div>' : "") + actions, event);
+  });
+
+  document.addEventListener("click", async (event) => {
+    const link = event.target.closest("a[href]");
+    if (link && /^https?:/i.test(link.getAttribute("href") || "")) {
+      // Web links belong in the normal browser, never in the application window.
+      event.preventDefault();
+      rpc("open_url", { url: link.href }).catch((error) => toast(error.message, true));
+      return;
+    }
+    // Any other link (a relative path in an answer) never takes the window away from the app.
+    if (link && !link.closest("[data-action]")) {
+      if (!/^#/.test(link.getAttribute("href") || "")) event.preventDefault();
+    } else if (link) event.preventDefault();
+    const button = event.target.closest("[data-action]");
+    if (!button) {
+      if (!event.target.closest("#popover")) closePopover();
+      // Only a click that began on the backdrop closes: a press inside the dialog (selecting text,
+      // dragging its corner) that ends outside it does not.
+      if (event.target.classList.contains("modal-overlay") && pressedOn === event.target) requestCloseModal();
+      return;
+    }
+    const action = button.dataset.action;
+    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action)) state.settingsTouched = true;
+    try {
+      if (button.closest(".pinned-column") && ["open-folder", "open-file", "open-session-diff", "diagnostics"].includes(action)) {
+        state.tab = action === "diagnostics" ? "activity" : action === "open-session-diff" ? "changes" : "files";
+        if (!state.details) toggleDetails();
+      }
+      if (await controls.handle(action, button.dataset, button)) {
+        renderSidebar();
+        return;
+      }
+      if (await prompts.handle(action, button.dataset) || await externals.handle(action, button.dataset) ||
+          await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
+          await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
+          await terminalPage.handle(action) || await statsPage.handle(action, button.dataset)) return;
+      switch (action) {
+        case "show-activity":
+          openPanel("activity");
+          break;
+        case "pin-panel": {
+          const tab = state.tab;
+          await savePinned([...pinnedPanels().filter((row) => row.tab !== tab), { tab, side: "right" }]);
+          const free = ["changes", "files", "activity", "subagents", "browser"].find((name) => !isPinned(name));
+          if (free) {
+            state.tab = free;
+            refreshDetails();
+          } else if (state.details) toggleDetails();
+          break;
+        }
+        case "unpin-panel": {
+          const tab = button.dataset.tab;
+          if (tab === "browser") browserPanel.stop();
+          await savePinned(pinnedPanels().filter((row) => row.tab !== tab));
+          break;
+        }
+        case "pinned-side":
+          await savePinned(pinnedPanels().map((row) => row.tab === button.dataset.tab
+            ? { ...row, side: row.side === "left" ? "right" : "left" } : row));
+          break;
+        case "agent-tab":
+          state.closedAgents.delete(button.dataset.id);
+          state.surfaceAgent = button.dataset.id;
+          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+          state.surfaceExtension = null;
+          renderConversation();
+          break;
+        case "code-tab":
+          state.surfaceAgent = null;
+          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+          state.surfaceExtension = null;
+          renderConversation();
+          break;
+        case "extension-tab":
+          openExtensionTab(button.dataset.id);
+          break;
+        case "browser-tab":
+          state.surfaceExtension = null;
+          openBrowserTab();
+          break;
+        case "browser-tab-close":
+          state.browserTab = state.surfaceBrowser = false;
+          closePopover();
+          renderConversation();
+          break;
+        case "changes-tab":
+          openChangesTab();
+          break;
+        case "terminal-tab":
+          closePopover();
+          openTerminalTab();
+          break;
+        case "terminal-tab-close":
+          terminalPage.unmount();
+          state.terminalTab = state.surfaceTerminal = false;
+          closePopover();
+          renderConversation();
+          break;
+        case "open-path":
+          await openPath(button.dataset.path, button.dataset.line);
+          break;
+        case "quote-ask":
+          chatAids.quote();
+          break;
+        case "voice":
+          await voice.toggle();
+          break;
+        case "changes-tab-open":
+          closePopover();
+          // From the side panel: the tab takes over, so the narrow copy beside it closes.
+          if (state.details && state.tab === "changes" && button.closest("#details-content")) toggleDetails();
+          openChangesTab(button.dataset.path || null, button.dataset.scope || null);
+          break;
+        case "changes-tab-close":
+          state.changesTab = state.surfaceChanges = false;
+          closePopover();
+          renderConversation();
+          break;
+        case "changes-tab-scope":
+          state.changesPage = { scope: button.dataset.scope === "git" ? "git" : "session", path: null };
+          renderChangesPage(true);
+          break;
+        case "changes-tab-refresh":
+          renderChangesPage(true);
+          break;
+        case "changes-tab-file":
+          await loadChangesDiff(button.dataset.path);
+          break;
+        case "tab-side":
+          closePopover();
+          state.settings = await rpc("save_settings", { [button.dataset.key + "_tab_side"]: button.dataset.side });
+          renderConversation();
+          break;
+        case "tab-pin": {
+          closePopover();
+          const key = button.dataset.key;
+          const label = key.slice(key.indexOf(":") + 1);
+          const rest = tabPins().filter((row) => row.key !== key);
+          await saveTabPins([...rest, { key, side: button.dataset.side, label }]);
+          break;
+        }
+        case "tab-unpin":
+          closePopover();
+          await saveTabPins(tabPins().filter((row) => row.key !== button.dataset.key));
+          break;
+        case "goal-status":
+          goalDialog();
+          break;
+        case "goal-clear":
+          closeModal();
+          showSession(await rpc("goal", { id: state.current.id, action: "clear" }));
+          break;
+        case "goal-resume":
+          showSession(await rpc("goal", { id: state.current.id, action: "resume" }));
+          break;
+        case "subagent-stop-thinking":
+          button.disabled = true;
+          subagentThinkingStopped[button.dataset.id] = Date.now();
+          await rpc("stop_thinking", { id: state.current.id, subagent_id: button.dataset.id });
+          break;
+        case "make-shortcut": {
+          const made = await rpc("make_shortcut", {});
+          $("#shortcut-result").textContent = t("shortcutMade").replace("{paths}", made.paths.join(" · "));
+          break;
+        }
+        case "hook-add":
+          captureHooks();
+          hookRows().push({ id: "hook-" + Math.random().toString(36).slice(2, 10), event: "pre_tool_use", match: "",
+            command: "", timeout: 30, enabled: true });
+          renderSettings();
+          break;
+        case "hook-remove":
+          captureHooks();
+          hookRows().splice(Number(button.dataset.index), 1);
+          renderSettings();
+          break;
+        case "pinned-tab-remove":
+          state.settingsDraft.pinned_tabs = (state.settingsDraft.pinned_tabs || []).filter((row) => row.key !== button.dataset.key);
+          renderSettings();
+          break;
+        case "agent-tab-close":
+          closePopover();
+          state.closedAgents.add(button.dataset.id);
+          if (state.surfaceAgent === button.dataset.id) state.surfaceAgent = null;
+          renderConversation();
+          break;
+        case "allow-always": {
+          const question = state.current.question;
+          await rpc("mcp_allow", { server: question.mcp.server, tool: question.mcp.tool,
+            args: button.dataset.scope === "call" ? question.mcp.args : null });
+          await rpc("answer", { id: state.current.id, question_id: question.id, value: "y" });
+          toast(t("ruleSaved"));
+          break;
+        }
+        case "text-cut":
+        case "text-copy": {
+          const field = state.textTarget;
+          const text = field ? field.value.slice(field.selectionStart, field.selectionEnd) : window.getSelection().toString();
+          await rpc("copy", { text });
+          if (action === "text-cut" && field) {
+            field.setRangeText("", field.selectionStart, field.selectionEnd, "end");
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          closePopover();
+          break;
+        }
+        case "text-paste": {
+          const field = state.textTarget;
+          const text = await rpc("paste");
+          field.focus();
+          field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          closePopover();
+          break;
+        }
+        case "text-select":
+          state.textTarget.focus();
+          state.textTarget.select();
+          closePopover();
+          break;
+        case "folder-menu":
+          folderMenu(button);
+          break;
+        case "use-folder":
+          closePopover();
+          saveDraft();
+          await useFolder(button.dataset.path);
+          break;
+        case "workspace-more":
+          workspaceMenu(button, button.dataset.id);
+          break;
+        case "end-wait":
+          await rpc("end_pause", { id: state.current.id });
+          break;
+        case "new":
+          await startChat();
+          break;
+        case "session":
+          // Ctrl or Shift with the click, or a click while chats are chosen: choose, do not open.
+          if (event.ctrlKey || event.metaKey || event.shiftKey || state.selected.size) {
+            chooseSession(button.dataset.id, event.shiftKey);
+            break;
+          }
+          await selectSession(button.dataset.id);
+          break;
+        case "session-choose":
+          closePopover();
+          chooseSession(button.dataset.id, false);
+          break;
+        case "bulk-action":
+          await bulkAction(button.dataset.bulk);
+          break;
+        case "bulk-move": {
+          const spaces = state.settings.workspaces || [];
+          popover(button, `<div class="menu-label">${escape(t("moveToWorkspace"))}</div>` +
+            spaces.map((space) => `<button class="menu-item" data-action="bulk-move-to" data-workspace="${escape(space.id)}">${icon("folder")}<span>${escape(space.name)}</span></button>`).join("") +
+            `<div class="menu-separator"></div><button class="menu-item" data-action="bulk-move-to" data-workspace="">${icon("close")}<span>${escape(t("removeFromWorkspace"))}</span></button>`);
+          break;
+        }
+        case "bulk-move-to":
+          closePopover();
+          await bulkAction("move", button.dataset.workspace);
+          break;
+        case "bulk-trash":
+          $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t("bulkTrash"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body"><p>${escape(t("bulkTrashConfirm").replace("{count}", state.selected.size))}</p></div><footer class="settings-footer"><span></span><div><button class="btn" data-action="close-modal">${escape(t("cancel"))}</button><button class="btn danger" data-action="bulk-trash-confirm">${escape(t("bulkTrash"))}</button></div></footer></section></div>`;
+          $('#modal-root [data-action="bulk-trash-confirm"]').focus();
+          break;
+        case "bulk-trash-confirm":
+          closeModal();
+          await bulkAction("trash");
+          break;
+        case "bulk-all":
+          for (const id of sidebar.visibleOrder()) state.selected.add(id);
+          renderSidebar();
+          break;
+        case "bulk-clear":
+          state.selected.clear();
+          renderSidebar();
+          break;
+        case "search-filter":
+          state.searchFilters[button.dataset.filter] = !state.searchFilters[button.dataset.filter];
+          renderSearchFilters();
+          renderSearch($("#session-search")?.value || "");
+          break;
+        case "steering-now":
+          // Not waiting for the agent's step to end: it reads the message now, its reasoning cut short.
+          await rpc("steering_now", { id: state.current.id, message_id: button.dataset.id });
+          toast(t("steeringNowSent"));
+          break;
+        case "steering-take": {
+          // Taken back before the agent read it: out of the chat, back into the field.
+          const result = await rpc("steering_take", { id: state.current.id, message_id: button.dataset.id });
+          if (!result?.ok) {
+            toast(t("steeringTooLate"), true);
+            break;
+          }
+          const prompt = $("#prompt");
+          prompt.value = prompt.value.trim() ? prompt.value.replace(/\s*$/, "") + "\n\n" + result.text : result.text;
+          state.attachments = [...state.attachments, ...(result.attachments || [])].slice(0, 8);
+          resizePrompt();
+          prompt.focus();
+          renderComposer();
+          saveDraft();
+          toast(t("steeringTaken"));
+          break;
+        }
+        case "turn-files":
+          turnFilesDialog(button.dataset.id);
+          break;
+        case "turn-diff": {
+          const target = $("#turn-diff");
+          const diff = await rpc("turn_diff", { id: state.current.id, message_id: button.dataset.message, path: button.dataset.path });
+          target.hidden = false;
+          target.innerHTML = diff.binary ? escape(t("binaryFile")) : (diff.content || t("turnDiffSame")).split("\n").map((line) =>
+            `<span class="${line.startsWith("+") && !line.startsWith("+++") ? "added" : line.startsWith("-") && !line.startsWith("---") ? "removed" : line.startsWith("@@") ? "hunk" : ""}">${escape(line)}</span>`).join("\n");
+          break;
+        }
+        case "turn-revert":
+          // A second press confirms: the files of this turn and every later one are put back.
+          if (button.dataset.armed !== "1") {
+            button.dataset.armed = "1";
+            button.textContent = t("turnRevertConfirm");
+            setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.textContent = t("turnRevert"); } }, 5000);
+            break;
+          }
+          {
+            const result = await rpc("turn_revert", { id: state.current.id, message_id: button.dataset.message });
+            closeModal();
+            toast(t("turnRevertDone").replace("{count}", result.restored.length));
+          }
+          break;
+        case "deny-always-menu": {
+          const rows = denyRules(state.current.question || {});
+          popover(button, `<div class="menu-label">${escape(t("denyAlwaysWhat"))}</div>` + rows.map(([rule, label]) =>
+            `<button class="menu-item" data-action="deny-always" data-rule="${escape(rule)}">${icon("lock")}<span>${escape(label)}<small><code>${escape(rule)}</code></small></span></button>`).join(""));
+          break;
+        }
+        case "deny-always": {
+          closePopover();
+          const result = await rpc("deny_always", { id: state.current.id, question_id: state.current.question.id, rule: button.dataset.rule });
+          toast(t("denyAlwaysAdded").replace("{rule}", result.rule));
+          break;
+        }
+        case "message-bookmark": {
+          closePopover();
+          const message = state.current.messages.find((row) => row.id === button.dataset.id);
+          if (!message) break;
+          const on = !message.bookmark;
+          await rpc("bookmark", { id: state.current.id, message_id: message.id, value: on });
+          toast(t(on ? "bookmarkAdded" : "bookmarkRemoved"));
+          break;
+        }
+        case "bookmarks-open":
+          await bookmarksDialog(button.dataset.scope === "chat" && state.current ? "chat" : "all");
+          break;
+        case "bookmark-hit":
+          await showSearchHit({ id: button.dataset.id, message: button.dataset.message });
+          break;
+        case "palette-run":
+          await runPalette(Number(button.dataset.index));
+          break;
+        case "message-fork": {
+          closePopover();
+          const forked = await rpc("fork_session", { id: state.current.id, message_id: button.dataset.id });
+          state.sessions = forked.sessions;
+          await selectSession(forked.session.id);
+          // A branch from one of the user's own messages starts with that message to change and send.
+          if (forked.draft) {
+            state.drafts[forked.session.id] = forked.draft;
+            state.attachments = forked.draft.attachments || [];
+            setPrompt(forked.draft.text || "");
+            renderComposer();
+          }
+          toast(t(forked.draft ? "forkedDraft" : "forked"));
+          break;
+        }
+        case "project":
+          closePopover();
+          await chooseProject();
+          break;
+        case "use-temporary":
+          closePopover();
+          saveDraft();
+          state.settings = await rpc("use_temporary");
+          if (state.current) newSession();
+          else restoreDraft();
+          renderProject();
+          if (state.details) refreshDetails();
+          break;
+        case "reveal":
+          closePopover();
+          if (currentProject())
+            await rpc(
+              "reveal_project",
+              state.current ? { id: state.current.id } : {},
+            );
+          else await chooseProject();
+          break;
+        case "search":
+          searchModal();
+          break;
+        case "search-select":
+          closeModal();
+          await selectSession(button.dataset.id);
+          break;
+        case "search-hit":
+          await showSearchHit({ ...button.dataset });
+          break;
+        case "background-tasks":
+          backgroundDialog();
+          break;
+        case "settings-maximize":
+          $(".settings-modal")?._toggle?.();
+          break;
+        case "extensions-folder":
+          await rpc("extensions_folder");
+          break;
+        case "extensions-reload":
+          captureSettings();
+          state.extensionsView = await extensionBlocks.load();
+          renderSettings();
+          break;
+        case "extension-example":
+          captureSettings();
+          await rpc("extension_example", { name: button.dataset.name });
+          // Copied and switched on at once, so it shows in Statistics.
+          state.settingsDraft.extensions_enabled = [...new Set([...(state.settingsDraft.extensions_enabled || []), button.dataset.name])];
+          if (await saveSettings(false)) {
+            state.extensionsView = await extensionBlocks.load();
+            renderSettings();
+          }
+          break;
+        case "extension-docs-copy":
+          await rpc("copy", { text: await rpc("extension_docs") });
+          toast(t("extensionDocsCopied"));
+          break;
+        case "background-output": {
+          const task = button.dataset.task;
+          if (backgroundOpen.has(task)) backgroundOpen.delete(task);
+          else backgroundOpen.add(task);
+          renderBackgroundDialog();
+          break;
+        }
+        case "background-stop":
+          button.disabled = true;
+          try {
+            await rpc("background_stop", { id: state.current.id, task_id: button.dataset.task });
+          } catch (error) {
+            button.disabled = false;
+            throw error;
+          }
+          break;
+        case "settings":
+          await settingsModal();
+          break;
+        case "provider-settings":
+          await settingsModal("provider");
+          break;
+        case "toggle-sidebar":
+          document.body.classList.toggle("sidebar-hidden");
+          break;
+        case "toggle-details":
+          toggleDetails();
+          break;
+        case "toggle-archive":
+          state.archive = !state.archive;
+          renderSidebar();
+          break;
+        case "send":
+          await send();
+          break;
+        case "withdraw":
+          await stopRun();
+          break;
+        case "stop-tool":
+          await rpc("stop_tool", { id: state.current.id });
+          break;
+        case "stop-thinking":
+          thinkingStopAt = Date.now();
+          renderRunStatus();
+          await rpc("stop_thinking", { id: state.current.id });
+          break;
+        case "attach":
+          if (!currentProject() && !(await chooseProject())) break;
+          state.attachments = [
+            ...state.attachments,
+            ...(await rpc("attach", { project: currentProject(), title: t("attachFile") })),
+          ]
+            .filter(
+              (file, index, all) =>
+                all.findIndex((other) => other.path === file.path) === index,
+            )
+            .slice(0, 8);
+          renderComposer();
+          break;
+        case "remove-attachment":
+          state.attachments.splice(Number(button.dataset.index), 1);
+          saveDraft();
+          renderComposer();
+          break;
+        case "remove-image":
+          state.images.splice(Number(button.dataset.index), 1);
+          renderComposer();
+          break;
+        case "remove-file":
+          state.files.splice(Number(button.dataset.index), 1);
+          renderComposer();
+          break;
+        case "permission-menu":
+          permissionMenu(button);
+          break;
+        case "set-permission":
+          state.permission = button.dataset.value;
+          if (state.current)
+            await rpc("permission", {
+              id: state.current.id,
+              mode: state.permission,
+            });
+          closePopover();
+          renderComposer();
+          break;
+        case "model-menu":
+          modelMenu(button);
+          break;
+        case "set-model":
+          state.model = button.dataset.value;
+          closePopover();
+          renderComposer();
+          break;
+        case "refresh-models":
+          await loadModels();
+          break;
+        case "session-menu":
+          sessionMenu(button);
+          break;
+        case "pin":
+        case "archive": {
+          closePopover();
+          const key = action === "pin" ? "pinned" : "archived";
+          const selected = state.sessions.find(row => row.id === button.dataset.id) || state.current;
+          state.sessions = await rpc("session_action", {
+            id: selected.id,
+            action: key,
+            value: !selected[key],
+          });
+          renderSidebar();
+          break;
+        }
+        case "export": {
+          closePopover();
+          const saved = await rpc("export", { id: button.dataset.id || state.current.id });
+          if (saved) toast(`${t("exportSaved")}: ${saved}`);
+          break;
+        }
+        case "copy-message": {
+          const message = [
+            ...state.current.messages,
+            ...Object.values(state.current.subagents || {}).flatMap(
+              (agent) => agent.messages || [],
+            ),
+          ].find((row) => row.id === button.dataset.id);
+          await rpc("copy", {
+            text: message.blocks
+              ? message.blocks
+                  .filter((block) => block.type === "content")
+                  .map((block) => block.text)
+                  .join("\n\n")
+              : message.text,
+          });
+          toast(t("copied"));
+          break;
+        }
+        case "answer": {
+          const value =
+            button.dataset.value === "text"
+              ? $("#question-answer").value
+              : button.dataset.value === "option"
+                ? state.current.question.options[Number(button.dataset.index)]
+                : button.dataset.value;
+          await rpc("answer", {
+            id: state.current.id,
+            question_id: state.current.question.id,
+            value,
+          });
+          break;
+        }
+        case "message-regenerate":
+          showSession(await rpc("regenerate", { id: state.current.id, model: state.model, permission_mode: state.permission }));
+          break;
+        case "variant":
+          showSession(await rpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.index) }));
+          break;
+        case "hunks-apply":
+          await answerHunks([...document.querySelectorAll("#question [data-hunk-check]")]
+            .filter((box) => box.checked).map((box) => Number(box.dataset.hunkCheck)));
+          break;
+        case "hunks-all":
+          await answerHunks(button.dataset.value === "1"
+            ? (state.current.question.hunks?.items || []).map((_row, index) => index) : []);
+          break;
+        case "details-tab":
+          state.tab = button.dataset.tab;
+          await refreshDetails();
+          break;
+        case "view-session-changes":
+          state.changeScope = "session";
+          // Settings -> Appearance: in a tab above the chat, or in the side panel.
+          if (state.settings.changes_open_in_tab && state.current) openChangesTab(null, "session");
+          else openPanel("changes");
+          break;
+        case "toggle-planning":
+          state.settings = await rpc("save_settings", { planning_enabled: state.settings.planning_enabled === false });
+          renderComposer();
+          break;
+        case "toggle-change-card":
+          state.settings = await rpc("save_settings", { change_card: state.settings.change_card === false });
+          renderChangeCard();
+          break;
+        case "changes-session":
+          state.changeScope = "session";
+          await refreshDetails();
+          break;
+        case "changes-git":
+          state.changeScope = "git";
+          await refreshDetails();
+          break;
+        case "open-session-diff":
+          await openFile(button.dataset.path, true, true);
+          break;
+        case "select-subagent":
+          state.selectedSubagent = button.dataset.id;
+          renderSubagents(button.closest(".pinned-panel")?.lastElementChild);
+          break;
+        case "cancel-subagent":
+          await rpc("subagent_cancel", {
+            id: state.current.id,
+            subagent_id: button.dataset.id,
+          });
+          break;
+        case "browser-settings":
+          await settingsModal("mcp");
+          break;
+        case "refresh-details":
+          await refreshDetails();
+          break;
+        case "open-folder":
+          state.folder = button.dataset.path;
+          await refreshDetails();
+          break;
+        case "folder-up":
+          state.folder = state.folder.split("/").slice(0, -1).join("/");
+          await refreshDetails();
+          break;
+        case "open-file":
+          await openFile(button.dataset.path);
+          break;
+        case "open-diff":
+          await openFile(button.dataset.path, true);
+          break;
+        case "diagnostics": {
+          state.openFile = { diagnostics: true };
+          const text = await rpc("diagnostics", { id: state.current.id });
+          freshDetails().innerHTML =
+            `<button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button><pre class="diagnostics">${escape(text || t("noDiagnostics"))}</pre>`;
+          break;
+        }
+        case "close-modal":
+          requestCloseModal();
+          break;
+        case "settings-discard":
+          closeModal();
+          break;
+        case "settings-keep":
+          $(".settings-confirm")?.remove();
+          $("#settings-main")?.focus();
+          break;
+        case "settings-save-close":
+          $(".settings-confirm")?.remove();
+          await saveSettings(true);
+          break;
+        case "settings-tab":
+          captureSettings();
+          if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
+          state.settingsTab = button.dataset.tab;
+          renderSettings();
+          controls.settingsOpened(state.settingsTab);
+          break;
+        case "settings-hit":
+          showSetting(button.dataset.tab, button.dataset.key, button.dataset.label);
+          break;
+        case "setting-reset": {
+          // Only a press on the visible button: an unchanged setting has nothing to put back.
+          if (button.closest(".setting-changed")?.hidden) break;
+          captureSettings();
+          const key = button.dataset.key;
+          state.settingsDraft[key] = state.defaults[key];
+          const main = $("#settings-main"), top = main.scrollTop;
+          renderSettings();
+          main.scrollTop = top;
+          if (["theme", "font_size"].includes(key)) applyTheme(state.settingsDraft);
+          toast(t("settingResetDone"));
+          break;
+        }
+        case "desktop-notify-test": {
+          const target = $("#desktop-notify-result");
+          if (!("Notification" in window)) {
+            target.textContent = t("desktopUnsupported");
+            target.className = "connection-result fail";
+            break;
+          }
+          const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+          captureSettings();
+          const previous = state.settings;
+          state.settings = { ...state.settings, desktop_notification_sound: !!state.settingsDraft.desktop_notification_sound };
+          const shown = permission === "granted" && desktopNotify({ kind: "test", id: "", title: "", detail: t("desktopTestBody") }, true);
+          state.settings = previous;
+          target.textContent = t(shown ? "desktopTestShown" : "desktopBlocked");
+          target.className = "connection-result " + (shown ? "ok" : "fail");
+          break;
+        }
+        case "save-settings":
+          await saveSettings();
+          break;
+        case "anim-reset":
+          captureSettings();
+          state.settingsDraft["anim_" + button.dataset.slot] = "";
+          state.settingsTouched = true;
+          renderSettings();
+          break;
+        case "theme-part":
+          showThemePart(button);
+          break;
+        case "theme-docs-copy":
+        case "theme-docs-save":
+        case "theme-template":
+        case "theme-open":
+        case "theme-import":
+        case "theme-use":
+        case "theme-copy":
+        case "theme-save":
+        case "theme-delete":
+        case "theme-keys":
+        case "theme-preview-copy":
+          await themeAction(action, button.dataset.id);
+          break;
+        case "choose-engine": {
+          const path = await rpc("choose_engine");
+          if (path) $("#setting-engine_path").value = path;
+          break;
+        }
+        case "choose-python": {
+          const path = await rpc("choose_python");
+          if (path) $("#setting-python_path").value = path;
+          break;
+        }
+        case "test-connection":
+          if (await saveSettings(false)) await loadModels(true);
+          break;
+        case "notify-test": {
+          captureSettings();
+          const draft = state.settingsDraft;
+          const target = $("#notify-result");
+          button.disabled = true;
+          target.textContent = "…";
+          try {
+            const sent = await rpc("notify_test", { token: draft.telegram_token || "", chat_id: draft.telegram_chat_id || "" });
+            target.textContent = sent.ok ? t(sent.plain ? "notifyTestPlain" : "notifyTestSent") : sent.error;
+            target.classList.toggle("fail", !sent.ok);
+            target.classList.toggle("ok", !!sent.ok);
+          } finally {
+            button.disabled = false;
+          }
+          break;
+        }
+        case "sampling-preset": {
+          const preset = SAMPLING_PRESETS[button.dataset.preset];
+          for (const key of PRESET_KEYS) setParam(key, preset[key] ?? null);
+          renderSamplingState();
+          break;
+        }
+        case "sampling-reset":
+          for (const key of Object.keys(SAMPLING_SPECS)) setParam(key, null);
+          $("#setting-sampling_extra").value = "";
+          renderSamplingState();
+          break;
+        case "skill-install":
+          await installSkill(button.dataset.kind);
+          break;
+        case "skill-choose-folder": {
+          const folder = await rpc("skill_choose", skillPlace());
+          if (folder) {
+            state.settingsDraft.skills_custom_path = folder;
+            $("#skill-custom-path").textContent = folder;
+            await refreshSkills();
+          }
+          break;
+        }
+        case "skill-replace":
+          await installSkill(button.dataset.kind, true, button.dataset.path);
+          break;
+        case "skill-view": {
+          const text = button.closest(".skill-item").querySelector(".skill-text");
+          if (text.hidden) text.textContent = await rpc("skill_text", { path: button.dataset.path, ...skillPlace() });
+          text.hidden = !text.hidden;
+          break;
+        }
+        case "skill-open":
+          await rpc("skill_open", { path: button.dataset.path, folder: !!button.dataset.folder, ...skillPlace() });
+          break;
+        case "skill-remove":
+          // A second click confirms, so the settings window stays open.
+          if (button.dataset.armed !== "1") {
+            button.dataset.armed = "1";
+            button.classList.add("armed");
+            button.title = t("skillRemoveConfirm");
+            setTimeout(() => {
+              delete button.dataset.armed;
+              button.classList.remove("armed");
+              button.title = t("skillRemove");
+            }, 4000);
+            break;
+          }
+          state.catalog.skills = (await rpc("skill_remove", { path: button.dataset.path, ...skillPlace() })).skills;
+          renderSkills();
+          skillReport(`${escape(t("skillRemoved"))}: <b>${escape(button.dataset.name)}</b>. ${escape(t("skillNextMessage"))}`);
+          break;
+        case "use-skill": {
+          const name = button.dataset.name;
+          closeModal();
+          $("#prompt").value +=
+            ($("#prompt").value ? "\n" : "") + `Use skill ${name}. `;
+          resizePrompt();
+          $("#prompt").focus();
+          break;
+        }
+        case "open-data":
+          await rpc("open_data");
+          break;
+        case "command-select":
+          $("#prompt").value = button.dataset.value;
+          $("#command-picker").classList.add("hidden");
+          resizePrompt();
+          $("#prompt").focus();
+          break;
+      }
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    const target = event.target;
+    if (target.id === "settings-search") {
+      // The page being edited keeps its values while the results are shown.
+      if (!target.dataset.searching) captureSettings();
+      target.dataset.searching = target.value.trim() ? "1" : "";
+      renderSettingsSearch();
+      return;
+    }
+    if (target.closest?.(".settings-modal")) {
+      state.settingsTouched = true;
+      refreshChanged(target);
+    }
+    if (target.dataset?.paramRange) {
+      const [, min, max] = SAMPLING_SPECS[target.dataset.paramRange];
+      target.style.cssText = rangeFill(Number(target.value), min, max);
+      target.closest(".param-row").querySelector("[data-sampling]").value = target.value;
+      renderSamplingState();
+    } else if (target.dataset?.sampling) {
+      const range = target.closest(".param-row").querySelector("[data-param-range]");
+      if (range && target.value.trim() !== "") {
+        const [, min, max] = SAMPLING_SPECS[target.dataset.sampling];
+        range.value = Math.min(max, Math.max(min, Number(target.value)));
+        range.style.cssText = rangeFill(Number(target.value), min, max);
+      }
+      renderSamplingState();
+    } else if (target.id === "setting-sampling_extra") renderSamplingState();
+    if (event.target.id === "prompt") {
+      // Still typing: the message waiting to leave was sent by accident.
+      cancelPendingSend();
+      resizePrompt();
+      commandPicker();
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(saveDraft, 600);
+    }
+    if (event.target.id === "model-search") filterModels();
+    if (event.target.id === "session-search") renderSearch(event.target.value);
+    if (event.target.id === "palette-search") renderPalette(event.target.value);
+    if (event.target.id === "skill-search") renderSkills(event.target.value);
+    controls.input(event);
+  });
+  document.addEventListener("change", (event) => {
+    if (event.target.dataset?.animSlot) {
+      animationChosen(event.target);
+      return;
+    }
+    if (event.target.closest?.(".settings-modal")) {
+      state.settingsTouched = true;
+      refreshChanged(event.target);
+    }
+    if (event.target.id === "mcp-transport") controls.transportChanged();
+    if (event.target.dataset?.paramToggle) {
+      const key = event.target.dataset.paramToggle;
+      const row = event.target.closest(".param-row");
+      const [, , , , fallback] = SAMPLING_SPECS[key];
+      const range = row.querySelector("[data-param-range]");
+      setParam(key, event.target.checked ? Number(range?.value ?? state.samplingDefaults?.[key] ?? fallback) : null);
+      if (event.target.checked && !range) row.querySelector("[data-sampling]").focus();
+      renderSamplingState();
+    }
+    if (event.target.dataset?.setting === "skills_install_target" && state.settingsDraft) {
+      state.settingsDraft.skills_install_target = event.target.value;
+      $("#skill-custom").hidden = event.target.value !== "custom";
+      refreshSkills().catch((error) => skillReport(escape(error.message), true));
+    }
+    if (event.target.dataset.builtin && state.settingsDraft) {
+      const name = event.target.dataset.builtin;
+      const disabled = state.settingsDraft.disabled_tools.filter(tool => tool !== name);
+      if (!event.target.checked) disabled.push(name);
+      state.settingsDraft.disabled_tools = disabled;
+    }
+    if (event.target.dataset.mcp && state.settingsDraft) {
+      const name = event.target.dataset.mcp;
+      state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(
+        (row) => row !== name,
+      );
+      if (event.target.checked) state.settingsDraft.mcp_enabled.push(name);
+      $("#mcp-selected").textContent = state.settingsDraft.mcp_enabled.length;
+    }
+    if (event.target.dataset.setting && state.settingsDraft) {
+      captureSettings();
+      if (["theme", "font_size"].includes(event.target.dataset.setting))
+        applyTheme(state.settingsDraft);
+    }
+    controls.changed(event);
+    schedulePage.changed(event);
+    personalPages.changed(event);
+    if (["search-period", "search-folder"].includes(event.target.id)) {
+      state.searchFilters[event.target.id === "search-period" ? "period" : "folder"] = event.target.value;
+      renderSearch($("#session-search")?.value || "");
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && voice.recording() && voice.cancel()) {
+      event.preventDefault();
+      return;
+    }
+    if (event.key === "Escape" && state.pendingSend && !$("#modal-root").children.length) {
+      event.preventDefault();
+      cancelPendingSend();
+      return;
+    }
+    if (event.key === "Escape") {
+      closePopover();
+      $("#command-picker").classList.add("hidden");
+      if ($(".settings-confirm")) $(".settings-confirm").remove(); // Esc on the question: back to editing
+      else if ($("#modal-root").children.length) requestCloseModal();
+      else if (state.selected.size) {
+        state.selected.clear();
+        renderSidebar();
+      }
+      return;
+    }
+    // Ctrl+F in Settings looks for a setting.
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f" && $("#settings-search")) {
+      event.preventDefault();
+      $("#settings-search").focus();
+      $("#settings-search").select();
+      return;
+    }
+    if (event.target.id === "prompt" && promptHistory(event)) return;
+    if (event.target.id === "palette-search" && paletteKeys(event)) return;
+    // 1-9 picks one of the answers the agent offered, unless the user is typing somewhere.
+    const offered = state.current?.question?.options;
+    if (offered?.length && /^[1-9]$/.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey &&
+        !$("#modal-root").children.length && !event.target.closest("input, textarea, select, [contenteditable]")) {
+      const choice = $(`#question .question-option[data-index="${Number(event.key) - 1}"]`);
+      if (choice) {
+        event.preventDefault();
+        choice.click();
+        return;
+      }
+    }
+    const command = controls.shortcut(event);
+    if (event.target.closest("[data-shortcut]")) return;
+    const handlers = {
+      search: searchModal,
+      new: () => { if (!$("#modal-root").children.length) startChat().catch((error) => toast(error.message, true)); },
+      sidebar: () => document.body.classList.toggle("sidebar-hidden"),
+      settings: settingsModal,
+      details: toggleDetails,
+      palette: () => commandPalette(),
+      help: () => shortcutSheet(),
+      terminal: () => { if (!$("#modal-root").children.length) toggleTerminal(); },
+      stop: () => {
+        if (cancelPendingSend()) return;
+        if (isRunning()) stopRun().catch(error => toast(error.message, true));
+      },
+    };
+    if (command === "send" && event.target.id === "prompt") {
+      event.preventDefault();
+      $("#command-picker").classList.add("hidden");
+      // Enter again while the message waits sends it now; the button and Esc take it back.
+      if (state.pendingSend) sendNow();
+      else send();
+      return;
+    }
+    // Between messages and tabs (Settings -> Appearance): the key is left alone when switched off.
+    if (/^(message|tab)-(next|previous)$/.test(command || "")) {
+      if (chatAids.key(command)) event.preventDefault();
+      return;
+    }
+    if (handlers[command]) {
+      event.preventDefault();
+      handlers[command]();
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      if (event.target.id === "model-search") {
+        event.preventDefault();
+        state.model = event.target.value.trim() || state.model;
+        closePopover();
+        renderComposer();
+      }
+      if (event.target.id === "question-answer") {
+        event.preventDefault();
+        $('[data-action="answer"][data-value="text"]').click();
+      }
+      if (controls.enter(event)) event.preventDefault();
+    }
+    if (event.key === "Tab" && $("#modal-root").children.length) {
+      const focusables = $$(
+        "#modal-root button:not(:disabled),#modal-root input,#modal-root textarea,#modal-root a[href]",
+      );
+      if (event.shiftKey && document.activeElement === focusables[0]) {
+        event.preventDefault();
+        focusables.at(-1)?.focus();
+      }
+      if (!event.shiftKey && document.activeElement === focusables.at(-1)) {
+        event.preventDefault();
+        focusables[0]?.focus();
+      }
+    }
+  });
+
+  $("#resize-handle").addEventListener("pointerdown", (event) => {
+    const start = event.clientX,
+      width = $("#details").offsetWidth;
+    const move = (e) =>
+      document.documentElement.style.setProperty(
+        "--details-width",
+        Math.max(
+          290,
+          Math.min(window.innerWidth * 0.55, width + start - e.clientX),
+        ) + "px",
+      );
+    const stop = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", stop);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", stop);
+  });
+  matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () =>
+    applyTheme(),
+  );
+
+  /* Apply a tail delta to any transcript owner. False means the page lost sync. */
+  function applyTail(owner, { message_count, tail, block_count, blocks }) {
+    const messages = owner.messages;
+    if (!tail) return message_count === messages.length;
+    const previous = messages.at(-1);
+    const same = previous?.id === tail.id;
+    if (block_count !== undefined) {
+      if (!same || !previous.blocks || message_count !== messages.length) return false;
+      const next = previous.blocks.slice(0, block_count);
+      for (const [index, block] of blocks) {
+        if (block.append === undefined) next[index] = block;
+        else if (next[index]) next[index] = { ...next[index], text: next[index].text + block.append };
+        else return false;
+      }
+      messages[messages.length - 1] = { ...tail, blocks: next };
+      return true;
+    }
+    if (same && message_count === messages.length) messages[messages.length - 1] = tail;
+    else if (message_count === messages.length + 1) messages.push(tail);
+    else return false;
+    return true;
+  }
+
+  function resync(identifier) {
+    if (resyncing) return;
+    resyncing = true;
+    rpc("get_session", { id: identifier }).then((session) => {
+      if (state.current?.id === session.id) showSession(session);
+    }).catch((error) => toast(error.message, true)).finally(() => { resyncing = false; });
+  }
+
+  function mergeDelta(delta, base = state.current) {
+    const { message_count, tail, block_count, blocks, agents, ...fields } = delta;
+    base = { ...base, messages: [...(base.messages || [])] };
+    const inSync = applyTail(base, { message_count, tail, block_count, blocks });
+    const subagents = { ...(base.subagents || {}) };
+    let agentsInSync = true;
+    for (const [id, change] of Object.entries(agents || {})) {
+      const { message_count: count, tail: last, block_count: size, blocks: rows, ...rest } = change;
+      const agent = subagents[id] = { messages: [], ...subagents[id], ...rest };
+      agent.messages = [...agent.messages];
+      agentsInSync = applyTail(agent, { message_count: count, tail: last, block_count: size, blocks: rows }) && agentsInSync;
+    }
+    if (!inSync || !agentsInSync) {
+      if (base.id === state.current?.id) resync(fields.id);
+      else if (state.split?.id === fields.id)
+        rpc("get_session", { id: fields.id }).then((session) => split.receive(session)).catch(() => {});
+      return null;
+    }
+    return { ...base, ...fields, subagents };
+  }
+
+  function receiveChanged(raw) {
+    const event = JSON.parse(raw);
+    if (event.type === "session_summary") {
+      updateSummary(event.payload);
+      return;
+    }
+    if (event.type === "tools" || event.type === "probe" || event.type === "probe_error") {
+      controls.toolEvent(event);
+      return;
+    }
+    if (event.type === "session_delta") {
+      if (state.split?.kind === "chat" && state.split.id === event.payload.id && state.split.session) {
+        updateSummary(event.payload);
+        const merged = mergeDelta(event.payload, state.split.session);
+        if (merged) split.receive(merged);
+        return;
+      }
+      if (state.current?.id !== event.payload.id) {
+        updateSummary(event.payload);
+        return;
+      }
+      if (resyncing) return;
+      event.payload = mergeDelta(event.payload);
+      if (!event.payload) return;
+      event.type = "session";
+    }
+    if (event.type === "session") {
+      updateSummary(event.payload);
+      split.receive(event.payload);
+      if (state.current?.id === event.payload.id) {
+        const finished = isRunning() && event.payload.status === "idle";
+        const catalogChanged = (state.current.tool_catalog !== event.payload.tool_catalog &&
+          JSON.stringify(state.current.tool_catalog) !== JSON.stringify(event.payload.tool_catalog)) ||
+          state.current.mcp_state !== event.payload.mcp_state;
+        state.current = event.payload;
+        queueRender();
+        if (catalogChanged) controls.refreshToolPages();
+        if (
+          finished &&
+          state.details &&
+          !state.openFile &&
+          !["browser", "subagents"].includes(state.tab)
+        )
+          refreshDetails();
+      }
+    } else if (event.type === "settings") {
+      const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
+      state.settings = event.payload;
+      applyTheme();
+      translateStatic();
+      if (icons !== JSON.stringify([state.settings.custom_icons, state.settings.app_logo])) iconsChanged();
+      renderAgentTray();  // the tabs above the chat: their sides and pins
+      queueRender();  // what the chat shows around its messages (cache, variants, task list, outline)
+    } else if (event.type === "terminal") terminalPage.receive(event.payload);
+    else if (event.type === "attention") desktopNotify(event.payload);
+    else if (event.type === "schedules") schedulePage.update(event.payload);
+    else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
+  }
+
+  /* Windows notifications (Settings -> Notifications) while the window is not in front: a turn
+     that ended, a question or an approval. Clicking one brings the chat up. */
+  const windowInFront = () => document.visibilityState === "visible" && document.hasFocus();
+  function desktopNotify(event, test = false) {
+    const settings = state.settings;
+    if (!test && (!settings.desktop_notifications || windowInFront())) return false;
+    if (!test && event.kind === "finished" && !settings.desktop_notify_finished) return false;
+    if (!test && event.kind !== "finished" && !settings.desktop_notify_waiting) return false;
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    const chat = event.title || t("untitled");
+    const title = test ? t("desktopTestTitle")
+      : event.kind === "finished" ? t(event.failed ? "desktopStopped" : "desktopFinished").replace("{title}", chat)
+      : t(event.kind === "approval" ? "desktopApproval" : "desktopQuestion").replace("{title}", chat);
+    const lines = [];
+    if (event.subagent) lines.push(t("notifySubagent") + ": " + event.subagent);
+    if (event.detail) lines.push(event.detail);
+    if (event.elapsed) lines.push(t("desktopTook").replace("{time}", duration(event.elapsed)));
+    try {
+      const shown = new Notification(title, {
+        body: lines.join("\n").slice(0, 400) || (test ? t("desktopTestBody") : ""),
+        icon: "favicon.png", tag: "agent-sim-" + (event.id || "test"), renotify: true,
+        silent: !settings.desktop_notification_sound, requireInteraction: !test && event.kind !== "finished",
+      });
+      shown.onclick = () => {
+        window.focus();
+        shown.close();
+        if (event.id && state.current?.id !== event.id && state.sessions.some((row) => row.id === event.id))
+          selectSession(event.id).catch((error) => toast(error.message, true));
+      };
+      return true;
+    } catch (error) {
+      window.uiErrors.push("Notification: " + error.message);
+      return false;
+    }
+  }
+  /* The app says whether its window is in front: an approval goes to the phone at once only
+     when it is not (Settings -> Notifications). */
+  let focusReported = null;
+  function reportFocus() {
+    const focused = windowInFront();
+    if (!window.agentSimReady || focused === focusReported) return;
+    focusReported = focused;
+    rpc("window_focus", { focused }).catch(() => {});
+  }
+  window.addEventListener("focus", reportFocus);
+  window.addEventListener("blur", reportFocus);
+  document.addEventListener("visibilitychange", reportFocus);
+
+  /* Streaming pauses over a text selection; catch up once it clears. Caret moves in the
+     prompt also fire this event, so it must never schedule work by itself. */
+  document.addEventListener("selectionchange", () => {
+    if (renderDeferred && window.getSelection()?.isCollapsed && state.current) {
+      renderDeferred = false;
+      queueRender();
+    }
+  });
+
+  async function boot(bridge) {
+    desktop = bridge;
+    desktop.response.connect((raw) => {
+      const result = JSON.parse(raw),
+        request = pending.get(result.id);
+      if (!request) return;
+      clearTimeout(request.timeout);
+      pending.delete(result.id);
+      result.error
+        ? request.reject(new Error(result.error))
+        : request.resolve(result.result);
+    });
+    desktop.changed.connect(receiveChanged);
+    const initial = await rpc("bootstrap", { incremental: true });
+    translations = initial.translations || window.__fixtureTranslations || {};
+    state.settings = initial.settings;
+    Icons.setCustom(state.settings.custom_icons, state.settings.app_logo);
+    state.sessions = initial.sessions;
+    state.drafts = initial.drafts || {};
+    state.version = initial.version;
+    if (initial.version) $("#app-version").textContent = "v" + initial.version;
+    state.model = state.settings.model || "";
+    state.permission = state.settings.permission_mode || "default";
+    Icons.hydrate();
+    applyTheme();
+    translateStatic();
+    state.layout = initial.layout || {};
+    state.defaults = initial.defaults || {};
+    restoreDraft();
+    renderConversation();
+    renderPinned();
+    window.agentSimReady = true;
+    reportFocus();
+    // What the tray asked for while no window was open.
+    for (const command of initial.commands || []) runPageCommand(command).catch((error) => toast(error.message, true));
+    pollServer();
+    // The user's blocks: their tabs, the side panel tab and the line under the composer.
+    extensionBlocks.load().then(() => {
+      renderConversation();
+      renderPinned(true);
+      if (state.details) refreshDetails();
+    });
+  }
+
+  /* In a browser window the bridge is one loopback WebSocket; Qt uses its web channel. */
+  function socketBridge(port, token) {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
+    const listeners = { r: [], c: [] };
+    socket.onmessage = (event) => listeners[event.data[0]].forEach((listener) => listener(event.data.slice(1)));
+    socket.onclose = () => {
+      if (window.agentSimReady) toast(t("connectionLost"), true);
+    };
+    return new Promise((resolve, reject) => {
+      socket.onopen = () => resolve({
+        request: (raw) => socket.send(raw),
+        response: { connect: (listener) => listeners.r.push(listener) },
+        changed: { connect: (listener) => listeners.c.push(listener) },
+      });
+      socket.onerror = reject;
+    });
+  }
+
+  /* Where the window is and how large, so it opens the same way next time. Moving a window
+     fires no event, so it is checked every couple of seconds as well. */
+  let windowReported = "";
+  function windowState() {
+    const maximized = window.outerWidth >= screen.availWidth - 4 && window.outerHeight >= screen.availHeight - 4;
+    return { x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight, maximized };
+  }
+  function reportWindow() {
+    if (!window.agentSimReady || document.visibilityState === "hidden") return; // minimized: nothing to keep
+    const geometry = windowState();
+    const key = JSON.stringify(geometry);
+    if (key === windowReported) return;
+    windowReported = key;
+    rpc("window_state", geometry).catch(() => {});
+  }
+  let windowTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(windowTimer);
+    windowTimer = setTimeout(reportWindow, 400);
+  });
+  setInterval(reportWindow, 2000);
+  window.addEventListener("beforeunload", reportWindow);
+
+  const host = new URLSearchParams(location.hash.slice(1));
+  if (host.has("ws")) {
+    socketBridge(host.get("ws"), host.get("token")).then(boot).catch((error) => toast(error.message || "Connection failed", true));
+    // A browser window closes without asking, so running agents need this question.
+    window.addEventListener("beforeunload", (event) => {
+      // Background commands end with the app too.
+      // With the app staying in the tray, closing the window stops nothing: no question.
+      const stays = state.settings.tray_enabled !== false && state.settings.tray_keep_running;
+      if (!stays && state.sessions.some((session) => ["running", "starting", "waiting"].includes(session.status) || session.background_running > 0)) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    });
+  } else if (window.qt?.webChannelTransport)
+    new QWebChannel(qt.webChannelTransport, (channel) =>
+      boot(channel.objects.desktop).catch((error) =>
+        toast(error.message, true),
+      ),
+    );
+  else {
+    Icons.hydrate();
+    translateStatic();
+    $("#prompt").disabled = true;
+    toast("Start the desktop application with python main.py", true);
+  }
+})();

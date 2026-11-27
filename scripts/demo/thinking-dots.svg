@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- An example of your own "thinking" animation (Settings → Appearance → Animations). -->
+  <g fill="#C3E433">
+    <circle cx="10" cy="26" r="5">
+      <animate attributeName="cy" values="26;14;26" dur="0.9s" begin="0s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="1;.45;1" dur="0.9s" begin="0s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="24" cy="26" r="5">
+      <animate attributeName="cy" values="26;14;26" dur="0.9s" begin="0.15s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="1;.45;1" dur="0.9s" begin="0.15s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="38" cy="26" r="5">
+      <animate attributeName="cy" values="26;14;26" dur="0.9s" begin="0.3s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="1;.45;1" dur="0.9s" begin="0.3s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+# A compatible, modern client stack for the existing agent_sim engine.
+# Install in the GUI's .venv; the console project's environment stays untouched.
+-r ../agent_sim/requirements33.txt
+langchain-core>=1.7,<2
+langchain-openai>=1.7,<2
+langchain-mcp-adapters>=0.2,<1
+langchain-ollama>=1,<2
+# The engine's SSH tools import it at startup; requirements33.txt does not list it.
+paramiko>=3,<5

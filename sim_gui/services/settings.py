@@ -1,0 +1,664 @@
+"""GUI overrides never modify the engine's config.ini or MCP configuration."""
+from __future__ import annotations
+
+import configparser
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+from .secrets import forget_key, protect, unprotect
+from . import external_models, icons, sampling, schedules, themes
+from .skills import list_skills
+from .mcp import configured_servers, approval_rules
+from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ENGINE = ROOT.parent / "agent_sim"
+DEFAULTS = {
+    "engine_path": str(DEFAULT_ENGINE), "python_path": "", "theme": "light", "language": "ru",
+    "font_size": 15, "default_project": "", "mode": "agent", "permission_mode": "default",
+    "use_rag": False, "use_mcp": False, "mcp_enabled": [], "tools_memory": False,
+    "persistent_memory": True, "deep_research": False, "use_think": False,
+    "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
+    "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
+    "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",
+    "model_context_tokens": 200000, "max_tool_concurrency": 10,
+    "embedded_browser": True, "interface_gpu": True, "composer_markdown": False,
+    # A command the agent left running in the background ends after its answer: start the next turn with it.
+    "background_auto_continue": True,
+    # The user's own themes over the built-in light and dark ones (Settings -> Appearance).
+    "custom_themes": [],
+    "render_fps": 30, "project_instructions": False, "global_notebook": True, "notebook_confirm": False,
+    "notebook_auto": False, "carry_tool_results": False, "tool_preamble": False, "context_auto": True,
+    "change_card": True, "planning_enabled": True, "project_notes": True,
+    # A message waits this long before it leaves, so an accidental Enter can be taken back.
+    "send_delay_ms": 1000,
+    # Seconds the model may send nothing (a long prompt, slow thinking) before a step gives up.
+    "model_silence_timeout": 600,
+    # Automatic compaction starts when the context reaches this share of what the model holds.
+    "compact_trigger_percent": 80,
+    # The user's own prompts and edits of the built-in ones; the built-ins ship with the locales.
+    "custom_prompts": [], "hidden_prompts": [], "active_system_prompt": "",
+    # Other models the agent may hand a task to, each run as a subagent with its own server.
+    "external_agents_enabled": False, "external_agents": [], "external_agents_can_ask": False,
+    "external_agents_timeout": 600,
+    # Where new skills go; the test folder lets them be checked before they reach a real one.
+    "skills_install_target": "test", "skills_custom_path": "",
+    # Sent with every model request; empty fields leave the server's defaults.
+    "sampling": {}, "sampling_extra": "", "single_model_stream": True,
+    "disabled_tools": [], "mcp_overrides": {}, "mcp_approvals": [],
+    "permission_allow": [], "permission_ask": [], "permission_deny": [],
+    "workspaces": [], "active_workspace": "", "collapsed_workspaces": [],
+    "pinned_panels": [], "shortcuts": {},
+    "subagents_enabled": False, "subagents_allow_mcp": False, "subagents_allow_tools": True,
+    "subagents_can_ask": False, "subagents_permission_mode": "inherit", "subagents_max_concurrent": 2,
+    # Model calls one subagent run may make, and its time in seconds; 0 means no limit.
+    "subagents_max_turns": 1000, "subagents_timeout": 0,
+    # A subagent's question or approval goes to the main agent first, and to the user only
+    # when the main agent cannot decide.
+    "subagents_parent_answers": False,
+    # Deleted chats stay in the trash this many days; this many daily copies of the database are kept (0: none).
+    "trash_days": 30, "backup_keep": 7,
+    # A question from the agent (ask_user) left unanswered this many seconds is dropped and the
+    # agent goes on by itself; 0 waits for the user. At least a minute when on.
+    "ask_user_timeout": 600,
+    # The send_notification tool: messages to the user's Telegram bot. The bot's token is kept
+    # like the API key (protected_telegram_token), never in the page or the chats.
+    "notifications_enabled": False, "telegram_chat_id": "",
+    # The app itself notifies when the agent waits for an answer and has not just done so.
+    "notify_when_waiting": True,
+    # The agent's questions (ask_user) can be answered by replying to them in Telegram.
+    "telegram_answers": True,
+    # A message sent while the agent works waits for its current step to end instead of
+    # cutting its reasoning off.
+    "steering_wait": True,
+    # Agent mode keeps a finished turn whole (tool calls and results), not only its answer.
+    "keep_turn_tools": False,
+    # The user's blocks from <data folder>/extensions that are switched on (Settings -> Extensions).
+    "extensions_enabled": [],
+    # The app's own extensions (sim_gui/builtin_extensions) are on; these were switched off.
+    "builtin_extensions_off": [],
+    # Approvals (run a command, write a file...) can be given from Telegram with two buttons.
+    "telegram_approvals": True,
+    # Windows (system) notifications while the window is not in front: a finished turn, a
+    # question or an approval; with or without the system sound.
+    "desktop_notifications": True, "desktop_notify_finished": True, "desktop_notify_waiting": True,
+    "desktop_notification_sound": False,
+    # The time of each message and how long the answer took, in the chat.
+    "show_message_time": True,
+    # Up and Down in an empty message field bring back the messages sent before, like a terminal.
+    "composer_history": True,
+    # llama.cpp: each chat keeps its own KV cache slot (and subagents use the free ones), so
+    # switching chats does not make the server read the whole conversation again.
+    "llama_slots": False,
+    # A chat whose turn ended while another one was open gets a dot in the list until opened.
+    "mark_unread": True,
+    # Each answer says what its turn read and wrote, in tokens.
+    "show_message_tokens": True,
+    # The main agent is asked whether to go on after so many minutes or tool calls; without an
+    # answer in time the default applies (continue, stop, or answer now without tools).
+    "turn_limit_enabled": False, "turn_limit_minutes": 30, "turn_limit_calls": 100,
+    "turn_limit_timeout": 300, "turn_limit_default": "continue",
+    # The same tool call with the same arguments in a row: a hint to the agent at the first number,
+    # a question to the user at the second; without an answer the agent stops and says it is stuck.
+    "loop_guard_enabled": True, "loop_guard_warn": 3, "loop_guard_ask": 5, "loop_guard_timeout": 300,
+    # Prompts that start by themselves at set times (Settings -> Schedule), while the app is open.
+    "schedules_enabled": True, "schedules": [],
+    # A pencil beside a chat in the list while it holds a message not sent yet.
+    "show_draft_marks": True,
+    # A turn cut off by the network or a server error starts again by itself, a few times.
+    "auto_retry_enabled": True, "auto_retry_attempts": 3, "auto_retry_delay": 10,
+    # When the model server does not answer (after the retries), the chat goes on with this model
+    # of Settings -> Other models until the main server answers again. Empty: off.
+    "fallback_model": "",
+    # An icon in the system tray: show the window, new chat, Settings, the user's own items, quit.
+    "tray_enabled": True,
+    # Closing the window leaves the app running in the tray: agents and schedules go on.
+    "tray_keep_running": False,
+    "tray_items": [],
+    # The user's own SVG icons by name, and the app's logo (window, taskbar, tray).
+    "custom_icons": {}, "app_logo": "",
+    # Tabs above the chat: the browser and the file changes stay at this side of the row and
+    # never scroll away; other tabs (a subagent, an extension) stay put once pinned.
+    "browser_tab_side": "left", "changes_tab_side": "left", "pinned_tabs": [],
+    # "View changes" opens the changes in a tab above the chat instead of the side panel.
+    "changes_open_in_tab": False,
+    # The agent may run any MCP tool in the background, as it does a console command.
+    "mcp_background": False,
+    # Subagents may run in the background (the main agent goes on meanwhile). Off: each one is
+    # waited for, as a server with a single slot serves one model at a time anyway.
+    "subagents_background": True,
+    # "Stop thinking" (the main agent or a subagent): how the answer goes on, and the words the
+    # model reads (see sim_gui/engine/model_gate.py, STOP).
+    "thinking_stop_mode": "auto", "thinking_stop_note": THINKING_NOTE, "thinking_stop_close": THINKING_CLOSE,
+    # /goal: who checks the goal after each turn ("" is the chat's own model, else a model of
+    # Settings -> Other models), at most this many turns (0: no limit), and the turns in a row
+    # without a tool call after which the goal waits for the user.
+    "goal_judge": "", "goal_max_turns": 30, "goal_stall_turns": 3,
+    # Each answer shows how much of its prompt the server took from its cache and how much it read
+    # anew; a request that read more than this many tokens anew is marked, with the likely cause.
+    "show_cache_stats": True, "cache_warn_tokens": 8000,
+    # The notebook's titles in the system prompt (the way before): each new note then made the server
+    # read the whole conversation again. Off: the titles come with the user's message when they change.
+    "notebook_titles_in_prompt": False,
+    # Before a file is written, its changes are shown piece by piece, each to accept or reject.
+    "hunk_review": False, "hunk_review_full_access": True,
+    # "Answer again" keeps the earlier answers to page through and pick from.
+    "answer_variants": True,
+    # A second chat, or a subagent, beside the open one.
+    "split_view": True, "split_width": 520,
+    # The agent's task list (todo_write) above the message field; the chat's outline beside it.
+    "show_todo_panel": True, "show_outline": True,
+    # Saved sets of settings to switch between (Settings -> Profiles), and their switcher.
+    "settings_profiles": [], "profiles_switcher": True, "active_profile": "",
+    # The user's own scripts, run before or after the agent's tool calls (Settings -> Hooks).
+    "hooks_enabled": False, "hooks": [],
+    # Files a console command changes are copied first, so "revert this turn" puts them back too.
+    "command_snapshots": True, "command_snapshot_max_files": 20000,
+    # What keeps the server's prompt cache (Settings -> Agent, "Server cache"): the planner sends the
+    # executor's own system prompt and tools; the permission mode and the tools that ask come with the
+    # user's message, not in the system prompt; deferred tools are called through one fixed tool.
+    "planning_shared_prefix": True, "mode_in_system_prompt": False, "stable_tool_list": True,
+    # Settings -> Provider: a chat's KV cache saved on a llama.cpp server's disk while a subagent or
+    # another chat has its slot, and loaded back after (the server runs with --slot-save-path).
+    "slot_save": False, "slot_save_min_tokens": 8000,
+    # In the chat (Settings -> Appearance): "Ask about this" on selected text, file paths in answers
+    # as links, keys to move between messages and tabs, the tabs above the chat reordered by dragging.
+    "quote_selection": True, "clickable_paths": True, "chat_shortcuts": True, "tab_drag": True, "tab_order": [],
+    # Settings -> Statistics: tokens, time and the server's cache over every chat.
+    "stats_page": True,
+    # Voice input through a local speech recognition server (whisper.cpp's server or an OpenAI-style
+    # /v1/audio/transcriptions): the recording goes only to the address given here.
+    "voice_enabled": False, "voice_url": "", "voice_api": "whispercpp", "voice_language": "ru",
+    "voice_model": "", "voice_auto_send": False,
+    # The chat's console (PowerShell on Windows): the user types into it, the agent sees what was run
+    # and what it printed, and may run commands there itself (each asks like run_command).
+    "terminal_enabled": True, "terminal_shell": "auto", "terminal_agent": True, "terminal_share": True,
+    "terminal_share_chars": 6000, "terminal_timeout": 600, "terminal_tab_side": "left",
+    # The user's own animations (Settings -> Appearance): SVG, GIF, WebP or APNG as data URLs, shown
+    # while the model reasons and while a tool works, in place of the spinner; their size in px.
+    "anim_thinking": "", "anim_tool": "", "anim_size": 18,
+}
+HOOK_EVENTS = {"pre_tool_use", "post_tool_use"}
+# What a settings profile holds: how the chat reaches its model and how the agent works. Not the
+# user's own things (workspaces, prompts, themes, schedules, icons), and not other profiles.
+PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use_think", "model_context_tokens",
+                "context_auto", "single_model_stream", "llama_slots", "model_silence_timeout", "auto_retry_enabled",
+                "auto_retry_attempts", "auto_retry_delay", "fallback_model", "sampling", "sampling_extra",
+                "mode", "permission_mode", "planning_enabled", "max_tool_concurrency", "keep_turn_tools",
+                "carry_tool_results", "steering_wait", "context_compression_enabled", "compact_trigger_percent",
+                "full_tools_and_skills", "tools_memory", "vision_enabled", "use_mcp", "mcp_enabled", "mcp_background",
+                "turn_limit_enabled", "turn_limit_minutes", "turn_limit_calls", "loop_guard_enabled",
+                "thinking_stop_mode", "goal_judge", "goal_max_turns", "hunk_review", "command_snapshots",
+                "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens")
+PROFILE_PREFIXES = ("subagents_",)
+TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
+TELEGRAM_CHAT = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,63}")
+TELEGRAM_TOKEN = re.compile(r"\d{5,20}:[A-Za-z0-9_-]{30,60}")
+TELEGRAM_KEYRING = "telegram_token"
+SECRET_KEYS = {"protected_key", "protected_telegram_token"}
+PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
+ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
+               "use_think", "skills_enabled", "plan_read", "vision_enabled",
+               "context_compression_enabled", "full_tools_and_skills", "external_access_mode",
+               "max_tool_concurrency", "keep_turn_tools"}
+
+
+def atomic_json(path: Path, value: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    if os.name != "nt":
+        # Settings may hold a key and chats hold private text: owner only.
+        os.chmod(temporary, 0o600)
+    temporary.replace(path)
+
+
+def clean_tray_items(rows):
+    """The user's own items of the tray menu: a label and what it does."""
+    if not isinstance(rows, list) or len(rows) > 20:
+        raise ValueError("At most 20 tray items")
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid tray item")
+        item = {"id": str(row.get("id") or ""), "label": " ".join(str(row.get("label") or "").split())[:60],
+                "action": row.get("action"), "value": str(row.get("value") or "").strip()[:20000]}
+        if not re.fullmatch(r"[a-z0-9-]{3,40}", item["id"]) or item["id"] in seen:
+            raise ValueError("Invalid tray item id")
+        seen.add(item["id"])
+        if item["action"] not in TRAY_ACTIONS:
+            raise ValueError("Tray item: unknown action")
+        if not item["label"]:
+            raise ValueError("Tray item: enter a label")
+        if item["action"] == "url" and urlparse(item["value"]).scheme not in {"http", "https"}:
+            raise ValueError("Tray item: the link must start with http:// or https://")
+        if item["action"] != "settings" and not item["value"]:
+            raise ValueError(f"Tray item {item['label']}: fill in what it opens or runs")
+        result.append(item)
+    return result
+
+
+def clean_hooks(rows):
+    """Settings -> Hooks: a command run before or after the agent's tool calls that match."""
+    if not isinstance(rows, list) or len(rows) > 30:
+        raise ValueError("At most 30 hooks")
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid hook")
+        item = {"id": str(row.get("id") or ""), "event": row.get("event"), "match": str(row.get("match") or "").strip()[:200],
+                "command": str(row.get("command") or "").strip()[:2000], "timeout": row.get("timeout", 30),
+                "enabled": row.get("enabled", True)}
+        if not re.fullmatch(r"[a-z0-9-]{3,40}", item["id"]) or item["id"] in seen:
+            raise ValueError("Invalid hook id")
+        seen.add(item["id"])
+        if item["event"] not in HOOK_EVENTS:
+            raise ValueError("Hook: choose before or after the tool")
+        if not item["command"]:
+            raise ValueError("Hook: enter the command to run")
+        try:
+            re.compile(item["match"])
+        except re.error as exc:
+            raise ValueError(f"Hook: the tool pattern is not a valid expression ({exc})") from None
+        try:
+            item["timeout"] = int(item["timeout"])
+        except (TypeError, ValueError):
+            raise ValueError("Hook: the time limit is a number of seconds") from None
+        if not 1 <= item["timeout"] <= 600:
+            raise ValueError("Hook: the time limit is 1–600 seconds")
+        if not isinstance(item["enabled"], bool):
+            raise ValueError("Hook: enabled must be true or false")
+        result.append(item)
+    return result
+
+
+def profile_values(values):
+    return {key: value for key, value in values.items()
+            if key in PROFILE_KEYS or any(key.startswith(prefix) for prefix in PROFILE_PREFIXES)}
+
+
+ANIMATION = re.compile(r"data:image/(?:svg\+xml|gif|webp|png|apng);base64,[A-Za-z0-9+/]+={0,2}")
+ANIMATION_MAX = 1_200_000  # characters of the data URL: about 900 KB of picture
+
+
+def clean_animation(value):
+    """An animation of the user's own: a picture as a data URL, shown as an image (an SVG's scripts
+    never run there); "" for the built-in spinner."""
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    if len(value) > ANIMATION_MAX:
+        raise ValueError("The animation is larger than 900 KB")
+    if not ANIMATION.fullmatch(value):
+        raise ValueError("The animation must be an SVG, GIF, WebP or PNG picture")
+    return value
+
+
+def clean_tab_order(rows):
+    """The order of the tabs above the chat, by their keys (dragged with the mouse)."""
+    if not isinstance(rows, list):
+        return []
+    order = []
+    for row in rows[:200]:
+        key = str(row or "")[:160]
+        if key and key not in order:
+            order.append(key)
+    return order
+
+
+def clean_pinned_tabs(rows):
+    """Tabs above the chat the user pinned: a subagent by its name, an extension by its id."""
+    if not isinstance(rows, list) or len(rows) > 40:
+        raise ValueError("At most 40 pinned tabs")
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid pinned tab")
+        key = str(row.get("key") or "")
+        if not re.fullmatch(r"(agent|ext):[^\x00-\x1f]{1,100}", key) or row.get("side") not in {"left", "right"}:
+            raise ValueError("Invalid pinned tab")
+        if key not in seen:
+            seen.add(key)
+            result.append({"key": key, "side": row["side"], "label": " ".join(str(row.get("label") or "").split())[:80]})
+    return result
+
+
+def clean_prompts(rows):
+    """The user's prompts: system prompts ride on every message, task prompts fill the composer."""
+    if not isinstance(rows, list) or len(rows) > 200:
+        raise ValueError("Too many prompts")
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid prompt")
+        item = {"id": str(row.get("id") or ""), "kind": row.get("kind"),
+                "name": str(row.get("name") or "").strip()[:120], "description": str(row.get("description") or "").strip()[:300],
+                "text": str(row.get("text") or "").strip()[:20000], "icon": str(row.get("icon") or "quote"),
+                "home": bool(row.get("home"))}
+        if not re.fullmatch(r"[a-z0-9-]{3,80}", item["id"]) or item["id"] in seen:
+            raise ValueError("Invalid prompt id")
+        if item["kind"] not in {"system", "task"} or not item["name"] or not item["text"]:
+            raise ValueError("A prompt needs a name and text")
+        if not re.fullmatch(r"[a-z-]{1,30}", item["icon"]):
+            item["icon"] = "quote"
+        seen.add(item["id"])
+        result.append(item)
+    return result
+
+
+def engine_defaults(engine: Path) -> dict:
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read(engine / "config.ini", encoding="utf-8")
+    raw = dict(parser["agent_sim"]) if parser.has_section("agent_sim") else {}
+    values = {}
+    for key in ENGINE_KEYS:
+        value = os.environ.get("AGENT_SIM_" + key.upper(), raw.get(key))
+        if value is None:
+            continue
+        if isinstance(DEFAULTS.get(key), bool):
+            value = str(value).lower() in {"1", "true", "yes", "on"}
+        elif isinstance(DEFAULTS.get(key), int):
+            try:
+                value = int(value)
+            except ValueError:
+                continue
+        values[key] = value
+    return values
+
+
+class Settings:
+    def __init__(self, directory: Path, engine_path: str = ""):
+        self.directory = directory.resolve()
+        self.path = self.directory / "settings.json"
+        self.values = dict(DEFAULTS)
+        saved = {}
+        if self.path.exists():
+            try:
+                saved = json.loads(self.path.read_text(encoding="utf-8"))
+            except (ValueError, OSError) as exc:
+                raise ValueError(f"Cannot read {self.path}: {exc}") from exc
+            if not isinstance(saved, dict):
+                raise ValueError("settings.json must contain an object")
+        engine = Path(engine_path or saved.get("engine_path") or DEFAULT_ENGINE)
+        self.values.update(engine_defaults(engine))
+        self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
+        if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
+            self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
+        self.values["engine_path"] = str(engine.resolve())
+
+    def public(self) -> dict:
+        values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
+        values["external_agents"] = external_models.public(self.values["external_agents"])
+        # A profile's key never reaches the page: only whether it has one, and whether the
+        # settings still match it (the switcher marks a changed profile).
+        current = profile_values(self.values)
+        values["settings_profiles"] = [{"id": row["id"], "name": row["name"], "saved": row.get("saved", 0),
+                                        "has_key": bool(row.get("protected_key")),
+                                        "changed": any(current.get(key) != value for key, value in row["values"].items())}
+                                       for row in self.values["settings_profiles"]]
+        values["has_telegram_token"] = bool(self.values.get("protected_telegram_token"))
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(Path(values["engine_path"]) / "config.ini", encoding="utf-8")
+        inherited = parser.get("agent_sim", "api_key", fallback="")
+        values["has_api_key"] = bool(self.values.get("protected_key") or os.environ.get("AGENT_SIM_API_KEY") or inherited)
+        values["data_directory"] = str(self.directory)
+        values["can_make_shortcut"] = os.name == "nt"  # Settings -> About: a shortcut without a console
+        return values
+
+    def defaults(self) -> dict:
+        """What each simple setting is when nobody changed it: the app's own value, or the
+        engine's config.ini where it sets one. Settings marks the fields that differ."""
+        values = {**DEFAULTS, **engine_defaults(Path(self.values["engine_path"]))}
+        values["engine_path"] = str(DEFAULT_ENGINE.resolve())
+        return {key: value for key, value in values.items()
+                if isinstance(value, (bool, int, float, str)) and key not in SECRET_KEYS}
+
+    def api_key(self) -> str:
+        # Empty leaves the core's original config/environment credentials in effect.
+        return unprotect(self.values.get("protected_key", ""))
+
+    def telegram_token(self) -> str:
+        return unprotect(self.values.get("protected_telegram_token", ""), TELEGRAM_KEYRING)
+
+    def notifications_ready(self) -> bool:
+        return bool(self.values.get("notifications_enabled") and self.values.get("protected_telegram_token")
+                    and self.values.get("telegram_chat_id"))
+
+    def telegram_answers_ready(self) -> bool:
+        """Answers come from a person's chat with the bot, which has a numeric ID (not @channel)."""
+        return bool(self.notifications_ready() and self.values.get("telegram_answers", True)
+                    and re.fullmatch(r"-?\d{1,20}", str(self.values.get("telegram_chat_id", ""))))
+
+    def telegram_approvals_ready(self) -> bool:
+        """Approve or deny from the phone: the same private chat, and its own switch."""
+        return bool(self.notifications_ready() and self.values.get("telegram_approvals", True)
+                    and re.fullmatch(r"-?\d{1,20}", str(self.values.get("telegram_chat_id", ""))))
+
+    def save(self, updates: dict) -> dict:
+        candidate = {**self.values, **{k: v for k, v in updates.items() if k in DEFAULTS}}
+        # Checked first: the theme setting may name one of them.
+        candidate["custom_themes"] = themes.clean_themes(candidate["custom_themes"])
+        for key, choices in {
+            "theme": {"light", "dark", "system", *("custom:" + row["id"] for row in candidate["custom_themes"])},
+            "language": set(self.translations()),
+            "permission_mode": {"default", "acceptEdits", "plan", "bypassPermissions"},
+            "api_provider": {"auto", "llamacpp", "ollama", "openrouter", "strata"},
+            "reasoning_effort": {"low", "medium", "high"}, "external_access_mode": {"ask", "allow", "deny"},
+            "skills_install_target": {"test", "user", "engine", "custom"},
+            "subagents_permission_mode": {"inherit", "plan", "default", "acceptEdits", "bypassPermissions"},
+            "turn_limit_default": {"continue", "stop", "answer"},
+            "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
+            "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
+            "voice_api": {"whispercpp", "openai"}, "terminal_shell": {"auto", "powershell", "pwsh", "bash"},
+        }.items():
+            if candidate[key] not in choices:
+                raise ValueError(f"Invalid {key}")
+        for key, low, high in [("font_size", 12, 20), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
+                                ("model_silence_timeout", 0, 3600), ("compact_trigger_percent", 50, 95),
+                                ("subagents_max_turns", 0, 1000000), ("subagents_timeout", 0, 604800),
+                                ("trash_days", 1, 365), ("backup_keep", 0, 90), ("ask_user_timeout", 0, 86400),
+                                ("turn_limit_minutes", 1, 1440), ("turn_limit_calls", 5, 10000), ("turn_limit_timeout", 30, 86400),
+                                ("loop_guard_warn", 2, 50), ("loop_guard_ask", 3, 100), ("loop_guard_timeout", 30, 86400),
+                                ("auto_retry_attempts", 0, 10), ("auto_retry_delay", 2, 600),
+                                ("goal_max_turns", 0, 1000), ("goal_stall_turns", 2, 20),
+                                ("cache_warn_tokens", 500, 1000000), ("split_width", 320, 1600),
+                                ("command_snapshot_max_files", 100, 500000), ("slot_save_min_tokens", 0, 10000000),
+                                ("terminal_share_chars", 500, 100000), ("terminal_timeout", 5, 86400),
+                                ("anim_size", 10, 96)]:
+            candidate[key] = int(candidate[key])
+            if not low <= candidate[key] <= high:
+                raise ValueError(f"{key}: expected {low}–{high}")
+        if candidate["loop_guard_ask"] <= candidate["loop_guard_warn"]:
+            raise ValueError("Loop guard: the question must come after the hint (a larger number)")
+        candidate["schedules"] = schedules.clean(candidate["schedules"])
+        candidate["tray_items"] = clean_tray_items(candidate["tray_items"])
+        candidate["pinned_tabs"] = clean_pinned_tabs(candidate["pinned_tabs"])
+        candidate["hooks"] = clean_hooks(candidate["hooks"])
+        candidate["tab_order"] = clean_tab_order(candidate["tab_order"])
+        for key in ("anim_thinking", "anim_tool"):
+            candidate[key] = clean_animation(candidate[key])
+        candidate["voice_url"] = str(candidate["voice_url"] or "").strip()
+        if candidate["voice_url"] and (urlparse(candidate["voice_url"]).scheme not in {"http", "https"}
+                                       or not urlparse(candidate["voice_url"]).netloc):
+            raise ValueError("Voice input: the server address must start with http:// or https://")
+        candidate["voice_language"] = re.sub(r"[^A-Za-z-]", "", str(candidate["voice_language"] or ""))[:12]
+        candidate["voice_model"] = str(candidate["voice_model"] or "").strip()[:200]
+        # Profiles change only through their own commands (they may hold an encrypted key).
+        candidate["settings_profiles"] = self.values["settings_profiles"]
+        for key, default in (("thinking_stop_note", THINKING_NOTE), ("thinking_stop_close", THINKING_CLOSE)):
+            text = str(candidate[key] or "").strip()
+            if len(text) > 4000:
+                raise ValueError("The text for a stopped reasoning is at most 4,000 characters")
+            candidate[key] = text or default  # emptied: the standard words again
+        candidate["custom_icons"] = icons.clean_icons(candidate["custom_icons"])
+        candidate["app_logo"] = icons.clean_svg(candidate["app_logo"]) if candidate["app_logo"] else ""
+        if 0 < candidate["ask_user_timeout"] < 60:
+            raise ValueError("ask_user_timeout: at least a minute (60 seconds), or 0 to wait for the answer")
+        candidate["telegram_chat_id"] = str(candidate["telegram_chat_id"] or "").strip()
+        if candidate["telegram_chat_id"] and not TELEGRAM_CHAT.fullmatch(candidate["telegram_chat_id"]):
+            raise ValueError("Telegram chat ID: a number (such as 123456789 or -100…) or @channel_name")
+        for key, default in DEFAULTS.items():
+            if isinstance(default, bool) and not isinstance(candidate[key], bool):
+                raise ValueError(f"{key} must be a boolean")
+        if not isinstance(candidate["mcp_enabled"], list) or not all(isinstance(n, str) for n in candidate["mcp_enabled"]):
+            raise ValueError("mcp_enabled must contain server names")
+        panels = candidate["pinned_panels"]
+        if not isinstance(panels, list) or not all(isinstance(row, dict) and row.get("tab") in PANELS and row.get("side") in {"left", "right"}
+                                                   for row in panels) or len({row["tab"] for row in panels}) != len(panels):
+            raise ValueError("Invalid pinned panels")
+        extensions = candidate["extensions_enabled"]
+        if not isinstance(extensions, list) or len(extensions) > 100 or not all(
+                isinstance(row, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", row) for row in extensions):
+            raise ValueError("Invalid extension list")
+        candidate["extensions_enabled"] = list(dict.fromkeys(extensions))
+        off = candidate["builtin_extensions_off"]
+        if not isinstance(off, list) or len(off) > 100 or not all(
+                isinstance(row, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", row) for row in off):
+            raise ValueError("Invalid extension list")
+        candidate["builtin_extensions_off"] = list(dict.fromkeys(off))
+        for key in ("permission_allow", "permission_ask", "permission_deny", "collapsed_workspaces"):
+            if not isinstance(candidate[key], list) or not all(isinstance(row, str) and len(row) <= 400 for row in candidate[key]):
+                raise ValueError(f"Invalid {key}")
+        approval_rules(candidate["mcp_approvals"])
+        candidate["custom_prompts"] = clean_prompts(candidate["custom_prompts"])
+        hidden = candidate["hidden_prompts"]
+        if not isinstance(hidden, list) or len(hidden) > 200 or not all(isinstance(row, str) and len(row) <= 80 for row in hidden):
+            raise ValueError("Invalid hidden prompts")
+        if not isinstance(candidate["active_system_prompt"], str) or len(candidate["active_system_prompt"]) > 80:
+            raise ValueError("Invalid system prompt choice")
+        candidate["external_agents"] = external_models.clean(candidate["external_agents"], self.values["external_agents"])
+        if candidate["fallback_model"] and candidate["fallback_model"] not in {row["id"] for row in candidate["external_agents"]}:
+            raise ValueError("The fallback model is not among Other models")
+        if candidate["goal_judge"] and candidate["goal_judge"] not in {row["id"] for row in candidate["external_agents"]}:
+            raise ValueError("The model that checks goals is not among Other models")
+        candidate["sampling"] = sampling.clean(candidate["sampling"])
+        sampling.extra(candidate["sampling_extra"])
+        if not isinstance(candidate["disabled_tools"], list) or not all(isinstance(n, str) and n.isidentifier() for n in candidate["disabled_tools"]):
+            raise ValueError("Invalid tool selection")
+        if not isinstance(candidate["shortcuts"], dict) or not all(isinstance(v, str) and len(v) <= 40 for v in candidate["shortcuts"].values()):
+            raise ValueError("Invalid keyboard shortcut")
+        engine = Path(candidate["engine_path"]).expanduser().resolve()
+        if not (engine / "core" / "stream.py").is_file() or engine.name != "agent_sim":
+            raise ValueError("Choose the agent_sim directory containing core/stream.py")
+        candidate["engine_path"] = str(engine)
+        if candidate["mode"] not in self.modes(engine):
+            raise ValueError("Unknown agent mode")
+        if candidate["ollama_host"]:
+            parsed = urlparse(candidate["ollama_host"])
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+                raise ValueError("Enter an HTTP(S) API URL without embedded credentials")
+        if updates.get("clear_api_key"):
+            forget_key(candidate.pop("protected_key", ""))
+        if updates.get("api_key", "").strip():
+            candidate["protected_key"] = protect(updates["api_key"].strip())
+        if updates.get("clear_telegram_token"):
+            forget_key(candidate.pop("protected_telegram_token", ""), TELEGRAM_KEYRING)
+        token = str(updates.get("telegram_token") or "").strip()
+        if token:
+            if not TELEGRAM_TOKEN.fullmatch(token):
+                raise ValueError("Telegram bot token: the 123456789:ABC… line from @BotFather")
+            candidate["protected_telegram_token"] = protect(token, TELEGRAM_KEYRING)
+        atomic_json(self.path, candidate)
+        self.values = candidate
+        return self.public()
+
+    # Settings profiles: saved sets of settings to switch between -------------------------------
+    def keep(self):
+        atomic_json(self.path, self.values)
+        return self.public()
+
+    def save_profile(self, name, identifier=""):
+        """The connection and the agent's settings as they are now, under a name. The API key goes
+        with them (encrypted, its own copy), so a profile can point at another server."""
+        import time
+        import uuid
+        name = " ".join(str(name or "").split())[:60]
+        if not name:
+            raise ValueError("Name the profile")
+        profiles = [dict(row) for row in self.values["settings_profiles"]]
+        old = next((row for row in profiles if (identifier and row["id"] == identifier)
+                    or (not identifier and row["name"].casefold() == name.casefold())), None)
+        if old is None and len(profiles) >= 20:
+            raise ValueError("At most 20 profiles")
+        row = {"id": old["id"] if old else uuid.uuid4().hex[:12], "name": name,
+               "values": profile_values(self.values), "saved": round(time.time())}
+        key = self.values.get("protected_key")
+        if key:
+            row["protected_key"] = protect(unprotect(key))
+        if old is not None:
+            forget_key(old.get("protected_key", ""))
+            profiles[profiles.index(old)] = row
+        else:
+            profiles.append(row)
+        self.values["settings_profiles"] = profiles
+        self.values["active_profile"] = row["id"]
+        return self.keep()
+
+    def apply_profile(self, identifier):
+        row = next((row for row in self.values["settings_profiles"] if row["id"] == identifier), None)
+        if row is None:
+            raise ValueError("No such profile")
+        self.save(dict(row["values"]))  # checked like any change of settings
+        if row.get("protected_key"):
+            forget_key(self.values.pop("protected_key", ""))
+            self.values["protected_key"] = protect(unprotect(row["protected_key"]))
+        self.values["active_profile"] = identifier
+        return self.keep()
+
+    def rename_profile(self, identifier, name):
+        name = " ".join(str(name or "").split())[:60]
+        if not name:
+            raise ValueError("Name the profile")
+        for row in self.values["settings_profiles"]:
+            if row["id"] == identifier:
+                row["name"] = name
+                return self.keep()
+        raise ValueError("No such profile")
+
+    def delete_profile(self, identifier):
+        profiles = self.values["settings_profiles"]
+        row = next((row for row in profiles if row["id"] == identifier), None)
+        if row is None:
+            raise ValueError("No such profile")
+        forget_key(row.get("protected_key", ""))
+        self.values["settings_profiles"] = [item for item in profiles if item["id"] != identifier]
+        if self.values.get("active_profile") == identifier:
+            self.values["active_profile"] = ""
+        return self.keep()
+
+    @staticmethod
+    def modes(engine: Path) -> list[str]:
+        return sorted(p.parent.name for p in (engine / "models").glob("*/run.py"))
+
+    def catalog(self) -> dict:
+        engine = Path(self.values["engine_path"])
+        mcp = configured_servers(engine, self.values["mcp_overrides"])
+        servers = [{"name": name, "transport": conf.get("transport", "stdio"),
+                    "overridden": name in self.values["mcp_overrides"],
+                    "enabled": name in self.values["mcp_enabled"]}
+                   for name, conf in mcp.items() if isinstance(conf, dict)] if isinstance(mcp, dict) else []
+        skills = list_skills(engine, self.directory, self.values["skills_install_target"], self.values["skills_custom_path"])
+        return {"modes": self.modes(engine), "mcp": servers, "skills": skills,
+                "removed_mcp": [name for name, conf in self.values["mcp_overrides"].items() if conf is None]}
+
+    def text(self, key: str) -> str:
+        """A native dialog's text in the interface language."""
+        dictionary = self.translations()
+        return dictionary.get(self.values.get("language"), {}).get(key) or dictionary.get("en", {}).get(key, key)
+
+    @staticmethod
+    def translations() -> dict:
+        result = {}
+        for path in (ROOT / "sim_gui" / "frontend" / "locales").glob("*.json"):
+            if not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", path.stem):
+                continue
+            try:
+                dictionary = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(dictionary, dict):
+                    result[path.stem] = dictionary
+            except (OSError, ValueError):
+                continue
+        return result

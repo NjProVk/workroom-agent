@@ -1,0 +1,424 @@
+/* The turn timeline. The app's colours come as CSS variables (--ink, --muted, --line, --accent…);
+   each kind of work has its own colour, readable on light and dark themes. */
+:root {
+  --tl-queue: #9a9590;
+  --tl-slot: #5aa7c9;
+  --tl-prompt: #4f86e8;
+  --tl-cached: #9cc0f5;
+  --tl-think: #9a6bd8;
+  --tl-write: var(--accent, #c46c4b);
+  --tl-tool: #2c9c8c;
+  --tl-approval: #e0a33a;
+  --tl-question: #e07b39;
+  --tl-run: #6f7fe6;
+  --tl-other: color-mix(in srgb, var(--muted, #888) 35%, transparent);
+  --tl-card: var(--card, var(--panel, transparent));
+}
+.tl {
+  font-variant-numeric: tabular-nums;
+  min-width: 360px;
+}
+.k-queue { --c: var(--tl-queue); }
+.k-slot { --c: var(--tl-slot); }
+.k-prompt { --c: var(--tl-prompt); }
+.k-cached { --c: var(--tl-cached); }
+.k-think { --c: var(--tl-think); }
+.k-write { --c: var(--tl-write); }
+.k-tool { --c: var(--tl-tool); }
+.k-approval { --c: var(--tl-approval); }
+.k-question { --c: var(--tl-question); }
+.k-run { --c: var(--tl-run); }
+.k-other { --c: var(--tl-other); }
+
+/* The turn's name and length. */
+.tl-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.tl-head-text {
+  min-width: 0;
+}
+.tl-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.tl-sub {
+  margin: 3px 0 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70vw;
+}
+.tl-total {
+  display: grid;
+  justify-items: end;
+  flex: none;
+}
+.tl-total strong {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.tl-total span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.tl-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent) !important;
+  font-weight: 600;
+}
+.tl-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: tl-pulse 1.4s ease-in-out infinite;
+}
+@keyframes tl-pulse {
+  50% { opacity: 0.25; transform: scale(0.7); }
+}
+
+/* The turns to choose from, newest first. */
+.tl-turns {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 10px;
+  margin: 0 -2px 6px;
+  scrollbar-width: thin;
+}
+.tl-turn {
+  flex: none;
+  width: 126px;
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--tl-card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.tl-turn:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  transform: translateY(-1px);
+}
+.tl-turn.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.tl-turn-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tl-turn-top b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tl-turn.live .tl-turn-top b::after {
+  content: " ●";
+  color: var(--accent);
+}
+.tl-mini {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--hover);
+}
+.tl-mini i {
+  background: var(--c);
+  min-width: 2px;
+}
+
+/* Totals for each kind of work. */
+.tl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tl-card {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--tl-card);
+}
+.tl-card-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.tl-card-time {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.tl-card small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.tl-card-bar {
+  display: flex;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.tl-card-bar i {
+  background: var(--c);
+}
+.tl-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.tl-muted {
+  color: var(--muted);
+}
+.tl-warn {
+  color: var(--warn, #c48a2a);
+}
+
+/* The lanes over time. */
+.tl-chart {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--tl-card);
+  overflow: hidden;
+}
+.tl-chart-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tl-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tl-zoom {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.tl-zoom button {
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.tl-zoom button + button {
+  border-left: 1px solid var(--line);
+}
+.tl-zoom button:hover {
+  background: var(--hover);
+}
+.tl-body {
+  display: flex;
+}
+.tl-names {
+  flex: none;
+  width: 132px;
+  border-right: 1px solid var(--line);
+}
+.tl-axis-gap {
+  height: 26px;
+  border-bottom: 1px solid var(--line);
+}
+.tl-name {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.tl-name.agent {
+  font-weight: 500;
+  color: var(--muted);
+}
+.tl-name.agent::before {
+  content: "↳ ";
+  white-space: pre;
+}
+.tl-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tl-plot {
+  position: relative;
+  min-width: 100%;
+}
+.tl-axis {
+  position: relative;
+  height: 26px;
+  border-bottom: 1px solid var(--line);
+}
+.tl-tick {
+  position: absolute;
+  top: 7px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tl-tick:first-child {
+  transform: none;
+  padding-left: 4px;
+}
+.tl-lane {
+  position: relative;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.tl-grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
+.tl-span {
+  position: absolute;
+  height: 24px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 92%, white) 0%, var(--c) 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, black 12%), 0 1px 2px rgb(0 0 0 / 0.08);
+  color: white;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 24px;
+  overflow: hidden;
+  cursor: default;
+  transition: filter 0.12s, transform 0.12s;
+}
+.tl-span:hover {
+  filter: brightness(1.08) saturate(1.1);
+  transform: translateY(-1px);
+  z-index: 2;
+}
+.tl-span span {
+  display: block;
+  padding: 0 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.25);
+}
+/* A subagent's whole run: a quiet band behind its own calls. */
+.tl-span.k-run {
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent);
+  color: var(--ink);
+  text-shadow: none;
+}
+.tl-span.k-run span {
+  text-shadow: none;
+}
+/* Still going: a soft moving edge. */
+.tl-span.open {
+  background-size: 200% 100%;
+  background-image: linear-gradient(90deg, var(--c) 0%, color-mix(in srgb, var(--c) 70%, white) 50%, var(--c) 100%);
+  animation: tl-flow 1.6s linear infinite;
+}
+@keyframes tl-flow {
+  to { background-position: -200% 0; }
+}
+.tl-span.stopped::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: repeating-linear-gradient(45deg, white 0 2px, transparent 2px 4px);
+  opacity: 0.8;
+}
+.tl-span.failed {
+  box-shadow: inset 0 0 0 2px var(--danger, #c0392b);
+}
+.tl-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.tl-empty {
+  margin: 18px 12px;
+  color: var(--muted);
+}
+
+/* The span under the pointer. */
+.tl-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: 300px;
+  display: grid;
+  gap: 3px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg, white);
+  color: var(--ink);
+  font-size: 11px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+.tl-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.tl-tip-title strong {
+  overflow-wrap: anywhere;
+}
+.tl-tip[hidden] {
+  display: none;
+}

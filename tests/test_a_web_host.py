@@ -1,0 +1,206 @@
+"""The browser host: what reaches Python, and what a local stranger cannot do.
+
+Named to run first: it needs a QApplication, which must exist before other tests make a QCoreApplication.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtNetwork import QNetworkRequest
+from PySide6.QtWebSockets import QWebSocket
+from PySide6.QtWidgets import QApplication
+
+from sim_gui.app import FRONTEND
+from sim_gui.bridge import Bridge
+from sim_gui.services.settings import Settings
+from sim_gui.web_host import PROFILE_PREFERENCES, WebHost, find_browser, prepare_profile
+from test_qt_bridge import spin_until
+from test_frontend import launch
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+
+@pytest.fixture
+def host(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    if not isinstance(app, QApplication):
+        pytest.skip("Needs its own QApplication; run this file separately")
+    pixmap = QPixmap(16, 16)
+    pixmap.fill()
+    settings = Settings(tmp_path / "data")
+    settings.save({"default_project": str(tmp_path)})
+    bridge = Bridge(settings)
+    server = WebHost(bridge, FRONTEND, QIcon(pixmap), "dark", settings.directory)
+    server.idle.timeout.disconnect()
+    yield app, server, bridge
+    server.close()
+    bridge.close()
+
+
+def connect(app, server, origin, token):
+    request = QNetworkRequest(QUrl(f"ws://127.0.0.1:{server.sockets.serverPort()}/?token={token}"))
+    socket = QWebSocket(origin)
+    received = []
+    socket.textMessageReceived.connect(received.append)
+    socket.open(request)
+    return socket, received
+
+
+def fetch(server, path):
+    with urllib.request.urlopen(server.origin + path, timeout=5) as response:
+        return response.read(), response.headers
+
+
+def test_static_pages_stay_inside_the_frontend(host):
+    _app, server, _bridge = host
+    body, _ = fetch(server, "/index.html")
+    assert b'data-theme="dark"' in body
+    assert fetch(server, "/favicon.png")[1]["Content-Type"] == "image/png"
+    for path in ("/../bridge.py", "/%2e%2e/bridge.py", "/locales/../../app.py", "/missing.js"):
+        with pytest.raises(urllib.error.HTTPError):
+            fetch(server, path)
+
+
+def test_socket_needs_the_token_and_the_page_origin(host):
+    app, server, _bridge = host
+    for origin, token in ((server.origin, "wrong"), ("http://example.com", server.token)):
+        socket, _ = connect(app, server, origin, token)
+        closed = []
+        socket.disconnected.connect(lambda: closed.append(True))
+        spin_until(app, lambda: closed, timeout=5)
+        assert server.client is None
+    socket, received = connect(app, server, server.origin, server.token)
+    spin_until(app, lambda: server.client is not None and socket.state().name == "ConnectedState", timeout=5)
+    socket.sendTextMessage(json.dumps({"id": "1", "method": "bootstrap", "args": {}}))
+    spin_until(app, lambda: received, timeout=5)
+    assert received[0][0] == "r" and json.loads(received[0][1:])["result"]["version"]
+    socket.close()
+
+
+def test_closing_the_window_ends_the_application_but_reloading_does_not(host):
+    app, server, _bridge = host
+    socket, _ = connect(app, server, server.origin, server.token)
+    spin_until(app, lambda: server.client is not None, timeout=5)
+    socket.close()
+    spin_until(app, lambda: server.idle.isActive(), timeout=5)
+    again, _ = connect(app, server, server.origin, server.token)
+    spin_until(app, lambda: server.client is not None and not server.idle.isActive(), timeout=5)
+    again.close()
+
+
+def test_full_interface_runs_over_the_socket(host):
+    app, server, bridge = host
+    opened = []
+    finished = threading.Event()
+    failures = []
+
+    def drive():
+        try:
+            with playwright.sync_playwright() as pw:
+                browser = launch(pw)
+                # Only the test's own helper needs eval; the page keeps its CSP in the application.
+                page = browser.new_context(bypass_csp=True).new_page()
+                page.goto(server.url)
+                page.wait_for_function("window.agentSimReady === true")
+                page.locator('[data-action="settings"]').click()
+                page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+                page.locator('[data-setting="interface_gpu"]').wait_for(state="attached")
+                page.locator('.modal-header [data-action="close-modal"]').click()
+                page.evaluate("""() => {
+                  const link = document.createElement('a');
+                  link.href = 'https://example.com/docs';
+                  link.textContent = 'x';
+                  document.body.append(link);
+                  link.click();
+                }""")
+                page.wait_for_timeout(300)
+                opened.append(page.url)
+                assert page.evaluate("window.uiErrors") == []
+                browser.close()
+        except Exception as exc:
+            failures.append(exc)
+        finally:
+            finished.set()
+
+    from PySide6.QtGui import QDesktopServices
+    links = []
+    original = QDesktopServices.openUrl
+    QDesktopServices.openUrl = lambda url: links.append(url.toString())
+    try:
+        # Playwright runs beside the Qt loop, which answers the page.
+        threading.Thread(target=drive, daemon=True).start()
+        spin_until(app, finished.is_set, timeout=40)
+    finally:
+        QDesktopServices.openUrl = original
+    assert not failures, failures
+    assert links == ["https://example.com/docs"]
+    assert opened[0].startswith(server.origin), "a web link must not navigate the application window"
+
+
+def test_browser_is_found_on_windows():
+    assert find_browser() is None or Path(find_browser()).is_file()
+    assert find_browser("edge") is None or "msedge" in find_browser("edge")
+
+
+def test_private_profile_keeps_window_size_and_stays_clean(tmp_path):
+    prefs = tmp_path / "Default" / "Preferences"
+    prefs.parent.mkdir()
+    prefs.write_text(json.dumps({"browser": {"window_placement": {"left": 7}, "enable_spellchecking": True},
+                                 "profile": {"exit_type": "Crashed"}, "edge": {"compose_inline_enabled": True}}), encoding="utf-8")
+    prepare_profile(tmp_path)
+    saved = json.loads(prefs.read_text(encoding="utf-8"))
+    assert saved["browser"]["window_placement"] == {"left": 7}
+    assert saved["browser"]["enable_spellchecking"] is False and saved["profile"]["exit_type"] == "Normal"
+    assert saved["edge"]["compose_inline_enabled"] is False and saved["translate"]["enabled"] is False
+    prepare_profile(tmp_path / "new")
+    assert json.loads((tmp_path / "new" / "Default" / "Preferences").read_text(encoding="utf-8"))["translate"] == PROFILE_PREFERENCES["translate"]
+
+
+SCREENS = [(0, 0, 2560, 1392), (2560, 0, 1920, 1040)]  # the main monitor first, a second one to its right
+
+
+def test_the_window_opens_as_it_was_left(tmp_path):
+    from sim_gui.web_host import read_window_state, save_window_state, window_flags
+    assert window_flags(None, SCREENS) == ["--window-position=560,226", "--window-size=1440,940"]
+    save_window_state(tmp_path, {"x": 100, "y": 50, "width": 1600, "height": 1000, "maximized": False})
+    assert window_flags(read_window_state(tmp_path), SCREENS) == ["--window-position=100,50", "--window-size=1600,1000"]
+    # Maximized: it opens maximized, and the size it had before is kept for when it is restored.
+    save_window_state(tmp_path, {"x": 0, "y": 0, "width": 2560, "height": 1392, "maximized": True})
+    state = read_window_state(tmp_path)
+    assert state == {"x": 100, "y": 50, "width": 1600, "height": 1000, "maximized": True}
+    assert window_flags(state, SCREENS) == ["--start-maximized"]
+    # On the second monitor it stays there.
+    save_window_state(tmp_path, {"x": 2700, "y": 100, "width": 1200, "height": 800, "maximized": False})
+    assert window_flags(read_window_state(tmp_path), SCREENS) == ["--window-position=2700,100", "--window-size=1200,800"]
+    # A minimized or broken report never replaces a good size.
+    for broken in ({"x": -32000, "y": -32000, "width": 160, "height": 28}, {"width": 3, "height": 2}, "nonsense"):
+        save_window_state(tmp_path, broken)
+    assert read_window_state(tmp_path)["x"] == 2700
+    (tmp_path / "window.json").write_text("{broken", encoding="utf-8")
+    assert read_window_state(tmp_path) is None
+
+
+def test_a_window_never_opens_tiny_huge_or_off_screen():
+    from sim_gui.web_host import window_flags
+    # Larger than the screen: as large as the screen, whole on it.
+    assert window_flags({"x": -500, "y": -300, "width": 9000, "height": 5000}, SCREENS) == \
+        ["--window-position=0,0", "--window-size=2560,1392"]
+    # Too small to use: at least 640x420.
+    assert window_flags({"x": 300, "y": 200, "width": 310, "height": 205}, SCREENS) == \
+        ["--window-position=300,200", "--window-size=640,420"]
+    # Hanging off the right edge: moved back so all of it shows.
+    assert window_flags({"x": 2000, "y": 1000, "width": 1200, "height": 800}, SCREENS[:1]) == \
+        ["--window-position=1360,592", "--window-size=1200,800"]
+    # Left on a monitor that is gone: centred on the main one, no larger than it.
+    assert window_flags({"x": 5000, "y": 100, "width": 3000, "height": 900}, SCREENS) == \
+        ["--window-position=0,246", "--window-size=2560,900"]
+    # A screen smaller than the minimum: the window takes the screen.
+    assert window_flags({"x": 0, "y": 0, "width": 800, "height": 600}, [(0, 0, 600, 400)]) == \
+        ["--window-position=0,0", "--window-size=600,400"]

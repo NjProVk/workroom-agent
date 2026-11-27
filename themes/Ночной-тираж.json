@@ -1,0 +1,83 @@
+{
+  "format": "agent-sim-theme",
+  "version": 1,
+  "name": "Ночной тираж",
+  "base": "dark",
+  "colors": {
+    "bg": "#1C1918",
+    "sidebar": "#151312",
+    "panel": "#211D1B",
+    "card": "#2A2522",
+    "ink": "#E2DAD0",
+    "muted": "#B9AEA3",
+    "subtle": "#9E9389",
+    "line": "#403832",
+    "hover": "#332C27",
+    "accent": "#FFA45E",
+    "accent-hover": "#FFBB83",
+    "accent-soft": "#412D21",
+    "on-accent": "#28180D",
+    "green": "#97CBA3",
+    "code": "#161413",
+    "danger": "#F08F93",
+    "warn": "#F4BF79",
+    "focus-ring": "#FFA45E",
+    "selection-bg": "#694329",
+    "selection-text": "#FFF0DC"
+  },
+  "fonts": {
+    "ui": "Bahnschrift, \"Segoe UI\", sans-serif",
+    "serif": "Cambria, Georgia, serif",
+    "code": "\"Cascadia Mono\", Consolas, monospace"
+  },
+  "description": "Чернильно-коричневые панели, текст цвета бумаги и мандариновый неон на кнопке отправки, фокусе и активной вкладке.",
+  "chat": {
+    "user-message-bg": "#2E2723",
+    "user-message-text": "#F0E1D1",
+    "user-message-border": "#46382E",
+    "link": "#EAB78A",
+    "quote-border": "#806049"
+  },
+  "composer": {
+    "bg": "#282321",
+    "text": "#EEE5DB",
+    "border": "#53463C",
+    "border-focus": "#FFA45E",
+    "placeholder": "#A3978B"
+  },
+  "tool-call": {
+    "bg": "#211E1C",
+    "border": "#39332E",
+    "name": "#D8CBBC",
+    "output": "#BEB6AD",
+    "running": "#F0AE76",
+    "done": "#97CBA3",
+    "error": "#F08F93"
+  },
+  "sidebar": {
+    "item-hover-bg": "#26221F",
+    "item-active-bg": "#392B22",
+    "item-active-text": "#FFD0A6",
+    "group-label": "#A69A8E"
+  },
+  "code-block": {
+    "bg": "#161413",
+    "text": "#D7D1C8",
+    "border": "#39332E",
+    "inline-bg": "#332C26",
+    "inline-text": "#E6CDB1"
+  },
+  "diff": {
+    "added-bg": "#222D25",
+    "removed-bg": "#342326",
+    "added-marker": "#ABD4B3",
+    "removed-marker": "#EDAAAD"
+  },
+  "panel": {
+    "header-bg": "#1B1816",
+    "tab-active-text": "#F1E5D8",
+    "tab-indicator": "#FFA45E",
+    "divider": "#403730"
+  },
+  "font_size": 15
+}

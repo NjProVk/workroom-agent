@@ -1,0 +1,136 @@
+"""Scheduled tasks (Settings -> Schedule): a prompt that starts by itself in a chat at a set time.
+
+A task runs once (a date and time), every day, on chosen weekdays, or every N minutes; into a
+chat of its own each time or into one existing chat. It runs only while the app is open: a time
+missed while it was closed is not caught up later. Times are the computer's local time.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import re
+
+REPEATS = ("once", "daily", "weekdays", "interval")
+TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+LIMIT = 50
+
+
+def parse_time(value: str) -> tuple[int, int]:
+    match = TIME.fullmatch(str(value or ""))
+    if not match:
+        raise ValueError("Time must be HH:MM")
+    return int(match.group(1)), int(match.group(2))
+
+
+def moment(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+
+
+def clean(rows, now: datetime | None = None) -> list[dict]:
+    """The tasks as they are saved; raises ValueError saying what is wrong."""
+    now = now or datetime.now()
+    if not isinstance(rows, list) or len(rows) > LIMIT:
+        raise ValueError(f"At most {LIMIT} scheduled tasks")
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid scheduled task")
+        identifier = str(row.get("id") or "")
+        if not re.fullmatch(r"[a-z0-9-]{3,40}", identifier) or identifier in seen:
+            raise ValueError("Invalid scheduled task id")
+        seen.add(identifier)
+        name = " ".join(str(row.get("name") or "").split())[:120]
+        prompt = str(row.get("prompt") or "").strip()[:20000]
+        if not name or not prompt:
+            raise ValueError("A scheduled task needs a name and a prompt")
+        repeat = row.get("repeat")
+        if repeat not in REPEATS:
+            raise ValueError("Scheduled task: repeat must be once, daily, weekdays or interval")
+        item = {"id": identifier, "name": name, "prompt": prompt, "repeat": repeat, "enabled": bool(row.get("enabled", True)),
+                "time": str(row.get("time") or "09:00"), "date": str(row.get("date") or ""), "days": [], "every": 60,
+                "target": "chat" if row.get("target") == "chat" else "new",
+                "session_id": str(row.get("session_id") or "")[:64], "folder": str(row.get("folder") or "")[:1000],
+                "created": str(row.get("created") or "")}
+        parse_time(item["time"])
+        if repeat == "once":
+            if not DATE.fullmatch(item["date"]):
+                raise ValueError(f"{name}: choose the date")
+            try:
+                datetime.strptime(item["date"], "%Y-%m-%d")
+            except ValueError:
+                raise ValueError(f"{name}: choose the date") from None
+        if repeat == "weekdays":
+            days = sorted({int(day) for day in row.get("days") or [] if str(day).isdigit() and 0 <= int(day) <= 6})
+            if not days:
+                raise ValueError(f"{name}: choose at least one day")
+            item["days"] = days
+        if repeat == "interval":
+            try:
+                item["every"] = int(row.get("every") or 0)
+            except (TypeError, ValueError):
+                item["every"] = 0
+            if not 5 <= item["every"] <= 10080:
+                raise ValueError(f"{name}: repeat every 5 minutes to 7 days")
+        if item["target"] == "chat" and not item["session_id"]:
+            raise ValueError(f"{name}: choose the chat")
+        if moment(item["created"]) is None:
+            # When it was saved: a time before that is never a run that was missed.
+            item["created"] = now.replace(microsecond=0).isoformat()
+        result.append(item)
+    return result
+
+
+def _at(day: datetime, row) -> datetime:
+    hour, minute = parse_time(row["time"])
+    return day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+
+def last_due(row, now: datetime) -> datetime | None:
+    """The latest moment not after now at which the task was meant to start."""
+    if row["repeat"] == "once":
+        when = _at(datetime.strptime(row["date"], "%Y-%m-%d"), row)
+        return when if when <= now else None
+    if row["repeat"] == "interval":
+        start, step = moment(row["created"]), timedelta(minutes=int(row["every"]))
+        if start is None or now < start + step:
+            return None
+        return start + step * ((now - start) // step)
+    for back in range(8):
+        day = now - timedelta(days=back)
+        when = _at(day, row)
+        if when <= now and (row["repeat"] == "daily" or day.weekday() in row["days"]):
+            return when
+    return None
+
+
+def next_due(row, now: datetime) -> datetime | None:
+    """When it starts next (shown in Settings); None for a one-time task that has passed."""
+    if row["repeat"] == "once":
+        when = _at(datetime.strptime(row["date"], "%Y-%m-%d"), row)
+        return when if when > now else None
+    if row["repeat"] == "interval":
+        start, step = moment(row["created"]), timedelta(minutes=int(row["every"]))
+        if start is None:
+            return None
+        if now < start + step:
+            return start + step
+        return start + step * ((now - start) // step + 1)
+    for ahead in range(8):
+        day = now + timedelta(days=ahead)
+        when = _at(day, row)
+        if when > now and (row["repeat"] == "daily" or day.weekday() in row["days"]):
+            return when
+    return None
+
+
+def due(row, now: datetime, since: datetime, last_run: datetime | None) -> datetime | None:
+    """The moment to start it for now, or None. Only times after the app started, after the task
+    was saved and after its last run count."""
+    if not row.get("enabled"):
+        return None
+    when = last_due(row, now)
+    floor = max(filter(None, (since, moment(row.get("created")), last_run)))
+    return when if when is not None and when > floor else None

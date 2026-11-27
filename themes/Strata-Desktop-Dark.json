@@ -1,0 +1,85 @@
+{
+  "format": "agent-sim-theme",
+  "version": 1,
+  "name": "Strata Desktop · Dark",
+  "base": "dark",
+  "colors": {
+    "bg": "#0E1113",
+    "sidebar": "#13191B",
+    "panel": "#161A1D",
+    "card": "#161A1D",
+    "ink": "#EEF1F3",
+    "muted": "#8E979F",
+    "subtle": "#8E979F",
+    "line": "#2A3036",
+    "hover": "#1D2226",
+    "accent": "#087654",
+    "accent-hover": "#087654",
+    "accent-soft": "#19312C",
+    "on-accent": "#FFFFFF",
+    "green": "#34D399",
+    "code": "#0A0C0E",
+    "danger": "#FF8A98",
+    "warn": "#F8C96A",
+    "focus-ring": "#7B93FF",
+    "selection-bg": "#1E4A3D",
+    "selection-text": "#EEF1F3"
+  },
+  "fonts": {
+    "ui": "\"Century Gothic\", \"Segoe UI\", sans-serif",
+    "serif": "\"Century Gothic\", \"Segoe UI\", sans-serif",
+    "code": "\"Cascadia Code\", Consolas, monospace"
+  },
+  "description": "По скриншотам Niko1221/Strata. Ярко-зелёный текст на изумрудной подложке отмечает сообщения пользователя, а ответы агента идут прямо по графитовому фону.",
+  "chat": {
+    "user-message-bg": "#1E4A3D",
+    "user-message-text": "#4ADE80",
+    "user-message-border": "#1E4A3D",
+    "assistant-message-bg": "transparent",
+    "assistant-message-text": "#C7CDD3",
+    "link": "#4ADE80",
+    "quote-border": "#2A3036"
+  },
+  "composer": {
+    "bg": "#161A1D",
+    "text": "#EEF1F3",
+    "border": "#2A3036",
+    "border-focus": "#7B93FF",
+    "placeholder": "#8E979F"
+  },
+  "tool-call": {
+    "bg": "#1D2226",
+    "border": "#22272C",
+    "name": "#C7CDD3",
+    "output": "#8E979F",
+    "running": "#34D399",
+    "done": "#4ADE80",
+    "error": "#FF8A98"
+  },
+  "sidebar": {
+    "item-hover-bg": "#1D2226",
+    "item-active-bg": "#152A27",
+    "item-active-text": "#EEF1F3",
+    "group-label": "#8E979F"
+  },
+  "code-block": {
+    "bg": "#0A0C0E",
+    "text": "#E6E9EC",
+    "border": "#22272C",
+    "inline-bg": "#1D2226",
+    "inline-text": "#E6E9EC"
+  },
+  "diff": {
+    "added-bg": "#19312C",
+    "removed-bg": "#1F1D20",
+    "added-marker": "#4ADE80",
+    "removed-marker": "#FF8A98"
+  },
+  "panel": {
+    "header-bg": "#161A1D",
+    "tab-active-text": "#EEF1F3",
+    "tab-indicator": "#34D399",
+    "divider": "#2A3036"
+  },
+  "font_size": 16
+}

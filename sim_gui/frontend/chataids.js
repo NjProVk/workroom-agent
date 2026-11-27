@@ -1,0 +1,240 @@
+/* Small helps in the chat (Settings -> Appearance, "In the chat"), each with its own switch:
+   - "Ask about this": selected text of a message goes into the message field as a quote;
+   - file paths in answers are links: a click opens the file, or its changes when the chat changed it;
+   - keys: Alt+Up / Alt+Down move between messages, Ctrl+Tab / Ctrl+Shift+Tab between the tabs
+     above the chat (Settings -> Shortcuts can change them);
+   - the tabs above the chat can be dragged to another place; their order is kept. */
+window.ChatAids = (function chatAids() {
+  "use strict";
+  // What a path in an answer ends with: the files a project has, not words like console.log.
+  // Not "log" or "env": console.log and process.env are code, not files.
+  const EXTENSIONS = new Set(("py pyi pyw ipynb js mjs cjs jsx ts tsx vue svelte json jsonc md mdx txt rst html htm css scss sass less " +
+    "yml yaml toml ini cfg conf lock bat cmd ps1 psm1 sh bash zsh fish c h cc cpp cxx hpp hh cs fs java kt kts scala go rs rb php " +
+    "pl lua swift mm dart sql graphql proto xml xsd svg csv tsv gradle mk cmake dockerfile tf hcl " +
+    "png jpg jpeg gif webp ico pdf zip").split(" "));
+  const DOTFILES = new Set("env gitignore gitattributes editorconfig npmrc nvmrc prettierrc eslintrc dockerignore".split(" "));
+  const PATH = /^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\\/])?(?:[^\s\\/:*?"<>|`]+[\\/])*[^\s\\/:*?"<>|`]+$/;
+
+  /* "src/app.py:42" -> {path: "src/app.py", line: 42}; null when it does not look like a file. */
+  function pathOf(text) {
+    let value = String(text || "").trim().replace(/^["'(]+|["'),.;]+$/g, "");
+    if (!value || value.length > 300 || /^[a-z]+:\/\//i.test(value) || /\s/.test(value)) return null;
+    let line = 0;
+    const suffix = /(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)$/.exec(value);
+    if (suffix) {
+      line = Number(suffix[1] || suffix[2]) || 0;
+      value = value.slice(0, suffix.index);
+    }
+    if (!PATH.test(value)) return null;
+    const name = value.split(/[\\/]/).pop();
+    const dot = name.lastIndexOf(".");
+    if (dot === 0) return DOTFILES.has(name.slice(1).toLowerCase()) ? { path: value, line } : null;
+    const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+    const slashed = /[\\/]/.test(value);
+    if (!EXTENSIONS.has(extension) && !(slashed && extension && /^[a-z0-9]{1,6}$/.test(extension))) return null;
+    return { path: value, line };
+  }
+  const attr = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+  /* Inline code that names a file, and links to a relative path, become links into the project. */
+  function linkPaths(html) {
+    let result = html.replace(/(<pre[^>]*>)?<code>([^<]{1,300})<\/code>/g, (whole, pre, inner) => {
+      if (pre) return whole;
+      const text = inner.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+      const found = pathOf(text);
+      return found ? `<code class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}" title="${attr(found.path)}">${inner}</code>` : whole;
+    });
+    result = result.replace(/<a href="([^"]+)"([^>]*)>/g, (whole, href, rest) => {
+      const raw = href.replace(/&amp;/g, "&");
+      if (/^(https?:|mailto:|#)/i.test(raw)) return whole;
+      const found = pathOf(decodeURIComponent(raw.replace(/^file:\/\/\/?/i, "")));
+      return found ? `<a href="#" class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}"${rest}>` : whole;
+    });
+    return result;
+  }
+
+  return { pathOf, linkPaths, create(host) {
+    const { state, t, escape, icon } = host;
+    const $ = (selector) => document.querySelector(selector);
+    const on = (key) => state.settings[key] !== false;
+
+    /* -- Ask about this ----------------------------------------------------------------------- */
+    let quoteButton = null;
+    function selectedQuote() {
+      const selection = getSelection();
+      if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
+      const range = selection.getRangeAt(0);
+      const start = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+      const message = start?.closest?.("#messages .message, #split-pane .message");
+      const end = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
+      if (!message || !message.contains(end)) return null;
+      const text = String(selection).trim();
+      return text ? { text, rect: range.getBoundingClientRect() } : null;
+    }
+    function hideQuote() {
+      if (quoteButton) quoteButton.hidden = true;
+    }
+    function showQuote() {
+      // Not over a dialog: the selection behind it is not what the reader is looking at.
+      if (!on("quote_selection") || $("#modal-root")?.children.length) return hideQuote();
+      const found = selectedQuote();
+      if (!found || !found.rect.width) return hideQuote();
+      if (!quoteButton) {
+        quoteButton = document.createElement("button");
+        quoteButton.className = "quote-ask";
+        quoteButton.type = "button";
+        quoteButton.dataset.action = "quote-ask";
+        document.body.append(quoteButton);
+        // A press on it must not clear the selection before the click reads it.
+        quoteButton.addEventListener("mousedown", (event) => event.preventDefault());
+      }
+      quoteButton.innerHTML = `${icon("quote")}<span>${escape(t("quoteAsk"))}</span>`;
+      quoteButton.hidden = false;
+      const width = quoteButton.offsetWidth || 150, height = quoteButton.offsetHeight || 30;
+      const top = found.rect.top - height - 8 > 8 ? found.rect.top - height - 8 : found.rect.bottom + 8;
+      quoteButton.style.top = Math.round(top) + "px";
+      quoteButton.style.left = Math.round(Math.max(8, Math.min(innerWidth - width - 8, found.rect.left + found.rect.width / 2 - width / 2))) + "px";
+    }
+    function quote() {
+      const found = selectedQuote();
+      hideQuote();
+      if (!found) return;
+      const prompt = $("#prompt");
+      if (!prompt) return;
+      const block = found.text.split(/\r?\n/).map((line) => "> " + line).join("\n") + "\n\n";
+      const before = prompt.value.slice(0, prompt.selectionStart), after = prompt.value.slice(prompt.selectionEnd);
+      const lead = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
+      prompt.value = before + lead + block + after;
+      const caret = (before + lead + block).length;
+      getSelection().removeAllRanges();
+      prompt.focus();
+      prompt.setSelectionRange(caret, caret);
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    let pending = 0;
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(pending);
+      pending = setTimeout(showQuote, 120);
+    });
+    document.addEventListener("scroll", hideQuote, true);
+    document.addEventListener("pointerdown", (event) => {
+      if (quoteButton && !quoteButton.hidden && !quoteButton.contains(event.target)) hideQuote();
+    }, true);
+
+    /* -- Paths ----------------------------------------------------------------------------------- */
+    function relative(path) {
+      const project = String(state.current?.project || "").replace(/[\\/]+$/, "");
+      const value = String(path || "").replace(/^\.[\\/]/, "");
+      if (project && value.toLowerCase().replace(/\\/g, "/").startsWith(project.toLowerCase().replace(/\\/g, "/") + "/"))
+        return value.slice(project.length + 1);
+      return value;
+    }
+    /* The chat's change of that file, if it made one: its path as the changes list has it. */
+    function changed(path) {
+      const want = relative(path).replace(/\\/g, "/").toLowerCase();
+      const files = state.current?.changes?.files || [];
+      const row = files.find((file) => String(file.path).replace(/\\/g, "/").toLowerCase() === want)
+        || files.find((file) => String(file.path).replace(/\\/g, "/").toLowerCase().endsWith("/" + want));
+      return row?.path || null;
+    }
+
+    /* -- Keys ------------------------------------------------------------------------------------- */
+    function messageAt(step) {
+      const scroller = $("#conversation-scroll");
+      const rows = [...document.querySelectorAll("#messages > .message")];
+      if (!scroller || !rows.length) return false;
+      const top = scroller.getBoundingClientRect().top + 12;
+      // The message at the top of the view: the next or the previous one from there.
+      let index = rows.findIndex((row) => row.getBoundingClientRect().bottom > top + 4);
+      if (index < 0) index = rows.length - 1;
+      const current = rows[index];
+      const aligned = Math.abs(current.getBoundingClientRect().top - top) < 16;
+      let target = step > 0 ? index + 1 : aligned || current.getBoundingClientRect().top > top ? index - 1 : index;
+      target = Math.max(0, Math.min(rows.length - 1, target));
+      const node = rows[target];
+      node.scrollIntoView({ block: "start", behavior: "smooth" });
+      node.classList.remove("nav-flash");
+      void node.offsetWidth;
+      node.classList.add("nav-flash");
+      setTimeout(() => node.classList.remove("nav-flash"), 900);
+      return true;
+    }
+    function tabAt(step) {
+      const tabs = [$("#code-tab"), ...document.querySelectorAll(
+        "#tabs-left .surface-tab > button:first-child, #agent-tabs .surface-tab > button:first-child, #tabs-right .surface-tab > button:first-child")]
+        .filter((node) => node && node.offsetParent !== null);
+      if (tabs.length < 2) return false;
+      const active = tabs.findIndex((node) => node.classList.contains("active") || node.parentElement.classList.contains("active"));
+      const next = tabs[((active < 0 ? 0 : active) + step + tabs.length) % tabs.length];
+      next.click();
+      next.focus({ preventScroll: true });
+      return true;
+    }
+    /* A key the shortcuts list names (move between messages and tabs): true when it was used. */
+    function key(command) {
+      if (!on("chat_shortcuts") || !state.current) return false;
+      if (command === "message-next") return messageAt(1);
+      if (command === "message-previous") return messageAt(-1);
+      if (command === "tab-next") return tabAt(1);
+      if (command === "tab-previous") return tabAt(-1);
+      return false;
+    }
+
+    /* -- Tab order --------------------------------------------------------------------------------- */
+    /* Tabs of one group in the order the user dragged them to; new tabs keep their place after. */
+    function ordered(tabs) {
+      const order = state.settings.tab_order || [];
+      if (!order.length) return tabs;
+      const rank = (tab) => {
+        const index = order.indexOf(tab.key);
+        return index < 0 ? order.length + tabs.indexOf(tab) : index;
+      };
+      return [...tabs].sort((a, b) => rank(a) - rank(b));
+    }
+    let dragged = null;
+    function zoneOf(node) {
+      return node?.closest?.("#tabs-left, #agent-tabs, #tabs-right");
+    }
+    function bindDrag(save) {
+      const zones = ["#tabs-left", "#agent-tabs", "#tabs-right"].map((selector) => $(selector)).filter(Boolean);
+      for (const zone of zones) {
+        for (const tab of zone.querySelectorAll(".surface-tab")) tab.draggable = on("tab_drag");
+        if (zone._dragBound) continue;
+        zone._dragBound = true;
+        zone.addEventListener("dragstart", (event) => {
+          const tab = event.target.closest?.(".surface-tab");
+          if (!tab || !on("tab_drag")) return;
+          dragged = tab;
+          tab.classList.add("dragging");
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", tab.dataset.tabKey || "");
+        });
+        zone.addEventListener("dragover", (event) => {
+          if (!dragged || zoneOf(dragged) !== zone) return;
+          event.preventDefault();
+          const over = event.target.closest?.(".surface-tab");
+          if (!over || over === dragged) return;
+          const rect = over.getBoundingClientRect();
+          const after = event.clientX > rect.left + rect.width / 2;
+          zone.insertBefore(dragged, after ? over.nextSibling : over);
+        });
+        zone.addEventListener("drop", (event) => {
+          if (!dragged || zoneOf(dragged) !== zone) return;
+          event.preventDefault();
+        });
+        zone.addEventListener("dragend", () => {
+          if (!dragged) return;
+          dragged.classList.remove("dragging");
+          const zone = zoneOf(dragged);
+          dragged = null;
+          if (!zone) return;
+          const keys = [...zone.querySelectorAll(".surface-tab")].map((tab) => tab.dataset.tabKey).filter(Boolean);
+          const rest = (state.settings.tab_order || []).filter((item) => !keys.includes(item));
+          save([...keys, ...rest].slice(0, 200));
+        });
+      }
+    }
+
+    return { quote, hideQuote, relative, changed, key, ordered, bindDrag, pathOf, linkPaths };
+  } };
+})();

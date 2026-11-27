@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ru" data-theme="light" translate="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="google" content="notranslate" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline'; img-src data: 'self'; font-src 'self'; connect-src ws://127.0.0.1:*; frame-src 'self' qrc:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Workroom Agent</title>
+    <link rel="icon" href="favicon.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="qrc:///qtwebchannel/qwebchannel.js"></script>
+    <script defer src="vendor/marked.js"></script>
+    <script defer src="vendor/purify.js"></script>
+    <script defer src="icons.js"></script>
+    <script defer src="select.js"></script>
+    <script defer src="controls.js"></script>
+    <script defer src="transcript.js"></script>
+    <script defer src="sidebar.js"></script>
+    <script defer src="browser.js"></script>
+    <script defer src="prompts.js"></script>
+    <script defer src="prompt_markdown.js"></script>
+    <script defer src="themes.js"></script>
+    <script defer src="external.js"></script>
+    <script defer src="schedules.js"></script>
+    <script defer src="personal.js"></script>
+    <script defer src="workbench.js"></script>
+    <script defer src="split.js"></script>
+    <script defer src="terminal.js"></script>
+    <script defer src="chataids.js"></script>
+    <script defer src="stats.js"></script>
+    <script defer src="voice.js"></script>
+    <script defer src="extensions.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <div class="brand-symbol" data-icon="spark"></div>
+          <span>Workroom Agent</span
+          ><button
+            class="icon-button collapse-button"
+            data-action="toggle-sidebar"
+            data-icon="panel-left"
+            data-i18n-label="shortcutSidebar"
+            title="Ctrl+B"
+          ></button>
+        </div>
+        <button class="new-session" data-action="new">
+          <span data-icon="plus"></span
+          ><span data-i18n="newSession">Новая сессия</span><kbd>Ctrl N</kbd>
+        </button>
+        <button class="sidebar-search" data-action="search">
+          <span data-icon="search"></span
+          ><span data-i18n="searchSessions">Поиск сессий</span><kbd>Ctrl K</kbd>
+        </button>
+        <div class="sidebar-section-title">
+          <span id="session-heading" data-i18n="workspaces">Рабочие пространства</span>
+          <span class="section-actions">
+            <button
+              class="icon-button small"
+              data-action="workspace-edit"
+              data-icon="folder-plus"
+              data-i18n-title="workspaceNew"
+              data-i18n-label="workspaceNew"
+            ></button>
+            <button
+              class="icon-button small"
+              data-action="toggle-archive"
+              data-icon="archive"
+              data-i18n-title="archiveLabel"
+              data-i18n-label="archiveLabel"
+              id="archive-toggle"
+            ></button>
+            <button
+              class="icon-button small"
+              data-action="trash"
+              data-icon="trash"
+              data-i18n-title="trash"
+              data-i18n-label="trash"
+              id="trash-button"
+            ></button>
+          </span>
+        </div>
+        <div class="bulk-bar hidden" id="bulk-bar" role="toolbar"></div>
+        <nav class="sessions" id="sessions" data-i18n-label="recentSessions"></nav>
+        <div class="sidebar-bottom">
+          <button class="sidebar-link" data-action="bookmarks-open" data-scope="all"><span data-icon="bookmark"></span><span data-i18n="bookmarks"></span></button>
+          <button class="sidebar-link" data-action="notebook"><span data-icon="book"></span><span data-i18n="notebook"></span></button>
+          <button class="sidebar-link" data-action="instructions"><span data-icon="files"></span><span data-i18n="projectInstructions"></span></button>
+          <button class="sidebar-link" data-action="import">
+            <span data-icon="import"></span
+            ><span data-i18n="importSession">Импорт сессии</span>
+          </button>
+          <button class="sidebar-link" data-action="settings">
+            <span data-icon="settings"></span
+            ><span data-i18n="settings">Настройки</span><kbd>Ctrl ,</kbd>
+          </button>
+          <div class="profile">
+            <div class="profile-avatar">WA</div>
+            <div>
+              <strong>Local workspace</strong
+              ><span
+                ><i class="status-dot"></i>
+                <span data-i18n="onYourComputer"
+                  >На твоём компьютере</span
+                ></span
+              >
+            </div>
+            <span class="version" id="app-version">v0.3</span>
+          </div>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header class="topbar">
+          <button
+            class="icon-button sidebar-reopen"
+            data-action="toggle-sidebar"
+            data-icon="panel-left"
+            data-i18n-label="shortcutSidebar"
+          ></button>
+          <div class="surface-tabs">
+            <button class="surface-tab active" data-action="code-tab" id="code-tab"
+              ><span data-icon="code"></span> Code</button
+            ><span class="local-badge" data-i18n="local">Локально</span>
+            <div id="tabs-left" class="fixed-tabs"></div>
+            <div id="agent-tabs"></div>
+            <div id="tabs-right" class="fixed-tabs"></div>
+          </div>
+          <div class="topbar-actions">
+            <button class="topbar-project" data-action="reveal">
+              <span data-icon="folder"></span
+              ><span id="header-project">Папка проекта</span
+              ><span data-icon="arrow-up-right"></span></button
+            ><span class="topbar-divider"></span
+            ><button
+              class="icon-button"
+              data-action="terminal-tab"
+              id="terminal-open"
+              data-icon="terminal"
+              data-i18n-title="terminalOpen"
+              data-i18n-label="terminalOpen"
+            ></button
+            ><button
+              class="icon-button"
+              data-action="toggle-details"
+              data-icon="panel-right"
+              title="Ctrl+Shift+E"
+              data-i18n-label="shortcutDetails"
+            ></button>
+          </div>
+        </header>
+        <div class="workspace-body">
+          <aside class="pinned-column hidden" id="pinned-left"></aside>
+          <main class="conversation" id="conversation">
+            <div id="agent-tab-content" class="hidden"></div>
+            <div id="browser-tab-content" class="hidden"></div>
+            <div id="extension-tab-content" class="hidden"></div>
+            <div id="changes-tab-content" class="hidden"></div>
+            <div id="terminal-tab-content" class="hidden"></div>
+            <div class="session-topline hidden" id="session-topline">
+              <div>
+                <h1 id="session-title"></h1>
+                <span id="session-subtitle"></span>
+              </div>
+              <button
+                class="change-reopen"
+                id="show-change-card"
+                data-action="toggle-change-card"
+                data-i18n-title="showChangeCard"
+                hidden
+              ><span data-icon="diff"></span><span>0</span></button>
+              <button
+                class="icon-button"
+                data-action="bookmarks-open"
+                data-scope="chat"
+                data-icon="bookmark"
+                data-i18n-title="bookmarksChat"
+                data-i18n-label="bookmarksChat"
+              ></button>
+              <button
+                class="icon-button"
+                data-action="session-menu"
+                data-icon="more"
+                data-i18n-label="sessionActions"
+              ></button>
+            </div>
+            <div id="agent-tray" class="agent-tray hidden"></div>
+            <nav class="chat-outline hidden" id="chat-outline" aria-label="Outline"></nav>
+            <div class="conversation-scroll" id="conversation-scroll">
+              <section class="welcome" id="welcome">
+                <div class="welcome-logo" data-icon="spark"></div>
+                <div class="eyebrow" data-i18n="yourIdeas">
+                  ТВОИ ИДЕИ. ТВОЙ КОД.
+                </div>
+                <h1 data-i18n="whatBuild">Что создадим сегодня?</h1>
+                <p class="welcome-description" data-i18n="welcomeDescription">
+                  От первого наброска до последнего коммита.<br />Твой агент,
+                  теперь в удобном рабочем пространстве.
+                </p>
+                <div class="welcome-project">
+                  <span class="tiny-dot"></span
+                  ><span data-i18n="runsLocally">Работает локально с</span
+                  ><code>agent_sim</code>
+                </div>
+              </section>
+              <div class="messages hidden" id="messages" aria-live="off"></div>
+              <div id="change-card" class="change-card hidden"></div>
+              <div class="suggestions" id="suggestions"></div>
+              <div class="welcome-bottom" id="welcome-bottom">
+                <span class="welcome-line"></span
+                ><span data-i18n="builtForYourFlow"
+                  >Меньше переключений. Больше сделанного.</span
+                ><span class="welcome-line"></span>
+              </div>
+            </div>
+            <div class="composer-area" id="composer-area">
+              <div class="question hidden" id="question"></div>
+              <div class="todo-panel hidden" id="todo-panel"></div>
+              <div class="goal-bar hidden" id="goal-bar"></div>
+              <div class="run-status hidden" id="run-status"></div>
+              <div class="composer" id="composer">
+                <div class="attachment-chips" id="attachments"></div>
+                <label class="sr-only" for="prompt" data-i18n="placeholder">Сообщение агенту</label>
+                <div class="prompt-field"
+                  ><div class="prompt-mirror" aria-hidden="true"></div
+                  ><textarea
+                    id="prompt"
+                    dir="auto"
+                    rows="2"
+                    spellcheck="false"
+                    placeholder="Опиши задачу или задай вопрос…"
+                  ></textarea
+                ></div>
+                <div class="command-picker hidden" id="command-picker"></div>
+                <div class="composer-controls">
+                  <div class="composer-left">
+                    <button
+                      class="icon-button attach-button"
+                      data-action="attach"
+                      data-icon="plus"
+                      data-i18n-title="attachFile"
+                      data-i18n-label="attachFile"
+                    ></button>
+                    <div class="control-divider"></div>
+                    <button
+                      class="composer-project"
+                      data-action="folder-menu"
+                      id="composer-project"
+                    >
+                      <span data-icon="folder"></span
+                      ><span data-i18n="chooseFolder">Выбрать папку</span
+                      ><span data-icon="chevron-down"></span></button
+                    ><button
+                      class="permission-button"
+                      data-action="permission-menu"
+                      id="permission-button"
+                    ></button
+                    ><button
+                      class="permission-button planning-button"
+                      data-action="toggle-planning"
+                      id="planning-button"
+                      hidden
+                    ></button
+                    ><button
+                      class="permission-button prompt-button"
+                      data-action="prompt-menu"
+                      id="prompt-button"
+                    ></button>
+                  </div>
+                  <div class="composer-right">
+                    <button
+                      class="icon-button voice-button hidden"
+                      data-action="voice"
+                      id="voice-button"
+                      data-icon="mic"
+                      data-i18n-title="voiceStart"
+                      data-i18n-label="voiceStart"
+                    ></button
+                    ><button
+                      class="model-button"
+                      data-action="model-menu"
+                      id="model-button"
+                    ></button
+                    ><button
+                      class="send-button"
+                      id="send-button"
+                      data-action="send"
+                      data-icon="arrow-up"
+                      title="Enter"
+                    ></button>
+                  </div>
+                </div>
+              </div>
+              <div class="composer-footer">
+                <span id="composer-hint" data-i18n="composerHint"
+                  >Enter — отправить · Shift+Enter — новая строка</span
+                ><span class="ext-composer-line" id="ext-composer"></span
+                ><button class="profile-chip hidden" id="profile-chip" data-action="profile-menu"></button
+                ><button class="background-chip hidden" id="background-chip" data-action="background-tasks"></button
+                ><span id="context-meter"
+                  ><span data-icon="shield"></span
+                  ><span data-i18n="yourWorkspace"
+                    >Твой проект под твоим контролем</span
+                  ></span
+                >
+              </div>
+            </div>
+          </main>
+          <aside class="split-pane hidden" id="split-pane"></aside>
+          <aside class="pinned-column hidden" id="pinned-right"></aside>
+          <div class="resize-handle hidden" id="resize-handle"></div>
+          <aside class="details hidden" id="details">
+            <div class="details-tabs">
+              <button
+                class="active"
+                data-action="details-tab"
+                data-tab="changes"
+              >
+                <span data-icon="diff"></span
+                ><span data-i18n="changes">Изменения</span
+                ><span class="count-badge" id="changes-count">0</span></button
+              ><button data-action="details-tab" data-tab="files">
+                <span data-icon="files"></span
+                ><span data-i18n="files">Файлы</span></button
+              ><button data-action="details-tab" data-tab="activity">
+                <span data-icon="activity"></span
+                ><span data-i18n="activity">Активность</span></button
+              ><button
+                data-action="details-tab"
+                data-tab="subagents"
+                data-i18n-title="subagents"
+              >
+                <span data-icon="agents"></span
+                ><span data-i18n="agentsTab">Агенты</span
+                ><span id="agents-count" class="count-badge">0</span></button
+              ><button
+                data-action="details-tab"
+                data-tab="browser"
+                title="MCP Browser"
+              >
+                <span data-icon="globe"></span
+                ><span data-i18n="browser">Браузер</span>
+              </button
+              ><button data-action="details-tab" data-tab="extensions" hidden>
+                <span data-icon="layers"></span
+                ><span data-i18n="extensions">Расширения</span>
+              </button>
+            </div>
+            <div class="details-toolbar">
+              <span id="details-caption"></span
+              ><button
+                class="icon-button small"
+                data-action="pin-panel"
+                data-icon="pin"
+                id="pin-panel"
+                data-i18n-title="pinPanel"
+                data-i18n-label="pinPanel"
+              ></button
+              ><button
+                class="icon-button small"
+                data-action="refresh-details"
+                data-icon="refresh"
+                data-i18n-title="refreshPanel"
+                data-i18n-label="refreshPanel"
+              ></button>
+            </div>
+            <div class="details-content" id="details-content"></div>
+            <div class="details-footer">
+              <span data-icon="git-branch"></span><span id="git-branch">—</span
+              ><span class="read-only-label" data-i18n="readOnly"
+                >Только просмотр</span
+              >
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <div id="popover" class="popover hidden"></div>
+    <div id="modal-root"></div>
+    <div class="toast-stack" id="toasts" role="status"></div>
+  </body>
+</html>

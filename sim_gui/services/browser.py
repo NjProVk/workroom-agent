@@ -1,0 +1,55 @@
+"""Python-only authenticated connection to the selected MCP browser relay."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import urllib.request
+
+
+def relay_request(runtime: Path, action="frame", arguments=None):
+    manifests = sorted((Path(runtime) / "browser-relay").glob("*.json"))
+    if not manifests:
+        return {"available": False, "connected": False, "tabs": []}
+    data = json.loads(manifests[0].read_text(encoding="utf-8"))
+    port = int(data["port"])
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid browser relay port")
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/", method="POST",
+        data=json.dumps({"action": action, "args": arguments or {}}).encode("utf-8"),
+        headers={"Authorization": "Bearer " + data["token"], "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=22) as response:
+        value = json.loads(response.read(12000000))
+    if value.get("error"):
+        raise ValueError(value["error"])
+    return value["result"]
+
+
+def instrument_mcp(engine: Path, runtime: Path, options: dict):
+    """Wrap only the selected, recognized NewMCPBrowser stdio launch command."""
+    from agent_sim.mcp_client import client
+    original = client._prepare_mcp_servers
+
+    def prepare(servers):
+        prepared = original(servers)
+        if not options.get("embedded_browser", True):
+            return prepared
+        launcher = Path(__file__).resolve().parents[1] / "engine" / "browser_server.py"
+        for name, config in prepared.items():
+            arguments = list(config.get("args", []))
+            if str(launcher) in arguments:
+                continue
+            source_index = next((index for index, value in enumerate(arguments)
+                                 if Path(str(value)).name.lower() == "server.py" and "NewMCPBrowser" in str(value)), None)
+            if source_index is None:
+                continue
+            source = Path(arguments[source_index]).resolve()
+            if not source.is_file() or not source.is_relative_to(engine):
+                continue
+            manifest = runtime / "browser-relay" / ("".join(c for c in name if c.isalnum() or c in "_-") + ".json")
+            manifest.unlink(missing_ok=True)
+            config["args"] = [*arguments[:source_index], str(launcher), "--server", str(source), *arguments[source_index + 1:]]
+            config["env"] = {**config.get("env", {}), "AGENT_SIM_GUI_BROWSER_MANIFEST": str(manifest),
+                             "BROWSER_MCP_DATA_DIR": str(runtime / "browser-data")}
+        return prepared
+
+    client._prepare_mcp_servers = prepare

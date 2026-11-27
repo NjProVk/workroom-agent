@@ -1,0 +1,681 @@
+/* Dialogs and the settings pages that talk to Python. app.js owns the shell and transcript. */
+window.DesktopControls = (function desktopControls() {
+  "use strict";
+  return { create(host) {
+    const { state, rpc, t, escape, icon, plural, closeModal, renderSettings, captureSettings, newSession, showSession,
+      toast, saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, closePopover,
+      formatNumber, refreshDetails, updateSummary } = host;
+    const $ = selector => document.querySelector(selector);
+    const field = (id, label, value = "", multiline = false, extra = "") => {
+      const input = multiline ? `<textarea id="${id}" ${extra}>${escape(value)}</textarea>`
+        : `<input id="${id}" value="${escape(value)}" autocomplete="off" spellcheck="false" ${extra}>`;
+      return `<label class="setting-field" for="${id}">${escape(t(label))}${input}</label>`;
+    };
+    const button = (action, label, attributes = "", kind = "") =>
+      `<button class="btn ${kind}" data-action="${action}" ${attributes}>${escape(t(label))}</button>`;
+    const iconButton = (action, name, label, attributes = "") =>
+      `<button class="icon-button small" data-action="${action}" title="${escape(t(label))}" aria-label="${escape(t(label))}" ${attributes}>${icon(name)}</button>`;
+    const attr = (name, value) => `data-${name}="${escape(value)}"`;
+    const value = id => $("#" + id).value;
+    const sessionArgs = () => ({ id: state.current?.id });
+    let workspaceDraft;
+    let cliSessions = [];
+    let noteEditing = "";
+    let probeRequested = false;
+
+    function dialog(title, body, footer = "", className = "") {
+      closeModal();
+      $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
+      ($("#modal-root input:not([type=checkbox]), #modal-root textarea") || $("#modal-root button"))?.focus();
+    }
+    function confirm(title, description, action, attributes) {
+      dialog(title, `<p>${escape(t(description))}</p>`, `<span></span><div>${button("close-modal", "cancel")}${button(action, title, attributes, "danger")}</div>`);
+    }
+
+    /* Trash and daily database copies ------------------------------------------- */
+    let trashView = null;
+    const backupFound = new Map();
+    async function trashDialog(view = null) {
+      trashView = view || await rpc("trash");
+      const chats = trashView.chats.map(row =>
+        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(basename(row.project))} · ${escape(t("trashDeleted"))} ${escape(dateLabel(row.deleted))} · ${row.messages} ${escape(t("trashMessages"))}</small></span>` +
+        `${button("trash-restore", "trashRestore", attr("id", row.id))}${button("trash-purge", "trashDeleteForever", attr("id", row.id), "danger")}</div>`).join("");
+      const backups = trashView.backups.map(row => {
+        const found = backupFound.get(row.name);
+        const list = !found ? "" : found.length
+          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(basename(chat.project))} · ${escape(dateLabel(chat.updated))} · ${chat.messages} ${escape(t("trashMessages"))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
+          : `<p class="settings-description">${escape(t("backupsNothing"))}</p>`;
+        return `<div class="backup-row"><div class="backup-head">${icon("archive")}<strong>${escape(row.date)}</strong><small>${escape(formatNumber(row.size / 1048576))} MB</small>${button("backup-show", "backupsShow", attr("name", row.name))}</div>${list}</div>`;
+      }).join("");
+      dialog("trash",
+        `<p class="settings-description">${escape(t("trashHelp").replace("{days}", trashView.days))}</p>` +
+        `<div class="trash-list">${chats || `<div class="sidebar-empty">${escape(t("trashEmpty"))}</div>`}</div>` +
+        `<h3 class="trash-heading">${escape(t("backupsTitle"))}</h3><p class="settings-description">${escape(t("backupsHelp"))}</p>` +
+        `<div class="trash-list">${backups || `<div class="sidebar-empty">${escape(t("backupsNone"))}</div>`}</div>`,
+        `${button("open-backups", "backupsOpen")}<div>${trashView.chats.length ? button("trash-empty", "trashEmptyAll", "", "danger") : ""}${button("close-modal", "close")}</div>`,
+        "wide-modal trash-modal");
+    }
+    function restored(result) {
+      state.sessions = result.sessions;
+      renderSidebar();
+      toast(t("trashRestored"));
+    }
+
+    /* Workspaces ---------------------------------------------------------------- */
+    function workspaceEditor() {
+      const folders = workspaceDraft.folders.map((folder, index) =>
+        `<div class="folder-row">${icon("folder")}<span title="${escape(folder)}"><strong>${escape(basename(folder))}</strong><small>${escape(folder)}</small></span>${index === 0 ? `<em>${escape(t("workspaceMain"))}</em>` : iconButton("workspace-main-folder", "arrow-up", "workspaceMakeMain", attr("index", index))}${iconButton("workspace-remove-folder", "close", "close", attr("index", index))}</div>`).join("");
+      dialog(workspaceDraft.id ? "workspaceEdit" : "workspaceNew",
+        field("workspace-name", "workspaceName", workspaceDraft.name) +
+        `<div class="setting-field"><span>${escape(t("workspaceFolders"))}</span><div class="folder-list">${folders || `<p class="settings-description">${escape(t("workspaceNoFolders"))}</p>`}</div></div>` +
+        `<button class="btn" data-action="workspace-add-folder">${icon("folder-plus")}${escape(t("workspaceAdd"))}</button>` +
+        `<p class="settings-description">${escape(t("workspaceHelp"))}</p>`,
+        `<span></span><div>${button("close-modal", "cancel")}${button("workspace-save", "save", "", "primary")}</div>`);
+    }
+
+    /* Import -------------------------------------------------------------------- */
+    function importRows(query = "") {
+      const needle = query.trim().toLowerCase();
+      const rows = cliSessions.filter(row => !needle || (row.title + " " + row.project).toLowerCase().includes(needle)).slice(0, 80);
+      $("#import-list").innerHTML = rows.map(row =>
+        `<button class="import-row" data-action="import-cli" ${attr("id", row.id)} ${attr("imported", row.imported)}>${icon("terminal")}<span><strong>${escape(row.title)}</strong><small>${escape(basename(row.project))} · ${escape(dateLabel(row.modified * 1000))} · ${escape(plural("turns", row.turns))} · ${escape(plural("toolCalls", row.tools))}</small></span>${row.imported ? `<em>${escape(t("imported"))}</em>` : icon("arrow-up-right")}</button>`).join("") ||
+        `<div class="sidebar-empty">${escape(t(cliSessions.length ? "noResults" : "importNone"))}</div>`;
+    }
+    async function importDialog() {
+      dialog("importSession", `<p class="settings-description">${escape(t("importHelp"))}</p><input class="search-input" id="import-search" placeholder="${escape(t("importSearch"))}" autocomplete="off"><div class="import-list" id="import-list"><div class="sidebar-empty">${escape(t("loading"))}</div></div>`,
+        `<span></span><div><button class="btn" data-action="import-file">${icon("import")}${escape(t("importFile"))}</button></div>`, "wide-modal");
+      cliSessions = await rpc("cli_sessions");
+      if ($("#import-list")) importRows();
+    }
+    async function openImported(session) {
+      if (!session) return;
+      updateSummary(session);
+      closeModal();
+      await selectSession(session.id);
+    }
+
+    /* Notebook ------------------------------------------------------------------ */
+    async function notes(query = "") {
+      const rows = await rpc("notes", { query });
+      const list = rows.map(note =>
+        `<article class="note-row"><div><strong>${escape(note.title)}</strong><p>${escape(note.body)}</p></div><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "close", "deleteNote", attr("title", note.title))}</span></article>`).join("") ||
+        `<div class="sidebar-empty">${escape(t(query ? "noResults" : "notebookEmpty"))}</div>`;
+      if ($("#note-list")) {
+        $("#note-list").innerHTML = list;
+        return rows;
+      }
+      noteEditing = "";
+      dialog("notebook", `<p class="settings-description">${escape(t("notebookHelp"))}</p><input class="search-input" id="note-search" placeholder="${escape(t("notebookSearch"))}" autocomplete="off"><div class="note-list" id="note-list">${list}</div>` +
+        `<details class="settings-disclosure" id="note-editor"><summary>${escape(t("noteAdd"))}</summary>${field("note-title", "noteTitle")}${field("note-body", "noteBody", "", true)}${button("note-save", "save", "", "primary")}</details>`, "", "wide-modal");
+      return rows;
+    }
+
+    /* Shortcuts ----------------------------------------------------------------- */
+    const keys = {
+      new: ["Ctrl+N", "newSession"], search: ["Ctrl+K", "searchSessions"],
+      settings: ["Ctrl+Comma", "settings"], sidebar: ["Ctrl+B", "shortcutSidebar"],
+      details: ["Ctrl+Shift+E", "shortcutDetails"], stop: ["Ctrl+P", "shortcutStop"],
+      palette: ["Ctrl+Shift+P", "palette"], help: ["F1", "shortcutsSheet"],
+      send: ["Enter", "shortcutSend"],
+      // Settings -> Appearance, "Keys in the chat": between messages and the tabs above the chat.
+      "message-previous": ["Alt+ArrowUp", "shortcutMessagePrevious"], "message-next": ["Alt+ArrowDown", "shortcutMessageNext"],
+      "tab-next": ["Ctrl+Tab", "shortcutTabNext"], "tab-previous": ["Ctrl+Shift+Tab", "shortcutTabPrevious"],
+      // The chat's console, in a new chat too (Settings -> Console).
+      terminal: ["Ctrl+Backquote", "shortcutTerminal"],
+    };
+    const shortcutOf = (action) => (state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "").replace("Comma", ",").replace("Backquote", "`");
+    // For the sheet (F1): every key that can be changed, as it is now.
+    const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutOf(action), t(label)]);
+    function shortcut(event) {
+      if (event.isComposing || event.repeat) return null;
+      const code = event.code?.replace(/^Key|^Digit/g, "") || event.key;
+      if (/^(Control|Shift|Alt|Meta)(Left|Right)?$/.test(code)) return null;
+      const press = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift",
+        event.metaKey && "Meta", code].filter(Boolean).join("+");
+      const capture = event.target.closest?.("[data-shortcut]");
+      if (capture) {
+        event.preventDefault();
+        if (["Escape", "Tab"].includes(press)) return null;
+        const action = capture.dataset.shortcut;
+        const draft = state.settingsDraft.shortcuts;
+        if (action !== "send" && !/^(Ctrl|Alt|Meta)\+/.test(press) && !/^F([1-9]|1[0-2])$/.test(press)) {
+          toast(t("shortcutNeedsModifier"), true);
+          return null;
+        }
+        const other = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
+        if (other) toast(`${t("shortcutTaken")}: ${t(keys[other][1])}`, true);
+        else {
+          draft[action] = press;
+          capture.value = press;
+        }
+        return null;
+      }
+      return Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) || null;
+    }
+    function shortcutSettings() {
+      return `<p class="settings-description">${escape(t("shortcutHelp"))}</p>` + Object.entries(keys).map(([action, [fallback, label]]) =>
+        `<label class="setting-field shortcut-field">${escape(t(label))}<input readonly data-shortcut="${action}" value="${escape(state.settingsDraft.shortcuts[action] ?? fallback)}" placeholder="${escape(t("shortcutCapture"))}"></label>`).join("") +
+        button("shortcut-reset", "shortcutReset");
+    }
+    function updateShortcutLabels() {
+      const labels = { new: '[data-action="new"] kbd', search: '[data-action="search"] kbd', settings: '[data-action="settings"] kbd' };
+      for (const [key, selector] of Object.entries(labels)) {
+        const target = $(selector);
+        if (target) target.textContent = (state.settings.shortcuts?.[key] ?? keys[key][0]).replace("Comma", ",");
+      }
+      for (const [key, selector] of [["sidebar", "[data-action=toggle-sidebar]"], ["details", "[data-action=toggle-details]"], ["send", "#send-button"]]) {
+        const target = $(selector);
+        if (target) target.title = state.settings.shortcuts?.[key] ?? keys[key][0];
+      }
+    }
+
+    /* Tools --------------------------------------------------------------------- */
+    const toolList = () => state.current?.tool_catalog?.builtins?.length ? state.current.tool_catalog.builtins : state.catalog.tools?.builtins || [];
+    function toolRow(tool) {
+      const disabled = state.settingsDraft.disabled_tools || [];
+      const tag = tool.read_only ? "toolRead" : tool.destructive ? "toolWrite" : "";
+      return `<div class="catalog-item tool-row" data-name="${escape((tool.name + " " + tool.description).toLowerCase())}">${icon("terminal")}<div><strong>${escape(tool.name)}${tag ? `<em class="tool-tag ${tool.destructive ? "write" : ""}">${escape(t(tag))}</em>` : ""}</strong><small>${escape(tool.description)}</small></div><input class="switch" type="checkbox" data-builtin="${escape(tool.name)}" aria-label="${escape(tool.name)}" ${disabled.includes(tool.name) ? "" : "checked"}></div>`;
+    }
+    function builtins() {
+      const tools = toolList();
+      const off = (state.settingsDraft.disabled_tools || []).filter(name => tools.some(tool => tool.name === name)).length;
+      const head = `<p class="settings-description">${escape(t("toolsHint"))}</p><div class="settings-toolbar"><input class="search-input" id="tool-search" placeholder="${escape(t("toolSearch"))}" autocomplete="off"><button class="btn" data-action="tools-refresh" ${state.catalog.probing ? "disabled" : ""}>${icon("refresh")}${escape(t(state.catalog.probing ? "toolsLoading" : "toolsRefresh"))}</button></div>`;
+      if (!tools.length)
+        return head + `<div class="panel-empty">${state.catalog.probing ? '<span class="spinner"></span>' : icon("terminal")}<strong>${escape(t(state.catalog.probing ? "toolsLoading" : "toolsEmpty"))}</strong><p>${escape(t("toolsEmptyHelp"))}</p></div>`;
+      const groups = [["toolGroupRead", tools.filter(tool => tool.read_only)], ["toolGroupWrite", tools.filter(tool => tool.destructive)],
+        ["toolGroupOther", tools.filter(tool => !tool.read_only && !tool.destructive)]];
+      return head + `<div class="inline-status">${escape(t("toolsEnabled"))} ${formatNumber(tools.length - off)} / ${formatNumber(tools.length)}</div>` +
+        groups.filter(([, rows]) => rows.length).map(([label, rows]) =>
+          `<h4>${escape(t(label))}</h4><div class="catalog-list">${rows.map(toolRow).join("")}</div>`).join("");
+    }
+
+    /* MCP ----------------------------------------------------------------------- */
+    function serverForm() {
+      return `<details class="settings-disclosure" id="mcp-config-editor" data-keep="editor"><summary>${icon("plus")}${escape(t("mcpAdd"))}</summary>
+        ${field("mcp-name", "mcpName")}
+        <label class="setting-field" for="mcp-transport">${escape(t("mcpTransport"))}
+          <select id="mcp-transport"><option value="stdio">stdio</option><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select>
+        </label>
+        <div id="mcp-stdio">${field("mcp-command", "mcpCommand", "python")}${field("mcp-arguments", "mcpArguments", "server.py", true)}
+          ${field("mcp-env", "mcpEnvironment", "{}", true)}</div>
+        <div id="mcp-http" hidden>${field("mcp-url", "mcpUrl")}${field("mcp-headers", "mcpHeaders", "{}", true)}</div>
+        ${button("mcp-save", "save", "", "primary")}</details>
+        <details class="settings-disclosure" data-keep="json"><summary>${icon("code")}${escape(t("mcpPaste"))}</summary>
+        <p class="settings-description">${escape(t("mcpPasteHelp"))}</p>
+        ${field("mcp-json", "mcpJson", "", true, 'placeholder=\'{"mcpServers": {"name": {"command": "python", "args": ["server.py"]}}}\'')}
+        ${button("mcp-import", "mcpImport", "", "primary")}</details>`;
+    }
+    function transportChanged() {
+      const transport = $("#mcp-transport");
+      if (!transport) return;
+      const stdio = transport.value === "stdio";
+      $("#mcp-stdio").hidden = !stdio;
+      $("#mcp-http").hidden = stdio;
+    }
+    function serverState(name) {
+      const live = (state.current?.tool_catalog?.mcp || []).find(row => row.name === name);
+      return live || state.catalog.tools?.mcp?.[name] || null;
+    }
+    const normalized = tools => (tools || []).map(tool => typeof tool === "string" ? { name: tool, description: "" } : tool);
+    function ruleIndex(server, tool) {
+      return (state.settingsDraft.mcp_approvals || []).findIndex(rule => rule.server === server && rule.tool === tool && rule.args == null && !rule.ask);
+    }
+    /* With allow-all on, a cleared tool keeps asking: the rule records the exception. */
+    function exceptIndex(server, tool) {
+      return (state.settingsDraft.mcp_approvals || []).findIndex(rule => rule.ask && rule.server === server && rule.tool === tool);
+    }
+    function serverCard(server) {
+      const current = serverState(server.name);
+      const tools = normalized(current?.tools);
+      const attrs = attr("name", server.name);
+      const everything = ruleIndex(server.name, "*") >= 0;
+      const status = current?.status || "unknown";
+      const label = status === "ready" ? plural("toolCount", tools.length) : t("mcpStatus_" + status) === "mcpStatus_" + status ? status : t("mcpStatus_" + status);
+      const rows = tools.map(tool =>
+        `<div class="mcp-tool-row"><span><code>${escape(tool.name)}</code>${tool.description ? `<small>${escape(tool.description)}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="${escape(tool.name)}" ${(everything ? exceptIndex(server.name, tool.name) < 0 : ruleIndex(server.name, tool.name) >= 0) ? "checked" : ""} aria-label="${escape(t("mcpNoAsk"))}: ${escape(tool.name)}"></div>`).join("");
+      return `<article class="mcp-server"><header>${icon("plug")}<div><strong>${escape(server.name)}</strong><small><i class="mcp-dot ${escape(status)}"></i>${escape(label)} · ${escape(server.owned ? t("mcpOwned") : server.transport || "stdio")}</small></div>` +
+        `<span class="inline-actions">${iconButton("mcp-restart", "refresh", "mcpRestart", attrs)}${server.owned ? "" : iconButton("mcp-edit", "edit", "mcpEdit", attrs) + iconButton("mcp-remove", "close", "mcpRemove", attrs)}</span>` +
+        `${server.owned ? "" : `<input class="switch" type="checkbox" data-mcp="${escape(server.name)}" ${state.settingsDraft.mcp_enabled.includes(server.name) ? "checked" : ""} aria-label="${escape(server.name)}">`}</header>` +
+        (current?.error ? `<p class="mcp-error">${escape(current.error)}</p>` : "") +
+        (tools.length
+          ? `<details class="mcp-tool-list" data-keep="${escape("tools-" + server.name)}"><summary>${escape(t("mcpTools"))} · ${formatNumber(tools.length)}</summary><div class="mcp-tool-row all"><span>${escape(t("mcpAllowAll"))}${everything ? `<small>${escape(t("mcpAllowAllHint"))}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="*" ${everything ? "checked" : ""} aria-label="${escape(t("mcpAllowAll"))}"></div><div class="mcp-tool-head"><span>${escape(t("mcpTool"))}</span><span>${escape(t("mcpNoAsk"))}</span></div><div class="mcp-tool-rows">${rows}</div></details>`
+          : `<button class="link-button" data-action="mcp-load" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
+        `</article>`;
+    }
+    function mcpSettings() {
+      const draft = state.settingsDraft;
+      const owned = (state.current?.tool_catalog?.mcp || []).filter(row => row.owned);
+      const exact = (draft.mcp_approvals || []).map((rule, index) => ({ rule, index })).filter(({ rule }) => rule.args != null);
+      return `<p class="settings-description">${escape(t("mcpConfigHint"))}</p>
+        <div class="settings-toolbar"><span class="inline-status">${escape(t("mcpSelected"))} <span id="mcp-selected">${draft.mcp_enabled.length}</span></span>
+        <button class="btn" data-action="tools-refresh" ${state.catalog.probing ? "disabled" : ""}>${icon("refresh")}${escape(t(state.catalog.probing ? "toolsLoading" : "toolsRefresh"))}</button></div>
+        ${state.current?.mcp_state ? `<p class="notice-block">${escape(state.current.mcp_state)}</p>` : ""}
+        <div class="mcp-list">${state.catalog.mcp.map(serverCard).join("")}</div>
+        ${owned.length ? `<h4>${escape(t("mcpOwnedTitle"))}</h4><div class="mcp-list">${owned.map(row => serverCard({ ...row, owned: true })).join("")}</div>` : ""}
+        ${(state.catalog.removed_mcp || []).map(name => button("mcp-restore", "mcpRestore", attr("name", name))).join("")}
+        ${serverForm()}
+        <h4>${escape(t("mcpRules"))}</h4><p class="settings-description">${escape(t("mcpRulesHelp"))}</p>
+        <div class="rule-list">${exact.map(({ rule, index }) =>
+          `<div class="rule-row"><code>${escape(rule.server + " / " + rule.tool)}</code><small>${escape(JSON.stringify(rule.args))}</small>${iconButton("mcp-rule-remove", "close", "mcpRuleRemove", attr("index", index))}</div>`).join("") || `<small class="settings-description">${escape(t("mcpRulesEmpty"))}</small>`}</div>
+        <details class="settings-disclosure" id="mcp-rule-editor" data-keep="rule"><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>
+        ${field("rule-server", "mcpName")}${field("rule-tool", "mcpTool")}${field("rule-args", "mcpExact", "", true)}
+        ${button("mcp-rule-save", "mcpRuleAdd")}</details>`;
+    }
+
+    /* Permission rules ---------------------------------------------------------- */
+    function permissionRules() {
+      const lists = [["permission_allow", "ruleAllow"], ["permission_ask", "ruleAsk"], ["permission_deny", "ruleDeny"]];
+      return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` + lists.map(([key, label]) =>
+        `<div class="setting-field"><span>${escape(t(label))}</span><div class="rule-list">${(state.settingsDraft[key] || []).map((rule, index) =>
+          `<div class="rule-row"><code>${escape(rule)}</code>${iconButton("rule-remove", "close", "mcpRuleRemove", attr("list", key) + " " + attr("index", index))}</div>`).join("")}</div>
+        <div class="settings-toolbar"><input class="search-input" data-rule-input="${key}" placeholder="run_command(git status*)" autocomplete="off" spellcheck="false">${button("rule-add", "add", attr("list", key))}</div></div>`).join("");
+    }
+    function addPermissionRule(key) {
+      const input = $(`[data-rule-input="${key}"]`);
+      const rule = input.value.trim();
+      if (!rule) return;
+      if (!/^[A-Za-z0-9_.-]+(\(.*\))?$/.test(rule)) {
+        toast(t("ruleInvalid"), true);
+        return;
+      }
+      captureSettings();
+      const rules = state.settingsDraft[key];
+      if (!rules.includes(rule)) rules.push(rule);
+      renderSettings();
+    }
+
+    /* Keeps open disclosures and the scroll position when a background result arrives. */
+    function refreshToolPages() {
+      if (!state.settingsDraft || !["mcp", "builtins"].includes(state.settingsTab)) return;
+      if (document.activeElement?.matches("#settings-main input:not([type=checkbox]), #settings-main textarea")) return;
+      const main = $("#settings-main");
+      const top = main.scrollTop;
+      const open = new Set([...main.querySelectorAll("details[open][data-keep]")].map(node => node.dataset.keep));
+      captureSettings();
+      renderSettings();
+      for (const node of main.querySelectorAll("details[data-keep]")) node.open = open.has(node.dataset.keep);
+      main.scrollTop = top;
+    }
+    function toolEvent(event) {
+      if (event.type === "tools") state.catalog.tools = event.payload;
+      if (event.type === "probe") state.catalog.probing = event.payload;
+      if (event.type === "probe_error") toast(event.payload, true);
+      refreshToolPages();
+    }
+    function settingsOpened(tab) {
+      if (tab === "builtins" && !toolList().length && !state.catalog.probing && !probeRequested) {
+        probeRequested = true;
+        rpc("mcp_live", sessionArgs()).catch(error => toast(error.message, true));
+      }
+    }
+
+    async function handle(action, data, node) {
+      switch (action) {
+        case "workspace-edit": {
+          closePopover();
+          const space = state.settings.workspaces?.find(item => item.id === data.id);
+          workspaceDraft = space ? { ...space, folders: [...space.folders] } : { name: "", folders: [] };
+          workspaceEditor();
+          return true;
+        }
+        case "workspace-add-folder": {
+          workspaceDraft.name = value("workspace-name");
+          const folder = await rpc("workspace_folder", { title: t("workspaceAdd") });
+          if (folder && !workspaceDraft.folders.includes(folder)) workspaceDraft.folders.push(folder);
+          if (!workspaceDraft.name.trim() && folder) workspaceDraft.name = basename(folder);
+          workspaceEditor();
+          return true;
+        }
+        case "workspace-remove-folder":
+          workspaceDraft.name = value("workspace-name");
+          workspaceDraft.folders.splice(Number(data.index), 1);
+          workspaceEditor();
+          return true;
+        case "workspace-main-folder": {
+          workspaceDraft.name = value("workspace-name");
+          const [folder] = workspaceDraft.folders.splice(Number(data.index), 1);
+          workspaceDraft.folders.unshift(folder);
+          workspaceEditor();
+          return true;
+        }
+        case "workspace-save":
+          saveDraft();
+          state.settings = await rpc("workspace", { ...workspaceDraft, name: value("workspace-name"), action: "save" });
+          closeModal();
+          if (!state.current) newSession(false);
+          renderProject();
+          return true;
+        case "workspace-chat":
+          closePopover();
+          saveDraft();
+          state.settings = await rpc("workspace", { action: "select", id: data.id });
+          newSession(false);
+          return true;
+        case "workspace-toggle": {
+          const collapsed = new Set(state.settings.collapsed_workspaces || []);
+          if (!collapsed.delete(data.id)) collapsed.add(data.id);
+          state.settings = await rpc("save_settings", { collapsed_workspaces: [...collapsed] });
+          return true;
+        }
+        case "workspace-delete":
+          closePopover();
+          confirm("workspaceDelete", "workspaceDeleteConfirm", "workspace-delete-confirm", attr("id", data.id));
+          return true;
+        case "workspace-delete-confirm":
+          state.settings = await rpc("workspace", { action: "delete", id: data.id });
+          state.sessions.forEach(session => { if (session.workspace_id === data.id) session.workspace_id = ""; });
+          if (state.current?.workspace_id === data.id) state.current.workspace_id = "";
+          closeModal();
+          return true;
+        case "session-move": {
+          closePopover();
+          state.sessions = await rpc("session_action", { id: data.id, action: "move", workspace: data.workspace });
+          if (state.current?.id === data.id) state.current.workspace_id = data.workspace;
+          renderProject();
+          return true;
+        }
+        case "import":
+          await importDialog();
+          return true;
+        case "import-file":
+          await openImported(await rpc("import"));
+          return true;
+        case "import-cli": {
+          if (data.imported) {
+            closeModal();
+            await selectSession(data.imported);
+            return true;
+          }
+          node.disabled = true;
+          node.querySelector("small").textContent = t("importing");
+          try {
+            await openImported(await rpc("import_cli", { session: data.id }));
+          } finally {
+            node.disabled = false;
+          }
+          return true;
+        }
+        case "session-edit": {
+          closePopover();
+          const session = state.sessions.find(row => row.id === data.id) || state.current;
+          dialog("rename", field("session-name", "rename", session.title) +
+            field("session-description", "sessionDescription", session.description || "", true),
+            `<span></span><div>${button("close-modal", "cancel")}${button("session-save", "save", attr("id", session.id), "primary")}</div>`);
+          return true;
+        }
+        case "session-save":
+          state.sessions = await rpc("session_action", { id: data.id, action: "rename", title: value("session-name"), description: value("session-description") });
+          closeModal();
+          return true;
+        case "session-delete":
+          closePopover();
+          confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", attr("id", data.id || state.current.id));
+          return true;
+        case "session-delete-confirm":
+          state.sessions = await rpc("session_action", { id: data.id, action: "delete" });
+          closeModal();
+          if (state.current?.id === data.id) newSession(false);
+          return true;
+        case "subagent-stop-tool":
+          dialog("subagentStopTool",
+            `<p class="settings-description">${escape(t("subagentStopToolDescription").replace("{tool}", data.tool || ""))}</p>` +
+            field("subagent-stop-reason", "subagentStopReason", "", true, `placeholder="${escape(t("subagentStopReasonPlaceholder"))}"`),
+            `<span></span><div>${button("close-modal", "cancel")}${button("subagent-stop-tool-confirm", "subagentStopTool", attr("id", data.id), "danger")}</div>`);
+          return true;
+        case "subagent-stop-tool-confirm":
+          await rpc("subagent_stop_tool", { id: state.current.id, subagent_id: data.id, reason: value("subagent-stop-reason").trim() });
+          closeModal();
+          return true;
+        case "trash":
+          backupFound.clear();
+          await trashDialog();
+          return true;
+        case "trash-restore": {
+          const result = await rpc("trash_restore", { id: data.id });
+          restored(result);
+          await trashDialog(result);
+          return true;
+        }
+        case "trash-purge":
+          confirm("trashDeleteForever", "trashDeleteForeverConfirm", "trash-purge-confirm", attr("id", data.id));
+          return true;
+        case "trash-empty":
+          confirm("trashEmptyAll", "trashEmptyAllConfirm", "trash-purge-confirm", attr("id", ""));
+          return true;
+        case "trash-purge-confirm":
+          await trashDialog(await rpc("trash_purge", { id: data.id || "" }));
+          return true;
+        case "backup-show":
+          node.disabled = true;
+          try {
+            backupFound.set(data.name, await rpc("backup_chats", { name: data.name }));
+          } finally {
+            node.disabled = false;
+          }
+          await trashDialog(trashView);
+          return true;
+        case "backup-restore": {
+          const result = await rpc("backup_restore", { name: data.name, id: data.id });
+          restored(result);
+          backupFound.set(data.name, (backupFound.get(data.name) || []).filter(row => row.id !== data.id));
+          await trashDialog();
+          return true;
+        }
+        case "open-backups":
+          await rpc("open_backups");
+          return true;
+        case "message-edit": {
+          closePopover();
+          const message = state.current.messages.find(row => row.id === data.id);
+          const assistant = message.role === "assistant";
+          const text = assistant ? message.blocks.filter(block => block.type === "content").map(block => block.text).join("\n\n") : message.text;
+          dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : "messageEditUser"))}</p>` + field("message-edit-text", "messageEdit", text, true, 'class="tall"'),
+            `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), "primary")}</div>`, "wide-modal");
+          return true;
+        }
+        case "message-delete":
+          closePopover();
+          confirm("deleteMessage", "deleteMessageConfirm", "message-delete-confirm", attr("id", data.id));
+          return true;
+        case "message-save":
+        case "message-resend":
+        case "message-delete-confirm":
+          showSession(await rpc("message_edit", { ...sessionArgs(), message_id: data.id, model: state.model, permission_mode: state.permission,
+            ...(action === "message-delete-confirm" ? { delete: true } : { text: value("message-edit-text"), resend: action === "message-resend" }) }));
+          closeModal();
+          return true;
+        case "continue-reply":
+          node.disabled = true;
+          try { showSession(await rpc("continue", { ...sessionArgs(), model: state.model, permission_mode: state.permission })); }
+          finally { node.disabled = false; }
+          return true;
+        case "preview-code":
+          host.transcript().toggleRender(node.closest(".code-copy-wrap"));
+          return true;
+        case "copy-code": {
+          const code = node.closest(".code-copy-wrap")?.querySelector("code");
+          if (code) {
+            await rpc("copy", { text: code.textContent });
+            node.innerHTML = icon("check");
+            node.classList.add("copied");
+            setTimeout(() => {
+              node.innerHTML = icon("copy");
+              node.classList.remove("copied");
+            }, 1200);
+          }
+          return true;
+        }
+        case "instructions": {
+          const file = await rpc("instructions", sessionArgs());
+          dialog("projectInstructions", `<p class="settings-description">${escape(t("instructionsAbout"))}</p>` +
+            `<div class="instructions-file">${icon("files")}<strong>${escape(file.path)}</strong><small>${escape(t(file.exists ? "instructionsFound" : "instructionsMissing"))}</small></div>` +
+            `<div class="setting-toggle"><span><strong>${escape(t("instructionsUse"))}</strong><small>${escape(t("instructionsHint"))}</small></span><input class="switch" type="checkbox" id="instructions-enabled" ${state.settings.project_instructions ? "checked" : ""} aria-label="${escape(t("instructionsUse"))}"></div>` +
+            field("instructions-text", "projectInstructions", file.content, true, 'class="tall" spellcheck="false"'),
+            `<span></span><div>${button("instructions-draft", "instructionsDraft")}${button("instructions-save", "save", "", "primary")}</div>`, "wide-modal");
+          return true;
+        }
+        case "instructions-draft":
+          closeModal();
+          setPrompt(t("instructionsPrompt"));
+          return true;
+        case "instructions-save":
+          await rpc("instructions", { ...sessionArgs(), text: value("instructions-text") });
+          closeModal();
+          toast(t("saved"));
+          return true;
+        case "notebook":
+          await notes();
+          return true;
+        case "note-edit": {
+          const row = (await rpc("notes", { query: data.title })).find(note => note.title === data.title);
+          if (!row) return true;
+          noteEditing = row.title;
+          $("#note-editor").open = true;
+          $("#note-title").value = row.title;
+          $("#note-body").value = row.body;
+          $("#note-title").focus();
+          return true;
+        }
+        case "note-save":
+          await rpc("notes", { action: "save", title: value("note-title"), body: value("note-body"), previous: noteEditing });
+          noteEditing = "";
+          $("#note-title").value = "";
+          $("#note-body").value = "";
+          $("#note-editor").open = false;
+          await notes(value("note-search"));
+          return true;
+        case "note-delete":
+          await rpc("notes", { action: "delete", title: data.title });
+          await notes(value("note-search"));
+          return true;
+        case "shortcut-reset":
+          captureSettings();
+          state.settingsDraft.shortcuts = {};
+          renderSettings();
+          return true;
+        case "tools-refresh":
+          await rpc("mcp_live", sessionArgs());
+          return true;
+        case "mcp-load":
+        case "mcp-restart": {
+          const result = await rpc("mcp_live", { ...sessionArgs(), server: data.name });
+          if (action === "mcp-restart") toast(t(result.probe ? "mcpChecking" : "mcpRestarting"));
+          return true;
+        }
+        case "mcp-edit": {
+          const config = await rpc("mcp_config", { action: "get", name: data.name });
+          $("#mcp-config-editor").open = true;
+          $("#mcp-name").value = data.name;
+          const transport = $("#mcp-transport");
+          transport.value = config.transport || "stdio";
+          $("#mcp-command").value = config.command || "";
+          $("#mcp-arguments").value = (config.args || []).join("\n");
+          $("#mcp-env").value = JSON.stringify(config.env || {}, null, 2);
+          $("#mcp-url").value = config.url || "";
+          $("#mcp-headers").value = JSON.stringify(config.headers || {}, null, 2);
+          InlineSelect.refresh(transport);
+          transportChanged();
+          $("#mcp-config-editor").scrollIntoView({ block: "nearest" });
+          $("#mcp-name").focus();
+          return true;
+        }
+        case "mcp-save":
+        case "mcp-remove":
+        case "mcp-restore": {
+          captureSettings();
+          const saving = action === "mcp-save";
+          const name = saving ? value("mcp-name").trim() : data.name;
+          let config;
+          if (saving) {
+            const transport = value("mcp-transport");
+            config = transport === "stdio"
+              ? { transport, command: value("mcp-command").trim(), args: value("mcp-arguments").split(/\r?\n/).filter(line => line !== ""),
+                  env: JSON.parse(value("mcp-env") || "{}") }
+              : { transport, url: value("mcp-url").trim(), headers: JSON.parse(value("mcp-headers") || "{}") };
+          }
+          state.catalog = await rpc("mcp_config", { action: action.replace("mcp-", ""), name, config });
+          if (action === "mcp-remove") state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(server => server !== name);
+          if (saving && !state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
+          renderSettings();
+          if (saving) await rpc("mcp_live", { server: name });
+          return true;
+        }
+        case "mcp-import": {
+          captureSettings();
+          state.catalog = await rpc("mcp_import", { text: value("mcp-json") });
+          state.settingsDraft.mcp_enabled = [...state.settings.mcp_enabled];
+          renderSettings();
+          await rpc("mcp_live", sessionArgs());
+          return true;
+        }
+        case "mcp-rule-save":
+        case "mcp-rule-remove": {
+          captureSettings();
+          const rules = state.settingsDraft.mcp_approvals ||= [];
+          if (action === "mcp-rule-remove") rules.splice(Number(data.index), 1);
+          else {
+            const args = value("rule-args").trim();
+            rules.push({ server: value("rule-server").trim(), tool: value("rule-tool").trim(), args: args ? JSON.parse(args) : null });
+          }
+          renderSettings();
+          return true;
+        }
+        case "rule-add":
+          addPermissionRule(data.list);
+          return true;
+        case "rule-remove":
+          captureSettings();
+          state.settingsDraft[data.list].splice(Number(data.index), 1);
+          renderSettings();
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    function input(event) {
+      if (event.target.id === "import-search") importRows(event.target.value);
+      if (event.target.id === "note-search") notes(event.target.value).catch(error => toast(error.message, true));
+      if (event.target.id === "tool-search") {
+        const query = event.target.value.trim().toLowerCase();
+        for (const row of document.querySelectorAll(".tool-row")) row.hidden = !row.dataset.name.includes(query);
+      }
+    }
+    function changed(event) {
+      const target = event.target;
+      if (target.id === "instructions-enabled")
+        rpc("save_settings", { project_instructions: target.checked }).then(settings => { state.settings = settings; })
+          .catch(error => toast(error.message, true));
+      if (target.dataset.ruleTool && state.settingsDraft) {
+        const rules = state.settingsDraft.mcp_approvals ||= [];
+        const server = target.dataset.ruleServer;
+        const tool = target.dataset.ruleTool;
+        const index = ruleIndex(server, tool);
+        if (tool !== "*" && ruleIndex(server, "*") >= 0) {
+          const except = exceptIndex(server, tool);
+          if (target.checked && except >= 0) rules.splice(except, 1);
+          if (!target.checked && except < 0) {
+            if (index >= 0) rules.splice(index, 1);
+            rules.push({ server, tool, args: null, ask: true });
+          }
+          return;
+        }
+        if (target.checked && index < 0) rules.push({ server, tool, args: null });
+        if (!target.checked && index >= 0) rules.splice(index, 1);
+        if (tool === "*") {
+          // Exceptions mean nothing without allow-all.
+          if (!target.checked)
+            for (let i = rules.length - 1; i >= 0; i--) if (rules[i].ask && rules[i].server === server) rules.splice(i, 1);
+          refreshToolPages();
+        }
+      }
+    }
+    function enter(event) {
+      const key = event.target.dataset?.ruleInput;
+      if (key) addPermissionRule(key);
+      return !!key;
+    }
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutList, updateShortcutLabels, transportChanged, button,
+      permissionRules, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
+  }};
+})();

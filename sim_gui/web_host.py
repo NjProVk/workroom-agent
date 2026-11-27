@@ -1,0 +1,449 @@
+"""Host the interface in a Chrome or Edge app window instead of Qt WebEngine.
+
+Qt WebEngine has no usable mode on Windows: software composition takes about 700 ms to show
+a dialog on a 4K screen, and GPU composition loses one frame-sized texture per frame
+(tests/qt_vram_runner.py). Chrome and Edge composite on the GPU without that leak, so one
+of them only draws the page. Python keeps every process, file and setting; the page reaches
+it through one loopback WebSocket guarded by a per-launch token.
+
+Chrome comes first because Edge adds its own interface on top of pages: Copilot writing
+help, a selection menu, translate offers. Those change with every Edge release, so a window
+free of them cannot be guaranteed there. Everything is switched off in a private profile;
+the user's normal browser is not touched.
+"""
+from __future__ import annotations
+
+import ctypes
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import threading
+
+from PySide6.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, QUrl
+from PySide6.QtGui import QIcon
+from PySide6.QtNetwork import QHostAddress
+from PySide6.QtWebSockets import QWebSocketServer
+from PySide6.QtWidgets import QApplication, QWidget
+
+from .services.browsers import BROWSERS, UNIX_BROWSERS, find_browser  # noqa: F401
+
+RECONNECT_GRACE_MS = 4000
+# Linux: native Wayland when the session has it, and no KWallet or GNOME Keyring unlock prompt
+# for a profile that stores no passwords anyway.
+UNIX_FLAGS = ("--ozone-platform-hint=auto", "--password-store=basic") if os.name != "nt" else ()
+# Written into the private profile before every launch. Names are the browsers' own preferences.
+PROFILE_PREFERENCES = {
+    "translate": {"enabled": False},
+    "credentials_enable_service": False,
+    "autofill": {"enabled": False, "profile_enabled": False, "credit_card_enabled": False},
+    "spellcheck": {"use_spelling_service": False},
+    "browser": {"enable_spellchecking": False, "enable_text_prediction_v2": False, "show_hub_apps_tower": False,
+                "has_seen_welcome_page": True},
+    # A window closed by the system must not reopen with a "restore pages" bubble.
+    "profile": {"exit_type": "Normal", "exited_cleanly": True, "password_manager_enabled": False},
+    "edge": {"compose_inline_enabled": False, "compose_inline_show_writing_hints": False},
+    "edge_quick_search": {"show_mini_menu": False, "show_smart_actions": False, "show_inlined_smart_card": False},
+    "visual_search": {"enabled": False},
+    "smart_explore": {"on_image_hover": False},
+}
+
+
+def merge(target: dict, updates: dict):
+    for key, value in updates.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            merge(target[key], value)
+        else:
+            target[key] = value
+
+
+def notification_permission(origin: str) -> dict:
+    """The page may show Windows notifications (Settings -> Notifications decides whether it
+    does). The port changes with every launch, so the permission is written for this one; the
+    private profile opens nothing but the app's own page."""
+    return {"profile": {"content_settings": {"exceptions": {"notifications": {
+        f"{origin},*": {"setting": 1, "last_modified": "13300000000000000"}}}}}}
+
+
+def prepare_profile(profile: Path, origin: str = ""):
+    """Keep what the browser stored, such as the window size, and reset everything else we own."""
+    path = profile / "Default" / "Preferences"
+    try:
+        preferences = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        preferences = {}
+    if origin:
+        # Permissions of earlier launches (other ports) are dropped, so they do not pile up.
+        exceptions = preferences.get("profile", {}).get("content_settings", {}).get("exceptions", {})
+        if isinstance(exceptions, dict):
+            exceptions.pop("notifications", None)
+        merge(preferences, notification_permission(origin))
+    merge(preferences, PROFILE_PREFERENCES)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(preferences), encoding="utf-8")
+
+
+WINDOW_FILE = "window.json"
+DEFAULT_SIZE = (1440, 940)
+
+
+def clean_window_state(value, previous=None) -> dict | None:
+    """The window as the page reports it. A maximized window keeps the size it had before, so
+    it comes back to that size when it is restored."""
+    if not isinstance(value, dict):
+        return None
+    try:
+        x, y = int(value.get("x", 0)), int(value.get("y", 0))
+        width, height = int(value.get("width", 0)), int(value.get("height", 0))
+    except (TypeError, ValueError):
+        return None
+    maximized = bool(value.get("maximized"))
+    if not (-20000 <= x <= 20000 and -20000 <= y <= 20000 and 300 <= width <= 20000 and 200 <= height <= 20000):
+        return None
+    if maximized and isinstance(previous, dict) and previous.get("width"):
+        return {**previous, "maximized": True}
+    return {"x": x, "y": y, "width": width, "height": height, "maximized": maximized}
+
+
+MIN_SIZE = (640, 420)
+
+
+def window_flags(state, screens) -> list[str]:
+    """Browser switches that open the window where and as large as it was when closed.
+
+    screens: the available areas (x, y, width, height) of the monitors now attached, the main one
+    first. Whatever was saved, the window opens whole on one of them: never smaller than
+    MIN_SIZE (or the screen, if that is smaller), never larger than the screen, never off it.
+    A window left on a monitor that is gone opens centred on the main one."""
+    screens = [area for area in screens or [] if area[2] > 0 and area[3] > 0]
+    if not screens:
+        return [f"--window-size={DEFAULT_SIZE[0]},{DEFAULT_SIZE[1]}"]
+    if isinstance(state, dict) and state.get("maximized"):
+        # A size or a position would make the browser open it normal; it comes back maximized.
+        return ["--start-maximized"]
+    if not isinstance(state, dict):
+        state = {"width": DEFAULT_SIZE[0], "height": DEFAULT_SIZE[1]}
+    width, height = int(state["width"]), int(state["height"])
+
+    def overlap(area):
+        if "x" not in state:
+            return 0
+        left, top = max(state["x"], area[0]), max(state["y"], area[1])
+        right, bottom = min(state["x"] + width, area[0] + area[2]), min(state["y"] + height, area[1] + area[3])
+        return max(0, right - left) * max(0, bottom - top)
+
+    area = max(screens, key=overlap)
+    if overlap(area) < 120 * 60:
+        area = screens[0]
+    width = max(min(MIN_SIZE[0], area[2]), min(width, area[2]))
+    height = max(min(MIN_SIZE[1], area[3]), min(height, area[3]))
+    if overlap(area) < 120 * 60:
+        x, y = area[0] + (area[2] - width) // 2, area[1] + (area[3] - height) // 2
+    else:
+        x = min(max(int(state["x"]), area[0]), area[0] + area[2] - width)
+        y = min(max(int(state["y"]), area[1]), area[1] + area[3] - height)
+    return [f"--window-position={x},{y}", f"--window-size={width},{height}"]
+
+
+def read_window_state(directory: Path):
+    try:
+        return clean_window_state(json.loads((directory / WINDOW_FILE).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
+def save_window_state(directory: Path, value) -> dict | None:
+    previous = read_window_state(directory)
+    state = clean_window_state(value, previous)
+    if state is not None and state != previous:
+        path = directory / WINDOW_FILE
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(state), encoding="utf-8")
+        temporary.replace(path)
+    return state
+
+
+def screen_areas():
+    from PySide6.QtGui import QGuiApplication
+    primary = QGuiApplication.primaryScreen()
+    screens = [primary, *(screen for screen in QGuiApplication.screens() if screen is not primary)] if primary else []
+    return [(area.x(), area.y(), area.width(), area.height()) for area in (screen.availableGeometry() for screen in screens)]
+
+
+def icon_png(icon: QIcon) -> bytes:
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    icon.pixmap(128, 128).save(buffer, "PNG")
+    return bytes(buffer.data())
+
+
+def static_handler(root: Path, theme: str, favicon):
+    """favicon: bytes, or a dict whose "png" changes with the user's logo."""
+    root = root.resolve()
+
+    class Static(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            name = QUrl(self.path).path().lstrip("/") or "index.html"
+            if name == "favicon.png":
+                self.reply(favicon["png"] if isinstance(favicon, dict) else favicon, "image/png")
+                return
+            path = (root / name).resolve()
+            if not path.is_relative_to(root) or not path.is_file():
+                self.send_error(404)
+                return
+            body = path.read_bytes()
+            if name == "index.html":
+                # The saved theme must be in the first paint, or a dark user sees a white flash.
+                body = body.replace(b'data-theme="light"', f'data-theme="{theme}"'.encode())
+            self.reply(body, mimetypes.guess_type(name)[0] or "application/octet-stream")
+
+        def reply(self, body, kind):
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+    return Static
+
+
+class DialogOwner:
+    """Windows opens an ownerless dialog behind the active window of another process."""
+
+    widget = None
+
+    def __call__(self):
+        if os.name != "nt":
+            return None
+        if self.widget is None:
+            self.widget = QWidget(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+            self.widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            self.widget.resize(1, 1)
+            self.widget.setWindowOpacity(0)
+        user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        browser = user32.GetForegroundWindow()
+        self.widget.show()
+        handle = int(self.widget.winId())
+        user32.SetWindowLongPtrW(handle, -8, browser)  # GWLP_HWNDPARENT
+        # Windows refuses focus to a background process unless its input is attached.
+        ours = ctypes.windll.kernel32.GetCurrentThreadId()
+        theirs = user32.GetWindowThreadProcessId(browser, None)
+        user32.AttachThreadInput(ours, theirs, True)
+        user32.SetForegroundWindow(handle)
+        user32.AttachThreadInput(ours, theirs, False)
+        return self.widget
+
+
+class WebHost(QObject):
+    def __init__(self, bridge, frontend: Path, icon: QIcon, theme: str, directory: Path):
+        super().__init__()
+        self.bridge = bridge
+        self.token = secrets.token_urlsafe(32)
+        self.client = None
+        self.browser = None
+        self.closing = False
+        self.directory = directory
+        self.sockets = QWebSocketServer("AgentSim", QWebSocketServer.SslMode.NonSecureMode, self)
+        if not self.sockets.listen(QHostAddress.SpecialAddress.LocalHost, 0):
+            raise OSError("Cannot open the local interface socket")
+        self.sockets.newConnection.connect(self.accept)
+        self.favicon = {"png": icon_png(icon)}
+        self.pages = ThreadingHTTPServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon))
+        threading.Thread(target=self.pages.serve_forever, daemon=True).start()
+        self.origin = f"http://127.0.0.1:{self.pages.server_port}"
+        self.url = f"{self.origin}/index.html#ws={self.sockets.serverPort()}&token={self.token}"
+        self.idle = QTimer(self)
+        self.idle.setSingleShot(True)
+        self.idle.timeout.connect(QApplication.instance().quit)
+        bridge.response.connect(lambda raw: self.send("r", raw))
+        bridge.changed.connect(lambda raw: self.send("c", raw))
+        bridge.dialog_owner = DialogOwner()
+        # Commands from the tray reach the page when a window is open, else they wait for it.
+        bridge.page_connected = lambda: self.client is not None
+        self.tray = None
+        self.executable, self.extra = "", ()
+
+    def send(self, channel, raw):
+        if self.client is not None:
+            self.client.sendTextMessage(channel + raw)
+
+    def accept(self):
+        socket = self.sockets.nextPendingConnection()
+        if socket.origin() != self.origin or socket.requestUrl().query() != "token=" + self.token:
+            socket.close()
+            socket.deleteLater()
+            return
+        if self.client is not None:
+            self.client.close()
+        self.client = socket
+        self.idle.stop()
+        socket.textMessageReceived.connect(self.bridge.request)
+        socket.disconnected.connect(lambda: self.lost(socket))
+
+    def lost(self, socket):
+        if self.closing:
+            return
+        socket.deleteLater()
+        if self.client is socket:
+            self.client = None
+            # A reload reconnects at once; a closed window does not, unless the app stays in the tray.
+            if not (self.tray is not None and self.tray.keeps_running()):
+                self.idle.start(RECONNECT_GRACE_MS)
+
+    def show_window(self):
+        """The window in front; opened again when it was closed (the app stayed in the tray)."""
+        if self.browser is not None and self.browser.poll() is None and focus_window(self.browser.pid, "Workroom Agent"):
+            return
+        if self.browser is None or self.browser.poll() is not None:
+            self.launch(self.executable, self.extra)
+
+    def launch(self, executable: str, extra=()):
+        self.executable, self.extra = executable, tuple(extra)
+        # Version 0.3.0 kept one shared profile; each browser now has its own.
+        shutil.rmtree(self.directory / "interface-profile", ignore_errors=True)
+        self.profile = self.directory / ("interface-profile-" + Path(executable).stem)
+        # The window opens where and as large as it was left. The page reports it as it changes:
+        # the browser's own memory of it is lost when its process ends before it writes it out.
+        size = window_flags(read_window_state(self.directory), screen_areas())
+        prepare_profile(self.profile, self.origin)
+        self.browser = subprocess.Popen([
+            executable, "--app=" + self.url, f"--user-data-dir={self.profile}", *size,
+            "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
+            "--disable-background-networking", "--disable-component-update", "--disable-default-apps",
+            "--disable-session-crashed-bubble", "--disable-infobars",
+            # Edge answers some ms* flags with a warning bar, so its extras are off through preferences.
+            "--disable-features=Translate,TranslateUI,AutofillServerCommunication,MediaRouter",
+            *UNIX_FLAGS, *extra])
+        # A browser that never connects would otherwise leave Python running forever.
+        if not (self.tray is not None and self.tray.keeps_running()):
+            self.idle.start(60000)
+
+    def close(self):
+        self.closing = True
+        self.pages.shutdown()
+        self.sockets.close()
+        if self.browser is not None and self.browser.poll() is None:
+            self.browser.terminate()
+
+
+def focus_window(pid: int, title: str) -> bool:
+    """Bring the browser's app window to the front (restored if minimized). Windows only."""
+    if os.name != "nt":
+        return False
+    user32 = ctypes.windll.user32
+    found = []
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def visit(handle, _parameter):
+        owner = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(handle), ctypes.pointer(owner))
+        if user32.IsWindowVisible(ctypes.c_void_p(handle)) or user32.IsIconic(ctypes.c_void_p(handle)):
+            length = user32.GetWindowTextLengthW(ctypes.c_void_p(handle))
+            buffer = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(ctypes.c_void_p(handle), buffer, length + 1)
+            if owner.value == pid and title in buffer.value:
+                found.append(handle)
+                return False
+        return True
+
+    user32.EnumWindows(callback_type(visit), None)
+    if not found:
+        return False
+    handle = ctypes.c_void_p(found[0])
+    if user32.IsIconic(handle):
+        user32.ShowWindow(handle, 9)  # SW_RESTORE
+    # Windows refuses focus to a background process unless its input is attached.
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    ours = ctypes.windll.kernel32.GetCurrentThreadId()
+    theirs = user32.GetWindowThreadProcessId(handle, None)
+    user32.AttachThreadInput(ours, theirs, True)
+    user32.SetForegroundWindow(handle)
+    user32.BringWindowToTop(handle)
+    user32.AttachThreadInput(ours, theirs, False)
+    return True
+
+
+def single_instance(directory: Path, show):
+    """A second start of the app shows this one's window instead of an "already open" box."""
+    from PySide6.QtNetwork import QLocalServer
+    import hashlib
+    name = "AgentSim-" + hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:16]
+    server = QLocalServer()
+    QLocalServer.removeServer(name)
+    if not server.listen(name):
+        return None
+
+    def connected():
+        socket = server.nextPendingConnection()
+
+        def read():
+            if bytes(socket.readAll()).startswith(b"show"):
+                show()
+            # The new start keeps the line open until this: its request is never cut short.
+            socket.disconnectFromServer()
+
+        socket.readyRead.connect(read)
+        if socket.bytesAvailable():
+            read()  # it arrived before the signal was connected
+
+    server.newConnection.connect(connected)
+    return server
+
+
+def ask_running_instance(directory: Path) -> bool:
+    """Tell the app already running on this data folder to show its window."""
+    from PySide6.QtNetwork import QLocalSocket
+    import hashlib
+    socket = QLocalSocket()
+    socket.connectToServer("AgentSim-" + hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:16])
+    if not socket.waitForConnected(1500):
+        return False
+    socket.write(b"show")
+    if not socket.waitForBytesWritten(1500):
+        return False
+    # The running app closes the line once it has read the request.
+    socket.waitForDisconnected(3000)
+    return True
+
+
+def run(settings, bridge, frontend, icon, executable):
+    from .tray import Tray, logo_icon
+    icon_now = logo_icon(settings.values.get("app_logo") or "", icon)
+    QApplication.instance().setWindowIcon(icon_now)
+    host = WebHost(bridge, frontend, icon_now, resolved_theme(settings), settings.directory)
+    host.tray = Tray(bridge, host.show_window, QApplication.instance().quit, lambda: host.client is not None, icon)
+
+    def logo_changed(raw):
+        # The page's favicon follows the user's logo.
+        if '"type": "settings"' in raw[:40]:
+            host.favicon["png"] = icon_png(host.tray.current_icon())
+
+    bridge.changed.connect(logo_changed)
+    server = single_instance(settings.directory, host.show_window)
+    host.launch(executable, [] if settings.values["interface_gpu"] else ["--disable-gpu"])
+    code = QApplication.instance().exec()
+    if server is not None:
+        server.close()
+    bridge.close()
+    host.close()
+    return code
+
+
+def resolved_theme(settings):
+    theme = settings.values.get("theme", "light")
+    if theme != "system":
+        return theme
+    dark = QApplication.instance().palette().window().color().lightness() < 128
+    return "dark" if dark else "light"

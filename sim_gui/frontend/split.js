@@ -1,0 +1,137 @@
+/* Two chats side by side (Settings -> Appearance, "Split view"): another chat, or one of this
+   chat's subagents, in a pane beside the open one. The chat in the pane is live, as the open one
+   is, and a short field under it sends it messages; "Open here" makes it the main chat. */
+window.SplitView = (function splitView() {
+  "use strict";
+  return { create(host) {
+    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy } = host;
+    const $ = (selector) => document.querySelector(selector);
+    const RUNNING = ["running", "starting", "waiting"];
+
+    async function open(kind, id) {
+      if (state.settings.split_view === false) return;
+      if (kind === "chat" && id === state.current?.id) {
+        toast(t("splitSameChat"), true);
+        return;
+      }
+      if (kind === "chat") {
+        const session = await rpc("get_session", { id });
+        state.split = { kind, id, session };
+        await rpc("split_watch", { id });
+      } else {
+        state.split = { kind, id, chat: state.current?.id };
+        await rpc("split_watch", { id: null });
+      }
+      render();
+    }
+    async function close() {
+      if (!state.split) return;
+      const wasChat = state.split.kind === "chat";
+      state.split = null;
+      render();
+      if (wasChat) await rpc("split_watch", { id: null }).catch(() => {});
+    }
+
+    /* A live update of the chat in the pane. */
+    function receive(session) {
+      if (state.split?.kind !== "chat" || state.split.id !== session.id) return false;
+      state.split.session = session;
+      render();
+      return true;
+    }
+
+    function render() {
+      const pane = $("#split-pane");
+      const split = state.settings.split_view === false ? null : state.split;
+      // A subagent belongs to the chat it ran in; another chat's subagent is not shown here.
+      const agent = split?.kind === "agent" ? (split.chat === state.current?.id ? state.current?.subagents?.[split.id] : null) : null;
+      const session = split?.kind === "chat" ? split.session : null;
+      const shown = !!(session || agent);
+      pane.classList.toggle("hidden", !shown);
+      if (!shown) return;
+      pane.style.width = Math.max(320, Number(state.settings.split_width) || 520) + "px";
+      if (!pane.querySelector(".split-body")) {
+        pane.innerHTML = `<header class="split-head"></header><div class="split-body"><div class="split-messages"></div></div><footer class="split-foot"></footer>`;
+        pane.querySelector(".split-messages")._markup = null;
+      }
+      const running = session ? RUNNING.includes(session.status) : agent?.status === "running";
+      const title = session ? session.title || t("untitled") : agent.name;
+      const where = session ? String(session.project || "").split(/[\\/]/).filter(Boolean).pop() || "" : t("splitSubagent");
+      Transcript.markup(pane.querySelector(".split-head"),
+        `<span class="split-title">${running ? '<span class="spinner"></span>' : icon(session ? "chat" : "agents")}` +
+        `<span><strong title="${escape(title)}">${escape(title)}</strong><small>${escape(where)}</small></span></span>` +
+        (session ? `<button class="icon-button small" data-action="split-main" title="${escape(t("splitOpenHere"))}" aria-label="${escape(t("splitOpenHere"))}">${icon("arrow-left")}</button>` : "") +
+        `<button class="icon-button small" data-action="split-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button>`);
+      const list = pane.querySelector(".split-messages");
+      const scroller = pane.querySelector(".split-body");
+      const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+      transcript.update(list, (session ? session.messages : agent.messages) || [],
+        { id: session ? session.id : state.current.id, name: session ? "Workroom Agent" : agent.name, editable: false });
+      if (stick) scroller.scrollTop = scroller.scrollHeight;
+      const foot = pane.querySelector(".split-foot");
+      if (session) {
+        if (!foot.querySelector("textarea"))
+          foot.innerHTML = `<textarea id="split-prompt" rows="2" placeholder="${escape(t("splitPlaceholder"))}"></textarea>` +
+            `<div class="split-actions"><button class="btn small hidden" data-action="split-stop">${icon("stop")}${escape(t("splitStop"))}</button>` +
+            `<button class="btn primary small" data-action="split-send">${icon("arrow-up")}${escape(t("splitSend"))}</button></div>`;
+        foot.querySelector('[data-action="split-stop"]').classList.toggle("hidden", !running);
+        foot.hidden = false;
+      } else foot.hidden = true;
+    }
+
+    async function send() {
+      const field = $("#split-prompt");
+      const text = field?.value.trim();
+      if (!text || state.split?.kind !== "chat") return;
+      field.disabled = true;
+      try {
+        // Sent from the pane: the open chat stays the one in front.
+        const session = await rpc("send", { id: state.split.id, text, split: true, model: state.split.session?.options?.model || state.model,
+          permission_mode: state.split.session?.options?.permission_mode || state.permission });
+        field.value = "";
+        receive(session);
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        field.disabled = false;
+        field.focus();
+      }
+    }
+
+    async function handle(action, data) {
+      switch (action) {
+        case "split-open":
+          await open("chat", data.id);
+          return true;
+        case "split-agent":
+          await open("agent", data.id);
+          return true;
+        case "split-close":
+          await close();
+          return true;
+        case "split-main": {
+          const id = state.split?.id;
+          await close();
+          if (id) await selectSession(id);
+          return true;
+        }
+        case "split-send":
+          await send();
+          return true;
+        case "split-stop":
+          if (state.split?.kind === "chat") await rpc("cancel", { id: state.split.id });
+          return true;
+        default:
+          return false;
+      }
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.target?.id === "split-prompt" && event.key === "Enter" && !event.shiftKey && !isBusy()) {
+        event.preventDefault();
+        send();
+      }
+    });
+
+    return { open, close, receive, render, handle };
+  } };
+})();

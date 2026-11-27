@@ -1,0 +1,2988 @@
+"""Small allowlisted RPC boundary between the local UI and Python services."""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import secrets
+from copy import deepcopy
+from pathlib import Path
+import shutil
+import tempfile
+import time
+import uuid
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
+from PySide6.QtWidgets import QFileDialog
+
+from .engine.process import AgentProcess
+from .terminal_host import TerminalHost
+from .services.settings import Settings, atomic_json
+from .services.store import Store, now, apply_event, backup_sessions
+from .services import workspace
+from .services import export as chat_export, extensions, notifications, search as chat_search
+from .services.outputs import Outputs
+from .services.changes import ChangeTracker
+from .services.browser import relay_request
+from .services import cli_import, external_models, goals, icons as icon_files, sampling, schedules, skills, themes, transfers, turns
+from .services import stats as chat_stats_service, voice
+from datetime import datetime
+from .services.mcp import NAME, configured_servers, import_servers, server_config
+from .services.notebook import Notebook
+from .services.instructions import read_instructions, write_instructions
+
+VERSION = "0.3.0"
+IMAGE_KINDS = {b"\x89PNG\r\n\x1a\n": ".png", b"\xff\xd8\xff": ".jpg", b"GIF87a": ".gif", b"GIF89a": ".gif"}
+THUMB = re.compile(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{1,400000}")
+
+
+def decode_images(rows, limit=6, largest=15 * 2 ** 20):
+    """Pictures pasted or dropped into the composer: (name, extension, bytes, thumbnail).
+    The kind comes from the bytes, not the name; the thumbnail is shown in the chat."""
+    pictures = []
+    for row in rows[:limit]:
+        if not isinstance(row, dict):
+            continue
+        data_url = str(row.get("data", ""))
+        try:
+            data = base64.b64decode(data_url.split(",", 1)[1] if data_url.startswith("data:") else data_url, validate=True)
+        except (ValueError, IndexError):
+            raise ValueError("An attached image could not be read") from None
+        if len(data) > largest:
+            raise ValueError("An attached image is larger than 15 MB")
+        extension = next((suffix for magic, suffix in IMAGE_KINDS.items() if data.startswith(magic)), None)
+        if extension is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            extension = ".webp"
+        if extension is None:
+            raise ValueError("Attach PNG, JPEG, GIF or WebP images")
+        thumb = str(row.get("thumb", ""))
+        pictures.append((str(row.get("name") or "image")[:120], extension, data, thumb if THUMB.fullmatch(thumb) else ""))
+    return pictures
+
+
+# A dropped text file this size or smaller goes into the message itself; a larger one is a path.
+INLINE_FILE_CHARS = 200_000
+
+
+def decode_files(rows, limit=8, largest=20 * 2 ** 20):
+    """Files dragged into the composer from any folder: (name, bytes). The browser never says
+    where a dropped file lives, so its contents come with the message."""
+    files = []
+    for row in rows[:limit]:
+        if not isinstance(row, dict):
+            continue
+        data_url = str(row.get("data", ""))
+        try:
+            data = base64.b64decode(data_url.split(",", 1)[1] if data_url.startswith("data:") else data_url, validate=True)
+        except (ValueError, IndexError):
+            raise ValueError("An attached file could not be read") from None
+        if len(data) > largest:
+            raise ValueError("An attached file is larger than 20 MB")
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", Path(str(row.get("name") or "file")).name).strip(" .")[:120] or "file"
+        files.append((name, data))
+    return files
+
+
+def file_text(data):
+    """The text of a file, or None for a binary one."""
+    try:
+        if data[:2] in {b"\xff\xfe", b"\xfe\xff"}:
+            return data.decode("utf-16")
+        return None if b"\x00" in data[:8192] else data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+# Changed without restarting a chat's engine: approvals are pushed, planning rides on each message.
+LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra",
+                # Permission rules are pushed to running engines ("deny always" on a card, Settings).
+                "permission_allow", "permission_ask", "permission_deny"}
+# A turn ended by these is the network's or the model server's fault: it may be tried again.
+NETWORK_ERROR = re.compile(
+    r"connect(ion)?[ _]?(error|refused|reset|aborted|closed)|APIConnectionError|ConnectError|ConnectTimeout|"
+    r"RemoteProtocolError|ReadError|ReadTimeout|timed? ?out|Server disconnected|peer closed|incomplete chunked|"
+    r"No connection could be made|actively refused|Service Unavailable|Bad Gateway|Gateway Time-?out|"
+    r"Internal Server Error|InternalServerError|APITimeoutError|Error code: 5\d\d|\b50[0234]\b", re.I)
+# The engine knows these providers; other API kinds of Other models talk the same way as "auto".
+ENGINE_PROVIDERS = {"auto", "llamacpp", "ollama", "openrouter", "strata"}
+# Fields the sidebar and search need. Everything else stays out of frequent messages.
+SUMMARY_KEYS = ("id", "title", "description", "project", "workspace_id", "pinned", "archived",
+                "status", "created", "updated", "source", "parent_id", "temporary", "background_running", "unread")
+# What a background command looks like to the page: no more than this many per chat.
+BACKGROUND_SHOWN = 30
+# The agent's answer when the user lets a question go unanswered (Settings -> Agent).
+QUESTION_TIMEOUT = ("SYSTEM EVENT: The user did not answer within {minutes} min and may be away from the computer. "
+                    "Do not wait for them and do not ask this question again now. Choose the most reasonable option "
+                    "yourself from what you know, continue the task, and say in your final answer which assumption you made.")
+# An automatic notification is skipped when the agent sent one this recently.
+NOTIFIED_RECENTLY = 90
+# Several chats at once from the sidebar: what can be done to them.
+BULK_ACTIONS = {"archive", "unarchive", "pin", "unpin", "move", "trash"}
+# Engine events that add to the newest message (and may begin it).
+MESSAGE_EVENTS = {"content", "thinking", "thinking_done", "tool_args", "tool_call", "tool_result", "error", "cancelled",
+                  "done", "notice", "thinking_stopped"}
+# With the app's window in front, an approval reaches the phone only if it is still open after this long.
+APPROVAL_GRACE = 30
+# Settings the turn guard reads; they ride on each message, so changing them needs no new engine.
+GUARD_KEYS = ("turn_limit_enabled", "turn_limit_minutes", "turn_limit_calls", "turn_limit_timeout", "turn_limit_default",
+              "loop_guard_enabled", "loop_guard_warn", "loop_guard_ask", "loop_guard_timeout", "language")
+# How often the schedule is looked at, in milliseconds.
+SCHEDULE_TICK = 20000
+
+
+def stamp(owner):
+    """When the newest message of a chat (or a subagent) began, for the time shown beside it.
+    Only live events are stamped: an imported chat keeps no made-up times."""
+    messages = owner.get("messages") or []
+    if messages and "at" not in messages[-1]:
+        messages[-1]["at"] = now()
+
+
+def stale_background(session):
+    """Background commands die with their engine: none of them is running any more."""
+    tasks = session.get("background_tasks") or []
+    for task in tasks:
+        if task.get("status") == "running":
+            task["status"] = "closed"
+    session["background_running"] = 0
+
+
+def temporary_folder() -> str:
+    """A folder of its own in the system's Temp, for a chat started without a project."""
+    root = Path(tempfile.gettempdir()) / "AgentSim"
+    folder = root / f"chat-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    folder.mkdir(parents=True, exist_ok=False)
+    return str(folder.resolve())
+# Sent on demand: these can be large and do not change with every streamed token.
+STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline"}
+# Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
+VOLATILE_KEYS = ("question", "pause", "activity", "goal")
+
+
+class TaskSignals(QObject):
+    done = Signal(object, object)
+
+
+class Task(QRunnable):
+    def __init__(self, function):
+        super().__init__()
+        self.function = function
+        self.signals = TaskSignals()
+
+    def run(self):
+        try:
+            self.signals.done.emit(self.function(), None)
+        except Exception as exc:
+            self.signals.done.emit(None, str(exc))
+
+
+class Bridge(QObject):
+    response = Signal(str)
+    changed = Signal(str)
+    # A message to the user's Telegram bot, heard on the watcher's thread and handled on this one.
+    telegram_event = Signal(object)
+
+    def __init__(self, settings: Settings, parent=None):
+        super().__init__(parent)
+        self.settings = settings
+        self.store = Store(settings.directory)
+        self.sessions = {s["id"]: s for s in self.store.list()}
+        for session in self.sessions.values():
+            # The time since the app closed was not spent working.
+            session.get("stats", {}).pop("turn_started", None)
+            if session.get("goal"):  # a check under way when the app closed is asked again
+                session["goal"].update(checking="", waiting=False)
+            if session.get("status") != "idle":
+                apply_event(session, {"type": "worker_exit"})
+                self.store.save(session)
+            if session.get("background_running") or any(row.get("status") == "running" for row in session.get("background_tasks") or []):
+                stale_background(session)
+                self.store.save(session)
+        self.last_notified = {}  # chat id -> when a notification about it last went out
+        # Questions sent to Telegram to be answered there: message id -> (chat id, question id).
+        self.telegram_questions = {}
+        # Buttons under those messages: token -> {sid, qid, choices, message_id}. A token is made
+        # for one card, so an old button can never answer a newer question.
+        self.telegram_buttons = {}
+        self.telegram_error = ""
+        # llama.cpp KV-cache slots: chat id -> slot, the chats in the order they were last used,
+        # and how many slots the server has (0 until an engine has asked it).
+        self.slots, self.slot_recent, self.llama_total = {}, [], 0
+        # Whether the app's window is in front, as the page last said (approvals to the phone wait).
+        self.window_focused = False
+        # Scheduled tasks: only times after this start count (none is caught up), each task's last
+        # run is kept in schedule-state.json, and a task for a busy chat waits for it to be free.
+        self.schedule_since = datetime.now()
+        self.schedule_state = self.load_schedule_state()
+        self.pending_schedules = {}
+        self.replies = notifications.ReplyWatcher(self.telegram_event.emit)
+        self.telegram_event.connect(self.telegram_received)
+        self.processes = {}
+        self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
+        self.pending_background = {}  # chat id -> background results waiting for the chat to be free
+        self.pending_steering = {}  # chat id -> the user's mid-turn messages its last turn did not take ({id, text})
+        self.takes = {}  # message id -> (rpc id, chat id): a message being taken back from the engine
+        self.network_failed = {}  # chat id -> the network or server error that ended its turn
+        self.retries = {}  # chat id -> automatic retries made since the last turn that went through
+        self.fallback_chats = set()  # chats on the fallback model until the main server answers again
+        # Commands for the page (from the tray) while no window is open: they wait for it.
+        self.page_queue = []
+        self.page_connected = lambda: True
+        self.last_diagnostics = {}
+        self.process_options = {}
+        self.dirty = set()
+        self.ui_dirty = set()
+        self.tasks = set()
+        self.configuration_revision = 0
+        self.dialog_owner = None
+        self.incremental = False
+        self.visible = None
+        self.published = {}
+        self.published_agents = {}
+        self.dirty_agents = {}
+        self.published_summaries = {}
+        self.published_catalogs = {}
+        self.published_timelines = {}  # chat id -> the timeline version the page has
+        self.split = None  # the chat shown beside the open one (split view)
+        # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
+        self.terminal_host = TerminalHost(self)
+        self.notebook = Notebook(settings.directory)
+        self.tool_cache = self.load_tool_cache()
+        self.probe = None
+        self.probe_queue = []
+        self.pool = QThreadPool(self)
+        self.flush_timer = QTimer(self)
+        self.flush_timer.timeout.connect(self.flush)
+        self.flush_timer.start(2000)
+        self.ui_timer = QTimer(self)
+        self.ui_timer.timeout.connect(self.publish_dirty)
+        self.ui_timer.start(self.render_interval())
+        # The trash forgets old chats and the database gets its daily copy: now and every hour.
+        self.maintain_storage()
+        self.storage_timer = QTimer(self)
+        self.storage_timer.timeout.connect(self.maintain_storage)
+        self.storage_timer.start(3600 * 1000)
+        self.schedule_timer = QTimer(self)
+        self.schedule_timer.timeout.connect(self.run_schedules)
+        self.schedule_timer.start(SCHEDULE_TICK)
+        # While a chat is on the fallback model, the main server is asked now and then.
+        self.fallback_timer = QTimer(self)
+        self.fallback_timer.timeout.connect(self.check_main_server)
+
+    @property
+    def trash_directory(self):
+        return self.settings.directory / "trash"
+
+    @property
+    def backup_directory(self):
+        return self.settings.directory / "backups"
+
+    def maintain_storage(self):
+        for identifier in self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))):
+            self.remove_folder(self.trash_directory / identifier, self.trash_directory)
+        keep = int(self.settings.values.get("backup_keep", 7))
+        store, folder = self.store, self.backup_directory
+        task = Task(lambda: store.backup(folder, keep))
+        self.tasks.add(task)
+        task.signals.done.connect(lambda _value, error, task=task: (self.tasks.discard(task),
+                                  print("Database copy: " + error) if error else None))
+        self.pool.start(task)
+
+    @staticmethod
+    def remove_folder(folder, root):
+        if folder.is_dir() and folder.resolve().is_relative_to(root.resolve()):
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def forget_session(self, sid):
+        """Drop a chat from memory and from every cache the page is fed from."""
+        self.sessions.pop(sid, None)
+        self.dirty.discard(sid)
+        self.ui_dirty.discard(sid)
+        self.last_diagnostics.pop(sid, None)
+        self.pending_background.pop(sid, None)
+        self.slots.pop(sid, None)
+        self.terminal_host.forget(sid)
+        if sid in self.slot_recent:
+            self.slot_recent.remove(sid)
+        for cache in (self.published, self.published_agents, self.dirty_agents,
+                      self.published_summaries, self.published_catalogs):
+            cache.pop(sid, None)
+        if self.visible == sid:
+            self.visible = None
+
+    def trash_session(self, session):
+        """Delete from the list, not for good: the chat and its engine folder wait in the trash."""
+        sid = session["id"]
+        self.stop_process(sid)
+        self.store.trash(sid)
+        self.forget_session(sid)
+        runtime = self.settings.directory / "runtime" / sid
+        if runtime.is_dir() and runtime.resolve().is_relative_to(self.settings.directory / "runtime"):
+            target = self.trash_directory / sid
+            self.remove_folder(target, self.trash_directory)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                shutil.move(str(runtime), str(target))
+            except OSError as exc:
+                print(f"Trash: the engine folder of {sid} stays in runtime: {exc}")
+
+    def restore_session(self, sid):
+        session = self.store.restore(sid)
+        stale_background(session)
+        source, runtime = self.trash_directory / sid, self.settings.directory / "runtime" / sid
+        if source.is_dir() and not runtime.exists():
+            runtime.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(source), str(runtime))
+        self.sessions[sid] = session
+        self.mark(session, True)
+        return session
+
+    def layout(self):
+        try:
+            data = json.loads((self.settings.directory / "ui-layout.json").read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def save_layout(self, key, value):
+        if key != "settings" or not isinstance(value, dict):
+            raise ValueError("Unknown layout")
+        try:
+            width, height = int(value.get("width") or 0), int(value.get("height") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("Unknown layout") from None
+        layout = self.layout()
+        layout[key] = {"width": max(0, min(10000, width)), "height": max(0, min(10000, height)),
+                       "maximized": bool(value.get("maximized"))}
+        atomic_json(self.settings.directory / "ui-layout.json", layout)
+        return layout
+
+    def extensions_view(self):
+        return {"extensions": extensions.list_extensions(self.settings.directory, self.settings.values.get("extensions_enabled", []),
+                                                         self.settings.values.get("builtin_extensions_off", [])),
+                "examples": extensions.examples(), "folder": str(extensions.folder_of(self.settings.directory))}
+
+    def trash_view(self):
+        backups = sorted(self.backup_directory.glob("sessions-????-??-??.sqlite3"), reverse=True) if self.backup_directory.is_dir() else []
+        return {"chats": self.store.trashed(), "days": int(self.settings.values.get("trash_days", 30)),
+                "backups": [{"name": path.name, "date": path.stem.removeprefix("sessions-"), "size": path.stat().st_size}
+                            for path in backups]}
+
+    def backup_path(self, name):
+        path = (self.backup_directory / str(name)).resolve()
+        if not re.fullmatch(r"sessions-\d{4}-\d{2}-\d{2}\.sqlite3", str(name)) or not path.is_file():
+            raise ValueError("This database copy no longer exists")
+        return path
+
+    def backup_missing(self, path, present):
+        """Chats in a database copy that are neither in the list nor in the trash now.
+        Runs away from the UI thread: present is gathered before, on the thread owning the store."""
+        return [{"id": row["id"], "title": row.get("title", ""), "project": row.get("project", ""),
+                 "updated": row.get("updated", ""), "messages": len(row.get("messages") or [])}
+                for row in sorted(backup_sessions(path), key=lambda row: str(row.get("updated", "")), reverse=True)
+                if row["id"] not in present]
+
+    def restore_from_backup(self, name, sid):
+        if sid in self.sessions:
+            raise ValueError("This chat is already in the list")
+        session = next((row for row in backup_sessions(self.backup_path(name)) if row["id"] == sid), None)
+        if session is None:
+            raise ValueError("This chat is not in the copy")
+        session["status"] = "idle"
+        session.pop("question", None)
+        stale_background(session)
+        self.store.purge(sid)
+        self.store.save(session)
+        # The engine's own memory of the chat is not in the copy: it is rebuilt from the messages.
+        memory = self.settings.directory / "runtime" / sid / "memory.json"
+        if not memory.exists():
+            atomic_json(memory, transfers.edited_memory(session["messages"]))
+        self.sessions[sid] = session
+        self.mark(session, True)
+        return session
+
+    def dialog_parent(self):
+        return self.dialog_owner() if self.dialog_owner else self.parent()
+
+    def render_interval(self):
+        return round(1000 / max(5, min(60, int(self.settings.values["render_fps"]))))
+
+    def worker_options(self):
+        ui = {"protected_key", "theme", "language", "font_size", "render_fps",
+              "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
+              "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
+              "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes",
+              # The app's own business: the trash, copies, question timer and the Telegram details.
+              "trash_days", "backup_keep", "ask_user_timeout", "notifications_enabled", "telegram_chat_id",
+              "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
+              "extensions_enabled", "builtin_extensions_off", "telegram_approvals", "desktop_notifications", "desktop_notify_finished",
+              "desktop_notify_waiting", "desktop_notification_sound", "show_message_time", "composer_history",
+              # Slots ride on each message, so switching them needs no new engine.
+              "llama_slots", "mark_unread", "show_message_tokens", "schedules_enabled", "schedules", *GUARD_KEYS,
+              "show_draft_marks", "auto_retry_enabled", "auto_retry_attempts", "auto_retry_delay", "fallback_model",
+              "tray_enabled", "tray_keep_running", "tray_items", "custom_icons", "app_logo",
+              "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
+              # Sent with each message, or the app's own: none of them needs a new engine.
+              "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
+              "goal_judge", "goal_max_turns", "goal_stall_turns",
+              "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width",
+              "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
+              # The page's own: quoting, links, keys, tab order, statistics, voice input; and the
+              # console, which the app runs (the engine only knows whether its tools are there).
+              "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
+              "voice_enabled", "voice_url", "voice_api", "voice_language", "voice_model", "voice_auto_send",
+              "terminal_shell", "terminal_share", "terminal_share_chars", "terminal_timeout", "terminal_tab_side",
+              "anim_thinking", "anim_tool", "anim_size"}
+        options = {key: value for key, value in self.settings.values.items() if key not in ui}
+        # The turn's timeline is kept while its tab (a built-in extension) is on.
+        options["turn_timeline"] = "turn-timeline" not in (self.settings.values.get("builtin_extensions_off") or [])
+        # The engine only learns whether it may offer send_notification; the app sends the messages.
+        options["notifications_ready"] = self.settings.notifications_ready()
+        # Keys of other models travel apart from the options, which chats save.
+        options["external_agents"] = external_models.for_worker(options.get("external_agents"))
+        return options
+
+    def restart_options(self):
+        """Options that require a new engine process. Approval rules are pushed to live ones."""
+        return {key: value for key, value in self.worker_options().items() if key not in LIVE_OPTIONS}
+
+    def stop_process(self, identifier):
+        process = self.processes.pop(identifier, None)
+        self.process_options.pop(identifier, None)
+        if process:
+            process.shutdown()
+
+    def withdraw(self, session, process):
+        """Stop pressed while the engine was still starting or connecting: the message never
+        reached the model, so it is taken back instead of waiting for the connection first."""
+        sid = session["id"]
+        if process is not None:
+            process.outbox.clear()
+            self.processes.pop(sid, None)
+            self.process_options.pop(sid, None)
+            process.stopping = True
+            process.kill_tree()
+        session["status"] = "idle"
+        session["stats"].pop("turn_started", None)
+        session.pop("question", None)
+        messages = session["messages"]
+        if messages and messages[-1]["role"] == "user":
+            messages.pop()
+        fresh = sid in self.fresh_sessions
+        self.fresh_sessions.discard(sid)
+        if not messages and fresh:
+            # A chat made for this very message disappears with it. Any other chat stays, with
+            # its folder, even when nothing is left in it: deleting it lost a user's chat.
+            self.store.delete(sid)
+            self.forget_session(sid)
+            self.remove_folder(self.settings.directory / "runtime" / sid, self.settings.directory / "runtime")
+            folder = Path(session["project"])
+            if session.get("temporary") and folder.is_dir() and not any(folder.iterdir()) and \
+                    folder.resolve().is_relative_to((Path(tempfile.gettempdir()) / "AgentSim").resolve()):
+                folder.rmdir()  # the empty temporary folder made for this chat
+            return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
+        session["updated"] = now()
+        self.mark(session, True)
+        return {"withdrawn": True, "deleted": False}
+
+    def require_idle(self, session):
+        if session["status"] != "idle" or any(a.get("status") == "running" for a in session.get("subagents", {}).values()):
+            raise ValueError("Stop the current run and its subagents first")
+
+    def update_configuration(self, updates):
+        before = self.restart_options()
+        rules = self.settings.values["mcp_approvals"]
+        permissions = [list(self.settings.values[key]) for key in ("permission_allow", "permission_ask", "permission_deny")]
+        key = self.settings.values.get("protected_key")
+        self.settings.save(updates)
+        if before != self.restart_options() or key != self.settings.values.get("protected_key"):
+            self.configuration_revision += 1
+        if rules != self.settings.values["mcp_approvals"]:
+            self.push_approvals()
+        if permissions != [self.settings.values[key] for key in ("permission_allow", "permission_ask", "permission_deny")]:
+            self.push_permissions()
+        self.ui_timer.setInterval(self.render_interval())
+        result = self.settings.public()
+        self.notify("settings", result)
+        return result
+
+    def profile_action(self, method, args):
+        """Settings -> Profiles. Applying one is a change of settings like any other: chats take it
+        with their next message (a new engine where the connection or the agent changed)."""
+        identifier = str(args.get("id") or "")
+        if method == "profile_apply":
+            before = self.restart_options()
+            key = self.settings.values.get("protected_key")
+            permissions = [list(self.settings.values[name]) for name in ("permission_allow", "permission_ask", "permission_deny")]
+            self.settings.apply_profile(identifier)
+            if before != self.restart_options() or key != self.settings.values.get("protected_key"):
+                self.configuration_revision += 1
+            if permissions != [self.settings.values[name] for name in ("permission_allow", "permission_ask", "permission_deny")]:
+                self.push_permissions()
+        elif method == "profile_save":
+            self.settings.save_profile(args.get("name"), identifier)
+        elif method == "profile_rename":
+            self.settings.rename_profile(identifier, args.get("name"))
+        else:
+            self.settings.delete_profile(identifier)
+        result = self.settings.public()
+        self.notify("settings", result)
+        return result
+
+    def push_permissions(self):
+        values = self.settings.values
+        for identifier, process in self.processes.items():
+            process.write({"type": "permission_rules", "allow": values["permission_allow"], "ask": values["permission_ask"],
+                           "deny": values["permission_deny"]})
+            for key in ("permission_allow", "permission_ask", "permission_deny"):
+                if identifier in self.process_options:
+                    self.process_options[identifier][key] = values[key]
+
+    def push_approvals(self):
+        rules = self.settings.values["mcp_approvals"]
+        for identifier, process in self.processes.items():
+            process.write({"type": "mcp_rules", "rules": rules})
+            if identifier in self.process_options:
+                self.process_options[identifier]["mcp_approvals"] = rules
+
+    def workspace_action(self, args):
+        spaces = deepcopy(self.settings.values["workspaces"])
+        identifier = args.get("id")
+        space = next((row for row in spaces if row["id"] == identifier), None)
+        action = args["action"]
+        if action == "save":
+            name = str(args["name"]).strip()[:120]
+            folders = list(dict.fromkeys(str(Path(folder).resolve(strict=True)) for folder in args["folders"][:32]))
+            if not name or not folders or not all(Path(folder).is_dir() for folder in folders):
+                raise ValueError("Enter a workspace name and select at least one folder")
+            if not space:
+                space = {"id": uuid.uuid4().hex}
+                spaces.append(space)
+            space.update(name=name, folders=folders)
+        elif action == "delete":
+            if not space:
+                raise ValueError("Unknown workspace")
+            spaces.remove(space)
+            for session in self.sessions.values():
+                if session.get("workspace_id") == identifier:
+                    session["workspace_id"] = ""
+                    self.mark(session)
+            active = "" if self.settings.values["active_workspace"] == identifier else self.settings.values["active_workspace"]
+            return self.update_configuration({"workspaces": spaces, "active_workspace": active})
+        elif action == "select" and not identifier:
+            return self.update_configuration({"active_workspace": ""})
+        elif action != "select" or not space:
+            raise ValueError("Unknown workspace")
+        folder = args.get("folder") or space["folders"][0]
+        if folder not in space["folders"]:
+            raise ValueError("Choose a folder in this workspace")
+        return self.update_configuration({"workspaces": spaces, "active_workspace": space["id"], "default_project": folder})
+
+    def workspace_of(self, session=None, project=""):
+        spaces = self.settings.values["workspaces"]
+        if session is not None:
+            return next((row for row in spaces if row["id"] == session.get("workspace_id")), None)
+        target = str(Path(project).resolve()).casefold() if project else ""
+        return next((row for row in spaces if target in (folder.casefold() for folder in row["folders"])), None)
+
+    def skill_request(self, identifier, method, args):
+        """Skills page: list, install from a folder, a ZIP or GitHub, read, open and remove."""
+        engine, data = self.settings.values["engine_path"], self.settings.directory
+        target = args.get("target") or self.settings.values["skills_install_target"]
+        custom = str(args.get("custom", self.settings.values["skills_custom_path"]) or "")
+        if target not in skills.TARGETS:
+            raise ValueError("Unknown skills folder")
+
+        def listing():
+            return skills.list_skills(engine, data, target, custom)
+
+        if method == "skill_choose":
+            self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), "Skills folder", custom or str(Path.home())) or None)
+            return
+        if method == "skills":
+            self.background(identifier, listing)
+            return
+        if method in {"skill_text", "skill_open"}:
+            known = {row["path"] for row in listing()}
+            if method == "skill_open" and args.get("folder"):
+                # The destination folder itself, shown after an install.
+                known.add(str(skills.target_dir(engine, data, target, custom)))
+            if args.get("path") not in known:
+                raise ValueError("That skill is not installed in a known folder")
+            if method == "skill_open":
+                QDesktopServices.openUrl(QUrl.fromLocalFile(args["path"]))
+                self.reply(identifier, True)
+            else:
+                self.reply(identifier, (Path(args["path"]) / "SKILL.md").read_text(encoding="utf-8", errors="replace")[:200000])
+            return
+
+        def changed(value):
+            # Engines build their skill catalog at start: the next message restarts them.
+            self.configuration_revision += 1
+            value = value if isinstance(value, dict) else {}
+            return {**value, "skills": listing(), "folder": str(skills.target_dir(engine, data, target, custom))}
+
+        if method == "skill_remove":
+            path = str(args.get("path", ""))
+            self.background(identifier, lambda: skills.remove(path, engine, data, target, custom) or {}, changed)
+            return
+        destination = skills.target_dir(engine, data, target, custom)
+        replace = bool(args.get("replace"))
+        kind = args.get("kind")
+        if kind == "github":
+            url = str(args.get("url", ""))
+            skills.parse_github(url)
+            self.background(identifier, lambda: skills.install_github(url, destination, replace), changed)
+            return
+        source = args.get("path") or (
+            QFileDialog.getExistingDirectory(self.dialog_parent(), "Skill folder") if kind == "folder"
+            else QFileDialog.getOpenFileName(self.dialog_parent(), "Skill archive", "", "ZIP (*.zip)")[0])
+        if not source:
+            self.reply(identifier, None)
+            return
+        work = (lambda: skills.install_from(Path(source), destination, replace)) if kind == "folder" else \
+            (lambda: skills.install_zip(Path(source), destination, replace))
+        self.background(identifier, lambda: {**work(), "path": source}, changed)
+
+    def agent_request(self, parent, event):
+        """The agent's start_session and session_status tools; the answer goes straight back."""
+        payload = event.get("payload") or {}
+        try:
+            value = self.spawn_session(parent, payload) if event["type"] == "spawn_session" else self.child_status(parent, payload)
+        except Exception as exc:
+            value = {"error": str(exc)}
+        process = self.processes.get(parent["id"])
+        if process:
+            process.write({"type": "answer", "id": payload.get("id"), "value": value})
+
+    def spawn_session(self, parent, payload):
+        task = str(payload.get("task", "")).strip()
+        if not task:
+            raise ValueError("The session needs a task")
+        roots = [Path(parent["project"]).resolve(), *(Path(folder).resolve() for folder in self.extra_folders(parent))]
+        folder = str(payload.get("folder") or "").strip()
+        target = Path(folder).expanduser() if folder else roots[0]
+        target = (target if target.is_absolute() else roots[0] / target).resolve()
+        if not target.is_dir() or not any(target == root or target.is_relative_to(root) for root in roots):
+            raise ValueError("Use this chat's folder, one of its workspace folders, or a folder inside them")
+        options = parent.get("options", {})
+        child = self.store.create(str(target), self.settings.public())
+        child.update(title=(str(payload.get("title") or "").strip() or task.splitlines()[0])[:75], parent_id=parent["id"],
+                     workspace_id=parent.get("workspace_id", ""), description=("\u21b3 " + (parent.get("title") or ""))[:120])
+        self.sessions[child["id"]] = child
+        visible = self.visible
+        try:
+            self.send_message({"id": child["id"], "text": task, "model": options.get("model"),
+                               "permission_mode": options.get("permission_mode")})
+        finally:
+            # The chat the user is looking at keeps streaming in full.
+            self.visible = visible
+        return {"session_id": child["id"], "title": child["title"], "folder": str(target)}
+
+    def child_status(self, parent, payload):
+        child = self.sessions.get(str(payload.get("session_id", "")).strip())
+        if not child or child.get("parent_id") != parent["id"]:
+            raise ValueError("No session with that id was started from this chat")
+        answer = next((row for row in reversed(child["messages"]) if row["role"] == "assistant"), {})
+        blocks = answer.get("blocks", [])
+        return {"title": child["title"], "status": child["status"], "folder": child["project"],
+                "waiting_for_user": bool(child.get("question")),
+                "latest_answer": "\n\n".join(block["text"] for block in blocks if block["type"] == "content")[-8000:],
+                "tool_calls_in_latest_answer": sum(block["type"] == "tool" for block in blocks)}
+
+    def extra_folders(self, session):
+        """Every folder of the chat's workspace is reachable; one of them is the working directory."""
+        space = self.workspace_of(session)
+        current = str(Path(session["project"]).resolve()).casefold()
+        return [folder for folder in (space or {}).get("folders", []) if folder.casefold() != current and Path(folder).is_dir()]
+
+    def notify(self, kind, payload):
+        self.changed.emit(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False))
+
+    def reply(self, identifier, result=None, error=None):
+        self.response.emit(json.dumps({"id": identifier, "result": result, "error": error}, ensure_ascii=False))
+
+    def background(self, identifier, function, on_success=None):
+        task = Task(function)
+        self.tasks.add(task)
+
+        def completed(value, error):
+            self.tasks.discard(task)
+            if error is None and on_success is not None:
+                try:
+                    replacement = on_success(value)
+                    value = value if replacement is None else replacement
+                except Exception as exc:
+                    value, error = None, str(exc)
+            self.reply(identifier, value, error)
+
+        task.signals.done.connect(completed)
+        self.pool.start(task)
+
+    @staticmethod
+    def summary(session):
+        return {key: session[key] for key in SUMMARY_KEYS if key in session}
+
+    def summaries(self):
+        return sorted((self.summary(s) for s in self.sessions.values()), key=lambda s: s["updated"], reverse=True)
+
+    def session(self, identifier):
+        if identifier not in self.sessions:
+            raise ValueError("Session not found")
+        return self.sessions[identifier]
+
+    def mark(self, session, immediate=False, full=None):
+        self.dirty.add(session["id"])
+        self.ui_dirty.add(session["id"])
+        if immediate if full is None else full:
+            self.published.pop(session["id"], None)
+            self.published_agents.pop(session["id"], None)
+        if immediate:
+            self.publish_dirty()
+            self.flush()
+
+    @staticmethod
+    def tail_delta(owner, previous):
+        """Describe the last message relative to what the page already has."""
+        messages = owner["messages"]
+        tail = messages[-1] if messages else None
+        delta = {"message_count": len(messages)}
+        if tail is None:
+            return delta, None
+        blocks = tail.get("blocks")
+        if blocks is None:
+            delta["tail"] = tail
+            return delta, None
+        count = len(blocks)
+        if previous and previous["id"] == tail["id"] and previous["count"] <= count:
+            # Only the newest block and still-running tools can change.
+            candidates = sorted(previous["watch"] | set(range(max(0, previous["count"] - 1), count)))
+            changed = []
+            for index in candidates:
+                block, old = blocks[index], previous["blocks"].get(index)
+                if old == block:
+                    continue
+                text, known = block.get("text"), (old or {}).get("text")
+                if isinstance(text, str) and isinstance(known, str) and block["type"] == old["type"] and text.startswith(known):
+                    changed.append((index, {"append": text[len(known):]}))
+                else:
+                    changed.append((index, block))
+            delta.update(tail={key: value for key, value in tail.items() if key != "blocks"},
+                         block_count=count, blocks=changed)
+        else:
+            delta["tail"] = tail
+            candidates = range(count)
+        watch = {index for index in candidates if blocks[index].get("state") == "running"}
+        keep = watch | ({count - 1} if count else set())
+        return delta, {"id": tail["id"], "count": count, "watch": watch,
+                       "blocks": {index: dict(blocks[index]) for index in keep}}
+
+    def agent_deltas(self, session):
+        identifier = session["id"]
+        agents = session.get("subagents") or {}
+        known = self.published_agents.setdefault(identifier, {})
+        changed = self.dirty_agents.pop(identifier, set()) | (set(agents) - set(known))
+        result = {}
+        for key in changed:
+            agent = agents.get(key)
+            if agent is None:
+                continue
+            delta, state = self.tail_delta(agent, known.get(key))
+            known[key] = state
+            result[key] = {**{name: value for name, value in agent.items() if name != "messages"}, **delta}
+        return result
+
+    def publish_dirty(self, full=False):
+        empty = {"id": "", "count": 0, "watch": set(), "blocks": {}}
+        for identifier in list(self.ui_dirty):
+            session = self.sessions.get(identifier)
+            if session is None:
+                continue
+            summary = self.summary(session)
+            if identifier != self.visible and identifier != self.split:
+                # Nothing renders a hidden chat, so only its sidebar row is worth sending.
+                if self.published_summaries.get(identifier) != summary:
+                    self.published_summaries[identifier] = summary
+                    self.notify("session_summary", summary)
+                self.published.pop(identifier, None)
+                self.published_agents.pop(identifier, None)
+                continue
+            self.published_summaries[identifier] = summary
+            previous = self.published.get(identifier)
+            if self.incremental and not full and previous is not None and session["messages"]:
+                delta = {key: value for key, value in session.items() if key not in STREAM_EXCLUDED}
+                delta.update({key: None for key in VOLATILE_KEYS if key not in session})
+                tail, state = self.tail_delta(session, previous)
+                delta.update(tail)
+                agents = self.agent_deltas(session)
+                if agents:
+                    delta["agents"] = agents
+                catalog = session.get("tool_catalog")
+                if catalog is not self.published_catalogs.get(identifier):
+                    self.published_catalogs[identifier] = catalog
+                    delta["tool_catalog"] = catalog
+                # The turns' timelines go only when they changed, not with every streamed token.
+                if session.get("timeline_version") != self.published_timelines.get(identifier):
+                    self.published_timelines[identifier] = session.get("timeline_version")
+                    delta["timeline"] = session.get("timeline") or []
+                self.published[identifier] = state or empty
+                self.notify("session_delta", delta)
+            else:
+                self.notify("session", session)
+                self.published[identifier] = self.tail_delta(session, None)[1] or empty
+                self.published_agents[identifier] = {key: self.tail_delta(agent, None)[1]
+                                                     for key, agent in (session.get("subagents") or {}).items()}
+                self.published_catalogs[identifier] = session.get("tool_catalog")
+                self.published_timelines[identifier] = session.get("timeline_version")
+                self.dirty_agents.pop(identifier, None)
+        self.ui_dirty.clear()
+
+    def flush(self):
+        for identifier in list(self.dirty):
+            if identifier in self.sessions:
+                self.store.save_later(self.sessions[identifier])
+        self.dirty.clear()
+
+    @Slot(str)
+    def request(self, raw):
+        identifier = None
+        try:
+            message = json.loads(raw)
+            identifier, method, args = message["id"], message["method"], message.get("args", {})
+            if method == "bootstrap":
+                self.incremental = args.get("incremental") is True
+                self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
+                                        "translations": self.settings.translations(), "version": VERSION, "layout": self.layout(),
+                                        "defaults": self.settings.defaults(), "commands": self.take_page_queue()})
+            elif method == "layout":
+                # Sizes of the app's own windows (the settings dialog), kept apart from the settings
+                # being edited, so a resize never mixes with an unsaved draft.
+                self.reply(identifier, self.save_layout(str(args.get("key", "")), args.get("value")))
+            elif method == "save_draft":
+                text = str(args.get("text", ""))
+                if len(text) > 250000:
+                    raise ValueError("Draft is too long")
+                attachments = [{"path": str(file["path"]), "size": int(file.get("size", 0))}
+                               for file in args.get("attachments", [])[:8] if isinstance(file, dict) and "path" in file]
+                self.store.save_draft(str(args["id"])[:2000], {"text": text, "attachments": attachments})
+                self.reply(identifier, True)
+            elif method == "catalog":
+                self.background(identifier, self.catalog)
+            elif method == "get_session":
+                session = self.session(args["id"])
+                self.visible = session["id"]
+                if session.pop("unread", None):
+                    self.dirty.add(session["id"])  # opened: the new answer has been seen
+                self.ui_dirty.discard(session["id"])
+                self.published[session["id"]] = self.tail_delta(session, None)[1] or {"id": "", "count": 0, "watch": set(), "blocks": {}}
+                self.published_agents[session["id"]] = {key: self.tail_delta(agent, None)[1]
+                                                        for key, agent in (session.get("subagents") or {}).items()}
+                self.published_catalogs[session["id"]] = session.get("tool_catalog")
+                self.dirty_agents.pop(session["id"], None)
+                self.reply(identifier, session)
+            elif method == "show_session":
+                self.visible = args.get("id")
+                self.reply(identifier, True)
+            elif method == "send":
+                self.reply(identifier, self.send_message(args))
+            elif method == "continue":
+                self.reply(identifier, self.continue_answer(args))
+            elif method == "message_edit":
+                self.reply(identifier, self.edit_message(args))
+            elif method == "workspace":
+                self.reply(identifier, self.workspace_action(args))
+            elif method == "workspace_folder":
+                self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Workspace folder")) or None)
+            elif method == "instructions":
+                project = self.session(args["id"])["project"] if args.get("id") else self.settings.values["default_project"]
+                if not project or not Path(project).is_dir():
+                    raise ValueError("Choose a project folder first")
+                if "text" in args:
+                    write_instructions(project, str(args["text"]))
+                self.reply(identifier, read_instructions(project))
+            elif method == "notes":
+                if args.get("action") == "save":
+                    self.notebook.save(args["title"], args["body"], args.get("previous", ""))
+                elif args.get("action") == "delete":
+                    self.notebook.delete(args["title"])
+                self.reply(identifier, self.notebook.search(args.get("query", "")))
+            elif method == "mcp_import":
+                servers = import_servers(args.get("text", ""))
+                overrides = {**self.settings.values["mcp_overrides"], **servers}
+                enabled = list(dict.fromkeys([*self.settings.values["mcp_enabled"], *servers]))
+                self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled})
+                self.background(identifier, self.catalog)
+            elif method == "mcp_config":
+                name = str(args["name"])
+                if not NAME.fullmatch(name):
+                    raise ValueError("Invalid MCP server name")
+                overrides = {**self.settings.values["mcp_overrides"]}
+                action = args.get("action")
+                if action == "get":
+                    servers = configured_servers(self.settings.values["engine_path"], overrides)
+                    self.reply(identifier, servers.get(name))
+                    return
+                if action == "restore":
+                    overrides.pop(name, None)
+                elif action == "remove":
+                    overrides[name] = None
+                else:
+                    overrides[name] = server_config(args["config"])
+                enabled = self.settings.values["mcp_enabled"]
+                if action == "remove":
+                    enabled = [server for server in enabled if server != name]
+                elif action == "save" and name not in enabled:
+                    enabled = [*enabled, name]
+                self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled})
+                self.background(identifier, self.catalog)
+            elif method == "mcp_live":
+                self.reply(identifier, self.live_tools(args))
+            elif method in {"skills", "skill_install", "skill_remove", "skill_text", "skill_open", "skill_choose"}:
+                self.skill_request(identifier, method, args)
+            elif method == "sampling_defaults":
+                host, key = self.settings.values["ollama_host"], self.settings.api_key()
+                self.background(identifier, lambda: sampling.server_defaults(host, key))
+            elif method == "external_test":
+                profile = dict(args.get("profile") or {})
+                # A key typed on the page and not saved yet, else the stored one.
+                key = str(profile.pop("api_key", "") or "").strip() or external_models.keys(
+                    self.settings.values["external_agents"]).get(str(profile.get("id")), "")
+                self.background(identifier, lambda: external_models.test(profile, key))
+            elif method == "server_metrics":
+                from .services.server_metrics import fetch
+                host, key = self.settings.values["ollama_host"], self.settings.api_key()
+                self.background(identifier, lambda: fetch(host, key))
+            elif method == "mcp_allow":
+                rule = {"server": str(args["server"]), "tool": str(args["tool"]), "args": args.get("args")}
+                # Allowing a tool from the card also lifts its exception from the server's allow-all.
+                rules = [row for row in self.settings.values["mcp_approvals"] if not (
+                    row.get("ask") and row["server"] == rule["server"] and row["tool"] == rule["tool"] and rule["args"] is None)]
+                if rule not in rules:
+                    rules.append(rule)
+                self.update_configuration({"mcp_approvals": rules})
+                self.reply(identifier, True)
+            elif method == "cancel":
+                session = self.session(args["id"])
+                process = self.processes.get(args["id"])
+                if session["status"] == "starting" and (process is None or not process.ready):
+                    self.reply(identifier, self.withdraw(session, process))
+                else:
+                    if process:
+                        process.stop_turn()
+                    self.reply(identifier, {"withdrawn": False})
+            elif method in {"stop_tool", "end_pause", "stop_thinking"}:
+                process = self.processes.get(args["id"])
+                if process:
+                    # A subagent's reasoning is stopped from its own tab.
+                    subagent = str(args.get("subagent_id") or "") if method == "stop_thinking" else ""
+                    process.write({"type": method, **({"subagent": subagent} if subagent else {})})
+                self.reply(identifier, True)
+            elif method == "goal":
+                self.reply(identifier, self.goal_action(args))
+            elif method == "regenerate":
+                self.reply(identifier, self.regenerate(args))
+            elif method == "variant":
+                self.reply(identifier, self.choose_variant(args))
+            elif method in {"terminal_open", "terminal_run", "terminal_stop", "terminal_clear"}:
+                self.reply(identifier, self.terminal_host.rpc(method, args))
+            elif method == "chat_stats":
+                self.reply(identifier, self.chat_stats(args))
+            elif method == "voice_transcribe":
+                values = self.settings.values
+                audio = str(args.get("audio") or "")
+                self.background(identifier, lambda: voice.transcribe(values, audio))
+            elif method == "split_watch":
+                # A chat beside the open one: it gets its live updates too.
+                self.split = str(args.get("id") or "") or None
+                if self.split:
+                    self.published.pop(self.split, None)
+                    self.mark(self.session(self.split), True)
+                self.reply(identifier, True)
+            elif method in {"profile_save", "profile_apply", "profile_rename", "profile_delete"}:
+                self.reply(identifier, self.profile_action(method, args))
+            elif method == "subagent_cancel":
+                process = self.processes.get(args["id"])
+                if process:
+                    process.write({"type": "subagent_cancel", "id": args["subagent_id"]})
+                self.reply(identifier, True)
+            elif method == "extensions":
+                self.reply(identifier, self.extensions_view())
+            elif method == "extensions_folder":
+                folder = extensions.folder_of(self.settings.directory)
+                folder.mkdir(parents=True, exist_ok=True)
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+                self.reply(identifier, True)
+            elif method == "extension_example":
+                extensions.install_example(self.settings.directory, str(args.get("name", "")))
+                self.reply(identifier, self.extensions_view())
+            elif method == "extension_docs":
+                self.reply(identifier, extensions.docs(self.settings.values.get("language", "ru")))
+            elif method == "context_breakdown":
+                # Counted by the chat's engine; the answer arrives as the chat's context_breakdown.
+                process = self.processes.get(args["id"])
+                if process is None or not process.ready:
+                    raise ValueError("The chat's engine is not running; send a message to start it")
+                process.write({"type": "context_breakdown", "exact": bool(args.get("exact"))})
+                self.reply(identifier, True)
+            elif method == "subagent_stop_tool":
+                # Only the tool the subagent runs now; the subagent hears why and goes on.
+                process = self.processes.get(args["id"])
+                if process:
+                    process.write({"type": "subagent_stop_tool", "id": str(args["subagent_id"]),
+                                   "reason": str(args.get("reason") or "")[:2000]})
+                self.reply(identifier, True)
+            elif method in {"tool_output", "tool_media", "session_diff", "session_changes", "browser"}:
+                session = self.session(args["id"])
+                runtime = self.settings.directory / "runtime" / session["id"]
+                if method == "tool_output":
+                    self.background(identifier, lambda: Outputs(runtime).read(args["output_id"], args.get("offset", 0), args.get("limit", 24000)))
+                elif method == "tool_media":
+                    self.background(identifier, lambda: Outputs(runtime).media(args["media_id"]))
+                elif method == "session_diff":
+                    self.background(identifier, lambda: ChangeTracker(session["project"], runtime).diff(args["path"]))
+                elif method == "session_changes":
+                    self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary())
+                else:
+                    def browser_updated(value):
+                        connected = bool(value.get("connected"))
+                        if self.sessions.get(session["id"]) is session and session.get("browser_connected") != connected:
+                            session["browser_connected"] = connected
+                            self.mark(session)
+                    self.background(identifier, lambda: relay_request(runtime, args.get("action", "frame"), args.get("args", {})), browser_updated)
+            elif method == "browser_start":
+                if not self.settings.values.get("use_mcp") or not self.settings.values.get("mcp_enabled"):
+                    raise ValueError("Enable MCP and select browser_tools_server in Settings")
+                session = self.session(args["id"]) if args.get("id") else None
+                project = session["project"] if session else self.settings.values.get("default_project", "")
+                if not project or not Path(project).is_dir():
+                    raise ValueError("Choose a project folder first")
+                if not session:
+                    session = self.store.create(project, self.settings.public())
+                    session["workspace_id"] = self.settings.values["active_workspace"]
+                    session["title"] = "Browser · " + Path(project).name
+                    self.sessions[session["id"]] = session
+                session["browser_connected"] = True
+                if (session["id"] in self.processes and
+                        self.process_options[session["id"]].get("configuration_revision") != self.configuration_revision):
+                    self.require_idle(session)
+                    self.stop_process(session["id"])
+                if session["id"] not in self.processes:
+                    options = self.worker_options()
+                    options["configuration_revision"] = self.configuration_revision
+                    session["engine_only"] = True
+                    session["status"] = "starting"
+                    self.start_process(session, options)
+                self.mark(session, True)
+                self.reply(identifier, session)
+            elif method == "answer":
+                session = self.session(args["id"])
+                question = session.get("question")
+                if not question or question["id"] != args["question_id"]:
+                    raise ValueError("This question is no longer active")
+                process = self.processes.get(args["id"])
+                if process:
+                    process.write({"type": "answer", "id": question["id"], "value": args.get("value")})
+                self.reply(identifier, True)
+            elif method == "permission":
+                session = self.session(args["id"])
+                if args.get("mode") not in {"default", "plan", "acceptEdits", "bypassPermissions"}:
+                    raise ValueError("Invalid permission mode")
+                session["options"]["permission_mode"] = args["mode"]
+                process = self.processes.get(session["id"])
+                if process:
+                    process.write({"type": "permission", "mode": args["mode"]})
+                if session["id"] in self.process_options:
+                    self.process_options[session["id"]]["permission_mode"] = args["mode"]
+                self.mark(session, True)
+                self.reply(identifier, True)
+            elif method == "session_action":
+                session = self.session(args["id"])
+                action = args["action"]
+                if action == "rename":
+                    session["title"] = str(args.get("title", "")).strip()[:180]
+                    if "description" in args:
+                        session["description"] = str(args["description"])[:3000]
+                elif action == "delete":
+                    self.require_idle(session)
+                    if session.get("background_running"):
+                        raise ValueError("Stop this chat's background commands first")
+                    self.store.save(session)  # the newest state goes to the trash, not the last flushed one
+                    self.trash_session(session)
+                    self.reply(identifier, self.summaries())
+                    return
+                elif action in {"pinned", "archived"}:
+                    session[action] = bool(args["value"])
+                elif action == "move":
+                    target = str(args.get("workspace", ""))
+                    if target and not any(row["id"] == target for row in self.settings.values["workspaces"]):
+                        raise ValueError("Unknown workspace")
+                    session["workspace_id"] = target
+                else:
+                    raise ValueError("Unknown session action")
+                self.mark(session, True)
+                self.reply(identifier, self.summaries())
+            elif method == "steering_take":
+                self.take_steering(identifier, args)
+                return
+            elif method == "steering_now":
+                # A message waiting for the agent's step to end goes in now (its reasoning is cut).
+                process = self.processes.get(str(args.get("id") or ""))
+                if process is None:
+                    raise ValueError("No active engine process")
+                process.write({"type": "inject_now", "id": str(args.get("message_id") or "")})
+                self.reply(identifier, True)
+            elif method == "turn_revert":
+                result = self.revert_turn(args)
+                session = self.session(args["id"])
+                runtime = self.settings.directory / "runtime" / session["id"]
+
+                def counted(changes):
+                    # The revert stopped the engine, which counts the changes otherwise: the
+                    # "Files changed" card and the Changes panel count the files as they are now.
+                    apply_event(session, {"type": "file_changes", "payload": changes})
+                    self.mark(session, True)
+                    return result
+                self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary(True), counted)
+            elif method == "turn_diff":
+                session = self.session(args["id"])
+                message = next((row for row in session["messages"] if row["id"] == args.get("message_id")), {})
+                write = next((row for row in turns.files_of(message) if row["path"] == args.get("path")), None)
+                if write is None:
+                    raise ValueError("This turn did not change that file")
+                self.background(identifier, lambda: turns.diff(write))
+            elif method == "deny_always":
+                self.reply(identifier, self.deny_always(args))
+            elif method == "make_shortcut":
+                self.reply(identifier, {"paths": self.make_shortcut()})
+            elif method == "open_svg":
+                path, _ = QFileDialog.getOpenFileName(self.dialog_parent(), "SVG", str(Path.home()), "SVG (*.svg)")
+                if not path:
+                    self.reply(identifier, None)
+                elif Path(path).stat().st_size > icon_files.LIMIT:
+                    raise ValueError("The SVG is larger than 64 KB")
+                else:
+                    self.reply(identifier, icon_files.clean_svg(Path(path).read_text(encoding="utf-8-sig", errors="replace")))
+            elif method == "bookmark":
+                self.reply(identifier, self.set_bookmark(args))
+            elif method == "bookmarks":
+                self.reply(identifier, self.bookmarks(str(args.get("id") or "")))
+            elif method == "schedules_state":
+                self.reply(identifier, self.schedules_view())
+            elif method == "schedule_run":
+                row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == args.get("id")), None)
+                if row is None:
+                    raise ValueError("Save this task first")
+                self.start_schedule(row, manual=True)
+                self.reply(identifier, self.schedules_view())
+            elif method == "session_bulk":
+                self.reply(identifier, self.bulk_action(args))
+            elif method == "fork_session":
+                self.reply(identifier, self.fork_session(args))
+            elif method == "save_settings":
+                keys = {"mcp_overrides", "workspaces", "active_workspace", "default_project"}
+                self.reply(identifier, self.update_configuration({k: v for k, v in args.items() if k not in keys}))
+            elif method == "use_temporary":
+                # No project: the next chat gets a temporary folder of its own when it starts.
+                self.reply(identifier, self.update_configuration({"default_project": "", "active_workspace": ""}))
+            elif method == "use_folder":
+                project = str(Path(args["folder"]).resolve(strict=True))
+                space = self.workspace_of(project=project)
+                self.reply(identifier, self.update_configuration({"default_project": project,
+                                                                  "active_workspace": space["id"] if space else ""}))
+            elif method == "choose_project":
+                path = QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Project folder"), self.settings.values.get("default_project") or str(Path.home()))
+                if path:
+                    space = self.workspace_of(project=path)
+                    self.settings.save({"default_project": path, "active_workspace": space["id"] if space else ""})
+                self.reply(identifier, path or None)
+            elif method == "choose_engine":
+                self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), "agent_sim", self.settings.values["engine_path"]) or None)
+            elif method == "choose_python":
+                self.reply(identifier, QFileDialog.getOpenFileName(self.dialog_parent(), "Python", "", ("Python (python.exe pythonw.exe)" if os.name == "nt" else "Python (python python3 python3.*)") + ";;All files (*)")[0] or None)
+            elif method == "attach":
+                paths, _ = QFileDialog.getOpenFileNames(self.dialog_parent(), args.get("title", "Attach files"), args.get("project") or str(Path.home()))
+                root = Path(args["project"]).resolve()
+                results = []
+                for raw_path in paths[:8]:
+                    path = Path(raw_path).resolve()
+                    if not path.is_relative_to(root):
+                        raise ValueError("Choose attachments inside the selected project")
+                    relative = path.relative_to(root).as_posix()
+                    file = workspace.read_file(str(root), relative)
+                    results.append({"path": relative, "size": file["size"]})
+                self.reply(identifier, results)
+            elif method in {"files", "read_file", "diff", "git_status"}:
+                project = self.session(args["id"])["project"] if args.get("id") else args["project"]
+                if not args.get("id") and str(Path(project).resolve()) != str(Path(self.settings.values["default_project"]).resolve()):
+                    raise ValueError("Choose this project using the folder selector first")
+                functions = {"files": workspace.list_directory, "read_file": workspace.read_file, "diff": workspace.diff_file}
+                self.background(identifier, lambda: workspace.git_status(project) if method == "git_status" else functions[method](project, args.get("path", "")))
+            elif method == "models":
+                # This task receives the credential only in Python, never through the WebChannel.
+                options = dict(self.settings.values)
+                key = self.settings.api_key()
+                if not key:
+                    import configparser, os
+                    parser = configparser.ConfigParser(interpolation=None)
+                    parser.read(Path(options["engine_path"]) / "config.ini", encoding="utf-8")
+                    key = os.environ.get("AGENT_SIM_API_KEY") or parser.get("agent_sim", "api_key", fallback="")
+                self.background(identifier, lambda: workspace.discover_models(options, key))
+            elif method == "diagnostics":
+                process = self.processes.get(args["id"])
+                self.reply(identifier, process.diagnostics if process else self.last_diagnostics.get(args["id"], ""))
+            elif method == "export":
+                self.reply(identifier, self.export_session(args["id"]))
+            elif method == "trash":
+                self.reply(identifier, self.trash_view())
+            elif method == "trash_restore":
+                session = self.restore_session(str(args["id"]))
+                self.reply(identifier, {"session": self.summary(session), "sessions": self.summaries(), **self.trash_view()})
+            elif method == "trash_purge":
+                for sid in self.store.purge(str(args.get("id") or "")):
+                    self.remove_folder(self.trash_directory / sid, self.trash_directory)
+                self.reply(identifier, self.trash_view())
+            elif method == "backup_chats":
+                path = self.backup_path(str(args.get("name", "")))
+                present = set(self.sessions) | {row["id"] for row in self.store.trashed()}
+                self.background(identifier, lambda: self.backup_missing(path, present))
+            elif method == "backup_restore":
+                session = self.restore_from_backup(str(args.get("name", "")), str(args.get("id", "")))
+                self.reply(identifier, {"session": self.summary(session), "sessions": self.summaries()})
+            elif method == "open_backups":
+                self.backup_directory.mkdir(parents=True, exist_ok=True)
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.backup_directory)))
+                self.reply(identifier, True)
+            elif method == "search":
+                query, sessions = str(args.get("query", ""))[:200], list(self.sessions.values())
+                raw = args.get("filters") if isinstance(args.get("filters"), dict) else {}
+                filters = {"bookmarks": bool(raw.get("bookmarks")), "errors": bool(raw.get("errors")),
+                           "since": str(raw.get("since") or "")[:40], "folder": str(raw.get("folder") or "")[:1000]}
+                self.background(identifier, lambda: chat_search.search(sessions, query, filters=filters))
+            elif method == "background_output":
+                self.reply(identifier, self.background_output(self.session(args["id"]), str(args.get("task_id", ""))))
+            elif method == "background_stop":
+                self.stop_background(self.session(args["id"]), str(args.get("task_id", "")))
+                self.reply(identifier, True)
+            elif method == "window_focus":
+                self.window_focused = bool(args.get("focused"))
+                self.reply(identifier, True)
+            elif method == "window_state":
+                # Where the interface window is and how large: it opens the same way next time.
+                from .web_host import save_window_state
+                save_window_state(self.settings.directory, args)
+                self.reply(identifier, True)
+            elif method == "notify_test":
+                token = str(args.get("token") or "").strip() or self.settings.telegram_token()
+                chat = str(args.get("chat_id") or "").strip() or self.settings.values.get("telegram_chat_id", "")
+                text = self.settings.text("notifyTestMessage")
+                self.background(identifier, lambda: notifications.send(token, chat, text))
+            elif method == "cli_sessions":
+                imported = {s["source"]["id"]: s["id"] for s in self.sessions.values() if s.get("source", {}).get("kind") == "cli"}
+                engine = self.settings.values["engine_path"]
+                self.background(identifier, lambda: [{**row, "imported": imported.get(row["id"], "")}
+                                                     for row in cli_import.list_sessions(engine)])
+            elif method == "import_cli":
+                self.import_cli(identifier, str(args["session"]))
+            elif method == "import":
+                self.import_file(identifier)
+            elif method == "reveal_project":
+                project = self.session(args["id"])["project"] if args.get("id") else self.settings.values["default_project"]
+                if project:
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(project))
+                self.reply(identifier, True)
+            elif method == "open_data":
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.settings.directory)))
+                self.reply(identifier, True)
+            elif method == "copy":
+                QGuiApplication.clipboard().setText(str(args.get("text", "")))
+                self.reply(identifier, True)
+            elif method == "copy_image":
+                # A PNG the page drew (the theme preview with its key labels), into the clipboard.
+                data = base64.b64decode(str(args.get("data", "")), validate=True)
+                if data[:4] != bytes([0x89, 0x50, 0x4E, 0x47]) or len(data) > 20_000_000:
+                    raise ValueError("Not a PNG picture")
+                image = QImage.fromData(data, "PNG")
+                if image.isNull():
+                    raise ValueError("The picture could not be read")
+                QGuiApplication.clipboard().setImage(image)
+                self.reply(identifier, True)
+            elif method == "theme_check":
+                # The same check as saving: an imported theme is refused here, with the reason.
+                theme, warnings = themes.check_theme(args.get("theme"))
+                self.reply(identifier, {"theme": theme, "warnings": warnings})
+            elif method == "save_text_file":
+                # A file the user names in a save dialog: theme JSON or the theme documentation.
+                kinds = {"md": "Markdown (*.md)", "json": "JSON (*.json)"}
+                kind = args.get("kind") if args.get("kind") in kinds else "json"
+                name = Path(str(args.get("name") or "file." + kind)).name
+                path, _ = QFileDialog.getSaveFileName(self.dialog_parent(), name, str(Path.home() / name), kinds[kind])
+                if path:
+                    Path(path).write_text(str(args.get("text", ""))[:2000000], encoding="utf-8")
+                self.reply(identifier, bool(path))
+            elif method == "open_text_file":
+                path, _ = QFileDialog.getOpenFileName(self.dialog_parent(), "JSON", str(Path.home()), "JSON (*.json);;All files (*)")
+                if not path:
+                    self.reply(identifier, None)
+                elif Path(path).stat().st_size > 500000:
+                    raise ValueError("The file is too large for a theme")
+                else:
+                    self.reply(identifier, Path(path).read_text(encoding="utf-8-sig"))
+            elif method == "paste":
+                self.reply(identifier, QGuiApplication.clipboard().text())
+            elif method == "open_url":
+                url = QUrl(str(args.get("url", "")))
+                if url.scheme() not in {"http", "https"}:
+                    raise ValueError("Only web links can be opened")
+                QDesktopServices.openUrl(url)
+                self.reply(identifier, True)
+            elif method == "active_sessions":
+                self.reply(identifier, sum(s["status"] in {"running", "starting", "waiting"} for s in self.sessions.values()))
+            else:
+                raise ValueError("Unknown Desktop method")
+        except Exception as exc:
+            self.reply(identifier, error=str(exc))
+
+    def send_message(self, args):
+        text = str(args.get("text", "")).strip()
+        if not text or len(text) > 250000:
+            raise ValueError("Enter a message shorter than 250,000 characters")
+        # /goal (the app's own command, not the engine's): status and clear need no turn.
+        goal = goals.parse(text) if not args.get("automatic") else None
+        if goal is not None and goal[0] != "set":
+            return self.goal_action({"id": args.get("id") or "", "action": goal[0]})
+        # /skill-name task (or /skill use name task): the skill's instructions go with the message,
+        # and the turn starts at once; a slash command of the app or the engine keeps its name.
+        skill, call = None, (skills.invocation(text) if goal is None and not args.get("automatic") else None)
+        if call is not None:
+            values = self.settings.values
+            skill = skills.find_skill(call[0], values["engine_path"], self.settings.directory,
+                                      values["skills_install_target"], values.get("skills_custom_path") or "")
+            if skill is None and call[2]:
+                raise ValueError(f"No skill is named {call[0]}; installed skills are in Settings -> Skills")
+        pictures = decode_images(args.get("images") or [])
+        dropped = decode_files(args.get("files") or [])
+        session = self.session(args["id"]) if args.get("id") else None
+        project = session["project"] if session else self.settings.values.get("default_project", "")
+        temporary = bool(session.get("temporary")) if session else not project
+        if temporary and session is None:
+            # No folder chosen: the chat gets an empty folder of its own in Temp.
+            project = temporary_folder()
+        elif temporary and not Path(project).is_dir():
+            Path(project).mkdir(parents=True, exist_ok=True)  # the system cleared Temp since
+        if not project or not Path(project).is_dir():
+            raise ValueError("Choose an existing project folder first")
+        current = self.worker_options()
+        current["configuration_revision"] = self.configuration_revision
+        if args.get("model"):
+            current["model"] = str(args["model"])
+        if args.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
+            current["permission_mode"] = args["permission_mode"]
+        if pictures and not current.get("vision_enabled"):
+            # The model sees pictures through the engine's view_image tool, which needs vision on.
+            self.settings.save({"vision_enabled": True})
+            current["vision_enabled"] = True
+        attachments = []
+        # A goal is set by its condition, and the condition is the task the agent starts on.
+        prompt = goals.directive(goal[1]) if goal else skills.skill_prompt(skill, call[1]) if skill else text
+        for relative in args.get("attachments", [])[:8]:
+            file = workspace.read_file(project, str(relative))
+            attachments.append({"path": file["path"], "size": file["size"]})
+            prompt += f"\n\n<attached_file path={json.dumps(file['path'])}>\n{file['content']}\n</attached_file>"
+        if len(prompt) > 700000:
+            raise ValueError("Attachments exceed 700,000 characters; attach fewer files")
+        if session is None:
+            session = self.store.create(project, self.settings.public())
+            session["workspace_id"] = "" if temporary else self.settings.values["active_workspace"]
+            if temporary:
+                session["temporary"] = True
+            self.sessions[session["id"]] = session
+            # Made for this message: taking the message back may take the chat with it.
+            self.fresh_sessions.add(session["id"])
+            # A console opened in the new chat before this message is now this chat's own.
+            self.terminal_host.adopt(str(args.get("terminal_draft") or ""), session["id"])
+        if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
+            self.visible = session["id"]
+        current["workspace_folders"] = self.extra_folders(session)
+        # The main model server did not answer: this chat goes on with the fallback model for now.
+        profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
+        if profile:
+            current.update(ollama_host=profile.get("host") or "", model=profile.get("model") or "",
+                           api_provider=profile.get("api_provider") if profile.get("api_provider") in ENGINE_PROVIDERS else "auto",
+                           fallback_profile=profile["id"])
+        # The agent is told it works in a throwaway folder, not in a user's project.
+        current["temporary_project"] = bool(session.get("temporary"))
+        images = []
+        if pictures:
+            # Inside the engine's session folder, which the agent may read without an approval.
+            folder = self.settings.directory / "runtime" / session["id"] / "core" / "attachments"
+            folder.mkdir(parents=True, exist_ok=True)
+            paths = []
+            for name, extension, data, thumb in pictures:
+                path = folder / f"{uuid.uuid4().hex[:12]}{extension}"
+                path.write_bytes(data)
+                paths.append(str(path))
+                images.append({"name": name, "thumb": thumb})
+            prompt += ("\n\n<attached_images>\nThe user attached these images to this message. Look at each one "
+                       "with the view_image tool before you answer:\n" + "\n".join(f"- {path}" for path in paths)
+                       + "\n</attached_images>")
+        if dropped:
+            # A copy in the chat's engine folder, which the agent may read without an approval;
+            # the user's own file stays where it is.
+            folder = self.settings.directory / "runtime" / session["id"] / "core" / "attachments"
+            folder.mkdir(parents=True, exist_ok=True)
+            listed = []
+            for name, data in dropped:
+                path = folder / f"{uuid.uuid4().hex[:8]}-{name}"
+                path.write_bytes(data)
+                attachments.append({"path": name, "size": len(data), "copy": str(path)})
+                text_body = file_text(data)
+                if text_body is not None and len(text_body) <= INLINE_FILE_CHARS and len(prompt) + len(text_body) < 650000:
+                    prompt += f"\n\n<attached_file name={json.dumps(name)} saved={json.dumps(str(path))}>\n{text_body}\n</attached_file>"
+                else:
+                    kind = "text, too long to include" if text_body is not None else "binary"
+                    listed.append(f"- {name} ({len(data):,} bytes, {kind}): {path}")
+            if listed:
+                prompt += ("\n\n<attached_files>\nThe user attached these files to this message; copies are saved at "
+                           "these paths. Open them with your file tools as needed:\n" + "\n".join(listed) + "\n</attached_files>")
+        if session["status"] in {"running", "starting", "waiting"}:
+            process = self.processes.get(session["id"])
+            if not process:
+                raise ValueError("No active engine process")
+            if text.startswith("/") and not skill:
+                raise ValueError("Stop the current turn before running a slash command")
+            # By default it waits for the agent's current step to end instead of cutting it off; until
+            # then the user can take it back.
+            wait = bool(self.settings.values.get("steering_wait", True))
+            message_id = uuid.uuid4().hex
+            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id})
+            session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
+                                        "images": images, "at": now(), **({"pending": True} if wait else {})})
+            # Keep the running assistant as the final message so stream events append to its blocks.
+            if len(session["messages"]) >= 2 and session["messages"][-2]["role"] == "assistant":
+                session["messages"][-2], session["messages"][-1] = session["messages"][-1], session["messages"][-2]
+            self.mark(session, True)
+            return session
+        if not args.get("automatic") and not args.get("continuation"):
+            self.retries.pop(session["id"], None)
+            if goal:
+                session["goal"] = goals.new(goal[1])  # replaces the goal there was
+            elif (session.get("goal") or {}).get("paused"):
+                # The user's word: a goal that waited for it goes on, with its turn limit anew.
+                session["goal"].update(paused="", quiet=0, turns=0, unknown=0)
+                apply_event(session, {"type": "notice", "payload": {"key": "goalResumed", "detail": session["goal"]["condition"][:300]}})
+        note = session.pop("pending_note", None)
+        if note:
+            prompt = note + "\n\n" + prompt
+        session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
+        session["updated"] = now()
+        session["title"] = session["title"] or (goal[1] if goal else text if not args.get("continuation") else "").replace("\n", " ")[:75]
+        if not args.get("continuation"):
+            session["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": text, "attachments": attachments, "images": images,
+                                        "at": now(), **({"automatic": True} if args.get("automatic") else {}),
+                                        **({"goal": True} if args.get("goal") or goal else {}),
+                                        **({"skill": skill["name"]} if skill else {}),
+                                        **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
+        # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
+        session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
+        session["status"] = "starting"
+        self.mark(session, True)
+        process = self.processes.get(session["id"])
+        if process and self.needs_restart(self.process_options.get(session["id"]), current):
+            self.stop_process(session["id"])
+            process = None
+            session["status"] = "starting"
+        if process is None:
+            process = self.start_process(session, current)
+        else:
+            session["status"] = "running"
+        values = self.settings.values
+        process.send({"type": "command" if text.startswith("/") and not goal and not skill else "send", "text": prompt,
+                      "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
+                                        "close": values.get("thinking_stop_close", "")},
+                      "planning": bool(self.settings.values.get("planning_enabled", True)),
+                      "system_prompt": str(args.get("system_prompt") or "")[:20000],
+                      "steering_wait": bool(self.settings.values.get("steering_wait", True)),
+                      "slots": self.slot_plan(session["id"]),
+                      # What the user ran in the chat's console since the agent was last told.
+                      "terminal": self.terminal_host.unseen(session["id"]),
+                      "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
+                      "sampling": sampling.request_fields(self.settings.values["sampling"], self.settings.values["sampling_extra"])})
+        return session
+
+    def slot_plan(self, sid):
+        """Settings -> Provider: each chat keeps its own KV-cache slot on a llama.cpp server, so
+        coming back to it does not make the server read the whole conversation again. With
+        every slot taken, the chat used longest ago gives its slot up. Subagents get the slots
+        no chat holds, then those of the chats used longest ago."""
+        if not self.settings.values.get("llama_slots"):
+            return None
+        total = self.llama_total
+        if total:
+            # The server was restarted with fewer slots: those chats get new ones.
+            for owner in [owner for owner, index in self.slots.items() if index >= total]:
+                self.slots.pop(owner)
+                self.slot_recent.remove(owner)
+        if sid in self.slots:
+            self.slot_recent.remove(sid)
+        else:
+            used = set(self.slots.values())
+            free = [index for index in range(total or len(used) + 1) if index not in used]
+            if free:
+                self.slots[sid] = free[0]
+            else:
+                self.slots[sid] = self.slots.pop(self.slot_recent.pop(0))
+        self.slot_recent.append(sid)
+        held = set(self.slots.values())
+        spare = [index for index in range(total) if index not in held] + \
+                [self.slots[owner] for owner in self.slot_recent if owner != sid]
+        return {"main": self.slots[sid], "spare": spare}
+
+    # Taking back a message sent while the agent works ---------------------------------------------
+    def take_steering(self, rpc, args):
+        """A message the agent has not taken yet goes back to the user: out of the chat, never
+        delivered. Too late once the agent has it."""
+        session = self.session(args["id"])
+        identifier = str(args.get("message_id") or "")
+        message = next((row for row in session["messages"] if row["id"] == identifier and row["role"] == "steering"), None)
+        if message is None or not message.get("pending"):
+            self.reply(rpc, {"ok": False})
+            return
+        rows = self.pending_steering.get(session["id"]) or []
+        row = next((row for row in rows if row.get("id") == identifier), None)
+        if row is not None:
+            rows.remove(row)
+            if not rows:
+                self.pending_steering.pop(session["id"], None)
+            self.takes[identifier] = (rpc, session["id"])
+            self.finish_take(identifier, True)
+            return
+        process = self.processes.get(session["id"])
+        if process is None:
+            self.reply(rpc, {"ok": False})
+            return
+        self.takes[identifier] = (rpc, session["id"])
+        process.write({"type": "inject_cancel", "id": identifier})
+        QTimer.singleShot(3000, lambda: self.finish_take(identifier, False))
+
+    def finish_take(self, identifier, ok):
+        rpc, sid = self.takes.pop(identifier, (None, None))
+        if rpc is None:
+            return
+        session = self.sessions.get(sid)
+        message = next((row for row in (session or {}).get("messages") or [] if row["id"] == identifier), None)
+        if not ok or session is None or message is None:
+            self.reply(rpc, {"ok": False})
+            return
+        session["messages"].remove(message)
+        self.mark(session, True)
+        self.reply(rpc, {"ok": True, "text": message.get("text", ""), "attachments": message.get("attachments") or []})
+
+    # A turn's files: put back ------------------------------------------------------------------
+    def revert_turn(self, args):
+        """Put back the files the turn changed, and every later turn's: the engine starts again so
+        it reads them fresh, and the agent hears of it with the next message."""
+        session = self.session(args["id"])
+        self.require_idle(session)
+        index = next((i for i, row in enumerate(session["messages"]) if row["id"] == args.get("message_id")), None)
+        if index is None:
+            raise ValueError("Message no longer exists")
+        runtime = self.settings.directory / "runtime" / session["id"]
+        restored = turns.revert(session["messages"], index, runtime)
+        self.stop_process(session["id"])
+        names = [Path(path).name for path in restored]
+        apply_event(session, {"type": "notice", "payload": {"key": "turnReverted", "detail": ", ".join(names)[:300]}})
+        apply_event(session, {"type": "turn_finished"})
+        session["pending_note"] = ("[The user reverted the file changes the agent made in an earlier turn and in every turn "
+                                   "after it. These files are back to how they were before that turn (a file it created is "
+                                   "gone): " + ", ".join(restored)[:4000] + ". Read them again before relying on them.]")
+        self.mark(session, True)
+        return {"restored": restored}
+
+    # "Deny always" from an approval card ---------------------------------------------------------
+    def deny_always(self, args):
+        session = self.session(args["id"])
+        question = session.get("question") or {}
+        if question.get("id") != args.get("question_id") or question.get("kind") == "text":
+            raise ValueError("This question is no longer active")
+        rule = " ".join(str(args.get("rule") or "").split())[:400]
+        if not re.fullmatch(r"[\w.*\-]{1,120}(\(.{1,280}\))?", rule):
+            raise ValueError("Invalid permission rule")
+        deny = list(self.settings.values["permission_deny"])
+        if rule not in deny:
+            deny.append(rule)
+            self.update_configuration({"permission_deny": deny})
+        process = self.processes.get(session["id"])
+        if process is not None:
+            process.write({"type": "answer", "id": question["id"], "value": "n"})
+        return {"rule": rule}
+
+    # /goal: the chat works toward a condition, turn after turn ----------------------------------
+    def goal_action(self, args):
+        """The goal bar's buttons and /goal without a condition: status, clear, resume."""
+        session = self.session(args["id"]) if args.get("id") else None
+        action = args.get("action")
+        if session is None:
+            raise ValueError("No goal is set in this chat")
+        goal = session.get("goal")
+        if action == "clear":
+            if goal is None:
+                raise ValueError("No goal is set in this chat")
+            self.goal_end(session, goal, "cleared", "")
+        elif action == "resume" and goal and goal.get("paused"):
+            goal.update(paused="", quiet=0, turns=0, unknown=0)
+            self.note_on_answer(session, "goalResumed", goal["condition"][:300])
+            self.mark(session, True)
+            if session["status"] == "idle":
+                self.send_message({"id": session["id"], "text": goals.continuation(goal["condition"], goal.get("reason") or ""),
+                                   "automatic": True, "goal": True})
+        elif action not in {"status", "resume"}:
+            raise ValueError("Unknown goal action")
+        return session
+
+    def goal_continues(self, session):
+        goal = session.get("goal")
+        return bool(goal and not goal.get("paused"))
+
+    def goal_end(self, session, goal, outcome, reason):
+        """Reached, impossible, or dropped by the user: the goal is over."""
+        session.pop("goal", None)
+        session["goal_last"] = {"condition": goal["condition"], "status": outcome, "reason": reason,
+                                "elapsed": round(time.time() - goal["started"]), "turns": goal.get("turns", 0),
+                                "checks": goal.get("checks", 0)}
+        key = {"achieved": "goalAchieved", "failed": "goalFailed", "cleared": "goalCleared"}[outcome]
+        self.note_on_answer(session, key, goal["condition"][:300] + (" — " + reason if reason else ""))
+        if outcome != "cleared":
+            self.attention(session, "finished")
+        self.mark(session, True)
+
+    def goal_pause(self, session, why, detail=""):
+        """The goal stays, but waits for the user's next message (or Continue on the goal bar)."""
+        goal = session.get("goal")
+        if not goal or goal.get("paused"):
+            return
+        goal["paused"] = why
+        self.note_on_answer(session, "goalPaused_" + why, detail or goal["condition"][:300])
+        self.attention(session, "finished")
+        self.mark(session, True)
+
+    def goal_after_turn(self, sid):
+        """A turn ended: unless more work is on its way, ask whether the goal is met."""
+        session = self.sessions.get(sid)
+        goal = (session or {}).get("goal")
+        if not goal or goal.get("paused") or goal.get("checking") or session["status"] != "idle":
+            return
+        if self.pending_steering.get(sid) or self.pending_background.get(sid):
+            return  # the next turn starts anyway; the check comes when that one ends
+        if session.get("background_running") or any(agent.get("status") == "running"
+                                                     for agent in (session.get("subagents") or {}).values()):
+            # Work left running: its result starts a turn; the check waits for a turn after it.
+            goal["waiting"] = True
+            self.mark(session, True)
+            return
+        goal["waiting"] = False
+        last = session["messages"][-1] if session["messages"] else {}
+        if last.get("role") != "assistant":
+            return
+        if last.get("cancelled"):
+            self.goal_pause(session, "stopped")
+            return
+        if last.get("interrupted"):
+            self.goal_pause(session, "error")
+            return
+        goal["turns"] = goal.get("turns", 0) + 1
+        acted = any(block.get("type") == "tool" for block in last.get("blocks") or [])
+        goal["quiet"] = 0 if acted else goal.get("quiet", 0) + 1
+        self.goal_check(session)
+
+    def goal_check(self, session):
+        goal, sid = session["goal"], session["id"]
+        check = uuid.uuid4().hex[:10]
+        goal["checking"] = check
+        self.mark(session, True)
+        chosen = self.settings.values.get("goal_judge") or ""
+        profile = next((row for row in self.settings.values.get("external_agents") or [] if row.get("id") == chosen), None)
+        if profile is None:
+            process = self.processes.get(sid)
+            if process is None:
+                self.goal_verdict(sid, check, "", "", "the chat's engine is not running")
+            else:
+                process.write({"type": "goal_check", "id": check, "condition": goal["condition"]})
+            return
+        key = external_models.keys([profile]).get(profile["id"], "")
+        condition, copy = goal["condition"], json.loads(json.dumps(session))
+        task = Task(lambda: goals.ask_other_model(profile, key, condition, copy))
+        self.tasks.add(task)
+
+        def answered(result, error):
+            self.tasks.discard(task)
+            verdict, reason = result if error is None else ("", "")
+            self.goal_verdict(sid, check, verdict, reason, str(error)[:300] if error is not None else "")
+        task.signals.done.connect(answered)
+        self.pool.start(task)
+
+    def goal_verdict(self, sid, check, verdict, reason, error=""):
+        session = self.sessions.get(sid)
+        goal = (session or {}).get("goal")
+        if not goal or goal.get("checking") != check:
+            return  # cleared or replaced while it was being checked
+        goal["checking"] = ""
+        if error:
+            verdict, reason = "unknown", "the check failed: " + error
+        goal["checks"] = goal.get("checks", 0) + 1
+        goal["verdict"], goal["reason"] = verdict, reason
+        if verdict == "met":
+            self.goal_end(session, goal, "achieved", reason)
+            return
+        if verdict == "impossible":
+            self.goal_end(session, goal, "failed", reason)
+            return
+        goal["unknown"] = goal.get("unknown", 0) + 1 if verdict == "unknown" else 0
+        self.note_on_answer(session, "goalNotYet" if verdict != "unknown" else "goalUnclear", reason)
+        values = self.settings.values
+        limit = int(values.get("goal_max_turns", 30) or 0)
+        if session["status"] != "idle":
+            self.mark(session, True)  # the user wrote meanwhile: that turn is checked when it ends
+        elif goal["unknown"] >= 3:
+            self.goal_pause(session, "unclear")
+        elif goal.get("quiet", 0) >= int(values.get("goal_stall_turns", 3)):
+            self.goal_pause(session, "stalled")
+        elif limit and goal["turns"] >= limit:
+            self.goal_pause(session, "limit", str(limit))
+        else:
+            self.mark(session, True)
+            try:
+                self.send_message({"id": sid, "text": goals.continuation(goal["condition"], reason),
+                                   "automatic": True, "goal": True})
+            except Exception as exc:
+                self.goal_pause(session, "error", str(exc)[:300])
+
+    def make_shortcut(self, folders=None):
+        """Settings -> About: a shortcut that opens the app with no console window (Windows)."""
+        from sim_gui.app import app_icon
+        from sim_gui.services import shortcut
+        from sim_gui.tray import logo_icon
+        icon = shortcut.save_icon(logo_icon(self.settings.values.get("app_logo") or "", app_icon()),
+                                  self.settings.directory / "agent-sim.ico")
+        return shortcut.make(icon, folders)
+
+    # Network trouble: try again, then the fallback model ----------------------------------------
+    def fallback_profile(self):
+        chosen = self.settings.values.get("fallback_model")
+        return next((row for row in self.settings.values.get("external_agents") or [] if row.get("id") == chosen), None) \
+            if chosen else None
+
+    def after_network_failure(self, session, failure):
+        """True when the turn starts again by itself (a retry, or the fallback model)."""
+        values, sid = self.settings.values, session["id"]
+        made = self.retries.get(sid, 0)
+        if values.get("auto_retry_enabled", True) and made < int(values.get("auto_retry_attempts", 3)):
+            self.retries[sid] = made + 1
+            delay = int(values.get("auto_retry_delay", 10))
+            self.note_on_answer(session, "retryScheduled",
+                                f"{made + 1}/{values.get('auto_retry_attempts', 3)} · {delay} s · {failure[:160]}")
+            QTimer.singleShot(delay * 1000, lambda: self.retry_turn(sid))
+            return True
+        profile = self.fallback_profile()
+        if profile and sid not in self.fallback_chats:
+            self.fallback_chats.add(sid)
+            self.retries.pop(sid, None)
+            self.note_on_answer(session, "fallbackStarted", profile.get("name") or profile.get("model") or "")
+            if not self.fallback_timer.isActive():
+                self.fallback_timer.start(60000)
+            QTimer.singleShot(300, lambda: self.retry_turn(sid))
+            return True
+        self.retries.pop(sid, None)
+        return False
+
+    @staticmethod
+    def note_on_answer(session, key, detail):
+        """A note in the answer that was cut off, not a new message: that answer is the one that
+        goes on, and a message after it would hide it."""
+        last = session["messages"][-1] if session["messages"] else None
+        if last is not None and last["role"] == "assistant":
+            last["blocks"].append({"type": "notice", "text": detail, "key": key, "detail": detail})
+        else:
+            apply_event(session, {"type": "notice", "payload": {"key": key, "detail": detail}})
+            apply_event(session, {"type": "turn_finished"})
+
+    def retry_turn(self, sid):
+        session = self.sessions.get(sid)
+        if not session or session["status"] != "idle":
+            return
+        last = session["messages"][-1] if session["messages"] else {}
+        if not (last.get("interrupted") or last.get("cancelled")):
+            return
+        try:
+            self.continue_answer({"id": sid, "automatic": True})
+        except Exception as exc:
+            apply_event(session, {"type": "notice", "payload": f"Retry failed: {exc}"})
+            apply_event(session, {"type": "turn_finished"})
+            self.mark(session, True)
+
+    def check_main_server(self):
+        """The main model server answers again: chats on the fallback go back to it with their next message."""
+        if not self.fallback_chats:
+            self.fallback_timer.stop()
+            return
+        host, key = self.settings.values.get("ollama_host") or "", self.settings.api_key()
+
+        def ask():
+            import httpx
+            if not host:
+                return False
+            headers = {"Authorization": "Bearer " + key} if key else {}
+            try:
+                return httpx.get(host.rstrip("/") + "/models", headers=headers, timeout=4, follow_redirects=False).status_code < 500
+            except Exception:
+                return False
+
+        def answered(ok, error):
+            self.tasks.discard(task)
+            if error is None and ok:
+                for sid in list(self.fallback_chats):
+                    session = self.sessions.get(sid)
+                    if session is not None:
+                        apply_event(session, {"type": "notice", "payload": {"key": "fallbackEnded", "detail": host}})
+                        if session["status"] == "idle":
+                            apply_event(session, {"type": "turn_finished"})
+                        self.mark(session, True)
+                self.fallback_chats.clear()
+                self.fallback_timer.stop()
+
+        task = Task(ask)
+        self.tasks.add(task)
+        task.signals.done.connect(answered)
+        self.pool.start(task)
+
+    # Commands from the tray for the page ---------------------------------------------------------
+    def page_command(self, command):
+        if self.page_connected():
+            self.notify("page_command", command)
+        else:
+            self.page_queue.append(command)
+
+    def take_page_queue(self):
+        queued, self.page_queue = self.page_queue[-10:], []
+        return queued
+
+    def activity_counts(self):
+        sessions = list(self.sessions.values())
+        return {"running": sum(row["status"] in {"running", "starting"} for row in sessions),
+                "waiting": sum(row["status"] == "waiting" for row in sessions),
+                "background": sum(int(row.get("background_running") or 0) for row in sessions)}
+
+    def set_bookmark(self, args):
+        """A message the user wants to find again; the list is in "Bookmarks"."""
+        session = self.session(args["id"])
+        message = next((row for row in session["messages"] if row["id"] == args.get("message_id")), None)
+        if message is None:
+            raise ValueError("Message no longer exists")
+        if args.get("value"):
+            message["bookmark"] = now()
+        else:
+            message.pop("bookmark", None)
+        self.mark(session, True)
+        return bool(args.get("value"))
+
+    def bookmarks(self, sid=""):
+        """Bookmarked messages of one chat, or of every chat, newest bookmark first."""
+        rows = []
+        for session in ([self.session(sid)] if sid else self.sessions.values()):
+            for message in session["messages"]:
+                if not message.get("bookmark"):
+                    continue
+                if message["role"] == "assistant":
+                    text = "\n\n".join(block.get("text", "") for block in message.get("blocks") or [] if block["type"] == "content")
+                else:
+                    text = str(message.get("text") or "")
+                rows.append({"session_id": session["id"], "title": session.get("title") or "", "message_id": message["id"],
+                             "role": message["role"], "at": message.get("at") or "", "marked": message["bookmark"],
+                             "archived": bool(session.get("archived")), "snippet": " ".join(text.split())[:240]})
+        return sorted(rows, key=lambda row: str(row["marked"]), reverse=True)
+
+    # Scheduled tasks ----------------------------------------------------------------------------
+    def load_schedule_state(self):
+        try:
+            data = json.loads((self.settings.directory / "schedule-state.json").read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def save_schedule_state(self):
+        known = {row["id"] for row in self.settings.values.get("schedules") or []}
+        self.schedule_state = {key: value for key, value in self.schedule_state.items() if key in known}
+        atomic_json(self.settings.directory / "schedule-state.json", self.schedule_state)
+
+    def schedules_view(self):
+        """Each task's last and next start, and why the last one did not happen, for Settings."""
+        current = datetime.now()
+        rows = {}
+        for row in self.settings.values.get("schedules") or []:
+            state = self.schedule_state.get(row["id"]) or {}
+            upcoming = schedules.next_due(row, current) if row.get("enabled") else None
+            rows[row["id"]] = {"last": state.get("last", ""), "error": state.get("error", ""), "chat": state.get("chat", ""),
+                               "next": upcoming.isoformat() if upcoming else "",
+                               "waiting": any(row["id"] in ids for ids in self.pending_schedules.values())}
+        return {"enabled": bool(self.settings.values.get("schedules_enabled", True)), "tasks": rows}
+
+    def run_schedules(self, current=None):
+        if not self.settings.values.get("schedules_enabled", True):
+            return
+        current = current or datetime.now()
+        for row in self.settings.values.get("schedules") or []:
+            state = self.schedule_state.get(row["id"]) or {}
+            if schedules.due(row, current, self.schedule_since, schedules.moment(state.get("last"))):
+                self.start_schedule(row, current=current)
+
+    def start_schedule(self, row, manual=False, current=None):
+        """Start a task now: in its own new chat, or in its chat once that chat is free."""
+        state = self.schedule_state.setdefault(row["id"], {})
+        state.update(last=(current or datetime.now()).replace(microsecond=0).isoformat(), error="")
+        try:
+            if row["target"] == "chat":
+                session = self.sessions.get(row["session_id"])
+                if session is None:
+                    raise ValueError("The chat of this task is gone")
+                if session["status"] != "idle":
+                    queued = self.pending_schedules.setdefault(session["id"], [])
+                    if row["id"] not in queued:
+                        queued.append(row["id"])
+                    return
+                self.send_message({"id": session["id"], "text": row["prompt"], "scheduled": row["name"]})
+                state["chat"] = session["id"]
+            else:
+                state["chat"] = self.schedule_chat(row)
+        except Exception as exc:
+            state["error"] = str(exc)[:300]
+            if manual:
+                raise
+        finally:
+            self.save_schedule_state()
+            self.notify("schedules", self.schedules_view())
+
+    def schedule_chat(self, row):
+        folder = str(row.get("folder") or "")
+        temporary = not folder
+        if folder and not Path(folder).is_dir():
+            raise ValueError("The folder of this task is gone: " + folder)
+        project = temporary_folder() if temporary else folder
+        session = self.store.create(project, self.settings.public())
+        space = None if temporary else self.workspace_of(project=project)
+        session.update(title=f"{row['name']} · {datetime.now():%d.%m %H:%M}", workspace_id=space["id"] if space else "")
+        if temporary:
+            session["temporary"] = True
+        self.sessions[session["id"]] = session
+        self.send_message({"id": session["id"], "text": row["prompt"], "scheduled": row["name"]})
+        return session["id"]
+
+    def flush_schedules(self, sid):
+        """Tasks that waited for this chat start now, one per finished turn."""
+        queued = self.pending_schedules.get(sid)
+        session = self.sessions.get(sid)
+        if not queued or not session or session["status"] != "idle":
+            return
+        identifier = queued.pop(0)
+        if not queued:
+            self.pending_schedules.pop(sid, None)
+        row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == identifier), None)
+        if row is not None:
+            self.start_schedule(row)
+
+    def bulk_action(self, args):
+        """Several chats chosen in the sidebar: archived, pinned, moved or put in the trash at
+        once. A chat that is busy is left as it is and named in the answer."""
+        action = str(args.get("action", ""))
+        if action not in BULK_ACTIONS:
+            raise ValueError("Unknown action")
+        identifiers = [str(row) for row in (args.get("ids") or [])[:500] if str(row) in self.sessions]
+        target = str(args.get("workspace", ""))
+        if action == "move" and target and not any(row["id"] == target for row in self.settings.values["workspaces"]):
+            raise ValueError("Unknown workspace")
+        done, skipped = [], []
+        for sid in identifiers:
+            session = self.sessions[sid]
+            if action == "trash":
+                try:
+                    self.require_idle(session)
+                    if session.get("background_running"):
+                        raise ValueError("background")
+                except ValueError:
+                    skipped.append(sid)
+                    continue
+                self.store.save(session)
+                self.trash_session(session)
+                done.append(sid)
+                continue
+            if action in {"archive", "unarchive"}:
+                session["archived"] = action == "archive"
+            elif action in {"pin", "unpin"}:
+                session["pinned"] = action == "pin"
+            else:
+                session["workspace_id"] = target
+            self.mark(session)
+            done.append(sid)
+        self.publish_dirty()
+        self.flush()
+        return {"sessions": self.summaries(), "done": done, "skipped": skipped}
+
+    def fork_session(self, args):
+        """A new chat from one message: the history up to it, with the engine's memory of it.
+        From an answer, everything up to that answer; from one of the user's own messages, what
+        came before it, with that message waiting in the new chat's field to be changed and
+        sent. The original chat stays as it is."""
+        source = self.session(args["id"])
+        messages = source["messages"]
+        index = next((i for i, row in enumerate(messages) if row["id"] == args.get("message_id")), None)
+        if index is None:
+            raise ValueError("Message no longer exists")
+        row = messages[index]
+        if row["role"] == "assistant" and not row.get("complete"):
+            raise ValueError("Wait for this answer to finish")
+        if row["role"] == "assistant":
+            kept, draft = deepcopy(messages[:index + 1]), None
+        else:
+            kept = deepcopy(messages[:index])
+            draft = {"text": row.get("text", ""), "attachments": row.get("attachments") or []}
+        # Nothing in the copy is still running, even when the original chat is.
+        for message in kept:
+            for block in message.get("blocks") or []:
+                if block.get("state") == "running":
+                    block["state"] = "interrupted"
+            if message["role"] == "assistant":
+                message["complete"] = True
+        child = self.store.create(source["project"], deepcopy(source.get("options") or {}))
+        title = source.get("title") or self.settings.text("untitled")
+        child.update(title=self.settings.text("forkTitle").replace("{title}", title)[:180], messages=kept,
+                     workspace_id=source.get("workspace_id", ""), forked_from={"id": source["id"], "message_id": row["id"]},
+                     description=self.settings.text("forkDescription").replace("{title}", title)[:120])
+        if source.get("temporary"):
+            child["temporary"] = True
+        child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
+                          if key in (source.get("stats") or {})}
+        runtime, origin = self.settings.directory / "runtime" / child["id"], self.settings.directory / "runtime" / source["id"]
+        # Full tool outputs the copied steps point to, so they still open.
+        wanted = set()
+        for message in kept:
+            for block in message.get("blocks") or []:
+                files = [block.get("output")] + list(block.get("media") or [])
+                wanted.update(str(row.get("id")) for row in files if isinstance(row, dict) and row.get("id"))
+        for name in wanted:
+            path = origin / "outputs" / name
+            if re.fullmatch(r"[a-f0-9]{32}\.(txt|png|jpg|webp|gif)", name) and path.is_file():
+                (runtime / "outputs").mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, runtime / "outputs" / name)
+        whole = index == len(messages) - 1 and row["role"] == "assistant" and (origin / "memory.json").is_file()
+        if whole:
+            # The branch starts from the newest answer: the engine's own memory, as it is.
+            runtime.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(origin / "memory.json", runtime / "memory.json")
+        else:
+            atomic_json(runtime / "memory.json", transfers.edited_memory(kept))
+        child["updated"] = now()
+        self.sessions[child["id"]] = child
+        self.store.save(child)
+        if draft:
+            self.store.save_draft(child["id"], draft)
+        self.mark(child, True)
+        return {"session": child, "sessions": self.summaries(), "draft": draft}
+
+    @staticmethod
+    def needs_restart(running, wanted):
+        def stable(options):
+            return {key: value for key, value in (options or {}).items() if key not in LIVE_OPTIONS}
+        return stable(running) != stable(wanted)
+
+    def continue_answer(self, args):
+        session = self.session(args["id"])
+        self.require_idle(session)
+        last = session["messages"][-1] if session["messages"] else {}
+        if not (last.get("interrupted") or last.get("cancelled")):
+            raise ValueError("The latest answer was not interrupted")
+        request = next((row["text"] for row in reversed(session["messages"]) if row["role"] == "user"), "")
+        partial = "\n\n".join(block["text"] for block in last.get("blocks", []) if block["type"] == "content")
+        # The answer resumes in place, so the reader sees one reply instead of two fragments.
+        last["blocks"] = [block for block in last.get("blocks", []) if block["type"] != "error"]
+        for key in ("interrupted", "cancelled"):
+            last.pop(key, None)
+        last["complete"] = False
+        prompt = request
+        if partial:
+            prompt = ("Your previous answer was interrupted. Continue exactly where it stopped, without repeating "
+                      f"finished parts.\n\nOriginal request:\n{request[:4000]}\n\nThe answer so far ended with:\n{partial[-4000:]}")
+        return self.send_message({**args, "text": prompt or "Continue.", "continuation": True})
+
+    def live_tools(self, args):
+        """Refresh tool data from a running chat, or from a hidden engine when there is none."""
+        session = self.sessions.get(args.get("id"))
+        process = self.processes.get(session["id"]) if session else None
+        server = str(args.get("server", ""))
+        if process is None or self.process_options[session["id"]].get("configuration_revision") != self.configuration_revision:
+            self.start_probe([server] if server else None)
+            return {"probe": True}
+        process.send({"type": "mcp_control", "server": server})
+        return {"probe": False}
+
+    def load_tool_cache(self):
+        try:
+            data = json.loads((self.settings.directory / "tool_catalog.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        return {"builtins": data.get("builtins", []), "mcp": data.get("mcp", {})}
+
+    def remember_tools(self, catalog, replace_builtins=True):
+        """The tool list is global, so Settings can show it before any chat has started."""
+        if replace_builtins and catalog.get("builtins"):
+            self.tool_cache["builtins"] = catalog["builtins"]
+        for row in catalog.get("mcp", []):
+            if not row.get("owned"):
+                self.tool_cache["mcp"][row["name"]] = {key: row.get(key) for key in ("status", "error", "tools")}
+        atomic_json(self.settings.directory / "tool_catalog.json", self.tool_cache)
+        self.notify("tools", self.tool_cache)
+
+    def catalog(self):
+        return {**self.settings.catalog(), "tools": self.tool_cache, "probing": self.probe is not None}
+
+    def start_probe(self, servers=None):
+        """A short-lived engine with no chat attached; it only reports what tools exist."""
+        if self.probe is not None:
+            if servers:
+                self.probe_queue.append(servers)
+            return
+        options = self.worker_options()
+        project = self.settings.values.get("default_project")
+        if not project or not Path(project).is_dir():
+            project = str(self.settings.directory)
+        if servers:
+            options.update(use_mcp=True, mcp_enabled=servers)
+        runtime = self.settings.directory / "runtime" / "probe"
+        shutil.rmtree(runtime, ignore_errors=True)
+        process = AgentProcess({"project": project}, options, runtime, self.settings.api_key(), self)
+        self.probe = process
+        self.notify("probe", True)
+
+        def received(event):
+            if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
+                self.remember_tools(event["payload"], replace_builtins=not servers)
+                process.stop_later()
+            elif event["type"] == "error":
+                self.notify("probe_error", str(event.get("payload", "")))
+
+        def finished():
+            process.deleteLater()
+            self.probe = None
+            self.notify("probe", False)
+            if self.probe_queue:
+                self.start_probe(self.probe_queue.pop(0))
+
+        process.event.connect(received)
+        process.exited.connect(finished)
+
+    def edit_message(self, args):
+        session = self.session(args["id"])
+        self.require_idle(session)
+        messages = deepcopy(session["messages"])
+        index = next((i for i, row in enumerate(messages) if row["id"] == args["message_id"]), None)
+        if index is None:
+            raise ValueError("Message no longer exists")
+        resend = None
+        if args.get("delete"):
+            del messages[index]
+        else:
+            text = str(args["text"]).strip()
+            if not text or len(text) > 250000:
+                raise ValueError("Enter a message shorter than 250,000 characters")
+            row = messages[index]
+            if args.get("resend"):
+                if row["role"] == "assistant":
+                    raise ValueError("Only your own messages can be sent again")
+                # What followed answered the old text, so it no longer belongs to this chat.
+                del messages[index:]
+                resend = text
+            elif row["role"] == "assistant":
+                blocks = row["blocks"]
+                insert_at = next((i for i, block in enumerate(blocks) if block["type"] == "content"), len(blocks))
+                row["blocks"] = [block for block in blocks if block["type"] != "content"]
+                row["blocks"].insert(insert_at, {"type": "content", "text": text})
+            else:
+                row["text"] = text
+                row["attachments"] = []
+        self.stop_process(session["id"])
+        memory = self.settings.directory / "runtime" / session["id"] / "memory.json"
+        atomic_json(memory, transfers.edited_memory(messages))
+        # The old engine archive must not silently reintroduce edited text.
+        (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
+        (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
+        session["messages"] = messages
+        session["updated"] = now()
+        self.mark(session, True)
+        if resend is not None:
+            return self.send_message({"id": session["id"], "text": resend, "model": args.get("model"),
+                                      "permission_mode": args.get("permission_mode")})
+        return session
+
+    # Answers written again, and their variants --------------------------------------------------
+    VARIANT_KEYS = ("blocks", "at", "elapsed", "usage", "turn_files", "interrupted", "cancelled", "complete", "reverted")
+
+    @classmethod
+    def variant_of(cls, answer):
+        return {key: deepcopy(answer[key]) for key in cls.VARIANT_KEYS if key in answer}
+
+    def rewind_memory(self, session, messages):
+        """The engine goes on from these messages: its memory is rebuilt from them."""
+        self.stop_process(session["id"])
+        memory = self.settings.directory / "runtime" / session["id"] / "memory.json"
+        atomic_json(memory, transfers.edited_memory(messages))
+        (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
+        (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
+
+    def regenerate(self, args):
+        """The last answer, written again from the same request. With "keep earlier answers" on
+        (Settings -> Appearance) the old one stays as a variant to come back to."""
+        session = self.session(args["id"])
+        self.require_idle(session)
+        messages = session["messages"]
+        if not messages or messages[-1]["role"] != "assistant":
+            raise ValueError("Only the last answer can be written again")
+        asked = next((index for index in range(len(messages) - 2, -1, -1) if messages[index]["role"] == "user"), None)
+        if asked is None:
+            raise ValueError("There is no message this answer replied to")
+        old, request = messages[-1], messages[asked]
+        variants = []
+        if self.settings.values.get("answer_variants", True):
+            variants = deepcopy(old.get("variants") or [])
+            variants.insert(min(len(variants), old.get("variant_index", len(variants))), self.variant_of(old))
+        self.rewind_memory(session, deepcopy(messages[:asked]))
+        session["messages"] = messages[:asked + 1]
+        session["regenerating"] = {"after": request["id"], "variants": variants}
+        session["updated"] = now()
+        self.mark(session, True)
+        attachments = [row["path"] for row in request.get("attachments") or [] if row.get("path") and not row.get("copy")]
+        return self.send_message({"id": session["id"], "text": request.get("text") or "", "continuation": True,
+                                  "attachments": attachments, "model": args.get("model"),
+                                  "permission_mode": args.get("permission_mode")})
+
+    def keep_variants(self, session):
+        """The new answer of "answer again" holds the earlier ones."""
+        pending = session.pop("regenerating", None)
+        if not pending or not pending.get("variants"):
+            return
+        ids = [row["id"] for row in session["messages"]]
+        if pending["after"] not in ids:
+            return
+        answer = next((row for row in session["messages"][ids.index(pending["after"]) + 1:] if row["role"] == "assistant"), None)
+        if answer is not None:
+            answer["variants"] = pending["variants"]
+            answer["variant_index"] = len(pending["variants"])
+
+    def choose_variant(self, args):
+        """Another variant of the last answer becomes the answer the chat goes on from."""
+        session = self.session(args["id"])
+        self.require_idle(session)
+        answer = session["messages"][-1] if session["messages"] else {}
+        if answer.get("id") != args.get("message_id") or not answer.get("variants"):
+            raise ValueError("Only the last answer's variants can be chosen")
+        everyone = deepcopy(answer["variants"])
+        everyone.insert(min(len(everyone), answer.get("variant_index", len(everyone))), self.variant_of(answer))
+        index = int(args.get("index", -1))
+        if not 0 <= index < len(everyone):
+            raise ValueError("No such variant")
+        chosen = everyone.pop(index)
+        for key in self.VARIANT_KEYS:
+            if key in chosen:
+                answer[key] = chosen[key]
+            else:
+                answer.pop(key, None)
+        answer["variants"], answer["variant_index"] = everyone, index
+        self.rewind_memory(session, deepcopy(session["messages"]))
+        session["updated"] = now()
+        self.mark(session, True)
+        return session
+
+    def start_process(self, session, options):
+        # On the fallback model the engine gets that model's key, not the main server's.
+        key = external_models.keys(self.settings.values["external_agents"]).get(options["fallback_profile"], "") \
+            if options.get("fallback_profile") else self.settings.api_key()
+        process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
+                               secrets={"external_keys": external_models.keys(self.settings.values["external_agents"])})
+        self.processes[session["id"]] = process
+        self.process_options[session["id"]] = dict(options)
+        process.event.connect(lambda event, sid=session["id"], proc=process:
+                              self.receive(sid, event) if self.processes.get(sid) is proc else None)
+        process.exited.connect(lambda sid=session["id"], proc=process: self.process_exited(sid, proc))
+        return process
+
+    def background_done(self, session, payload):
+        """A command the agent left running in the background ended after its answer: the next
+        turn starts with the result (unless the user turned that off), once the chat is free."""
+        text = str(payload.get("text") or "").strip()
+        if not text:
+            return
+        if not self.settings.values.get("background_auto_continue", True):
+            apply_event(session, {"type": "notice", "payload": {"key": "backgroundDone", "detail": payload.get("detail") or ""}})
+            if session["status"] == "idle":
+                apply_event(session, {"type": "turn_finished"})
+            self.mark(session, True)
+            return
+        self.pending_background.setdefault(session["id"], []).append(text)
+        self.flush_background(session["id"])
+
+    def flush_steering(self, identifier):
+        """The user's words the last turn did not take: they start the next one. They are in the
+        chat already, so no second copy of the message is added."""
+        session = self.sessions.get(identifier)
+        rows = self.pending_steering.get(identifier)
+        if not session or not rows or session["status"] != "idle":
+            return
+        self.pending_steering.pop(identifier, None)
+        rows = [row if isinstance(row, dict) else {"id": None, "text": str(row)} for row in rows]
+        delivered = {row["id"] for row in rows if row.get("id")}
+        for message in session["messages"]:
+            if message["id"] in delivered:
+                message.pop("pending", None)  # on its way now: no longer taken back
+        try:
+            self.send_message({"id": identifier, "text": "\n\n".join(row["text"] for row in rows), "continuation": True, "automatic": True})
+        except Exception as exc:
+            apply_event(session, {"type": "notice", "payload": f"Message not delivered: {exc}"})
+            apply_event(session, {"type": "turn_finished"})
+            self.mark(session, True)
+
+    def flush_background(self, identifier):
+        session = self.sessions.get(identifier)
+        texts = self.pending_background.get(identifier)
+        if not session or not texts or session["status"] != "idle":
+            return
+        self.pending_background.pop(identifier, None)
+        try:
+            self.send_message({"id": identifier, "text": "\n\n".join(texts), "automatic": True})
+        except Exception as exc:
+            apply_event(session, {"type": "notice", "payload": f"Background result not delivered: {exc}"})
+            apply_event(session, {"type": "turn_finished"})
+            self.mark(session, True)
+
+    def background_task(self, session, task_id):
+        task = next((row for row in session.get("background_tasks") or [] if row.get("id") == task_id), None)
+        if task is None:
+            raise ValueError("This background command is no longer listed")
+        return task
+
+    def background_output(self, session, task_id, limit=60000):
+        """The end of a background command's output, read from its file in the chat's engine folder."""
+        task = self.background_task(session, task_id)
+        runtime = (self.settings.directory / "runtime" / session["id"]).resolve()
+        path = Path(str(task.get("output") or ""))
+        if not path.is_absolute() or not path.resolve().is_relative_to(runtime) or not path.is_file():
+            return {"text": "", "size": 0, "missing": True}
+        with path.open("rb") as source:
+            source.seek(0, 2)
+            size = source.tell()
+            source.seek(max(0, size - limit * 4))
+            text = source.read().decode("utf-8", errors="replace")[-limit:]
+        return {"text": text, "size": size, "truncated": size > len(text.encode("utf-8"))}
+
+    def stop_background(self, session, task_id):
+        task = self.background_task(session, task_id)
+        process = self.processes.get(session["id"])
+        if task.get("status") != "running" or process is None:
+            raise ValueError("This command is not running")
+        process.write({"type": "background_stop", "task_id": task_id})
+        apply_event(session, {"type": "notice", "payload": {"key": "backgroundStopped", "detail": task.get("label") or task_id}})
+        if session["status"] == "idle":
+            apply_event(session, {"type": "turn_finished"})
+        self.mark(session, True)
+
+    def notification_request(self, session, payload):
+        """The agent's send_notification tool: the app sends it, so the bot token stays here."""
+        process = self.processes.get(session["id"])
+
+        def answer(value):
+            if process is not None and self.processes.get(session["id"]) is process:
+                process.write({"type": "answer", "id": payload.get("id"), "value": value})
+
+        if not self.settings.notifications_ready():
+            answer({"ok": False, "error": "Notifications are turned off in Settings -> Notifications."})
+            return
+        self.last_notified[session["id"]] = time.time()
+        token, chat = self.settings.telegram_token(), self.settings.values["telegram_chat_id"]
+        text, fmt, silent = str(payload.get("text") or ""), str(payload.get("format") or "text"), bool(payload.get("silent"))
+        task = Task(lambda: notifications.send(token, chat, text, fmt, silent))
+        self.tasks.add(task)
+
+        def done(value, error, task=task):
+            self.tasks.discard(task)
+            answer(value if error is None else {"ok": False, "error": error})
+
+        task.signals.done.connect(done)
+        self.pool.start(task)
+
+    def notify_waiting(self, session, question):
+        """The agent waits for the user and did not just say so itself: the app tells the phone."""
+        values = self.settings.values
+        if not (self.settings.notifications_ready() and values.get("notify_when_waiting", True)):
+            return
+        if time.time() - self.last_notified.get(session["id"], 0) < NOTIFIED_RECENTLY:
+            return
+        self.last_notified[session["id"]] = time.time()
+        asking = question.get("kind") == "text"
+        view = question.get("view") or {}
+        detail = str(question.get("message") or "") if asking else str(view.get("title") or question.get("message") or "")
+        lines = [self.settings.text("notifyAsked" if asking else "notifyApproval"),
+                 f"{self.settings.text('notifyChat')}: {session.get('title') or self.settings.text('untitled')}"]
+        if question.get("subagent_name"):
+            lines.append(f"{self.settings.text('notifySubagent')}: {question['subagent_name']}")
+        lines += ["", detail.strip()[:700]]
+        if question.get("deadline"):
+            lines += ["", self.settings.text("notifyDeadline").format(minutes=round(int(values.get("ask_user_timeout", 0)) / 60))]
+        token, chat, text = self.settings.telegram_token(), values["telegram_chat_id"], "\n".join(lines)
+        task = Task(lambda: notifications.send(token, chat, text))
+        self.tasks.add(task)
+        task.signals.done.connect(lambda _value, _error, task=task: self.tasks.discard(task))
+        self.pool.start(task)
+
+    def attention(self, session, kind, question=None):
+        """The page shows a Windows notification for this when its window is not in front
+        (Settings -> Notifications); a hidden chat's turn ending counts too."""
+        last = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), {})
+        detail = ""
+        if question:
+            view = question.get("view") or {}
+            detail = str(view.get("title") or question.get("message") or "") if kind == "approval" else str(question.get("message") or "")
+        else:
+            detail = next((block["text"] for block in reversed(last.get("blocks") or []) if block["type"] == "content"), "")
+        self.notify("attention", {"kind": kind, "id": session["id"], "title": session.get("title") or "",
+                                  "detail": " ".join(detail.split())[:300], "elapsed": last.get("elapsed") if not question else None,
+                                  "failed": bool(not question and (last.get("interrupted") or last.get("cancelled"))),
+                                  "subagent": (question or {}).get("subagent_name") or ""})
+
+    def telegram_task(self, function, done=None):
+        task = Task(function)
+        self.tasks.add(task)
+
+        def finished(value, error, task=task):
+            self.tasks.discard(task)
+            if done is not None:
+                done(value, error)
+
+        task.signals.done.connect(finished)
+        self.pool.start(task)
+
+    def telegram_card(self, sid, qid, message, markup, key=None, label="question"):
+        """Send a question or an approval to the phone and remember which card it answers."""
+        token, chat = self.settings.telegram_token(), self.settings.values["telegram_chat_id"]
+        self.last_notified[sid] = time.time()
+        self.replies.watch(token, chat)
+
+        def done(value, error):
+            if error is None and value.get("ok") and value.get("message_id"):
+                self.telegram_questions[value["message_id"]] = (sid, qid)
+                self.replies.watch(token, chat)  # another card closing meanwhile may have paused it
+                if key in self.telegram_buttons:
+                    self.telegram_buttons[key]["message_id"] = value["message_id"]
+                if not self.question_open(sid, qid):
+                    self.forget_telegram_question(qid)  # answered in the app meanwhile
+            else:
+                self.telegram_buttons.pop(key, None)
+                self.telegram_error = str(error or value.get("error") or "")
+                print(f"Telegram {label}: " + self.telegram_error)
+
+        self.telegram_task(lambda: notifications.send(token, chat, message, reply_markup=markup), done)
+
+    def card_heading(self, session, question, title_key):
+        text = self.settings.text
+        lines = [text(title_key), f"{text('notifyChat')}: {session.get('title') or text('untitled')}"]
+        if question.get("subagent_name"):
+            lines.append(f"{text('notifySubagent')}: {question['subagent_name']}")
+        return lines
+
+    def ask_by_telegram(self, session, question):
+        """The agent's question goes to the phone as a message to reply to; the reply is the answer.
+        Answers the agent offered come as buttons under it: one tap answers."""
+        values, text = self.settings.values, self.settings.text
+        options = [str(row) for row in question.get("options") or []][:8]
+        lines = self.card_heading(session, question, "telegramQuestion")
+        lines += ["", str(question.get("message") or "").strip()[:3000], "", text("telegramOptionsHint" if options else "telegramReplyHint")]
+        if question.get("deadline"):
+            lines.append(text("notifyDeadline").format(minutes=round(int(values.get("ask_user_timeout", 0)) / 60)))
+        sid, qid, key = session["id"], question.get("id"), None
+        if options:
+            key = secrets.token_urlsafe(6)
+            self.telegram_buttons[key] = {"sid": sid, "qid": qid, "choices": options, "message_id": None}
+            markup = notifications.buttons([[(option, f"q:{key}:{index}")] for index, option in enumerate(options)])
+        else:
+            markup = {"force_reply": True, "input_field_placeholder": text("telegramReplyPlaceholder")[:64]}
+        self.telegram_card(sid, qid, "\n".join(lines), markup, key)
+
+    def approval_later(self, sid, qid):
+        session = self.sessions.get(sid)
+        if session and self.question_open(sid, qid) and self.settings.telegram_approvals_ready():
+            self.approve_by_telegram(session, session["question"])
+
+    def approve_by_telegram(self, session, question):
+        """An approval goes to the phone with two buttons. Only this card's buttons answer it,
+        only from the user's own chat, and only while the card is open."""
+        text = self.settings.text
+        view = question.get("view") or {}
+        lines = self.card_heading(session, question, "telegramApproval") + ["", str(view.get("title") or "").strip()]
+        rows = [row for row in view.get("rows") or [] if isinstance(row, (list, tuple)) and len(row) == 2][:10]
+        lines += [f"{key}: {str(value)[:400]}" for key, value in rows]
+        if not rows:
+            lines.append(str(question.get("message") or "").strip()[:2000])
+        sid, qid, key = session["id"], question.get("id"), secrets.token_urlsafe(6)
+        self.telegram_buttons[key] = {"sid": sid, "qid": qid, "choices": None, "message_id": None}
+        markup = notifications.buttons([[(text("telegramApprove"), f"a:{key}:y"), (text("telegramDeny"), f"a:{key}:n")]])
+        self.telegram_card(sid, qid, "\n".join(line for line in lines if line is not None), markup, key, "approval")
+
+    def question_open(self, sid, question_id):
+        session = self.sessions.get(sid)
+        return bool(session and (session.get("question") or {}).get("id") == question_id and sid in self.processes)
+
+    def forget_telegram_question(self, question_id=None, sid=None):
+        """One question, the questions of one chat, or (with neither) all of them. Their buttons
+        leave the phone too, so a closed card cannot be answered there."""
+        everything = question_id is None and sid is None
+        self.telegram_questions = {message: (chat, qid) for message, (chat, qid) in self.telegram_questions.items()
+                                   if not everything and qid != question_id and chat != sid}
+        gone = [key for key, row in self.telegram_buttons.items()
+                if everything or row["qid"] == question_id or row["sid"] == sid]
+        token, chat = self.settings.telegram_token(), self.settings.values.get("telegram_chat_id", "")
+        for key in gone:
+            message = self.telegram_buttons.pop(key)["message_id"]
+            if message and token and chat:
+                self.telegram_task(lambda message=message: notifications.clear_buttons(token, chat, message))
+        if not self.telegram_questions:
+            self.replies.pause()
+
+    def telegram_reply(self, text, reply_to=None):
+        token, chat = self.settings.telegram_token(), self.settings.values.get("telegram_chat_id", "")
+        task = Task(lambda: notifications.send(token, chat, text, silent=True, reply_to=reply_to))
+        self.tasks.add(task)
+        task.signals.done.connect(lambda _value, _error, task=task: self.tasks.discard(task))
+        self.pool.start(task)
+
+    def telegram_status(self):
+        """/status: the questions that wait for an answer now, one line each."""
+        waiting = list(dict.fromkeys(self.telegram_questions.values()))
+        if not waiting:
+            return self.settings.text("telegramNoQuestion")
+        lines = [self.settings.text("telegramStatus").format(count=len(waiting))]
+        for sid, _qid in waiting:
+            session = self.sessions[sid]
+            card = session.get("question") or {}
+            shown = str((card.get("view") or {}).get("title") or "") if card.get("kind") != "text" else ""
+            question = (shown or str(card.get("message") or "")).strip().splitlines() or [""]
+            lines.append(f"• {session.get('title') or self.settings.text('untitled')}: {question[-1][:150]}")
+        return "\n".join(lines)
+
+    def telegram_button(self, event):
+        """A button under one of the app's messages: an answer the agent offered, or approve/deny."""
+        text = self.settings.text
+        kind, _, rest = str(event.get("button") or "").partition(":")
+        key, _, choice = rest.partition(":")
+        entry = self.telegram_buttons.get(key)
+        token, callback = self.settings.telegram_token(), event.get("callback_id")
+        value = label = None
+        if entry is not None and self.question_open(entry["sid"], entry["qid"]):
+            question = self.sessions[entry["sid"]].get("question") or {}
+            if kind == "q" and entry["choices"] and question.get("kind") == "text" and choice.isdigit() \
+                    and int(choice) < len(entry["choices"]):
+                value = label = entry["choices"][int(choice)]
+            elif kind == "a" and entry["choices"] is None and question.get("kind") != "text" and choice in {"y", "n"}:
+                value, label = choice, text("telegramApproved" if choice == "y" else "telegramDenied")
+        if value is None:
+            # An old button, or its card was answered in the app: it is never applied.
+            self.telegram_task(lambda: notifications.answer_button(token, callback, text("telegramAnswerClosed")))
+            if entry is not None and not self.question_open(entry["sid"], entry["qid"]):
+                self.forget_telegram_question(entry["qid"])
+            return
+        sid, qid = entry["sid"], entry["qid"]
+        session = self.sessions[sid]
+        self.processes[sid].write({"type": "answer", "id": qid, "value": value})
+        notice = "telegramAnswered" if kind == "q" else ("telegramApprovedNotice" if value == "y" else "telegramDeniedNotice")
+        apply_event(session, {"type": "notice", "payload": {"key": notice, "detail": label[:300]}})
+        self.mark(session, True)
+        self.forget_telegram_question(qid)
+        self.telegram_task(lambda: notifications.answer_button(token, callback, text("telegramAnswerSent")))
+        self.telegram_reply("✓ " + label, event.get("message_id"))
+
+    def telegram_received(self, event):
+        """A message to the bot while a question waits: it answers that question. A button
+        press answers the card it was sent with."""
+        if event.get("error"):
+            self.telegram_error = str(event["error"])
+            print("Telegram replies: " + self.telegram_error)
+            return
+        self.telegram_error = ""
+        if not (self.settings.telegram_answers_ready() or self.settings.telegram_approvals_ready()):
+            self.forget_telegram_question()
+            return
+        self.telegram_questions = {message: pair for message, pair in self.telegram_questions.items() if self.question_open(*pair)}
+        if event.get("button") is not None:
+            self.telegram_button(event)
+            return
+        text = str(event.get("text") or "").strip()
+        command = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+        if command and command != "/skip":
+            # A command is never an answer: Telegram itself sends /start when the bot is first opened.
+            self.telegram_reply(self.telegram_status() if command == "/status" else self.settings.text("telegramHelp"),
+                                event.get("message_id"))
+            return
+        target = self.telegram_questions.get(event.get("reply_to"))
+        if target is None and event.get("reply_to") is None and len(set(self.telegram_questions.values())) == 1:
+            target = next(iter(self.telegram_questions.values()))
+        if target is None:
+            key = ("telegramWhichQuestion" if len(set(self.telegram_questions.values())) > 1
+                   else "telegramAnswerClosed" if event.get("reply_to") else "telegramNoQuestion")
+            self.telegram_reply(self.settings.text(key), event.get("message_id"))
+            if not self.telegram_questions:
+                self.replies.pause()
+            return
+        sid, qid = target
+        session = self.sessions[sid]
+        if (session.get("question") or {}).get("kind") != "text":
+            # Words are never an approval: only its two buttons are.
+            self.telegram_reply(self.settings.text("telegramUseButtons"), event.get("message_id"))
+            return
+        answer = text
+        if command == "/skip" or answer == "-":
+            answer = ""  # the agent hears that the user chose not to answer
+        self.processes[sid].write({"type": "answer", "id": qid, "value": answer})
+        apply_event(session, {"type": "notice", "payload": {"key": "telegramAnswered", "detail": answer[:300]}})
+        self.mark(session, True)
+        self.forget_telegram_question(qid)
+        self.telegram_reply(self.settings.text("telegramAnswerSent"), event.get("message_id"))
+
+    def expire_question(self, sid, question_id):
+        """Nobody answered the agent's question in time: it goes on by itself (Settings -> Agent)."""
+        session = self.sessions.get(sid)
+        question = (session or {}).get("question") or {}
+        process = self.processes.get(sid)
+        if question.get("id") != question_id or question.get("kind") != "text" or process is None:
+            return
+        minutes = max(1, round(int(self.settings.values.get("ask_user_timeout", 0) or 60) / 60))
+        process.write({"type": "answer", "id": question_id, "value": QUESTION_TIMEOUT.format(minutes=minutes)})
+        apply_event(session, {"type": "notice", "payload": {"key": "questionTimedOut", "detail": f"{minutes} min"}})
+        self.mark(session, True)
+
+    def receive(self, identifier, event):
+        session = self.session(identifier)
+        if self.terminal_host.request(identifier, event):
+            return
+        if event["type"] in {"spawn_session", "session_status"}:
+            self.agent_request(session, event)
+            return
+        if event["type"] == "notify_send":
+            self.notification_request(session, event.get("payload") or {})
+            return
+        if event["type"] == "background_done":
+            self.background_done(session, event.get("payload") or {})
+            return
+        if event["type"] == "context_breakdown":
+            session["context_breakdown"] = event.get("payload") or {}
+            self.mark(session)
+            return
+        if event["type"] == "turn_usage":
+            # What this turn read and wrote: shown beside its answer.
+            payload = event.get("payload") or {}
+            answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
+            if answer is not None:
+                answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache")
+                                   if key != "cache" or payload.get(key)}
+                # The model that wrote it, for the statistics by model.
+                model = (session.get("stats") or {}).get("model")
+                if model:
+                    answer["model"] = str(model)[:200]
+                self.mark(session)
+            return
+        if event["type"] == "steering_left":
+            # Sent while the agent worked, but its turn ended first: the next turn starts with it.
+            payload = event.get("payload") or {}
+            texts, ids = payload.get("texts") or [], payload.get("ids") or []
+            rows = [{"id": ids[index] if index < len(ids) else None, "text": str(text)}
+                    for index, text in enumerate(texts) if str(text).strip()]
+            if rows:
+                self.pending_steering.setdefault(identifier, []).extend(rows)
+            return
+        if event["type"] == "steering_delivered":
+            ids = set((event.get("payload") or {}).get("ids") or [])
+            for message in session["messages"]:
+                if message["id"] in ids:
+                    message.pop("pending", None)
+            self.mark(session, True)
+            return
+        if event["type"] == "steering_taken":
+            payload = event.get("payload") or {}
+            self.finish_take(str(payload.get("id") or ""), bool(payload.get("ok")))
+            return
+        if event["type"] == "turn_files":
+            # The files this turn changed with the file tools, with the engine's copies of them before.
+            runtime = (self.settings.directory / "runtime" / identifier).resolve()
+            files = []
+            for row in (event.get("payload") or {}).get("files") or []:
+                backup = str(row.get("backup") or "")
+                if backup and not Path(backup).resolve().is_relative_to(runtime):
+                    continue
+                # No hash after: the turn deleted the file (a console command may), so putting it back
+                # starts from no file at all.
+                files.append({"path": str(row.get("path") or ""), "backup": backup,
+                              "after_hash": str(row["after_hash"]) if row.get("after_hash") else None})
+            answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
+            if answer is not None and files:
+                answer["turn_files"] = files[-500:]
+                self.mark(session)
+            return
+        if event["type"] == "background_state":
+            # Commands still running in the background keep this chat's engine alive.
+            payload = event.get("payload") or {}
+            session["background_running"] = int(payload.get("running") or 0)
+            if isinstance(payload.get("tasks"), list):
+                session["background_tasks"] = [
+                    {"id": str(row.get("id", ""))[:40], "label": str(row.get("label") or "")[:500],
+                     "status": str(row.get("status") or "")[:20], "started": row.get("started"), "ended": row.get("ended"),
+                     "exit_code": row.get("exit_code"), "output": str(row.get("output") or "")[:1000]}
+                    for row in payload["tasks"][-BACKGROUND_SHOWN:] if isinstance(row, dict)]
+            self.mark(session)
+            return
+        if event["type"] == "worker_exit":
+            stale_background(session)
+        if event["type"] == "error" and NETWORK_ERROR.search(str(event.get("payload") or "")):
+            self.network_failed[identifier] = str(event.get("payload") or "")[:300]
+        if event["type"] == "question" and isinstance(event.get("payload"), dict):
+            timeout = int(self.settings.values.get("ask_user_timeout", 0) or 0)
+            if event["payload"].get("timeout"):
+                event["payload"]["deadline"] = time.time() + int(event["payload"]["timeout"])
+            elif event["payload"].get("kind") == "text" and timeout >= 60:
+                event["payload"]["deadline"] = time.time() + timeout
+                QTimer.singleShot(timeout * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_question(sid, qid))
+        if event["type"] == "ready":
+            session["status"] = "idle" if session.pop("engine_only", False) else "running"
+        if event["type"] in {"ready", "turn_finished", "worker_exit"}:
+            self.fresh_sessions.discard(identifier)  # its first message reached the engine
+        apply_event(session, event)
+        if event["type"] in MESSAGE_EVENTS:
+            stamp(session)
+        elif event["type"] == "subagent_event" and isinstance((event["payload"].get("event") or {}), dict) \
+                and event["payload"]["event"].get("type") in MESSAGE_EVENTS:
+            stamp((session.get("subagents") or {}).get(event["payload"]["id"]) or {})
+        if event["type"] == "telemetry" and isinstance(event.get("payload"), dict) and "llama_slots" in event["payload"]:
+            self.llama_total = max(0, int(event["payload"]["llama_slots"] or 0))
+        if event["type"] == "question" and isinstance(event.get("payload"), dict):
+            payload = event["payload"]
+            self.attention(session, "question" if payload.get("kind") == "text" else "approval", payload)
+            if payload.get("kind") == "text" and self.settings.telegram_answers_ready():
+                self.ask_by_telegram(session, payload)  # the message to reply to is the notification
+            elif payload.get("kind") != "text" and self.settings.telegram_approvals_ready():
+                # At the computer the card is usually answered at once: the phone hears of it only
+                # when the window is in the background, or after a while.
+                delay = 0 if not self.window_focused else APPROVAL_GRACE
+                QTimer.singleShot(delay * 1000, lambda sid=identifier, qid=payload.get("id"): self.approval_later(sid, qid))
+            else:
+                self.notify_waiting(session, payload)
+        if event["type"] == "turn_timeline":
+            # What the turn's time went on (the "Turn timeline" tab): the last 20 turns.
+            turn = event.get("payload") or {}
+            rows = session.setdefault("timeline", [])
+            index = next((i for i, row in enumerate(rows) if row.get("id") == turn.get("id")), None)
+            if index is None:
+                rows.append(turn)
+            else:
+                rows[index] = turn
+            del rows[:-20]
+            session["timeline_version"] = session.get("timeline_version", 0) + 1
+            self.mark(session)
+            return
+        if event["type"] == "goal_verdict":
+            payload = event.get("payload") or {}
+            self.goal_verdict(identifier, payload.get("id"), str(payload.get("verdict") or ""),
+                              str(payload.get("reason") or ""), str(payload.get("error") or ""))
+            return
+        retrying = False
+        if event["type"] == "turn_finished":
+            failure = self.network_failed.pop(identifier, None)
+            if failure:
+                retrying = self.after_network_failure(session, failure)
+            elif not session["messages"] or not session["messages"][-1].get("interrupted"):
+                self.retries.pop(identifier, None)  # it went through
+        if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
+                and not self.pending_background.get(identifier) and not self.goal_continues(session):
+            self.attention(session, "finished")
+            # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
+            if identifier != self.visible and self.settings.values.get("mark_unread", True):
+                session["unread"] = True
+        if event["type"] == "question_resolved" and self.telegram_questions:
+            self.forget_telegram_question((event.get("payload") or {}).get("id"))
+        if event["type"] == "worker_exit" and self.telegram_questions:
+            self.forget_telegram_question(sid=identifier)
+        if event["type"] in {"subagent_status", "subagent_event"}:
+            self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
+        if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
+            self.remember_tools(event["payload"])
+        self.mark(session, event["type"] in {"question", "question_resolved", "turn_finished", "worker_exit",
+                                            "tool_catalog", "mcp_state"}, full=False)
+        if event["type"] == "turn_finished":
+            QTimer.singleShot(0, self.trim_idle_processes)
+            self.keep_variants(session)
+            QTimer.singleShot(0, lambda sid=identifier: self.flush_background(sid))
+            QTimer.singleShot(0, lambda sid=identifier: self.flush_steering(sid))
+            QTimer.singleShot(0, lambda sid=identifier: self.flush_schedules(sid))
+            if not retrying:  # a retried turn is checked when it ends
+                QTimer.singleShot(0, lambda sid=identifier: self.goal_after_turn(sid))
+
+    def trim_idle_processes(self):
+        idle = sorted((s for s in self.sessions.values() if s["status"] == "idle" and s["id"] in self.processes
+                       and not s.get("browser_connected") and not s.get("background_running")
+                       and not any(a.get("status") == "running" for a in s.get("subagents", {}).values())),
+                      key=lambda s: s["updated"], reverse=True)
+        for session in idle[2:]:
+            process = self.processes.get(session["id"])
+            if process:
+                process.stop_later()
+
+    def process_exited(self, identifier, process):
+        if identifier in self.sessions:
+            self.last_diagnostics[identifier] = process.diagnostics
+            if self.processes.get(identifier) is process and self.sessions[identifier].get("background_running"):
+                stale_background(self.sessions[identifier])
+                self.mark(self.sessions[identifier], True)
+        if self.processes.get(identifier) is process:
+            self.processes.pop(identifier, None)
+            self.process_options.pop(identifier, None)
+        process.deleteLater()
+
+    def export_session(self, identifier):
+        """Markdown or HTML to read and send; JSON to import into Workroom Agent again."""
+        session = self.session(identifier)
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", session.get("title") or "").strip()[:60] or session["id"][:8]
+        filters = {"markdown": self.settings.text("exportMarkdownFilter") + " (*.md)",
+                   "html": self.settings.text("exportHtmlFilter") + " (*.html)",
+                   "json": self.settings.text("exportJsonFilter") + " (*.json)"}
+        path, chosen = QFileDialog.getSaveFileName(self.dialog_parent(), self.settings.text("exportSession"),
+                                                   name + ".md", ";;".join(filters.values()), filters["markdown"])
+        if not path:
+            return None
+        suffix = Path(path).suffix.lower()
+        kind = {".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html", ".json": "json"}.get(suffix) \
+            or next((key for key, label in filters.items() if label == chosen), "markdown")
+        if not suffix:
+            path += {"markdown": ".md", "html": ".html", "json": ".json"}[kind]
+        if kind == "json":
+            memory = self.settings.directory / "runtime" / identifier / "memory.json"
+            safe_session = {**session, "options": {key: value for key, value in session["options"].items()
+                                                  if key not in {"mcp_overrides", "protected_key", "telegram_chat_id"}}}
+            payload = {"format": "agent-sim-desktop", "version": 2, "session": safe_session,
+                       "outputs": transfers.export_outputs(session, Outputs(memory.parent)),
+                       "memory": json.loads(memory.read_text(encoding="utf-8")) if memory.exists() else None}
+            atomic_json(Path(path), payload)
+            return path
+        labels = chat_export.labels_from(self.settings.text)
+        document = chat_export.to_markdown(session, labels) if kind == "markdown" else \
+            chat_export.to_html(session, labels, self.settings.values.get("language", "ru"))
+        Path(path).write_text(document, encoding="utf-8")
+        return path
+
+    def import_project(self, suggestion=""):
+        for candidate in (suggestion, self.settings.values.get("default_project")):
+            if candidate and Path(candidate).is_dir():
+                return candidate
+        return QFileDialog.getExistingDirectory(self.dialog_parent(), "Project folder") or None
+
+    def begin_import(self, rpc, project, loader):
+        """Parsing and output files run off the UI thread; only the result touches SQLite."""
+        if not project:
+            self.reply(rpc, None)
+            return
+        identifier = uuid.uuid4().hex
+        runtime = self.settings.directory / "runtime" / identifier
+
+        def work():
+            try:
+                value = loader(Outputs(runtime))
+                atomic_json(runtime / "memory.json", value.pop("memory"))
+                return value
+            except Exception:
+                shutil.rmtree(runtime, ignore_errors=True)
+                raise
+
+        def finish(value):
+            session = self.store.create(project, dict(self.settings.public()), identifier)
+            stats = value.pop("stats", {})
+            session.update(value)
+            session["stats"].update(stats, ctx_limit=self.settings.values["model_context_tokens"])
+            space = self.workspace_of(project=project)
+            session["workspace_id"] = space["id"] if space else ""
+            self.sessions[identifier] = session
+            self.mark(session, True)
+            return session
+
+        self.background(rpc, work, finish)
+
+    def import_cli(self, rpc, identifier):
+        engine = self.settings.values["engine_path"]
+        directory = cli_import.session_directory(engine, identifier)
+        try:
+            project = json.loads((directory / "session.json").read_text(encoding="utf-8")).get("project", "")
+        except (OSError, ValueError):
+            project = ""
+        self.begin_import(rpc, self.import_project(project), lambda outputs: {
+            **cli_import.load(directory, outputs), "source": {"kind": "cli", "id": identifier}})
+
+    def import_file(self, rpc):
+        path, _ = QFileDialog.getOpenFileName(self.dialog_parent(), "Import", "", "Workroom Agent (*.json *.jsonl);;All files (*)")
+        if not path:
+            self.reply(rpc, None)
+            return
+        source = Path(path)
+        if source.stat().st_size > 96 * 1024 * 1024:
+            raise ValueError("Import is limited to 96 MiB")
+        engine = self.settings.values["engine_path"]
+        archive = source.parent if (source.parent / "history.jsonl").is_file() else None
+        if source.suffix.lower() == ".jsonl":
+            if archive is None or source.name != "history.jsonl":
+                raise ValueError("Choose history.jsonl from an agent_sim session folder")
+            self.begin_import(rpc, self.import_project(), lambda outputs: {
+                **cli_import.load(archive, outputs), "source": {"kind": "cli", "id": archive.name}})
+            return
+        data = json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("The session export must be a JSON object")
+        desktop = data.get("format") == "agent-sim-desktop"
+        if not desktop and not isinstance(data.get("messages", data.get("history")), list):
+            raise ValueError("Import requires an agent_sim memory dump")
+
+        def load(outputs):
+            if desktop:
+                value = transfers.desktop_transcript(data, outputs)
+                memory = data.get("memory")
+                if not isinstance(memory, dict):
+                    memory = transfers.edited_memory(value["messages"])
+                value["memory"] = {**memory, "messages": transfers.saved_rows(memory)}
+                return value
+            # A dump is only compact memory. Its full log usually still exists on disk.
+            directory = archive or cli_import.find_archive(data, engine)
+            if directory is not None:
+                return {**cli_import.load(directory, outputs, data), "source": {"kind": "cli", "id": directory.name}}
+            messages = transfers.cli_transcript(data, outputs)
+            return {"messages": messages, "title": source.stem, "memory": {**data, "messages": transfers.saved_rows(data)}}
+
+        self.begin_import(rpc, self.import_project(), load)
+
+    def chat_stats(self, args):
+        """Settings -> Statistics: tokens, time and the server's cache over every chat."""
+        if not self.settings.values.get("stats_page", True):
+            raise ValueError("Statistics are switched off in Settings")
+        return chat_stats_service.compute(list(self.sessions.values()), int(args.get("days") or 30))
+
+    def close(self):
+        self.flush_timer.stop()
+        self.ui_timer.stop()
+        self.storage_timer.stop()
+        self.schedule_timer.stop()
+        self.fallback_timer.stop()
+        self.replies.close()
+        self.terminal_host.close()
+        self.probe_queue.clear()
+        if self.probe is not None:
+            self.probe.shutdown()
+        for process in list(self.processes.values()):
+            process.shutdown()
+        self.flush()
+        self.pool.waitForDone(10000)
+        self.store.close()

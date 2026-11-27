@@ -1,0 +1,8 @@
+{
+  "name": "Tool usage",
+  "version": "1.0",
+  "description": "How many times each tool was called in this chat, and how many calls failed.",
+  "place": "activity",
+  "data": ["tools"],
+  "height": 140
+}

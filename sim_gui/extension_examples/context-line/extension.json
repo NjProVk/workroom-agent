@@ -1,0 +1,7 @@
+{
+  "name": "Context line",
+  "version": "1.0",
+  "description": "One line under the composer (context and speed); a click opens its own tab with the whole breakdown.",
+  "place": ["composer", "tab"],
+  "data": ["context", "stats"]
+}

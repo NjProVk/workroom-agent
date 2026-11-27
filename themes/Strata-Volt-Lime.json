@@ -1,0 +1,80 @@
+{
+  "format": "agent-sim-theme",
+  "version": 1,
+  "name": "Strata · Volt Lime",
+  "base": "dark",
+  "colors": {
+    "bg": "#101012",
+    "sidebar": "#09090B",
+    "panel": "#18181B",
+    "card": "#232326",
+    "ink": "#E4E4E7",
+    "muted": "#A8A8B1",
+    "subtle": "#909099",
+    "line": "#343439",
+    "hover": "#27272A",
+    "accent": "#C3E433",
+    "accent-hover": "#D7F264",
+    "accent-soft": "#293019",
+    "on-accent": "#131507",
+    "green": "#86C99A",
+    "code": "#0C0C0E",
+    "danger": "#F18A94",
+    "warn": "#F2AF72",
+    "focus-ring": "#C3E433",
+    "selection-bg": "#3F3F46",
+    "selection-text": "#E9E9EB"
+  },
+  "fonts": {
+    "ui": "Inter, \"Segoe UI\", sans-serif",
+    "code": "\"Cascadia Code\", Consolas, monospace"
+  },
+  "description": "Адаптация Strata Design System для Workroom Agent. Глубокий графит, светлый текст и яркий лайм на кнопке отправки, активной вкладке и рамке ввода.",
+  "chat": {
+    "user-message-bg": "#232326",
+    "user-message-border": "#38383E",
+    "link": "#C5DC76",
+    "quote-border": "#57575F"
+  },
+  "composer": {
+    "bg": "#202023",
+    "border": "#45454D",
+    "border-focus": "#C3E433",
+    "placeholder": "#909099"
+  },
+  "tool-call": {
+    "bg": "#161618",
+    "border": "#303035",
+    "name": "#DADAE0",
+    "output": "#B9B9C1",
+    "running": "#C3E433",
+    "done": "#86C99A",
+    "error": "#F18A94"
+  },
+  "sidebar": {
+    "item-hover-bg": "#1C1C1F",
+    "item-active-bg": "#27272A",
+    "item-active-text": "#C3E433",
+    "group-label": "#92929C"
+  },
+  "code-block": {
+    "bg": "#0C0C0E",
+    "text": "#D4D4DA",
+    "border": "#303035",
+    "inline-bg": "#29292D",
+    "inline-text": "#E4E4E7"
+  },
+  "diff": {
+    "added-bg": "#17261D",
+    "removed-bg": "#2D1C20",
+    "added-marker": "#93D9A7",
+    "removed-marker": "#F0A0A8"
+  },
+  "panel": {
+    "header-bg": "#111113",
+    "tab-active-text": "#EEEEF0",
+    "tab-indicator": "#C3E433",
+    "divider": "#35353A"
+  },
+  "font_size": 15
+}

@@ -1,0 +1,1362 @@
+"""Persistent subprocess protocol. stdout is JSONL; engine diagnostics use stderr.
+
+No Qt imports here. One process owns all core globals, permissions and MCP clients
+for exactly one conversation. A stdin thread can answer blocking tool questions.
+"""
+from __future__ import annotations
+
+import asyncio
+import inspect
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+import traceback
+import uuid
+
+_output = sys.stdout
+sys.stdout = sys.stderr
+_output_lock = threading.Lock()
+
+
+PLANNING_OFF = ("Planning is off for this turn: no separate plan was made. Work out the steps yourself as you go.")
+PLAN_MODE_OVER = ("Permission mode is no longer PLAN: you may make changes again (tools ask for approval as the "
+                  "rules say).")
+
+
+def unwrapped(payload):
+    """A deferred tool called through use_tool (Settings -> Agent, "Fixed tool list") is shown and
+    recorded as that tool's own call."""
+    if not isinstance(payload, dict) or payload.get("name") != "use_tool":
+        return payload
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    inner = str(args.get("name") or "").strip()
+    if not inner:
+        return payload
+    arguments = args.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            pass
+    return {**payload, "name": inner, "args": arguments if isinstance(arguments, dict) else {}}
+TEMPORARY_FOLDER = (
+    "This chat has no project folder. Your working directory, {folder}, is a temporary folder the app "
+    "created for this chat in the system's Temp folder: it started empty and belongs to no project of the "
+    "user's. Work and create files there. The system may clear Temp later, so when you make something the "
+    "user will want to keep, say where it is and suggest moving it to a folder of their own.")
+PREAMBLE_ON = ("Before each tool call, write one short sentence telling the user what you are about to do and why.")
+PREAMBLE_OFF = ("You may call tools without writing anything first. Do not narrate routine steps; write text when it "
+                "tells the user something new, and give the complete answer at the end.")
+
+
+async def skip_plan(_message):
+    """Stands in for the agent's planning phase when the user turns planning off."""
+    if False:
+        yield None
+
+
+def emit(kind: str, payload=None):
+    with _output_lock:
+        _output.write(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False, default=str) + "\n")
+        _output.flush()
+
+
+class Worker:
+    def __init__(self):
+        self.loop = None
+        self.queue = None
+        self.control = None
+        self.model = None
+        self.pending = {}
+        self.lock = threading.RLock()
+        self.shutting_down = False
+        self.permission_context = None
+        self.subagent_managers = []
+        self.changes_dirty = False
+        self.job_states = {}
+        self.options = {}
+        self.planning = True
+        self.previous_tools = []
+        self.shown_notes = set()
+        self.told_titles = None  # the note titles the agent was last told (with a user message)
+        # The permission mode and the tools that ask, as the agent was last told (with a user message).
+        self.told_permissions = None
+        # What the model server says the chat holds; the engine's own figure is an estimate.
+        self.server_tokens = None
+        self.meter = None
+        # Where the next turn starts: the first request of this turn as the server counted it,
+        # plus the answer that joins the history. Tool results of a turn are not kept.
+        self.turn_prompt = None
+        self.next_start = None
+        self.model_host, self.api_key, self.provider = "", "", ""
+        # The system prompt the user picked in the composer; it rides on each message.
+        self.role_prompt = ""
+        # Hears subagents' questions and approvals before the user does.
+        self.desk = None
+        # Things that happened between turns (the user stopped a background command): told with the next message.
+        self.app_notes = []
+        # Messages for the agent that arrived while it works, held until its current step ends so
+        # they do not cut its reasoning off (Settings -> Agent; the app says so with each message).
+        self.held = []
+        self.steering_wait = True
+        # The calls of the current turns, by id (the call an approval is about).
+        self.recent_calls = {}
+        # The engine's newest file checkpoint when the turn began: what this turn changed comes after.
+        self.history_mark = None
+        # The turn limit and the loop guard (Settings -> Agent), asked before every tool call.
+        from sim_gui.engine.turn_guard import TurnGuard
+        self.guard = TurnGuard(self)
+        # What the main agent's model calls of this turn read and wrote, as the server counted it.
+        self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
+        # Each of this turn's model calls: how much of its prompt came from the server's cache, and
+        # what the server held after the agent's last call (None: no call yet in this engine).
+        self.turn_cache = []
+        self.cache_held = None
+        # The turn's timeline (Settings -> Extensions, "Turn timeline"); None when it is off.
+        self.timeline = None
+        # The user's hooks, the hunk review and the copies before console commands (Settings).
+        self.user_hooks = self.hunk_review = self.command_copies = None
+        self.hook_notes = []
+        # What the user ran in the chat's console since the agent was last told (Settings -> Console).
+        self.terminal_note = ""
+        # KV-cache slots of a llama.cpp server (None: not asked yet; 0: unknown or not llama.cpp).
+        self.llama_total = None
+
+    def server_context(self, prompt, completion=0):
+        """The server's count at the end of a model call: the prompt it read plus the answer.
+        Between calls the meter grows on its own; here it is set right."""
+        from sim_gui.engine.subagents import CURRENT_OBSERVER, CURRENT_SUBAGENT, SIDE_REQUEST
+        from agent_sim.core.summarize import SUMMARIZING
+        total = prompt + completion
+        observer = CURRENT_OBSERVER.get()
+        if observer is not None and not SUMMARIZING.get() and not SIDE_REQUEST.get():
+            observer.usage(prompt, completion)  # a subagent's own conversation has its own meter
+            return
+        if CURRENT_SUBAGENT.get() is not None or SUMMARIZING.get() or SIDE_REQUEST.get() or total <= 0:
+            return  # a subagent's own conversation, the compactor, or the main agent answering a subagent
+        self.server_tokens = total
+        self.turn_usage["calls"] += 1
+        self.turn_usage["prompt"] = prompt
+        self.turn_usage["completion"] += completion
+        if self.meter is not None:
+            if self.turn_prompt is None:
+                self.turn_prompt = prompt
+            self.meter.sync(total)
+        emit("telemetry", {"context_used": total, "context_exact": True})
+
+    def background_finished(self, task):
+        """A command the agent started in the background has ended (called from its thread).
+        While the agent works, the result joins its next step; once it has answered, the app
+        starts a new turn with it (Settings -> Agent)."""
+        if self.shutting_down or task.status == "stopped" or task.delivered or task.waiting:
+            return  # stopped by the agent itself, or it is already waiting on this task
+        from agent_sim.core.background_tasks import background_tasks
+        text = background_tasks.notice(task)
+        detail = f"{task.label or task.id} · {task.status}"
+        if self.control is not None and self.control.running:
+            if self.steering_wait:
+                self.hold(text)  # joins the next step, without cutting the current one off
+            else:
+                self.control.push_inject(text)
+            emit("notice", {"key": "backgroundDone", "detail": detail})
+        else:
+            emit("background_done", {"task_id": task.id, "text": text, "detail": detail})
+
+    def guard_note(self, text):
+        """A word to the agent from the turn guard (or the user's own words given with a choice):
+        it joins the next step without cutting the current one off."""
+        if self.steering_wait:
+            self.hold(text)
+        elif self.control is not None:
+            self.control.push_inject(text)
+
+    def stop_turn(self):
+        if self.control is not None:
+            self.control.request_cancel()
+
+    @staticmethod
+    def last_checkpoint():
+        try:
+            from agent_sim.core.file_history import get_file_history
+            snapshots = get_file_history().snapshots
+            return snapshots[-1] if snapshots else None
+        except Exception:
+            return None
+
+    def publish_turn_files(self):
+        """The files this turn changed with the file tools (subagents included), with the copies
+        the engine kept of them: the app can show them and put them back."""
+        try:
+            from agent_sim.core.file_history import get_file_history
+            snapshots = list(get_file_history().snapshots)
+        except Exception:
+            return
+        # The oldest checkpoints are dropped past the engine's limit, so the turn's start is found by
+        # the checkpoint itself; when even that one was dropped, every one left is newer.
+        mark = self.history_mark
+        if mark is not None:
+            snapshots = snapshots[snapshots.index(mark) + 1:] if mark in snapshots else snapshots
+        # A console command's changes go where they happened among the file tools' writes: after the
+        # write that came last before the command ended (or before all of this turn's writes).
+        commands = self.command_copies.take() if self.command_copies is not None else []
+        files = [{key: row[key] for key in ("path", "backup", "after_hash")} for row in commands
+                 if not any(row["anchor"] is item for item in snapshots)]
+        for item in snapshots:
+            files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash})
+            files.extend({key: row[key] for key in ("path", "backup", "after_hash")} for row in commands if row["anchor"] is item)
+        if files:
+            emit("turn_files", {"files": files})
+
+    def ask_choice(self, message, options, timeout, source):
+        """A question with answers to pick; None when nobody answered within timeout seconds."""
+        deadline = time.monotonic() + max(10, int(timeout or 0))
+        answer = self.question("text", message, list(options), check=lambda: time.monotonic() >= deadline,
+                               extra={"timeout": max(10, int(timeout or 0)), "source": source})
+        return None if answer is True else answer
+
+    def hold(self, text, identifier=None):
+        with self.lock:
+            self.held.append({"id": identifier, "text": text})
+
+    def take_held(self):
+        """The held messages' texts, now on their way to the agent; the app hears which ones."""
+        with self.lock:
+            held, self.held = self.held, []
+        delivered = [row["id"] for row in held if row["id"]]
+        if delivered:
+            emit("steering_delivered", {"ids": delivered})
+        return [row["text"] for row in held]
+
+    def send_now(self, identifier):
+        """The user does not want a held message to wait for the agent's step to end: it goes in
+        now, even if that cuts the agent's reasoning short."""
+        with self.lock:
+            found = next((row for row in self.held if row["id"] == identifier), None)
+            if found is not None:
+                self.held.remove(found)
+        if found is None or self.control is None:
+            return
+        self.control.push_inject(found["text"])
+        emit("steering_delivered", {"ids": [identifier]})
+
+    def take_back(self, identifier):
+        """The user took a message back before it reached the agent: it never will."""
+        with self.lock:
+            found = next((row for row in self.held if row["id"] == identifier), None)
+            if found is not None:
+                self.held.remove(found)
+        emit("steering_taken", {"id": identifier, "ok": found is not None})
+
+    def compacted(self, after):
+        """After compaction the context starts again from its compacted size."""
+        self.server_tokens = self.next_start = None
+        self.told_permissions = None  # the summary may not keep it: told again with the next message
+        if self.meter is not None:
+            self.meter.base, self.meter.added, self.meter.synced = max(0, after), 0.0, False
+            self.turn_prompt = None
+        emit("telemetry", {"context_used": after, "context_exact": False})
+
+    async def command(self, text):
+        from agent_sim.core.chat_commands import compact_report, handle_chat_control
+        from agent_sim.core.summarize import GAUGE, estimate_tokens
+        word, _, argument = text.strip().partition(" ")
+        memory = getattr(self.model, "memory", None)
+        llm = getattr(self.model, "_llm", None)
+        if word.lower() == "/compact" and memory is not None and llm is not None:
+            # In the engine's own loop, with the model writing the summary; the rest of the
+            # text says what the summary should keep in most detail.
+            self.control.reset_for_turn()
+            try:
+                result = await memory.acompact(llm, force=True, instructions=argument.strip(), trigger="manual")
+            finally:
+                self.control.finish()
+            emit("notice", compact_report(result))
+        else:
+            with __import__("agent_sim.ui.prompt_bridge", fromlist=["prompt_handler"]).prompt_handler(self.question):
+                result = await asyncio.to_thread(handle_chat_control, text, self.model, self.control)
+            emit("notice", result or "This command is not available in Desktop.")
+        # /compact and /clear change the history; the server's last count no longer holds.
+        self.server_tokens = self.next_start = None
+        if memory is not None:
+            emit("telemetry", {"context_used": GAUGE.scale(estimate_tokens(memory.get_all())), "context_exact": False})
+        self.snapshot()
+        emit("turn_finished")
+        self.publish_breakdown()
+
+    def event(self, kind, payload=None):
+        if kind == "tool_call":
+            payload = unwrapped(payload)
+        elif kind == "subagent_event" and isinstance(payload, dict) and isinstance(payload.get("event"), dict) \
+                and payload["event"].get("type") == "tool_call":
+            payload = {**payload, "event": {**payload["event"], "payload": unwrapped(payload["event"].get("payload"))}}
+        # The calls of this turn by id: an approval card names the call it is about.
+        inner = payload.get("event") if kind == "subagent_event" and isinstance(payload, dict) else None
+        call = payload if kind == "tool_call" else (inner.get("payload") if isinstance(inner, dict) and inner.get("type") == "tool_call" else None)
+        if isinstance(call, dict) and call.get("call_id"):
+            self.recent_calls[str(call["call_id"])] = {"name": str(call.get("name") or ""), "args": call.get("args") or {}}
+            while len(self.recent_calls) > 200:
+                self.recent_calls.pop(next(iter(self.recent_calls)))
+        if kind == "tool_result":
+            payload = self.outputs.capture(payload if isinstance(payload, dict) else {"content": payload})
+            self.changes_dirty = True
+        if kind == "subagent_event" and payload.get("event", {}).get("type") == "tool_result":
+            self.changes_dirty = True
+        if self.timeline is not None:
+            self.on_timeline(kind, payload, inner)
+        emit(kind, payload)
+        if kind == "tool_result" and self.hook_notes:
+            self.flush_hook_notes()
+
+    def on_timeline(self, kind, payload, inner):
+        """Tools and subagents on the turn's timeline."""
+        line = self.timeline
+        if kind in {"tool_call", "tool_result"} and isinstance(payload, dict):
+            # The main agent's calls may come without an id: then the name pairs them.
+            identifier = payload.get("call_id") or payload.get("id") or payload.get("tool_call_id") or "name:" + str(payload.get("name") or "")
+            if kind == "tool_call":
+                line.tool_start(identifier, payload.get("name"))
+            else:
+                line.tool_end(identifier, str(payload.get("content") or "").startswith(("Error", "Tool call denied")))
+        elif kind == "subagent_status" and isinstance(payload, dict):
+            line.subagent(payload)
+        elif isinstance(inner, dict) and inner.get("type") in {"tool_call", "tool_result"}:
+            data = inner.get("payload") if isinstance(inner.get("payload"), dict) else {}
+            if data.get("name") == "subagent_setup":
+                return
+            if inner["type"] == "tool_call":
+                line.tool_start(data.get("call_id"), data.get("name"), agent=payload.get("id"))
+            else:
+                line.tool_end(data.get("call_id"), str(data.get("content") or "").startswith(("Error", "Tool call denied")))
+
+    def cache_summary(self):
+        """How much of the turn's prompts the server had in its cache, for the answer to show:
+        the first call's split (where a lost cache costs most), the turn's total read anew, and
+        the call that read the most anew with what probably made it."""
+        calls = self.turn_cache
+        if not calls:
+            return {}
+        worst = max(calls, key=lambda row: (row["lost"], row["fresh"]))
+        return {"cache": {"calls": len(calls), "cached": calls[0]["cached"], "fresh_first": calls[0]["fresh"],
+                          "fresh": sum(row["fresh"] for row in calls), "lost": worst["lost"], "worst": worst["fresh"],
+                          "cause": worst["cause"], "rows": calls[-40:]}}
+
+    def hook_feedback(self, text, key="hookFeedback"):
+        """What a hook (or the hunk review) has to tell the agent about a tool call. It is told once
+        that call's result is in: a word slipped in while the call still runs would take the
+        result's place."""
+        emit("notice", {"key": key, "detail": text[:300]})
+        self.hook_notes.append(text)
+
+    def flush_hook_notes(self, later=False):
+        notes, self.hook_notes = self.hook_notes, []
+        for note in notes:
+            if not later and self.control is not None and self.control.running:
+                self.control.push_inject(note)
+            else:
+                self.app_notes.append(note)  # told with the next message
+
+    def on_usage(self, usage):
+        """The server's counts for one model call: the context meter, and how much of the prompt it
+        took from its cache (the chat's own agent only; each answer shows it)."""
+        self.server_context(usage["prompt"], usage["completion"])
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT, SIDE_REQUEST
+        from agent_sim.core.summarize import SUMMARIZING
+        if CURRENT_SUBAGENT.get() is not None or SUMMARIZING.get() or SIDE_REQUEST.get():
+            return
+        if usage.get("cached") is not None or usage.get("fresh") is not None:
+            # What the server held after the last call (its prompt and answer) but did not use now:
+            # read again for nothing. New text (the user's message, a tool's result) is not lost.
+            cached = usage.get("cached") or 0
+            lost = max(0, self.cache_held - cached) if self.cache_held is not None else 0
+            row = {"cached": cached, "fresh": usage.get("fresh") or 0, "lost": lost,
+                   "prompt": usage.get("prompt") or 0, "cause": usage.get("cause") or ""}
+            restored = (usage.get("slot_cache") or {}).get("restored")
+            if restored:
+                row["restored"] = restored  # loaded back from the server's disk before this call
+            self.turn_cache.append(row)
+        self.cache_held = (usage.get("prompt") or 0) + (usage.get("completion") or 0)
+
+    def read_commands(self):
+        for line in sys.stdin:
+            try:
+                command = json.loads(line)
+                kind = command.get("type")
+                if kind == "answer":
+                    with self.lock:
+                        pending = self.pending.get(command.get("id"))
+                        if pending:
+                            pending["value"] = command.get("value")
+                            pending["event"].set()
+                elif kind in {"cancel", "shutdown"}:
+                    if kind == "shutdown":
+                        self.shutting_down = True
+                    if self.control:
+                        self.control.request_cancel()
+                    with self.lock:
+                        for pending in self.pending.values():
+                            pending["value"] = "n"
+                            pending["event"].set()
+                    if kind == "shutdown":
+                        self.loop.call_soon_threadsafe(self.queue.put_nowait, command)
+                elif kind == "inject_cancel":
+                    self.take_back(str(command.get("id") or ""))
+                elif kind == "inject_now":
+                    self.send_now(str(command.get("id") or ""))
+                elif kind == "permission_rules" and self.permission_context:
+                    # Rules changed in Settings (or "deny always" on a card): at once, no new engine.
+                    for name in ("allow", "ask", "deny"):
+                        rules = getattr(self.permission_context, name + "_rules")
+                        rules[:] = [str(rule) for rule in command.get(name) or []]
+                elif kind == "inject" and self.control:
+                    if command.get("wait"):
+                        self.hold(command.get("text", ""), command.get("id"))
+                    else:
+                        self.control.push_inject(command.get("text", ""))
+                elif kind == "stop_tool" and self.control:
+                    emit("notice", self.control.request_tool_cancel())
+                elif kind == "stop_thinking":
+                    # The chat's own agent, or the subagent the user stopped in its tab.
+                    from sim_gui.engine.model_gate import THINKING
+                    THINKING.request(str(command["subagent"]) if command.get("subagent") else None)
+                elif kind == "goal_check" and self.loop is not None:
+                    self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.goal_check(command)))
+                elif kind == "end_pause" and hasattr(self, "desktop_tools"):
+                    self.desktop_tools.end_pause()
+                elif kind == "mcp_rules" and hasattr(self, "desktop_tools"):
+                    self.desktop_tools.rules[:] = command.get("rules", [])
+                elif kind == "permission" and self.permission_context:
+                    if command.get("mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
+                        self.permission_context.mode = command["mode"]
+                elif kind == "subagent_cancel":
+                    for manager in self.subagent_managers:
+                        if command.get("id") in manager.jobs:
+                            manager.cancel(command["id"])
+                elif kind == "context_breakdown":
+                    self.publish_breakdown(bool(command.get("exact")))
+                elif kind == "subagent_stop_tool":
+                    self.stop_subagent_tool(str(command.get("id", "")), str(command.get("reason") or ""))
+                elif kind == "background_stop":
+                    threading.Thread(target=self.stop_background, args=(str(command.get("task_id", "")),),
+                                     daemon=True, name="background-stop").start()
+                else:
+                    self.loop.call_soon_threadsafe(self.queue.put_nowait, command)
+            except (ValueError, TypeError) as exc:
+                emit("error", "Invalid GUI command: " + str(exc))
+        self.shutting_down = True
+        if self.control:
+            self.control.request_cancel()
+        self.loop.call_soon_threadsafe(self.queue.put_nowait, {"type": "shutdown"})
+
+    def request(self, kind, payload, timeout=60):
+        """Ask the desktop app for something without showing a card, such as starting a session."""
+        identifier = uuid.uuid4().hex
+        item = {"event": threading.Event(), "value": None}
+        with self.lock:
+            self.pending[identifier] = item
+        emit(kind, {**payload, "id": identifier})
+        try:
+            item["event"].wait(timeout)
+            return item["value"]
+        finally:
+            with self.lock:
+                self.pending.pop(identifier, None)
+
+    def ask_app(self, kind, payload, timeout, on_cancel=None):
+        """request(), for a wait that may be long (a console command): a stopped turn ends it, and
+        on_cancel tells the app to stop what it started."""
+        identifier = uuid.uuid4().hex
+        item = {"event": threading.Event(), "value": None}
+        with self.lock:
+            self.pending[identifier] = item
+        emit(kind, {**payload, "id": identifier})
+        deadline = time.monotonic() + timeout
+        try:
+            while not item["event"].wait(0.25):
+                if self.control is not None and self.control.cancel.is_set():
+                    if on_cancel:
+                        emit(on_cancel, {})
+                        item["event"].wait(15)
+                    break
+                if time.monotonic() > deadline:
+                    break
+            return item["value"]
+        finally:
+            with self.lock:
+                self.pending.pop(identifier, None)
+
+    def full_access(self, kind):
+        """Full access means no approvals, including paths outside the sandbox, which the engine
+        checks apart from the permission mode. The user's explicit ask rules still ask."""
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT
+        context = self.permission_context
+        if kind == "text" or context is None or context.mode != "bypassPermissions":
+            return False
+        if kind == "hunks" and self.options.get("hunk_review_full_access", True):
+            return False  # the user asked to see every file change, full access or not
+        if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
+            return False
+        return kind in {"path_read_confirm", "path_write_confirm"} or not context.ask_rules
+
+    def question(self, kind, message, default=None, check=None, extra=None):
+        if self.shutting_down or (self.control and self.control.cancel.is_set()):
+            return "n" if kind != "text" else ""
+        if self.full_access(kind):
+            return "y"
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT
+        from sim_gui.engine.subagent_questions import QUESTION_NOTE
+        subagent = CURRENT_SUBAGENT.get()
+        note = QUESTION_NOTE.get()
+        if subagent is not None and self.desk is not None:
+            # The main agent may settle it; otherwise the card says why it came to the user.
+            answer, reason = self.desk.screen(kind, message, subagent)
+            if answer is not None:
+                return answer
+            note = reason or note
+        identifier = uuid.uuid4().hex
+        item = {"event": threading.Event(), "value": None}
+        with self.lock:
+            self.pending[identifier] = item
+        from sim_gui.engine.desktop_tools import CURRENT_MCP_CALL
+        from agent_sim.core.run_control import get_active_control
+        active_control = get_active_control() or self.control
+        from sim_gui.engine.turn_support import question_view
+        # A text question's default carries the answers the agent offers (ask_user options).
+        options = [str(row)[:120] for row in default][:8] if kind == "text" and isinstance(default, (list, tuple)) else None
+        from agent_sim.core.tool_control import _current_tool_call
+        current = _current_tool_call.get()
+        call = None
+        if kind != "text" and current is not None:
+            known = self.recent_calls.get(str(current.call_id)) or {"name": current.name, "args": {}}
+            text = json.dumps(known.get("args") or {}, ensure_ascii=False, default=str)
+            call = {"name": known.get("name") or current.name, "args": known.get("args") if len(text) <= 4000 else {}}
+        emit("question", {"id": identifier, "kind": kind, "message": message,
+                          "default": None if options else default, "options": options or None,
+                          "view": question_view(message) if kind != "text" else None,
+                          "subagent_id": subagent["id"] if subagent else None, "subagent_name": subagent["name"] if subagent else None,
+                          "mcp": CURRENT_MCP_CALL.get(), "note": note or None, "call": call, **(extra or {})})
+        asked = time.time()
+        try:
+            while not item["event"].wait(0.15):
+                if self.shutting_down or (active_control and active_control.cancel.is_set()):
+                    return "n" if kind != "text" else ""
+                if check is not None and check():
+                    return True
+                # Switching to full access while a card is open answers it.
+                if self.full_access(kind):
+                    return "y"
+            return item["value"]
+        finally:
+            with self.lock:
+                self.pending.pop(identifier, None)
+            if self.timeline is not None:  # the time the user was waited for
+                # An approval is named by its tool (the engine's own text is Russian); a question by its first line.
+                label = call["name"] if call else str(message or "").split("\n")[0]
+                self.timeline.waiting(kind, asked, time.time(), label)
+            emit("question_resolved", {"id": identifier})
+
+    async def initialize(self, command):
+        emit("status", {"startup": "Loading engine configuration"})
+        options = command["options"]
+        self.options = options
+        engine = Path(options["engine_path"]).resolve()
+        project = Path(command["project"]).resolve(strict=True)
+        runtime = Path(command["runtime_directory"]).resolve()
+        runtime.mkdir(parents=True, exist_ok=True)
+        self.runtime = runtime
+        self.project = project
+        from sim_gui.services.changes import ChangeTracker
+        from sim_gui.services.outputs import Outputs
+        self.outputs = Outputs(runtime, project)
+        self.tracker = await asyncio.to_thread(ChangeTracker, project, runtime)
+        project_file = runtime / "project.txt"
+        project_file.write_text(str(project), encoding="utf-8")
+        sys.path.insert(0, str(engine.parent))
+        os.environ.update(AGENT_SIM_FILES_BASE_PATH=str(project), MCP_FILES_BASE_DIR=str(project),
+                          AGENT_SIM_PROJECT_FILE=str(project_file))
+        os.chdir(project)
+        # Set both environment and cached settings: core versions may differ in config precedence.
+        from sim_gui.services.settings import ENGINE_KEYS
+        for key in ENGINE_KEYS:
+            value = options.get(key)
+            if value is not None and value != "":
+                os.environ["AGENT_SIM_" + key.upper()] = str(value).lower() if isinstance(value, bool) else str(value)
+        if command.get("api_key"):
+            os.environ["AGENT_SIM_API_KEY"] = command["api_key"]
+        from agent_sim.core.config import get_settings
+        settings = get_settings()
+        settings.files_base_path = str(project)
+        for key in ENGINE_KEYS:
+            value = options.get(key)
+            if value is not None and value != "":
+                setattr(settings, key, value)
+        from sim_gui.services.skills import extra_dir
+        folder = extra_dir(runtime.parent.parent, options.get("skills_install_target"), options.get("skills_custom_path", ""))
+        if folder is not None:
+            # The test folder, or the chosen one, is the engine's extra skills folder while selected.
+            folder.mkdir(parents=True, exist_ok=True)
+            settings.skills_path = str(folder)
+            os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
+        # Before the model is built: its request options depend on the provider.
+        await self.resolve_provider(settings)
+        from sim_gui.engine.model_gate import THINKING, USAGE, Gate, install, set_main_host
+        install(Gate(runtime.parent.parent / "model-request.lock", lambda waiting: emit("telemetry", {"model_queued": waiting}))
+                if options.get("single_model_stream", True) else None)
+        THINKING.on_cut = lambda owner=None: (emit("thinking_stopped") if owner is None else
+                                              emit("subagent_event", {"id": owner, "event": {"type": "thinking_stopped"}}))
+        self.model_host, self.api_key = settings.ollama_host, command.get("api_key", "")
+        set_main_host(self.model_host)
+        USAGE.listener = lambda _url, usage: self.on_usage(usage)
+        if options.get("turn_timeline", True):
+            from sim_gui.engine.model_gate import TIMELINE
+            from sim_gui.engine.turn_timeline import TurnTimeline
+            self.timeline = TurnTimeline(emit)
+            TIMELINE.listener = self.timeline.model_call
+        # Automatic compaction starts at this share of the context (Settings -> Agent).
+        settings.compact_trigger_ratio = min(0.95, max(0.3, float(options.get("compact_trigger_percent", 80) or 80) / 100))
+        import agent_sim.core.project_path as paths
+        paths.RUNTIME_PROJECT_FILE = project_file
+        from agent_sim.core.tool_results import set_session_dir
+        set_session_dir(runtime / "core")
+        import agent_sim.core.session_history as history
+        history.SESSION_ROOT = runtime.parent
+        import agent_sim.core.external_access as external
+        external.EXTERNAL_ACCESS_FILE = runtime / "external-access.json"
+        from agent_sim.core.run_control import RunControl, set_active_control
+        from agent_sim.core.permissions import get_permission_context
+        self.control = RunControl()
+        self.control.update_stats(ctx_limit=settings.model_context_tokens)
+        set_active_control(self.control)
+        # The agent hears when a command it left running in the background ends.
+        from agent_sim.core.background_tasks import background_tasks
+        background_tasks.notifies = True
+        background_tasks.listeners.append(self.background_finished)
+        self.permission_context = get_permission_context()
+        self.permission_context.mode = options.get("permission_mode", "default")
+        self.permission_context.allow_rules.extend(options.get("permission_allow", []))
+        self.permission_context.ask_rules.extend(options.get("permission_ask", []))
+        self.permission_context.deny_rules.extend(options.get("permission_deny", []))
+        self.extra_folders = [Path(folder) for folder in options.get("workspace_folders", [])]
+        # The same mechanism as /permissions add-dir; subagents inherit these roots.
+        self.permission_context.additional_working_directories.extend(self.extra_folders)
+        mcp_tools = None
+        if os.name != "nt" and not (os.environ.get("AGENT_SIM_CHROME_PATH") or os.environ.get("EASYBROWSER_EXECUTABLE")):
+            # The browser MCP server falls back to Chrome's Windows path; give it this machine's browser.
+            from sim_gui.services.browsers import find_browser
+            chrome = find_browser("chrome") or find_browser()
+            if chrome:
+                os.environ["AGENT_SIM_CHROME_PATH"] = chrome
+        from sim_gui.engine.desktop_tools import DesktopTools
+        self.desktop_tools = DesktopTools(self, engine, project, runtime, options)
+        if options.get("use_mcp"):
+            mcp_tools = await self.desktop_tools.connect(engine, runtime)
+        # How long the model may send nothing (reading a long prompt, thinking) before a step
+        # is given up; langchain's own default of 120 s cut off long prompts on local servers.
+        os.environ["LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S"] = str(max(0, int(options.get("model_silence_timeout", 600) or 0)))
+        self.cache_options(options)
+        from agent_sim.models import get_model
+        emit("status", {"startup": "Loading model and dependencies"})
+        model_class = get_model(options.get("mode", "agent"))
+        kwargs = {"model": options.get("model") or None, "use_think": options.get("use_think", False),
+                  "use_rag": options.get("use_rag", False), "mcp_tools": mcp_tools,
+                  "tools_memory": options.get("tools_memory", False), "persistent_memory": options.get("persistent_memory", True),
+                  "deep_research": options.get("deep_research", False), "use_skills": options.get("skills_enabled", True),
+                  "plan_read": options.get("plan_read", True)}
+        accepted = inspect.signature(model_class).parameters
+        emit("status", {"startup": "Creating model"})
+        self.model = model_class(**{k: v for k, v in kwargs.items() if k in accepted})
+        if hasattr(type(self.model), "_handle_leaked_tool_error"):
+            from sim_gui.engine.turn_support import leaked_error
+            type(self.model)._handle_leaked_tool_error = staticmethod(leaked_error)
+        self.desktop_tools.install(self.model)
+        if hasattr(self.model, "_plan_shared"):
+            self.model._plan_shared = bool(options.get("planning_shared_prefix", True))
+        from agent_sim.ui.prompt_bridge import prompt_handler
+        self.prompt_context = prompt_handler(self.question)
+        self.prompt_context.__enter__()
+        from sim_gui.engine.subagents import attach_subagents
+        from sim_gui.engine.subagent_questions import ParentDesk
+        self.desk = ParentDesk(self, options)
+        # A subagent may ask when the user takes its questions or the main agent answers them.
+        asking = options.get("subagents_can_ask") or options.get("subagents_parent_answers")
+        self.subagent_managers = attach_subagents(self.model, options, self.event, self.outputs,
+                                                  context_limit=lambda: self.control.ctx_limit,
+                                                  extra_tools=[self.desk.tool()] if asking else [])
+        from sim_gui.engine.external_agents import install_external
+        self.subagent_managers += install_external(self, options, (command.get("secrets") or {}).get("external_keys") or {},
+                                                   self.event, self.outputs)
+        from sim_gui.engine.compaction import CompactionView
+        self.compaction = CompactionView(self, emit)
+        self.compaction.install()
+        snapshot = runtime / "memory.json"
+        if snapshot.exists():
+            from agent_sim.core.session_io import apply_dump_to_mode, load_dump_file
+            apply_dump_to_mode(self.model, load_dump_file(snapshot))
+        self.use_project_instructions = options.get("project_instructions", False)
+        self.context_applied = False
+        self.base_system = next((message for message in self.model.memory.get_all()
+                                 if message.type == "system" and message.name != "context_summary"), None)
+        self.instruction_targets = [(member, member._system_prompt) for member in
+                                    (getattr(self.model, "_planner", None), getattr(self.model, "_developer", None))
+                                    if hasattr(member, "_system_prompt")]
+        self.snapshot_path = snapshot
+        self.mode_name = options.get("mode", "agent")
+        from agent_sim.core.hooks import dispatch
+        dispatch("session_start", {"mode": self.mode_name, "model": options.get("model", "default")})
+        limit, source = await self.context_limit(settings, options)
+        emit("ready", {"model": getattr(self.model, "_display_name", options.get("model", "")),
+                       "ctx_limit": limit, "ctx_source": source, "provider": self.provider,
+                       "reasoning": settings.reasoning_effort if options.get("use_think") else "off"})
+        self.change_watch = asyncio.create_task(self.watch_changes())
+        from agent_sim.core.hooks import register_hook
+        register_hook("pre_tool_use", self.guard.pre_tool_use)
+        # Settings -> Hooks: the user's own scripts before and after the agent's tool calls.
+        if options.get("hooks_enabled") and options.get("hooks"):
+            from sim_gui.engine.user_hooks import UserHooks
+            self.user_hooks = UserHooks(self, options["hooks"], self.project)
+            register_hook("pre_tool_use", self.user_hooks.pre_tool_use)
+            register_hook("post_tool_use", self.user_hooks.post_tool_use)
+        # Settings -> Agent: a hunk-by-hunk review of each file change before it is written.
+        if options.get("hunk_review"):
+            from sim_gui.engine.hunk_review import HunkReview
+            self.hunk_review = HunkReview(self)
+            register_hook("pre_tool_use", self.hunk_review.pre_tool_use)
+        # Files a console command changes are copied first, so reverting the turn puts them back.
+        if options.get("command_snapshots", True):
+            from sim_gui.engine.command_snapshots import CommandSnapshots
+            self.command_copies = CommandSnapshots(self.project, runtime, options.get("command_snapshot_max_files", 20000))
+            register_hook("pre_tool_use", self.command_copies.pre_tool_use)
+            register_hook("post_tool_use", lambda payload: self.command_copies.post_tool_use(payload, self.last_checkpoint))
+        self.publish_breakdown()
+
+    def cache_options(self, options):
+        """Settings -> Agent and Provider: what keeps the server's prompt cache. An older engine
+        without these switches works as before."""
+        try:
+            from agent_sim.core.runtime import PROMPT_OPTIONS
+            PROMPT_OPTIONS["plan_mode"] = bool(options.get("mode_in_system_prompt", False))
+        except ImportError:
+            pass
+        try:
+            from agent_sim.core.tool_search import STABLE_TOOLS
+            STABLE_TOOLS["enabled"] = bool(options.get("stable_tool_list", True))
+        except ImportError:
+            pass
+        from sim_gui.engine.slot_keeper import KEEPER
+        KEEPER.path = self.runtime.parent.parent / "slot-cache.json"
+        KEEPER.chat = self.runtime.name
+        KEEPER.min_tokens = max(0, int(options.get("slot_save_min_tokens", 8000) or 0))
+        KEEPER.enabled = bool(options.get("slot_save", False))
+        KEEPER.notify = lambda key, detail="": emit("notice", {"key": key, "detail": detail})
+
+    def permission_note(self):
+        """The permission mode and the tools that ask right now, for the end of the conversation
+        (with the user's message) when they changed since the agent was last told. In the system
+        prompt they would make a server with the conversation in its cache read it all again at
+        every switch (Settings -> Agent, "Mode in the system prompt": the way before)."""
+        if self.options.get("mode_in_system_prompt") or self.permission_context is None:
+            return ""
+        plan = self.permission_context.mode == "plan"
+        asking = self.desktop_tools.approval_state()
+        key = (plan, asking)
+        told, self.told_permissions = self.told_permissions, key
+        if key == told or (told is None and not plan and not asking):
+            return ""
+        lines = []
+        if plan:
+            from agent_sim.core.plan_mode import get_plan_state
+            try:
+                from agent_sim.core.runtime import PLAN_MODE_NOTE
+            except ImportError:
+                PLAN_MODE_NOTE = "Permission mode: PLAN. Only inspect and propose. Plan file: "
+            lines.append(PLAN_MODE_NOTE + str(get_plan_state().path))
+        elif told and told[0]:
+            lines.append(PLAN_MODE_OVER)
+        if asking and (told is None or told[1] != asking):
+            lines.append(asking)
+        return "<permission_state>\n" + "\n".join(lines) + "\n</permission_state>" if lines else ""
+
+    async def resolve_provider(self, settings):
+        """With provider "auto" the engine treats any /v1 address as llama.cpp, so Strata got
+        llama.cpp's thinking options and never its reasoning_effort. Ask the server instead."""
+        self.provider = settings.api_provider
+        if settings.api_provider != "auto":
+            return
+        from agent_sim.core.config import llm_base_url
+        from sim_gui.engine.turn_support import detect_provider
+        found = await asyncio.to_thread(detect_provider, llm_base_url(), settings.api_key or "")
+        if found:
+            settings.api_provider = found
+            os.environ["AGENT_SIM_API_PROVIDER"] = found
+            self.provider = found
+        else:
+            from agent_sim.core.config import get_api_provider
+            self.provider = get_api_provider()
+
+    async def context_limit(self, settings, options):
+        """Ask the server for its real context; the number in settings is the fallback."""
+        manual = int(options.get("model_context_tokens") or settings.model_context_tokens or 0)
+        limit, source = getattr(self.model, "_ctx_limit", 0) or manual, "manual"
+        if options.get("context_auto", True):
+            from agent_sim.core.config import llm_base_url
+            from sim_gui.engine.turn_support import detect_context
+            try:
+                detected = await asyncio.to_thread(detect_context, llm_base_url(), settings.api_key or "",
+                                                   options.get("model") or settings.model or "")
+            except Exception as exc:
+                print("Context size: " + str(exc), file=sys.stderr)
+                detected = 0
+            if detected:
+                limit, source = detected, "api"
+        else:
+            limit = manual
+        if hasattr(self.model, "_ctx_limit"):
+            self.model._ctx_limit = limit
+            memory = getattr(self.model, "memory", None)
+            if hasattr(memory, "set_context_limit"):
+                memory.set_context_limit(limit)
+        self.control.update_stats(ctx_limit=limit)
+        return limit, source
+
+    async def use_slots(self, plan):
+        """Settings -> Provider: this chat's KV-cache slot on a llama.cpp server, and the ones
+        its subagents may use. The server itself is asked once how many slots it has (the
+        provider's name is no guide: Strata, for one, no longer runs on llama.cpp); a server
+        that reports none, or one slot, gets its requests as before."""
+        from sim_gui.engine.model_gate import SLOTS, set_slots
+        from sim_gui.engine.slot_keeper import KEEPER
+        local = self.provider not in {"openrouter", "ollama"}
+        if local and KEEPER.enabled and self.llama_total is None and not isinstance(plan, dict):
+            # Keeping the chat's cache needs to know the slot: on a one-slot server it is slot 0.
+            from agent_sim.core.config import llm_base_url
+            from sim_gui.engine.turn_support import detect_slots
+            try:
+                self.llama_total = await asyncio.to_thread(detect_slots, llm_base_url(), self.api_key or "")
+            except Exception:
+                self.llama_total = 0
+        KEEPER.default_slot = 0 if local and self.llama_total == 1 else None
+        if not isinstance(plan, dict) or not local:
+            if SLOTS["main"] is not None:
+                emit("telemetry", {"llama_slot": None})  # the statistics stop naming a slot
+            set_slots(None)
+            return
+        if self.llama_total is None:
+            from agent_sim.core.config import llm_base_url
+            from sim_gui.engine.turn_support import detect_slots
+            try:
+                self.llama_total = await asyncio.to_thread(detect_slots, llm_base_url(), self.api_key or "")
+            except Exception as exc:
+                print("Slots: " + str(exc), file=sys.stderr)
+                self.llama_total = 0
+            emit("telemetry", {"llama_slots": self.llama_total})
+        total = self.llama_total or 0
+        KEEPER.default_slot = 0 if total == 1 else None
+        if total < 2:
+            set_slots(None)
+            return
+        main = int(plan.get("main") or 0) % total
+        spare = list(dict.fromkeys(int(index) % total for index in plan.get("spare") or [] if str(index).lstrip("-").isdigit()))
+        spare = [index for index in spare if index != main] or [index for index in range(total) if index != main]
+        set_slots(main, spare)
+        emit("telemetry", {"llama_slot": main})
+
+    def background_list(self, ended):
+        """The background commands as the app shows them; ended remembers when each one stopped."""
+        from agent_sim.core.background_tasks import background_tasks
+        rows, clock, wall = [], time.monotonic(), time.time()
+        for task in list(background_tasks.tasks.values()):
+            if task.done.is_set():
+                ended.setdefault(task.id, wall)
+            rows.append({"id": task.id, "label": task.label, "status": task.status,
+                         "started": round(wall - (clock - task.started), 1), "ended": ended.get(task.id),
+                         "exit_code": task.process.poll(), "output": str(task.output)})
+        return rows
+
+    async def goal_check(self, command):
+        """/goal: is the goal met? The chat's own model is asked at the end of the conversation
+        it just answered (its last request, its answer, then the question), with the same settings
+        and tools, so a server that keeps the conversation in its cache reads only the question.
+        The question and its answer stay out of the chat's memory."""
+        import httpx
+        from sim_gui.engine import model_gate
+        from sim_gui.services.goals import judge_message, strip_thinking, verdict_of
+        check = command.get("id")
+        last = dict(model_gate.LAST_MAIN)
+        if not last.get("body"):
+            emit("goal_verdict", {"id": check, "error": "this chat has not asked its model anything yet"})
+            return
+        body = dict(last["body"])
+        messages = list(body.get("messages") or [])
+        answer = strip_thinking(last.get("answer") or "").strip()
+        if answer:
+            messages.append({"role": "assistant", "content": answer})
+        messages.append({"role": "user", "content": judge_message(str(command.get("condition") or ""))})
+        body.update(messages=messages, stream=False)
+        body.pop("stream_options", None)
+        token = model_gate.GOAL_CHECK.set(True)
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=20)) as client:
+                response = await client.post(last["url"], json=body, headers=last["headers"])
+            if response.status_code != 200:
+                raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")
+            message = (response.json().get("choices") or [{}])[0].get("message") or {}
+            text = str(message.get("content") or "")
+            if not text.strip() and message.get("tool_calls"):
+                verdict, reason = "unknown", "the check answered with a tool call instead of a verdict"
+            else:
+                verdict, reason = verdict_of(text)
+            emit("goal_verdict", {"id": check, "verdict": verdict, "reason": reason})
+        except Exception as exc:
+            emit("goal_verdict", {"id": check, "error": f"{type(exc).__name__}: {exc}"[:300]})
+        finally:
+            model_gate.GOAL_CHECK.reset(token)
+
+    def publish_breakdown(self, exact=False):
+        """What the context is made of, counted away from the agent's loop (Statistics panel)."""
+        if self.model is None:
+            return
+
+        def run():
+            from sim_gui.engine.context_breakdown import compute
+            try:
+                emit("context_breakdown", compute(self, exact))
+            except Exception as exc:
+                emit("context_breakdown", {"error": str(exc)[:500], "time": time.time()})
+        threading.Thread(target=run, daemon=True, name="context-breakdown").start()
+
+    def stop_subagent_tool(self, identifier, reason):
+        """The user stops the tool a subagent is running; the subagent gets the reason in that
+        tool's result and goes on with its task. Each subagent run has its own control."""
+        reason = reason.strip()[:2000] or "The user stopped this tool call."
+        name = None
+        for manager in self.subagent_managers:
+            job = getattr(manager, "jobs", {}).get(identifier)
+            control = job.get("control") if isinstance(job, dict) else None
+            if control is None or not hasattr(control, "_tool_calls"):
+                continue
+            with control._tool_lock:
+                active = [call for call in control._tool_calls.values() if not call.stop_requested.is_set()]
+            if active:
+                call = active[-1]
+                call.request_stop(reason)
+                name = call.name
+            break
+        notice = {"key": "subagentToolStopped" if name else "subagentNoTool", "detail": f"{name}: {reason}" if name else ""}
+        emit("subagent_event", {"id": identifier, "event": {"type": "notice", "payload": notice}})
+
+    def stop_background(self, task_id):
+        """The user pressed Stop on a background command in the app (runs on its own thread)."""
+        from agent_sim.core.background_tasks import background_tasks
+        task = background_tasks.tasks.get(task_id)
+        if task is None:
+            return
+        result = background_tasks.stop(task_id)
+        note = (f"[The user stopped your background command {task_id}"
+                + (f" ({task.label})" if task.label else "") + f" from the app. {result}]")
+        if self.control is not None and self.control.running:
+            self.control.push_inject(note)
+        else:
+            self.app_notes.append(note)  # told with the next message
+
+    async def watch_changes(self):
+        signature, ended = None, {}
+        while not self.shutting_down:
+            await asyncio.sleep(1.2)
+            self.publish_jobs()
+            # The app keeps this engine alive while it has commands running in the background,
+            # and shows each one with its status (Stop and the output are there too).
+            tasks = self.background_list(ended)
+            current = tuple((row["id"], row["status"]) for row in tasks)
+            if current != signature:
+                signature = current
+                emit("background_state", {"running": sum(row["status"] == "running" and row["id"] not in ended for row in tasks),
+                                          "tasks": tasks[-30:]})
+            self.desktop_tools.publish()
+            if self.timeline is not None:
+                self.timeline.publish()  # the running turn's timeline, at most once a second
+            if self.changes_dirty:
+                self.changes_dirty = False
+                try:
+                    emit("file_changes", await asyncio.to_thread(self.tracker.summary))
+                except Exception as exc:
+                    print("Changes: " + str(exc), file=sys.stderr)
+
+    def publish_jobs(self):
+        for manager in self.subagent_managers:
+            for job in manager.status():
+                if self.job_states.get(job["id"]) != job["status"]:
+                    self.job_states[job["id"]] = job["status"]
+                    emit("subagent_status", job)
+
+    def snapshot(self):
+        from agent_sim.core.session_io import build_dump_payload
+        from sim_gui.services.settings import atomic_json
+        atomic_json(self.snapshot_path, build_dump_payload(self.model, mode_name=self.mode_name))
+
+    def context_parts(self):
+        """Per-turn additions to the system prompt as (kind, text): "memory:…" for the project's
+        instructions and notes and the notebook, "system" for the rest."""
+        parts = []
+        if self.options.get("temporary_project"):
+            parts.append(("system", TEMPORARY_FOLDER.format(folder=self.project)))
+        if self.extra_folders:
+            folders = "\n".join(f"- {folder}" for folder in self.extra_folders)
+            parts.append(("system", f"This chat belongs to a workspace with several folders. The working directory is {self.project}. "
+                                    f"These folders are also available through absolute paths:\n{folders}"))
+        from sim_gui.services.instructions import instructions_context, instructions_file, notes_hint
+        included = self.use_project_instructions and instructions_file(self.project) is not None
+        if included:
+            parts.append(("memory:instructions", instructions_context(self.project)))
+        if self.options.get("project_notes", True) and self.desktop_tools.has_tools:
+            parts.append(("memory:notes", notes_hint(self.project, included)))
+        parts.append(("memory:notebook", self.desktop_tools.notebook_hint()))
+        in_system = bool(self.options.get("mode_in_system_prompt"))
+        parts.append(("system", self.desktop_tools.notification_hint(live=in_system)))
+        if self.options.get("mcp_background") and self.options.get("use_mcp"):
+            from sim_gui.engine.mcp_background import PROMPT
+            parts.append(("system", PROMPT))
+        parts.append(("system", PREAMBLE_ON if self.options.get("tool_preamble") else PREAMBLE_OFF))
+        if self.plans() and not self.planning and in_system:
+            parts.append(("system", PLANNING_OFF))
+        if self.role_prompt.strip():
+            parts.append(("system", "<user_system_prompt>\nThe user chose these instructions for this chat. Follow them "
+                                    "together with the rules above; where they conflict on how to work, these win:\n\n"
+                                    + self.role_prompt.strip() + "\n</user_system_prompt>"))
+        return [(kind, text) for kind, text in parts if text]
+
+    def context_notes(self):
+        """Per-turn additions to the system prompt, rebuilt so edits apply to the next turn."""
+        return "\n\n".join(text for _kind, text in self.context_parts())
+
+    def plans(self):
+        """Only the agent mode has a separate planning phase."""
+        return self.model is not None and hasattr(type(self.model), "_create_plan")
+
+    def set_planning(self, enabled):
+        self.planning = bool(enabled)
+        if self.plans():
+            if self.planning:
+                self.model.__dict__.pop("_create_plan", None)
+            else:
+                self.model._create_plan = skip_plan
+
+    def attachments(self, text):
+        """What the settings ask to send with a message: related notes and the last turn's tool results."""
+        parts = []
+        if self.app_notes:
+            notes, self.app_notes = self.app_notes, []
+            parts.append("<app_events>\n" + "\n".join(notes) + "\n</app_events>")
+        if self.terminal_note.strip():
+            parts.append("<terminal_activity>\nThe user ran these in the chat's console (the app's Console tab) "
+                         "since your last turn, with what they printed:\n\n" + self.terminal_note.strip()
+                         + "\n</terminal_activity>")
+        self.terminal_note = ""
+        index, self.told_titles = self.desktop_tools.notebook_index(self.told_titles)
+        if index:
+            parts.append(index)
+        permissions = self.permission_note()
+        if permissions:
+            parts.append(permissions)
+        if self.plans() and not self.planning and not self.options.get("mode_in_system_prompt"):
+            parts.append("<planning>\n" + PLANNING_OFF + "\n</planning>")
+        if self.options.get("notebook_auto") and self.desktop_tools.notebook_ready:
+            notes = self.desktop_tools.related_notes(text, self.shown_notes)
+            if notes:
+                parts.append("<notebook_notes>\nNotes from your notebook that may relate to this message:\n\n"
+                             + notes + "\n</notebook_notes>")
+        # With the whole turn kept in the history, a digest of its tool results would repeat it.
+        if self.options.get("carry_tool_results") and self.previous_tools and not self.options.get("keep_turn_tools"):
+            from sim_gui.engine.turn_support import tool_digest
+            budget = min(40000, max(4000, int(self.control.ctx_limit or 0) // 2))
+            digest = tool_digest(self.previous_tools, budget)
+            if digest:
+                parts.append("<previous_tool_results>\nTools you called in your previous answer and what they "
+                             "returned, so you can build on them without calling them again:\n\n" + digest
+                             + "\n</previous_tool_results>")
+        self.previous_tools = []
+        if not parts:
+            return text
+        return ("Added by the desktop app, not typed by the user:\n\n" + "\n\n".join(parts)
+                + "\n\n---\n\nUser message:\n" + text)
+
+    def refresh_instructions(self):
+        from langchain_core.messages import SystemMessage
+        notes = self.context_notes()
+        if not notes and not self.context_applied:
+            return
+        self.context_applied = bool(notes)
+        extra = "\n\n" + notes if notes else ""
+        for member, prompt in self.instruction_targets:
+            member._system_prompt = prompt + extra
+        text = (self.base_system.content if self.base_system else "") + extra
+        # Preserve native ToolMessages and the compacted conversation summary.
+        messages = self.model.memory._messages
+        for index, message in enumerate(messages):
+            if message.type == "system" and message.name != "context_summary":
+                messages[index] = SystemMessage(content=text)
+                break
+        else:
+            if text:
+                messages.insert(0, SystemMessage(content=text))
+
+    async def turn(self, text, planning=True):
+        from agent_sim.core.working_memory import tap_stream
+        from agent_sim.ui.prompt_bridge import prompt_handler
+        from agent_sim.core.run_control import set_active_control
+        from agent_sim.core.summarize import estimate_tokens, count_tokens
+        from sim_gui.engine.turn_support import ContextMeter, Speed, step_notice
+        self.set_planning(planning)
+        self.guard.start_turn()
+        self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
+        self.turn_cache = []
+        if self.timeline is not None:
+            self.timeline.begin(text)
+        if self.command_copies is not None:
+            self.command_copies.before.clear()  # a command refused last turn left its record behind
+        self.history_mark = self.last_checkpoint()
+        self.refresh_instructions()
+        self.desktop_tools.begin_turn()
+        text = self.attachments(text)
+        self.control.reset_for_turn()
+        self.control.update_stats(in_tok=estimate_tokens(self.model.memory.get_all()) + count_tokens(text),
+                                  ctx_limit=getattr(self.model, "_ctx_limit", None) or self.control.ctx_limit)
+        # The server's figure from the last answer plus this message beats re-estimating the
+        # whole history, which counts tool output the engine never sends again.
+        from agent_sim.core.summarize import GAUGE
+        start = self.next_start + count_tokens(text) if self.next_start else GAUGE.scale(self.control.ctx_used)
+        meter = self.meter = ContextMeter(start)
+        self.turn_prompt = None
+        emit("telemetry", {"in_tok": self.control.ctx_used, "context_used": meter.used, "context_exact": False,
+                           "ctx_limit": self.control.ctx_limit, "tps": 0, "elapsed": 0})
+        set_active_control(self.control)
+        partial, cancelled_event, failed = [], False, False
+        started = time.monotonic()
+        last_telemetry = started
+        streamed_chars, received_stats = 0, False
+        speed = Speed()
+        calls = []
+        # The planner's text arrives as thinking until the first thinking_done; it is shown
+        # as its own "planning" step, like a tool call.
+        plan = {"open": self.plans() and self.planning, "id": None, "text": []}
+
+        def close_plan():
+            plan["open"] = False
+            if plan["id"]:
+                self.event("tool_result", {"name": "planning", "call_id": plan["id"], "content": "".join(plan["text"]).strip()})
+
+        async def produce():
+            nonlocal cancelled_event, failed, streamed_chars, last_telemetry, received_stats
+            with prompt_handler(self.question):
+                async for event in tap_stream(self.model.stream(text), self.model):
+                    # Held messages go in when nothing is cut off by them: while planning (the
+                    # engine adds them to the plan's end) or right after a tool returned, before
+                    # the model starts its next step. A step ending in an answer leaves them for
+                    # the next turn.
+                    if self.held and (plan["open"] or event.type == "tool_result"):
+                        for message in self.take_held():
+                            self.control.push_inject(message)
+                    if event.type == "content":
+                        partial.append(str(event.payload or ""))
+                    if event.type in {"content", "thinking"}:
+                        streamed_chars += len(str(event.payload or ""))
+                    now = time.monotonic()
+                    written = speed.chars
+                    speed.event(now, event.type, event.payload)
+                    # What the model writes, and later what tools return, is in the context at once.
+                    meter.grow((speed.chars - written) / 4)
+                    if (event.type == "tool_result" and isinstance(event.payload, dict) and event.payload.get("name") == "mcp"
+                            and not any(row["name"] == "mcp" and "result" not in row for row in calls)):
+                        # The engine's "mcp" result with no "mcp" call: its step broke, no tool ran.
+                        self.event("notice", step_notice(event.payload.get("content")))
+                        continue
+                    if event.type == "tool_call" and isinstance(event.payload, dict):
+                        calls.append({"name": event.payload.get("name", "tool"), "args": event.payload.get("args") or {}})
+                    if event.type == "tool_result" and isinstance(event.payload, dict):
+                        name = event.payload.get("name")
+                        if name in {"delegate_task", "call_model", "subagent_output", "model_result", "continue_subagent", "continue_model"}:
+                            self.publish_jobs()  # the agent has the subagent's result: its tab says so now
+                        call = next((row for row in reversed(calls) if "result" not in row and row["name"] == name), None)
+                        if call is None:
+                            call = {"name": name or "tool", "args": {}}
+                            calls.append(call)
+                        call["result"] = str(event.payload.get("content") or "")
+                        meter.grow(count_tokens(call["result"][:400000]))
+                    if (now - last_telemetry >= 0.25 or event.type == "tool_result") and event.type != "stats":
+                        emit("telemetry", {"in_tok": self.control.ctx_used, "ctx_limit": self.control.ctx_limit,
+                                           "context_used": meter.used, "context_exact": meter.synced,
+                                           "elapsed": round(now - started, 1), "tps": speed.rate(),
+                                           "out_tok": round(speed.chars / 4), "tps_estimated": True})
+                        last_telemetry = now
+                    if event.type == "stats" and isinstance(event.payload, dict):
+                        received_stats = True
+                        reported = event.payload.get("out_tok")
+                        event.payload["tps_estimated"] = not reported and bool(streamed_chars)
+                        if event.payload["tps_estimated"]:
+                            event.payload["out_tok"] = round(speed.chars / 4)
+                        # The engine divides by the whole turn, waits included.
+                        event.payload["tps"] = speed.rate(reported or None)
+                    if event.type == "cancelled":
+                        cancelled_event = True
+                    if event.type == "error":
+                        failed = True
+                    if plan["open"] and event.type == "thinking":
+                        if plan["id"] is None:
+                            plan["id"] = "planning-" + uuid.uuid4().hex[:12]
+                            self.event("tool_call", {"name": "planning", "args": {}, "call_id": plan["id"]})
+                        plan["text"].append(str(event.payload or ""))
+                        continue
+                    if plan["open"] and event.type == "thinking_done":
+                        close_plan()
+                    self.event(event.type, event.payload)
+
+        producer = asyncio.create_task(produce())
+        cancel_wait = asyncio.create_task(self.control.cancel.wait())
+        try:
+            await asyncio.wait({producer, cancel_wait}, return_when=asyncio.FIRST_COMPLETED)
+            if cancel_wait.done() and not producer.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(producer), timeout=1.5)
+                except asyncio.TimeoutError:
+                    producer.cancel()
+                    await asyncio.gather(producer, return_exceptions=True)
+                    # Some simple/custom modes do not implement the core cancellation plane.
+                    memory = self.model.memory.get_all()
+                    if partial and memory and getattr(memory[-1], "type", "") == "human":
+                        self.model.memory.add_assistant("".join(partial) + "\n[Interrupted by user]")
+            else:
+                await producer
+            if self.control.cancel.is_set() and not cancelled_event:
+                emit("cancelled", "")
+        except Exception as exc:
+            failed = True
+            emit("error", str(exc))
+            traceback.print_exc(file=sys.stderr)
+        finally:
+            cancel_wait.cancel()
+            await asyncio.gather(cancel_wait, return_exceptions=True)
+            self.control.finish()
+            # A background result or a message of the user that arrived after the agent's last
+            # step would be lost with the turn: it goes to the app, which starts the next turn with it.
+            with self.lock:
+                held, self.held = self.held, []
+            leftover = held + [{"id": None, "text": text} for text in await self.control.drain_inject()]
+            steering = []
+            for row in leftover:
+                if row["text"].startswith("[Background task "):
+                    emit("background_done", {"task_id": "", "text": row["text"], "detail": ""})
+                elif row["text"].strip():
+                    steering.append(row)
+            if steering:
+                emit("steering_left", {"texts": [row["text"] for row in steering], "ids": [row["id"] for row in steering]})
+            memory = self.model.memory.get_all()
+            if failed and partial and memory and memory[-1].type == "human":
+                self.model.memory.add_assistant("".join(partial))
+            self.previous_tools = calls
+            if plan["open"]:
+                close_plan()
+            if not received_stats:
+                elapsed = max(0.01, time.monotonic() - started)
+                out_tok = count_tokens("".join(partial))
+                emit("stats", {"in_tok": self.control.ctx_used, "out_tok": out_tok, "ctx_limit": self.control.ctx_limit,
+                               "elapsed": round(elapsed, 2), "tps": speed.rate(out_tok or None), "tps_estimated": True})
+            if self.options.get("keep_turn_tools"):
+                # The whole turn stays in the history: the next one starts where this one ended.
+                self.next_start = round(meter.used) if meter.synced else None
+            elif self.turn_prompt:
+                # Between turns only the answer joins the history; this turn's tool results do not.
+                self.next_start = self.turn_prompt + count_tokens("".join(partial))
+            if meter.synced:
+                # The last call as the server counted it, plus anything written after it.
+                emit("telemetry", {"context_used": meter.used, "context_exact": True})
+            else:
+                emit("telemetry", {"context_used": estimate_tokens(self.model.memory.get_all()), "context_exact": False})
+            self.meter = None
+            emit("pause", None)
+            self.publish_jobs()
+            try:
+                emit("file_changes", await asyncio.to_thread(self.tracker.summary, True))
+                self.changes_dirty = False
+            except Exception as exc:
+                emit("notice", "Cannot calculate file changes: " + str(exc))
+            try:
+                self.snapshot()
+            except Exception as exc:
+                emit("notice", "Memory snapshot could not be saved: " + str(exc))
+            # Each answer shows what its turn read and wrote: the server's figures when it reported
+            # them, otherwise the engine's estimate.
+            usage = self.turn_usage
+            self.publish_turn_files()
+            emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
+                                "written": usage["completion"] or count_tokens("".join(partial)),
+                                "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary()})
+            if self.timeline is not None:
+                self.timeline.end()
+            if self.hook_notes:
+                self.flush_hook_notes(later=True)
+            emit("turn_finished")
+            self.publish_breakdown()  # what the context is made of now (estimate; exact on request)
+
+    async def run(self):
+        self.loop = asyncio.get_running_loop()
+        self.queue = asyncio.Queue()
+        threading.Thread(target=self.read_commands, daemon=True).start()
+        try:
+            while not self.shutting_down:
+                command = await self.queue.get()
+                kind = command.get("type")
+                if kind == "shutdown":
+                    break
+                if kind == "init":
+                    await self.initialize(command)
+                elif kind == "send" and self.model:
+                    from sim_gui.engine.model_gate import set_overrides, set_thinking_stop
+                    set_overrides(command.get("sampling") or {})
+                    set_thinking_stop(command.get("thinking_stop"))
+                    await self.use_slots(command.get("slots"))
+                    self.guard.configure(command.get("guard"))
+                    self.role_prompt = str(command.get("system_prompt") or "")[:20000]
+                    self.steering_wait = bool(command.get("steering_wait", True))
+                    self.terminal_note = str(command.get("terminal") or "")[:100000]
+                    await self.turn(str(command.get("text", "")), command.get("planning", True))
+                elif kind == "mcp_control" and self.model:
+                    server = command.get("server")
+                    if server:
+                        try:
+                            emit("mcp_state", await self.desktop_tools.restart(server))
+                        except (OSError, ValueError) as exc:
+                            emit("mcp_state", str(exc))
+                    self.desktop_tools.publish()
+                elif kind == "permission" and self.permission_context:
+                    from agent_sim.core.permissions import MODES
+                    if command.get("mode") in MODES:
+                        self.permission_context.mode = command["mode"]
+                elif kind == "command" and self.model:
+                    await self.command(str(command.get("text", "")))
+        except Exception as exc:
+            emit("error", f"Engine startup failed: {exc}")
+            traceback.print_exc(file=sys.stderr)
+            return 1
+        finally:
+            for manager in self.subagent_managers:
+                manager.set_enabled(False)
+            if hasattr(self, "prompt_context"):
+                self.prompt_context.__exit__(None, None, None)
+            if hasattr(self, "change_watch"):
+                self.change_watch.cancel()
+            try:
+                from agent_sim.mcp_client.client import get_mcp_manager
+                manager = get_mcp_manager()
+                if manager is not None:
+                    await asyncio.to_thread(manager.close)
+            except Exception:
+                pass
+        return 0
+
+
+if __name__ == "__main__":
+    if os.environ.get("AGENT_SIM_GUI_TRACE"):
+        import faulthandler
+        faulthandler.dump_traceback_later(20, repeat=True)
+    raise SystemExit(asyncio.run(Worker().run()))

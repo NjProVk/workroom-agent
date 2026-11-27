@@ -1,0 +1,112 @@
+"use strict";
+window.Icons = (() => {
+  const paths = {
+    agents:
+      '<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m3-17a3 3 0 0 1 0 6m1 4a5 5 0 0 1 3 4v3"/>',
+    image:
+      '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m21 16-5-5-9 10m-4-4 4-4 4 4"/>',
+    spark:
+      '<path d="M12 2v5m0 10v5M2 12h5m10 0h5M4.93 4.93l3.54 3.54m7.06 7.06 3.54 3.54M4.93 19.07l3.54-3.54m7.06-7.06 3.54-3.54M7 3.34l2.5 4.33m5 8.66 2.5 4.33M3.34 17l4.33-2.5m8.66-5L20.66 7M3.34 7l4.33 2.5m8.66 5 4.33 2.5M7 20.66l2.5-4.33m5-8.66L17 3.34"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7"/>',
+    chart: '<path d="M4 20h16M6.5 16.5v-5m5 5V7m5 9.5v-8"/>',
+    "arrow-right": '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
+    "panel-left":
+      '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    "panel-right":
+      '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+    folder:
+      '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/>',
+    "folder-plus":
+      '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z M12 11v6m-3-3h6"/>',
+    chevrons: '<path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "chevron-right": '<path d="m9 6 6 6-6 6"/>',
+    "arrow-up-right": '<path d="M7 17 17 7M7 7h10v10"/>',
+    "arrow-up": '<path d="m6 11 6-6 6 6M12 5v15"/>',
+    "arrow-left": '<path d="m10 6-6 6 6 6M4 12h16"/>',
+    archive:
+      '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-10 4h6"/>',
+    settings:
+      '<path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 3h3l2 3 3-1 1-3 3-1 2-3-2-2 1-3-3-3h-3l-2-3Z"/><circle cx="12" cy="12" r="3"/>',
+    import: '<path d="M14 3h6v18H4v-7M3 7h10m-4-4 4 4-4 4"/>',
+    export: '<path d="M14 3h6v18H4v-7M13 7H3m4-4L3 7l4 4"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    code: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',
+    terminal:
+      '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 8 4 4-4 4m6 0h4"/>',
+    shield:
+      '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+    plan: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9Zm0 8h6m-6 4h6"/>',
+    diff: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-4-3v6m-4 5h8"/>',
+    files:
+      '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5"/>',
+    activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    refresh:
+      '<path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5M4 12a8 8 0 0 0 14 5"/>',
+    "git-branch":
+      '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10m12-10c0 7-12 2-12 9"/>',
+    chat: '<path d="M21 11a8.4 8.4 0 0 1-1 4 8.5 8.5 0 0 1-7.5 4.5 8.4 8.4 0 0 1-4-1L3 20l1.5-5.5a8.4 8.4 0 0 1-1-4A8.5 8.5 0 0 1 8 3a8.4 8.4 0 0 1 4-1h.5a8.5 8.5 0 0 1 8 8Z"/>',
+    pin: '<path d="m16 3 5 5-3 1-4 4 1 4-2 2-4-4-6 6 6-6-4-4 2-2 4 1 4-4Z"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    edit: '<path d="m16 3 5 5-12 12-6 1 1-6Zm-2 2 5 5"/>',
+    copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    close: '<path d="m6 6 12 12M6 18 18 6"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" stroke="none"/>',
+    bug: '<path d="M8 7h8v10a4 4 0 0 1-8 0Zm2 0V4h4v3M4 9l4 2m8 0 4-2M4 15h4m8 0h4M5 21l4-3m6 0 4 3M12 8v12"/>',
+    book: '<path d="M12 5C8 3 5 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-5-1-9 1Zm0 0v15"/>',
+    cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/>',
+    globe:
+      '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+    palette:
+      '<circle cx="8" cy="9" r=".5"/><circle cx="12" cy="6" r=".5"/><circle cx="16" cy="9" r=".5"/><path d="M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-4-5-6-9-6Z"/>',
+    plug: '<path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0Zm6 9v5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v1"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+    moon: '<path d="M20 14a8 8 0 0 1-10-10 8.5 8.5 0 1 0 10 10Z"/>',
+    monitor:
+      '<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+    quote: '<path d="M4 5h16v11H9l-5 4Z"/><path d="M8 9h8m-8 3h5"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3m-6 0 2 2"/>',
+    zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+    flask: '<path d="M9 3h6m-5 0v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-10V3M7 15h10"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
+    link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1m2 4a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13"/>',
+    bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9Z"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/>',
+    restore: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',
+    bookmark: '<path d="M7 4h10v16l-5-3.5L7 20z"/>',
+    command: '<path d="M8 6h8M8 12h8M8 18h5"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+    keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+    maximize: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    unmaximize: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+  };
+  /* The user's own icons (Settings -> Icons): SVG the app has cleaned (shapes only), by name.
+     The logo stands in for "spark" unless that one has an icon of its own. */
+  let custom = {};
+  let version = 0;
+  function setCustom(icons = {}, logo = "") {
+    custom = { ...(logo ? { spark: logo } : {}), ...(icons || {}) };
+    version++;
+  }
+  function builtin(name, cls = "") {
+    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.files}</svg>`;
+  }
+  function own(svg, cls = "") {
+    return svg.replace(/^<svg\b/, `<svg class="${cls} custom-icon" aria-hidden="true" focusable="false"`);
+  }
+  function icon(name, cls = "") {
+    const svg = custom[name];
+    return svg && svg.startsWith("<svg") ? own(svg, cls) : builtin(name, cls);
+  }
+  function hydrate(root = document) {
+    root.querySelectorAll("[data-icon]").forEach((el) => {
+      el.innerHTML = icon(el.dataset.icon);
+    });
+  }
+  return { icon, hydrate, setCustom, builtin, own, names: () => Object.keys(paths), version: () => version };
+})();
