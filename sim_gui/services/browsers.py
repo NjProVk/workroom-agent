@@ -12,7 +12,11 @@ UNIX_BROWSERS = (("chrome", "google-chrome-stable"), ("chrome", "google-chrome")
                  ("chrome", "chromium-browser"), ("edge", "microsoft-edge-stable"), ("edge", "microsoft-edge"),
                  ("chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
                  ("chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"),
-                 ("edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"))
+                 ("edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+                 ("chrome", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+                 # A Mac app installed for one user lives in ~/Applications.
+                 ("chrome", str(Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome")),
+                 ("edge", str(Path.home() / "Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")))
 
 
 def find_browser(preferred="auto"):

@@ -1,0 +1,456 @@
+# Workroom Agent — hướng dẫn chi tiết
+
+Phần giới thiệu ngắn, cách cài đặt và lần chạy đầu tiên nằm trong [README](../README.md). Tài liệu này hướng dẫn từng phần của ứng dụng.
+
+Ứng dụng máy tính chạy cục bộ bằng Python cho bộ máy `agent_sim` hiện có. Có chủ đề sáng và tối, thanh bên cho không gian làm việc và cuộc trò chuyện, cùng vùng làm việc có nhiều thẻ. Bạn dùng bộ máy, mô hình và API của mình.
+
+Giao diện dùng trực tiếp dự án dòng lệnh. Ứng dụng không sao chép logic của tác nhân hay sửa `config.ini`, `mcp_servers.json`, `.runtime_project` hoặc mã nguồn của dự án.
+
+![Màn hình chính của Workroom Agent](screenshots/home.png)
+
+## Khởi chạy
+
+Môi trường `.venv` đã được chuẩn bị trên máy này. Nhấp đúp **`start.bat`**. Ứng dụng mở một cửa sổ, không có bảng điều khiển, qua `pythonw.exe`. Cửa sổ `start.bat` hiện thoáng qua rồi đóng. Để bỏ cả cửa sổ đó, chọn **Cài đặt → Giới thiệu → Tạo lối tắt**. Lối tắt trên màn hình nền và menu Start mở thẳng cửa sổ ứng dụng. Khi không có bảng điều khiển, mọi đầu ra được ghi vào `agent-sim.log` trong thư mục dữ liệu. Nếu không khởi động được, lý do xuất hiện trong hộp thoại và `agent-sim-start-error.log` cạnh `main.py`. **`start-console.bat`** mở ứng dụng cùng bảng điều khiển như trước để bạn xem đầu ra ngay.
+
+Hoặc chạy từ PowerShell trong thư mục `agent_sim_gui`:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+Khi chuyển sang máy khác có Python 3.11+, chạy **`setup.bat`**, rồi **`start.bat`**. Thư mục `agent_sim` phải nằm cạnh đó. Tập lệnh cài đặt tạo môi trường riêng cho giao diện và cài các gói phụ thuộc từ `requirements.txt` và `requirements-engine.txt`.
+
+```text
+ai_tune/
+├── agent_sim/          ← bộ máy dòng lệnh hiện có
+└── agent_sim_gui/      ← ứng dụng này
+```
+
+Bạn có thể chỉ định đường dẫn khác đến bộ máy trong cài đặt hoặc khi khởi chạy:
+
+```powershell
+.\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
+```
+
+`--data-dir "D:\agent-sim-data"` chọn một thư mục dữ liệu khác, chẳng hạn để dùng một hồ sơ thử nghiệm riêng.
+
+## Đóng gói cho Linux (Manjaro, Arch)
+
+`build.bat` (trên Linux là `./build.sh`) đóng gói giao diện và bộ máy `agent_sim` vào `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. Tệp nén chỉ chứa mã nguồn. Các gói wheel của Python phụ thuộc hệ điều hành, nên `install.sh` tạo môi trường trên máy Linux.
+
+```bat
+build.bat                 :: chương trình không kèm dữ liệu cá nhân
+build.bat --with-data     :: kèm theo cuộc trò chuyện, sổ ghi chú và cài đặt (không gồm khóa API và đường dẫn Windows)
+build.bat --with-rag-db   :: kèm theo cơ sở dữ liệu RAG chroma_db
+```
+
+Trên Linux, chạy `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`, rồi mở “Workroom Agent” trong menu ứng dụng hoặc chạy `./start.sh`. Xem `packaging/linux/README-LINUX.md`, được đóng gói với tên `README-LINUX.md`.
+
+Gói nén không chứa môi trường và bộ đệm, phiên dòng lệnh (`.agent_sim`), nhật ký và thư mục kiểm thử, khóa trong `config.ini`, bản dựng Chromium cho Windows và tệp `.exe`/`.dll`, các tệp nén hoặc tệp lớn hơn 50 MB. Xem mục bị loại trong `BUILD-REPORT.txt` bên trong gói. Đường dẫn tuyệt đối trong `mcp_servers.json` được thay bằng dấu mốc, sau đó `install.sh` điền thư mục trên máy mới.
+
+## Phiên đầu tiên
+
+1. Trong **Cài đặt → Kết nối**, kiểm tra địa chỉ điểm cuối và ID mô hình. Lần chạy đầu tiên, giao diện đọc hai giá trị từ `agent_sim/config.ini` và `AGENT_SIM_*`.
+2. Tạo không gian làm việc bằng nút thư mục trên thanh bên, hoặc chọn thư mục dưới ô nhập.
+3. Chọn mô hình và chế độ quyền, mô tả nhiệm vụ rồi nhấn Enter.
+4. Yêu cầu phê duyệt công cụ và câu hỏi của tác nhân xuất hiện ngay trên ô nhập.
+5. Nút bên phải mở bảng thay đổi phiên và Git, tệp, thống kê, tác nhân phụ và trình duyệt MCP tích hợp.
+
+## Không gian làm việc
+
+Một không gian có tên, một hoặc nhiều thư mục và các cuộc trò chuyện riêng. Thanh bên hiển thị chúng theo dạng cây. Mũi tên thu gọn không gian, `+` mở cuộc trò chuyện mới bên trong, nhấp chuột phải hoặc `⋯` mở các tùy chọn sửa và xóa.
+
+Thư mục đầu tiên là thư mục chính, nơi cuộc trò chuyện mới bắt đầu. Chọn thư mục khác dưới ô nhập. Tác nhân truy cập được mọi thư mục của không gian. Chúng được thêm vào thư mục làm việc của bộ máy và liệt kê trong ngữ cảnh. Khi xóa không gian, các cuộc trò chuyện và thư mục vẫn còn trên đĩa. Cuộc trò chuyện không thuộc không gian nào nằm trong “Phiên gần đây”. Dùng menu của cuộc trò chuyện để di chuyển.
+
+## Nhập phiên từ bảng điều khiển
+
+**Nhập phiên** mở danh sách phiên dòng lệnh có tìm kiếm. Bạn không cần tự tìm tệp. **Chọn tệp…** nhận `conversation.json`, `history.jsonl`, bản kết xuất `/dump` và bản xuất từ Desktop.
+
+Trình nhập đọc nhật ký từng bước `history.jsonl` vì `conversation.json` chỉ chứa bộ nhớ đã nén, mỗi lượt có một tin nhắn người dùng và một câu trả lời gộp. Ứng dụng khôi phục suy luận, văn bản giữa các bước, lệnh gọi công cụ cùng đầy đủ tham số và kết quả, lỗi, token và thời gian làm việc. Các khối được nhóm như trong cuộc trò chuyện mới. Với `/dump`, ứng dụng tự tìm nhật ký trong tệp lưu trữ của bộ máy.
+
+Các lượt khôi phục từ phiên cũ lấy từ ảnh chụp và nhật ký `working_memory`. CLI cắt kết quả tại đó còn 8 000 ký tự và gộp suy luận của lượt. Các dấu nội bộ như `[RESTORED HISTORICAL SESSIONS…]` được ẩn trong tin nhắn người dùng, nhưng mô hình vẫn nhận chúng.
+
+Bạn có thể tiếp tục cuộc trò chuyện sau khi nhập. Để cập nhật phiên đã nhập bằng phiên bản ứng dụng cũ, hãy nhập lại.
+
+## Làm việc trong cuộc trò chuyện
+
+- **Sửa và xóa.** Di chuột lên tin nhắn để hiện nút. Menu chuột phải có cùng thao tác. Sau khi sửa, ngữ cảnh lượt sau được dựng lại từ lịch sử nhìn thấy.
+- **Gửi lại.** Trong cửa sổ sửa tin nhắn của bạn, nút này xóa mọi thứ sau tin nhắn đó và chạy lại lượt.
+- **Tiếp tục tạo.** Nút xuất hiện ở câu trả lời bị ngắt, chẳng hạn khi mất kết nối. Câu trả lời tiếp tục trong cùng tin nhắn và giữ phần đã nhận.
+- **Mã.** Khối mã có nút sao chép. Có thể xem phần hiển thị của các khối `svg` và `html`.
+- **Hình ảnh.** Dán bằng Ctrl+V hoặc kéo ảnh vào cửa sổ. Hỗ trợ tối đa sáu tệp PNG, JPEG, GIF hoặc WebP. Ảnh lớn được thu nhỏ xuống 2048 px. Ảnh lưu vào thư mục phiên, tác nhân xem bằng `view_image`, và hình thu nhỏ hiện trong cuộc trò chuyện. Nếu “Thị giác” đang tắt, tính năng sẽ tự bật.
+- **Kéo thả tệp.** Kéo tệp vào cửa sổ hoặc dán bằng Ctrl+V, tối đa tám tệp, mỗi tệp 20 MB. Có thể dùng tệp từ bất kỳ thư mục nào, kể cả khi cuộc trò chuyện dùng thư mục tạm. Trang giao diện đọc tệp, ứng dụng sao chép vào thư mục của cuộc trò chuyện này (`runtime/<id>/core/attachments`), còn tệp gốc vẫn giữ nguyên tại chỗ. Tệp văn bản tối đa 200 000 ký tự được đưa toàn bộ vào tin nhắn. Tệp lớn hơn hoặc tệp nhị phân được gửi dưới dạng đường dẫn tới bản sao để tác nhân mở bằng công cụ. Nút “+” vẫn đính kèm tệp dự án.
+- **Tạo cuộc trò chuyện mới từ đây.** Dùng nút tạo nhánh cạnh tin nhắn hoặc mục trong menu chuột phải. Tách từ câu trả lời sẽ lấy toàn bộ lịch sử đến hết câu trả lời ấy. Tách từ tin nhắn của bạn sẽ lấy lịch sử trước đó và đưa tin nhắn vào ô nhập để chỉnh sửa rồi gửi. Tách từ câu trả lời cuối dùng nguyên bộ nhớ của bộ máy, còn tách ở giữa sẽ dựng lại bộ nhớ từ lịch sử nhìn thấy. Kết quả công cụ đầy đủ được sao chép. Cuộc trò chuyện cũ được giữ lại, cuộc mới có tên “… · nhánh”.
+- **Thời gian tin nhắn.** Tin nhắn của bạn hiện giờ gửi. Câu trả lời hiện giờ bắt đầu và thời lượng (“14:32 · 2 phút 13 giây”). Tin nhắn ngày khác hiện cả ngày. Thời gian có trong bản xuất Markdown/HTML và kết quả tìm kiếm. Ẩn trong **Cài đặt → Giao diện**. Tin nhắn trước phiên bản này không có giờ.
+- **Câu trả lời mới trong cuộc trò chuyện khác.** Khi một lượt hoàn tất ở cuộc trò chuyện không mở, danh sách hiện chấm bên cạnh. Chấm biến mất khi bạn mở cuộc đó. Tắt trong **Cài đặt → Giao diện**.
+- **Token bên cạnh câu trả lời.** Bên cạnh giờ là số token đọc ở yêu cầu cuối cùng và số token viết trong lượt, ví dụ “45,2K → 830 token”, theo số máy chủ đếm. “≈” đánh dấu ước tính nếu máy chủ không gửi số liệu. Bản xuất cũng có các số này. Có thể tắt ở cùng chỗ.
+- **Bộ đệm bên cạnh câu trả lời** (**Cài đặt → Giao diện → Bộ đệm máy chủ**, bật). “Bộ đệm 41K · đọc lại 3,4K” cho biết bao nhiêu token lấy từ bộ đệm trong yêu cầu đầu tiên và bao nhiêu được đọc lại trong cả lượt. Chú giải chia theo yêu cầu. Nếu máy chủ làm mất phần đã giữ từ yêu cầu trước vượt ngưỡng (mặc định 8 000 token), biểu tượng nổi bật và nêu nguyên nhân có thể: đổi mô hình, bộ công cụ, lời nhắc hệ thống hoặc slot, nén hay sửa lịch sử, cuộc trò chuyện khác hoặc tác nhân phụ chiếm bộ đệm, hoặc khởi động lại. Nội dung mới như tin nhắn và kết quả công cụ không tính là mất bộ đệm. Số liệu lấy từ máy chủ (`timings.cache_n`/`prompt_n` của llama.cpp, `prompt_tokens_details.cached_tokens` của máy chủ tương thích OpenAI). Nếu máy chủ không gửi, biểu tượng không xuất hiện.
+- **Tránh đọc lại lời nhắc không cần thiết** (**Cài đặt → Tác nhân → Bộ đệm máy chủ**). Máy chủ có bộ đệm (llama.cpp với một slot) dùng lại hội thoại nếu phần đầu yêu cầu không đổi. Bốn công tắc giữ phần đầu ổn định, mỗi công tắc cũng có thể khôi phục cách làm trước:
+  - **Lập kế hoạch cùng lời nhắc và công cụ** (bật). Yêu cầu lập kế hoạch dùng cùng lời nhắc hệ thống, công cụ và lịch sử như yêu cầu làm việc. Chỉ dẫn lập kế hoạch nằm cuối, sau tin nhắn. Trước đây máy chủ phải đọc toàn bộ cuộc trò chuyện hai lần mỗi lượt vì bước lập kế hoạch có lời nhắc và công cụ riêng. Nay chỉ phải đọc phần cuối. Quy tắc bộ máy chặn ghi khi lập kế hoạch trước khi chạy hook hay hiện thẻ phê duyệt. “Đọc khi lập kế hoạch” cho phép đọc tệp. Các thao tác khác vẫn bị chặn.
+  - **Danh sách công cụ cố định** (bật, áp dụng khi “Lược đồ công cụ đầy đủ” tắt). Tác nhân gọi công cụ tìm được qua `tool_search` bằng `use_tool(name, arguments)`. Danh sách trong yêu cầu và tên công cụ tải sau trong lời nhắc hệ thống giữ nguyên. Cuộc trò chuyện hiển thị lệnh gọi công cụ gốc, còn quyền và hook áp dụng theo tên công cụ.
+  - **Chế độ quyền trong lời nhắc hệ thống** (tắt). Khi đổi chế độ “Lập kế hoạch” hoặc danh sách công cụ cần phê duyệt, tác nhân nhận thông tin cùng tin nhắn của bạn (`<permission_state>`). Thông báo tắt lập kế hoạch cho lượt này cũng đi cùng tin nhắn. Trước đây các mục này nằm trong lời nhắc hệ thống, nên chuyển chế độ hay nút “Lập kế hoạch” làm máy chủ đọc lại toàn bộ.
+  - **Tiêu đề ghi chú trong lời nhắc hệ thống** (tắt). Xem “Sổ ghi chú”.
+- **Bộ đệm cuộc trò chuyện trên đĩa máy chủ** (**Cài đặt → Kết nối**, tắt). Chỉ dùng với llama.cpp chạy cùng `--slot-save-path ПАПКА`. Trước khi tác nhân phụ hoặc cuộc trò chuyện khác dùng slot, bộ đệm hiện tại được lưu vào đĩa máy chủ (`POST /slots/<id>?action=save`, một tệp `agentsim-<чат>.bin` mỗi cuộc). Trước yêu cầu tiếp theo của cuộc trò chuyện, bộ đệm được nạp lại (`action=restore`) để tránh đọc lại. Không lưu bộ đệm tác nhân phụ. Chỉ lưu từ 8 000 token, có thể đổi ngưỡng. Với cuộc trò chuyện ngắn, đọc lại nhanh hơn. Ứng dụng lưu slot của mọi cuộc trò chuyện trong `slot-cache.json` ở thư mục dữ liệu. Tất cả diễn ra trong hàng đợi yêu cầu mô hình chung. Ứng dụng biết slot nếu bật “Slot llama.cpp” hoặc máy chủ chỉ có một slot. Nếu không hỗ trợ, ứng dụng thông báo và không tiếp tục hỏi máy chủ. Tệp ở trên máy chủ, có thể từ hàng trăm MB đến vài GB cho cuộc trò chuyện dài. Xóa cuộc trò chuyện không xóa tệp. Dòng thời gian có thanh “Bộ đệm cuộc trò chuyện từ đĩa máy chủ”, còn chú giải biểu tượng hiển thị số token được nạp.
+- **Trả lời lại.** Nút ở câu trả lời cuối tạo lại từ cùng yêu cầu. Câu cũ giữ dưới dạng biến thể (**Cài đặt → Giao diện**, “Giữ câu trả lời trước”, bật). Dùng ‹ 2/3 › để chuyển. Cuộc trò chuyện tiếp tục từ bản đang thấy và bộ nhớ bộ máy được dựng lại theo bản đó. Thay đổi tệp của các bản cũ không được hoàn tác.
+- **Danh sách nhiệm vụ của tác nhân.** Trên ô nhập, danh sách thu gọn được cho thấy nội dung cuối tác nhân ghi qua `todo_write`, vòng tiến độ, nhiệm vụ hiện tại và dấu hoàn tất. Hiện khi còn việc chưa xong. Có thể tắt cùng chỗ.
+- **Dàn ý cuộc trò chuyện dài.** Dải bên phải xuất hiện từ sáu tin nhắn, cho thấy yêu cầu, lỗi, dấu trang, mục tiêu và khung vùng hiện trên màn hình. Nhấp để tới tin nhắn. Tắt cùng chỗ.
+- **Hai cuộc trò chuyện cạnh nhau** (cùng chỗ, rộng 520 px). Nhấp chuột phải vào một cuộc trong danh sách và chọn “Mở bên cạnh”. Cuộc trò chuyện đang hoạt động ở bên phải có ô nhập và nút dừng riêng. “Đặt làm cuộc trò chuyện chính” đổi vị trí hai cuộc. Dùng menu chuột phải của thẻ tác nhân phụ để mở cạnh cuộc trò chuyện.
+- **“Hỏi về nội dung này”.** Chọn một phần tin nhắn để hiện nút phía trên. Nút chèn phần đã chọn dưới dạng trích dẫn (`> …`). Tắt trong **Cài đặt → Giao diện → Trong cuộc trò chuyện**.
+- **Đường dẫn tệp là liên kết.** Đường dẫn trong đoạn `mã` (`src/app.py`, `src/app.py:42`, `.env`) hoặc liên kết tương đối trong câu trả lời mở đúng dòng ở bảng bên. Nếu cuộc trò chuyện đã sửa tệp, thẻ “Thay đổi” hiển thị phần khác biệt. `console.log` và `process.env` không trở thành liên kết. Tắt cùng chỗ.
+- **Phím tắt trò chuyện.** `Alt+↑` / `Alt+↓` đến tin nhắn trước hoặc sau. `Ctrl+Tab` / `Ctrl+Shift+Tab` chuyển thẻ phía trên. Sửa trong **Cài đặt → Phím tắt** hoặc tắt trong **Giao diện → Trong cuộc trò chuyện**.
+- **Thứ tự thẻ phía trên cuộc trò chuyện.** Kéo thẻ trong nhóm của nó (sát mép, đã ghim hoặc còn lại). Ứng dụng nhớ thứ tự. Tắt ở cùng chỗ.
+- **Nhập giọng nói** (**Cài đặt → Nhập giọng nói**, tắt). Nhấn micrô cạnh ô nhập và nói. Thời gian ghi hiện trên nút. Nhấn lần nữa để chèn văn bản nhận dạng, hoặc `Esc` để hủy. Bản ghi (WAV, 16 kHz, mono) chỉ gửi tới máy chủ nhận dạng trong cài đặt: whisper.cpp (`whisper-server -m ggml-small.bin --port 8178`, địa chỉ `http://127.0.0.1:8178/inference`) hoặc máy chủ tương thích OpenAI (`…/v1/audio/transcriptions`, như faster-whisper-server, speaches, LocalAI). Không dùng nhận dạng của trình duyệt vì Edge gửi âm thanh lên đám mây Microsoft. Có thể gửi ngay nội dung đã nhận dạng.
+- **Dấu trang.** Đánh dấu tin nhắn bằng nút cạnh tin nhắn hoặc menu chuột phải. Một vạch hiện phía trái tin nhắn. Nút dấu trang ở đầu cuộc trò chuyện mở dấu trang của cuộc đó, còn “Dấu trang” dưới thanh bên mở danh sách của mọi cuộc. Nhấp để mở đúng tin nhắn.
+- **Bảng lệnh** (`Ctrl+Shift+P`). Tìm bất kỳ thao tác nào (cuộc trò chuyện mới, tìm kiếm, lập kế hoạch, chế độ quyền, đổi mô hình, xuất, lưu trữ, nén ngữ cảnh, thùng rác, sổ ghi chú…) hoặc cài đặt. Dùng mũi tên để chọn, Enter để chạy. Cài đặt được tô sáng trong thẻ của nó.
+- **Phím tắt** (`F1`). Một trang liệt kê mọi tổ hợp. Đổi phím bảng lệnh và trang tra cứu trong **Cài đặt → Phím tắt**. Có thể dùng F1–F12 mà không cần Ctrl.
+- **Mũi tên lên.** Trong ô nhập trống, gọi lại tin nhắn cũ từ mới đến cũ. ↓ đi ngược lại như trong terminal. Văn bản đã nhập không bị thay. Tắt trong **Cài đặt → Chung**.
+- **Dừng suy luận.** Khi mô hình suy luận, nút xuất hiện dưới ô nhập. Thẻ của tác nhân phụ có nút riêng chỉ tác động đến tác nhân đó. Nút chính chỉ tác động đến tác nhân chính. Luồng câu trả lời dừng, lượt vẫn tiếp tục và phần suy luận đã có vẫn nằm trong cuộc trò chuyện. Chọn cách tiếp tục ở **Cài đặt → Tác nhân → Dừng suy luận**:
+  - **Tự động** (mặc định). Dùng “Hoàn tất phần suy luận” khi suy luận có trong câu trả lời giữa các thẻ `<think>` (llama.cpp), nếu không dùng “Gửi tin cho mô hình”.
+  - **Hoàn tất phần suy luận.** Gửi lại cùng câu trả lời với phần suy luận đã đóng và câu cuối từ góc nhìn mô hình (“Người dùng đã dừng suy luận của tôi…”). Mô hình tiếp tục câu trả lời hoặc gọi công cụ. Máy chủ đã lưu nội dung vào bộ đệm nên không đọc lại. Cần máy chủ có thể tiếp tục tin nhắn cuối của mô hình. llama.cpp làm được nếu không khởi chạy với `--no-prefill-assistant`.
+  - **Gửi tin cho mô hình.** Thêm tin nhắn ở cuối với phần đã suy luận và yêu cầu hành động ngay. Thay đổi nội dung trong cài đặt. `{reasoning}` là chỗ điền suy luận. Phần trước đó giữ trong bộ đệm máy chủ.
+  - **Tắt suy luận.** Gửi tin nhắn và tắt suy luận như cách cũ. Máy chủ đặt mức suy luận ở đầu lời nhắc (Strata, gpt-oss) vì thế đọc lại toàn bộ ngữ cảnh. Ba cách đầu giữ nguyên thiết lập của yêu cầu.
+- **Phiên phụ.** Tác nhân có thể khởi chạy phiên riêng bằng `start_session` như nhờ đồng nghiệp. Nó tự viết nhiệm vụ chi tiết và mặc định dùng thư mục của cuộc trò chuyện hoặc một thư mục trong không gian. Việc khởi chạy cần phê duyệt như mọi thao tác. Phiên mới có biểu tượng ↳ trong danh sách. Nút “Mở phiên” mở phiên từ lệnh gọi. `session_status` cho tác nhân biết trạng thái và câu trả lời cuối.
+- **Tác nhân phụ chạy nền** (**Cài đặt → Tác nhân phụ**, “Cho tác nhân phụ chạy nền”, bật). Khi tắt, `delegate_task` và `continue_subagent` không có tham số `background`. Tác nhân chính luôn đợi kết quả, kể cả nếu định nghĩa tác nhân phụ yêu cầu chạy nền. Với mô hình cục bộ một slot, hai luồng vẫn lần lượt chạy. Lệnh gọi mô hình khác (`call_model`) vẫn đến các máy chủ riêng.
+- **Bảng điều khiển cuộc trò chuyện** (**Cài đặt → Bảng điều khiển**, bật). Nút trên thanh trên cùng (hoặc ``Ctrl+` ``) mở thẻ “Bảng điều khiển”. Shell đang chạy của cuộc trò chuyện (PowerShell trên Windows, còn lại pwsh hoặc bash) giữ thư mục, biến và môi trường đang kích hoạt giữa các lệnh. `Enter` chạy, `Shift+Enter` xuống dòng, `↑`/`↓` gọi lại lệnh, `Ctrl+C` dừng (shell khởi động lại trong cùng thư mục), `Ctrl+L` xóa màn hình. Khi một lệnh đang chạy, dòng đã nhập được gửi đến đầu vào của nó, chẳng hạn để trả lời câu hỏi của chương trình. Tác nhân:
+  - thấy các lệnh bạn chạy sau tin nhắn trước và đầu ra của chúng cùng tin nhắn tiếp theo (`<terminal_activity>`, tối đa 6 000 ký tự, lệnh mới trước). Có thể tắt.
+  - chạy lệnh bằng `terminal_run`. Mỗi lệnh đều cần phê duyệt như `run_command`. Lệnh được đánh dấu “tác nhân”, và thẻ hiện mà không giành tiêu điểm. Sau tối đa 600 giây, bảng điều khiển khởi động lại.
+  - đọc toàn bộ bảng điều khiển bằng `terminal_read`.
+  Bảng điều khiển có trong cuộc trò chuyện mới trước cả tin nhắn đầu. Nó mở tại thư mục đã chọn. Tin nhắn đầu gắn bảng điều khiển với cuộc trò chuyện vừa tạo và gửi cho tác nhân những gì bạn đã chạy. Có thể tắt riêng công cụ của tác nhân bằng “Tác nhân được dùng bảng điều khiển”. Dừng lượt cũng dừng lệnh của tác nhân trong bảng điều khiển. Xóa cuộc trò chuyện sẽ đóng bảng điều khiển.
+- **Nhấp chuột phải.** Trong ô nhập, có thể cắt, sao chép, dán và chọn tất cả. Văn bản đã chọn có thể sao chép.
+- **Tác nhân phụ.** Mỗi tác nhân có một thẻ cạnh **Code**. Đóng bằng dấu × rồi mở lại từ hàng phía trên cuộc trò chuyện. Khi tác nhân phụ đang chạy một công cụ, tiêu đề thẻ hiện “Dừng công cụ hiện tại: tên”. Nút chỉ ngắt lệnh gọi đó. Bạn có thể viết lý do để tác nhân phụ nhận lý do trong kết quả và tiếp tục tác vụ mà không dùng lệnh gọi ấy. “Hủy” dừng cả tác nhân phụ.
+- **Phiên.** Menu chuột phải cho phép đổi tên và mô tả, ghim, lưu trữ, xuất, chuyển vào không gian, xóa và “Dùng”.
+- **Nhiều cuộc trò chuyện cùng lúc.** Ctrl và nhấp chọn một cuộc. Shift và nhấp chọn dải đến cuộc được chọn cuối. Khi đã chọn mục nào, nhấp bình thường cũng chọn. Thanh trên danh sách cho phép đưa vào hoặc lấy khỏi kho lưu trữ, ghim, chuyển không gian, chuyển vào Thùng rác (có xác nhận), chọn tất cả cuộc trò chuyện đang hiện hoặc bỏ chọn. Esc cũng bỏ chọn. Không thể đưa cuộc đang chạy vào Thùng rác. Ứng dụng có thông báo về việc này.
+- **Thùng rác.** Phiên đã xóa đi vào Thùng rác cùng thư mục bộ máy và bản nháp. Mở bằng nút phía trên danh sách phiên. Khôi phục chỉ với một lần nhấp. Sau 30 ngày (**Cài đặt → Chung**), phiên bị xóa vĩnh viễn. Cơ sở dữ liệu được sao chép hằng ngày vào `backups` ở thư mục dữ liệu, giữ bảy bản. Với mỗi bản, cửa sổ cho biết cuộc trò chuyện nào không có trong danh sách hay Thùng rác và cho phép khôi phục. Bộ nhớ bộ máy của chúng được dựng lại từ tin nhắn.
+- **Xuất.** Chọn Markdown để đọc hoặc gửi, một trang HTML tự chứa mở ngoại tuyến trong mọi trình duyệt (Markdown do bản tích hợp của marked và DOMPurify hiển thị), hoặc JSON để nhập lại. Tài liệu phân biệt tin nhắn người dùng, của tác nhân, tin nhắn trong khi tác nhân làm việc và tin nhắn tự động. Lệnh gọi có cả tham số và kết quả, kết quả dài bị cắt còn 20 000 ký tự. Tác nhân phụ có mục riêng.
+- **Tìm trong mọi cuộc trò chuyện.** `Ctrl+K` tìm theo tên và nội dung: tin nhắn của bạn, câu trả lời của tác nhân, lệnh gọi có tham số và kết quả, các cuộc trao đổi của tác nhân phụ. Tất cả từ khóa phải có cùng một chỗ, không phân biệt hoa thường. Nhấp mở phiên và tô sáng tin tìm được.
+- **Bộ lọc tìm kiếm.** Dưới ô tìm kiếm (`Ctrl+K`), “Dấu trang” chỉ giữ tin đã đánh dấu, “Lỗi công cụ” chỉ giữ lệnh gọi lỗi. Có thể lọc khoảng thời gian (hôm nay, 7 ngày, 30 ngày) và thư mục dự án. Bộ lọc dùng được không cần từ khóa, ví dụ tìm mọi lỗi công cụ tuần qua.
+- **Giới hạn lượt** (**Cài đặt → Tác nhân**, tắt). Sau thời gian (30 phút) hoặc số lệnh gọi công cụ (100) của tác nhân chính, hệ thống hỏi trước lệnh gọi tiếp. Chọn “Tiếp tục”, “Dừng lượt” hoặc “Trả lời ngay, không dùng công cụ” trên thẻ hay nút Telegram. Có thông báo đi kèm. “Tiếp tục” cấp thêm cùng lượng thời gian hoặc số lệnh gọi. Văn bản tự nhập cũng tiếp tục lượt và được gửi cho tác nhân. Cùng chỗ này có thời gian chờ và cách xử lý khi không có phản hồi.
+- **Phát hiện vòng lặp** (cùng chỗ, bật). Nếu cùng công cụ và tham số được gọi liên tiếp, lần thứ ba tác nhân nhận gợi ý đổi cách. Đến lần thứ năm, lượt tạm dừng và hỏi bạn. Nếu không có trả lời trong năm phút, tác nhân nhận thông báo có thể đang lặp. Nó dừng gọi công cụ và giải thích đã thử gì, vướng ở đâu. Với tác nhân phụ, lệnh gọi lặp bị chặn ngay. Bạn có thể đổi số lần và thời gian chờ.
+- **Mục tiêu: `/goal условие`**. Tác nhân bắt đầu làm việc theo điều kiện ngay và tiếp tục theo lượt. Sau mỗi lượt, một bước kiểm tra xem đã đạt mục tiêu chưa. Nếu còn thiếu, tác nhân được báo phần thiếu và tự tiếp tục. Tin nhắn đó mang nhãn “Hướng tới mục tiêu”. Mục tiêu đạt được hoặc không thể đạt sẽ được xóa, lý do hiện trong cuộc trò chuyện và thông báo được gửi.
+  - `/goal` hiển thị điều kiện, thời gian, lượt, lượt kiểm tra và kết quả gần nhất. `/goal clear` (hoặc `stop`, `off`, `reset`, `none`, `cancel`) xóa mục tiêu. `/goal` mới thay mục tiêu cũ. Mỗi cuộc trò chuyện một mục tiêu, giữ qua lần khởi động lại.
+  - Bảng mục tiêu trên ô nhập hiện điều kiện, trạng thái và kết quả kiểm tra gần nhất. Nhấp để xem chi tiết, chọn × để xóa hoặc “Tiếp tục” để bỏ tạm dừng.
+  - Mục tiêu tạm dừng đến khi bạn gửi tin mới nếu lượt bị dừng hoặc lỗi, tác nhân không gọi công cụ trong vài lượt liên tiếp (3), hết giới hạn lượt (30, 0 là không giới hạn) hoặc phép kiểm tra ba lần không nhận được câu trả lời. Khi còn lệnh chạy nền hoặc tác nhân phụ, phép kiểm tra đợi lượt mà sau đó không còn gì chạy.
+  - **Mô hình kiểm tra** (**Cài đặt → Tác nhân → Mục tiêu**). Mặc định kiểm tra bằng mô hình của cuộc trò chuyện. Mô hình nhận lại yêu cầu cuối với cùng cài đặt và công cụ, kèm câu trả lời của nó và câu hỏi đã đạt mục tiêu chưa. JSON trả lời đạt, chưa đạt hoặc không thể đạt, cùng lý do. Máy chủ có cuộc trò chuyện trong bộ đệm chỉ đọc câu hỏi. Câu hỏi không vào bộ nhớ trò chuyện. Bạn cũng có thể chọn “Mô hình khác” để có góc nhìn mới. Mô hình đó nhận cuộc trò chuyện dưới dạng văn bản.
+  - Phép kiểm tra chỉ thấy cuộc trò chuyện, không chạy lệnh. Hãy đặt điều kiện có thể kiểm tra từ đầu ra, ví dụ “`npm test` chạy thành công, các bài kiểm thử khác không thay đổi”.
+- **Nhiệm vụ theo lịch** (**Cài đặt → Lịch**). Lời nhắc tự chạy một lần tại ngày giờ chọn, hằng ngày, vào các ngày chọn trong tuần hoặc mỗi N phút (từ 5). Mỗi lần có thể tạo cuộc trò chuyện mới trong thư mục đã chọn hoặc thư mục tạm, hoặc dùng cuộc trò chuyện đã chọn. Nếu cuộc trò chuyện bận, đợi cuối lượt. Tin nhắn mang nhãn “Theo lịch: tên”, màn hình không đổi cuộc trò chuyện. Mỗi nhiệm vụ có công tắc, “Chạy ngay” và thời gian chạy lần trước và lần tới. Chỉ chạy khi ứng dụng đang mở. Lần bỏ lỡ không chạy bù. Công tắc chung nằm cùng chỗ.
+- **Kiểm tra lệnh chạy nền đã sẵn sàng.** `run_command` nhận `wait_for`, biểu thức chính quy không phân biệt hoa thường để khớp dòng máy chủ in ra khi sẵn sàng (ví dụ `Listening on|ready in`), và `wait_timeout` (mặc định 60 giây, tối đa 600). Lệnh chạy nền còn lời gọi đợi dòng khớp và trả `ready: true` kèm dòng đó và phần cuối đầu ra. Nếu lệnh kết thúc sớm hoặc hết giờ, trả `ready: false` với lý do. Nếu lệnh lỗi ngay sau dòng khớp, chẳng hạn shell nhắc lại câu lệnh trong lỗi, kết quả cũng là `ready: false`. Tác nhân không cần đoán thời gian hoặc đọc đầu ra liên tục.
+- **Lệnh chạy nền.** Khi còn lệnh của tác nhân chạy nền, bên dưới ô nhập có “chạy nền: N”. Nó mở danh sách với trạng thái, thời gian, mã thoát, đầu ra và nút “Dừng”. Tác nhân biết lệnh dừng ngay hoặc ở tin nhắn tiếp. Khi đóng ứng dụng mà còn lệnh hoạt động, ứng dụng hỏi xác nhận vì lệnh sẽ dừng cùng bộ máy.
+- **Câu hỏi chưa được trả lời.** Nếu không trả lời `ask_user` trong thời gian chọn (**Cài đặt → Tác nhân**, mặc định 10 phút, tối thiểu một phút hoặc “Chờ trả lời”), câu hỏi biến mất và tác nhân tự tiếp tục. Cuối lượt, tác nhân nêu giả định của mình. Thẻ câu hỏi có đếm ngược. Việc này không áp dụng cho phê duyệt thao tác.
+- **Thông báo Telegram** (**Cài đặt → Thông báo**, mặc định tắt). Cần mã của bot từ @BotFather và ID cuộc trò chuyện. Tác nhân nhận `send_notification` (văn bản, Markdown hoặc HTML Telegram, chuyển thành văn bản thuần nếu lỗi định dạng) và chỉ dẫn thông báo trước thao tác cần phê duyệt, trước câu hỏi và khi xong nhiệm vụ dài. Chỉ dẫn liệt kê công cụ đang cần phê duyệt. Nếu tác nhân chưa báo, ứng dụng thông báo khi hiện câu hỏi hoặc yêu cầu. Ứng dụng gửi tin và mã hóa mã bot như khóa API. Mã không đến tác nhân, trang hay cuộc trò chuyện. “Gửi tin kiểm tra” dùng để kiểm tra cài đặt.
+- **Câu hỏi có lựa chọn.** `ask_user` có `options` với 2–6 câu trả lời ngắn. Chúng xuất hiện dưới dạng nút trên thẻ và có phím 1–9 khi con trỏ ngoài ô nhập. Bạn vẫn có thể tự nhập câu trả lời. Trong Telegram, nút xuất hiện dưới tin nhắn. Tác nhân nhận chỉ dẫn đưa ra lựa chọn khi câu trả lời là một trong vài khả năng.
+- **Trả lời từ Telegram** (cùng chỗ, “Trả lời tác nhân từ Telegram”, bật). Câu hỏi (`ask_user`) đến dưới dạng tin nhắn có chỗ trả lời hoặc các nút. Câu trả lời được gửi tới tác nhân, trong cuộc trò chuyện có “Đã trả lời từ Telegram”, còn điện thoại nhận “✅ Đã gửi trả lời cho tác nhân”. Nếu chỉ có một câu đang đợi, tin nhắn thường cũng được. `/skip` hoặc `-` để bỏ qua, `/status` xem câu hỏi đang đợi, `/help` (hoặc `/start`) xem trợ giúp. Lệnh không tính là trả lời. Chỉ nhận tin từ cuộc trò chuyện đã chỉ định và khi câu hỏi còn mở. Tin cũ hay trả lời cho câu đã đóng không tới tác nhân. Dùng ID dạng số của cuộc trò chuyện riêng với bot. Ứng dụng chỉ hỏi bot khi còn câu chưa trả lời.
+- **Phê duyệt từ Telegram** (cùng chỗ, “Duyệt hành động từ Telegram”, bật). Yêu cầu phê duyệt có “✅ Cho phép”, “❌ Từ chối” và chi tiết hành động (lệnh, đường dẫn hoặc công cụ). Nút chỉ áp dụng cho đúng thẻ còn mở và khi chính bạn nhấn trong cuộc trò chuyện riêng với bot. Trả lời trong ứng dụng xóa nút trên điện thoại. Nút cũ báo câu hỏi đã đóng. Tin nhắn chữ không thể cấp quyền. Nếu cửa sổ ở phía trước, tin nhắn chỉ gửi sau 30 giây và khi bạn chưa trả lời.
+- **Thông báo Windows** (**Cài đặt → Thông báo**, bật). Khi cửa sổ thu nhỏ hay ở phía sau, “Xong: cuộc trò chuyện” hiển thị đầu câu trả lời và thời gian lượt. “Tác nhân có câu hỏi” và “Cần phê duyệt” không tự biến mất. Nhấp mở cuộc trò chuyện. Có công tắc theo loại, “Có âm thanh” (tắt) và “Hiện thông báo thử”. Cửa sổ có sẵn quyền thông báo trong hồ sơ trình duyệt riêng.
+- **Gửi tin khi tác nhân làm việc.** Mặc định, tin nhắn đợi bước hiện tại kết thúc và không ngắt suy luận. Nó tới ngay sau lệnh gọi công cụ kế tiếp hoặc tới ngay nếu đang lập kế hoạch. Nếu tác nhân đang viết câu trả lời cuối, tin nhắn bắt đầu lượt sau và không mất. Bật lại cách ngắt ngay trong **Cài đặt → Tác nhân**.
+- **Thu hồi tin nhắn.** Trong khi tin nhắn gửi lúc tác nhân làm việc đợi hết bước, nó mang nhãn “đang chờ tác nhân xong bước” và có nút “Thu hồi tin nhắn”. Nút lấy tin ra khỏi cuộc trò chuyện và trả về ô nhập trước khi tác nhân nhận. Nếu tác nhân đã lấy tin, tin vẫn còn và ứng dụng báo đã quá muộn.
+- **Bản nháp trong danh sách.** Cuộc trò chuyện còn văn bản chưa gửi có biểu tượng bút chì, trừ khi đang mở. Tắt trong **Cài đặt → Giao diện**.
+- **Tệp của lượt và hoàn tác.** Nếu lượt trả lời đã thay đổi tệp bằng công cụ ghi hoặc sửa, kể cả qua tác nhân phụ, câu trả lời có nút “Tệp của lượt này”. Thẻ thay đổi liên kết các tệp của lượt gần nhất. Cửa sổ liệt kê tệp và phần khác biệt so với trước lượt. Nhấp “Hoàn tác lượt này” hai lần để phục hồi các bản sao bộ máy tạo trước khi ghi và xóa tệp tạo trong lượt. Các lượt sửa tệp sau đó cũng được hoàn tác và cửa sổ cho biết số lượng. Ứng dụng kiểm tra toàn bộ kế hoạch trước. Nếu tệp đã bị một lệnh, trình sửa hoặc bạn thay đổi sau tác nhân, thao tác không bắt đầu và không ghi đè. Cơ chế này không sao chép hay hoàn tác thay đổi do lệnh bảng điều khiển. Tác nhân được thông báo rằng tệp đã được khôi phục.
+- **Hoàn tác thay đổi của lệnh** (**Cài đặt → Tác nhân → Thay đổi tệp**, “Sao chép tệp trước lệnh dòng lệnh”, bật). Trước `run_command`, ứng dụng chụp trạng thái tệp dự án vào kho Git ẩn của cuộc trò chuyện, trong thư mục bộ máy (`runtime/<id>/core/shadow.git`). `.git` của dự án giữ nguyên và dự án không cần kho riêng. Sau lệnh, ứng dụng lưu nội dung cũ của tệp đã đổi. Vì vậy, “Hoàn tác lượt này” cũng phục hồi thay đổi do lệnh như trình định dạng, trình tạo hoặc `git checkout`, xóa tệp mới và phục hồi tệp đã xóa. Cần cài Git. Lệnh chạy nền không được theo dõi. Không sao chép thư mục có hơn 20 000 tệp, không tính `node_modules`, `.venv`, `build` và các thư mục tương tự.
+- **Duyệt từng đoạn chỉnh sửa** (cùng chỗ, tắt). Trước khi `write_file`, `edit_file` hoặc `multi_edit` sửa một tệp dự án, thẻ hiển thị phần khác biệt chia thành các đoạn. Chọn hoặc bỏ chọn từng đoạn và để lại bình luận cho tác nhân. Chỉ ghi đoạn được chấp nhận và tác nhân biết đoạn nào bị từ chối. “Chấp nhận tất cả” áp dụng cả chỉnh sửa, “Từ chối tất cả” không cho phép. Chỉ áp dụng cho tác nhân chính và mặc định hiện cả ở chế độ toàn quyền.
+- **Mất kết nối máy chủ mô hình** (**Cài đặt → Kết nối**, bật). Nếu mạng hoặc máy chủ làm ngắt lượt (không kết nối, kết nối bị đặt lại, hết giờ hay lỗi 5xx), lượt tự tiếp tục sau 10 giây, tối đa ba lần. Có thể đổi số lần và thời gian chờ. Mỗi lần thử được ghi trong câu trả lời bị ngắt. Chưa có thông báo hoàn tất trong lúc đó.
+- **Mô hình dự phòng** (cùng chỗ, mặc định “Không có”). Nếu hết số lần thử, lượt tiếp tục bằng hồ sơ chọn từ “Mô hình khác”, gồm địa chỉ, mô hình, nhà cung cấp và khóa. Khóa vẫn không xuất hiện trên trang. Ứng dụng kiểm tra máy chủ chính mỗi phút. Khi máy chủ trả lời, lượt sau dùng lại và có ghi chú trong cuộc trò chuyện.
+- **Thành phần ngữ cảnh** (bảng Thống kê) là tiện ích tích hợp `context-breakdown` trong `sim_gui/builtin_extensions`. Nó chạy trong cùng môi trường cách ly như tiện ích của bạn và chỉ thấy ngữ cảnh, trạng thái và thống kê của cuộc trò chuyện. Tắt tại **Cài đặt → Tiện ích mở rộng** (“Tích hợp”). Thanh và các dòng hiển thị tin nhắn, số tin là kết quả công cụ, lược đồ công cụ tích hợp và MCP, lời nhắc hệ thống, danh mục kỹ năng, tệp bộ nhớ (hướng dẫn và ghi chú dự án, sổ ghi chú), phần dự trữ trước khi tự nén và vùng trống. Mở rộng được danh sách công cụ và tệp bộ nhớ. Công cụ chờ `tool_search` hiện riêng vì không tính vào ngữ cảnh. Sau mỗi lượt, bộ máy ước tính và hiệu chỉnh theo phản hồi từ máy chủ. “Đếm chính xác” dùng bộ tách token của máy chủ mô hình (`/tokenize` với llama.cpp và Strata). “Nén ngay” ở cùng chỗ.
+- **Tiện ích mở rộng** (**Cài đặt → Tiện ích mở rộng**). “Thành phần ngữ cảnh” và “Dòng thời gian của lượt” được bật sẵn. Có thể tắt bằng ô đánh dấu nhưng không thể xóa. Khối riêng nằm trong `extensions/<id>` của thư mục dữ liệu, với `extension.json` và `block.js`. Tệp khai báo chọn một hoặc nhiều vị trí: `activity` là bảng Thống kê, `panel` là thẻ Tiện ích ở bảng bên (có thể ghim), `tab` là thẻ riêng cạnh **Code**, `composer` là một dòng dưới ô nhập. Khối có thể yêu cầu mở thẻ (`AgentSim.openTab()`) nhưng chỉ hiển thị trong khung có tiêu đề của nó. Cửa sổ cách ly (`extension.html`) không có mạng hoặc quyền truy cập ứng dụng, mã xác thực hay tệp. Khối chỉ nhận dữ liệu đã khai báo (`session`, `stats`, `context`, `tools`, `changes`, `messages`, `server`, `timeline`). Cài đặt liệt kê các quyền và tô rõ quyền đọc cuộc trò chuyện. Đánh dấu để bật tiện ích mới. Nút của khối có thể yêu cầu ứng dụng đếm lại ngữ cảnh, đếm chính xác hoặc nén ngữ cảnh của cuộc trò chuyện đang mở. Chỉ thao tác đã khai báo (`actions`) được thực hiện, liệt kê trong “Có thể: …”. Có ba ví dụ (`context-bars`, `tool-usage` và `context-line`, một dòng dưới ô nhập mở thẻ riêng khi nhấp) và nút “Sao chép tài liệu cho AI”. [docs/EXTENSIONS.ru.md](EXTENSIONS.ru.md) mô tả định dạng để AI khác viết khối.
+- **Giữ ngữ cảnh giữa các tin** (**Cài đặt → Tác nhân**, tắt). Sau câu trả lời ở chế độ `agent`, lịch sử thường chỉ giữ văn bản cuối. Lệnh gọi và kết quả bị bỏ nên ngữ cảnh tin nhắn sau nhỏ hơn. Khi bật, cả lượt được lưu với lệnh gọi, kết quả và câu trả lời, không có suy luận. Vẫn giữ khi khởi động lại bộ máy. Tác nhân nhớ kết quả công cụ, nhưng ngữ cảnh lớn nhanh hơn, nên nén ngữ cảnh hữu ích với cuộc trò chuyện dài.
+- **Cửa sổ cài đặt.** Kéo góc dưới phải để đổi kích thước. Nút ở tiêu đề hoặc nhấp đúp tiêu đề để phóng to. Kích thước được ghi nhớ. Các thẻ được nhóm vào Ứng dụng, Mô hình, Tác nhân và Công cụ.
+- **Tìm trong cài đặt.** Ô trên các thẻ (`Ctrl+F` trong cửa sổ) tìm tên, mô tả và thẻ. Chọn kết quả để mở thẻ và tô sáng cài đặt. Giá trị khác mặc định có “đã đổi” và nút “đặt lại”. Chú giải cho biết mặc định từ ứng dụng hoặc `config.ini` của bộ máy.
+- **Thẻ phía trên cuộc trò chuyện.** Thẻ trình duyệt và thay đổi nằm cố định ở một bên, bên trái sau **Code** hoặc sát cạnh phải. Chọn trong **Cài đặt → Giao diện → Thẻ phía trên cuộc trò chuyện** hoặc menu của thẻ. Dùng “Ghim bên trái” hoặc “Ghim bên phải” cho thẻ tác nhân phụ hay tiện ích. Thẻ ngừng cuộn theo các thẻ khác và mất nút đóng. “Bỏ ghim” đưa nó về chỗ cũ. Tác nhân phụ được ghim theo tên trong mọi cuộc trò chuyện. Danh sách thẻ ghim và nút bỏ ghim nằm trong cùng cài đặt.
+- **Xem thay đổi trong thẻ.** Nút có khung trong bảng “Thay đổi” hoặc phần khác biệt đang mở đưa thay đổi lên thẻ trên cuộc trò chuyện. Bên trái là tệp phiên hoặc Git và số dòng, bên phải là phần khác biệt của tệp đã chọn chiếm hết chiều rộng. Danh sách theo dõi thay đổi mới và phần khác biệt cập nhật khi tệp đổi. Nếu bật “Mở thay đổi trong thẻ” (**Cài đặt → Giao diện**), “Xem thay đổi” cũng mở thẻ đó. Thẻ giữ nguyên khi đổi cuộc trò chuyện và hiển thị thay đổi của cuộc mới.
+- **Bộ đệm KV cho từng cuộc trò chuyện** (**Cài đặt → Kết nối**, “Slot llama.cpp”, tắt). Mỗi cuộc giữ slot riêng trên máy chủ (`id_slot` trong yêu cầu). Tác nhân phụ lấy slot trống rồi đến slot của cuộc lâu chưa mở. Khi hết slot, cuộc lâu nhất nhường slot. Dùng `llama-server -np 4` để có nhiều slot. Ngữ cảnh được chia cho các slot (mỗi slot có `ctx-size / np`), trừ khi chạy với `--kv-unified`. Ứng dụng hỏi máy chủ số slot (`/props` → `total_slots` hoặc `/slots`), không dựa vào tên nhà cung cấp. Máy chủ không báo slot (ví dụ Strata) vẫn nhận yêu cầu như trước. Số slot xuất hiện trong “Thành phần ngữ cảnh”.
+- **Kích thước cửa sổ.** Cửa sổ mở ở vị trí và kích thước khi đóng. Nếu đã phóng to, nó mở ở trạng thái phóng to. Ứng dụng kiểm tra vị trí theo các màn hình đang kết nối. Cửa sổ ít nhất 640×420, không lớn hơn màn hình và nằm trọn trên đó. Nếu màn hình bị ngắt, cửa sổ chuyển vào giữa màn hình chính.
+
+## Thống kê và các bảng
+
+**Thống kê mọi cuộc trò chuyện** (**Cài đặt → Thống kê**. Tắt trang trong **Giao diện → Trong cuộc trò chuyện**). Trong 7, 30 hoặc 90 ngày, xem số lượt, token đọc và viết, thời gian, tỷ lệ lời nhắc lấy từ bộ đệm máy chủ và phần bộ đệm mất đi. Biểu đồ theo ngày cho thấy token đọc/viết, thời gian, lượt hoặc bộ đệm và có chú giải ở mỗi cột. Bảng theo mô hình hiển thị lượt, token, thời gian, token/giây của cả lượt và bộ đệm. Xem các lượt dài nhất và cuộc dùng nhiều token nhất. Nhấp để mở đúng câu trả lời. Chỉ tính tác nhân chính theo dữ liệu đã lưu với từng câu trả lời. Câu trả lời có trước lúc ghi token chỉ tính thời gian. Từ phiên bản này, câu trả lời lưu mô hình. Câu cũ dùng mô hình của cuộc trò chuyện.
+
+**Dòng thời gian của lượt** là tiện ích tích hợp có thẻ riêng trên cuộc trò chuyện. Tắt ở **Cài đặt → Tiện ích mở rộng**. Mỗi lượt có làn “Mô hình” (chờ mô hình, đọc lời nhắc, suy luận, tạo), “Công cụ”, “Bạn” (chờ phê duyệt hoặc trả lời) và một làn cho mỗi tác nhân phụ. Thanh nằm trên trục thời gian, các lệnh gọi song song ở hàng riêng. Phần trên có các lượt gần nhất với thanh nhỏ, tổng và tỷ lệ từng loại công việc, phần “khác” của bộ máy và ứng dụng, và tỷ lệ lời nhắc đọc từ bộ đệm. Chú giải cho biết bắt đầu và thời lượng, còn các thanh đọc lời nhắc cho biết phần từ bộ đệm và lý do mất. Đổi tỷ lệ bằng “−”, “Vừa chiều rộng”, “+” hoặc Ctrl và con lăn. Lượt đang chạy tự cập nhật.
+
+Dưới ô nhập có vòng mức dùng ngữ cảnh, token và tốc độ. Nhấp để mở thống kê gồm ngữ cảnh, thời gian làm việc, tốc độ, token đầu vào và đầu ra, số lệnh gọi và thay đổi tệp. Thời gian làm việc gồm cả thời gian chờ công cụ hoặc phê duyệt. Tốc độ chỉ tính thời gian tạo, không tính chờ hay đọc lời nhắc.
+
+Với Strata, khối “Máy chủ mô hình” lấy dữ liệu `/metrics`. Nó hiển thị mô hình đang làm gì (đọc lời nhắc có phần trăm và thanh, suy luận hoặc viết), tốc độ tạo và đọc lời nhắc, tỷ lệ bản nháp được chấp nhận và lượt trúng bộ đệm, tải GPU, bộ nhớ video, CPU, RAM và biểu đồ tốc độ. Giai đoạn cũng có trong dòng trạng thái dưới ô nhập. Dữ liệu cập nhật mỗi 1,5 giây khi làm việc. Máy chủ không có `/metrics` ít được hỏi và không hiện khối.
+
+Nhà cung cấp “Auto” hỏi `/health`. Nếu có `"service": "strata"`, bộ máy dùng cách làm với Strata và gửi `reasoning_effort` (low/medium/high, hoặc `none` khi không suy luận). Nếu không, địa chỉ có `/v1` được coi là llama.cpp như trước. Bảng hoạt động hiện nhà cung cấp và mức suy luận.
+
+**Thông số tạo** nằm trong **Cài đặt → Tạo**. Trên cùng có mẫu cài sẵn (“Mặc định máy chủ”, “Chính xác”, “Cân bằng”, “Sáng tạo”, chỉ đổi nhiệt độ, top-p, top-k và min-p) và tóm tắt dữ liệu gửi mỗi yêu cầu. Bên dưới là “Độ ngẫu nhiên”, “Lặp”, “Độ dài và khả năng lặp lại”. Mỗi tham số có thanh trượt, giá trị chính xác và “giá trị riêng”. Khi tắt, tham số không được gửi và hàng hiện giá trị máy chủ màu xám (llama.cpp và Strata lấy từ `/props`). “Nâng cao” cho nhập trường JSON khác và kiểm tra khi nhập. Không thể đổi `messages`, `model`, `tools`, `stream`. Giá trị đã đặt đi vào nội dung mọi yêu cầu (lượt chính, lập kế hoạch, tác nhân phụ và tiếp tục sau “Dừng suy luận”) và thay giá trị của bộ máy. Hệ số phạt lặp được gửi cả dưới `repetition_penalty` và `repeat_penalty` (tên của llama.cpp). Áp dụng từ tin nhắn sau mà không khởi động lại.
+
+“Mỗi lần một yêu cầu mô hình” (**Cài đặt → Kết nối**, mặc định bật) xếp hàng việc tạo từ mọi cuộc trò chuyện, tác nhân phụ và giai đoạn qua tệp khóa chung trong thư mục dữ liệu. Bên dưới ô nhập có “Đang chờ mô hình rảnh”. Danh sách mô hình và kiểm tra trạng thái không cần chờ.
+
+Khi bắt đầu phiên, ứng dụng lấy kích thước ngữ cảnh từ máy chủ. Với llama.cpp và Strata, nó lấy `/props` hoặc `/slots` để biết kích thước đã cấp, không dùng `n_ctx_train` trong danh sách mô hình. Máy chủ khác dùng `/v1/models` và Ollama dùng `/api/show`.
+
+Cuộc trò chuyện bám đáy đến khi bạn cuộn lên, rồi bám lại khi trở xuống. Mở lệnh gọi, tải ảnh hoặc tăng chiều cao ô nhập không làm mất bám.
+
+Bạn có thể xem phần hiển thị của khối mã `svg` và `html`. Nút cạnh “Sao chép” thay mã bằng kết quả, có ảnh động và tập lệnh. Khung cách ly (`sandbox="allow-scripts"`, không chung nguồn) không truy cập được cửa sổ, mã xác thực hay dịch vụ HTTP cục bộ và chỉ tải được tài nguyên HTTPS.
+
+“Lập kế hoạch” dưới ô nhập ở chế độ `agent` bật hoặc tắt giai đoạn riêng từ tin nhắn tiếp mà không khởi động lại. Kế hoạch có bước `planning` riêng giữa các lệnh gọi. Con số trong **Cài đặt → Tác nhân** vẫn là giá trị dự phòng. Cũng có thể tắt tự phát hiện ở đó.
+
+Khi câu trả lời xong, nội dung trước văn bản cuối (văn bản trung gian, suy luận, lệnh gọi) thu gọn thành “Công việc · thời gian · N lệnh gọi”. Nhấp để mở. Đóng thẻ tệp đã thay đổi bằng dấu × và hiện lại bằng nút ở đầu cuộc trò chuyện.
+
+Nút ghim đưa thẻ hiện tại ra cạnh cuộc trò chuyện. Ghim được nhiều thẻ. Mũi tên trong tiêu đề đặt thẻ ở bên trái hoặc bên phải.
+
+## Công cụ, MCP và quyền
+
+**Cài đặt → Công cụ** hiển thị mọi công cụ cùng mô tả, tìm kiếm và công tắc. Ứng dụng lấy và lưu đệm danh sách từ bộ máy ở chế độ nền, không tạo cuộc trò chuyện. Bộ máy vẫn trả lời nếu máy chủ mô hình tắt.
+
+**Cài đặt → Máy chủ MCP:**
+
+- Thêm máy chủ bằng biểu mẫu hoặc dán JSON có khóa `mcpServers`. Có thể chỉnh sửa, xóa và khôi phục máy chủ.
+- Xem trạng thái, lỗi và công cụ của mỗi máy chủ. Khởi động lại áp dụng cho phiên hiện tại. Nếu không có phiên, máy chủ được kiểm tra trong nền.
+- Chọn “Không hỏi” cho một công cụ hoặc cho phép toàn bộ máy chủ. Nếu đã cho phép máy chủ, có thể bỏ chọn một công cụ để nó vẫn hỏi.
+- Đặt quy tắc theo từng lệnh gọi khi tham số khớp chính xác.
+
+Tạo quy tắc từ thẻ phê duyệt với **Luôn cho phép công cụ này** hoặc **Luôn cho phép lệnh gọi này**. Quy tắc mới có hiệu lực ngay trong phiên đang chạy, không cần khởi động lại. Cài đặt lưu trong Desktop và giữ nguyên tệp của bộ máy.
+
+Dùng **Luôn từ chối** trên thẻ để chặn cả công cụ, các lệnh cùng phần đầu (`run_command(git push*)`) hoặc đường dẫn này. Quy tắc vào `deny` (**Cài đặt → Quyền**), có hiệu lực ngay trong mọi phiên đang chạy và từ chối lệnh gọi hiện tại.
+
+**Hook** (**Cài đặt → Hook**, tắt) là lệnh riêng chạy trước hoặc sau khi gọi công cụ có tên khớp biểu thức chính quy, chẳng hạn `write_file|edit_file`, `run_command`, `mcp__.*`. Lệnh chạy ở thư mục dự án, nhận JSON qua đầu vào chuẩn (`event`, `tool`, `args` và `result` sau lệnh gọi). Trước lệnh gọi, mã 0 cho phép tiếp tục. JSON `{"decision": "allow" | "deny" | "ask", "reason", "updated_input"}` có thể quyết định hoặc đổi tham số. Mã 2 từ chối với lý do trong stderr. Sau lệnh gọi, mã 2 gửi stderr cho tác nhân sửa, ví dụ khi trình kiểm tra mã lỗi. Với mã 0, `{"message": "..."}` cũng được gửi. Khi gặp mã khác hoặc hết giờ, ứng dụng báo rồi tiếp tục. “allow” không vô hiệu hóa quy tắc từ chối. Xem mô tả đầy đủ ở cùng thẻ.
+
+**Hồ sơ cài đặt** (**Cài đặt → Hồ sơ**). Lưu cài đặt kết nối và tác nhân với tên như “Cục bộ, một slot” hoặc “Đám mây, nhanh”. Áp dụng bằng một lần nhấp trong cài đặt hoặc bộ chọn dưới ô nhập. Dấu sao cho biết cài đặt đã đổi sau khi áp dụng. Hồ sơ có máy chủ, mô hình, thông số tạo, chế độ, tác nhân phụ, MCP, giới hạn và bản sao khóa API mã hóa, không đi vào trang. Áp dụng hồ sơ giống như đổi cài đặt. Các cuộc trò chuyện dùng cấu hình mới từ tin nhắn sau.
+
+**Công cụ MCP chạy nền** (**Cài đặt → Máy chủ MCP**, tắt). Mỗi công cụ nhận `run_in_background` như lệnh nền trong bảng điều khiển, và tác nhân nhận hướng dẫn ngắn. Lệnh gọi được kiểm tra và phê duyệt như thường. Quy tắc, “Không hỏi” và thẻ chỉ thấy tham số công cụ. Lệnh tự chạy, tác nhân nhận ngay số nhiệm vụ và tiếp tục. Khi xong, kết quả được gửi như lệnh chạy nền. Lệnh gọi hiện dưới ô nhập cùng tác vụ nền (“MCP máy chủ/công cụ …”) và có “Dừng”. `task_output`, `task_wait` và `task_stop` dùng được ở đây. Lệnh chưa xong bị hủy sau một giờ. Hình ảnh không được lưu trong kết quả nền, nên dùng lệnh gọi thường nếu cần ảnh. `ask_user` không chạy nền. Công tắc có hiệu lực từ tin nhắn tiếp theo khi bộ máy khởi động lại.
+
+**Cài đặt → Quyền** thiết lập chế độ và các quy tắc riêng `allow`, `ask`, `deny` theo định dạng `run_command(git status*)`. Quy tắc từ chối được ưu tiên cao hơn các quy tắc khác.
+
+Các công cụ của tác nhân:
+
+| Công cụ | Hành động |
+| --- | --- |
+| `agent_pause` | Chờ tối đa 300 giây mỗi lần, không quá 900 giây mỗi lượt. Cuộc trò chuyện hiện đồng hồ đếm ngược và nút “Tiếp tục ngay”. Dừng sẽ ngắt quá trình chờ. |
+| `mcp_restart`, `mcp_status` | Khởi động lại và xem trạng thái các máy chủ MCP đã chọn mà không cần khởi động lại tác nhân. |
+| `session_mcp` | Kết nối máy chủ MCP riêng trong thời gian phiên chạy: tập lệnh Python trong các thư mục dự án hoặc địa chỉ HTTP trên `localhost`, loopback và mạng riêng. Các lệnh add, restart, disable, remove chỉ áp dụng cho máy chủ do phiên này tạo. |
+| `notebook_search`, `notebook_read`, `notebook_save`, `notebook_edit`, `notebook_delete` | Sổ ghi chú chung: tìm kiếm theo từ khóa, đọc toàn bộ theo từng trang, sửa chính xác một đoạn, viết thêm, đổi tên. |
+| `send_notification` | Gửi tin nhắn tới điện thoại qua bot Telegram của người dùng: trước thao tác cần phê duyệt, trước câu hỏi hoặc khi hoàn tất nhiệm vụ dài. Chỉ khả dụng khi bật thông báo. |
+
+## Sổ ghi chú và hướng dẫn
+
+**Sổ ghi chú** là bộ nhớ dài hạn cá nhân của tác nhân cho mọi phiên: thông tin về bạn và các dự án của bạn, các thông tin đã kiểm chứng về công cụ, lỗi và bài học rút ra. Chỉ quy tắc ghi chép mới đi vào lời nhắc hệ thống, còn danh sách tiêu đề được gửi cho tác nhân cùng tin nhắn của bạn — ở tin nhắn đầu tiên và khi danh sách thay đổi. Trước đây các tiêu đề nằm trong lời nhắc hệ thống, nên mỗi ghi chú mới lại buộc máy chủ đọc lại toàn bộ ngữ cảnh; có thể bật lại cách cũ trong **Cài đặt → Tác nhân** (“Tiêu đề ghi chú trong lời nhắc hệ thống”). Tác nhân tự yêu cầu nội dung ghi chú. Khi bật “Đính kèm ghi chú vào tin nhắn”, các ghi chú có từ tương đồng với tin nhắn sẽ được đính kèm tự động. Ghi chú hiện ở thanh bên và có thể sửa hoặc xóa. Mặc định, tác nhân tự lưu sổ ghi chú mà không cần hỏi; có thể bật yêu cầu phê duyệt trong **Cài đặt → Tác nhân**.
+
+**Kỹ năng** (**Cài đặt → Kỹ năng**). Kỹ năng là thư mục chứa `SKILL.md` (frontmatter gồm `name`, `description`, tùy chọn `disable-model-invocation`). Cài đặt bằng nút “Từ thư mục…”, “Từ tệp ZIP…” hoặc qua liên kết GitHub: tới kho lưu trữ (`https://github.com/owner/repo`), tới thư mục bên trong (`…/tree/main/skills/name`) hoặc tới chính tệp `SKILL.md`. Ứng dụng chỉ tải các thư mục kỹ năng: nếu có sẵn Git, ứng dụng dùng bản sao `--depth 1 --filter=blob:none --sparse` cùng `sparse-checkout` cho các thư mục cần thiết (lấy danh sách từ cây kho lưu trữ mà không tải tệp); nếu không có Git, ứng dụng đọc cây qua API GitHub và chỉ tải các tệp kỹ năng. Nếu nguồn có nhiều kỹ năng, tất cả kỹ năng hợp lệ sẽ được cài, các mục không hợp lệ được liệt kê là đã bỏ qua. Tên trùng sẽ không bị ghi đè nếu không bấm nút “Thay thế”. Không có gì trong kỹ năng được thực thi: tệp chỉ được sao chép, tệp nén được kiểm tra để tránh giải nén ra ngoài thư mục đích, đồng thời có giới hạn về dung lượng và số lượng tệp.
+
+Mục “Nơi cài đặt”: **thư mục thử nghiệm** (`skills-test` trong thư mục dữ liệu ứng dụng, mặc định), thư mục chính `~/.agent_sim/skills`, thư mục bộ máy `agent_sim/skills` hoặc **thư mục riêng** (nút “Chọn thư mục”). Khi chọn thư mục thử nghiệm hoặc thư mục riêng, bộ máy sẽ gắn thêm thư mục đó làm thư mục kỹ năng bổ sung: bạn có thể kiểm tra kỹ năng trong cuộc trò chuyện rồi chuyển sang thư mục chính để cài vào đó. Danh sách hiển thị nguồn của từng kỹ năng; kỹ năng trùng tên với một kỹ năng ở thư mục ưu tiên cao hơn (chính > thử nghiệm > bộ máy) được đánh dấu “đã ẩn”. Mỗi kỹ năng đều có thể xem `SKILL.md`, mở thư mục và xóa (bằng cách nhấp đúp; kỹ năng trong thư mục bộ máy không xóa được từ giao diện). Bộ máy đọc kỹ năng khi khởi động, nên thay đổi có hiệu lực từ tin nhắn tiếp theo.
+
+**Hai loại bộ nhớ của tác nhân.** Sổ ghi chú dành cho những ghi nhớ đúng trên mọi dự án: bạn là ai, sở thích và môi trường của bạn, cách công cụ hoạt động, nơi tìm mọi thứ, và các bài học kèm nguyên nhân. Kết quả gọi công cụ, nhật ký, phiên bản và lỗi đơn lẻ không được ghi vào đây vì chúng nhanh lỗi thời và một lỗi gặp một lần có thể không lặp lại. Mọi thứ chỉ liên quan đến một dự án được tác nhân lưu trong tệp ghi chú dự án `AGENTS.md` (hoặc tệp `Agent.md`, `CLAUDE.md` đã có sẵn): cấu trúc dự án, cách biên dịch và kiểm thử, ngữ cảnh nhiệm vụ hiện tại, các mẹo và bẫy đã phát hiện. Nếu tệp tồn tại, tác nhân được hướng dẫn đọc trước khi làm việc; nếu chưa có, tạo tệp khi có thông tin cần lưu. Có thể tắt bằng công tắc “Tác nhân lưu ghi chú dự án” trong **Cài đặt → Tác nhân**. Lời nhắc chỉ ghi nhận việc tệp có tồn tại hay không, nên sửa tệp không làm mất bộ đệm lời nhắc.
+
+**Hướng dẫn dự án** là tệp `AGENTS.md` (cũng có thể là `Agent.md`, `CLAUDE.md`) chứa quy tắc của dự án: cách biên dịch, phong cách viết mã, những gì không được đụng vào. Trong cửa sổ này, bạn có thể đọc, tạo, tự viết hoặc giao cho tác nhân viết. Bật đưa vào ngữ cảnh bằng công tắc trong cửa sổ đó hoặc trong **Cài đặt → Tác nhân**; tệp được đọc lại trước mỗi lượt.
+
+## Ngôn ngữ, phím tắt và tốc độ khung hình
+
+Giao diện đã được dịch sang 15 ngôn ngữ: tiếng Anh, tiếng Nga, tiếng Ukraina, tiếng Ba Lan, tiếng Đức, tiếng Pháp, tiếng Tây Ban Nha, tiếng Bồ Đào Nha, tiếng Trung, tiếng Hàn, tiếng Việt, tiếng Hindi, tiếng Bengal, tiếng Ả Rập và tiếng Urdu. Các bản dịch nằm trong [sim_gui/frontend/locales](../sim_gui/frontend/locales); `en.json` là bản nguồn. Để thêm ngôn ngữ mới, hãy sao chép `en.json`, đặt tên theo mã ngôn ngữ (ví dụ `pt-BR.json`), dịch các giá trị và ghi tên ngôn ngữ vào trường `languageName`. Sau khi khởi động lại, ngôn ngữ sẽ xuất hiện trong phần cài đặt. Khóa còn thiếu sẽ lấy từ từ điển tiếng Anh. Dạng số nhiều là đối tượng chứa các khóa của ngôn ngữ (`one`, `few`, `many`, `other`, riêng tiếng Ả Rập có thêm `zero` và `two`). Mục `errors` dịch các thông báo của Python.
+
+Công cụ hỗ trợ dịch [scripts/locales.py](../scripts/locales.py):
+
+- `python scripts/locales.py check` — kiểm tra mọi ngôn ngữ đều có đủ các chuỗi trong `en.json`, giữ đúng các biến thay thế `{...}` và đủ dạng số nhiều cần thiết (bài kiểm thử cũng kiểm tra như vậy);
+- `python scripts/locales.py missing <папка>` — xuất mỗi ngôn ngữ một tệp chứa các chuỗi chưa dịch (bằng tiếng Anh) để dịch riêng;
+- `python scripts/locales.py merge <папка>` — ghép lại các tệp đã dịch, các khóa tự sắp xếp theo thứ tự của `en.json`.
+
+Thẻ phê duyệt do lõi tạo bằng tiếng Nga. Ở các ngôn ngữ giao diện khác, ứng dụng tự dựng thẻ từ chính lệnh gọi: công cụ và tham số, phần khác biệt của tệp giữ nguyên, gợi ý nút theo ngôn ngữ giao diện; phần văn bản của lõi nằm trong mục thu gọn “Thông báo lõi”. Văn bản viết từ phải sang trái (tiếng Ả Rập, tiếng Urdu) trong tin nhắn và ô nhập hiển thị đúng với mọi ngôn ngữ giao diện; bản thân giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược đối xứng.
+
+Đổi phím tắt trong **Cài đặt → Phím tắt**. Mặc định:
+
+- `Enter` — gửi tin nhắn hoặc nội dung làm rõ cho nhiệm vụ hiện tại.
+- `Shift+Enter` — xuống dòng mới.
+- `Ctrl+N` — tạo phiên mới trong không gian làm việc hiện tại.
+- `Ctrl+K` — tìm kiếm theo các phiên và nội dung bên trong.
+- `Ctrl+B` — ẩn/hiện thanh bên.
+- `Ctrl+,` — mở cài đặt.
+- `Ctrl+Shift+E` — mở bảng dự án.
+- `Ctrl+P` — dừng lượt hiện tại.
+- `Escape` — đóng menu hoặc hộp thoại, bỏ chọn cuộc trò chuyện.
+- `Ctrl+Shift+P` — mở bảng lệnh.
+- `F1` — bảng tra cứu phím tắt.
+- `Ctrl+F` trong cửa sổ cài đặt — tìm kiếm cài đặt.
+- `Alt+↑` / `Alt+↓` — tới tin nhắn trước và sau trong cuộc trò chuyện.
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` — chuyển thẻ tiếp theo và trước đó phía trên cuộc trò chuyện.
+- ``Ctrl+` `` — chuyển đổi giữa cuộc trò chuyện và bảng điều khiển của nó, kể cả trong cuộc trò chuyện mới.
+- `↑` / `↓` khi ô nhập trống — xem lại các tin nhắn cũ trong cuộc trò chuyện.
+- `1`–`9` — chọn phương án trả lời câu hỏi của tác nhân (khi con trỏ không ở trong ô nhập).
+- `Ctrl+клик`, `Shift+клик` trên danh sách cuộc trò chuyện — chọn nhiều cuộc cùng lúc.
+
+Tần số làm mới luồng phát trực tiếp (5–60 khung hình/giây) nằm trong **Cài đặt → Giao diện**.
+
+Gõ `/` để hiện lệnh `/goal` của ứng dụng (xem “Mục tiêu”) và các lệnh của bộ máy gốc: `/compact`, `/stats`, `/cost`, `/plan`, `/rewind`, `/vision`, `/mcp`, `/permissions`, `/recall-session`, `/subagents`. Để chạy lệnh khi có lượt đang chạy, cần dừng lượt đó trước; văn bản thông thường sẽ được gửi như phần làm rõ nhiệm vụ.
+
+## Cửa sổ ứng dụng và kết xuất giao diện
+
+Giao diện mở trong cửa sổ ứng dụng Chrome (không có thanh thẻ hay thanh địa chỉ), hoặc nếu không có Chrome thì dùng Edge có sẵn trên Windows. Có thể chọn thủ công bằng cờ `--browser chrome` hoặc `--browser edge`. Chrome được ưu tiên trước vì Edge tự thêm các thành phần lên trên trang như nút Copilot khi gõ, menu khi bôi đen và gợi ý dịch. Trong hồ sơ riêng của ứng dụng, các tính năng này đã được tắt, nhưng sau các bản cập nhật Edge chúng có thể bật lại. Trình duyệt thông thường và cài đặt của bạn không bị ảnh hưởng. Python vẫn làm backend: tiến trình tác nhân, tệp, cài đặt và khóa hoạt động như trước. Trang kết nối với Python qua một WebSocket cục bộ trên `127.0.0.1`, được bảo vệ bằng mã token dùng một lần và kiểm tra origin. Ứng dụng sẽ thoát khi đóng cửa sổ, trừ khi bật “Tiếp tục chạy khi đóng cửa sổ” (**Cài đặt → Biểu tượng khay**). Nếu vẫn còn tác nhân đang chạy, cửa sổ sẽ hỏi xác nhận.
+
+Lý do chọn cách này là Qt WebEngine không thể vừa nhanh vừa an toàn:
+
+| Cửa sổ 2546×1318 (màn hình 4K, 150 %) | Từ lúc nhấp đến khi hiện: cài đặt | Bảng | Cuộn | Bộ nhớ video |
+| --- | --- | --- | --- | --- |
+| Qt, kết xuất phần mềm | 709 ms | 230 ms | giật | 0 MB |
+| Qt, GPU (D3D11 hoặc Vulkan) | 70 ms | 58 ms | mượt | **rò rỉ 12,7–25 MB mỗi khung hình** |
+| Edge | dưới 16 ms | dưới 16 ms | 144 khung hình/giây, p95 7,3 ms | 290 MB, ổn định |
+
+Lỗi rò rỉ tái hiện được trên `QWebEngineView` trống trong Qt 6.10.3 và 6.12.0 cũng như qua QML `WebEngineView`, tức là nằm ngay trong Qt WebEngine. Trong 24 giây hoạt ảnh, lỗi này chiếm tới 15 GB. Trong Edge, sau 30 giây phát trực tiếp và cuộn liên tục, bộ nhớ video chỉ tăng 5 MB.
+
+**Cài đặt → Giao diện → Tăng tốc phần cứng** tắt GPU nếu mô hình cục bộ cần bộ nhớ; giao diện khi đó sẽ chậm hơn.
+
+Phương án dự phòng là cửa sổ Qt tích hợp dùng kết xuất phần mềm. Nó tự bật khi không có Edge và Chrome, hoặc khi dùng cờ `--qt-window`. `tests/qt_vram_runner.py --backend auto` kiểm tra xem lỗi rò rỉ đã được sửa trong phiên bản Qt mới chưa; biến `AGENT_SIM_GPU=1` bật GPU trong cửa sổ này chỉ cho phép kiểm tra đó.
+
+Các cải thiện tốc độ khác: biểu tượng xoay được tạo hoạt ảnh theo từng bước, luồng phát chỉ truyền phần thay đổi, Markdown chỉ dựng lại phần đuôi chưa xong của câu trả lời, việc ghi SQLite được tách khỏi luồng Qt, và các dòng của nhóm công cụ thu gọn chỉ được dựng khi mở lần đầu.
+
+## Biểu tượng khay và biểu tượng tùy chỉnh
+
+**Cài đặt → Biểu tượng khay.** Biểu tượng Workroom Agent cạnh đồng hồ hệ thống (mặc định bật). Nhấp để hiện cửa sổ. Trong menu có: “Hiện Workroom Agent”, cuộc trò chuyện mới, cài đặt, trạng thái hiện tại của các tác nhân (đang làm việc, chờ trả lời, lệnh chạy nền), các mục tùy chỉnh và “Thoát Workroom Agent”; nếu tác nhân đang làm việc, việc đóng sẽ hỏi xác nhận.
+
+- **Tiếp tục chạy khi đóng cửa sổ** (tắt). Đóng cửa sổ rồi thì các tác nhân và nhiệm vụ theo lịch vẫn chạy tiếp, mở lại cửa sổ từ biểu tượng khay. Câu trả lời hoàn tất và câu hỏi gửi thông báo từ khay hệ thống.
+- **Mục menu riêng**: gồm tên và hành động — mở cuộc trò chuyện mới có sẵn văn bản trong ô nhập, chạy nhiệm vụ theo lịch, mở liên kết (http/https) hoặc thư mục, mở một thẻ cài đặt, mở một cuộc trò chuyện. Lệnh dành cho cửa sổ đang đóng sẽ chạy khi cửa sổ mở lại.
+- **Mở ứng dụng lần thứ hai** sẽ không tạo bản sao thứ hai mà hiển thị lại cửa sổ đang chạy.
+
+**Cài đặt → Biểu tượng.** Bất kỳ biểu tượng nào của giao diện đều có thể thay bằng tệp SVG riêng — ở thanh bên, dưới ô nhập, trong menu, tin nhắn và cài đặt. **Logo ứng dụng** trở thành biểu tượng của cửa sổ, thanh tác vụ, khay hệ thống và thẻ, đồng thời thay thế biểu tượng “tia sáng” bên trong ứng dụng. Từ tệp chỉ lấy các hình khối (tối đa 64 KB): tập lệnh, kiểu dáng, liên kết ngoài và trình xử lý sự kiện bị loại bỏ. Màu sắc của tệp được giữ nguyên; biểu tượng không có màu sẽ lấy màu chữ. “Khôi phục biểu tượng chuẩn” và “Khôi phục tất cả biểu tượng chuẩn” hủy việc thay thế.
+
+## Cài đặt và dữ liệu
+
+Cài đặt giao diện được lưu tách biệt với CLI. Trên Windows, có thể mở thư mục dữ liệu qua **Cài đặt → Giới thiệu → Mở thư mục dữ liệu**. Mặc định dùng `AppLocalDataLocation` của Qt — thường là `%LOCALAPPDATA%\AgentSim\Agent Sim`.
+
+```text
+<папка данных>/
+├── settings.json           # cài đặt và khóa được bảo vệ của GUI
+├── agent-sim.log           # đầu ra của ứng dụng khi chạy không bảng điều khiển (bản trước: agent-sim.old.log)
+├── agent-sim.ico           # biểu tượng lối tắt từ mục “Giới thiệu”
+├── sessions.sqlite3        # lịch sử, khối câu trả lời, bản nháp, siêu dữ liệu
+├── interface-profile-*/    # hồ sơ cửa sổ riêng: kích thước và vị trí
+├── notebook.sqlite3        # sổ ghi chú chung của tác nhân
+├── tool_catalog.json       # bộ đệm danh sách công cụ
+└── runtime/
+    └── <session-id>/
+        ├── project.txt     # đường dẫn runtime riêng của dự án
+        ├── memory.json     # ảnh chụp bộ nhớ của bộ máy gốc
+        ├── owned-mcp.json  # các máy chủ MCP do tác nhân tạo trong phiên này
+        ├── outputs/        # kết quả đầy đủ của công cụ và hình ảnh
+        └── core/           # nhật ký công cụ, kế hoạch và bản sao lưu
+```
+
+Khóa API mới nhập vào GUI trên Windows được mã hóa bằng Windows DPAPI cho người dùng hiện tại. Khóa không được trả về JavaScript hay đưa vào bản xuất phiên. Có thể để trống ô này: khi đó khóa nhập trước đó vẫn được giữ, hoặc bộ máy tự dùng `config.ini` / biến môi trường của nó. Lịch sử hội thoại và kết quả công cụ được lưu cục bộ dưới dạng văn bản thuần.
+
+Cài đặt tác nhân được áp dụng từ lượt tiếp theo. Nếu thông số kết nối, mô hình hoặc cài đặt tác nhân thay đổi, tiến trình sẽ khởi động lại và nạp bộ nhớ đã lưu. Python được chỉ định rõ trong cài đặt được ưu tiên; nếu không, ứng dụng dùng `.venv` của GUI, rồi mới đến Python của ứng dụng.
+
+## Cấu trúc dự án
+
+```text
+agent_sim_gui/
+├── main.py                 # điểm khởi chạy ứng dụng
+├── start.bat               # chạy trên Windows không bảng điều khiển (pythonw)
+├── start-console.bat       # chạy kèm bảng điều khiển để xem đầu ra
+├── setup.bat               # cài đặt vào môi trường riêng
+├── requirements*.txt
+├── pyproject.toml
+├── sim_gui/
+│   ├── app.py              # khởi chạy, cửa sổ Qt dự phòng, biểu tượng
+│   ├── web_host.py         # cửa sổ Chrome/Edge, WebSocket cục bộ và các trang
+│   ├── bridge.py           # các thao tác RPC được phép, phiên, phần delta luồng phát, nhập phiên
+│   ├── terminal_host.py    # bảng điều khiển cuộc trò chuyện phía ứng dụng: trang và công cụ tác nhân
+│   ├── tray.py             # biểu tượng khay, menu và thông báo khi cửa sổ đóng
+│   ├── engine/
+│   │   ├── process.py      # QProcess, JSONL, dừng và chẩn đoán
+│   │   ├── worker.py       # bộ điều hợp cho agent_sim hiện có
+│   │   ├── desktop_tools.py # tạm dừng, sổ ghi chú, MCP phiên, quy tắc MCP
+│   │   ├── mcp_background.py # gọi MCP chạy nền như tác vụ nền của bộ máy
+│   │   ├── turn_timeline.py # dòng thời gian của lượt: mô hình, công cụ, thời gian chờ, tác nhân phụ
+│   │   ├── hunk_review.py  # duyệt sửa tệp theo từng đoạn trước khi ghi
+│   │   ├── user_hooks.py   # lệnh hook trước và sau các lệnh gọi công cụ
+│   │   ├── command_snapshots.py # sao lưu tệp trước lệnh bảng điều khiển (git ẩn của cuộc trò chuyện)
+│   │   ├── slot_keeper.py  # bộ đệm cuộc trò chuyện trên đĩa llama.cpp khi slot đang bị dùng
+│   │   ├── subagents.py    # theo dõi trình thực thi tác nhân phụ gốc
+│   │   └── browser_server.py # khởi chạy trình duyệt MCP gốc với relay cục bộ
+│   ├── services/
+│   │   ├── settings.py     # cài đặt GUI và đọc cấu hình CLI
+│   │   ├── secrets.py      # Windows DPAPI
+│   │   ├── store.py        # SQLite, thùng rác, sao lưu hằng ngày và chuyển sự kiện thành lịch sử
+│   │   ├── search.py       # tìm kiếm nội dung mọi cuộc trò chuyện và bộ lọc
+│   │   ├── terminal.py     # bảng điều khiển cuộc trò chuyện: shell, hàng đợi lệnh, nhập liệu, dừng
+│   │   ├── stats.py        # thống kê mọi cuộc trò chuyện: ngày, mô hình, lượt dài
+│   │   ├── voice.py        # ghi âm giọng nói gửi máy chủ nhận dạng cục bộ
+│   │   ├── turns.py        # tệp của lượt và hoàn tác
+│   │   ├── goals.py        # /goal: lệnh, kiểm tra mục tiêu và tiếp tục
+│   │   ├── icons.py        # làm sạch biểu tượng SVG tùy chỉnh và logo
+│   │   ├── shortcut.py     # lối tắt Windows không bảng điều khiển
+│   │   ├── export.py       # xuất cuộc trò chuyện ra Markdown và HTML
+│   │   ├── notifications.py # gửi thông báo tới Telegram
+│   │   ├── extensions.py   # tiện ích mở rộng: tệp khai báo, ví dụ, tài liệu
+│   │   ├── cli_import.py   # khôi phục đầy đủ cuộc trò chuyện từ tệp lưu trữ dòng lệnh
+│   │   ├── transfers.py    # xuất và nhập Desktop, bản kết xuất không nhật ký
+│   │   ├── instructions.py # tệp hướng dẫn dự án
+│   │   ├── notebook.py     # sổ ghi chú chung
+│   │   ├── mcp.py          # cấu hình MCP và quy tắc quyền
+│   │   ├── workspace.py    # đọc tệp, Git, danh sách mô hình
+│   │   ├── changes.py      # ảnh chụp và phần khác biệt so với đầu phiên
+│   │   ├── outputs.py      # kết quả đầy đủ, trang ngữ cảnh, hình ảnh
+│   │   └── browser.py      # truy cập Python tới relay MCP cục bộ
+│   └── frontend/
+│       ├── index.html      # khung sườn giao diện
+│       ├── styles.css      # thiết kế, chủ đề và kích thước
+│       ├── app.js          # vỏ giao diện, thao tác, bảng, áp dụng phần delta
+│       ├── sidebar.js      # cây không gian làm việc và cuộc trò chuyện
+│       ├── controls.js     # hộp thoại và trang cài đặt
+│       ├── transcript.js   # nút tin nhắn ổn định, Markdown phát trực tiếp
+│       ├── select.js       # danh sách thả xuống bên trong trang
+│       ├── browser.js      # giao diện xem và điều khiển trình duyệt MCP tích hợp
+│       ├── icons.js        # biểu tượng SVG tích hợp và thay bằng biểu tượng riêng
+│       ├── personal.js     # trang “Biểu tượng khay” và “Biểu tượng”
+│       ├── workbench.js    # danh sách nhiệm vụ, dàn ý cuộc trò chuyện, hồ sơ cài đặt
+│       ├── split.js        # cuộc trò chuyện (hoặc tác nhân phụ) thứ hai cạnh bên
+│       ├── terminal.js     # thẻ “Bảng điều khiển”
+│       ├── chataids.js     # “Hỏi về nội dung này”, đường dẫn liên kết, phím tắt, thứ tự thẻ
+│       ├── stats.js        # trang “Thống kê”
+│       ├── voice.js        # nhập giọng nói: ghi âm, WAV 16 kHz
+│       ├── locales/        # bản dịch
+│       └── vendor/         # Marked, DOMPurify cục bộ và giấy phép của chúng
+├── scripts/
+│   ├── locales.py          # kiểm tra bản dịch, xuất phần chưa dịch và ghép lại
+│   └── recover_chats.py    # tìm và khôi phục cuộc trò chuyện đã xóa từ bản sao cơ sở dữ liệu
+├── docs/
+│   ├── architecture.md
+│   └── backlog.md
+└── tests/                  # dịch vụ, bộ máy thật, Qt và giao diện trình duyệt
+```
+
+HTML/CSS/JavaScript chỉ đảm nhận vẽ giao diện. Việc khởi chạy, tiến trình tác nhân, quyền, tệp, cài đặt, khóa và lưu trữ được thực hiện bằng Python. Không cần Node.js, npm hay dựng frontend để chạy. Cũng không cần Rust: độ trễ là do kết xuất, chứ không phải mã ứng dụng.
+
+## Tính năng
+
+- Câu trả lời phát trực tiếp từ `AgentModel` thật. Các chuỗi lệnh gọi và suy luận được thu gọn thành các khối nối tiếp, ngăn cách bởi văn bản thường. Công cụ có biểu tượng theo chủ đề, kết quả đầy đủ tải theo yêu cầu và hình ảnh.
+- Các chế độ từ `agent_sim/models`: `agent`, `chat`, `debug`, `orchestrator` và các thư mục khác được phát hiện có `run.py`.
+- Nhiều phiên đồng thời với tiến trình, quyền, bộ nhớ, tệp runtime và kết nối MCP riêng biệt.
+- Tiếp tục các cuộc trò chuyện đã lưu sau khi đóng ứng dụng; tự động giải phóng các tiến trình nhàn rỗi dư thừa khỏi bộ nhớ.
+- Đính kèm tệp văn bản từ dự án đã chọn: tối đa 8 tệp, mỗi tệp 500 KB và tổng cộng tối đa 700 000 ký tự mỗi tin nhắn kèm tệp.
+- Chọn mô hình từ `/v1/models` hoặc nhập ID tùy ý.
+- Các mức quyền `default`, `acceptEdits`, `plan`, `bypassPermissions` do bộ máy gốc thực thi. Có thể đổi chế độ trong lúc làm việc. Ở chế độ “Toàn quyền truy cập” (`bypassPermissions`), việc truy cập đường dẫn ngoài môi trường cách ly cũng không cần hỏi: bộ máy kiểm tra việc này tách biệt với chế độ, nên Desktop tự trả lời các yêu cầu đó. Nếu có thẻ đang mở và bạn chuyển chế độ, thẻ sẽ đóng lại kèm sự chấp thuận. Các quy tắc “hỏi” do bạn đặt vẫn tiếp tục hỏi.
+- Dừng lượt, dừng từng công cụ riêng lẻ và làm rõ nhiệm vụ trong khi đang chạy.
+- Tóm tắt thay đổi của phiên: tệp, số dòng và ký tự, phần khác biệt chi tiết. Mốc so sánh là ảnh chụp trước lượt đầu tiên. Git / HEAD khả dụng riêng biệt.
+- Tác nhân phụ: bật/tắt, công cụ, MCP, yêu cầu phê duyệt, giới hạn quyền, chạy song song.
+- Trình duyệt tích hợp NewMCPBrowser: cùng các trang, thẻ và cookie mà tác nhân điều khiển. Bật MCP, chọn **browser_tools_server** và nhấn “Bật trình duyệt” trong thẻ “Trình duyệt”.
+- Danh mục kỹ năng, cài đặt RAG, suy luận, bộ nhớ, ngữ cảnh, thị giác và chạy song song công cụ.
+
+## Kiểm thử
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m pytest -q tests
+.\.venv\Scripts\python.exe main.py --data-dir .test-artifacts\smoke-data --smoke-test .test-artifacts\smoke
+```
+
+Các bài kiểm thử giao diện cần Google Chrome, hoặc nếu không có (như trên CI) thì dùng Chromium của Playwright: `python -m playwright install chromium`. Các trang kiểm thử gỡ bỏ chính sách bảo mật trang để thao tác chờ của Playwright hoạt động; một bài kiểm thử riêng xác minh trang thật vẫn có chính sách đó. Các bài kiểm thử tích hợp dùng `agent_sim` thật nằm kề bên và một máy chủ kiểm thử cục bộ tất định tương thích OpenAI. Chúng không gọi API thật và không tiêu tốn token của mô hình.
+
+Các kiểm tra riêng cho cửa sổ Qt thật:
+
+| Lệnh | Nội dung kiểm tra |
+| --- | --- |
+| `tests/qt_stress_runner.py --output <папка>` | Độ ổn định của các nút qua 200 lần cập nhật, danh sách thả xuống, menu chuột phải. |
+| `tests/qt_repaint_runner.py --output <папка>` | Vẽ lại công tắc mà không cần thao tác nhập lần hai. |
+| `tests/qt_artifact_runner.py --output <папка>` | Lỗi hiển thị khi nhấp nhanh: nháy trắng trên màn hình thật và điểm ảnh cũ sau khi vẽ lại toàn bộ. |
+| `tests/qt_perf_runner.py --output <папка>` | Tốc độ khung hình, độ trễ luồng Qt, chuyển cuộc trò chuyện, bộ nhớ. |
+| `tests/qt_latency_runner.py --output <папка> --size max` | Độ trễ từ lúc nhấp chuột và cuộn thật đến khi xuất hiện điểm ảnh mới trong cửa sổ Qt. |
+| `tests/qt_vram_runner.py --backend auto` | Rò rỉ bộ nhớ video theo khung hình trong Qt. |
+| `tests/browser_latency_runner.py --output <папка>` | Độ trễ khi nhấp, độ mượt khi cuộn và bộ nhớ trong cửa sổ Edge. |
+| `tests/browser_vram_runner.py --output <папка>` | Độ ổn định bộ nhớ video của Edge khi phát trực tiếp kéo dài. |
+
+## Giới hạn hiện tại
+
+Phần xem tệp và phần khác biệt chỉ để đọc; tác nhân là người chỉnh sửa. Chạy trên đám mây, tạo PR và worktree tự động chưa được triển khai. Giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược từ phải sang trái (văn bản tin nhắn vẫn đọc bình thường).
+
+Việc hỗ trợ từng mô hình cụ thể, cơ sở dữ liệu RAG và các máy chủ MCP riêng lẻ phụ thuộc vào bộ máy đã cấu hình và tính sẵn sàng của các dịch vụ tương ứng.
+
+Nếu công cụ bên thứ ba không phản hồi thao tác hủy, sau 6 giây ứng dụng sẽ kết thúc tiến trình phiên và các tiến trình con trên Windows. Lịch sử giao diện vẫn được giữ lại, còn bộ nhớ tác nhân được khôi phục từ lượt hoàn tất gần nhất.
+
+Nền tảng kiểm thử chính là Windows và Python 3.13. Trên Linux, khóa API được lưu qua keyring (KWallet, GNOME Keyring); macOS chưa được kiểm thử.

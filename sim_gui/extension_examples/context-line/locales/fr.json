@@ -1,0 +1,15 @@
+{
+  "name": "Ligne de contexte",
+  "description": "Une ligne sous la zone de saisie affiche le contexte et la vitesse. Cliquez dessus pour voir la répartition complète dans un onglet dédié.",
+  "messages": "Messages",
+  "system_tools": "Outils intégrés",
+  "mcp_tools": "Outils MCP",
+  "system_prompt": "Prompt système",
+  "skills": "Compétences",
+  "memory_files": "Fichiers de mémoire",
+  "openBreakdown": "Ouvrir la répartition du contexte",
+  "tokensPerSecond": "tok/s",
+  "noDataShort": "contexte : aucune donnée",
+  "context": "Contexte",
+  "largestSchemas": "Schémas d’outils les plus volumineux"
+}

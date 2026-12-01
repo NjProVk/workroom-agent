@@ -18,7 +18,7 @@ from sim_gui.services.settings import DEFAULT_ENGINE
 from test_qt_bridge import FakeProcess, bridge_with_chat
 from test_worker_integration import Client, api  # noqa: F401 (fixture: a scripted model server)
 
-ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 
 
 # -- The cache -------------------------------------------------------------------------------------

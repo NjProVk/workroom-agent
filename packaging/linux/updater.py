@@ -45,7 +45,8 @@ IGNORED_PARTS = frozenset({".venv", "__pycache__"})
 DEPS_FILES = frozenset({
     "agent_sim_gui/requirements.txt",
     "agent_sim_gui/requirements-engine.txt",
-    "agent_sim/requirements33.txt",
+    "agent_sim/requirements.txt",
+    "agent_sim/requirements-rag.txt",
     "agent_sim/mcp_tools/browser_tools/NewEngineBrowser/pyproject.toml",
     "agent_sim/mcp_tools/browser_tools/NewMCPBrowser/pyproject.toml",
     "agent_sim/mcp_tools/browser_tools/NewMCPBrowser/requirements.txt",
@@ -887,7 +888,7 @@ def deps_command(root):
 
 
 def refresh_menu(root, log=print):
-    """Let install.sh rewrite the menu entries, so an update brings the «обновление» entry too."""
+    """Let install.sh rewrite the menu entries, so an update brings the update entry too."""
     script = Path(root) / "install.sh"
     if not sys.platform.startswith("linux") or not script.is_file() or b"--menu-only" not in script.read_bytes():
         return

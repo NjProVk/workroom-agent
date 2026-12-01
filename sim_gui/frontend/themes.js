@@ -8,87 +8,87 @@ window.Themes = (() => {
   const FORMAT = "agent-sim-theme";
   // The Workroom Agent version that first understood each part of the format.
   const SINCE = "0.3.0";
-  // key, what it paints (ru, en), light default, dark default. Keep in step with styles.css.
+  // key, what it paints, light default, dark default. Keep in step with styles.css.
   // "system" means the operating system's own colour.
   const COLORS = [
-    ["bg", "фон окна и ленты чата", "window and chat background", "#faf9f5", "#262624"],
-    ["sidebar", "левая панель со списком чатов", "left sidebar with the chat list", "#f0efea", "#20201e"],
-    ["panel", "правая панель (изменения, файлы, браузер)", "right panel (changes, files, browser)", "#fdfcf9", "#2b2b28"],
-    ["card", "карточки, поле ввода, меню и окна", "cards, the prompt box, menus and dialogs", "#fffefa", "#30302c"],
-    ["ink", "основной текст", "main text", "#302e2b", "#e8e5dc"],
-    ["muted", "вторичный текст и подписи", "secondary text and captions", "#85827b", "#a6a39a"],
-    ["subtle", "самые бледные подписи, подсказки в полях", "faintest captions, field placeholders", "#aaa69d", "#75736c"],
-    ["line", "рамки и разделители", "borders and dividers", "#e5e2d9", "#414139"],
-    ["hover", "фон под курсором", "background under the pointer", "#e8e6de", "#363630"],
-    ["accent", "главный цвет: заливка основных кнопок, ссылки, активная вкладка, переключатели", "main colour: fill of primary buttons, links, the active tab, switches", "#be6848", "#d78e6a"],
-    ["accent-hover", "accent под курсором", "accent under the pointer", "#ab573a", "#e6a180"],
-    ["accent-soft", "бледный фон отмеченного (выбранные пункты, значки)", "pale background of marked items (selection, badges)", "#f5e9e0", "#47372b"],
-    ["on-accent", "текст и значки поверх заливки accent (надпись на основной кнопке, стрелка отправки)", "text and icons on an accent fill (primary button label, the send arrow)", "#fff9ef", "#fff9ef"],
-    ["green", "успех, «готово», добавленные строки", "success, done, added lines", "#648166", "#9bb59a"],
-    ["code", "фон кода и блоков кода", "background of code", "#f0eee7", "#20201e"],
-    ["danger", "ошибки, удалённые файлы, опасные кнопки", "errors, removed files, dangerous buttons", "#b74d45", "#b74d45"],
-    ["warn", "предупреждения, почти полный контекст", "warnings, a nearly full context", "#c8553d", "#c8553d"],
-    ["focus-ring", "контур кнопок и ссылок при работе с клавиатуры (по умолчанию = accent)", "outline of buttons and links when using the keyboard (default = accent)", "#be6848", "#d78e6a"],
-    ["selection-bg", "фон текста, выделенного мышью", "background of text selected with the mouse", "system", "system"],
-    ["selection-text", "текст в выделении", "selected text", "system", "system"],
+    ["bg", "window and chat background", "#faf9f5", "#262624"],
+    ["sidebar", "left sidebar with the chat list", "#f0efea", "#20201e"],
+    ["panel", "right panel (changes, files, browser)", "#fdfcf9", "#2b2b28"],
+    ["card", "cards, the prompt box, menus and dialogs", "#fffefa", "#30302c"],
+    ["ink", "main text", "#302e2b", "#e8e5dc"],
+    ["muted", "secondary text and captions", "#85827b", "#a6a39a"],
+    ["subtle", "faintest captions, field placeholders", "#aaa69d", "#75736c"],
+    ["line", "borders and dividers", "#e5e2d9", "#414139"],
+    ["hover", "background under the pointer", "#e8e6de", "#363630"],
+    ["accent", "main colour: fill of primary buttons, links, the active tab, switches", "#be6848", "#d78e6a"],
+    ["accent-hover", "accent under the pointer", "#ab573a", "#e6a180"],
+    ["accent-soft", "pale background of marked items (selection, badges)", "#f5e9e0", "#47372b"],
+    ["on-accent", "text and icons on an accent fill (primary button label, the send arrow)", "#fff9ef", "#fff9ef"],
+    ["green", "success, done, added lines", "#648166", "#9bb59a"],
+    ["code", "background of code", "#f0eee7", "#20201e"],
+    ["danger", "errors, removed files, dangerous buttons", "#b74d45", "#b74d45"],
+    ["warn", "warnings, a nearly full context", "#c8553d", "#c8553d"],
+    ["focus-ring", "outline of buttons and links when using the keyboard (default = accent)", "#be6848", "#d78e6a"],
+    ["selection-bg", "background of text selected with the mouse", "system", "system"],
+    ["selection-text", "selected text", "system", "system"],
   ];
   const FONTS = [
-    ["ui", "весь интерфейс", "the whole interface", 'SimUI, "Segoe UI", sans-serif'],
-    ["serif", "крупные заголовки", "large headings", "SimSerif, Georgia, serif"],
-    ["code", "код и имена инструментов", "code and tool names", '"Cascadia Code", Consolas, monospace'],
+    ["ui", "the whole interface", 'SimUI, "Segoe UI", sans-serif'],
+    ["serif", "large headings", "SimSerif, Georgia, serif"],
+    ["code", "code and tool names", '"Cascadia Code", Consolas, monospace'],
   ];
-  // block → [key, what it paints (ru, en), what it falls back to, light, dark]. Keep in step with styles.css.
+  // block → [key, what it paints, what it falls back to, light, dark]. Keep in step with styles.css.
   const BLOCKS = {
     chat: [
-      ["bg", "фон ленты чата", "chat feed background", "bg", "#faf9f5", "#262624"],
-      ["user-message-bg", "фон сообщения пользователя", "background of the user's message", "sidebar", "#f0efea", "#20201e"],
-      ["user-message-text", "текст сообщения пользователя", "text of the user's message", "ink", "#302e2b", "#e8e5dc"],
-      ["user-message-border", "рамка сообщения пользователя", "border of the user's message", "line", "#e5e2d9", "#414139"],
-      ["assistant-message-bg", "фон ответа агента", "background of the agent's answer", "transparent", "transparent", "transparent"],
-      ["assistant-message-text", "текст ответа агента", "text of the agent's answer", "ink", "#302e2b", "#e8e5dc"],
-      ["link", "ссылки в ответах", "links in answers", "accent", "#be6848", "#d78e6a"],
-      ["quote-border", "полоса слева у цитаты", "the bar left of a quote", "line", "#e5e2d9", "#414139"],
+      ["bg", "chat feed background", "bg", "#faf9f5", "#262624"],
+      ["user-message-bg", "background of the user's message", "sidebar", "#f0efea", "#20201e"],
+      ["user-message-text", "text of the user's message", "ink", "#302e2b", "#e8e5dc"],
+      ["user-message-border", "border of the user's message", "line", "#e5e2d9", "#414139"],
+      ["assistant-message-bg", "background of the agent's answer", "transparent", "transparent", "transparent"],
+      ["assistant-message-text", "text of the agent's answer", "ink", "#302e2b", "#e8e5dc"],
+      ["link", "links in answers", "accent", "#be6848", "#d78e6a"],
+      ["quote-border", "the bar left of a quote", "line", "#e5e2d9", "#414139"],
     ],
     composer: [
-      ["bg", "фон поля ввода", "prompt box background", "card", "#fffefa", "#30302c"],
-      ["text", "текст и курсор в поле ввода", "text and caret in the prompt box", "ink", "#302e2b", "#e8e5dc"],
-      ["border", "рамка поля ввода", "prompt box border", "line", "#d7d3c8", "#414139"],
-      ["border-focus", "рамка поля ввода, пока в нём печатают", "prompt box border while typing", "border", "#aaa18e", "#414139"],
-      ["placeholder", "подсказка в пустом поле", "placeholder in the empty box", "subtle", "#aaa69d", "#75736c"],
+      ["bg", "prompt box background", "card", "#fffefa", "#30302c"],
+      ["text", "text and caret in the prompt box", "ink", "#302e2b", "#e8e5dc"],
+      ["border", "prompt box border", "line", "#d7d3c8", "#414139"],
+      ["border-focus", "prompt box border while typing", "border", "#aaa18e", "#414139"],
+      ["placeholder", "placeholder in the empty box", "subtle", "#aaa69d", "#75736c"],
     ],
     "tool-call": [
-      ["bg", "фон карточки вызова инструмента и группы вызовов", "background of a tool call and of a group of calls", "panel", "#fdfcf9", "#2b2b28"],
-      ["border", "рамка карточки и линия над выводом", "card border and the line above the output", "line", "#e5e2d9", "#414139"],
-      ["name", "имя инструмента", "tool name", "ink", "#302e2b", "#e8e5dc"],
-      ["output", "текст вывода инструмента", "text of the tool's output", "ink", "#302e2b", "#e8e5dc"],
-      ["running", "состояние «выполняется»", "the running state", "accent", "#be6848", "#d78e6a"],
-      ["done", "состояние «готово»", "the done state", "green", "#648166", "#9bb59a"],
-      ["error", "состояние «ошибка»", "the error state", "—", "#bf6453", "#bf6453"],
+      ["bg", "background of a tool call and of a group of calls", "panel", "#fdfcf9", "#2b2b28"],
+      ["border", "card border and the line above the output", "line", "#e5e2d9", "#414139"],
+      ["name", "tool name", "ink", "#302e2b", "#e8e5dc"],
+      ["output", "text of the tool's output", "ink", "#302e2b", "#e8e5dc"],
+      ["running", "the running state", "accent", "#be6848", "#d78e6a"],
+      ["done", "the done state", "green", "#648166", "#9bb59a"],
+      ["error", "the error state", "—", "#bf6453", "#bf6453"],
     ],
     sidebar: [
-      ["item-hover-bg", "чат под курсором", "a chat under the pointer", "hover", "#e8e6de", "#363630"],
-      ["item-active-bg", "текущий чат", "the current chat", "hover", "#e8e6de", "#363630"],
-      ["item-active-text", "название текущего чата", "the current chat's title", "ink", "#302e2b", "#e8e5dc"],
-      ["group-label", "заголовки групп («Недавние сессии»)", "group headings (“Recent sessions”)", "muted", "#85827b", "#a6a39a"],
+      ["item-hover-bg", "a chat under the pointer", "hover", "#e8e6de", "#363630"],
+      ["item-active-bg", "the current chat", "hover", "#e8e6de", "#363630"],
+      ["item-active-text", "the current chat's title", "ink", "#302e2b", "#e8e5dc"],
+      ["group-label", "group headings (“Recent sessions”)", "muted", "#85827b", "#a6a39a"],
     ],
     "code-block": [
-      ["bg", "фон блока кода", "code block background", "code", "#f0eee7", "#20201e"],
-      ["text", "текст в блоке кода", "text in a code block", "ink", "#302e2b", "#e8e5dc"],
-      ["border", "рамка блока кода", "code block border", "line", "#e5e2d9", "#414139"],
-      ["inline-bg", "фон кода внутри фразы", "background of code inside a sentence", "code", "#f0eee7", "#20201e"],
-      ["inline-text", "текст кода внутри фразы", "text of code inside a sentence", "ink", "#302e2b", "#e8e5dc"],
+      ["bg", "code block background", "code", "#f0eee7", "#20201e"],
+      ["text", "text in a code block", "ink", "#302e2b", "#e8e5dc"],
+      ["border", "code block border", "line", "#e5e2d9", "#414139"],
+      ["inline-bg", "background of code inside a sentence", "code", "#f0eee7", "#20201e"],
+      ["inline-text", "text of code inside a sentence", "ink", "#302e2b", "#e8e5dc"],
     ],
     diff: [
-      ["added-bg", "подложка добавленной строки", "background of an added line", "—", "#55875516", "#55875516"],
-      ["removed-bg", "подложка удалённой строки", "background of a removed line", "—", "#bd625b13", "#bd625b13"],
-      ["added-marker", "текст добавленной строки и счётчики +", "text of an added line and the + counts", "green", "#648166", "#9bb59a"],
-      ["removed-marker", "текст удалённой строки и счётчики −", "text of a removed line and the − counts", "—", "#b86b5c", "#b86b5c"],
+      ["added-bg", "background of an added line", "—", "#55875516", "#55875516"],
+      ["removed-bg", "background of a removed line", "—", "#bd625b13", "#bd625b13"],
+      ["added-marker", "text of an added line and the + counts", "green", "#648166", "#9bb59a"],
+      ["removed-marker", "text of a removed line and the − counts", "—", "#b86b5c", "#b86b5c"],
     ],
     panel: [
-      ["header-bg", "фон полосы вкладок правой панели", "background of the right panel's tab bar", "panel", "#fdfcf9", "#2b2b28"],
-      ["tab-active-text", "надпись активной вкладки", "the active tab's label", "ink", "#302e2b", "#e8e5dc"],
-      ["tab-indicator", "линия под активной вкладкой", "the line under the active tab", "accent", "#be6848", "#d78e6a"],
-      ["divider", "граница панели и линия под вкладками", "the panel's edge and the line under its tabs", "line", "#e5e2d9", "#414139"],
+      ["header-bg", "background of the right panel's tab bar", "panel", "#fdfcf9", "#2b2b28"],
+      ["tab-active-text", "the active tab's label", "ink", "#302e2b", "#e8e5dc"],
+      ["tab-indicator", "the line under the active tab", "accent", "#be6848", "#d78e6a"],
+      ["divider", "the panel's edge and the line under its tabs", "line", "#e5e2d9", "#414139"],
     ],
   };
   const EXAMPLE = {
@@ -130,7 +130,7 @@ window.Themes = (() => {
     const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return (high + 0.05) / (low + 0.05);
   };
-  const baseOf = (key, dark) => COLORS.find((row) => row[0] === key)?.[dark ? 4 : 3];
+  const baseOf = (key, dark) => COLORS.find((row) => row[0] === key)?.[dark ? 3 : 2];
 
   /* The colours a theme does not name but the app works out from the ones it does. */
   function derived(theme) {
@@ -214,22 +214,22 @@ window.Themes = (() => {
     const pick = (row) => (dark ? row[row.length - 1] : row[row.length - 2]);
     return JSON.stringify({
       format: FORMAT, version: 1, name: dark ? "My dark theme" : "My light theme", base: dark ? "dark" : "light",
-      colors: Object.fromEntries(COLORS.filter((row) => row[3] !== "system").map((row) => [row[0], dark ? row[4] : row[3]])),
-      fonts: Object.fromEntries(FONTS.map((row) => [row[0], row[3]])), font_size: 15,
+      colors: Object.fromEntries(COLORS.filter((row) => row[2] !== "system").map((row) => [row[0], dark ? row[3] : row[2]])),
+      fonts: Object.fromEntries(FONTS.map((row) => [row[0], row[2]])), font_size: 15,
       ...Object.fromEntries(Object.entries(BLOCKS).map(([block, rows]) => [block, Object.fromEntries(rows.map((row) => [row[0], pick(row)]))])),
     }, null, 2);
   }
 
   /* -- a preview: one made-up conversation in the theme being edited, with its keys ------- */
-  function preview(ru) {
-    const L = (r, e) => (ru ? r : e);
+  /* text: the interface's translation function, so the sample reads in the reader's language. */
+  function preview(text) {
     const key = (name, place = "") => `<b class="tp-key${place ? " " + place : ""}">${name}</b>`;
     // Each part names all its keys: a click shows them in full.
     const part = (keys) => `data-action="theme-part" data-keys="${keys.join(" ")}"`;
     return `<div class="theme-preview" aria-hidden="true">
-<aside class="tp-sidebar" ${part(["colors.sidebar"])}>${key("colors.sidebar")}<div class="tp-group" ${part(["sidebar.group-label"])}>${L("НЕДАВНИЕ СЕССИИ", "RECENT SESSIONS")}${key("sidebar.group-label")}</div><div class="tp-item tp-active" ${part(["sidebar.item-active-bg", "sidebar.item-active-text"])}>${L("Скидки в корзине", "Basket discounts")}${key("sidebar.item-active-bg")}${key("sidebar.item-active-text")}</div><div class="tp-item tp-hover" ${part(["sidebar.item-hover-bg"])}>${L("Чат под курсором", "Chat under the pointer")}${key("sidebar.item-hover-bg")}</div><div class="tp-item" ${part(["colors.ink", "colors.sidebar"])}>${L("Другой чат", "Another chat")}</div></aside>
-<main class="tp-chat" ${part(["colors.bg", "chat.bg", "colors.ink"])}>${key("colors.bg · chat.bg")}<div class="tp-user" ${part(["chat.user-message-bg", "chat.user-message-text", "chat.user-message-border"])}>${L("Где считается скидка?", "Where is the discount worked out?")}${key("chat.user-message-bg")}${key("chat.user-message-text · -border")}</div><div class="tp-answer" ${part(["chat.assistant-message-bg", "chat.assistant-message-text"])}>${key("chat.assistant-message-bg · -text", "lead")}${L("Скидка считается в", "It is worked out in")} <code class="tp-inline" ${part(["code-block.inline-bg", "code-block.inline-text"])}>pricing.py${key("code-block.inline-bg · inline-text")}</code>, ${L("см.", "see")} <a class="tp-link" ${part(["chat.link"])}>${L("документацию", "the docs")}${key("chat.link", "below")}</a><div class="tp-quote" ${part(["chat.quote-border", "colors.muted"])}>${L("Скидка не больше 30%", "At most 30% off")}${key("chat.quote-border")}</div><pre class="tp-pre" ${part(["code-block.bg", "code-block.text", "code-block.border"])}>def price(total):\n    return total * 0.9${key("code-block.bg · text · border")}</pre><div class="tp-tool" ${part(["tool-call.bg", "tool-call.border", "tool-call.name", "tool-call.done"])}><div class="tp-head"><span class="tp-name">read_file</span><span class="tp-desc">pricing.py</span><span class="tp-done">${L("Готово", "Done")}</span></div><pre class="tp-output" ${part(["tool-call.output", "tool-call.border"])}>12  def price(total):\n13      return total * 0.9${key("tool-call.output", "below")}</pre>${key("tool-call.bg · border · name · done")}</div><div class="tp-tool" ${part(["tool-call.error", "tool-call.bg", "tool-call.name"])}><div class="tp-head"><span class="tp-name">run_command</span><span class="tp-desc">pytest</span><span class="tp-error">${L("Ошибка", "Error")}</span></div>${key("tool-call.error")}</div></div><div class="tp-composer" ${part(["composer.bg", "composer.border", "composer.border-focus", "composer.placeholder", "composer.text"])}>${L("Опиши задачу…", "Describe the task…")}<span class="tp-send" ${part(["colors.accent", "colors.accent-hover", "colors.on-accent"])}>↑</span>${key("composer.bg · border-focus · placeholder")}${key("colors.accent · on-accent")}</div></main>
-<aside class="tp-panel" ${part(["colors.panel"])}>${key("colors.panel")}<div class="tp-tabs" ${part(["panel.header-bg", "panel.tab-active-text", "panel.tab-indicator", "panel.divider"])}><span class="tp-tab-active">${L("Изменения", "Changes")}</span><span>${L("Файлы", "Files")}</span>${key("panel.header-bg")}${key("panel.tab-active-text · tab-indicator")}</div><div class="tp-diff" ${part(["diff.added-bg", "diff.added-marker", "diff.removed-bg", "diff.removed-marker"])}><span class="tp-add">+    return total * 0.9</span><span class="tp-remove">-    return total</span>${key("diff.added-* · removed-*")}</div><div class="tp-card" ${part(["colors.card", "colors.line", "colors.ink"])}>${L("Карточка", "Card")}${key("colors.card")}</div></aside>
+<aside class="tp-sidebar" ${part(["colors.sidebar"])}>${key("colors.sidebar")}<div class="tp-group" ${part(["sidebar.group-label"])}>${text("themePreviewRecent")}${key("sidebar.group-label")}</div><div class="tp-item tp-active" ${part(["sidebar.item-active-bg", "sidebar.item-active-text"])}>${text("themePreviewChatActive")}${key("sidebar.item-active-bg")}${key("sidebar.item-active-text")}</div><div class="tp-item tp-hover" ${part(["sidebar.item-hover-bg"])}>${text("themePreviewChatHover")}${key("sidebar.item-hover-bg")}</div><div class="tp-item" ${part(["colors.ink", "colors.sidebar"])}>${text("themePreviewChatOther")}</div></aside>
+<main class="tp-chat" ${part(["colors.bg", "chat.bg", "colors.ink"])}>${key("colors.bg · chat.bg")}<div class="tp-user" ${part(["chat.user-message-bg", "chat.user-message-text", "chat.user-message-border"])}>${text("themePreviewQuestion")}${key("chat.user-message-bg")}${key("chat.user-message-text · -border")}</div><div class="tp-answer" ${part(["chat.assistant-message-bg", "chat.assistant-message-text"])}>${key("chat.assistant-message-bg · -text", "lead")}${text("themePreviewAnswer")} <code class="tp-inline" ${part(["code-block.inline-bg", "code-block.inline-text"])}>pricing.py${key("code-block.inline-bg · inline-text")}</code>, ${text("themePreviewSee")} <a class="tp-link" ${part(["chat.link"])}>${text("themePreviewDocs")}${key("chat.link", "below")}</a><div class="tp-quote" ${part(["chat.quote-border", "colors.muted"])}>${text("themePreviewQuote")}${key("chat.quote-border")}</div><pre class="tp-pre" ${part(["code-block.bg", "code-block.text", "code-block.border"])}>def price(total):\n    return total * 0.9${key("code-block.bg · text · border")}</pre><div class="tp-tool" ${part(["tool-call.bg", "tool-call.border", "tool-call.name", "tool-call.done"])}><div class="tp-head"><span class="tp-name">read_file</span><span class="tp-desc">pricing.py</span><span class="tp-done">${text("themePreviewDone")}</span></div><pre class="tp-output" ${part(["tool-call.output", "tool-call.border"])}>12  def price(total):\n13      return total * 0.9${key("tool-call.output", "below")}</pre>${key("tool-call.bg · border · name · done")}</div><div class="tp-tool" ${part(["tool-call.error", "tool-call.bg", "tool-call.name"])}><div class="tp-head"><span class="tp-name">run_command</span><span class="tp-desc">pytest</span><span class="tp-error">${text("themePreviewError")}</span></div>${key("tool-call.error")}</div></div><div class="tp-composer" ${part(["composer.bg", "composer.border", "composer.border-focus", "composer.placeholder", "composer.text"])}>${text("themePreviewComposer")}<span class="tp-send" ${part(["colors.accent", "colors.accent-hover", "colors.on-accent"])}>↑</span>${key("composer.bg · border-focus · placeholder")}${key("colors.accent · on-accent")}</div></main>
+<aside class="tp-panel" ${part(["colors.panel"])}>${key("colors.panel")}<div class="tp-tabs" ${part(["panel.header-bg", "panel.tab-active-text", "panel.tab-indicator", "panel.divider"])}><span class="tp-tab-active">${text("changes")}</span><span>${text("files")}</span>${key("panel.header-bg")}${key("panel.tab-active-text · tab-indicator")}</div><div class="tp-diff" ${part(["diff.added-bg", "diff.added-marker", "diff.removed-bg", "diff.removed-marker"])}><span class="tp-add">+    return total * 0.9</span><span class="tp-remove">-    return total</span>${key("diff.added-* · removed-*")}</div><div class="tp-card" ${part(["colors.card", "colors.line", "colors.ink"])}>${text("themePreviewCard")}${key("colors.card")}</div></aside>
 </div>`;
   }
 
@@ -272,36 +272,16 @@ window.Themes = (() => {
     return canvas.toDataURL("image/png");
   }
 
-  /* -- the documentation: written so another AI can return a theme without asking anything -- */
-  function docs(language) {
-    const ru = language === "ru";
-    const L = (r, e) => (ru ? r : e);
+  /* -- the documentation, in English: written so another AI can return a theme without asking anything -- */
+  function docs() {
     const code = (text) => "`" + text + "`";
-    const value = (text) => (text === "system" ? L("системный", "system") : code(text));
-    const colorRows = COLORS.map(([key, textRu, textEn, light, dark]) => `| ${code(key)} | ${L(textRu, textEn)} | ${value(light)} | ${value(dark)} |`).join("\n");
-    const fontRows = FONTS.map(([key, textRu, textEn, font]) => `| ${code(key)} | ${L(textRu, textEn)} | ${code(font)} |`).join("\n");
+    const value = (text) => (text === "system" ? "system" : code(text));
+    const colorRows = COLORS.map(([key, text, light, dark]) => `| ${code(key)} | ${text} | ${value(light)} | ${value(dark)} |`).join("\n");
+    const fontRows = FONTS.map(([key, text, font]) => `| ${code(key)} | ${text} | ${code(font)} |`).join("\n");
     const blockRows = Object.entries(BLOCKS).map(([block, rows]) =>
-      `### ${code(block)}\n| ${L("ключ", "key")} | ${L("что красит", "what it paints")} | ${L("если не задан", "when left out")} | ${L("светлая", "light")} | ${L("тёмная", "dark")} |\n|---|---|---|---|---|\n` +
-      rows.map(([key, textRu, textEn, from, light, dark]) => `| ${code(block + "." + key)} | ${L(textRu, textEn)} | ${from === "—" ? L("свой цвет", "its own colour") : code(from)} | ${code(light)} | ${code(dark)} |`).join("\n")).join("\n\n");
-    const pairs = ru ? [
-      ["окно, лента чата", "`chat.bg` → `bg`", "`ink`", "—"],
-      ["список чатов", "`sidebar`; текущий `sidebar.item-active-bg` → `hover`", "`ink`; текущий `sidebar.item-active-text`; заголовки групп `sidebar.group-label` → `muted`", "—"],
-      ["сообщение пользователя", "`chat.user-message-bg` → `sidebar`", "`chat.user-message-text` → `ink`", "`chat.user-message-border` → `line`"],
-      ["ответ агента", "`chat.assistant-message-bg` → нет", "`chat.assistant-message-text` → `ink`; ссылки `chat.link` → `accent`", "цитата: `chat.quote-border` → `line`"],
-      ["код внутри фразы", "`code-block.inline-bg` → `code`", "`code-block.inline-text` → `ink`", "—"],
-      ["блок кода", "`code-block.bg` → `code`", "`code-block.text` → `ink`", "`code-block.border` → `line`"],
-      ["основная кнопка, кнопка отправки", "`accent` (под курсором `accent-hover`)", "`on-accent`", "`accent`"],
-      ["активная вкладка, включённый переключатель", "—", "`accent`", "—"],
-      ["выбранный пункт, значок", "`accent-soft`", "`ink` или `accent`", "—"],
-      ["поле ввода", "`composer.bg` → `card`", "`composer.text` → `ink`; подсказка `composer.placeholder` → `subtle`", "`composer.border` → `line`; в фокусе `composer.border-focus`"],
-      ["карточки, меню, окна", "`card`", "`ink`, вторичный `muted`", "`line`"],
-      ["правая панель", "`panel`; вкладки `panel.header-bg` → `panel`", "`ink`, `muted`; активная вкладка `panel.tab-active-text` → `ink`", "`panel.divider` → `line`; под активной вкладкой `panel.tab-indicator` → `accent`"],
-      ["вызов инструмента", "`tool-call.bg` → `panel`", "имя `tool-call.name` → `ink`; вывод `tool-call.output` → `ink`", "`tool-call.border` → `line`"],
-      ["состояние вызова", "—", "`tool-call.running` → `accent`, `tool-call.done` → `green`, `tool-call.error`", "—"],
-      ["изменения в файлах", "`diff.added-bg`, `diff.removed-bg`", "`diff.added-marker` → `green`, `diff.removed-marker`", "—"],
-      ["выделенный текст", "`selection-bg` → системный", "`selection-text` → системный", "—"],
-      ["фокус с клавиатуры", "—", "—", "контур `focus-ring` → `accent`"],
-    ] : [
+      `### ${code(block)}\n| key | what it paints | when left out | light | dark |\n|---|---|---|---|---|\n` +
+      rows.map(([key, text, from, light, dark]) => `| ${code(block + "." + key)} | ${text} | ${from === "—" ? "its own colour" : code(from)} | ${code(light)} | ${code(dark)} |`).join("\n")).join("\n\n");
+    const pairs = [
       ["window, chat feed", "`chat.bg` → `bg`", "`ink`", "—"],
       ["chat list", "`sidebar`; current `sidebar.item-active-bg` → `hover`", "`ink`; current `sidebar.item-active-text`; group headings `sidebar.group-label` → `muted`", "—"],
       ["the user's message", "`chat.user-message-bg` → `sidebar`", "`chat.user-message-text` → `ink`", "`chat.user-message-border` → `line`"],
@@ -324,19 +304,7 @@ window.Themes = (() => {
     const json = (data) => "```json\n" + JSON.stringify(data, null, 2) + "\n```";
     const accentOnly = { format: FORMAT, version: 1, name: "Cyan", base: "dark", colors: { accent: "#00b8d9" } };
     const result = derived(accentOnly);
-    const map = ru ? `\`\`\`text
-┌ sidebar ──────────────┬ bg / chat.bg ────────────────────────────────┬ panel ─────────────────────┐
-│ group-label           │              ┌ chat.user-message-bg ───────┐ │ header-bg  [tab-active-text]│
-│ ▌item-active-bg/-text │              └ user-message-text / -border ┘ │            ▔▔ tab-indicator │
-│  item-hover-bg        │ ответ агента: assistant-message-bg / -text   │ diff.added-bg / -marker     │
-│                       │   \`code-block.inline-*\`   chat.link          │ diff.removed-bg / -marker   │
-│                       │   ▌chat.quote-border                          │ card (карточки, меню)       │
-│                       │   ┌ code-block.bg / text / border ┐           │                             │
-│                       │   ┌ tool-call.bg │ name │ … running/done/error┐                            │
-│                       │ ┌ composer.bg ── border / border-focus ──────┐│                             │
-│                       │ │ placeholder                  [accent ↑]    ││  ↑ = on-accent на accent    │
-└───────────────────────┴───────────────────────────────────────────────┴─────────────────────────────┘
-\`\`\`` : `\`\`\`text
+    const map = `\`\`\`text
 ┌ sidebar ──────────────┬ bg / chat.bg ────────────────────────────────┬ panel ─────────────────────┐
 │ group-label           │              ┌ chat.user-message-bg ───────┐ │ header-bg  [tab-active-text]│
 │ ▌item-active-bg/-text │              └ user-message-text / -border ┘ │            ▔▔ tab-indicator │
@@ -350,96 +318,6 @@ window.Themes = (() => {
 └───────────────────────┴───────────────────────────────────────────────┴─────────────────────────────┘
 \`\`\``;
     const versionRows = ["colors", "fonts", "font_size", ...Object.keys(BLOCKS)].map((part) => `| ${code(part)} | ${SINCE} |`).join("\n");
-    if (ru) return `# Workroom Agent: формат темы интерфейса (${FORMAT}, версия 1)
-
-Тема — это JSON, который меняет цвета и шрифты интерфейса Workroom Agent. Она накладывается поверх встроенной светлой или тёмной темы: всё, чего нет в файле, остаётся как в базовой теме (кроме нескольких цветов, которые приложение вычисляет само — см. «Как вычисляются пропущенные цвета»).
-
-## Что вернуть
-Только JSON темы, без пояснений вокруг. Пример:
-
-${json(EXAMPLE)}
-
-## Поля
-- \`format\` — всегда \`"${FORMAT}"\`.
-- \`version\` — \`1\`.
-- \`name\` — название темы, до 60 символов. \`description\` — необязательное описание.
-- \`base\` — \`"light"\` или \`"dark"\`: встроенная тема в основе. От неё же зависят системные элементы (полосы прокрутки, поля ввода), поэтому для тёмных цветов берите \`"dark"\`, для светлых — \`"light"\`.
-- \`colors\` — общие цвета (таблица ниже). Значения — CSS-цвета: \`#rgb\`, \`#rrggbb\`, \`#rrggbbaa\`, \`rgb()\`, \`rgba()\`, \`hsl()\`, \`hsla()\` или имя цвета. Любой ключ можно пропустить.
-- \`fonts\` — объект с ключами \`ui\`, \`serif\`, \`code\`: семейства шрифтов через запятую, как в CSS \`font-family\`. Только шрифты, установленные в системе; последним ставьте общий вид (\`sans-serif\`, \`serif\`, \`monospace\`).
-- \`font_size\` — необязательно: базовый размер текста от 12 до 20 (обычно 15).
-- \`chat\`, \`composer\`, \`tool-call\`, \`sidebar\`, \`code-block\`, \`diff\`, \`panel\` — необязательные блоки для отдельных частей экрана. Ключ, которого нет, берёт значение из цвета в колонке «если не задан».
-
-## Карта экрана
-Где на экране какой ключ (слева список чатов, посередине разговор, справа панель):
-
-${map}
-
-В приложении то же самое видно вживую: Настройки → Внешний вид → «Свои темы» → предпросмотр с подписями ключей.
-
-## Что на чём лежит
-Пары «фон → текст» показывают, какие цвета должны читаться друг на друге. Стрелка → значит «если не задан, берётся из».
-
-| элемент | фон | текст и значки | рамка |
-|---|---|---|---|
-${pairRows}
-
-## Как вычисляются пропущенные цвета
-- Обычно пропущенный ключ берёт значение из базовой темы или из цвета, указанного стрелкой.
-- Если задан \`colors.accent\`, но не заданы \`accent-hover\`, \`accent-soft\` или \`on-accent\`, приложение вычисляет их из \`accent\`: \`accent-hover\` — \`accent\` с 18% белого (база \`dark\`) или чёрного (база \`light\`); \`accent-soft\` — 20% \`accent\` на фоне \`bg\`; \`on-accent\` остаётся светлым \`${LIGHT_ON}\`, пока его контраст с \`accent\` не ниже 3:1, иначе становится тёмным \`${DARK_ON}\`.
-- Если задан \`colors.line\`, рамка поля ввода (\`composer.border\`) идёт за ним, а рамка в фокусе — на полтона темнее.
-- \`tool-call.error\` во встроенных темах — свой цвет \`#bf6453\`, он не связан с \`danger\`. В своей теме с \`colors.danger\` (и без \`tool-call.error\`) ошибка вызова берёт \`danger\`.
-
-Пример: только \`accent\` на тёмной основе
-
-${json(accentOnly)}
-
-Результат: \`accent-hover\` = \`${result["accent-hover"]}\`, \`accent-soft\` = \`${result["accent-soft"]}\`, \`on-accent\` = \`${result["on-accent"]}\` (на ярком циане светлая надпись не читалась бы, поэтому стрелка отправки и надпись на кнопке станут тёмными).
-
-Пример: своя \`danger\`
-
-${json({ format: FORMAT, version: 1, name: "Red alert", base: "light", colors: { danger: "#d21f3c" } })}
-
-Ошибка вызова инструмента станет \`#d21f3c\`, как и остальные ошибки. Чтобы оставить ей другой цвет, задайте \`tool-call.error\`.
-
-## Общие цвета (\`colors\`)
-| ключ | что красит | светлая | тёмная |
-|---|---|---|---|
-${colorRows}
-
-\`selection-bg\` и \`selection-text\` по умолчанию системные: выделение выглядит как в остальных программах. Задайте оба, чтобы текст в выделении читался и на фоне чата, и в блоке кода.
-
-## Блоки
-${blockRows}
-
-### Фон ответа агента: не задан или \`transparent\`
-У \`chat.assistant-message-bg\` пропущенное значение и явное \`"transparent"\` дают одно и то же: ответ без фона и без полей. Любой другой цвет (даже почти прозрачный, например \`rgba(0,0,0,0.01)\`) включает подложку: отступы 14×18 пикселей и скругление 14 — разговор становится чуть шире по вертикали.
-
-### Наследование: меняется одна деталь
-Чтобы подсветить только рамку поля ввода, пока в нём печатают, достаточно одного ключа. Всё остальное, включая обычную рамку поля, остаётся из базовой темы:
-
-${json({ format: FORMAT, version: 1, name: "Focus", base: "dark", composer: { "border-focus": "#00e5ff" } })}
-
-## Шрифты (\`fonts\`)
-| ключ | где | по умолчанию |
-|---|---|---|
-${fontRows}
-
-## Как сделать хорошо
-- Текст должен читаться: \`ink\` на \`bg\`, \`card\`, \`panel\`, \`sidebar\` и \`code\` — контраст не ниже 4.5:1; \`muted\` — не ниже 3:1; \`on-accent\` на \`accent\` — не ниже 4.5:1.
-- \`bg\`, \`sidebar\`, \`panel\` и \`card\` — близкие оттенки одного тона; \`line\` и \`hover\` чуть отличаются от фона.
-- Яркие цвета лучше тратить на мелкие детали (рамка в фокусе, состояние вызова, линия активной вкладки), а большие поверхности оставлять спокойными.
-- \`green\`, \`danger\`, \`warn\`, \`tool-call.error\` и \`diff\` оставьте узнаваемыми: зелёный — добавлено и готово, красный — удалено и ошибка.
-
-## Версии и лишние ключи
-| часть формата | с версии Workroom Agent |
-|---|---|
-${versionRows}
-
-Ключ, которого версия приложения не знает (новый или с опечаткой), не ломает тему: он пропускается, а приложение пишет полный путь и ближайший известный ключ, например: «composer.focus-border: неизвестный ключ, пропущен (возможно, composer.border-focus?)». Неверное значение известного ключа (не цвет, ссылка на шрифт) — ошибка: такую тему приложение не примет и назовёт ключ.
-
-## Нельзя
-CSS-код, \`url()\` и шрифты из интернета.
-`;
     return `# Workroom Agent: interface theme format (${FORMAT}, version 1)
 
 A theme is JSON that changes the colours and fonts of the Workroom Agent interface. It is laid over the built-in light or dark theme: anything the file leaves out stays as in that base theme (except a few colours the app works out itself, see "How left-out colours are worked out").

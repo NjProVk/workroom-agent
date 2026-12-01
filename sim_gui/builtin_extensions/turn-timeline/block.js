@@ -7,49 +7,14 @@
    and the chat's status; it cannot do anything in the app. */
 (() => {
   "use strict";
-  const TEXTS = {
-    ru: {
-      title: "Хронология хода", empty: "Хронология появится после первого хода в этом чате.",
-      running: "идёт", finished: "завершён в {time}", turns: "Ходы", total: "Всего",
-      queue: "Ожидание модели", slot: "Кэш чата с диска сервера", prompt: "Чтение промпта", think: "Размышление", write: "Генерация",
-      tool: "Инструменты", approval: "Ожидание подтверждения", question: "Ожидание ответа", run: "Субагенты",
-      other: "Прочее (движок, приложение)", lane_model: "Модель", lane_tools: "Инструменты", lane_you: "Ты",
-      share: "{share} хода", cacheTitle: "Кэш сервера", cacheShare: "{share} из кэша", cacheLine: "из кэша {cached} · заново {fresh}",
-      cacheNone: "Сервер не сообщает, что взял из кэша.", calls: "запросов к модели: {count}",
-      start: "начало +{at}", length: "длительность {length}", stopped: "размышление прервано",
-      failed: "ошибка", fit: "По ширине", zoomIn: "Крупнее", zoomOut: "Мельче", follow: "Следить за текущим",
-      cause_first: "первый запрос движка", cause_model: "сменилась модель", cause_tools: "изменились инструменты",
-      cause_system: "изменился системный промпт", cause_history: "изменилась история (сжатие или правка)",
-      cause_slot: "сменился слот сервера", cause_evicted: "сервер потерял кэш (другой чат, субагент или перезапуск)",
-      lost: "потеряно из кэша {lost}: {cause}", noSpans: "В этом ходе ещё ничего не произошло.",
-      seconds: "с", minutes: "мин", hours: "ч",
-      slotSaved: "сохранено на диск сервера: {count}", slotRestored: "загружено с диска сервера: {count}",
-    },
-    en: {
-      title: "Turn timeline", empty: "The timeline appears after the first turn of this chat.",
-      running: "running", finished: "finished at {time}", turns: "Turns", total: "Total",
-      queue: "Waiting for the model", slot: "Chat cache on the server's disk", prompt: "Reading the prompt", think: "Reasoning", write: "Writing",
-      tool: "Tools", approval: "Waiting for approval", question: "Waiting for an answer", run: "Subagents",
-      other: "Other (engine, app)", lane_model: "Model", lane_tools: "Tools", lane_you: "You",
-      share: "{share} of the turn", cacheTitle: "Server cache", cacheShare: "{share} from cache", cacheLine: "from cache {cached} · read anew {fresh}",
-      cacheNone: "The server does not say what it took from its cache.", calls: "model calls: {count}",
-      start: "starts at +{at}", length: "takes {length}", stopped: "reasoning stopped",
-      failed: "failed", fit: "Fit", zoomIn: "Zoom in", zoomOut: "Zoom out", follow: "Follow the current turn",
-      cause_first: "the engine's first request", cause_model: "the model changed", cause_tools: "the tools changed",
-      cause_system: "the system prompt changed", cause_history: "the history changed (compaction or an edit)",
-      cause_slot: "the server slot changed", cause_evicted: "the server lost the cache (another chat, a subagent or a restart)",
-      lost: "lost from the cache {lost}: {cause}", noSpans: "Nothing has happened in this turn yet.",
-      seconds: "s", minutes: "min", hours: "h",
-      slotSaved: "saved to the server's disk: {count}", slotRestored: "loaded back from the server's disk: {count}",
-    },
-  };
   // In the order of a turn's work; "run" is a subagent's whole run.
   const KINDS = ["queue", "slot", "prompt", "think", "write", "tool", "approval", "question", "run"];
   const LABEL_WIDTH = 132, ROW = 24, ROW_GAP = 4, MIN_TICK = 76;
   const TICKS = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
 
   const view = { turns: [], selected: null, zoom: 1, status: "", tip: null };
-  const text = (key) => (TEXTS[Workroom.language] || TEXTS.en)[key] ?? TEXTS.en[key] ?? key;
+  // The texts are in locales/<language>.json; the app hands the block the reader's language.
+  const text = (key) => Workroom.t(key);
   const fill = (key, values) => Object.entries(values).reduce((line, [name, value]) => line.replace("{" + name + "}", value), text(key));
   const number = (value, digits = 0) => {
     try {

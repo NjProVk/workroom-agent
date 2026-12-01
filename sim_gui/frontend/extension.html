@@ -53,6 +53,13 @@
           // Where this frame is: "activity", "panel", "tab" or "composer".
           get place() { return place; },
           text(choices) { return choices[last?.language] ?? choices.en ?? Object.values(choices)[0]; },
+          // A text from the extension's own locales/<language>.json (English when the language
+          // lacks it), with {name} placeholders filled from values.
+          t(key, values = {}) {
+            const found = last?.texts?.[key];
+            return Object.entries(values).reduce((line, [name, value]) => line.split("{" + name + "}").join(String(value)),
+              typeof found === "string" ? found : String(key));
+          },
           shortNumber: short,
           // Asks the app to open this extension's own tab (when its manifest has "tab").
           openTab() { parent.postMessage({ extensionOpenTab: true }, "*"); },

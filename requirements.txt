@@ -2,4 +2,4 @@ PySide6>=6.10.3,<6.11
 PyYAML>=6,<7
 # Linux/macOS: keep a saved API key in KWallet, GNOME Keyring or Keychain.
 keyring>=24; sys_platform != "win32"
-# agent_sim dependencies stay in ../agent_sim/requirements33.txt
+# The engine's packages: requirements-engine.txt (agent_sim/requirements.txt and requirements-rag.txt).

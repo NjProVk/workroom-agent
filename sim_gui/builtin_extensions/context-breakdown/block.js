@@ -4,34 +4,6 @@
    count again, count exactly, compact now. */
 (() => {
   "use strict";
-  const TEXTS = {
-    ru: {
-      used: "занято", refresh: "Пересчитать", noData: "Появится, когда запустится движок этой сессии: отправь сообщение.",
-      messages: "Сообщения", system_tools: "Встроенные инструменты", mcp_tools: "MCP-инструменты",
-      system_prompt: "Системный промпт", skills: "Навыки", memory_files: "Файлы памяти", buffer: "Запас до автосжатия",
-      free: "Свободно", deferred_mcp: "MCP-инструменты (отложенные)", deferred_system: "Встроенные инструменты (отложенные)",
-      toolResults: "из них результаты инструментов", memory_instructions: "Инструкции проекта (AGENTS.md)",
-      memory_notes: "Заметки проекта", memory_notebook: "Записная книжка",
-      estimate: "Оценка движка, поправленная по ответам сервера. «Посчитать точно» — токенизатором сервера модели.",
-      exact: "Точно: посчитано токенизатором сервера модели (без разметки шаблона чата).",
-      noTokenizer: "У сервера модели нет /tokenize — показана оценка движка.",
-      untilCompact: "До автосжатия: {tokens}", slot: "Слот llama.cpp: {slot} из {total}",
-      countExact: "Посчитать точно", compact: "Сжать сейчас", failed: "Не вышло",
-    },
-    en: {
-      used: "used", refresh: "Count again", noData: "Shown once this chat's engine runs: send a message.",
-      messages: "Messages", system_tools: "Built-in tools", mcp_tools: "MCP tools", system_prompt: "System prompt",
-      skills: "Skills", memory_files: "Memory files", buffer: "Reserve before compaction", free: "Free",
-      deferred_mcp: "MCP tools (deferred)", deferred_system: "Built-in tools (deferred)",
-      toolResults: "of which tool results", memory_instructions: "Project instructions (AGENTS.md)",
-      memory_notes: "Project notes", memory_notebook: "Notebook",
-      estimate: "The engine's estimate, corrected by the server's answers. \"Count exactly\" uses the model server's tokenizer.",
-      exact: "Exact: counted by the model server's tokenizer (without the chat template's markup).",
-      noTokenizer: "The model server has no /tokenize, so this is the engine's estimate.",
-      untilCompact: "Until compaction: {tokens}", slot: "llama.cpp slot: {slot} of {total}",
-      countExact: "Count exactly", compact: "Compact now", failed: "Failed",
-    },
-  };
   const PARTS = ["messages", "system_tools", "mcp_tools", "system_prompt", "skills", "memory_files"];
   const RUNNING = ["running", "starting", "waiting"];
   const SVG = {
@@ -42,7 +14,8 @@
   const open = new Set();
   let latest = null, error = "";
 
-  const text = (key) => (TEXTS[Workroom.language] || TEXTS.en)[key] ?? TEXTS.en[key] ?? key;
+  // The texts are in locales/<language>.json; the app hands the block the reader's language.
+  const text = (key) => Workroom.t(key);
   const number = (value, digits = 0) => {
     try {
       return new Intl.NumberFormat(Workroom.language, { maximumFractionDigits: digits }).format(value);

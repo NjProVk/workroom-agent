@@ -1,0 +1,5 @@
+{
+  "name": "Mức sử dụng công cụ",
+  "description": "Số lần gọi từng công cụ trong cuộc trò chuyện này và số lần gọi thất bại.",
+  "noTools": "Chưa có công cụ nào được gọi."
+}

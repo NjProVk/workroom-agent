@@ -1,0 +1,181 @@
+"""Webhooks: the agent started from outside, the steps after it, and approvals answered by a
+server through the app's own webhook server."""
+from __future__ import annotations
+
+import json
+import socket
+import subprocess
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+from sim_gui.engine.process import AgentProcess
+from test_channels import Recorder, body, server  # noqa: F401 (fixture)
+from test_qt_bridge import FakeProcess, bridge_with_chat, spin_until
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def call(app, url, data=None, token="", method=None):
+    """An HTTP request from another thread while the Qt loop answers it, as a real caller would."""
+    result = {}
+
+    def run():
+        request = urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None,
+                                         method=method or ("POST" if data is not None else "GET"),
+                                         headers={"Content-Type": "application/json",
+                                                  **({"Authorization": f"Bearer {token}"} if token else {})})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                result.update(status=response.status, body=json.loads(response.read()))
+        except urllib.error.HTTPError as exc:
+            result.update(status=exc.code, body=json.loads(exc.read()))
+    threading.Thread(target=run, daemon=True).start()
+    spin_until(app, lambda: "status" in result, timeout=25)
+    return result["status"], result["body"]
+
+
+@pytest.fixture
+def no_engine(monkeypatch):
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+
+
+def git(folder, *args):
+    return subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, check=True).stdout
+
+
+def test_a_webhook_starts_a_chat_and_commits_what_the_agent_did(tmp_path, no_engine):
+    project = tmp_path / "parser"
+    project.mkdir()
+    git(project, "init", "-q", "-b", "main")
+    git(project, "config", "user.email", "test@example.org")
+    git(project, "config", "user.name", "Test")
+    (project / "parser.py").write_text("SELECTOR = '.price'\n", encoding="utf-8")
+    git(project, "add", "-A")
+    git(project, "commit", "-q", "-m", "first")
+    app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
+    try:
+        port = free_port()
+        bridge.webhooks.configure({"enabled": True, "host": "127.0.0.1", "port": port})
+        made = bridge.webhooks.save({"name": "Parser repair", "project": str(project), "git": "commit",
+                                     "instructions": "Fix the selectors, run the parser once.", "permission_mode": "bypassPermissions",
+                                     "after_command": "python -c \"print('parser ran')\"", "close_engine": True})
+        token, hook = made["token"], made["hooks"][0]
+        assert hook["url"] == f"http://127.0.0.1:{port}/hooks/{hook['id']}" and "token" not in bridge.webhooks.public()
+        assert token not in json.dumps(bridge.settings.public())
+
+        status, answer = call(app, hook["url"], {"message": "x"}, token="wrong")
+        assert status == 404 and not answer["ok"]
+        status, answer = call(app, hook["url"], {"message": "The parser broke: no .price on the page",
+                                                  "files": [{"name": "run log.txt", "content": "KeyError: price"}]}, token=token)
+        assert status == 202 and answer["ok"]
+        chat = answer["chat_id"]
+        session = bridge.sessions[chat]
+        sent = bridge.processes[chat].outbox[-1]
+        assert session["title"].startswith("⚡ Parser repair: The parser broke")
+        assert "<webhook_instructions>\nFix the selectors" in sent["text"] and "KeyError: price" in sent["text"]
+        assert bridge.process_options[chat]["permission_mode"] == "bypassPermissions"
+        incoming = list((project / ".workroom" / "incoming").glob("*/run_log.txt"))
+        assert len(incoming) == 1 and (project / ".workroom" / ".gitignore").read_text() == "*\n"
+
+        status, running = call(app, answer["status_url"] + "?token=" + token)
+        assert status == 200 and running["status"] == "running"
+        # The agent fixes the parser, and its turn ends.
+        (project / "parser.py").write_text("SELECTOR = '.product-price'\n", encoding="utf-8")
+        bridge.receive(chat, {"type": "content", "payload": "Fixed the selector; the parser found 12 prices."})
+        bridge.receive(chat, {"type": "turn_finished"})
+        spin_until(app, lambda: chat not in bridge.webhooks.runs, timeout=30)
+        last = bridge.webhooks.history[hook["id"]]
+        assert last["status"] == "done", last
+        assert [row["step"] for row in last["after"]] == ["git add", "git commit", "python -c \"print('parser ran')\""]
+        assert "parser ran" in last["after"][-1]["output"]
+        assert git(project, "log", "-1", "--format=%s").strip() == "Parser repair: The parser broke: no .price on the page"
+        assert git(project, "status", "--porcelain").strip() == ""  # the incoming log was not committed
+        assert chat not in bridge.processes  # its engine was stopped
+        status, done = call(app, answer["status_url"], token=token)
+        assert done["status"] == "done" and "12 prices" in done["answer"]
+    finally:
+        bridge.close()
+
+
+def test_the_server_is_off_by_default_and_refuses_what_it_does_not_know(tmp_path):
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    try:
+        assert bridge.webhooks.httpd is None and bridge.answer_url() == ""
+        with pytest.raises(ValueError, match="existing folder"):
+            bridge.webhooks.save({"name": "Nowhere", "project": str(tmp_path / "missing")})
+        port = free_port()
+        bridge.webhooks.configure({"enabled": True, "host": "127.0.0.1", "port": port})
+        base = f"http://127.0.0.1:{port}"
+        assert call(app, base + "/health")[1]["ok"]
+        assert call(app, base + "/hooks/nothing", {"message": "x"}, token="t")[0] == 404
+        assert call(app, base + "/answer", {"token": "unknown", "value": "y"})[0] == 409
+        bridge.webhooks.configure({"enabled": False, "port": port})
+        assert bridge.webhooks.httpd is None
+    finally:
+        bridge.close()
+
+
+def test_a_server_answers_an_approval_through_the_generic_webhook(tmp_path, server):  # noqa: F811
+    app, bridge, session = bridge_with_chat(tmp_path, {"language": "en"})
+    sid = session["id"]
+    bridge.processes[sid] = process = FakeProcess()
+    try:
+        port = free_port()
+        bridge.webhooks.configure({"enabled": True, "host": "127.0.0.1", "port": port})
+        bridge.channels.save({"kind": "webhook", "name": "Ops", "events": ["approval"], "config": {"answers": True},
+                              "secrets": {"url": server.url + "/ops"}})
+        assert bridge.channels.public()["channels"][0]["can_answer"]
+        bridge.window_focused = False
+        bridge.receive(sid, {"type": "question", "payload": {"id": "q9", "kind": "tool_confirm", "message": "write_file",
+                                                             "view": {"title": "Write a file", "rows": [["Path", "a.txt"]]}}})
+        spin_until(app, lambda: any(row["path"] == "/ops" for row in server.seen), timeout=10)
+        card = body(next(row for row in server.seen if row["path"] == "/ops"))
+        assert card["answer"]["url"] == f"http://127.0.0.1:{port}/answer"
+        assert [row["value"] for row in card["answer"]["choices"]] == ["y", "n"]
+        status, answered = call(app, card["answer"]["url"], {"token": card["answer"]["token"], "value": "y"})
+        assert status == 200 and answered["ok"]
+        assert {"type": "answer", "id": "q9", "value": "y"} in process.written
+        # The same token again: the card is closed.
+        assert call(app, card["answer"]["url"], {"token": card["answer"]["token"], "value": "n"})[0] == 409
+    finally:
+        bridge.close()
+
+
+def test_the_webhooks_page_shows_a_new_token_once():
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+    from test_console_stats_page import wait_call
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            page.locator('[data-action="settings"]').first.click()
+            page.locator('[data-action="settings-tab"][data-tab="webhooks"]').click()
+            root = page.locator("#webhooks-root")
+            root.locator('[data-hook-server="enabled"]').check()
+            root.locator('[data-action="webhooks-apply"]').click()
+            expect(root.locator(".connection-result.ok")).to_contain_text("127.0.0.1:8787")
+            root.locator('[data-action="webhook-add"]').click()
+            root.locator('[data-hook="name"]').fill("Parser repair")
+            root.locator('[data-hook="project"]').fill("F:/work/parser")
+            root.locator('[data-hook="instructions"]').fill("Fix the selectors and push.")
+            root.locator('[data-hook="git"]').select_option("push")
+            root.locator('[data-action="webhook-save"]').click()
+            saved = wait_call(page, "webhook_save")
+            assert saved["git"] == "push" and saved["permission_mode"] == "acceptEdits" and saved["close_engine"] is True
+            expect(root.locator(".webhook-token")).to_contain_text("tok-h1")
+            expect(root.locator(".webhook-token")).to_contain_text('curl -X POST "http://127.0.0.1:8787/hooks/h1"')
+            root.locator('[data-action="webhook-token-hide"]').click()
+            expect(root.locator(".webhook-token")).to_have_count(0)
+            expect(root.locator(".channel-row")).to_contain_text("POST http://127.0.0.1:8787/hooks/h1")
+            assert page.evaluate("window.uiErrors") == []
+        finally:
+            browser.close()

@@ -1,0 +1,366 @@
+<div align="center">
+
+<img src="packaging/linux/agent-sim.svg" width="88" alt="">
+
+# Workroom Agent
+
+**Ứng dụng máy tính cho các tác nhân AI chạy trên GPU của bạn.**
+
+Mô hình, tệp và máy tính của bạn. Tác nhân đọc mã, chỉnh sửa khi được bạn cho phép,<br>
+chạy lệnh và giữ prompt trong bộ nhớ đệm của llama.cpp để cuộc trò chuyện dài vẫn phản hồi nhanh.
+
+[![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
+![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
+![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
+![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
+![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
+![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
+
+[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · [한국어](README.ko.md) · **Tiếng Việt** · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+
+[Tải xuống](#download) · [Vì sao](#why-workroom-agent) · [Xem cách hoạt động](#see-it-work) · [Tất cả tính năng](#all-features) · [FAQ](#faq)
+
+</div>
+
+<br>
+
+![Một tin nhắn: tác nhân lập kế hoạch, chỉnh sửa khi được phép, chạy kiểm thử và báo cáo kết quả](docs/media/hero.gif)
+
+<sub>Một tin nhắn: kế hoạch dựa trên mã thật, danh sách việc cần làm, một chỉnh sửa được phép trong phiên, từng lệnh hiện ra trước khi chạy, kiểm thử đạt và mỗi thay đổi nằm trong một tab riêng. Video được ghi từ chính ứng dụng. Chỉ phần trả lời của mô hình được soạn sẵn để video ngắn hơn ([scripts/demo](scripts/demo)).</sub>
+
+## Vì sao dùng Workroom Agent
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🏠 Dữ liệu ở lại trên máy bạn
+
+Cuộc trò chuyện, cài đặt, khóa và mã nằm trên ổ đĩa của bạn. Ứng dụng kết nối với máy chủ mô hình do **bạn** chỉ định, chẳng hạn llama.cpp trên GPU của bạn, Ollama hoặc API tương thích OpenAI. Các dịch vụ khác, như thông báo Telegram và máy chủ nhận dạng giọng nói của bạn, chỉ được dùng khi bạn bật.
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ Thiết kế cho một GPU
+
+Prompt lập kế hoạch riêng, danh sách công cụ thay đổi hoặc chế độ viết trong prompt hệ thống đều có thể khiến llama.cpp đọc lại cả cuộc trò chuyện. Ở đây, yêu cầu lập kế hoạch và yêu cầu làm việc có cùng phần đầu, danh sách công cụ giữ nguyên và chế độ đi kèm tin nhắn của bạn. Vì thế máy chủ tìm được prompt trong bộ nhớ đệm. **Mỗi câu trả lời cho biết phần nào lấy từ bộ nhớ đệm và vì sao có phần bị mất.**
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛡️ Bạn quyết định
+
+Mỗi chỉnh sửa và lệnh có thể chờ bạn cấp quyền ngay phía trên ô soạn tin. Xem thay đổi từng phần, **hoàn tác cả một lượt**, kể cả các thay đổi do lệnh trong bảng điều khiển gây ra, và đặt quy tắc luôn cho phép, luôn hỏi hoặc luôn từ chối.
+
+</td>
+<td valign="top">
+
+### 🎨 Tùy chỉnh theo ý bạn
+
+Tạo giao diện chủ đề hoặc nhờ AI viết, dùng biểu tượng, logo và ảnh động suy luận của riêng bạn, thêm tab và bảng bằng tiện ích mở rộng, chạy hook trước và sau lệnh gọi công cụ. Giao diện hỗ trợ **15 ngôn ngữ**.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📱 Trả lời từ điện thoại
+
+Nhận thông báo qua Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook riêng. Bạn có thể cho phép, từ chối hoặc trả lời câu hỏi của tác nhân ngay từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của mình. Thêm dịch vụ khác chỉ cần một tệp Python.
+
+</td>
+<td valign="top">
+
+### 🔁 Tự động hóa công việc
+
+**Webhook** khởi chạy tác nhân từ bên ngoài. Ví dụ, một trình thu thập dữ liệu bị lỗi gửi nhật ký để tác nhân sửa và đẩy thay đổi lên kho. **Sơ đồ** nối các khối tác nhân có prompt và công cụ riêng thành một nhóm lập kế hoạch, thực hiện và kiểm tra tới khi đạt tiêu chí hoàn tất. `--server` chạy mọi thứ mà không mở cửa sổ.
+
+</td>
+</tr>
+</table>
+
+## Xem cách hoạt động
+
+### Sẵn sàng sau nửa phút
+
+Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Ứng dụng tìm llama.cpp, Ollama, LM Studio, vLLM hoặc Jan đang chạy trên máy. Bạn cũng có thể dùng dịch vụ đám mây như OpenRouter, OpenAI, DeepSeek, Groq hoặc Mistral. Ứng dụng kiểm tra khóa của bạn trước khi lưu.
+
+![Lần chạy đầu tiên: ngôn ngữ, máy chủ mô hình tìm thấy trên máy, thư mục và tác vụ đầu tiên](docs/media/setup.gif)
+
+### Dùng chung bảng điều khiển với tác nhân
+
+Mỗi cuộc trò chuyện có shell riêng (PowerShell trên Windows, bash trên Linux), kể cả khi bạn chưa gửi tin đầu tiên. Nếu bạn tự chạy lệnh, tác nhân sẽ thấy lệnh đó cùng tin nhắn tiếp theo. Tác nhân chạy lệnh trong cùng shell và bạn có thể theo dõi ngay.
+
+![Bạn chạy một lệnh rồi tác nhân tiếp tục trong cùng bảng điều khiển](docs/media/console.gif)
+
+### Mỗi tác nhân phụ có một tab riêng
+
+Giao từng phần của tác vụ cho các tác nhân phụ. Mỗi tác nhân phụ có một cuộc trò chuyện trong tab riêng. Bạn có thể xem tác nhân phụ đọc và suy luận trong lúc tác nhân chính chờ, hoặc để nó chạy nền. Tác nhân chính tập hợp kết quả. Khi bật các slot của llama.cpp, tác nhân phụ dùng một slot trống hoặc bộ nhớ đệm của cuộc trò chuyện được lưu tạm trên ổ đĩa máy chủ để không phải đọc lại sau đó.
+
+Nếu gặp vướng mắc, tác nhân phụ hỏi tác nhân chính trước. Tác nhân chính dựa vào cuộc trò chuyện để trả lời. Chỉ những câu hỏi chưa giải quyết được mới chuyển đến bạn. Tác nhân phụ cũng có thể chạy mô hình từ **Cài đặt → Mô hình khác**, trên máy chủ khác hoặc với nhà cung cấp khác, trong tab riêng như các tác nhân còn lại.
+
+![Hai tác nhân làm nhiệm vụ kiểm tra: một hỏi tác nhân chính và nhận câu trả lời, một chạy trên mô hình của nhà cung cấp khác](docs/media/agents.gif)
+
+### Sơ đồ: tự vẽ nhóm tác nhân
+
+Vẽ các khối để lập kế hoạch, viết mã và kiểm tra. Mỗi khối có prompt hệ thống, công cụ (tất cả, chỉ đọc, được chọn hoặc không có), MCP và tác nhân phụ riêng. Trong cài đặt nâng cao của khối, bạn chọn mô hình và nhà cung cấp, mức suy luận, nhiệt độ và các tham số khác, máy chủ và công cụ MCP, cùng số tác nhân phụ được phép sử dụng. Nối các khối và mô tả khi nào công việc đi theo từng đường, chẳng hạn “kiểm thử thất bại” hoặc “bố cục đã thay đổi”. Khối đọc điều kiện và chọn đường đi. Bạn cũng có thể dùng mẫu có sẵn: luôn, khi chắc chắn, khi không chắc hoặc khi nhắc đến một nội dung. Khối chính đối chiếu kết quả với tiêu chí hoàn tất và gửi lại để làm tiếp cho tới khi đạt. Khối nhận việc có thể tiếp tục cuộc trò chuyện hoặc bắt đầu lại. Thẻ “Đích” đặt tiêu chí hoàn tất, các kiểm tra thực hiện trước và hành động tiếp theo: thông báo, tạo commit, đẩy thay đổi hoặc triển khai. Nếu kiểm tra như chạy kiểm thử thất bại, đầu ra được gửi lại khối bạn chọn.
+([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
+
+![Sơ đồ có điều kiện liên kết viết bằng lời của bạn, khối kiểm tra dùng mô hình riêng và lần chạy hoàn tất sau một lần gửi lại](docs/media/schemes.gif)
+
+### Webhook: gọi tác nhân khi cần
+
+Mỗi webhook có địa chỉ, mã thông báo, thư mục và chỉ dẫn riêng. Gửi tin nhắn và tệp qua `curl`, CI hoặc trình xử lý lỗi của tập lệnh để tác nhân bắt đầu làm việc. Sau khi hoàn tất, ứng dụng có thể tạo commit và đẩy thay đổi, chạy lệnh và báo qua điện thoại. Yêu cầu cấp quyền khi chạy được gửi đến các kênh hai chiều. Trên máy chủ, `main.py --server` chạy mà không mở cửa sổ. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
+
+![Tác vụ chạy ban đêm thất bại và gọi webhook. Tác nhân sửa mã và hỏi qua ntfy trên điện thoại trước khi chỉnh sửa và đẩy thay đổi](docs/media/automation.gif)
+
+<sub>Hình điện thoại được chèn lên video. Nó hiển thị nội dung ứng dụng đã gửi đến máy chủ ntfy cục bộ. Các nút trả lời thông qua máy chủ đó, giống như trong ứng dụng ntfy.</sub>
+
+### Đổi ý? Hoàn tác toàn bộ lượt
+
+Mỗi lượt lưu bản sao các tệp nó đã chạm tới. Xem lại thay đổi rồi khôi phục tất cả bằng hai lần nhấp. Các lượt sau cũng được hoàn tác và tác nhân được báo là các tệp đã được khôi phục.
+
+![Các tệp của một lượt, phần khác biệt và kết quả hoàn tác](docs/media/undo.gif)
+
+### Xem mọi thay đổi
+
+Xem từng dòng trong các tệp đã thay đổi trong một lượt, so với đầu cuộc trò chuyện hoặc với Git. Cho phép chỉnh sửa từng tệp, từng phần hoặc cả phiên.
+
+![Thay đổi của phiên và phần khác biệt của một tệp](docs/media/changes.png)
+
+### Thời gian đã dùng vào đâu?
+
+Dòng thời gian của lượt hiển thị thời gian đọc prompt, suy luận, viết, từng công cụ và thời gian chờ bạn. Mỗi tác nhân phụ có một làn riêng. Bạn cũng thấy tỷ lệ prompt mà máy chủ đọc từ bộ nhớ đệm.
+
+![Dòng thời gian của lượt gồm đọc prompt, suy luận, công cụ và cấp quyền trên cùng một trục](docs/media/timeline.png)
+
+### Giao diện theo sở thích
+
+Đổi chủ đề bằng một lần nhấp và xem cuộc trò chuyện thay đổi phía sau cửa sổ cài đặt. Thêm ảnh động SVG, GIF hoặc WebP để hiển thị khi mô hình suy luận hoặc công cụ đang chạy.
+
+![Thử lần lượt các chủ đề, sau đó hiển thị ảnh động suy luận tùy chỉnh](docs/media/customize.gif)
+
+### Dùng ngôn ngữ của bạn
+
+English, Русский, Українська, Polski, Deutsch, Français, Español, Português, 中文, 한국어, Tiếng Việt, हिन्दी, বাংলা, العربية và اردو.
+
+![Giao diện lần lượt hiển thị bằng cả mười lăm ngôn ngữ](docs/media/languages.gif)
+
+## Tải xuống
+
+Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com/NjProVk/workroom-agent/releases/latest)**. Chúng có sẵn Python và mọi thành phần ứng dụng cần.
+
+| Hệ thống | Tệp | Cách dùng |
+|---|---|---|
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Cài cho tài khoản của bạn, không cần quyền quản trị. Ứng dụng xuất hiện trong menu Start và cập nhật trên bản cài hiện có. |
+| Windows, không cài đặt | `WorkroomAgent-<version>-windows-x64-portable.zip` | Giải nén ở nơi tùy ý, chạy `Workroom Agent.exe`. |
+| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Kéo *Workroom Agent* vào Applications. |
+| Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Cấp quyền thực thi bằng `chmod +x` rồi chạy. |
+| Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.gz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu. |
+| Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 5 MB, cần Python 3.11+. Chạy `setup` rồi `start` trong `app/`. |
+
+Tệp `SHA256SUMS.txt` bên cạnh chứa mã kiểm tra của từng tệp. Các bản dựng chưa được ký. Windows có thể hiện *Windows protected your PC* (**More info → Run anyway**). Trên macOS, lần đầu nhấp chuột phải vào ứng dụng rồi chọn **Open**.
+
+**Bạn cũng cần** Google Chrome hoặc Microsoft Edge. Ứng dụng mở trong cửa sổ của một trong hai trình duyệt, hoặc dùng cửa sổ tích hợp nếu cả hai đều không có. Bạn cần một mô hình qua `llama-server` của [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio hoặc API tương thích OpenAI.
+
+**Ở lần chạy đầu tiên**, trình thiết lập hỏi ngôn ngữ và giao diện, tìm máy chủ mô hình trên máy hoặc kết nối dịch vụ đám mây với khóa của bạn, rồi hỏi thư mục làm việc. Mở lại trình thiết lập ở **Cài đặt → Kết nối**. Mỗi ngày ứng dụng kiểm tra phiên bản mới trên GitHub Releases một lần. Bạn có thể tắt kiểm tra ở **Cài đặt → Giới thiệu**. Trình cài đặt Windows cập nhật trên bản cài hiện có và giữ lại cuộc trò chuyện cùng cài đặt. **Cài đặt → Hồ sơ** xuất cài đặt ra một tệp không chứa khóa để dùng trên máy khác.
+
+<details>
+<summary><b>Chạy từ mã nguồn</b></summary>
+
+Bộ máy thuộc kho mã này (`agent_sim/`), vì vậy chỉ cần sao chép kho một lần.
+
+Trên Windows:
+
+```powershell
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+.\setup.bat      # tạo .venv và cài các gói ứng dụng và bộ máy cần
+.\start.bat      # mở Workroom Agent
+```
+
+Trên macOS hoặc Linux:
+
+```sh
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+./setup.sh       # tạo .venv với Python 3.11+ (trên Mac, chạy brew install python@3.12 trước)
+./start.sh       # mở Workroom Agent
+```
+
+Trên máy Mac, **Cài đặt → Giới thiệu → Tạo lối tắt** đặt *Workroom Agent.app* trong thư mục Applications, nơi Launchpad và Spotlight có thể tìm thấy. Phím ⌘ có vai trò như Ctrl trong phím tắt. Trên Windows, nút này đưa ứng dụng vào menu Start.
+
+```powershell
+.\start-console.bat    # mở cửa sổ bảng điều khiển để xem đầu ra của ứng dụng
+.\.venv\Scripts\python.exe main.py --project "D:\work\my-project" --data-dir "D:\agent-data"
+.\.venv\Scripts\python.exe main.py --qt-window   # dùng cửa sổ Qt tích hợp thay cho Chrome/Edge
+```
+
+Tạo tệp phát hành bằng `python packaging/build_bundle.py full` trên từng hệ thống. Với gói nhẹ, dùng `source`. `.github/workflows/release.yml` tạo tất cả các gói từ thẻ phiên bản.
+
+</details>
+
+<details>
+<summary><b>Bảng điều khiển không cần cửa sổ</b></summary>
+
+Cùng bản cài đặt cũng chạy được như một tác nhân dòng lệnh. `--cli` mở bảng điều khiển của bộ máy trong terminal hiện tại và làm việc trong thư mục khởi chạy. Qt không được tải.
+
+```powershell
+.\start-cli.bat                 # từ bản sao kho mã (./start-cli.sh trên macOS và Linux)
+.\start-cli.bat --mode chat     # truyền mọi đối số vào bảng điều khiển. --help liệt kê các đối số
+workroom-cli.cmd                # trong bản dựng Windows, cạnh Workroom Agent.exe
+```
+
+Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cli` (`./workroom-agent --cli` hoặc `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Bảng điều khiển đọc thông tin kết nối từ `agent_sim/config.ini` hoặc `~/.agent_sim/config.ini`. Sao chép `agent_sim/config.ini.example` để tạo cấu hình. Khi dùng bản dựng, chọn `~/.agent_sim/config.ini` vì bản cập nhật thay thế thư mục ứng dụng.
+
+</details>
+
+## Tất cả tính năng
+
+<details>
+<summary><b>Cuộc trò chuyện và không gian làm việc</b></summary>
+
+- Không gian làm việc có tên, một hoặc nhiều thư mục và các cuộc trò chuyện, hiển thị theo dạng cây.
+- Mở nhiều cuộc trò chuyện cùng lúc, mỗi cuộc có tiến trình bộ máy, quyền, bộ nhớ và kết nối MCP riêng.
+- Hai cuộc trò chuyện cạnh nhau, mục lục cho cuộc trò chuyện dài, dấu trang và tìm kiếm qua mọi cuộc trò chuyện với bộ lọc.
+- Chỉnh sửa, xóa hoặc gửi lại tin nhắn. Tách một cuộc trò chuyện mới từ bất kỳ tin nhắn nào. Tạo lại câu trả lời và giữ các bản trước.
+- “Hỏi về nội dung này”: chọn văn bản trong câu trả lời để trích dẫn trong tin nhắn tiếp theo.
+- Đường dẫn trong câu trả lời là liên kết. Nhấp để mở tệp tại dòng cần xem hoặc xem các thay đổi.
+- Kéo thả hoặc dán hình ảnh và tệp.
+- Nhập phiên từ dòng lệnh của bộ máy, xuất cuộc trò chuyện dưới dạng Markdown hoặc HTML.
+- Cuộc trò chuyện đã xóa nằm trong thùng rác. Cơ sở dữ liệu được sao lưu mỗi ngày.
+
+</details>
+
+<details>
+<summary><b>Tác nhân làm việc</b></summary>
+
+- Các chế độ cấp quyền (hỏi trước khi thay đổi, chấp nhận chỉnh sửa, chỉ lập kế hoạch hoặc toàn quyền) và quy tắc cho phép, hỏi và từ chối.
+- Bước lập kế hoạch trước mỗi lượt có thể đọc dự án và có thể bật tắt theo từng tin nhắn.
+- Danh sách việc cần làm của tác nhân cập nhật trực tiếp phía trên ô soạn tin.
+- `/goal <condition>` duy trì công việc qua từng lượt cho tới khi kiểm tra xác nhận điều kiện đã đạt.
+- Tác nhân phụ chạy nền hoặc lần lượt, mỗi tác nhân có tab và cuộc trò chuyện riêng.
+- Tin nhắn gửi trong khi tác nhân làm việc chờ bước hiện tại kết thúc. Chọn **Gửi ngay** để chuyển tin nhắn tức thì.
+- “Dừng suy luận” khi mô hình suy luận quá lâu. Sau đó mô hình làm tiếp dựa trên những gì đã tìm được.
+- Kỹ năng: `/skill-name task` chạy kỹ năng đã cài cùng tin nhắn của bạn, `/skills` liệt kê kỹ năng.
+- Máy chủ MCP, bao gồm trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
+- Hook chạy tập lệnh của bạn trước hoặc sau lệnh gọi công cụ để kiểm tra, từ chối, đổi tham số hoặc chạy trình kiểm tra mã.
+- Hoàn tác lượt khôi phục tệp do tác nhân ghi và tệp do lệnh của nó thay đổi. Một kho Git ẩn cho mỗi cuộc trò chuyện giữ các bản sao. `.git` của dự án được giữ nguyên.
+- Sổ tay của tác nhân dùng chung cho mọi cuộc trò chuyện và chỉ dẫn dự án trong `AGENTS.md`.
+- Tác vụ theo lịch và thông báo trên màn hình máy tính.
+
+</details>
+
+<details>
+<summary><b>Thông báo, webhook và sơ đồ</b></summary>
+
+- Kênh thông báo: Telegram, ntfy, Gotify, Pushover, Slack, Discord, email (SMTP), Lark, Feishu, Mattermost, Matrix, Zulip và webhook JSON chung với mẫu nội dung tùy chỉnh. Từng kênh có thể nhận sự kiện lượt hoàn tất hoặc thất bại, yêu cầu cấp quyền, câu hỏi, tin nhắn tác nhân, tác vụ webhook hoặc sơ đồ.
+- Kênh hai chiều trả lời tác nhân: ntfy (nút), Matrix (văn bản hoặc 👍 / 👎), Zulip (văn bản), Telegram (nút và trả lời) và máy chủ của bạn (qua webhook chung). Kênh một chiều chỉ nhận. Ứng dụng dùng câu trả lời đến đầu tiên từ bất kỳ kênh nào.
+- Một kênh riêng là một tệp Python trong thư mục kênh. Biểu mẫu trong Cài đặt được dựng từ các trường của tệp ([docs/CHANNELS.en.md](docs/CHANNELS.en.md)). “Sao chép hướng dẫn cho AI” tạo chỉ dẫn để AI viết tệp giúp bạn.
+- Webhook có mã thông báo, thư mục, chỉ dẫn và chế độ cấp quyền riêng. Sau khi chạy, ứng dụng có thể tạo commit Git hoặc đẩy thay đổi, chạy lệnh và gửi thông báo. Có địa chỉ trạng thái và `--server` cho máy không có màn hình ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md)).
+- Sơ đồ nối các khối có prompt, công cụ, MCP và tác nhân phụ riêng qua các điều kiện. Khối chính kiểm tra kết quả rồi gửi lại việc cần sửa. Bạn có thể giới hạn số bước và đặt hành động sau khi chạy xong ([docs/SCHEMES.en.md](docs/SCHEMES.en.md)).
+
+</details>
+
+<details>
+<summary><b>Mô hình cục bộ</b></summary>
+
+- Yêu cầu lập kế hoạch lặp lại yêu cầu làm việc, nên cả hai dùng chung bộ nhớ đệm của máy chủ.
+- Chế độ cấp quyền và danh sách công cụ cần cấp quyền đi cùng tin nhắn. Công cụ tải theo nhu cầu được gọi qua một công cụ cố định nên danh sách công cụ không thay đổi.
+- Slot llama.cpp: mỗi cuộc trò chuyện giữ slot riêng, tác nhân phụ dùng slot còn trống. Với `--slot-save-path`, bộ nhớ đệm của cuộc trò chuyện được lưu trên ổ đĩa máy chủ khi slot bị chiếm và tải lại sau đó.
+- Chỉ báo ngữ cảnh dùng số liệu máy chủ báo về. Ngữ cảnh có thể tự động nén. Khi mô hình im lặng, ứng dụng ngừng chờ. Lượt bị gián đoạn do mạng được thử lại, sau đó dùng mô hình dự phòng nếu cần.
+- Số liệu của mọi cuộc trò chuyện: token, thời gian và mức dùng bộ nhớ đệm theo ngày và mô hình, cùng các lượt dài nhất.
+
+</details>
+
+<details>
+<summary><b>Giao diện</b></summary>
+
+- 15 ngôn ngữ, chủ đề sáng, tối và tùy chỉnh. Bạn có thể dán JSON do AI viết theo hướng dẫn định dạng tích hợp.
+- Biểu tượng, logo và ảnh động riêng (SVG, GIF, WebP hoặc PNG khi mô hình suy luận hoặc công cụ chạy).
+- Tiện ích mở rộng: khối nhỏ chạy cách ly có tab, bảng hoặc một dòng dưới ô soạn tin ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
+- Nhập giọng nói qua máy chủ nhận dạng của bạn (whisper.cpp hoặc tương thích OpenAI).
+- Phím tắt cho các thao tác, bảng lệnh và biểu tượng ở khay hệ thống.
+
+Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việc trong Cài đặt.
+
+</details>
+
+## FAQ
+
+**Mô hình nào dùng được?** Bất kỳ mô hình nào có API tương thích OpenAI. Ứng dụng được tối ưu cho `llama-server` của llama.cpp và hỗ trợ bộ nhớ đệm prompt, slot và số đếm token của nó. Ollama, OpenRouter và các máy chủ tương thích khác cũng hoạt động. Mô hình gọi công cụ tốt cho kết quả tốt hơn vì tác nhân chỉnh sửa tệp và chạy lệnh qua công cụ.
+
+**Mã của tôi được gửi đi đâu?** Chỉ đến máy chủ mô hình bạn cấu hình. Với llama.cpp cục bộ, dữ liệu vẫn nằm trên máy bạn.
+
+**Vì sao bộ máy tách riêng?** Bộ máy (`agent_sim/` trong kho mã) cũng có thể chạy độc lập như tác nhân dòng lệnh (`--cli`). Ứng dụng máy tính chạy một tiến trình bộ máy cho mỗi cuộc trò chuyện và giữ nguyên cấu hình bộ máy.
+
+**Dữ liệu của tôi ở đâu?** Trong thư mục dữ liệu ứng dụng, mở từ **Cài đặt → Giới thiệu**. Thư mục chứa lịch sử trong SQLite, cài đặt, sổ tay và tệp đính kèm. Khóa API được bảo vệ bằng Windows DPAPI hoặc kho khóa hệ thống trên Linux. `scripts/recover_chats.py` tìm các cuộc trò chuyện đã bị xóa khỏi cơ sở dữ liệu trong bản sao thư mục.
+
+**Có dùng được trên macOS không?** Ứng dụng chạy với `./setup.sh` và `./start.sh` và tự tạo ứng dụng trong Applications. Chưa kiểm thử trên máy Mac thật, nên rất mong nhận phản hồi.
+
+**Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó.
+
+## Hạn chế đã biết
+
+- Bộ máy viết yêu cầu cấp quyền bằng tiếng Nga. Với ngôn ngữ khác, ứng dụng dựng thẻ từ lệnh gọi. Có thể xem văn bản của bộ máy bằng một lần nhấp.
+- Bố cục chưa được đảo cho tiếng Ả Rập và Urdu. Văn bản tin nhắn hiển thị từ phải sang trái.
+- Muốn lưu bộ nhớ đệm cuộc trò chuyện xuống ổ đĩa, hãy khởi chạy llama.cpp với `--slot-save-path`. Tệp của cuộc trò chuyện dài có thể chiếm hàng trăm MB đến vài GB.
+- Chế độ xem tệp và phần khác biệt chỉ để đọc. Tác nhân thực hiện chỉnh sửa.
+- Mỗi sơ đồ chạy từng khối một. Chưa hỗ trợ nhánh song song.
+- Đã chuẩn bị hỗ trợ macOS nhưng chưa kiểm thử trên máy Mac thật.
+
+## Phát triển
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m playwright install chromium   # chỉ khi chưa cài Chrome
+.\.venv\Scripts\python.exe -m pytest -q tests
+```
+
+Các bài kiểm thử dùng bộ máy thật (`agent_sim/`) và máy chủ cục bộ tương thích OpenAI trả lời theo kịch bản, không gọi mô hình thật. `scripts/demo/record.py` ghi các GIF ở trên theo cách đó và cần ffmpeg. Kiểm thử riêng của bộ máy: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+
+`scripts/check_private.py` kiểm tra trước mỗi commit. `setup` bật hook, hoặc bạn có thể bật bằng `git config core.hooksPath .githooks`. Kiểm tra chặn kỹ năng, công cụ MCP, `config.ini`, cuộc trò chuyện và khóa từ thư mục bộ máy cũng như tệp nhắc đến thư mục cá nhân của bạn.
+
+```text
+workroom-agent/
+├── main.py                 # điểm vào: cửa sổ hoặc --cli cho bảng điều khiển (sim_gui/launch.py)
+├── agent_sim/              # bộ máy: tác nhân, công cụ, MCP, kỹ năng, tác nhân phụ và bảng điều khiển
+├── sim_gui/
+│   ├── app.py              # khởi động và cửa sổ Qt dự phòng
+│   ├── web_host.py         # cửa sổ Chrome/Edge, WebSocket cục bộ và các trang
+│   ├── bridge.py           # yêu cầu từ trang, cuộc trò chuyện và truyền theo luồng
+│   ├── channel_hub.py      # kênh thông báo: thẻ và câu trả lời
+│   ├── webhooks.py         # máy chủ webhook và các lần chạy
+│   ├── schemes.py          # sơ đồ: khối, liên kết và khối chính
+│   ├── terminal_host.py    # bảng điều khiển của các cuộc trò chuyện
+│   ├── engine/             # tiến trình bộ máy: worker, hàng đợi mô hình, slot, hook, kiểm tra…
+│   ├── services/           # cài đặt, lưu trữ, tìm kiếm, kỹ năng, thống kê, giọng nói, bảng điều khiển, kênh…
+│   ├── frontend/           # HTML, CSS và JavaScript của giao diện, bản dịch
+│   └── builtin_extensions/ # dòng thời gian của lượt
+├── scripts/                # bản dịch, khôi phục cuộc trò chuyện, ghi demo, kiểm tra tệp riêng tư
+├── docs/                   # hướng dẫn, định dạng tiện ích mở rộng và chủ đề, kiến trúc, đa phương tiện
+├── packaging/              # bản dựng phát hành cho Windows, macOS và Linux
+└── tests/
+```
+
+HTML, CSS và JavaScript hiển thị giao diện. Python xử lý tiến trình, quyền, tệp, cài đặt, khóa và lưu trữ. Không cần Node.js hay bước dựng frontend.
+
+## Bản dịch
+
+Văn bản giao diện nằm trong [sim_gui/frontend/locales](sim_gui/frontend/locales) và `en.json` là nguồn. Để thêm ngôn ngữ, sao chép `en.json`, đặt tên theo mã ngôn ngữ (`pt-BR.json`), dịch các giá trị rồi đặt `languageName`. [scripts/locales.py](scripts/locales.py) kiểm tra các bản dịch đầy đủ:
+
+```powershell
+python scripts/locales.py check            # kiểm tra mỗi ngôn ngữ có đủ chuỗi và cùng {placeholders}
+python scripts/locales.py missing todo     # xuất chuỗi còn thiếu bằng tiếng Anh, mỗi ngôn ngữ một tệp
+python scripts/locales.py merge todo       # hợp nhất các tệp đã dịch
+```
+
+Hướng dẫn chi tiết cho từng phần của ứng dụng nằm trong [docs/GUIDE.vi.md](docs/GUIDE.vi.md).
+
+## Giấy phép
+
+Chưa xác định. Giấy phép sẽ được thêm trước lần phát hành công khai đầu tiên.

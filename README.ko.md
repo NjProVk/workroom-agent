@@ -1,0 +1,366 @@
+<div align="center">
+
+<img src="packaging/linux/agent-sim.svg" width="88" alt="">
+
+# Workroom Agent
+
+**내 GPU에서 AI 에이전트를 실행하는 데스크톱 앱입니다.**
+
+내 모델, 내 파일, 내 컴퓨터를 사용합니다. 에이전트가 코드를 읽고 승인을 받아 수정하며,<br>
+명령을 실행하고 llama.cpp의 프롬프트 캐시를 유지해 긴 채팅에서도 빠르게 응답합니다.
+
+[![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
+![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
+![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
+![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
+![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
+![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
+
+[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · **한국어** · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+
+[다운로드](#download) · [사용 이유](#why-workroom-agent) · [사용 예시](#see-it-work) · [전체 기능](#all-features) · [FAQ](#faq)
+
+</div>
+
+<br>
+
+![메시지 하나로 계획을 세우고, 승인받아 수정하고, 테스트를 실행한 뒤 결과를 보고하는 에이전트](docs/media/hero.gif)
+
+<sub>메시지 하나로 실제 코드에 기반한 계획과 작업 목록, 세션 동안 승인된 수정, 실행 전에 표시되는 각 명령, 통과한 테스트, 변경 사항별 탭을 볼 수 있습니다. 앱 자체에서 녹화했으며, 영상 길이를 줄이기 위해 모델 답변만 미리 작성했습니다([scripts/demo](scripts/demo)).</sub>
+
+## Workroom Agent를 사용하는 이유
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🏠 데이터는 내 컴퓨터에 남습니다
+
+채팅, 설정, 키, 코드는 디스크에 저장됩니다. 앱은 **직접** 지정한 모델 서버에 연결합니다. 내 GPU에서 실행하는 llama.cpp, Ollama 또는 OpenAI 호환 API를 사용할 수 있습니다. Telegram 알림이나 개인 음성 인식 서버 같은 다른 서비스는 직접 켠 경우에만 연결합니다.
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ GPU 한 대에 맞춘 설계
+
+별도 계획 프롬프트나 바뀌는 도구 목록, 시스템 프롬프트에 들어간 모드 때문에 llama.cpp가 전체 대화를 다시 읽는 일이 생깁니다. 이 앱에서는 계획과 실행 요청의 앞부분이 같고, 도구 목록이 고정되며, 모드는 메시지와 함께 전달됩니다. 따라서 서버가 캐시에서 프롬프트를 찾을 수 있습니다. **각 답변에는 캐시에서 읽은 양과 캐시가 손실된 이유가 표시됩니다.**
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛡️ 작업을 직접 제어합니다
+
+수정이나 명령마다 입력창 바로 위에서 승인을 기다리게 할 수 있습니다. 변경을 구간별로 확인하고 콘솔 명령이 만든 변경까지 **한 턴 전체를 되돌리세요**. 항상 허용, 항상 확인, 항상 거부 규칙을 정할 수 있습니다.
+
+</td>
+<td valign="top">
+
+### 🎨 원하는 모습으로 바꿉니다
+
+테마를 직접 만들거나 AI에게 맡길 수 있습니다. 아이콘과 로고, 생각 중 애니메이션을 바꾸고, 탭이나 패널을 추가하는 확장 기능과 도구 호출 전후에 실행하는 훅을 사용할 수 있습니다. 인터페이스는 **15개 언어**를 지원합니다.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📱 휴대폰에서 답합니다
+
+Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, 이메일, Lark, Feishu, Mattermost 또는 사용자 웹훅으로 알림을 받습니다. ntfy, Matrix, Zulip, Telegram이나 개인 서버에서 바로 작업을 승인하거나 거부하고 에이전트 질문에 답할 수 있습니다. 다른 서비스를 추가하는 데는 Python 파일 하나면 됩니다.
+
+</td>
+<td valign="top">
+
+### 🔁 작업을 자동화합니다
+
+**웹훅**으로 외부에서 에이전트를 시작할 수 있습니다. 예를 들어 스크레이퍼가 오류 로그를 보내면 에이전트가 코드를 고치고 변경 사항을 푸시합니다. **워크플로**는 각자 프롬프트와 도구가 있는 에이전트 블록을 연결합니다. 이 팀은 완료 조건을 충족할 때까지 계획하고 구현하고 검토합니다. `--server`로 창 없이 실행할 수 있습니다.
+
+</td>
+</tr>
+</table>
+
+## 사용 예시
+
+### 30초 만에 준비
+
+처음 시작할 때 언어와 모양, 모델, 작업 폴더를 선택합니다. 앱은 컴퓨터에서 실행 중인 llama.cpp, Ollama, LM Studio, vLLM 또는 Jan을 찾아줍니다. OpenRouter, OpenAI, DeepSeek, Groq, Mistral 등의 클라우드 서비스도 사용할 수 있으며, 키는 확인 후 저장합니다.
+
+![첫 실행에서 언어를 고르고, 컴퓨터의 모델 서버를 찾고, 폴더를 선택해 첫 작업을 시작하는 모습](docs/media/setup.gif)
+
+### 에이전트와 함께 쓰는 콘솔
+
+채팅마다 자체 셸이 있습니다(Windows는 PowerShell, Linux는 bash). 새 채팅에서도 첫 메시지를 보내기 전부터 이용할 수 있습니다. 직접 실행한 명령은 다음 메시지를 보낼 때 에이전트에게 전달됩니다. 에이전트도 같은 셸에서 명령을 실행하고 사용자는 이를 실시간으로 볼 수 있습니다.
+
+![사용자가 명령을 실행하면 에이전트가 같은 콘솔에서 작업을 이어가는 모습](docs/media/console.gif)
+
+### 서브에이전트마다 별도 탭
+
+작업 일부를 서브에이전트에 맡기세요. 각 서브에이전트는 별도의 탭에서 자체 대화를 진행합니다. 주 에이전트가 기다리는 동안 읽고 추론하는 모습을 보거나 백그라운드에서 실행하게 할 수 있습니다. 주 에이전트가 결과를 모읍니다. llama.cpp 슬롯이 활성화되어 있으면 서브에이전트가 빈 슬롯을 사용하거나 채팅 캐시가 잠시 서버 디스크에 저장됩니다. 그 후 채팅을 다시 읽을 필요가 없습니다.
+
+서브에이전트가 막히면 먼저 주 에이전트에게 묻고, 주 에이전트는 채팅 내용을 바탕으로 답합니다. 주 에이전트가 해결하지 못한 질문만 사용자에게 전달됩니다. 서브에이전트는 **설정 → 다른 모델**에 있는 모델로도 실행할 수 있습니다. 서버나 제공자가 다르더라도 별도의 탭을 사용합니다.
+
+![검토를 맡은 두 에이전트 중 하나는 주 에이전트에게 질문해 답을 받고, 다른 하나는 다른 제공자의 모델에서 실행됩니다](docs/media/agents.gif)
+
+### 워크플로: 에이전트 팀을 직접 구성
+
+계획, 코드 작성, 검토를 맡는 블록을 그립니다. 각 블록에는 자체 시스템 프롬프트, 도구(전체, 읽기 전용, 선택한 도구, 없음), MCP와 서브에이전트가 있습니다. 고급 설정에서는 모델과 제공자, 추론과 온도 등 모델 설정, MCP 서버와 도구, 허용하는 서브에이전트 수까지 정할 수 있습니다. 블록을 연결하고 어떤 경우에 각 연결을 따를지 “테스트 실패”, “레이아웃 변경”처럼 직접 적으세요. 블록은 조건을 읽고 경로를 선택합니다. 항상, 확신할 때, 확신하지 못할 때, 특정 내용이 언급되었을 때 등의 템플릿도 있습니다. 주 블록은 완료 조건을 기준으로 결과를 확인하고, 조건이 충족될 때까지 블록의 대화를 이어 가거나 다시 시작해 작업을 되돌려 보냅니다. 워크플로의 “완료” 카드에는 완료 조건, 먼저 실행할 검사, 다음에 할 작업(알림, 커밋, 푸시, 배포)을 정할 수 있습니다. 테스트 등의 검사가 실패하면 출력이 지정한 블록으로 돌아갑니다.
+([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
+
+![직접 적은 연결 조건, 별도 모델에서 실행되는 검토, 한 번 되돌아간 뒤 완료된 워크플로](docs/media/schemes.gif)
+
+### 웹훅: 필요할 때 에이전트 호출
+
+웹훅마다 주소, 토큰, 폴더, 지시 사항이 있습니다. `curl`, CI 또는 스크립트 오류 처리기에서 메시지와 파일을 보내면 에이전트가 작업을 시작합니다. 완료 후 앱이 커밋과 푸시를 하거나 명령을 실행하고 휴대폰에 알릴 수 있습니다. 실행 중 승인 요청은 응답을 지원하는 알림 채널로 전달됩니다. 서버에서는 `main.py --server`가 창 없이 동작합니다. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
+
+![야간 작업이 실패해 웹훅을 호출하면 에이전트가 코드를 고치고 수정 및 푸시 전에 ntfy로 승인을 요청합니다](docs/media/automation.gif)
+
+<sub>휴대폰 화면은 영상 위에 덧붙였습니다. 앱이 로컬 ntfy 서버에 보낸 메시지를 보여 주며, 버튼은 ntfy 앱과 마찬가지로 이 서버를 통해 응답합니다.</sub>
+
+### 마음이 바뀌었다면 턴 전체를 되돌리세요
+
+턴마다 작업에 사용한 파일의 복사본이 저장됩니다. 변경 사항을 확인한 후 두 번 클릭하면 이전 상태로 되돌릴 수 있습니다. 이후 턴도 포함되며 에이전트는 파일이 복원되었다는 알림을 받습니다.
+
+![턴에 포함된 파일, 파일의 변경 내역, 턴을 되돌린 결과](docs/media/undo.gif)
+
+### 모든 변경을 한눈에 확인
+
+턴에서 변경된 파일을 채팅 시작 시점이나 Git과 비교해 줄마다 확인하세요. 수정 사항마다, 구간마다 또는 세션 전체에 대해 승인할 수 있습니다.
+
+![세션의 변경 사항과 한 파일의 변경 내역](docs/media/changes.png)
+
+### 시간이 어디에 쓰였나요?
+
+턴 타임라인에는 프롬프트 읽기, 추론, 답변 작성, 각 도구, 사용자 응답을 기다린 시간이 표시됩니다. 서브에이전트마다 별도의 줄이 있으며, 서버 캐시에서 읽은 프롬프트 비율도 확인할 수 있습니다.
+
+![프롬프트 읽기, 추론, 도구, 승인을 한 축에서 보여 주는 턴 타임라인](docs/media/timeline.png)
+
+### 내 취향에 맞는 화면
+
+클릭 한 번으로 테마를 바꾸면 설정 창 뒤에서 채팅 화면이 바뀝니다. 모델이 추론하거나 도구가 실행될 때 표시할 SVG, GIF, WebP 애니메이션을 추가할 수도 있습니다.
+
+![테마를 하나씩 적용한 뒤 사용자 지정 생각 중 애니메이션을 표시하는 모습](docs/media/customize.gif)
+
+### 원하는 언어로 사용
+
+English, Русский, Українська, Polski, Deutsch, Français, Español, Português, 中文, 한국어, Tiếng Việt, हिन्दी, বাংলা, العربية, اردو.
+
+![15개 언어로 차례로 바뀌는 인터페이스](docs/media/languages.gif)
+
+## 다운로드
+
+바로 실행할 수 있는 빌드는 **[릴리스 페이지](https://github.com/NjProVk/workroom-agent/releases/latest)**에 있습니다. Python과 앱에 필요한 구성 요소가 포함되어 있습니다.
+
+| 시스템 | 파일 | 사용 방법 |
+|---|---|---|
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 관리자 권한 없이 사용자 계정에 설치합니다. 시작 메뉴에 추가되며 기존 설치 위에 업데이트합니다. |
+| Windows, 설치 없이 실행 | `WorkroomAgent-<version>-windows-x64-portable.zip` | 원하는 위치에 압축을 풀고 `Workroom Agent.exe`를 실행합니다. |
+| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent*를 응용 프로그램 폴더로 드래그합니다. |
+| Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x`로 실행 권한을 주고 실행합니다. |
+| Linux x64, 폴더 버전 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 압축을 풀고 `./workroom-agent`를 실행합니다. `./install-desktop-entry.sh`는 메뉴에 앱을 추가합니다. |
+| 모든 시스템, 경량 버전 | `WorkroomAgent-<version>-source.zip` | 약 5 MB. Python 3.11+가 필요합니다. `app/`에서 `setup`을 실행한 후 `start`를 실행합니다. |
+
+같은 위치의 `SHA256SUMS.txt`에 각 파일의 체크섬이 있습니다. 빌드는 아직 서명되지 않았습니다. Windows에 *Windows의 PC 보호*가 표시되면 **추가 정보 → 실행**을 선택합니다. macOS에서는 처음 한 번 앱을 마우스 오른쪽 버튼으로 클릭하고 **열기**를 선택합니다.
+
+**Google Chrome 또는 Microsoft Edge도 필요합니다.** 둘 중 하나의 앱 창으로 열리며 둘 다 없으면 내장 창을 사용합니다. 모델은 [llama.cpp](https://github.com/ggml-org/llama.cpp)의 `llama-server`, Ollama, LM Studio 또는 OpenAI 호환 API를 통해 연결할 수 있습니다.
+
+**첫 실행 때** 설정 도우미가 언어와 모양을 묻고, 컴퓨터에서 모델 서버를 찾거나 사용자의 키로 클라우드에 연결한 다음 작업 폴더를 묻습니다. **설정 → 연결**에서 다시 열 수 있습니다. 앱은 하루에 한 번 GitHub Releases에서 새 버전을 확인합니다. **설정 → 정보**에서 끌 수 있습니다. Windows 설치 프로그램은 채팅과 설정을 보존하며 기존 설치를 업데이트합니다. **설정 → 프로필**에서 키를 제외한 설정을 파일 하나로 내보내 다른 컴퓨터에서 쓸 수 있습니다.
+
+<details>
+<summary><b>소스에서 실행</b></summary>
+
+엔진은 이 저장소에 포함되어 있으므로(`agent_sim/`) 한 번만 복제하면 됩니다.
+
+Windows:
+
+```powershell
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+.\setup.bat      # .venv를 만들고 앱과 엔진의 의존성을 설치
+.\start.bat      # Workroom Agent 열기
+```
+
+macOS 또는 Linux:
+
+```sh
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+./setup.sh       # Python 3.11+로 .venv 생성(Mac은 먼저 brew install python@3.12 실행)
+./start.sh       # Workroom Agent 열기
+```
+
+Mac의 **설정 → 정보 → 바로가기 만들기**는 *Workroom Agent.app*을 응용 프로그램 폴더에 넣습니다. Launchpad와 Spotlight에서 찾을 수 있으며, 단축키에서 ⌘가 Ctrl과 같은 역할을 합니다. Windows에서는 같은 버튼으로 시작 메뉴에 앱을 추가합니다.
+
+```powershell
+.\start-console.bat    # 콘솔 창에서 앱 출력 표시
+.\.venv\Scripts\python.exe main.py --project "D:\work\my-project" --data-dir "D:\agent-data"
+.\.venv\Scripts\python.exe main.py --qt-window   # Chrome/Edge 대신 내장 Qt 창 사용
+```
+
+각 시스템에서 `python packaging/build_bundle.py full`로 릴리스 파일을 만듭니다. 경량 압축 파일에는 `source`를 사용합니다. 버전 태그를 지정하면 `.github/workflows/release.yml`이 모든 빌드를 만듭니다.
+
+</details>
+
+<details>
+<summary><b>창 없이 콘솔 사용</b></summary>
+
+같은 설치를 터미널 에이전트로도 사용할 수 있습니다. `--cli`는 현재 터미널에서 엔진 콘솔을 열고, 시작한 폴더에서 작업합니다. Qt는 로드하지 않습니다.
+
+```powershell
+.\start-cli.bat                 # 복제한 저장소에서 실행(macOS와 Linux에서는 ./start-cli.sh)
+.\start-cli.bat --mode chat     # 모든 인수를 콘솔에 전달. --help로 목록 확인
+workroom-cli.cmd                # Windows 빌드에서 Workroom Agent.exe 옆에 있음
+```
+
+macOS와 Linux 빌드에서는 실행기에 `--cli`를 붙입니다(`./workroom-agent --cli` 또는 `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). 콘솔은 `agent_sim/config.ini` 또는 `~/.agent_sim/config.ini`에서 연결 설정을 읽습니다. `agent_sim/config.ini.example`을 복사해 설정을 만드세요. 빌드에서는 업데이트가 앱 폴더를 바꾸므로 `~/.agent_sim/config.ini`를 사용하세요.
+
+</details>
+
+## 전체 기능
+
+<details>
+<summary><b>채팅과 작업 공간</b></summary>
+
+- 이름, 하나 이상의 폴더, 채팅으로 구성된 작업 공간을 트리로 표시합니다.
+- 여러 채팅을 동시에 사용하며, 각각 별도의 엔진 프로세스, 권한, 메모리, MCP 연결을 사용합니다.
+- 채팅 두 개 나란히 보기, 긴 채팅의 목차, 북마크와 필터가 있는 전체 채팅 검색을 지원합니다.
+- 메시지를 수정, 삭제, 재전송하거나 어떤 메시지에서든 새 채팅 분기를 만듭니다. 답변을 다시 생성하고 이전 답변을 다른 버전으로 남길 수 있습니다.
+- “이 내용 질문하기”: 답변의 텍스트를 선택해 다음 메시지에서 인용합니다.
+- 답변의 파일 경로는 링크로 표시됩니다. 클릭하면 해당 줄의 파일이나 변경 내역이 열립니다.
+- 이미지와 파일을 끌어 놓거나 붙여 넣을 수 있습니다.
+- 엔진의 명령줄에서 세션을 가져오고, 채팅을 Markdown이나 HTML로 내보냅니다.
+- 삭제한 채팅은 휴지통에 남으며, 데이터베이스는 매일 복사됩니다.
+
+</details>
+
+<details>
+<summary><b>에이전트의 작업 방식</b></summary>
+
+- 권한 모드(변경 전 묻기, 수정 수락, 계획만, 전체 접근)와 허용, 질문, 거부 규칙을 지원합니다.
+- 각 턴에 앞서 프로젝트를 읽을 수 있는 계획 단계가 있으며, 메시지마다 켜거나 끌 수 있습니다.
+- 입력창 위에서 에이전트의 작업 목록이 실시간으로 갱신됩니다.
+- `/goal <condition>`을 사용하면 검사에서 조건을 충족할 때까지 채팅이 턴을 이어서 작업합니다.
+- 서브에이전트는 백그라운드에서 또는 하나씩 실행되고, 각자 별도 탭과 대화를 사용합니다.
+- 에이전트가 작업할 때 보낸 메시지는 현재 단계가 끝날 때까지 기다립니다. **지금 보내기**를 사용하면 바로 전달됩니다.
+- 모델이 너무 오래 추론하면 “생각 중지”를 선택합니다. 모델은 그때까지 파악한 내용을 바탕으로 진행합니다.
+- 스킬: `/skill-name task`는 설치된 스킬을 메시지와 함께 실행하며, `/skills`는 스킬 목록을 표시합니다.
+- MCP 서버를 지원합니다. 에이전트가 제어하는 브라우저도 볼 수 있고 직접 제어할 수도 있습니다.
+- 훅은 도구 호출 전후에 사용자 스크립트를 실행합니다. 호출 검사, 거부, 인수 변경, 린터 실행에 사용할 수 있습니다.
+- 턴을 되돌리면 에이전트가 쓴 파일과 콘솔 명령으로 바뀐 파일이 복원됩니다. 채팅마다 숨겨진 Git 저장소에 복사본을 두며, 프로젝트의 `.git`은 건드리지 않습니다.
+- 에이전트가 모든 채팅에 걸쳐 쓰는 노트와 `AGENTS.md`에 있는 프로젝트 지시 사항을 지원합니다.
+- 예약 작업과 데스크톱 알림을 지원합니다.
+
+</details>
+
+<details>
+<summary><b>알림, 웹훅, 워크플로</b></summary>
+
+- 알림 채널: Telegram, ntfy, Gotify, Pushover, Slack, Discord, 이메일(SMTP), Lark, Feishu, Mattermost, Matrix, Zulip, 사용자 지정 본문 템플릿이 있는 범용 JSON 웹훅. 턴 완료나 실패, 승인 요청, 질문, 에이전트의 메시지, 웹훅 작업, 워크플로 중 어떤 이벤트를 받을지 채널마다 정할 수 있습니다.
+- 양방향 채널에서 에이전트에게 답할 수 있습니다. ntfy는 버튼, Matrix는 단어나 👍 / 👎, Zulip은 단어, Telegram은 버튼과 답장을 사용합니다. 범용 웹훅을 통해 개인 서버에서도 답할 수 있습니다. 단방향 채널은 수신만 됩니다. 어떤 채널에서든 먼저 도착한 답을 사용합니다.
+- 사용자 채널은 채널 폴더의 Python 파일 하나로 만듭니다. 설정의 양식은 파일의 필드를 사용해 그립니다([docs/CHANNELS.en.md](docs/CHANNELS.en.md)). “AI용 안내서 복사”를 사용하면 AI가 파일을 작성하는 데 필요한 안내가 만들어집니다.
+- 웹훅마다 토큰, 폴더, 지시 사항, 권한 모드를 지정할 수 있습니다. 실행 후 Git 커밋이나 푸시, 명령 실행 및 알림 전송이 가능합니다. 상태 주소와 화면 없는 시스템용 `--server` 옵션도 지원합니다([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md)).
+- 워크플로는 자체 프롬프트, 도구, MCP와 서브에이전트가 있는 블록을 조건에 따라 연결합니다. 주 블록이 결과를 확인하고 작업을 되돌려 보냅니다. 단계 수 제한과 실행이 끝난 후의 동작을 지정할 수 있습니다([docs/SCHEMES.en.md](docs/SCHEMES.en.md)).
+
+</details>
+
+<details>
+<summary><b>로컬 모델</b></summary>
+
+- 계획 요청은 작업 요청을 반복하므로 둘이 서버 캐시를 공유합니다.
+- 권한 모드와 승인이 필요한 도구 목록은 메시지와 함께 전송됩니다. 필요할 때 로드하는 도구는 같은 고정 도구를 통해 호출하므로 도구 목록이 변하지 않습니다.
+- llama.cpp 슬롯: 채팅마다 자기 슬롯을 유지하며 서브에이전트는 빈 슬롯을 사용합니다. `--slot-save-path`를 사용하면 다른 작업이 슬롯을 쓰는 동안 채팅 캐시를 서버 디스크에 저장했다가 다시 불러옵니다.
+- 컨텍스트 표시기는 서버가 보고하는 수치를 사용합니다. 컨텍스트는 자동으로 압축될 수 있습니다. 모델이 응답하지 않으면 기다리기를 중단합니다. 네트워크로 인해 끊긴 턴은 다시 시도하고, 필요하면 대체 모델로 이어갑니다.
+- 전체 채팅의 날짜별·모델별 토큰, 시간, 캐시 사용량과 가장 오래 걸린 턴을 통계로 확인합니다.
+
+</details>
+
+<details>
+<summary><b>인터페이스</b></summary>
+
+- 15개 언어와 밝은 테마, 어두운 테마, 사용자 지정 테마가 있습니다. 내장 형식 가이드를 바탕으로 AI가 작성한 JSON을 붙여 넣을 수 있습니다.
+- 아이콘, 로고, 모델이 추론하거나 도구가 동작할 때 표시할 애니메이션(SVG, GIF, WebP, PNG)을 지정합니다.
+- 확장 기능: 샌드박스 안에서 실행되는 소형 블록으로 탭, 패널 또는 입력창 아래에 한 줄을 추가합니다([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
+- 개인 음성 인식 서버(whisper.cpp 또는 OpenAI 호환)를 통한 음성 입력을 지원합니다.
+- 각 동작에 키보드 단축키를 쓸 수 있고 명령 팔레트와 트레이 아이콘을 제공합니다.
+
+에이전트의 작동 방식을 바꾸는 기능은 설정에서 각각 끌 수 있습니다.
+
+</details>
+
+## FAQ
+
+**어떤 모델을 사용할 수 있나요?** OpenAI 호환 API를 제공하는 모델이면 됩니다. 앱은 llama.cpp의 `llama-server`에 맞춰져 있으며 프롬프트 캐시, 슬롯, 토큰 계산을 지원합니다. Ollama, OpenRouter와 다른 호환 서버도 동작합니다. 에이전트가 도구로 파일을 편집하고 명령을 실행하므로 도구 호출을 잘하는 모델이 적합합니다.
+
+**내 코드가 어디로 전송되나요?** 사용자가 설정한 모델 서버로만 전송됩니다. 로컬 llama.cpp를 쓰면 데이터는 컴퓨터에 남습니다.
+
+**엔진이 별도인 이유는 무엇인가요?** 엔진(이 저장소의 `agent_sim/`)은 콘솔 에이전트(`--cli`)로도 독립적으로 실행됩니다. 데스크톱 앱은 채팅당 엔진 프로세스 하나를 실행하며 엔진 설정은 그대로 둡니다.
+
+**데이터는 어디에 있나요?** **설정 → 정보**에서 여는 앱 데이터 폴더에 있습니다. SQLite 채팅 기록, 설정, 노트와 첨부 파일이 들어 있습니다. API 키는 Windows DPAPI나 Linux의 시스템 키링으로 보호됩니다. `scripts/recover_chats.py`는 폴더 복사본에서 데이터베이스에서 삭제된 채팅을 찾습니다.
+
+**macOS에서도 쓸 수 있나요?** `./setup.sh`와 `./start.sh`로 실행하고 응용 프로그램 폴더에 앱을 만듭니다. 실제 Mac에서는 아직 검증하지 않았습니다. 실행 결과를 알려 주시면 도움이 됩니다.
+
+**휴대폰으로 에이전트에게 답할 수 있나요?** 네. “설정 → 알림”에서 Telegram, ntfy, Matrix 또는 Zulip을 설정하면 승인 요청과 에이전트의 질문을 받고 답할 수 있습니다.
+
+## 알려진 제한 사항
+
+- 엔진의 승인 요청 메시지는 러시아어입니다. 다른 언어에서는 앱이 호출 내용으로 승인 카드를 만들고, 클릭 한 번으로 엔진 원문을 볼 수 있습니다.
+- 아랍어 및 우르두어에서 앱 레이아웃이 아직 반전되지 않습니다. 메시지 내용은 오른쪽에서 왼쪽으로 표시됩니다.
+- 채팅 캐시를 디스크에 저장하려면 llama.cpp를 `--slot-save-path`로 시작해야 합니다. 긴 대화는 파일 크기가 수백 MB에서 수 GB에 이릅니다.
+- 파일 및 변경 내역 보기는 읽기 전용이며 수정은 에이전트가 합니다.
+- 워크플로에서는 한 번에 블록 하나를 실행합니다. 병렬 분기는 아직 지원하지 않습니다.
+- macOS 사용을 준비했지만 실제 Mac에서는 테스트하지 않았습니다.
+
+## 개발
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m playwright install chromium   # Chrome이 설치되지 않은 경우에만 실행
+.\.venv\Scripts\python.exe -m pytest -q tests
+```
+
+테스트는 실제 엔진(`agent_sim/`)과 미리 정해진 답을 보내는 로컬 OpenAI 호환 서버를 사용합니다. 실제 모델은 호출하지 않습니다. `scripts/demo/record.py`는 같은 방식으로 위 GIF를 녹화하며 ffmpeg가 필요합니다. 엔진 자체 테스트: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+
+모든 커밋 전에 `scripts/check_private.py`가 검사합니다. `setup`이 훅을 활성화합니다. 수동으로는 `git config core.hooksPath .githooks`를 사용하세요. 엔진 폴더의 스킬, MCP 도구, `config.ini`, 채팅, 키뿐 아니라 사용자 홈 폴더 이름이 들어 있는 파일도 검사에서 차단합니다.
+
+```text
+workroom-agent/
+├── main.py                 # 진입점: 창을 열거나 --cli로 콘솔 시작(sim_gui/launch.py)
+├── agent_sim/              # 엔진: 에이전트, 도구, MCP, 스킬, 서브에이전트, 콘솔
+├── sim_gui/
+│   ├── app.py              # 시작 및 예비 Qt 창
+│   ├── web_host.py         # Chrome/Edge 창, 로컬 WebSocket, 페이지
+│   ├── bridge.py           # 페이지 요청, 채팅, 스트리밍
+│   ├── channel_hub.py      # 알림 채널의 카드와 답변
+│   ├── webhooks.py         # 웹훅 서버 및 실행 기록
+│   ├── schemes.py          # 워크플로의 블록, 연결, 주 블록
+│   ├── terminal_host.py    # 채팅 콘솔
+│   ├── engine/             # 엔진 프로세스: worker, 모델 요청 대기열, 슬롯, 훅, 검토 등
+│   ├── services/           # 설정, 저장소, 검색, 스킬, 통계, 음성, 콘솔, 채널 등
+│   ├── frontend/           # 인터페이스의 HTML, CSS, JavaScript 및 번역
+│   └── builtin_extensions/ # 턴 타임라인
+├── scripts/                # 번역, 채팅 복원, 데모 녹화, 비공개 파일 검사
+├── docs/                   # 가이드, 확장과 테마의 형식, 아키텍처, 미디어
+├── packaging/              # Windows, macOS, Linux 릴리스 빌드
+└── tests/
+```
+
+HTML, CSS, JavaScript는 인터페이스를 표시합니다. 프로세스, 권한, 파일, 설정, 키, 저장은 Python이 담당합니다. Node.js나 프런트엔드 빌드가 필요하지 않습니다.
+
+## 번역
+
+인터페이스 텍스트는 [sim_gui/frontend/locales](sim_gui/frontend/locales)에 있으며 원본은 `en.json`입니다. 언어를 추가하려면 `en.json`을 복사하고 언어 코드(`pt-BR.json`)로 파일 이름을 지정한 뒤, 값을 번역하고 `languageName`을 설정합니다. [scripts/locales.py](scripts/locales.py)는 모든 언어의 번역이 완전한지 확인합니다.
+
+```powershell
+python scripts/locales.py check            # 모든 언어에 모든 문자열과 동일한 {placeholders}가 있는지 검사
+python scripts/locales.py missing todo     # 빠진 문자열을 영어로 내보내며 언어당 파일 하나 생성
+python scripts/locales.py merge todo       # 번역한 파일을 다시 병합
+```
+
+앱 각 부분의 자세한 설명은 [docs/GUIDE.ko.md](docs/GUIDE.ko.md)에 있습니다.
+
+## 라이선스
+
+아직 결정되지 않았습니다. 첫 공개 릴리스 전에 추가할 예정입니다.

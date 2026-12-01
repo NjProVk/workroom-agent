@@ -1,0 +1,5 @@
+{
+  "name": "Utilisation des outils",
+  "description": "Nombre d’appels de chaque outil dans cette discussion et nombre d’appels en échec.",
+  "noTools": "Aucun outil n’a encore été appelé."
+}

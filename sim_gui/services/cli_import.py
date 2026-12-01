@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 
@@ -20,17 +21,32 @@ INJECTED = "\n\n---\n\nUser message:\n"
 TITLE_LENGTH = 75
 
 
-def archive_root(engine) -> Path:
-    return Path(engine) / ".agent_sim" / "sessions"
+def archive_roots(engine) -> list[Path]:
+    """Where the engine's console keeps its sessions (agent_sim/core/paths.py: home()/sessions):
+    the engine's own .agent_sim folder, and AGENT_SIM_HOME or else ~/.agent_sim. Every one that exists."""
+    candidates = [Path(engine) / ".agent_sim" / "sessions"]
+    chosen = os.environ.get("AGENT_SIM_HOME", "").strip()
+    candidates.append((Path(chosen).expanduser() if chosen else Path.home() / ".agent_sim") / "sessions")
+    seen, roots = set(), []
+    for root in candidates:
+        key = os.path.normcase(os.path.abspath(root))
+        if key not in seen and root.is_dir():
+            seen.add(key)
+            roots.append(root)
+    return roots
+
+
+def archive_directories(engine) -> list[Path]:
+    return [path for root in archive_roots(engine) for path in root.iterdir() if path.is_dir()]
 
 
 def session_directory(engine, identifier: str) -> Path:
     if not SESSION_ID.fullmatch(str(identifier)):
         raise ValueError("Invalid CLI session identifier")
-    directory = archive_root(engine) / identifier
-    if not directory.is_dir():
-        raise ValueError("The CLI session no longer exists")
-    return directory
+    for root in archive_roots(engine):
+        if (root / identifier).is_dir():
+            return root / identifier
+    raise ValueError("The CLI session no longer exists")
 
 
 def visible_text(value) -> str:
@@ -275,10 +291,7 @@ def snapshot_has_answer(directory: Path) -> bool:
 
 
 def list_sessions(engine) -> list[dict]:
-    root = archive_root(engine)
-    if not root.is_dir():
-        return []
-    rows = (summary(path) for path in root.iterdir() if path.is_dir() and SESSION_ID.fullmatch(path.name))
+    rows = (summary(path) for path in archive_directories(engine) if SESSION_ID.fullmatch(path.name))
     return sorted((row for row in rows if row), key=lambda row: row["modified"], reverse=True)
 
 
@@ -288,11 +301,7 @@ def find_archive(dump, engine):
     if not turns:
         return None
     wanted = turns[-1]["user"]
-    root = archive_root(engine)
-    if not root.is_dir():
-        return None
-    for directory in sorted((path for path in root.iterdir() if path.is_dir()),
-                            key=lambda path: path.stat().st_mtime, reverse=True):
+    for directory in sorted(archive_directories(engine), key=lambda path: path.stat().st_mtime, reverse=True):
         for row in records(directory / "history.jsonl"):
             kind, data = message_of(row)
             if row.get("kind") == "message" and kind == "human" and visible_text(data.get("content")) == wanted:

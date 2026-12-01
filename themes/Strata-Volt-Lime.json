@@ -29,7 +29,7 @@
     "ui": "Inter, \"Segoe UI\", sans-serif",
     "code": "\"Cascadia Code\", Consolas, monospace"
   },
-  "description": "Адаптация Strata Design System для Workroom Agent. Глубокий графит, светлый текст и яркий лайм на кнопке отправки, активной вкладке и рамке ввода.",
+  "description": "An adaptation of Strata Design System for Workroom Agent. Deep graphite, light text, and bright lime on the send button, active tab, and input border.",
   "chat": {
     "user-message-bg": "#232326",
     "user-message-border": "#38383E",

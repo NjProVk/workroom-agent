@@ -14,7 +14,7 @@ Workroom.onData((data) => {
   }
   list.replaceChildren();
   if (!counts.size) {
-    list.textContent = Workroom.text({ ru: "Инструменты ещё не вызывались.", en: "No tool has been called yet." });
+    list.textContent = Workroom.t("noTools");
     return;
   }
   const most = Math.max(...[...counts.values()].map((row) => row.total));

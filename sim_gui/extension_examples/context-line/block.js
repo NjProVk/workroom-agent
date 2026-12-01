@@ -1,20 +1,12 @@
 // Context line: the same block in two places. Under the composer it is one line; a click there
 // opens its own tab (Workroom.openTab), where it shows the whole breakdown as a table.
 // Data: "context" and "stats" (see EXTENSIONS.md).
-const LABELS = {
-  messages: { ru: "Сообщения", en: "Messages" },
-  system_tools: { ru: "Встроенные инструменты", en: "Built-in tools" },
-  mcp_tools: { ru: "MCP-инструменты", en: "MCP tools" },
-  system_prompt: { ru: "Системный промпт", en: "System prompt" },
-  skills: { ru: "Навыки", en: "Skills" },
-  memory_files: { ru: "Файлы памяти", en: "Memory files" },
-};
 const root = document.createElement("div");
 document.body.append(root);
 
 if (Workroom.place === "composer") {
   root.className = "line";
-  root.title = Workroom.text({ ru: "Открыть разбивку контекста", en: "Open the context breakdown" });
+  root.title = Workroom.t("openBreakdown");
   root.addEventListener("click", () => Workroom.openTab());
 }
 
@@ -27,10 +19,10 @@ function cell(tag, text, className = "") {
 
 Workroom.onData((data) => {
   const context = data.context, stats = data.stats || {};
-  const speed = stats.tps ? `${Math.round(stats.tps)} ${Workroom.text({ ru: "т/с", en: "t/s" })}` : "";
+  const speed = stats.tps ? `${Math.round(stats.tps)} ${Workroom.t("tokensPerSecond")}` : "";
   root.replaceChildren();
   if (!context || !context.parts) {
-    root.textContent = Workroom.text({ ru: "контекст: нет данных", en: "context: no data" });
+    root.textContent = Workroom.t("noDataShort");
     return;
   }
   const limit = context.limit || context.used || 1;
@@ -41,12 +33,12 @@ Workroom.onData((data) => {
     return;
   }
   root.className = "page";
-  root.append(cell("h2", Workroom.text({ ru: "Контекст", en: "Context" }) + ` · ${percent}`),
+  root.append(cell("h2", Workroom.t("context") + ` · ${percent}`),
     cell("p", `${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(limit)}` + (speed ? ` · ${speed}` : ""), "muted"));
   const table = document.createElement("table");
   for (const part of context.parts) {
     const row = document.createElement("tr");
-    row.append(cell("td", Workroom.text(LABELS[part.key] || { en: part.key })),
+    row.append(cell("td", Workroom.t(part.key)),
       cell("td", Workroom.shortNumber(part.tokens), "number"),
       cell("td", `${((100 * part.tokens) / limit).toFixed(1)}%`, "number muted"));
     table.append(row);
@@ -55,7 +47,7 @@ Workroom.onData((data) => {
   const largest = [...(context.tools?.system_tools || []), ...(context.tools?.mcp_tools || [])]
     .sort((a, b) => b.tokens - a.tokens).slice(0, 10);
   if (largest.length) {
-    root.append(cell("h3", Workroom.text({ ru: "Самые большие схемы инструментов", en: "Largest tool schemas" })));
+    root.append(cell("h3", Workroom.t("largestSchemas")));
     const list = document.createElement("table");
     for (const tool of largest) {
       const row = document.createElement("tr");

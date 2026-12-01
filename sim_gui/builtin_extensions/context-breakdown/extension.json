@@ -1,14 +1,17 @@
 {
   "name": "Context breakdown",
-  "names": { "ru": "Из чего состоит контекст", "en": "Context breakdown" },
   "version": "1.0",
   "description": "What the chat's context is made of: messages, tool schemas, the system prompt, skills and memory files, the reserve before compaction and the free space.",
-  "descriptions": {
-    "ru": "Из чего состоит контекст чата: сообщения, схемы инструментов, системный промпт, навыки и файлы памяти, запас до автосжатия и свободное место. Можно пересчитать (оценкой или токенизатором сервера) и сжать контекст.",
-    "en": "What the chat's context is made of: messages, tool schemas, the system prompt, skills and memory files, the reserve before compaction and the free space. It can be counted again (estimated or with the server's tokenizer) and compacted."
-  },
   "place": "activity",
-  "data": ["context", "session", "stats"],
-  "actions": ["context_refresh", "context_exact", "compact"],
+  "data": [
+    "context",
+    "session",
+    "stats"
+  ],
+  "actions": [
+    "context_refresh",
+    "context_exact",
+    "compact"
+  ],
   "height": 300
 }

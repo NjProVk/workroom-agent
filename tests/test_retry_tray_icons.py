@@ -16,7 +16,7 @@ from sim_gui.services.settings import Settings, DEFAULT_ENGINE
 from test_qt_bridge import FakeProcess, bridge_with_chat, spin_until
 from test_worker_integration import api  # noqa: F401 (fixture: a scripted model server)
 
-ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 
 
 def sha(data):
@@ -338,7 +338,7 @@ def test_the_tray_menu_runs_the_users_items(tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
     from sim_gui.tray import Tray
     from test_qt_bridge import bridge_with_chat as make
-    _app, bridge, session = make(tmp_path, {"tray_keep_running": True, "schedules": [
+    _app, bridge, session = make(tmp_path, {"tray_close_to_tray": True, "schedules": [
         {"id": "nightly", "name": "Nightly", "prompt": "build", "repeat": "daily", "time": "03:00"}],
         "tray_items": [{"id": "go-docs", "label": "Docs", "action": "url", "value": "https://example.com"},
                        {"id": "run-it", "label": "Nightly now", "action": "task", "value": "nightly"},
@@ -354,8 +354,8 @@ def test_the_tray_menu_runs_the_users_items(tmp_path, monkeypatch):
         assert tray.keeps_running()
         tray.build()
         labels = [action.text() for action in tray.menu.actions() if not action.isSeparator()]
-        assert labels[:3] == ["Показать Workroom Agent", "Новая сессия" if "Новая сессия" in labels else labels[1], "Настройки"]
-        assert {"Docs", "Nightly now", "Tray settings", "Закрыть Workroom Agent"} <= set(labels)
+        assert labels[:3] == ["Show Workroom Agent", "New session" if "New session" in labels else labels[1], "Settings"]
+        assert {"Docs", "Nightly now", "Tray settings", "Quit Workroom Agent"} <= set(labels)
         for item in bridge.settings.values["tray_items"]:
             tray.run_item(item)
         assert opened == ["https://example.com"] and started == [("nightly", True)]
@@ -440,3 +440,45 @@ def test_a_live_turn_reports_the_files_it_wrote(tmp_path, api):  # noqa: F811
         assert Path(again[0]["backup"]).resolve().is_relative_to((client.runtime).resolve())
     finally:
         client.close()
+
+
+def test_closing_the_window_hides_the_app_in_the_tray_by_default(tmp_path):
+    """A settings file saved with the old tray_keep_running off still hides in the tray now: the
+    setting has a new name, on unless switched off."""
+    qt_app()
+    from sim_gui.tray import Tray
+    from test_qt_bridge import bridge_with_chat as make
+    _app, bridge, _session = make(tmp_path, {})
+    try:
+        saved = json.loads((bridge.settings.directory / "settings.json").read_text(encoding="utf-8"))
+        saved["tray_keep_running"] = False
+        (bridge.settings.directory / "settings.json").write_text(json.dumps(saved), encoding="utf-8")
+        again = Settings(bridge.settings.directory)
+        assert again.values["tray_close_to_tray"] is True and "tray_keep_running" not in again.values
+        tray = Tray(bridge, lambda: None, lambda: None, lambda: False, __import__("sim_gui.app", fromlist=["app_icon"]).app_icon())
+        assert tray.keeps_running()
+        bridge.settings.save({"tray_close_to_tray": False})
+        assert not tray.keeps_running()
+    finally:
+        bridge.close()
+
+
+def test_the_tray_icons_notifications_can_be_switched_off(tmp_path, monkeypatch):
+    qt_app()
+    from sim_gui.tray import Tray
+    from test_qt_bridge import bridge_with_chat as make
+    _app, bridge, session = make(tmp_path, {"language": "en"})
+    try:
+        tray = Tray(bridge, lambda: None, lambda: None, lambda: False, __import__("sim_gui.app", fromlist=["app_icon"]).app_icon())
+        shown = []
+        monkeypatch.setattr(tray.icon, "isVisible", lambda: True)
+        monkeypatch.setattr(tray.icon, "showMessage", lambda *args: shown.append(args[0]))
+        event = json.dumps({"type": "attention", "payload": {"kind": "finished", "id": session["id"], "title": "Parser fix"}})
+        assert bridge.settings.values["tray_notifications"] is True
+        tray.changed(event)
+        assert shown and "Parser fix" in shown[-1]
+        bridge.settings.save({"tray_notifications": False})
+        tray.changed(event)
+        assert len(shown) == 1  # nothing more while they are off
+    finally:
+        bridge.close()

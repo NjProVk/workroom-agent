@@ -1,0 +1,15 @@
+{
+  "name": "Context line",
+  "description": "One line under the composer (context and speed); a click opens its own tab with the whole breakdown.",
+  "messages": "Messages",
+  "system_tools": "Built-in tools",
+  "mcp_tools": "MCP tools",
+  "system_prompt": "System prompt",
+  "skills": "Skills",
+  "memory_files": "Memory files",
+  "openBreakdown": "Open the context breakdown",
+  "tokensPerSecond": "t/s",
+  "noDataShort": "context: no data",
+  "context": "Context",
+  "largestSchemas": "Largest tool schemas"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Linha de contexto",
+  "description": "Uma linha abaixo do campo de mensagem mostra o contexto e a velocidade. Clique nela para abrir o detalhamento completo em uma aba própria.",
+  "messages": "Mensagens",
+  "system_tools": "Ferramentas integradas",
+  "mcp_tools": "Ferramentas MCP",
+  "system_prompt": "Prompt do sistema",
+  "skills": "Habilidades",
+  "memory_files": "Arquivos de memória",
+  "openBreakdown": "Abrir os detalhes do contexto",
+  "tokensPerSecond": "tok/s",
+  "noDataShort": "contexto: sem dados",
+  "context": "Contexto",
+  "largestSchemas": "Maiores esquemas de ferramentas"
+}

@@ -26,7 +26,7 @@ window.StatsPage = (function statsPage() {
     const share = (cached, fresh) => (cached + fresh ? Math.round((100 * cached) / (cached + fresh)) : null);
     const dayLabel = (iso, long = false) => {
       try {
-        return new Intl.DateTimeFormat(state.settings.language || "ru", long ? { day: "numeric", month: "long", weekday: "short" }
+        return new Intl.DateTimeFormat(state.settings.language || "en", long ? { day: "numeric", month: "long", weekday: "short" }
           : { day: "numeric", month: "short" }).format(new Date(iso + "T12:00:00"));
       } catch {
         return iso;

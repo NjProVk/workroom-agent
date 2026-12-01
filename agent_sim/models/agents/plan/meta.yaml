@@ -1,0 +1,5 @@
+description: Investigate the project and propose an actionable implementation and validation plan.
+tools: [read_file, grep_search, find_files, list_directory, get_file_stats, rag_search, load_skill, tool_search]
+model: inherit
+max_turns: 1000
+permission_mode: plan

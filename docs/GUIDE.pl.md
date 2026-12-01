@@ -1,0 +1,456 @@
+# Workroom Agent — szczegółowy przewodnik
+
+Krótki opis, instalację i pierwszy start znajdziesz w [README](../README.md). Tutaj funkcje są opisane według rozdziałów.
+
+Lokalna aplikacja komputerowa w Pythonie dla istniejącego silnika `agent_sim`. Ma jasny i ciemny motyw, pasek boczny z obszarami roboczymi i czatami oraz obszar pracy z kartami. Korzystasz z własnego silnika, modeli i API.
+
+Interfejs używa projektu konsolowego bezpośrednio. Nie zawiera kopii logiki agenta i nie zmienia jego `config.ini`, `mcp_servers.json`, `.runtime_project` ani kodu źródłowego.
+
+![Główny ekran Workroom Agent](screenshots/home.png)
+
+## Uruchamianie
+
+Środowisko `.venv` jest już przygotowane na tym komputerze. Kliknij dwukrotnie **`start.bat`**. Aplikacja otworzy się w jednym oknie bez konsoli przez `pythonw.exe`. Okno `start.bat` mignie i się zamknie. Aby pominąć także to okno, wybierz **Ustawienia → O aplikacji → Utwórz skrót**. Skróty na pulpicie i w menu Start otwierają okno aplikacji bezpośrednio. Bez konsoli wydruk aplikacji trafia do `agent-sim.log` w folderze danych. Jeśli aplikacja nie wystartuje, przyczyna pojawi się w oknie komunikatu i w `agent-sim-start-error.log` obok `main.py`. **`start-console.bat`** uruchamia aplikację z konsolą jak wcześniej, aby można było od razu zobaczyć dane wyjściowe.
+
+Możesz też uruchomić ją z PowerShella w folderze `agent_sim_gui`:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+Przenosząc aplikację na inny komputer z Pythonem 3.11+, uruchom **`setup.bat`**, a potem **`start.bat`**. Folder `agent_sim` musi być obok. Skrypt instalacji tworzy osobne środowisko interfejsu i instaluje zależności z `requirements.txt` oraz `requirements-engine.txt`.
+
+```text
+ai_tune/
+├── agent_sim/          ← istniejący silnik konsolowy
+└── agent_sim_gui/      ← ta aplikacja
+```
+
+Inną ścieżkę do silnika można podać w ustawieniach lub przy uruchamianiu:
+
+```powershell
+.\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
+```
+
+`--data-dir "D:\agent-sim-data"` pozwala wybrać osobny folder danych, na przykład dla oddzielnego profilu testowego.
+
+## Budowanie dla Linuxa (Manjaro, Arch)
+
+`build.bat` (`./build.sh` na Linuxie) pakuje interfejs i silnik `agent_sim` do `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. Archiwum zawiera tylko źródła. Pakiety wheel Pythona powstają dla konkretnego systemu, więc środowisko buduje `install.sh` już na Linuxie.
+
+```bat
+build.bat                 :: aplikacja bez danych osobistych
+build.bat --with-data     :: także czaty, notatnik i ustawienia (bez klucza API i ścieżek Windows)
+build.bat --with-rag-db   :: także baza RAG chroma_db
+```
+
+Na Linuxie uruchom `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`, a potem wybierz „Workroom Agent” w menu aplikacji lub uruchom `./start.sh`. Szczegóły są w `packaging/linux/README-LINUX.md`, dołączonym do archiwum jako `README-LINUX.md`.
+
+Archiwum pomija środowiska i pamięci podręczne, sesje z konsoli (`.agent_sim`), logi i foldery testowe, klucze z `config.ini`, pakiety Chromium dla Windows i pliki `.exe`/`.dll`, archiwa oraz pliki większe niż 50 MB. Pełną listę wykluczeń zawiera `BUILD-REPORT.txt` w archiwum. Ścieżki bezwzględne w `mcp_servers.json` zastępują znaczniki, za które `install.sh` podstawia folder na nowym komputerze.
+
+## Pierwsza sesja
+
+1. W **Ustawienia → Połączenie** sprawdź adres końcowy i „Identyfikator modelu”. Przy pierwszym starcie interfejs odczytuje je z `agent_sim/config.ini` i `AGENT_SIM_*`.
+2. Utwórz obszar roboczy przyciskiem folderu na pasku bocznym lub wybierz folder pod polem wiadomości.
+3. Wybierz model i tryb uprawnień, opisz zadanie i naciśnij Enter.
+4. Prośby o zgodę na użycie narzędzi oraz pytania agenta pojawiają się tuż nad polem wiadomości.
+5. Przycisk panelu po prawej otwiera zmiany sesji i Git, pliki, statystyki, podagentów i wbudowaną przeglądarkę MCP.
+
+## Obszary robocze
+
+Obszar roboczy ma nazwę, jeden lub kilka folderów oraz własne czaty. Pasek boczny pokazuje je jako drzewo. Strzałka zwija obszar, `+` otwiera w nim nowy czat, a prawy przycisk myszy lub `⋯` otwiera opcje edycji i usunięcia.
+
+Pierwszy folder jest główny i w nim zaczyna się nowy czat. Inny folder wybierz pod polem wiadomości. Agent ma dostęp do wszystkich folderów obszaru. Silnik dodaje je jako foldery robocze i wymienia w kontekście. Usunięcie obszaru pozostawia jego czaty i foldery na dysku. Czaty bez obszaru są w „Ostatnich sesjach”. Aby przenieść czat, użyj jego menu.
+
+## Importowanie sesji z konsoli
+
+**Importuj sesję** pokazuje sesje wersji konsolowej z wyszukiwaniem. Nie trzeba odnajdywać ich ręcznie. **Wybierz plik…** przyjmuje `conversation.json`, `history.jsonl`, zrzut `/dump` i eksport z aplikacji Desktop.
+
+Import czyta dziennik kroków `history.jsonl`, ponieważ `conversation.json` zawiera tylko skompaktowaną pamięć, z jedną wiadomością użytkownika i jedną połączoną odpowiedzią na turę. Przywracane są rozumowanie, tekst między krokami, wywołania narzędzi z pełnymi argumentami i wynikami, błędy, tokeny i czas pracy. Bloki grupują się jak w nowym czacie. Przy zrzucie `/dump` program automatycznie szuka dziennika w archiwum silnika.
+
+Tury odtworzone z wcześniejszej sesji są pobierane z migawki i dziennika `working_memory`. CLI skraca tam wyniki do 8000 znaków i łączy rozumowanie z danej tury. Wstawki techniczne, takie jak `[RESTORED HISTORICAL SESSIONS…]`, są ukryte w wiadomościach użytkownika, ale model wciąż je otrzymuje.
+
+Po imporcie możesz kontynuować czat. Aby zaktualizować sesje zaimportowane starszą wersją aplikacji, zaimportuj je ponownie.
+
+## Praca na czacie
+
+- **Edycja i usuwanie.** Wskaż wiadomość, aby zobaczyć przyciski. Te same działania są w menu pod prawym przyciskiem. Po edycji kontekst kolejnej tury powstaje z widocznej historii.
+- **Wyślij ponownie.** Przycisk w edytorze własnej wiadomości usuwa wszystko po niej i uruchamia turę od nowa.
+- **Kontynuuj generowanie.** Przycisk pojawia się przy przerwanej odpowiedzi, na przykład po utracie połączenia. Odpowiedź jest kontynuowana w tej samej wiadomości i zachowuje już otrzymany fragment.
+- **Kod.** Bloki kodu mają przycisk kopiowania. Bloki `svg` i `html` można wyświetlić po renderowaniu.
+- **Obrazy.** Wklej obraz skrótem Ctrl+V lub przeciągnij go do okna. Możesz dodać do sześciu plików PNG, JPEG, GIF lub WebP. Duże obrazy są pomniejszane do 2048 px. Plik zapisuje się w folderze sesji, agent ogląda go przez `view_image`, a czat pokazuje miniaturę. Jeśli „Wizja” była wyłączona, włączy się automatycznie.
+- **Przeciąganie plików.** Przeciągnij dowolny plik do okna lub wklej go przez Ctrl+V. Możesz dodać do ośmiu plików po 20 MB, z dowolnego folderu, także na czacie działającym w folderze tymczasowym. Strona czyta plik, a aplikacja umieszcza kopię w folderze czatu (`runtime/<id>/core/attachments`). Oryginał pozostaje na miejscu. Plik tekstowy do 200 000 znaków trafia do wiadomości w całości. Dla większego lub binarnego pliku wiadomość zawiera ścieżkę do kopii, którą agent otwiera narzędziami. Przycisk „+” nadal dołącza pliki projektu.
+- **Nowy czat od tego miejsca.** Użyj przycisku rozgałęzienia przy wiadomości lub pozycji w menu kontekstowym. Od odpowiedzi otrzymujesz nowy czat z całą historią do tej odpowiedzi włącznie. Od własnej wiadomości otrzymujesz wcześniejszą historię, a sama wiadomość trafia do pola edycji do zmiany i wysłania. Gałąź od ostatniej odpowiedzi dostaje dotychczasową pamięć silnika. Gałąź od wcześniejszej wiadomości odbudowuje ją z widocznej historii. Pełne wyniki narzędzi są kopiowane. Pierwotny czat pozostaje, a nowy otrzymuje nazwę „… · gałąź”.
+- **Czasy wiadomości.** Twoja wiadomość pokazuje czas wysłania. Odpowiedź pokazuje czas rozpoczęcia i trwania („14:32 · 2 min 13 s”). Wiadomości z innych dni mają datę. Czas jest widoczny w eksporcie Markdown/HTML i w wynikach wyszukiwania. Wyłącz go w **Ustawienia → Wygląd**. Wiadomości napisane przed tą wersją nie mają czasu.
+- **Nowa odpowiedź w innym czacie.** Jeśli tura kończy się na niewidocznym czacie, obok niego na liście pojawia się kropka. Znika po otwarciu czatu. Wyłącz ją w **Ustawienia → Wygląd**.
+- **Tokeny obok odpowiedzi.** Obok czasu widać, ile tokenów tura odczytała w ostatnim żądaniu do modelu i ile zapisała, przykładowo „45,2K → 830 tokenów”, wg obliczeń serwera. „≈” oznacza szacunek, gdy serwer nie podał liczby. Tokeny są też w eksporcie. Możesz je wyłączyć w tych samych ustawieniach.
+- **Pamięć podręczna obok odpowiedzi** (**Ustawienia → Wygląd → Pamięć podręczna serwera**, wł.). Obok tokenów „pamięć 41K · od nowa 3,4K” pokazuje, ile serwer odczytał z pamięci podręcznej w pierwszym żądaniu tury i ile przeczytał od nowa przez całą turę. Podpowiedź rozbija wynik na żądania. Jeśli serwer odrzucił więcej niż ustalony próg zawartości pamięci po poprzednim żądaniu (domyślnie 8000 tokenów), znacznik się podświetla i wskazuje prawdopodobną przyczynę. Może to być zmiana modelu, narzędzi, promptu systemowego lub slotu, skrócenie lub edycja historii, zajęcie pamięci przez inny czat lub podagenta albo restart. Nowa zawartość (Twoja wiadomość i wyniki narzędzi) nie liczy się jako utrata. Liczby podaje serwer (`timings.cache_n`/`prompt_n` w llama.cpp i `prompt_tokens_details.cached_tokens` w serwerach zgodnych z OpenAI). Bez danych serwera znacznik się nie pojawia.
+- **Prompt bez zbędnego ponownego odczytu** (**Ustawienia → Agent → Pamięć podręczna serwera**). Serwer z pamięcią podręczną (llama.cpp z jednym slotem) ponownie wykorzystuje rozmowę, dopóki początek żądania jest taki sam. Cztery przełączniki utrzymują go bez zmian lub przywracają wcześniejsze zachowanie:
+  - **Planuj z tym samym promptem i narzędziami** (wł.). Żądanie planowania powtarza żądanie wykonania z tym samym promptem systemowym, narzędziami i historią. Polecenie ułożenia planu trafia na koniec, za Twoją wiadomość. Wcześniej planowanie miało własny prompt i narzędzia, więc serwer czytał całą rozmowę dwa razy w każdej turze. Teraz czyta tylko nowy koniec. Reguły silnika blokują zapis podczas planowania jeszcze przed hookami i kartami. Jeśli „Odczyt podczas planowania” jest włączony, można czytać pliki. Inne czynności są niedostępne.
+  - **Stała lista narzędzi** (wł., działa, gdy „Pełne schematy narzędzi” są wyłączone). Agent wywołuje narzędzia znalezione przez `tool_search` za pośrednictwem `use_tool(name, arguments)`. Lista narzędzi żądania i nazwy narzędzi odroczonych w prompcie systemowym pozostają stałe. Czat pokazuje wywołanie właściwego narzędzia. Uprawnienia i hooki używają jego nazwy.
+  - **Tryb uprawnień w prompcie systemowym** (wył.). Gdy zmienia się tryb „Planowanie” lub lista narzędzi wymagających zgody, agent otrzymuje je z Twoją wiadomością (`<permission_state>`). Informacja o wyłączeniu planowania dla tej tury również przychodzi z wiadomością. Wcześniej te dane trafiały do promptu systemowego, a zmiana trybu lub przełączenie „Planowanie” powodowały przeczytanie wszystkiego od nowa.
+  - **Tytuły notatek w prompcie systemowym** (wył.). Zob. „Notatnik”.
+- **Pamięć czatu na dysku serwera** (**Ustawienia → Połączenie**, wył.). Tylko dla llama.cpp uruchomionego z `--slot-save-path ПАПКА`. Zanim slot zajmie podagent lub inny czat, pamięć podręczna bieżącego czatu trafia do pliku na dysku serwera (`POST /slots/<id>?action=save`, jeden plik `agentsim-<чат>.bin` na czat). Przed kolejnym żądaniem czatu pamięć jest przywracana (`action=restore`), więc serwer nie czyta rozmowy od nowa. Pamięć podagentów nie jest zapisywana. Próg zapisu to 8000 tokenów i można go zmienić. Krótką rozmowę serwer szybciej odczyta ponownie. Aplikacja śledzi właścicieli slotów w `slot-cache.json` w folderze danych, wspólnym dla wszystkich czatów. Wszystko odbywa się w jednej kolejce żądań do modelu. Slot jest znany, gdy włączono „Sloty llama.cpp” albo serwer ma jeden slot. Jeśli serwer nie obsługuje zapisu, aplikacja to zgłasza i nie pyta ponownie. Pliki leżą na serwerze i dla długich rozmów zajmują od setek MB do kilku GB. Usunięcie czatu nie usuwa jego pliku. Na osi czasu wczytanie ma pasek „Pamięć czatu z dysku serwera”, a podpowiedź znacznika pamięci pokazuje liczbę wczytanych tokenów.
+- **Odpowiedz ponownie.** Przycisk przy ostatniej odpowiedzi tworzy ją na nowo z tego samego żądania. Poprzednia jest zachowana jako wariant (**Ustawienia → Wygląd**, „Zachowuj poprzednie odpowiedzi”, wł.). Użyj ‹ 2/3 › do przewijania wariantów. Czat zaczyna od pokazanego wariantu i odbudowuje dla niego pamięć silnika. Edycje plików z wcześniejszych wariantów pozostają.
+- **Lista zadań agenta** nad polem wiadomości pokazuje ostatni zapis przez `todo_write`: pierścień postępu, bieżące zadanie i znaczniki ukończenia. Listę można zwinąć. Jest widoczna, dopóki pozostało zadanie do wykonania. Wyłącz ją w tych samych ustawieniach.
+- **Konspekt długiego czatu.** Pasek po prawej pojawia się od sześciu wiadomości. Pokazuje Twoje prośby, błędy, zakładki, cele i ramkę widocznej części. Kliknij, aby przejść do wiadomości. Wyłącz go w tych samych ustawieniach.
+- **Dwa czaty obok siebie** (tamże, szerokość 520 px). Kliknij czat na liście prawym przyciskiem i wybierz „Otwórz obok”. Po prawej otwiera się aktywny czat, w którym można pisać we własnym polu i zatrzymywać pracę. „Ustaw jako główny czat” zamienia czaty miejscami. Użyj menu kontekstowego karty podagenta, aby otworzyć ją obok czatu.
+- **„Zapytaj o to”.** Zaznacz fragment wiadomości. Pojawi się nad nim przycisk. Kliknij, aby dodać zaznaczenie do pola wiadomości w formie cytatu (`> …`). Wyłącz w **Ustawienia → Wygląd → Na czacie**.
+- **Ścieżki plików są linkami.** Ścieżka w `kodzie` (`src/app.py`, `src/app.py:42`, `.env`) lub względny link w odpowiedzi otwiera plik w panelu bocznym na wybranej linii. Jeśli czat zmienił ten plik, jego zmiany otworzą się w karcie „Zmiany”. `console.log` i `process.env` nie są linkami. Wyłącz w tych samych ustawieniach.
+- **Skróty na czacie.** `Alt+↑` i `Alt+↓` przechodzą do poprzedniej lub następnej wiadomości, a `Ctrl+Tab` i `Ctrl+Shift+Tab` do kart nad czatem. Zmień je w **Ustawienia → Skróty klawiszowe** lub wyłącz w **Wygląd → Na czacie**.
+- **Kolejność kart nad czatem.** Przeciągnij kartę na inną pozycję w jej grupie: przy krawędzi, wśród przypiętych lub pozostałych. Kolejność jest zapamiętywana. Wyłącz ją tamże.
+- **Wprowadzanie głosowe** (**Ustawienia → Wprowadzanie głosowe**, wył.). Kliknij mikrofon przy polu wiadomości i mów. Czas nagrania pojawia się nad przyciskiem. Kliknij ponownie, aby wstawić rozpoznany tekst, lub naciśnij `Esc`, aby anulować. Nagranie (WAV, 16 kHz, mono) trafia tylko do serwera rozpoznawania z ustawień: whisper.cpp (`whisper-server -m ggml-small.bin --port 8178`, adres `http://127.0.0.1:8178/inference`) lub zgodnego z OpenAI (`…/v1/audio/transcriptions`, np. faster-whisper-server, speaches lub LocalAI). Aplikacja pomija rozpoznawanie przeglądarki, ponieważ Edge wysyła dźwięk do chmury Microsoft. Rozpoznany tekst można wysłać od razu.
+- **Zakładki.** Przycisk zakładki przy wiadomości lub w jej menu oznacza ją paskiem po lewej. Przycisk zakładki w nagłówku pokazuje zakładki czatu, a „Zakładki” na dole paska bocznego pokazują zakładki wszystkich czatów. Kliknij zakładkę, aby otworzyć daną wiadomość.
+- **Paleta poleceń** (`Ctrl+Shift+P`). Wyszukaj dowolne działanie (nowy czat, wyszukiwanie, planowanie, tryb uprawnień, zmiana modelu, eksport, archiwum, skrócenie kontekstu, kosz, notatnik i inne) lub ustawienie. Strzałki wybierają, Enter uruchamia. Ustawienie otwiera się w swojej karcie i jest podświetlone.
+- **Skróty klawiszowe** (`F1`). Wszystkie skróty na jednej stronie. Skróty palety i ściągi zmienisz w **Ustawienia → Skróty klawiszowe**. F1–F12 można używać bez Ctrl.
+- **Strzałka w górę.** W pustym polu wiadomości przywołuje wcześniejsze wiadomości czatu od najnowszej do najstarszej. ↓ wraca w odwrotnej kolejności, jak w terminalu. Wpisany tekst pozostaje. Wyłącz w **Ustawienia → Ogólne**.
+- **Zatrzymaj rozumowanie.** Podczas rozumowania modelu pod polem wiadomości pojawia się ten przycisk. Karta podagenta ma własny przycisk, działający tylko na niego. Przyciski nie wpływają na rozumowanie drugiego agenta. Strumień odpowiedzi się urywa, tura trwa dalej, a dotychczasowe rozumowanie pozostaje w czacie. Sposób kontynuacji wybierz w **Ustawienia → Agent → Zatrzymywanie rozumowania**:
+  - **Automatycznie** (domyślnie). Wybiera „Dokończ rozumowanie”, jeśli rozumowanie jest częścią odpowiedzi wewnątrz `<think>` (llama.cpp), a w pozostałych przypadkach „Wyślij wiadomość do modelu”.
+  - **Dokończ rozumowanie.** Ta sama odpowiedź wraca do modelu z zamkniętym rozumowaniem i ostatnim zdaniem w jego imieniu („Użytkownik zatrzymał moje rozumowanie…”). Model kontynuuje odpowiedź lub wywołuje narzędzie. Serwer ma już całość w pamięci podręcznej i niczego nie czyta ponownie. Wymagany jest serwer, który umie kontynuować ostatnią wiadomość modelu. llama.cpp może to zrobić, o ile nie uruchomiono go z `--no-prefill-assistant`.
+  - **Wyślij wiadomość do modelu.** Na końcu rozmowy pojawia się wiadomość z dotychczasowym rozumowaniem i prośbą o natychmiastowe działanie. Tekst zmienisz w ustawieniach. `{reasoning}` jest miejscem na rozumowanie. Wcześniejsza rozmowa pozostaje w pamięci podręcznej.
+  - **Wyłącz rozumowanie.** Jak wcześniej, dodaje wiadomość i wyłącza rozumowanie. Serwery, które umieszczają poziom rozumowania na początku promptu (Strata, gpt-oss), ponownie odczytują przez to cały kontekst. Pierwsze trzy sposoby nie zmieniają ustawień żądania.
+- **Podsesje.** Agent może uruchomić osobną sesję przez `start_session`, jakby prosił współpracownika o pomoc. Sam opisuje zadanie. Domyślny folder jest taki jak w czacie lub należy do obszaru roboczego. Uruchomienie wymaga zgody jak inne działania. Na liście nowa sesja ma ikonę ↳. Przy wywołaniu otwiera ją przycisk „Otwórz sesję”. `session_status` pokazuje agentowi jej stan i ostatnią odpowiedź.
+- **Podagenci w tle** (**Ustawienia → Podagenci**, „Zezwól na podagentów w tle”, wł.). Po wyłączeniu `delegate_task` i `continue_subagent` nie mają parametru `background`. Główny agent zawsze czeka na wynik podagenta, nawet jeśli jego definicja przewiduje tło. Dwa żądania do lokalnego modelu z jednym slotem i tak idą po kolei. Żądania do innych modeli (`call_model`) nadal idą do własnych serwerów.
+- **Konsola czatu** (**Ustawienia → Konsola**, wł.). Przycisk w górnym pasku (lub ``Ctrl+` ``) otwiera kartę „Konsola”. Działająca w niej powłoka czatu (PowerShell na Windows, inaczej pwsh lub bash) zachowuje folder, zmienne i aktywowane środowisko między poleceniami. `Enter` uruchamia polecenie, `Shift+Enter` dodaje wiersz, `↑`/`↓` przywołują stare polecenia, `Ctrl+C` zatrzymuje działanie (powłoka uruchamia się ponownie w tym samym folderze), a `Ctrl+L` czyści konsolę. W trakcie polecenia wpisana linia trafia na jego wejście, na przykład jako odpowiedź dla programu. Agent:
+  - wraz z następną wiadomością widzi polecenia uruchomione od poprzedniej wiadomości i ich wyniki (`<terminal_activity>`, do 6000 znaków, najnowsze polecenia na początku). Można to wyłączyć.
+  - sam uruchamia polecenia przez `terminal_run`. Każde wymaga zgody, jak `run_command`. Jego polecenia mają etykietę „agent”, a karta pojawia się bez przejmowania fokusu. Polecenie może działać najwyżej 600 sekund, po czym konsola się restartuje.
+  - czyta całą konsolę przez `terminal_read`.
+  Konsola działa też w nowym czacie przed pierwszą wiadomością. Otwiera się w wybranym folderze. Pierwsza wiadomość przypisuje ją do nowego czatu i przekazuje agentowi polecenia wykonane do tej pory. Narzędzia konsoli agenta można wyłączyć osobno („Agent może pracować w konsoli”). Zatrzymanie tury zatrzymuje też jego polecenie w konsoli. Usunięcie czatu zamyka jego konsolę.
+- **Prawy przycisk.** W polach tekstowych można wycinać, kopiować, wklejać i zaznaczać wszystko. Zaznaczony tekst można skopiować.
+- **Podagenci.** Każdy ma kartę obok **Code**. Zamknij ją krzyżykiem i przywróć z paska nad czatem. Podczas wywołania narzędzia w nagłówku karty jest „Zatrzymaj bieżące narzędzie: nazwa”. Przycisk zatrzymuje tylko to wywołanie. Podaj przyczynę, jeśli chcesz. Podagent otrzyma ją jako wynik wywołania i będzie kontynuował bez narzędzia. „Anuluj” zatrzymuje całego podagenta.
+- **Sesje.** Menu kontekstowe zawiera nazwę i opis, przypinanie, archiwum, eksport, przeniesienie do obszaru, usunięcie i „Użyj”.
+- **Wiele czatów naraz.** Ctrl i kliknięcie wybierają czat, a Shift i kliknięcie zakres do ostatniego wybranego. Gdy są zaznaczone czaty, zwykłe kliknięcie też wybiera. Pasek nad listą pozwala archiwizować lub przywracać z archiwum, przypinać, przenosić do obszaru lub do Kosza (z potwierdzeniem), wybierać wszystkie widoczne czaty i anulować wybór. Wybór anulujesz też klawiszem Esc. Działające czaty nie trafiają do Kosza, o czym informuje komunikat.
+- **Kosz.** Usunięta sesja z folderem silnika i szkicem trafia do Kosza. Otwórz go przyciskiem nad listą sesji i przywróć sesję jednym kliknięciem. Po 30 dniach (**Ustawienia → Ogólne**) jest usuwana na stałe. Baza czatów jest codziennie kopiowana do `backups` w folderze danych. Przechowywanych jest siedem kopii. Dla każdej z nich okno Kosza wskazuje czaty, których nie ma na liście ani w Koszu, i pozwala je przywrócić. Pamięć silnika odbudowuje się z ich wiadomości.
+- **Eksport.** Wybierz Markdown do czytania lub wysłania, samodzielną stronę HTML działającą offline w każdej przeglądarce (Markdown renderują wbudowane marked i DOMPurify) albo JSON do ponownego importu. Dokument oznacza wiadomości użytkownika, agenta, wiadomości podczas pracy agenta i automatyczne. Wywołania zawierają argumenty i wyniki (długie wyniki są skracane do 20 000 znaków). Podagenci mają własną sekcję.
+- **Wyszukiwanie we wszystkich czatach.** `Ctrl+K` szuka w nazwach i treści: w Twoich wiadomościach, odpowiedziach agenta, wywołaniach z argumentami i wynikami oraz rozmowach podagentów. Wszystkie słowa muszą pasować w jednym miejscu. Wielkość liter nie ma znaczenia. Kliknięcie otwiera sesję i podświetla wiadomość.
+- **Filtry wyszukiwania.** Pod polem wyszukiwania (`Ctrl+K`) „Zakładki” ograniczają wyniki do oznaczonych wiadomości, a „Błędy narzędzi” do nieudanych wywołań. Są też filtry okresu (dziś, 7 dni, 30 dni) i folderu projektu. Filtry działają bez zapytania, na przykład do znalezienia wszystkich błędów z tygodnia.
+- **Limit tury** (**Ustawienia → Agent**, wył.). Po ustalonym czasie (30 minut) lub liczbie wywołań narzędzi głównego agenta (100), przed następnym wywołaniem pojawia się pytanie. Wybierz „Kontynuuj”, „Zatrzymaj turę” lub „Odpowiedz teraz bez narzędzi” na karcie albo przyciskami w Telegramie. Aplikacja też wysyła powiadomienie. „Kontynuuj” przyznaje drugi taki sam limit. Własna odpowiedź tekstowa również wznawia turę, a jej słowa trafiają do agenta. Tam też ustawisz czas oczekiwania i działanie bez odpowiedzi.
+- **Wykrywanie pętli** (tamże, wł.). Gdy to samo narzędzie z tymi samymi argumentami jest wywołane z rzędu, przy trzecim wywołaniu agent otrzymuje sugestię zmiany podejścia. Przy piątym tura zatrzymuje się i wyświetla pytanie. Jeśli nie odpowiesz przez pięć minut, agent dostaje wiadomość, że prawdopodobnie się zapętlił. Przestaje wywoływać narzędzia i opisuje próby oraz przyczynę zatrzymania. U podagenta ponowne wywołanie zostaje po prostu zablokowane. Liczby i czas można zmienić.
+- **Cel: `/goal условие`**. Agent od razu pracuje nad warunkiem i kontynuuje turę po turze. Po każdej turze sprawdza się, czy cel został osiągnięty. Jeśli jeszcze nie, agent dowiaduje się, czego brakuje, i kontynuuje sam. Taka wiadomość nosi etykietę „Praca nad celem”. Cel osiągnięty lub nieosiągalny zostaje wyczyszczony. Czat pokazuje przyczynę, a aplikacja wysyła powiadomienie.
+  - `/goal` pokazuje warunek, czas, tury, sprawdzenia i ostatni wynik. `/goal clear` (także `stop`, `off`, `reset`, `none` lub `cancel`) usuwa cel. Nowe `/goal` zastępuje poprzednie. Jest jeden cel na czat i pozostaje po restarcie aplikacji.
+  - Nad polem wiadomości panel celu pokazuje warunek, stan i ostatnie sprawdzenie. Kliknij po szczegóły, wybierz ×, aby wyczyścić, lub „Kontynuuj”, aby wznowić.
+  - Cel zatrzymuje się do Twojej wiadomości, gdy tura zostanie zatrzymana lub przerwana błędem, agent nie użyje narzędzi przez kilka tur z rzędu (3), zostanie osiągnięty limit tur (30, 0 oznacza brak limitu) albo sprawdzenie trzy razy nie uzyska odpowiedzi. Jeśli działają polecenia w tle lub podagenci, sprawdzenie czeka na turę, po której nic już nie działa.
+  - **Kto sprawdza** (**Ustawienia → Agent → Cel**). Domyślnie model czatu otrzymuje ponownie ostatnie żądanie z tymi samymi ustawieniami i narzędziami, jego odpowiedź i pytanie o osiągnięcie celu. Odpowiedź JSON podaje stan: osiągnięty, nieosiągnięty lub nieosiągalny, i przyczynę. Serwer ze skeszowaną rozmową czyta tylko pytanie, które nie trafia do pamięci czatu. Możesz też wybrać model z „Inne modele”, aby spojrzał na sprawę świeżo. Otrzymuje rozmowę w formie tekstu.
+  - Sprawdzenie widzi tylko czat i nie uruchamia poleceń, więc podaj warunek możliwy do potwierdzenia z wyników, np. „`npm test` przechodzi, pozostałe testy niezmienione”.
+- **Zaplanowane zadania** (**Ustawienia → Harmonogram**). Prompt uruchamia się sam raz o wskazanej dacie i godzinie, codziennie, w wybrane dni tygodnia lub co N minut (od 5). Może otwierać nowy czat przy każdym uruchomieniu, w wybranym lub tymczasowym folderze, albo używać wybranego czatu. Jeśli ten czat jest zajęty, zadanie czeka do końca tury. Wiadomość ma etykietę „Zaplanowane: nazwa”. Widoczny czat się nie zmienia. Każde zadanie ma przełącznik, „Uruchom teraz” i czas ostatniego oraz następnego uruchomienia. Harmonogram działa przy otwartej aplikacji. Pominięte uruchomienia nie są nadrabiane. Główny przełącznik znajduje się tamże.
+- **Gotowość polecenia w tle.** `run_command` przyjmuje `wait_for`, wyrażenie regularne dopasowujące tekst, który gotowy serwer wypisuje (bez rozróżniania wielkości liter, np. `Listening on|ready in`), i `wait_timeout` (domyślnie 60 sekund, najwyżej 600). Polecenie rusza w tle, a wywołanie czeka na dopasowany wiersz. Zwraca `ready: true` z wierszem i końcem wyjścia albo `ready: false` z przyczyną, jeśli polecenie wcześniej się zakończyło lub minął czas. Jeśli kończy się błędem zaraz po dopasowaniu, na przykład powłoka powtórzyła treść polecenia w błędzie, wynik też jest `ready: false`. Agent nie musi zgadywać czasu oczekiwania ani odpytywać wyjścia.
+- **Polecenia w tle.** Gdy sesja ma aktywne polecenia agenta w tle, pod polem wiadomości pojawia się etykieta „w tle: N”. Otwiera listę ze stanem, czasem, kodem wyjścia, wyjściem i przyciskiem „Zatrzymaj”. Agent dowiaduje się o zatrzymaniu od razu lub z następną wiadomością. Przy zamykaniu aplikacja pyta o zgodę, jeśli działają polecenia w tle, bo zatrzymają się z silnikiem.
+- **Pytanie bez odpowiedzi.** Jeśli nie odpowiesz na pytanie `ask_user` w wybranym czasie (**Ustawienia → Agent**, domyślnie 10 minut, minimum minuta lub „Czekaj na odpowiedź”), pytanie zostanie wycofane, a agent będzie pracował sam. Na końcu powie, co założył. Karta pytania odlicza czas. Nie dotyczy to zgód na działania.
+- **Powiadomienia Telegram** (**Ustawienia → Powiadomienia**, domyślnie wył.). Potrzebujesz tokena własnego bota od @BotFather i identyfikatora czatu. Agent otrzymuje `send_notification` (tekst, Markdown lub HTML Telegrama, z powrotem do zwykłego tekstu w przypadku błędu składni) i instrukcję powiadamiania przed działaniem wymagającym zgody, przed pytaniem i po długim zadaniu. Podpowiedź wymienia narzędzia wymagające obecnie zgody. Jeśli agent nie wysłał zapowiedzi, aplikacja powiadamia o pojawieniu się pytania lub prośby o zgodę. Wysyła je aplikacja. Token jest szyfrowany jak klucz API i nie trafia do agenta, strony ani czatów. „Wyślij test” sprawdza ustawienie.
+- **Pytania z wariantami.** `ask_user` przyjmuje `options`, od dwóch do sześciu krótkich odpowiedzi. Karta pokazuje je jako przyciski; obsługują je też klawisze 1–9, gdy kursor jest poza polem wiadomości. Można wpisać własną odpowiedź. W Telegramie przyciski są pod wiadomością. Agent dostaje wskazówkę, aby podawać warianty, gdy odpowiedź jest wyborem.
+- **Odpowiedzi z Telegrama** (tamże, „Odpowiadaj agentowi z Telegrama”, wł.). Pytanie (`ask_user`) przychodzi jako wiadomość z polem odpowiedzi lub przyciskami. Odpowiedź trafia do agenta. Czat pokazuje „Odpowiedziano z Telegrama”, a telefon otrzymuje „✅ Odpowiedź wysłana agentowi”. Gdy czeka jedno pytanie, wystarczy zwykła wiadomość. `/skip` lub `-` pomijają odpowiedź, `/status` pokazuje oczekujące pytania, `/help` (i `/start`) wyświetla pomoc. Polecenia nie liczą się jako odpowiedzi. Aplikacja bierze pod uwagę tylko wiadomości z podanego czatu i tylko gdy pytanie jest otwarte. Stare wiadomości i odpowiedzi na zamknięte pytania nie trafiają do agenta. Potrzebny jest numeryczny identyfikator prywatnego czatu z botem. Bot jest odpytywany, dopóki istnieje pytanie bez odpowiedzi.
+- **Zgody z Telegrama** (tamże, „Zatwierdzaj działania z Telegrama”, wł.). Prośba o zgodę zawiera „✅ Zezwól”, „❌ Odmów” i szczegóły działania (polecenie, ścieżkę lub narzędzie). Przycisk działa tylko dla własnej otwartej karty i tylko po kliknięciu przez Ciebie w prywatnym czacie z botem. Odpowiedź w aplikacji usuwa przyciski z telefonu. Stary przycisk informuje, że pytanie jest już zamknięte. Tekst nie udziela zgody. Jeśli okno jest na wierzchu, wiadomość jest wysyłana po 30 sekundach i tylko gdy jeszcze nie odpowiedziałeś.
+- **Powiadomienia Windows** (**Ustawienia → Powiadomienia**, wł.). Gdy okno jest zminimalizowane lub w tle, „Gotowe: czat” pokazuje początek odpowiedzi i czas tury. „Twój agent ma pytanie” lub „Wymagana zgoda” pozostaje do zamknięcia. Kliknięcie otwiera czat. Każdy rodzaj ma przełącznik. Są też „Z dźwiękiem” (wył.) i „Pokaż test”. Okno aplikacji ma wcześniej nadane uprawnienie do powiadomień we własnym profilu przeglądarki.
+- **Wiadomość podczas pracy agenta** domyślnie czeka na koniec bieżącego kroku bez przerywania rozumowania. Trafia do agenta po najbliższym wywołaniu narzędzia albo od razu podczas planowania. Jeśli agent pisze końcową odpowiedź, wiadomość zaczyna następną turę i nie przepada. Poprzednie przerywanie od razu można włączyć w **Ustawienia → Agent**.
+- **Cofnij wiadomość.** Dopóki wiadomość wysłana podczas pracy czeka na koniec kroku, ma etykietę „oczekiwanie na koniec kroku agenta” i przycisk „Cofnij wiadomość”. Kliknięcie usuwa ją z czatu i zwraca do pola wiadomości, więc agent jej nie dostanie. Jeśli już ją odebrał, wiadomość pozostaje, a aplikacja informuje, że jest za późno.
+- **Szkice na liście czatów.** Jeśli w czacie został niewysłany tekst, obok niego na liście widać ołówek. Przy otwartym czacie ołówek jest ukryty. Wyłącz w **Ustawienia → Wygląd**.
+- **Pliki tury i cofanie.** Przy odpowiedzi z tury, w której agent lub jego podagenci zmienili pliki narzędziami zapisu i edycji, jest „Pliki tej tury”. Karta zmian zawiera link do plików ostatniej tury. Okno pokazuje listę i różnice wobec stanu sprzed tury. Kliknij „Cofnij tę turę” dwa razy, aby przywrócić kopie wykonane przed zapisem i usunąć utworzone pliki. Razem z nią cofają się późniejsze tury z edycjami. Okno podaje ich liczbę. Najpierw sprawdzany jest cały plan. Jeśli po agencie plik zmieniło polecenie, edytor lub Ty, cofanie nie rozpocznie się i nic nie nadpisze. Ten mechanizm nie kopiuje i nie cofa zmian z poleceń konsoli. Agent otrzymuje informację o przywróceniu plików.
+- **Cofanie zmian wykonanych poleceniami** (**Ustawienia → Agent → Zmiany plików**, „Kopiuj pliki przed poleceniami konsoli”, wł.). Przed `run_command` aplikacja zapisuje stan plików projektu w ukrytym repozytorium Git czatu, w folderze silnika (`runtime/<id>/core/shadow.git`). Nie dotyka `.git` projektu, a sam projekt nie musi mieć repozytorium. Po poleceniu zapisuje poprzednią zawartość zmienionych plików. Dzięki temu „Cofnij tę turę” przywraca też zmiany z poleceń, np. formatera, generatora lub `git checkout`, usuwa utworzone pliki i odzyskuje usunięte. Wymagany jest Git. Polecenia w tle nie są śledzone. W folderach z ponad 20 000 plików (po wykluczeniu `node_modules`, `.venv`, `build` i podobnych) kopie nie są tworzone.
+- **Przegląd zmian fragmentami** (tamże, wył.). Przed `write_file`, `edit_file` lub `multi_edit` w pliku projektu pojawia się karta z różnicami podzielonymi na fragmenty. Każdy można zaznaczyć lub odznaczyć i dodać komentarz dla agenta. Zapisywane są tylko zaakceptowane fragmenty. Agent dowiaduje się, które odrzucono. „Zaakceptuj wszystko” stosuje całą zmianę, a „Odrzuć wszystko” ją odrzuca. Dotyczy tylko głównego agenta. Domyślnie karta jest dostępna także w trybie pełnego dostępu.
+- **Utracono połączenie z serwerem modelu** (**Ustawienia → Połączenie**, wł.). Jeśli sieć lub serwer przerwie turę (brak połączenia, rozłączenie, przekroczenie czasu lub błąd 5xx), tura wznawia się po 10 sekundach, do trzech prób. Liczbę i odstęp można zmienić. Przerwana odpowiedź pokazuje każdą próbę. Powiadomienie o ukończeniu wtedy nie przychodzi.
+- **Model zapasowy** (tamże, domyślnie „Brak”). Po wyczerpaniu prób czat kontynuuje turę na wybranym profilu z „Inne modele”. Używa adresu, modelu, dostawcy i klucza profilu. Klucz nie trafia do strony. Aplikacja sprawdza główny serwer co minutę. Jeśli odpowie, następna tura wróci do niego, z oznaczeniem w czacie.
+- **Skład kontekstu** (panel statystyk) to wbudowane rozszerzenie `context-breakdown` z folderu `sim_gui/builtin_extensions`. Działa w tej samej izolacji co własne rozszerzenia i widzi tylko kontekst, stan i statystyki czatu. Wyłączysz je w **Ustawienia → Rozszerzenia** („Wbudowane”). Pasek i wiersze pokazują wiadomości (w tym liczbę wyników narzędzi), schematy narzędzi wbudowanych i MCP, prompt systemowy, katalog umiejętności, pliki pamięci (instrukcje i notatki projektu, notatnik), zapas na automatyczne skracanie i wolną przestrzeń. Listy narzędzi i plików pamięci są rozwijane. Odroczone narzędzia oczekujące na `tool_search` są osobno, bo nie liczą się do kontekstu. Po każdej turze silnik szacuje wynik i koryguje go danymi z odpowiedzi serwera. „Policz dokładnie” używa tokenizatora serwera (`/tokenize` w llama.cpp i Strata). Tam jest także „Skróć teraz”.
+- **Rozszerzenia** (**Ustawienia → Rozszerzenia**). Wbudowane („Skład kontekstu” i „Oś czasu tury”) są od razu włączone. Można je wyłączyć polem wyboru. Nie można ich usunąć. Własny blok to folder `extensions/<id>` w folderze danych z `extension.json` i `block.js`. Manifest wskazuje jedno lub więcej miejsc: `activity` — panel statystyk, `panel` — karta Rozszerzenia w panelu bocznym (można ją przypiąć), `tab` — własna karta obok **Code**, `composer` — wiersz pod polem wiadomości. Blok może poprosić o otwarcie swojej karty (`AgentSim.openTab()`), ale rysuje tylko we własnej ramce z tytułem. Działa w izolowanym oknie (`extension.html`) bez sieci i dostępu do aplikacji, jej tokena i plików. Otrzymuje tylko dane wymienione w manifeście (`session`, `stats`, `context`, `tools`, `changes`, `messages`, `server`, `timeline`). Ustawienia pokazują zakres danych, z wyróżnieniem treści rozmowy. Włącz nowe rozszerzenie polem wyboru. Dla przycisków bloku aplikacja może przeliczyć kontekst, policzyć go dokładnie lub go skrócić w bieżącym czacie. Dostępne są tylko działania wymienione w manifeście (`actions`), widoczne w ustawieniach pod „Może: …”. Są trzy przykłady (`context-bars`, `tool-usage` i `context-line`, czyli wiersz pod polem wiadomości otwierający własną kartę po kliknięciu) i „Kopiuj dokumentację dla AI”. Format opisano w [docs/EXTENSIONS.ru.md](EXTENSIONS.ru.md), aby inna AI mogła napisać blok.
+- **Zachowuj kontekst między wiadomościami** (**Ustawienia → Agent**, wył.). W trybie `agent` po odpowiedzi w historii zwykle zostaje tylko tekst końcowy. Wywołania i ich wyniki są odrzucane, więc kontekst przy następnej wiadomości jest krótszy. Po zaznaczeniu zapisywana jest cała tura: wywołania, wyniki i odpowiedź, bez rozumowania. Zapis przetrwa restart silnika. Agent pamięta wyniki narzędzi, ale kontekst rośnie szybciej, więc przy długich czatach warto go skracać.
+- **Okno ustawień.** Zmień rozmiar, przeciągając prawy dolny róg. Przycisk w nagłówku lub podwójne kliknięcie go maksymalizuje. Rozmiar jest zapamiętywany. Karty są zgrupowane jako Aplikacja, Model, Agent i Narzędzia.
+- **Wyszukiwanie ustawień.** Pole nad kartami (`Ctrl+F` w oknie ustawień) przeszukuje nazwy, opisy i karty. Wybierz wynik, aby otworzyć kartę i podświetlić ustawienie. Wartość zmieniona od domyślnej ma etykietę „zmieniono” i przycisk „przywróć”. Podpowiedź pokazuje wartość domyślną aplikacji lub `config.ini` silnika.
+- **Karty nad czatem.** Karty przeglądarki i zmian pozostają po wybranej stronie paska podczas przewijania. Mogą być po lewej za **Code** lub po prawej przy krawędzi. Wybierz pozycję w **Ustawienia → Wygląd → Karty nad czatem** albo w menu karty. Dla karty podagenta lub rozszerzenia wybierz „Przypnij po lewej” lub „Przypnij po prawej”. Nie przewija się wtedy z innymi kartami i nie ma przycisku zamknięcia. „Odepnij” przywraca jej miejsce. Podagenta przypina się według nazwy we wszystkich czatach. Lista przypiętych i przyciski odpięcia są w tych samych ustawieniach.
+- **Zmiany w karcie.** Przycisk z ramką w panelu „Zmiany” i w otwartej różnicy pliku otwiera kartę nad czatem. Po lewej są pliki sesji lub Git z liczbą wierszy, a po prawej różnica wybranego pliku na całej szerokości. Lista śledzi zmiany, a otwarta różnica odświeża się po zmianie pliku. Jeśli włączysz „Otwieraj zmiany w karcie” (**Ustawienia → Wygląd**), „Pokaż zmiany” otworzy tę samą kartę. Karta pozostaje po przejściu do innego czatu i pokazuje jego zmiany.
+- **Osobna pamięć KV dla każdego czatu** (**Ustawienia → Połączenie**, „Sloty llama.cpp”, wył.). Każdy czat zajmuje własny slot serwera (`id_slot` w żądaniu). Podagenci biorą wolne sloty, a potem sloty dawno nieotwieranych czatów. Gdy wszystkie są zajęte, miejsce oddaje najdawniej otwierany czat. Do wielu slotów potrzeba `llama-server -np 4`. Jeśli serwer nie działa z `--kv-unified`, kontekst dzieli się na sloty (`ctx-size / np` na slot). Aplikacja odczytuje liczbę od serwera (`/props` → `total_slots` lub `/slots`), bez wnioskowania z dostawcy. Serwer, który nie zgłasza slotów (np. Strata), dostaje żądania jak wcześniej. Numer slotu widać w „Skład kontekstu”.
+- **Rozmiar okna.** Okno wraca do rozmiaru i położenia z chwili zamknięcia. Zmaksymalizowane wraca jako zmaksymalizowane. Aplikacja sprawdza zapis względem podłączonych monitorów. Okno ma co najmniej 640×420, mieści się na ekranie i jest w pełni widoczne. Z odłączonego monitora przechodzi na środek głównego.
+
+## Statystyki i panele
+
+**Statystyki wszystkich czatów** (**Ustawienia → Statystyki**. Stronę wyłączysz w **Wygląd → Na czacie**). Za 7, 30 lub 90 dni widać tury, tokeny odczytane i zapisane, czas, udział promptów z pamięci podręcznej i utraconą część pamięci. Wykres według dni pokazuje odczytane i zapisane tokeny, czas, tury lub pamięć podręczną, z podpowiedzią na słupku. Tabela według modeli pokazuje tury, tokeny, czas, tokeny/s dla całej tury i pamięć podręczną. Widać najdłuższe tury i czaty zużywające najwięcej tokenów. Kliknięcie otwiera czat przy odpowiedzi. Dane dotyczą głównego agenta i pochodzą z danych zapisanych przy odpowiedzi. Starsze odpowiedzi sprzed rejestrowania tokenów liczą się tylko czasem. Od tej wersji model zapisuje się przy odpowiedzi. Starsze odpowiedzi używają modelu czatu.
+
+**Oś czasu tury** to wbudowane rozszerzenie z własną kartą nad czatem. Wyłączysz je w **Ustawienia → Rozszerzenia**. Pokazuje tory „Model” (oczekiwanie na model, odczyt promptu, rozumowanie, generowanie), „Narzędzia”, „Ty” (oczekiwanie na zgodę lub odpowiedź) i po jednym torze na podagenta. Paski są na osi czasu, a wywołania równoległe w osobnych wierszach. Na górze są ostatnie tury z miniaturowym paskiem, sumy według rodzaju pracy z udziałem w turze, czas „pozostałe” dla silnika i aplikacji oraz udział promptów odczytany z pamięci podręcznej serwera. Podpowiedź paska pokazuje początek i czas trwania. Przy odczycie promptu podaje też ilość z pamięci i powód utraty. Zmień powiększenie przez „−”, „Dopasuj do szerokości”, „+” lub Ctrl i rolkę. Bieżąca tura aktualizuje się na żywo.
+
+Pod polem wiadomości jest pierścień zajętości kontekstu, tokeny i szybkość. Kliknij, aby zobaczyć statystyki: kontekst, czas pracy, prędkość, tokeny wejściowe i wyjściowe, liczbę wywołań oraz zmiany plików. Czas pracy obejmuje czekanie na narzędzie lub zgodę. Prędkość liczy się tylko za czas generowania, bez czekania na narzędzia i odczytu promptu.
+
+Dla Strata pojawia się poniżej „Serwer modelu” na podstawie `/metrics`. Pokazuje, co model robi (czyta prompt z procentem i paskiem, rozumuje lub pisze odpowiedź), szybkość generowania i czytania promptu, udział zaakceptowanych szkiców i trafienia w pamięci podręcznej, obciążenie GPU, pamięć wideo, CPU, RAM oraz wykres prędkości. Fazę widać też w pasku stanu pod polem wiadomości. Podczas pracy dane odświeżają się co 1,5 sekundy. Serwer bez `/metrics` jest odpytywany rzadko i nie ma tego panelu.
+
+Dostawca „Auto” odpytuje `/health`. Jeśli odpowiedź zawiera `"service": "strata"`, silnik traktuje serwer jak Strata i wysyła `reasoning_effort` (low/medium/high lub `none` bez rozumowania). W przeciwnym razie adres z `/v1` jest uznawany za llama.cpp, jak wcześniej. Wybranego dostawcę i poziom rozumowania widać w panelu aktywności.
+
+**Ustawienia generowania** mają osobną kartę **Ustawienia → Generowanie**. U góry są zestawy („Domyślne serwera”, „Precyzyjne”, „Zrównoważone”, „Kreatywne”, zmieniające tylko temperaturę, top-p, top-k i min-p) i podsumowanie każdego żądania. Niżej są „Losowość”, „Powtórzenia” oraz „Długość i powtarzalność”. Każdy parametr ma suwak z dokładną wartością i przełącznik „własna wartość”. Gdy jest wyłączony, parametr nie jest wysyłany, a szary wiersz pokazuje wartość serwera (z `/props` w llama.cpp i Strata). W „Zaawansowane” dodasz dowolne inne pola JSON, sprawdzane podczas pisania. Pola `messages`, `model`, `tools` i `stream` są zablokowane. Wybrane wartości trafiają do każdego żądania modelu (główna tura, planowanie, podagenci i kontynuacja po „Zatrzymaj rozumowanie”) i zastępują wartości silnika. Kara za powtórzenia idzie jako `repetition_penalty` i `repeat_penalty` (nazwa llama.cpp). Zmiany działają od następnej wiadomości bez restartu.
+
+„Jedno żądanie do modelu naraz” (**Ustawienia → Połączenie**, domyślnie wł.) ustawia żądania generowania wszystkich czatów, podagentów i faz tury w kolejce ze wspólnym plikiem blokady w folderze danych. Pod polem wiadomości widać wtedy „Oczekiwanie na zwolnienie modelu”. Listy modeli i sprawdzenia stanu nie czekają w kolejce.
+
+Kontekst jest odczytywany z serwera przy starcie sesji: w llama.cpp i Strata z `/props` lub `/slots` (przydzielony kontekst, bez używania `n_ctx_train` z listy modeli), u innych z `/v1/models`, w Ollama z `/api/show`.
+
+Czat śledzi dół, aż przewiniesz w górę, i wznawia śledzenie po powrocie na dół. Rozwijanie wywołań, obrazy i powiększanie pola wiadomości tego nie zakłócają.
+
+Bloki kodu `svg` i `html` można wyświetlić po renderowaniu. Przycisk obok „Kopiuj” zastępuje kod wynikiem, z animacjami i skryptami. Renderowanie działa w odizolowanej ramce (`sandbox="allow-scripts"` bez wspólnego origin), która nie ma dostępu do okna aplikacji, jego tokena i lokalnych usług HTTP. Może ładować tylko zasoby HTTPS.
+
+„Planowanie” pod polem wiadomości w trybie `agent` przełącza osobną fazę od następnej wiadomości bez restartu. Plan widać jako osobny krok `planning` wśród wywołań narzędzi. Liczba w **Ustawienia → Agent** pozostaje wartością zapasową. Tam można wyłączyć automatyczne rozpoznawanie.
+
+Po odpowiedzi wszystko przed tekstem końcowym (tekst pośredni, rozumowanie, wywołania) zwija się do wiersza „Praca · czas · N wywołań”. Kliknij, aby rozwinąć. Kartę zmienionych plików zamkniesz krzyżykiem i przywrócisz przyciskiem w nagłówku czatu.
+
+Przycisk pinezki przenosi bieżącą kartę panelu obok czatu. Można przypiąć kilka kart. Strzałka w nagłówku każdej ustawia ją po lewej lub prawej.
+
+## Narzędzia, MCP i uprawnienia
+
+**Ustawienia → Narzędzia** pokazuje wszystkie narzędzia z opisami, wyszukiwaniem i przełącznikami. Aplikacja pobiera listę z silnika w tle i zapisuje ją w pamięci podręcznej, bez tworzenia czatu. Silnik odpowiada też przy wyłączonym serwerze modelu.
+
+**Ustawienia → Serwery MCP:**
+
+- Dodaj serwer z formularza lub wklejając JSON z kluczem `mcpServers`. Możesz edytować, usuwać i przywracać serwery.
+- Sprawdź stan, błąd i narzędzia każdego serwera. Restart dotyczy bieżącej sesji, a przy jej braku serwer jest sprawdzany w tle.
+- „Bez pytania” dla pojedynczego narzędzia lub zezwolenie na cały serwer. Przy zezwoleniu na serwer można odznaczyć określone narzędzie, aby nadal pytało.
+- Reguły poszczególnych wywołań z dokładnym dopasowaniem argumentów.
+
+Regułę utworzysz także z karty zgody przez **Zawsze zezwalaj na to narzędzie** lub **Zawsze zezwalaj na to wywołanie**. Nowa reguła działa od razu w aktywnych sesjach. Ustawienia zapisują się w Desktop. Plik silnika pozostaje bez zmian.
+
+**Zawsze odmawiaj** na karcie zgody pozwala zablokować całe narzędzie, polecenia o tym samym początku (`run_command(git push*)`) lub daną ścieżkę. Reguła trafia do `deny` (**Ustawienia → Uprawnienia**) i od razu działa we wszystkich sesjach. Bieżące wywołanie zostaje odrzucone.
+
+**Hooki** (**Ustawienia → Hooki**, wył.) to polecenia uruchamiane przed lub po wywołaniu narzędzia o nazwie pasującej do wyrażenia regularnego (`write_file|edit_file`, `run_command`, `mcp__.*`). Polecenie działa w folderze projektu. Otrzymuje JSON na standardowym wejściu (`event`, `tool`, `args` i po wywołaniu `result`). Przed wywołaniem kod 0 oznacza kontynuację, a JSON `{"decision": "allow" | "deny" | "ask", "reason", "updated_input"}` może wybrać działanie lub zmienić argumenty. Kod 2 blokuje wywołanie z powodem odczytanym ze stderr. Po wywołaniu kod 2 przekazuje stderr agentowi, aby naprawił problem (np. błąd lintera). `{"message": "..."}` z kodem 0 także trafia do agenta. Przy innym kodzie lub przekroczeniu czasu aplikacja informuje i kontynuuje. „allow” nie omija reguły odmowy w uprawnieniach. Pełny opis jest na tej samej karcie.
+
+**Profile ustawień** (**Ustawienia → Profile**). Zapisz bieżące ustawienia połączenia i agenta pod nazwą, np. „Lokalnie, jeden slot” lub „Chmura, szybko”. Wybierz profil w ustawieniach lub przełączniku pod polem wiadomości. Gwiazdka oznacza zmiany po zastosowaniu. Profil obejmuje serwer, model, parametry generowania, tryby, podagentów, MCP, limity i zaszyfrowaną kopię klucza API niewysyłaną do strony. Profil stosuje się jak zwykłe ustawienia. Czaty przejmą je z następną wiadomością.
+
+**Narzędzia MCP w tle** (**Ustawienia → Serwery MCP**, wył.). Narzędzie MCP zyskuje `run_in_background` jak polecenie konsoli w tle, a agent otrzymuje wskazówkę. Wywołania sprawdza się i zatwierdza jak zwykle. Reguły, „Bez pytania” i karta zgody widzą tylko argumenty narzędzia. Wywołanie dalej działa samodzielnie. Agent dostaje numer zadania i kontynuuje, a na końcu otrzymuje wynik jak po zakończeniu polecenia w tle. Lista pod polem wiadomości pokazuje je jako „MCP serwer/narzędzie …” z przyciskiem „Zatrzymaj”. `task_output`, `task_wait` i `task_stop` też je obsługują. Nieukończone wywołanie jest anulowane po godzinie. Obrazy nie zostają w wyniku tła, więc po nie uruchom narzędzie zwyczajnie. `ask_user` nie działa w tle. Przełącznik działa od następnej wiadomości, gdy silnik uruchomi się ponownie.
+
+**Ustawienia → Uprawnienia** określa tryb i własne reguły `allow`, `ask` i `deny` w formacie `run_command(git status*)`. Odmowa ma pierwszeństwo.
+
+Narzędzia agenta:
+
+| Narzędzie | Działanie |
+| --- | --- |
+| `agent_pause` | Czeka do 300 sekund jednorazowo, łącznie do 900 sekund w turze. W czacie widać odliczanie i „Kontynuuj teraz”. „Zatrzymaj” przerywa oczekiwanie. |
+| `mcp_restart`, `mcp_status` | Ponowne uruchomienie i stan wybranych serwerów MCP bez restartowania agenta. |
+| `session_mcp` | Podłącza własny serwer MCP na czas sesji: skrypt Pythona z folderów projektu lub adres HTTP w `localhost`, pętli zwrotnej lub sieci prywatnej. Polecenia add, restart, disable i remove działają tylko dla serwerów utworzonych przez tę sesję. |
+| `notebook_search`, `notebook_read`, `notebook_save`, `notebook_edit`, `notebook_delete` | Wspólny notatnik: wyszukiwanie według słów, czytanie całości stronami, edycja fragmentu, dopisywanie i zmiana nazwy. |
+| `send_notification` | Informacja na telefon przez Twojego bota Telegram przed działaniem wymagającym zgody, przed pytaniem lub po długim zadaniu. Dostępne tylko przy włączonych powiadomieniach. |
+
+## Notatnik i instrukcje
+
+**Notatnik** to osobista pamięć długoterminowa agenta dla wszystkich sesji. Zawiera informacje o Tobie i Twoich projektach, sprawdzone fakty o narzędziach, błędy i wnioski. Do promptu systemowego trafiają tylko zasady prowadzenia notatnika. Lista tytułów trafia do agenta z pierwszą wiadomością i po zmianie listy. Dawniej tytuły były częścią promptu systemowego, a każda nowa notatka zmuszała serwer do odczytu całego kontekstu od nowa. Poprzedni wariant jest w **Ustawienia → Agent** („Tytuły notatek w prompcie systemowym”). Agent sam pobiera treść notatki. Po włączeniu „Dołączaj notatki do wiadomości” notatki z podobnymi słowami są automatycznie dołączane. Notatki widać w panelu bocznym, gdzie można je edytować i usuwać. Domyślnie agent prowadzi notatnik bez zgody. Włącz pytanie w **Ustawienia → Agent**.
+
+**Umiejętności** (**Ustawienia → Umiejętności**). Umiejętność to folder z `SKILL.md` i polami frontmatter `name`, `description` oraz opcjonalnym `disable-model-invocation`. Zainstaluj przyciskiem „Z folderu…”, „Z pliku ZIP…” albo linkiem GitHub do repozytorium (`https://github.com/owner/repo`), jego folderu (`…/tree/main/skills/name`) lub samego `SKILL.md`. Pobierane są tylko foldery umiejętności. Przy zainstalowanym Git aplikacja klonuje z `--depth 1 --filter=blob:none --sparse` i stosuje `sparse-checkout` do potrzebnych folderów. Listę pobiera z drzewa repozytorium bez plików. Bez Git odczytuje drzewo przez API GitHub i pobiera tylko potrzebne pliki. Jeśli w źródle jest kilka umiejętności, wszystkie odpowiednie są instalowane, pozostałe wymieniane jako pominięte. Istniejącą nazwę można nadpisać tylko przyciskiem „Zastąp”. Aplikacja tylko kopiuje pliki, bez uruchamiania zawartości. Odrzuca wpisy archiwum poza folderem i ogranicza wielkość i liczbę plików.
+
+W polu „Gdzie instalować” wybierz **folder testowy** (domyślnie `skills-test` w folderze danych), główny `~/.agent_sim/skills`, folder silnika `agent_sim/skills` lub **własny folder** przez „Wybierz folder”. Folder testowy lub własny jest dołączany do silnika jako dodatkowy. Możesz sprawdzić umiejętność na czacie, potem wybrać folder główny i zainstalować ją tam. Lista pokazuje źródło umiejętności. Jeśli umiejętność o tej samej nazwie z folderu o wyższym priorytecie ją przesłania (główny > testowy > silnika), jest oznaczona jako „ukryto”. Możesz wyświetlić `SKILL.md`, otworzyć folder i usunąć umiejętność dwoma kliknięciami. Interfejs nie usuwa umiejętności z folderu silnika. Silnik czyta je przy starcie, więc zmiany obowiązują od następnej wiadomości.
+
+**Dwa rodzaje pamięci agenta.** Notatnik jest na informacje prawdziwe w wielu projektach: kim jesteś, Twoje preferencje i środowisko, zachowanie narzędzi, gdzie czego szukać i wnioski z przyczyną. Wyniki wywołań, logi, wersje i jednorazowe błędy nie są tam zapisywane, ponieważ się starzeją, a pojedynczy błąd może się nie powtórzyć. Informacje dotyczące jednego projektu agent zapisuje w jego `AGENTS.md` (lub istniejącym `Agent.md` albo `CLAUDE.md`): układ projektu, sposób budowania i sprawdzania, kontekst bieżącego zadania, sprawdzone metody i pułapki. Jeśli plik istnieje, agent ma go przeczytać przed pracą. Jeśli nie, ma go utworzyć, gdy pojawi się coś do zapamiętania. Wyłącz to przełącznikiem „Agent prowadzi notatki projektu” w **Ustawienia → Agent**. Prompt zawiera tylko informację, czy plik jest, więc edycja pliku nie unieważnia pamięci podręcznej promptu.
+
+**Instrukcje projektu** to reguły w `AGENTS.md` (też `Agent.md` lub `CLAUDE.md`): jak budować, w jakim stylu pracować i czego nie dotykać. W oknie odczytasz lub utworzysz plik, napiszesz go ręcznie lub zlecisz agentowi. Dołączanie do kontekstu włączysz w tym oknie lub w **Ustawienia → Agent**. Plik jest czytany przed każdą turą.
+
+## Języki, skróty i liczba klatek
+
+Interfejs obsługuje 15 języków: angielski, rosyjski, ukraiński, polski, niemiecki, francuski, hiszpański, portugalski, chiński, koreański, wietnamski, hindi, bengalski, arabski i urdu. Tłumaczenia są w [sim_gui/frontend/locales](../sim_gui/frontend/locales), a źródłem jest `en.json`. Dla nowego języka skopiuj `en.json`, nazwij plik kodem języka, np. `pt-BR.json`, przetłumacz wartości i wpisz nazwę języka w `languageName`. Po uruchomieniu język pojawi się w ustawieniach. Brakujący klucz jest pobierany z angielskiego słownika. Formy liczby mnogiej to obiekty z kluczami form języka (`one`, `few`, `many`, `other`, a w arabskim także `zero` i `two`). Sekcja `errors` tłumaczy komunikaty Pythona.
+
+Narzędzie tłumaczeń [scripts/locales.py](../scripts/locales.py):
+
+- `python scripts/locales.py check` sprawdza obecność wszystkich ciągów z `en.json`, tych samych podstawień `{...}` i wymaganych form liczby mnogiej. To samo sprawdza test.
+- `python scripts/locales.py missing <папка>` tworzy jeden plik na język z nieprzetłumaczonymi ciągami po angielsku, do osobnego przetłumaczenia.
+- `python scripts/locales.py merge <папка>` włącza przetłumaczone pliki z powrotem w kolejności kluczy z `en.json`.
+
+Silnik przygotowuje karty zgody po rosyjsku. W innych językach interfejs tworzy kartę z wywołania: narzędzie i argumenty, różnice pliku w oryginale i podpowiedzi przycisków w języku interfejsu. Tekst silnika jest pod „Komunikat silnika”. Tekst od prawej do lewej (arabski i urdu) wyświetla się poprawnie w wiadomościach i polu wpisywania w każdym języku interfejsu. Sam układ nie jest jeszcze odwrócony dla arabskiego i urdu.
+
+Skróty zmienisz w **Ustawienia → Skróty klawiszowe**. Domyślnie:
+
+- `Enter` wysyła wiadomość lub uzupełnienie bieżącego zadania.
+- `Shift+Enter` wstawia nowy wiersz.
+- `Ctrl+N` tworzy nową sesję w bieżącym obszarze.
+- `Ctrl+K` przeszukuje sesje i ich zawartość.
+- `Ctrl+B` ukrywa lub pokazuje pasek boczny.
+- `Ctrl+,` otwiera ustawienia.
+- `Ctrl+Shift+E` otwiera panel projektu.
+- `Ctrl+P` zatrzymuje bieżącą turę.
+- `Escape` zamyka menu lub okno dialogowe albo czyści wybór czatów.
+- `Ctrl+Shift+P` otwiera paletę poleceń.
+- `F1` pokazuje ściągę skrótów.
+- `Ctrl+F` w oknie ustawień otwiera wyszukiwanie ustawień.
+- `Alt+↑` / `Alt+↓` przechodzi do poprzedniej lub następnej wiadomości.
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` przechodzi do następnej lub poprzedniej karty nad czatem.
+- ``Ctrl+` `` przełącza między czatem i jego konsolą, także w nowym czacie.
+- `↑` / `↓` w pustym polu przywołują wcześniejsze wiadomości czatu.
+- `1`–`9` wybierają odpowiedź na pytanie agenta, gdy kursor nie jest w polu wiadomości.
+- `Ctrl+клик` i `Shift+клик` pozwalają wybrać kilka czatów.
+
+Częstotliwość odświeżania strumienia (5–60 kl./s) ustawisz w **Ustawienia → Wygląd**.
+
+Wpisanie `/` pokazuje polecenie aplikacji `/goal` (zob. „Cel”) i polecenia oryginalnego silnika: `/compact`, `/stats`, `/cost`, `/plan`, `/rewind`, `/vision`, `/mcp`, `/permissions`, `/recall-session` oraz `/subagents`. Przed uruchomieniem polecenia zatrzymaj aktywną turę. Zwykły tekst zostanie wysłany jako uzupełnienie zadania.
+
+## Okno aplikacji i renderowanie
+
+Interfejs otwiera się w oknie aplikacji Chrome bez kart i paska adresu. Jeśli nie ma Chrome, używa Edge, który jest częścią Windows. Wybierz ręcznie przez `--browser chrome` lub `--browser edge`. Chrome jest pierwszy, ponieważ Edge dodaje elementy nad stroną: przycisk Copilot przy pisaniu, menu przy zaznaczaniu i propozycje tłumaczenia. W osobnym profilu aplikacji są wyłączone, ale aktualizacje Edge mogą je przywracać. Twoja zwykła przeglądarka i jej ustawienia pozostają bez zmian. Python pozostaje backendem, a procesy agenta, pliki, ustawienia i klucze działają jak wcześniej. Strona łączy się z nim lokalnym WebSocketem na `127.0.0.1`. Dostęp chroni jednorazowy token i sprawdzenie origin. Zamknięcie okna kończy aplikację, chyba że włączono „Działaj po zamknięciu okna” (**Ustawienia → Ikona zasobnika**). Gdy działają agenci, okno poprosi o potwierdzenie.
+
+W Qt WebEngine trzeba wybierać między szybkością a bezpiecznym renderowaniem:
+
+| Okno 2546×1318 (ekran 4K, 150%) | Od kliknięcia do obrazu: ustawienia | Panel | Przewijanie | Pamięć wideo |
+| --- | --- | --- | --- | --- |
+| Qt, renderowanie programowe | 709 ms | 230 ms | skokami | 0 MB |
+| Qt, GPU (D3D11 lub Vulkan) | 70 ms | 58 ms | płynnie | **wyciek 12,7–25 MB na klatkę** |
+| Edge | poniżej 16 ms | poniżej 16 ms | 144 kl./s, p95 7,3 ms | 290 MB, stabilnie |
+
+Wyciek występuje w pustym `QWebEngineView` w Qt 6.10.3 i 6.12.0 oraz przez QML `WebEngineView`, czyli w samym Qt WebEngine. W 24 sekundy animacji zabrał 15 GB. W Edge po 30 sekundach ciągłego przesyłania i przewijania użycie pamięci wideo wzrosło o 5 MB.
+
+**Ustawienia → Wygląd → Przyspieszenie sprzętowe** wyłącza GPU, jeśli pamięć jest potrzebna lokalnemu modelowi. Interfejs zwolni.
+
+Zapasem jest wbudowane okno Qt z renderowaniem programowym. Włącza się samoczynnie bez Edge i Chrome lub przez `--qt-window`. `tests/qt_vram_runner.py --backend auto` sprawdza, czy nowsza wersja Qt naprawiła wyciek. `AGENT_SIM_GPU=1` włącza GPU w tym oknie tylko do tej kontroli.
+
+Inne zmiany wydajności: wskaźniki animują się skokowo, strumień przesyła tylko zmiany, Markdown przebudowuje tylko nieukończony koniec odpowiedzi, zapis SQLite jest poza wątkiem Qt, a wiersze zwiniętych grup narzędzi powstają przy pierwszym rozwinięciu.
+
+## Ikona zasobnika i własne ikony
+
+**Ustawienia → Ikona zasobnika.** Ikona Workroom Agent przy zegarze jest domyślnie włączona. Kliknij, aby wyświetlić okno. Menu zawiera „Pokaż Workroom Agent”, nowy czat, ustawienia, bieżący stan agentów (pracują, czekają na odpowiedź lub polecenia w tle), własne pozycje i „Zakończ Workroom Agent”. Zamknięcie podczas pracy agentów wymaga potwierdzenia.
+
+- **Działaj po zamknięciu okna** (wył.). Po zamknięciu okna agenci i zaplanowane zadania nadal działają. Otwórz okno ponownie z ikony zasobnika. Gotowe odpowiedzi i pytania przychodzą jako powiadomienia.
+- **Własne pozycje menu** mają nazwę i działanie: otwarcie nowego czatu z tekstem w polu wiadomości, uruchomienie zaplanowanego zadania, otwarcie linku (http/https) lub folderu, karty ustawień albo czatu. Polecenie dla zamkniętego okna wykona się po otwarciu.
+- **Ponowne uruchomienie** wyświetla działające okno zamiast otwierać drugą kopię.
+
+**Ustawienia → Ikony.** Zastąp dowolną ikonę interfejsu własnym SVG, także na pasku bocznym, pod polem wpisywania, w menu, wiadomościach lub ustawieniach. **Logo aplikacji** zostaje ikoną okna, paska zadań, zasobnika i karty, a wewnątrz aplikacji zastępuje iskrę. Importowane są tylko kształty (do 64 KB). Skrypty, style, odnośniki zewnętrzne i procedury obsługi zdarzeń są odrzucane. Kolory pliku pozostają. Ikona bez koloru używa koloru tekstu. „Przywróć standardową ikonę” i „Przywróć wszystkie standardowe” cofają podmiany.
+
+## Ustawienia i dane
+
+Ustawienia interfejsu są osobne od CLI. W Windows folder danych otworzysz przez **Ustawienia → O aplikacji → Otwórz folder danych**. Domyślnie używa ścieżki Qt `AppLocalDataLocation`, zwykle `%LOCALAPPDATA%\AgentSim\Agent Sim`.
+
+```text
+<папка данных>/
+├── settings.json           # ustawienia i chroniony klucz interfejsu
+├── agent-sim.log           # wyjście aplikacji uruchomionej bez konsoli (poprzedni log: agent-sim.old.log)
+├── agent-sim.ico           # ikona skrótu z „O aplikacji”
+├── sessions.sqlite3        # historia, bloki odpowiedzi, szkice i metadane
+├── interface-profile-*/    # osobny profil okna: rozmiar i położenie
+├── notebook.sqlite3        # wspólny notatnik agenta
+├── tool_catalog.json       # pamięć podręczna listy narzędzi
+└── runtime/
+    └── <session-id>/
+        ├── project.txt     # osobna ścieżka uruchomieniowa projektu
+        ├── memory.json     # migawka pamięci oryginalnego silnika
+        ├── owned-mcp.json  # serwery MCP utworzone przez agenta w tej sesji
+        ├── outputs/        # pełne wyniki narzędzi i obrazy
+        └── core/           # dziennik wywołań, plany i kopie zapasowe
+```
+
+Nowy klucz API podany w interfejsie Windows jest szyfrowany przez Windows DPAPI dla bieżącego użytkownika. Klucz nie trafia do JavaScriptu ani do eksportu sesji. Możesz zostawić pole puste, aby zachować poprzedni klucz albo pozwolić silnikowi użyć własnego `config.ini` lub zmiennych środowiskowych. Historia rozmów i wyniki narzędzi są przechowywane lokalnie jako zwykły tekst.
+
+Ustawienia agenta działają od następnej tury. Zmiana połączenia, modelu lub ustawień agenta restartuje proces i wczytuje zapisaną pamięć. Wskazany w ustawieniach Python ma pierwszeństwo. W przeciwnym razie używane jest `.venv` interfejsu, a potem Python aplikacji.
+
+## Struktura projektu
+
+```text
+agent_sim_gui/
+├── main.py                 # punkt startowy aplikacji
+├── start.bat               # uruchomienie Windows bez konsoli (pythonw)
+├── start-console.bat       # uruchomienie z konsolą, aby zobaczyć wyjście
+├── setup.bat               # instalacja w oddzielnym środowisku
+├── requirements*.txt
+├── pyproject.toml
+├── sim_gui/
+│   ├── app.py              # uruchamianie, zapasowe okno Qt i ikona
+│   ├── web_host.py         # okno Chrome/Edge, lokalny WebSocket i strony
+│   ├── bridge.py           # dozwolone operacje RPC, sesje, zmiany strumienia i import
+│   ├── terminal_host.py    # konsole czatów po stronie aplikacji: strona i narzędzia agenta
+│   ├── tray.py             # ikona zasobnika, menu i powiadomienia przy zamkniętym oknie
+│   ├── engine/
+│   │   ├── process.py      # QProcess, JSONL, zatrzymywanie i diagnostyka
+│   │   ├── worker.py       # adapter istniejącego agent_sim
+│   │   ├── desktop_tools.py # pauza, notatnik, MCP sesji i reguły MCP
+│   │   ├── mcp_background.py # wywołania MCP jako zadania silnika w tle
+│   │   ├── turn_timeline.py # oś czasu tury: model, narzędzia, oczekiwanie i podagenci
+│   │   ├── hunk_review.py  # przegląd fragmentów edycji przed zapisem
+│   │   ├── user_hooks.py   # polecenia hooków przed i po wywołaniach
+│   │   ├── command_snapshots.py # kopie plików przed poleceniami konsoli (ukryte Git czatu)
+│   │   ├── slot_keeper.py  # pamięć czatu na dysku llama.cpp, gdy slot zajmuje coś innego
+│   │   ├── subagents.py    # obserwacja oryginalnego wykonawcy podagentów
+│   │   └── browser_server.py # start oryginalnej przeglądarki MCP z lokalnym serwerem pośredniczącym
+│   ├── services/
+│   │   ├── settings.py     # ustawienia interfejsu i odczyt konfiguracji CLI
+│   │   ├── secrets.py      # Windows DPAPI
+│   │   ├── store.py        # SQLite, Kosz, codzienne kopie i konwersja zdarzeń na historię
+│   │   ├── search.py       # wyszukiwanie we wszystkich czatach i filtry
+│   │   ├── terminal.py     # konsola czatu: powłoka, kolejka, wejście i zatrzymywanie
+│   │   ├── stats.py        # statystyki wszystkich czatów: dni, modele i długie tury
+│   │   ├── voice.py        # nagrywanie głosu dla lokalnego serwera rozpoznawania
+│   │   ├── turns.py        # pliki tury i ich cofanie
+│   │   ├── goals.py        # /goal: polecenie, sprawdzanie celu i kontynuacja
+│   │   ├── icons.py        # oczyszczanie własnych ikon SVG i logo
+│   │   ├── shortcut.py     # skrót Windows bez konsoli
+│   │   ├── export.py       # eksport czatu jako Markdown i HTML
+│   │   ├── notifications.py # wysyłanie powiadomień do Telegrama
+│   │   ├── extensions.py   # rozszerzenia: manifesty, przykłady i dokumentacja
+│   │   ├── cli_import.py   # pełne czaty z archiwów konsoli
+│   │   ├── transfers.py    # eksport i import Desktop, zrzuty bez dziennika
+│   │   ├── instructions.py # plik instrukcji projektu
+│   │   ├── notebook.py     # wspólny notatnik
+│   │   ├── mcp.py          # konfiguracja MCP i reguły uprawnień
+│   │   ├── workspace.py    # odczyt plików, Git i lista modeli
+│   │   ├── changes.py      # migawki i różnice względem rozpoczęcia sesji
+│   │   ├── outputs.py      # pełne wyniki, strony kontekstu i obrazy
+│   │   └── browser.py      # dostęp Pythona do lokalnego pośrednika MCP
+│   └── frontend/
+│       ├── index.html      # szkielet interfejsu
+│       ├── styles.css      # wygląd, motywy i rozmiary
+│       ├── app.js          # powłoka, działania, panele i aktualizacja zmian
+│       ├── sidebar.js      # drzewo obszarów i czatów
+│       ├── controls.js     # okna dialogowe i strony ustawień
+│       ├── transcript.js   # stabilne węzły wiadomości, strumieniowy Markdown
+│       ├── select.js       # listy rozwijane w stronie
+│       ├── browser.js      # wbudowany widok i sterowanie przeglądarką MCP
+│       ├── icons.js        # wbudowane ikony SVG i zastępowanie ich własnymi
+│       ├── personal.js     # strony „Ikona zasobnika” i „Ikony”
+│       ├── workbench.js    # lista zadań, konspekt czatu i profile ustawień
+│       ├── split.js        # drugi czat lub podagent obok głównego
+│       ├── terminal.js     # karta „Konsola”
+│       ├── chataids.js     # „Zapytaj o to”, ścieżki jako linki, skróty i kolejność kart
+│       ├── stats.js        # strona „Statystyki”
+│       ├── voice.js        # wprowadzanie głosowe: nagrywanie WAV 16 kHz
+│       ├── locales/        # tłumaczenia
+│       └── vendor/         # lokalne Marked i DOMPurify oraz ich licencje
+├── scripts/
+│   ├── locales.py          # sprawdzanie tłumaczeń, eksport braków i scalanie
+│   └── recover_chats.py    # wyszukiwanie i przywracanie usuniętych czatów z kopii bazy
+├── docs/
+│   ├── architecture.md
+│   └── backlog.md
+└── tests/                  # usługi, rzeczywisty silnik, Qt i interfejs przeglądarkowy
+```
+
+HTML/CSS/JavaScript wyświetlają interfejs. Python obsługuje uruchamianie, procesy agenta, uprawnienia, pliki, ustawienia, klucze i przechowywanie. Do uruchomienia nie potrzeba Node.js, npm ani budowania frontendu. Rust nie jest potrzebny, ponieważ za opóźnienie odpowiadało renderowanie, a nie kod aplikacji.
+
+## Funkcje
+
+- Strumieniowana odpowiedź rzeczywistego `AgentModel`. Serie wywołań i rozumowania zwijają się do kolejnych bloków. Zwykły tekst rozdziela serie. Narzędzia mają ikony tematyczne, pełne wyniki ładowane na żądanie i obrazy.
+- Tryby z `agent_sim/models`: `agent`, `chat`, `debug`, `orchestrator` i inne wykryte foldery z `run.py`.
+- Kilka jednoczesnych sesji z osobnymi procesami, uprawnieniami, pamięcią, plikami uruchomieniowymi i połączeniami MCP.
+- Wznawianie zapisanych rozmów po zamknięciu aplikacji i automatyczne usuwanie nadmiarowych bezczynnych procesów z pamięci.
+- Załączniki tekstowe z wybranego projektu: do 8 plików, 500 KB na plik i 700 000 znaków na wiadomość z załącznikami.
+- Wybór modelu z `/v1/models` albo wpisanie dowolnego identyfikatora.
+- Uprawnienia `default`, `acceptEdits`, `plan` i `bypassPermissions` są egzekwowane przez oryginalny silnik. Tryb można zmienić podczas pracy. W „Pełny dostęp” (`bypassPermissions`) aplikacja nie pyta także o ścieżki poza obszarem izolacji. Silnik sprawdza je oddzielnie od trybu, więc aplikacja Desktop sama odpowiada na te żądania. Jeśli karta zgody jest otwarta, zmiana trybu zamyka ją z udzieleniem zgody. Własne reguły pytania nadal obowiązują.
+- Zatrzymywanie tury lub pojedynczego narzędzia i doprecyzowanie zadania podczas pracy.
+- Podsumowanie zmian sesji: pliki, wiersze, znaki i szczegółowe różnice. Punktem odniesienia jest migawka sprzed pierwszej tury. Osobno dostępny jest Git / HEAD.
+- Podagenci: włączanie, narzędzia, MCP, prośby o zgodę, ograniczenie uprawnień i równoległość.
+- Wbudowana przeglądarka NewMCPBrowser z tymi samymi stronami, kartami i plikami cookie, którymi steruje agent. Włącz MCP, wybierz **browser_tools_server** i kliknij „Uruchom przeglądarkę” w karcie „Przeglądarka”.
+- Katalog umiejętności, ustawienia RAG, thinking, pamięci, kontekstu, vision i równoległości narzędzi.
+
+## Sprawdzanie
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m pytest -q tests
+.\.venv\Scripts\python.exe main.py --data-dir .test-artifacts\smoke-data --smoke-test .test-artifacts\smoke
+```
+
+Testy interfejsu wymagają Google Chrome lub, gdy go nie ma (jak na CI), Chromium z Playwright. Zainstaluj przez `python -m playwright install chromium`. Strony testowe wyłączają politykę bezpieczeństwa, aby działało oczekiwanie Playwright. Osobny test sprawdza, że prawdziwa strona używa tej polityki. Testy integracyjne używają prawdziwego sąsiedniego `agent_sim` i deterministycznego lokalnego serwera testowego zgodnego z OpenAI. Nie wywołują produkcyjnego API ani nie zużywają tokenów modelu.
+
+Osobne sprawdzenia rzeczywistego okna Qt:
+
+| Polecenie | Co sprawdza |
+| --- | --- |
+| `tests/qt_stress_runner.py --output <папка>` | Stabilność węzłów przy 200 aktualizacjach, listę rozwijaną i menu kontekstowe. |
+| `tests/qt_repaint_runner.py --output <папка>` | Ponowne rysowanie przełączników bez drugiej akcji użytkownika. |
+| `tests/qt_artifact_runner.py --output <папка>` | Artefakty szybkiego klikania: białe błyski na rzeczywistym ekranie i stare piksele po pełnym przerysowaniu. |
+| `tests/qt_perf_runner.py --output <папка>` | Liczbę klatek, opóźnienie wątku Qt, zmianę czatu i pamięć. |
+| `tests/qt_latency_runner.py --output <папка> --size max` | Opóźnienie od faktycznego kliknięcia i przewijania do nowych pikseli w oknie Qt. |
+| `tests/qt_vram_runner.py --backend auto` | Wyciek pamięci wideo na klatkę w Qt. |
+| `tests/browser_latency_runner.py --output <папка>` | Opóźnienie kliknięcia, płynność przewijania i pamięć w oknie Edge. |
+| `tests/browser_vram_runner.py --output <папка>` | Stabilność pamięci wideo Edge przy długim strumieniu. |
+
+## Ograniczenia obecnej wersji
+
+Widoki plików i różnic są do odczytu. Edycje wykonuje agent. Nie wdrożono uruchamiania w chmurze, tworzenia PR ani automatycznych worktree. Układ arabski i urdu nie jest odwrócony od prawej do lewej, choć wiadomości czyta się prawidłowo.
+
+Obsługa modelu, bazy RAG i poszczególnych serwerów MCP zależy od konfiguracji silnika i dostępności usług.
+
+Jeśli zewnętrzne narzędzie ignoruje anulowanie, po 6 sekundach aplikacja kończy proces sesji i jego procesy potomne w Windows. Historia interfejsu jest zachowywana. Pamięć agenta jest odtwarzana od ostatniej ukończonej tury.
+
+Główna sprawdzona platforma to Windows z Pythonem 3.13. W Linuxie klucz API przechowuje keyring (KWallet, GNOME Keyring). macOS nie był testowany.

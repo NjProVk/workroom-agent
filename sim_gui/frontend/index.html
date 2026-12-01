@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="light" translate="no">
+<html lang="en" data-theme="light" translate="no">
   <head>
     <meta charset="utf-8" />
     <meta name="google" content="notranslate" />
@@ -31,6 +31,10 @@
     <script defer src="terminal.js"></script>
     <script defer src="chataids.js"></script>
     <script defer src="stats.js"></script>
+    <script defer src="channels.js"></script>
+    <script defer src="webhooks.js"></script>
+    <script defer src="schemes.js"></script>
+    <script defer src="setup.js"></script>
     <script defer src="voice.js"></script>
     <script defer src="extensions.js"></script>
     <script defer src="app.js"></script>
@@ -51,14 +55,14 @@
         </div>
         <button class="new-session" data-action="new">
           <span data-icon="plus"></span
-          ><span data-i18n="newSession">Новая сессия</span><kbd>Ctrl N</kbd>
+          ><span data-i18n="newSession">New session</span><kbd>Ctrl N</kbd>
         </button>
         <button class="sidebar-search" data-action="search">
           <span data-icon="search"></span
-          ><span data-i18n="searchSessions">Поиск сессий</span><kbd>Ctrl K</kbd>
+          ><span data-i18n="searchSessions">Search sessions</span><kbd>Ctrl K</kbd>
         </button>
         <div class="sidebar-section-title">
-          <span id="session-heading" data-i18n="workspaces">Рабочие пространства</span>
+          <span id="session-heading" data-i18n="workspaces">Workspaces</span>
           <span class="section-actions">
             <button
               class="icon-button small"
@@ -90,14 +94,15 @@
         <div class="sidebar-bottom">
           <button class="sidebar-link" data-action="bookmarks-open" data-scope="all"><span data-icon="bookmark"></span><span data-i18n="bookmarks"></span></button>
           <button class="sidebar-link" data-action="notebook"><span data-icon="book"></span><span data-i18n="notebook"></span></button>
+          <button class="sidebar-link" data-action="schemes-open"><span data-icon="layers"></span><span data-i18n="schemes"></span></button>
           <button class="sidebar-link" data-action="instructions"><span data-icon="files"></span><span data-i18n="projectInstructions"></span></button>
           <button class="sidebar-link" data-action="import">
             <span data-icon="import"></span
-            ><span data-i18n="importSession">Импорт сессии</span>
+            ><span data-i18n="importSession">Import session</span>
           </button>
           <button class="sidebar-link" data-action="settings">
             <span data-icon="settings"></span
-            ><span data-i18n="settings">Настройки</span><kbd>Ctrl ,</kbd>
+            ><span data-i18n="settings">Settings</span><kbd>Ctrl ,</kbd>
           </button>
           <div class="profile">
             <div class="profile-avatar">WA</div>
@@ -106,7 +111,7 @@
               ><span
                 ><i class="status-dot"></i>
                 <span data-i18n="onYourComputer"
-                  >На твоём компьютере</span
+                  >On your computer</span
                 ></span
               >
             </div>
@@ -125,7 +130,7 @@
           <div class="surface-tabs">
             <button class="surface-tab active" data-action="code-tab" id="code-tab"
               ><span data-icon="code"></span> Code</button
-            ><span class="local-badge" data-i18n="local">Локально</span>
+            ><span class="local-badge" data-i18n="local">Local</span>
             <div id="tabs-left" class="fixed-tabs"></div>
             <div id="agent-tabs"></div>
             <div id="tabs-right" class="fixed-tabs"></div>
@@ -133,7 +138,7 @@
           <div class="topbar-actions">
             <button class="topbar-project" data-action="reveal">
               <span data-icon="folder"></span
-              ><span id="header-project">Папка проекта</span
+              ><span id="header-project">Project folder</span
               ><span data-icon="arrow-up-right"></span></button
             ><span class="topbar-divider"></span
             ><button
@@ -194,17 +199,16 @@
               <section class="welcome" id="welcome">
                 <div class="welcome-logo" data-icon="spark"></div>
                 <div class="eyebrow" data-i18n="yourIdeas">
-                  ТВОИ ИДЕИ. ТВОЙ КОД.
+                  YOUR IDEAS. YOUR CODE.
                 </div>
-                <h1 data-i18n="whatBuild">Что создадим сегодня?</h1>
+                <h1 data-i18n="whatBuild">What shall we build today?</h1>
                 <p class="welcome-description" data-i18n="welcomeDescription">
-                  От первого наброска до последнего коммита.<br />Твой агент,
-                  теперь в удобном рабочем пространстве.
+                  From the first idea to the final commit.<br>Your agent, in a workspace that feels like home.
                 </p>
                 <div class="welcome-project">
                   <span class="tiny-dot"></span
-                  ><span data-i18n="runsLocally">Работает локально с</span
-                  ><code>agent_sim</code>
+                  ><span data-i18n="runsLocally">Runs locally with</span
+                  ><code id="welcome-model"></code>
                 </div>
               </section>
               <div class="messages hidden" id="messages" aria-live="off"></div>
@@ -213,7 +217,7 @@
               <div class="welcome-bottom" id="welcome-bottom">
                 <span class="welcome-line"></span
                 ><span data-i18n="builtForYourFlow"
-                  >Меньше переключений. Больше сделанного.</span
+                  >Less switching. More creating.</span
                 ><span class="welcome-line"></span>
               </div>
             </div>
@@ -224,7 +228,7 @@
               <div class="run-status hidden" id="run-status"></div>
               <div class="composer" id="composer">
                 <div class="attachment-chips" id="attachments"></div>
-                <label class="sr-only" for="prompt" data-i18n="placeholder">Сообщение агенту</label>
+                <label class="sr-only" for="prompt" data-i18n="placeholder">Describe a task or ask a question…</label>
                 <div class="prompt-field"
                   ><div class="prompt-mirror" aria-hidden="true"></div
                   ><textarea
@@ -232,7 +236,7 @@
                     dir="auto"
                     rows="2"
                     spellcheck="false"
-                    placeholder="Опиши задачу или задай вопрос…"
+                    placeholder="Describe a task or ask a question…"
                   ></textarea
                 ></div>
                 <div class="command-picker hidden" id="command-picker"></div>
@@ -252,7 +256,7 @@
                       id="composer-project"
                     >
                       <span data-icon="folder"></span
-                      ><span data-i18n="chooseFolder">Выбрать папку</span
+                      ><span data-i18n="chooseFolder">Choose folder</span
                       ><span data-icon="chevron-down"></span></button
                     ><button
                       class="permission-button"
@@ -297,14 +301,14 @@
               </div>
               <div class="composer-footer">
                 <span id="composer-hint" data-i18n="composerHint"
-                  >Enter — отправить · Shift+Enter — новая строка</span
+                  >Enter to send · Shift+Enter for a new line</span
                 ><span class="ext-composer-line" id="ext-composer"></span
                 ><button class="profile-chip hidden" id="profile-chip" data-action="profile-menu"></button
                 ><button class="background-chip hidden" id="background-chip" data-action="background-tasks"></button
                 ><span id="context-meter"
                   ><span data-icon="shield"></span
                   ><span data-i18n="yourWorkspace"
-                    >Твой проект под твоим контролем</span
+                    >Your workspace. Your control.</span
                   ></span
                 >
               </div>
@@ -321,21 +325,21 @@
                 data-tab="changes"
               >
                 <span data-icon="diff"></span
-                ><span data-i18n="changes">Изменения</span
+                ><span data-i18n="changes">Changes</span
                 ><span class="count-badge" id="changes-count">0</span></button
               ><button data-action="details-tab" data-tab="files">
                 <span data-icon="files"></span
-                ><span data-i18n="files">Файлы</span></button
+                ><span data-i18n="files">Files</span></button
               ><button data-action="details-tab" data-tab="activity">
                 <span data-icon="activity"></span
-                ><span data-i18n="activity">Активность</span></button
+                ><span data-i18n="activity">Activity</span></button
               ><button
                 data-action="details-tab"
                 data-tab="subagents"
                 data-i18n-title="subagents"
               >
                 <span data-icon="agents"></span
-                ><span data-i18n="agentsTab">Агенты</span
+                ><span data-i18n="agentsTab">Agents</span
                 ><span id="agents-count" class="count-badge">0</span></button
               ><button
                 data-action="details-tab"
@@ -343,11 +347,11 @@
                 title="MCP Browser"
               >
                 <span data-icon="globe"></span
-                ><span data-i18n="browser">Браузер</span>
+                ><span data-i18n="browser">Browser</span>
               </button
               ><button data-action="details-tab" data-tab="extensions" hidden>
                 <span data-icon="layers"></span
-                ><span data-i18n="extensions">Расширения</span>
+                ><span data-i18n="extensions">Extensions</span>
               </button>
             </div>
             <div class="details-toolbar">
@@ -372,7 +376,7 @@
             <div class="details-footer">
               <span data-icon="git-branch"></span><span id="git-branch">—</span
               ><span class="read-only-label" data-i18n="readOnly"
-                >Только просмотр</span
+                >Read only</span
               >
             </div>
           </aside>

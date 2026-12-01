@@ -30,7 +30,7 @@
     "serif": "\"Century Gothic\", \"Segoe UI\", sans-serif",
     "code": "\"Cascadia Code\", Consolas, monospace"
   },
-  "description": "По скриншотам Niko1221/Strata. Ярко-зелёный текст на изумрудной подложке отмечает сообщения пользователя, а ответы агента идут прямо по графитовому фону.",
+  "description": "Based on screenshots from Niko1221/Strata. Bright green text on an emerald background marks user messages, while agent replies appear directly on the graphite background.",
   "chat": {
     "user-message-bg": "#1E4A3D",
     "user-message-text": "#4ADE80",

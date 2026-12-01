@@ -1,0 +1,15 @@
+{
+  "name": "Kontextzeile",
+  "description": "Eine Zeile unter dem Eingabefeld zeigt Kontext und Geschwindigkeit. Klicke darauf, um die vollständige Aufschlüsselung in einem eigenen Tab zu öffnen.",
+  "messages": "Nachrichten",
+  "system_tools": "Integrierte Werkzeuge",
+  "mcp_tools": "MCP-Werkzeuge",
+  "system_prompt": "Systemprompt",
+  "skills": "Skills",
+  "memory_files": "Speicherdateien",
+  "openBreakdown": "Kontextaufschlüsselung öffnen",
+  "tokensPerSecond": "Tok./s",
+  "noDataShort": "Kontext: keine Daten",
+  "context": "Kontext",
+  "largestSchemas": "Größte Werkzeugschemas"
+}

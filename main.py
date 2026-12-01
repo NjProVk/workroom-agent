@@ -1,4 +1,6 @@
-"""Run from any directory: python /path/to/agent_sim_gui/main.py (pythonw.exe: without a console)."""
+"""Run from any directory: python /path/to/main.py (pythonw.exe: without a console).
+
+python main.py --cli starts the engine's console instead of the window (sim_gui/launch.py)."""
 import sys
 
 
@@ -20,7 +22,7 @@ def report(text):
 
 if __name__ == "__main__":
     try:
-        from sim_gui.app import main
+        from sim_gui.launch import main
         code = main()
     except SystemExit:
         raise

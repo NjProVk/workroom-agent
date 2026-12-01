@@ -1,0 +1,366 @@
+<div align="center">
+
+<img src="packaging/linux/agent-sim.svg" width="88" alt="">
+
+# Workroom Agent
+
+**Aplikacja komputerowa dla agentów AI działających na Twoim GPU.**
+
+Twój model, Twoje pliki i Twój komputer. Agent czyta kod, edytuje go za Twoją zgodą,<br>
+wykonuje polecenia i utrzymuje prompt w pamięci podręcznej llama.cpp, by nawet długi czat działał szybko.
+
+[![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
+![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
+![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
+![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
+![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
+![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
+
+[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · **Polski** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+
+[Pobierz](#download) · [Dlaczego](#why-workroom-agent) · [Zobacz w akcji](#see-it-work) · [Wszystkie funkcje](#all-features) · [FAQ](#faq)
+
+</div>
+
+<br>
+
+![Jedna wiadomość: agent planuje, edytuje za zgodą, uruchamia testy i podaje wynik](docs/media/hero.gif)
+
+<sub>Jedna wiadomość: plan na podstawie rzeczywistego kodu, lista zadań, edycja z autoryzacją na całą sesję, podgląd każdego polecenia przed uruchomieniem, zaliczone testy i osobna karta dla każdej zmiany. Nagranie pochodzi z aplikacji. Tylko odpowiedzi modelu są przygotowane z góry, żeby film był krótki ([scripts/demo](scripts/demo)).</sub>
+
+## Dlaczego Workroom Agent
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🏠 Dane zostają na Twoim komputerze
+
+Czaty, ustawienia, klucze i kod zostają na Twoim dysku. Aplikacja łączy się z serwerem modelu wskazanym przez **Ciebie**: llama.cpp na Twoim GPU, Ollama lub dowolnym API zgodnym z OpenAI. Z innymi usługami łączy się dopiero po ich włączeniu, na przykład z powiadomieniami Telegram albo własnym serwerem rozpoznawania mowy.
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ Obsługa jednego GPU
+
+Osobny prompt do planowania, zmienna lista narzędzi lub tryb zapisany w prompcie systemowym mogą sprawić, że llama.cpp przeczyta całą rozmowę od nowa. Tutaj żądanie planowania ma wspólny początek z żądaniem wykonania, lista narzędzi jest stała, a tryb jest przesyłany z Twoją wiadomością. Dzięki temu serwer znajduje prompt w pamięci podręcznej. **Każda odpowiedź pokazuje, ile odczytano z pamięci podręcznej oraz dlaczego część jej zawartości została utracona.**
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛡️ Ty decydujesz
+
+Każda edycja i każde polecenie mogą czekać na Twoją zgodę tuż nad polem wiadomości. Sprawdzaj zmiany fragmentami, **cofaj całe tury**, łącznie ze zmianami dokonanymi przez polecenia konsoli, i ustawiaj reguły: zawsze zezwalaj, zawsze pytaj lub nigdy nie zezwalaj.
+
+</td>
+<td valign="top">
+
+### 🎨 Dostosuj do siebie
+
+Motywy, które możesz tworzyć samodzielnie lub zlecić AI, własne ikony, logo i animacje namysłu, rozszerzenia dodające karty i panele, hooki przed wywołaniami narzędzi i po nich oraz interfejs w **15 językach**.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📱 Odpowiadaj z telefonu
+
+Odbieraj powiadomienia przez Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, pocztę elektroniczną, Lark, Feishu, Mattermost lub własny webhook. Zezwalaj, odmawiaj lub odpowiadaj na pytanie agenta bezpośrednio w ntfy, Matrix, Zulip, Telegramie lub na własnym serwerze. Do obsługi innej usługi wystarczy jeden plik w Pythonie.
+
+</td>
+<td valign="top">
+
+### 🔁 Automatyzacja
+
+**Webhooki** uruchamiają agenta z zewnątrz. Skraper, który uległ awarii, wysyła dziennik, a agent naprawia kod i wypycha zmiany. **Schematy** łączą bloki agentów z własnymi promptami i narzędziami w zespół, który planuje, wykonuje i sprawdza pracę, aż spełni kryteria ukończenia. `--server` uruchamia całość bez okna.
+
+</td>
+</tr>
+</table>
+
+## Zobacz w akcji
+
+### Gotowość w pół minuty
+
+Przy pierwszym uruchomieniu wybierasz język i wygląd, model oraz folder roboczy. Aplikacja wykrywa llama.cpp, Ollama, LM Studio, vLLM lub Jan uruchomione na Twoim komputerze. Może też połączyć się z usługą w chmurze (OpenRouter, OpenAI, DeepSeek, Groq, Mistral i inne). Sprawdza wtedy Twój klucz przed zapisaniem.
+
+![Pierwsze uruchomienie: język, serwer modelu wykryty na komputerze, folder i pierwsze zadanie](docs/media/setup.gif)
+
+### Wspólna konsola agenta i użytkownika
+
+Każdy czat ma własną powłokę (PowerShell w Windows, bash w Linuxie), nawet nowy czat przed pierwszą wiadomością. Uruchom polecenie, a agent zobaczy je z następną wiadomością. Jego polecenia trafiają do tej samej powłoki i możesz je obserwować na bieżąco.
+
+![Uruchamiasz polecenie, a agent kontynuuje w tej samej konsoli](docs/media/console.gif)
+
+### Każdy podagent we własnej karcie
+
+Przekazuj części zadania podagentom. Każdy ma własną rozmowę we własnej karcie. Możesz śledzić, jak czyta i analizuje, gdy główny agent czeka, albo pozwolić mu działać w tle. Główny agent zbiera wyniki. Gdy w llama.cpp są włączone sloty, podagent zajmuje wolny slot lub pamięć podręczna czatu zostaje na ten czas zapisana na dysku serwera. Dzięki temu nie trzeba ponownie przetwarzać czatu.
+
+Podagent, który utknie, najpierw pyta głównego agenta. Ten odpowiada na podstawie czatu. Do Ciebie trafiają tylko pytania, których nie zdoła rozstrzygnąć. Podagent może też pracować na innym modelu z **Ustawienia → Inne modele**, na innym serwerze lub u innego dostawcy, w takiej samej osobnej karcie.
+
+![Dwóch podagentów sprawdza pracę: jeden uzyskuje odpowiedź od głównego agenta, a drugi pracuje na modelu innego dostawcy](docs/media/agents.gif)
+
+### Schematy: narysuj zespół agentów
+
+Rysuj bloki planowania, pisania kodu i sprawdzania. Każdy może mieć własny prompt systemowy, narzędzia (wszystkie, tylko do odczytu, wybrane lub żadne), MCP i podagentów. W ustawieniach zaawansowanych bloku wybierzesz też model i dostawcę, poziom rozumowania, temperaturę i inne parametry, serwery i narzędzia MCP oraz liczbę dozwolonych podagentów. Połącz bloki i opisz własnymi słowami, kiedy praca ma przebiegać danym połączeniem, na przykład „testy nie przechodzą” lub „układ się zmienił”. Blok odczytuje warunek i wybiera drogę. Możesz też użyć szablonu: zawsze, gdy pewny, gdy niepewny lub gdy coś się pojawia w tekście. Główny blok porównuje wynik z kryteriami ukończenia i odsyła pracę do poprawek, aż te kryteria zostaną spełnione. Może wznowić rozmowę bloku albo zacząć ją od nowa. Karta „Meta” na schemacie określa warunki ukończenia, sprawdzenia przed zakończeniem i kolejne działania: powiadomienie, commit, wypchnięcie zmian lub wdrożenie. Nieudane sprawdzenie, na przykład test, wraca wraz z wynikiem do wybranego bloku.
+([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
+
+![Schemat: warunek połączenia zapisany własnymi słowami, sprawdzanie na osobnym modelu i przebieg ukończony po jednej poprawce](docs/media/schemes.gif)
+
+### Webhooki: agent na wezwanie
+
+Webhook ma własny adres i token, folder oraz instrukcje. Wyślij na jego adres wiadomość i pliki przez `curl`, CI lub procedurę obsługi błędów skryptu, a agent zacznie pracę. Po zakończeniu aplikacja może utworzyć commit i wypchnąć zmiany, wykonać polecenie i powiadomić Cię na telefonie. Prośby o zgodę w trakcie pracy trafiają do kanałów dwukierunkowych. Na serwerze `main.py --server` działa bez okna. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
+
+![Nieudane nocne zadanie wywołuje webhook, agent naprawia kod, a przed edycją i wypchnięciem zmian pyta na telefonie przez ntfy](docs/media/automation.gif)
+
+<sub>Telefon jest nałożony na nagranie. Pokazuje dane wysłane przez aplikację na lokalny serwer ntfy. Odpowiedzi z przycisków przechodzą przez ten sam serwer, tak jak w aplikacji ntfy.</sub>
+
+### Zmiana zdania? Cofnij całą turę
+
+Każda tura zachowuje kopie plików, które zmieniła. Przejrzyj zmiany i przywróć poprzedni stan dwoma kliknięciami. Późniejsze tury też zostaną cofnięte, a agent otrzyma informację o przywróceniu plików.
+
+![Pliki tury, różnice w pliku i cofnięta tura](docs/media/undo.gif)
+
+### Wszystkie zmiany na widoku
+
+Przeglądaj zmienione w danej turze pliki wiersz po wierszu, względem początku czatu lub Git. Zatwierdzaj edycje pojedynczo, fragmentami lub dla całej sesji.
+
+![Zmiany sesji i różnice w pliku](docs/media/changes.png)
+
+### Na co poszedł czas?
+
+Oś czasu tury pokazuje odczyt promptu, rozumowanie, pisanie odpowiedzi, wywołania narzędzi, oczekiwanie na użytkownika i osobny tor dla każdego podagenta. Widać też, jaką część promptu serwer odczytał z pamięci podręcznej.
+
+![Oś czasu tury: odczyt promptu, rozumowanie, narzędzia i zgody](docs/media/timeline.png)
+
+### Wygląd dopasowany do Ciebie
+
+Zmieniaj motywy jednym kliknięciem i obserwuj czat za oknem ustawień. Dodaj własną animację SVG, GIF lub WebP na czas rozumowania modelu lub pracy narzędzia.
+
+![Przegląd motywów, a po nim własna animacja rozumowania](docs/media/customize.gif)
+
+### Interfejs w Twoim języku
+
+English, Русский, Українська, Polski, Deutsch, Français, Español, Português, 中文, 한국어, Tiếng Việt, हिन्दी, বাংলা, العربية i اردو.
+
+![Interfejs kolejno we wszystkich piętnastu językach](docs/media/languages.gif)
+
+## Pobierz
+
+Gotowe pakiety są na **[stronie wydań](https://github.com/NjProVk/workroom-agent/releases/latest)**. Zawierają Pythona i wszystkie składniki potrzebne aplikacji.
+
+| System | Plik | Uruchomienie |
+|---|---|---|
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Zainstaluj na swoim koncie bez praw administratora. Aplikacja pojawi się w menu Start i aktualizuje się w miejscu. |
+| Windows bez instalacji | `WorkroomAgent-<version>-windows-x64-portable.zip` | Rozpakuj w dowolnym miejscu i uruchom `Workroom Agent.exe`. |
+| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Przeciągnij *Workroom Agent* do folderu Programy. |
+| Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Nadaj uprawnienie do wykonania przez `chmod +x` i uruchom. |
+| Linux x64, folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Rozpakuj i uruchom `./workroom-agent`. `./install-desktop-entry.sh` dodaje aplikację do menu. |
+| Dowolny system, lekki pakiet | `WorkroomAgent-<version>-source.zip` | Około 5 MB. Wymaga Pythona 3.11+. Uruchom `setup`, a potem `start` w `app/`. |
+
+Plik `SHA256SUMS.txt` obok pakietów zawiera sumy kontrolne wszystkich plików. Pakiety nie są jeszcze podpisane. Windows może wyświetlić komunikat *System Windows ochronił ten komputer* (**Więcej informacji → Uruchom mimo to**). W macOS przy pierwszym uruchomieniu kliknij aplikację prawym przyciskiem i wybierz **Otwórz**.
+
+**Potrzebujesz też** Google Chrome lub Microsoft Edge, ponieważ okno aplikacji otwiera się w jednej z tych przeglądarek. Jeśli nie ma żadnej z nich, aplikacja używa wbudowanego okna. Potrzebny jest też model: `llama-server` z [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio lub dowolne API zgodne z OpenAI.
+
+**Przy pierwszym uruchomieniu** kreator pyta o język i wygląd, wykrywa serwer modelu na komputerze lub łączy się z chmurą z użyciem Twojego klucza i pyta o folder roboczy. Możesz wrócić do kreatora przez **Ustawienia → Połączenie**. Aplikacja codziennie sprawdza, czy w GitHub Releases jest nowa wersja. Tę funkcję możesz wyłączyć w **Ustawienia → O aplikacji**. Instalator Windows aktualizuje aplikację w miejscu, zachowując czaty i ustawienia. **Ustawienia → Profile** pozwalają wyeksportować ustawienia do jednego pliku bez kluczy, aby przenieść je na inny komputer.
+
+<details>
+<summary><b>Uruchomienie z kodu źródłowego</b></summary>
+
+Silnik jest częścią repozytorium (`agent_sim/`), więc jeden klon zawiera wszystko.
+
+W Windows:
+
+```powershell
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+.\setup.bat      # tworzy .venv i instaluje zależności aplikacji oraz silnika
+.\start.bat      # otwiera Workroom Agent
+```
+
+W macOS lub Linuxie:
+
+```sh
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+./setup.sh       # tworzy .venv z Pythonem 3.11+ (na Macu najpierw brew install python@3.12)
+./start.sh       # otwiera Workroom Agent
+```
+
+Na Macu **Ustawienia → O aplikacji → Utwórz skrót** umieszcza *Workroom Agent.app* w folderze Programy, gdzie znajdą go Launchpad i Spotlight. W skrótach klawiszowych ⌘ pełni rolę Ctrl. W Windows ten sam przycisk dodaje aplikację do menu Start.
+
+```powershell
+.\start-console.bat    # uruchamia z oknem konsoli, aby wyświetlać dane wyjściowe
+.\.venv\Scripts\python.exe main.py --project "D:\work\my-project" --data-dir "D:\agent-data"
+.\.venv\Scripts\python.exe main.py --qt-window   # wbudowane okno Qt zamiast Chrome/Edge
+```
+
+Pliki wydań są budowane poleceniem `python packaging/build_bundle.py full` na każdym systemie. Dla lekkiego archiwum używane jest `source`. Plik `.github/workflows/release.yml` buduje wszystkie warianty po dodaniu tagu wersji.
+
+</details>
+
+<details>
+<summary><b>Konsola bez okna</b></summary>
+
+Ta sama instalacja może działać jako agent terminalowy. `--cli` uruchamia konsolę silnika w bieżącym terminalu, w folderze, z którego wydano polecenie. Qt się nie ładuje.
+
+```powershell
+.\start-cli.bat                 # z klonu (./start-cli.sh na macOS i Linuxie)
+.\start-cli.bat --mode chat     # wszystkie argumenty trafiają do konsoli. --help wyświetla ich listę
+workroom-cli.cmd                # w pakietach Windows obok Workroom Agent.exe
+```
+
+W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent --cli` lub `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Konsola czyta dane połączenia z `agent_sim/config.ini` lub `~/.agent_sim/config.ini`. Aby utworzyć konfigurację, skopiuj `agent_sim/config.ini.example`. Przy gotowym pakiecie używaj `~/.agent_sim/config.ini`, ponieważ aktualizacja zastępuje folder aplikacji.
+
+</details>
+
+## Wszystkie funkcje
+
+<details>
+<summary><b>Czaty i obszary robocze</b></summary>
+
+- Obszary robocze z nazwą, co najmniej jednym folderem i czatami, wyświetlane w drzewie.
+- Wiele czatów naraz, każdy z własnym procesem silnika, uprawnieniami, pamięcią i połączeniami MCP.
+- Dwa czaty obok siebie, spis treści długiego czatu, zakładki i wyszukiwanie we wszystkich czatach z filtrami.
+- Edycja, usuwanie i ponowne wysyłanie wiadomości. Rozgałęzianie czatu od dowolnej wiadomości. Ponowne generowanie odpowiedzi z zachowaniem wcześniejszych wariantów.
+- „Zapytaj o to”: zaznacz fragment odpowiedzi, aby zacytować go w następnej wiadomości.
+- Ścieżki w odpowiedziach są linkami. Otwierają plik w odpowiednim wierszu lub widok zmian.
+- Przeciąganie i wklejanie obrazów oraz plików.
+- Import sesji z terminala silnika i eksport czatu w Markdown lub HTML.
+- Usunięte czaty trafiają do kosza. Baza jest kopiowana codziennie.
+
+</details>
+
+<details>
+<summary><b>Praca agenta</b></summary>
+
+- Tryby uprawnień: pytanie przed zmianami, akceptowanie edycji, tylko planowanie lub pełny dostęp. Reguły zezwalania, pytania i odmawiania.
+- Etap planowania przed każdą turą, w którym agent może czytać projekt. Można włączać go dla poszczególnych wiadomości.
+- Aktualizowana na bieżąco lista zadań agenta nad polem wiadomości.
+- `/goal <condition>` prowadzi pracę tura po turze, aż weryfikacja potwierdzi spełnienie warunku.
+- Podagenci w tle lub po kolei, każdy we własnej karcie i z własną rozmową.
+- Wiadomości wysyłane podczas pracy agenta czekają na koniec jego kroku. Przycisk **Wyślij teraz** wysyła je od razu.
+- „Zatrzymaj rozumowanie” dla modelu, który analizuje zbyt długo. Model kontynuuje na podstawie dotychczasowych ustaleń.
+- Umiejętności: `/skill-name task` uruchamia zainstalowaną umiejętność z Twoją wiadomością, a `/skills` wyświetla listę.
+- Serwery MCP, w tym przeglądarka sterowana przez agenta. Możesz obserwować pracę i przejąć sterowanie.
+- Hooki uruchamiają Twoje skrypty przed wywołaniami narzędzi lub po nich, by sprawdzić lub odrzucić wywołanie, zmienić argumenty albo uruchomić linter.
+- Cofanie tury przywraca pliki zapisane przez agenta i te zmienione przez jego polecenia. Ukryte repozytorium Git każdego czatu przechowuje kopie. `.git` Twojego projektu pozostaje nietknięty.
+- Notatnik agenta wspólny dla wszystkich czatów i instrukcje projektu w `AGENTS.md`.
+- Zaplanowane zadania i powiadomienia na pulpicie.
+
+</details>
+
+<details>
+<summary><b>Powiadomienia, webhooki i schematy</b></summary>
+
+- Kanały powiadomień: Telegram, ntfy, Gotify, Pushover, Slack, Discord, poczta elektroniczna (SMTP), Lark, Feishu, Mattermost, Matrix, Zulip i uniwersalny webhook JSON z własnym szablonem treści żądania. Dla każdego kanału można wybrać zdarzenia: ukończenie lub błąd tury, prośba o zgodę, pytanie, wiadomość agenta, zadanie webhooka lub schemat.
+- Kanały dwukierunkowe przekazują agentowi odpowiedzi: ntfy (przyciski), Matrix (słowa lub 👍 / 👎), Zulip (słowa), Telegram (przyciski i odpowiedzi) oraz Twój serwer (przez uniwersalny webhook). Kanały jednokierunkowe tylko odbierają. Liczy się pierwsza odpowiedź z dowolnego kanału.
+- Własny kanał to plik w Pythonie w folderze kanałów. Jego pola tworzą formularz w ustawieniach ([docs/CHANNELS.en.md](docs/CHANNELS.en.md)). „Skopiuj przewodnik dla AI” przygotowuje instrukcję, z której AI może napisać plik.
+- Webhooki z własnym tokenem, folderem, instrukcjami i trybem uprawnień. Po wykonaniu można utworzyć commit Git lub wypchnąć zmiany, uruchomić polecenie i wysłać powiadomienie. Dostępny jest adres statusu i `--server` dla maszyny bez ekranu ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md)).
+- Schematy łączą warunkami bloki z własnymi promptami, narzędziami, MCP i podagentami. Główny blok sprawdza wynik i odsyła pracę do poprawek. Można ustawić limit kroków oraz działania po zakończeniu ([docs/SCHEMES.en.md](docs/SCHEMES.en.md)).
+
+</details>
+
+<details>
+<summary><b>Modele lokalne</b></summary>
+
+- Żądanie planowania powtarza żądanie wykonania, więc oba korzystają z tej samej pamięci podręcznej serwera.
+- Tryb uprawnień i lista narzędzi wymagających zgody są przesyłane z wiadomością. Odroczone narzędzia są wywoływane przez jedno stałe narzędzie, więc lista narzędzi w prompcie pozostaje stała.
+- Sloty llama.cpp: każdy czat zachowuje własny slot, a podagenci zajmują wolne. Z `--slot-save-path` pamięć podręczna czatu jest zapisywana na dysku serwera na czas zajęcia slotu i potem wczytywana.
+- Wskaźnik kontekstu korzysta z danych podawanych przez serwer. Kontekst można skracać automatycznie. Jeśli model przestanie odpowiadać, aplikacja przestaje czekać. Po zerwaniu połączenia tura jest ponawiana, w razie potrzeby na modelu zapasowym.
+- Statystyki wszystkich czatów: tokeny, czas i użycie pamięci podręcznej według dni i modeli oraz najdłuższe tury.
+
+</details>
+
+<details>
+<summary><b>Interfejs</b></summary>
+
+- 15 języków oraz jasne, ciemne i własne motywy. Możesz wkleić JSON przygotowany przez AI według wbudowanego opisu formatu.
+- Własne ikony, logo i animacje (SVG, GIF, WebP lub PNG podczas rozumowania modelu lub pracy narzędzia).
+- Rozszerzenia: małe bloki działające w izolacji, z kartą, panelem lub wierszem pod polem wiadomości ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
+- Wprowadzanie głosowe przez własny serwer rozpoznawania mowy (whisper.cpp lub zgodny z OpenAI).
+- Skróty klawiszowe do wszystkich działań, paleta poleceń i ikona w zasobniku systemowym.
+
+Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieniach.
+
+</details>
+
+## FAQ
+
+**Jakie modele działają?** Dowolne za API zgodnym z OpenAI. Aplikacja jest dostosowana do `llama-server` z llama.cpp i obsługuje jego pamięć promptu, sloty i liczniki tokenów. Ollama, OpenRouter i inne zgodne serwery też działają. Najlepiej sprawdzają się modele, które dobrze wywołują narzędzia, ponieważ agent za ich pomocą edytuje pliki i wykonuje polecenia.
+
+**Gdzie trafia mój kod?** Tylko do skonfigurowanego serwera modelu. Przy lokalnym llama.cpp dane zostają na Twoim komputerze.
+
+**Dlaczego silnik jest osobny?** Silnik (`agent_sim/` w tym repozytorium) może też pracować samodzielnie jako agent konsolowy (`--cli`). Aplikacja uruchamia po jednym procesie silnika na czat i pozostawia jego konfigurację bez zmian.
+
+**Gdzie są moje dane?** W folderze danych aplikacji, który otworzysz przez **Ustawienia → O aplikacji**. Zawiera czaty w SQLite, ustawienia, notatnik i załączniki. Klucz API jest chroniony przez Windows DPAPI lub systemowy pęk kluczy w Linuxie. `scripts/recover_chats.py` wyszukuje czaty usunięte z bazy w kopii folderu.
+
+**A macOS?** Aplikacja działa z `./setup.sh` i `./start.sh` i tworzy własną aplikację w folderze Programy. Nie była jeszcze testowana na prawdziwym Macu, więc informacje o wynikach są mile widziane.
+
+**Czy mogę odpowiadać agentowi z telefonu?** Tak. Po skonfigurowaniu Telegrama, ntfy, Matrixa lub Zulipa w „Ustawienia → Powiadomienia” otrzymasz tam prośby o zgodę i pytania agenta, na które możesz odpowiedzieć.
+
+## Znane ograniczenia
+
+- Silnik generuje prośby o zgodę po rosyjsku. W innych językach aplikacja tworzy kartę z samego wywołania, a tekst silnika można otworzyć jednym kliknięciem.
+- Układ interfejsu nie jest jeszcze odwrócony dla arabskiego i urdu. Tekst wiadomości czyta się od prawej do lewej.
+- Zapisywanie pamięci podręcznej czatu na dysk wymaga uruchomienia llama.cpp z `--slot-save-path`. Długie rozmowy zajmują od setek MB do kilku GB.
+- Pliki i różnice są tylko do odczytu. Edytuje je agent.
+- Schemat wykonuje po jednym bloku naraz. Równoległe gałęzie nie są jeszcze dostępne.
+- Obsługa macOS jest przygotowana, ale nie była testowana na prawdziwym Macu.
+
+## Prace nad aplikacją
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m playwright install chromium   # tylko gdy Chrome nie jest zainstalowany
+.\.venv\Scripts\python.exe -m pytest -q tests
+```
+
+Testy korzystają z rzeczywistego silnika (`agent_sim/`) oraz lokalnego serwera zgodnego z OpenAI z ustalonymi odpowiedziami. Nie wywołują prawdziwego modelu. `scripts/demo/record.py` nagrywa powyższe GIF-y w ten sam sposób i wymaga ffmpeg. Testy silnika: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+
+Przed każdym commitem działa sprawdzenie `scripts/check_private.py`. Hook włącza `setup`, a ręcznie można go włączyć poleceniem `git config core.hooksPath .githooks`. Kontrola blokuje umiejętności, narzędzia MCP, `config.ini`, czaty i klucze z folderu silnika oraz pliki zawierające nazwę Twojego folderu domowego.
+
+```text
+workroom-agent/
+├── main.py                 # punkt wejścia: okno albo --cli dla konsoli (sim_gui/launch.py)
+├── agent_sim/              # silnik: agent, jego narzędzia, MCP, umiejętności, podagenci i konsola
+├── sim_gui/
+│   ├── app.py              # uruchamianie i zapasowe okno Qt
+│   ├── web_host.py         # okno Chrome/Edge, lokalny WebSocket i strony
+│   ├── bridge.py           # żądania strony, czaty i przesyłanie strumieniowe
+│   ├── channel_hub.py      # działanie kanałów powiadomień: karty i odpowiedzi
+│   ├── webhooks.py         # serwer webhooków i jego uruchomienia
+│   ├── schemes.py          # schematy: bloki, połączenia i główny blok
+│   ├── terminal_host.py    # konsole czatów
+│   ├── engine/             # proces silnika: worker, kolejka modelu, sloty, hooki, przegląd zmian…
+│   ├── services/           # ustawienia, dane, wyszukiwanie, umiejętności, statystyki, głos, konsola, kanały…
+│   ├── frontend/           # HTML, CSS i JavaScript interfejsu, tłumaczenia
+│   └── builtin_extensions/ # oś czasu tury
+├── scripts/                # tłumaczenia, odzyskiwanie czatów, nagrywanie demonstracji, sprawdzanie prywatnych plików
+├── docs/                   # przewodnik, formaty rozszerzeń i motywów, architektura, multimedia
+├── packaging/              # pakiety wydań na Windows, macOS i Linux
+└── tests/
+```
+
+HTML, CSS i JavaScript wyświetlają interfejs. Procesy, uprawnienia, pliki, ustawienia, klucze i przechowywanie danych działają w Pythonie. Aplikacja nie wymaga Node.js ani budowania frontendu.
+
+## Tłumaczenia
+
+Teksty interfejsu są w [sim_gui/frontend/locales](sim_gui/frontend/locales), a źródłem jest `en.json`. Aby dodać język, skopiuj `en.json`, nadaj plikowi nazwę zgodną z kodem języka (`pt-BR.json`), przetłumacz wartości i ustaw `languageName`. [scripts/locales.py](scripts/locales.py) dba o kompletność wszystkich języków:
+
+```powershell
+python scripts/locales.py check            # sprawdza, czy wszystkie języki mają wszystkie teksty i te same {placeholders}
+python scripts/locales.py missing todo     # brakujące teksty po angielsku, plik na każdy język
+python scripts/locales.py merge todo       # scala przetłumaczone pliki
+```
+
+Szczegółowy przewodnik po wszystkich częściach aplikacji znajdziesz w [docs/GUIDE.pl.md](docs/GUIDE.pl.md).
+
+## Licencja
+
+Licencja nie została jeszcze wybrana. Pojawi się przed pierwszym publicznym wydaniem.

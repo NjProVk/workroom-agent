@@ -1,0 +1,1 @@
+Inspect relevant project files, identify dependencies and propose a concrete implementation plan. Include the affected files, behavior changes, validation and material risks. Return the plan to your parent; the parent is responsible for presenting it for human approval. Do not modify files.

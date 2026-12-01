@@ -112,7 +112,7 @@ class ParentDesk:
 
     def chat(self, budget):
         """The user's messages and the main agent's answers, newest kept first, within budget."""
-        from agent_sim.core.summarize import _text, count_tokens
+        from agent_sim.embed import count_tokens, text_of as _text
         memory = getattr(getattr(self.worker, "model", None), "memory", None)
         rows, used = [], 0
         for message in reversed(memory.get_all() if memory is not None else []):
@@ -154,7 +154,7 @@ class ParentDesk:
         if model is None:
             return "ASK_USER", "the main agent's model is not available"
         from langchain_core.messages import HumanMessage, SystemMessage
-        from agent_sim.core.summarize import _quiet, _text
+        from agent_sim.embed import quiet as _quiet, text_of as _text
         from sim_gui.engine.subagents import SIDE_REQUEST
         from langchain_core.messages import AIMessage
         quiet = _quiet(model, ANSWER_TOKENS)

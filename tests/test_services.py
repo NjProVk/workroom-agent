@@ -87,7 +87,7 @@ def test_git_changes_cover_staged_untracked_renamed_and_deleted(tmp_path):
     assert "-delete" in diff_file(str(tmp_path), "delete.txt")["content"]
 
 
-@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_gui_settings_do_not_modify_engine_config(tmp_path):
     config = DEFAULT_ENGINE / "config.ini"
     before = config.read_bytes()

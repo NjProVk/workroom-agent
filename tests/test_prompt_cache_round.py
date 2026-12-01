@@ -13,7 +13,7 @@ import pytest
 from sim_gui.services.settings import DEFAULT_ENGINE
 from test_worker_integration import Client, api  # noqa: F401 (fixture: a scripted model server)
 
-ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 if DEFAULT_ENGINE.exists() and str(DEFAULT_ENGINE.parent) not in sys.path:
     sys.path.insert(0, str(DEFAULT_ENGINE.parent))
 

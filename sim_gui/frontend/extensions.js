@@ -91,7 +91,10 @@ window.Extensions = (function extensions() {
 
     function send(entry) {
       if (!entry.ready) return;
-      const payload = { data: dataFor(entry.row.data || [], entry.extras || {}), language: state.settings.language || "ru",
+      const language = state.settings.language || "en";
+      // The block's own translations: its English texts with the reader's language over them.
+      const texts = { ...(entry.row.texts?.en || {}), ...(entry.row.texts?.[language] || {}) };
+      const payload = { data: dataFor(entry.row.data || [], entry.extras || {}), language, texts,
         theme: theme(), place: entry.place };
       const key = JSON.stringify(payload);
       if (key === entry.sent) return;

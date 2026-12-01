@@ -1,0 +1,13 @@
+{
+  "name": "Thanh biểu đồ ngữ cảnh",
+  "description": "Các thanh cho biết mỗi phần của ngữ cảnh chiếm bao nhiêu chỗ và còn trống bao nhiêu.",
+  "messages": "Tin nhắn",
+  "system_tools": "Công cụ tích hợp",
+  "mcp_tools": "Công cụ MCP",
+  "system_prompt": "Lời nhắc hệ thống",
+  "skills": "Kỹ năng",
+  "memory_files": "Tệp bộ nhớ",
+  "buffer": "Vùng đệm nén tự động",
+  "free": "Dung lượng trống",
+  "noData": "Chưa có dữ liệu. Hãy gửi một tin nhắn."
+}

@@ -74,7 +74,7 @@ class Tray(QObject):
 
     def keeps_running(self) -> bool:
         """Closing the window leaves the app in the tray."""
-        return bool(self.settings.values.get("tray_enabled", True) and self.settings.values.get("tray_keep_running")
+        return bool(self.settings.values.get("tray_enabled", True) and self.settings.values.get("tray_close_to_tray", True)
                     and QSystemTrayIcon.isSystemTrayAvailable())
 
     def tooltip(self):
@@ -151,7 +151,7 @@ class Tray(QObject):
         elif event.get("type") == "attention" and not self.is_open() and self.icon.isVisible():
             # No window to show it in: the tray says it (Settings -> Notifications decides which).
             values, payload = self.settings.values, event.get("payload") or {}
-            if not values.get("desktop_notifications", True):
+            if not values.get("desktop_notifications", True) or not values.get("tray_notifications", True):
                 return
             kind = payload.get("kind")
             if kind == "finished" and not values.get("desktop_notify_finished", True):

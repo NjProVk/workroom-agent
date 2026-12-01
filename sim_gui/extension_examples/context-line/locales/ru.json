@@ -1,0 +1,13 @@
+{
+  "messages": "Сообщения",
+  "system_tools": "Встроенные инструменты",
+  "mcp_tools": "MCP-инструменты",
+  "system_prompt": "Системный промпт",
+  "skills": "Навыки",
+  "memory_files": "Файлы памяти",
+  "openBreakdown": "Открыть разбивку контекста",
+  "tokensPerSecond": "т/с",
+  "noDataShort": "контекст: нет данных",
+  "context": "Контекст",
+  "largestSchemas": "Самые большие схемы инструментов"
+}

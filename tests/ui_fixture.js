@@ -55,7 +55,8 @@
     auto_retry_delay: 10,
     fallback_model: "",
     tray_enabled: true,
-    tray_keep_running: false,
+    tray_close_to_tray: false,
+    tray_notifications: true,
     tray_items: [],
     custom_icons: {},
     app_logo: "",
@@ -251,6 +252,11 @@
       let result = null;
       switch (method) {
         case "bootstrap":
+          // A fresh install: no model server, no chats, the first-run setup not done.
+          if (sessionStorage.getItem("fixtureFresh")) {
+            Object.assign(settings, { ollama_host: "", setup_done: false, update_check: true });
+            sessions.length = 0;
+          }
           // A test may set what an earlier run left behind, before the page loads.
           result = { settings, sessions, version: "0.3.0", layout: JSON.parse(sessionStorage.getItem("fixtureLayout") || "{}"),
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
@@ -448,6 +454,48 @@
           result = { session: fork, sessions, draft: user ? { text: session.messages[index].text, attachments: [] } : null };
           break;
         }
+        case "setup_presets":
+          result = { has_api_key: false, host: settings.ollama_host, presets: [
+            { id: "llamacpp", name: "llama.cpp", url: "http://127.0.0.1:8080/v1", provider: "llamacpp", local: true, site: "https://github.com/ggml-org/llama.cpp" },
+            { id: "ollama", name: "Ollama", url: "http://127.0.0.1:11434/v1", provider: "ollama", local: true, site: "https://ollama.com" },
+            { id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1", provider: "openrouter", keys: "https://openrouter.ai/keys" },
+            { id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com/v1", provider: "auto", keys: "https://platform.deepseek.com/api_keys" }] };
+          break;
+        case "setup_detect":
+          result = [{ id: "ollama", name: "Ollama", url: "http://127.0.0.1:11434/v1", provider: "ollama", local: true, models: ["qwen3:8b", "llama3.2"] }];
+          break;
+        case "setup_check":
+          result = args.key === "good-key" ? { ok: true, models: ["openai/gpt-oss-120b", "qwen/qwen3-coder"] }
+            : { ok: false, models: [], error: "the key was refused", status: 401 };
+          break;
+        case "setup_finish":
+          Object.assign(settings, { setup_done: true, language: args.language, theme: args.theme, update_check: args.update_check });
+          if (args.url) Object.assign(settings, { ollama_host: args.url, api_provider: args.provider, model: args.model });
+          if (args.key) settings.has_api_key = true;
+          result = settings;
+          break;
+        case "use_temporary":
+          settings.default_project = "";
+          result = settings;
+          break;
+        case "choose_project":
+          settings.default_project = "F:/work/new-project";
+          result = settings.default_project;
+          break;
+        case "update_check":
+          result = { available: true, version: "0.5.0", current: "0.3.0", page: "https://github.com/NjProVk/workroom-agent/releases/tag/v0.5.0",
+            notes: "", install: false, manual: true };
+          break;
+        case "update_skip":
+          settings.update_skipped = args.version;
+          result = settings;
+          break;
+        case "settings_export":
+          result = { path: "C:/Users/you/workroom-agent-settings.json", count: 120 };
+          break;
+        case "settings_import":
+          result = { settings, count: 118, schemes: 2 };
+          break;
         case "save_settings":
           Object.assign(settings, args);
           delete settings.api_key;
@@ -653,6 +701,95 @@
           break;
         case "chat_stats":
           result = window.__fixture.stats || null;
+          break;
+        case "channels":
+        case "channel_delete":
+        case "channel_save": {
+          const view = window.__fixture.channels || (window.__fixture.channels = {
+            channels: [], plugin_errors: [], folder: "F:/app-data/AgentSim/channels", answer_url: "",
+            events: ["finished", "failed", "approval", "question", "agent", "webhook", "workflow"],
+            kinds: [
+              { kind: "webhook", title: "Generic webhook", description: "A JSON POST.", interactive: true, plugin: "",
+                fields: [{ name: "url", label: "URL", kind: "secret", required: true, default: "", help: "", placeholder: "https://", choices: [] }] },
+              { kind: "ntfy", title: "ntfy", description: "Push notifications.", interactive: true, plugin: "",
+                fields: [{ name: "server", label: "Server", kind: "url", required: true, default: "https://ntfy.sh", help: "", placeholder: "", choices: [] },
+                         { name: "topic", label: "Topic", kind: "text", required: true, default: "", help: "", placeholder: "", choices: [] },
+                         { name: "token", label: "Access token", kind: "secret", required: false, default: "", help: "", placeholder: "", choices: [] },
+                         { name: "answers", label: "Answer the agent from here", kind: "toggle", required: false, default: true, help: "", placeholder: "", choices: [] }] },
+              { kind: "home-assistant", title: "Home Assistant", description: "", interactive: false, plugin: "home.py", fields: [] },
+            ],
+          });
+          if (method === "channel_save") {
+            const row = { id: args.id || "c" + (view.channels.length + 1), kind: args.kind, name: args.name, enabled: args.enabled,
+              events: args.events, background_only: args.background_only, config: args.config,
+              saved_secrets: Object.keys(args.secrets || {}), missing: false,
+              title: view.kinds.find((kind) => kind.kind === args.kind).title, can_answer: args.kind === "ntfy", error: "" };
+            view.channels = view.channels.filter((item) => item.id !== row.id).concat([row]);
+          }
+          if (method === "channel_delete") view.channels = view.channels.filter((item) => item.id !== args.id);
+          result = JSON.parse(JSON.stringify(view));
+          break;
+        }
+        case "channel_test":
+          result = { ok: true };
+          break;
+        case "schemes":
+        case "scheme_save":
+        case "scheme_delete":
+        case "scheme_run":
+        case "scheme_stop": {
+          const view = window.__fixture.schemes || (window.__fixture.schemes = {
+            schemes: [], runs: [], mcp: ["github", "browser"], default_project: "F:/work/atlas",
+            mcp_tools: { github: ["create_issue", "list_issues"], browser: [] },
+            profiles: [{ id: "cloud-fast", name: "Cloud fast", model: "qwen3-coder", provider: "openrouter" }],
+            inherited: { model_context_tokens: 200000, model_silence_timeout: 600, max_tool_concurrency: 10, subagents_max_concurrent: 2,
+              subagents_max_turns: 1000, subagents_timeout: 0, skills_enabled: true, persistent_memory: true, vision_enabled: true,
+              subagents_allow_tools: true, subagents_allow_mcp: false, sampling: { temperature: 0.7 }, mcp_enabled: ["github"], reasoning: "medium" },
+            tools: [{ name: "read_file", read_only: true, destructive: false, description: "Read a file" },
+                    { name: "write_file", read_only: false, destructive: true, description: "Write a file" }] });
+          if (method === "scheme_save") {
+            const id = args.id || "s" + (view.schemes.length + 1);
+            view.schemes = view.schemes.filter((row) => row.id !== id).concat([{ ...JSON.parse(JSON.stringify(args)), id }]);
+            result = { id, ...JSON.parse(JSON.stringify(view)) };
+            break;
+          }
+          if (method === "scheme_run") {
+            const scheme = view.schemes.find((row) => row.id === args.id);
+            view.runs.push({ id: "r" + (view.runs.length + 1), scheme_id: args.id, name: scheme.name, task: args.task,
+              status: "running", chat: "fixture-session", current_block: scheme.blocks[0].name, started: 1, finished: null,
+              result: "", reason: "", steps: [{ block: scheme.blocks[0].id, name: scheme.blocks[0].name, chat: "fixture-session",
+                status: "running", confident: null, route: "", summary: "" }] });
+          }
+          if (method === "scheme_stop") view.runs.forEach((run) => { if (run.id === args.run) run.status = "stopped"; });
+          if (method === "scheme_delete") view.schemes = view.schemes.filter((row) => row.id !== args.id);
+          result = JSON.parse(JSON.stringify(view));
+          break;
+        }
+        case "webhooks":
+        case "webhooks_configure":
+        case "webhook_save":
+        case "webhook_delete": {
+          const view = window.__fixture.webhooks || (window.__fixture.webhooks = {
+            enabled: false, host: "127.0.0.1", port: 8787, public_url: "", running: false, error: "", base_url: "", hooks: [] });
+          if (method === "webhooks_configure") {
+            Object.assign(view, { enabled: args.enabled, host: args.host, port: args.port, public_url: args.public_url,
+              running: args.enabled, base_url: args.enabled ? `http://${args.host}:${args.port}` : "" });
+          }
+          let token = "";
+          if (method === "webhook_save") {
+            const id = args.id || "h" + (view.hooks.length + 1);
+            view.hooks = view.hooks.filter((row) => row.id !== id).concat([{ ...args, id,
+              url: view.base_url ? `${view.base_url}/hooks/${id}` : "", last: null, running: [] }]);
+            if (!args.id || args.new_token) token = "tok-" + id;
+            result = { id, ...JSON.parse(JSON.stringify(view)), token };
+            break;
+          }
+          if (method === "webhook_delete") view.hooks = view.hooks.filter((row) => row.id !== args.id);
+          result = JSON.parse(JSON.stringify(view));
+          break;
+        }
+        case "channel_docs":
+          result = "# Workroom Agent: notification channels of your own";
           break;
         case "voice_transcribe":
           result = { text: window.__fixture.voiceText || "распознанный текст" };

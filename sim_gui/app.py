@@ -35,6 +35,41 @@ def configure_renderer(backend="software"):
         QApplication.setAttribute(Qt.ApplicationAttribute.AA_UseSoftwareOpenGL)
 
 
+def run_server(app, settings):
+    """--server: the app without a window. Webhooks start chats, approvals and answers go through
+    the notification channels, and the chats are kept in the data folder as usual. Ctrl+C or
+    SIGTERM stops it, and every chat's engine with it."""
+    import signal
+    from PySide6.QtCore import QTimer
+
+    app.setQuitOnLastWindowClosed(False)
+    bridge = Bridge(settings)
+    bridge.webhooks.apply(force=True)
+    server = bridge.webhooks
+    print("Workroom Agent runs without a window.")
+    print(f"Data: {settings.directory}")
+    if server.httpd is None:
+        print("Webhooks: " + (server.error or "not listening"), file=sys.stderr)
+    else:
+        print(f"Webhooks: {server.base_url()}/hooks/<id> (POST), health: {server.base_url()}/health")
+        for row in server.rows():
+            print(f"  {'on ' if row.get('enabled', True) else 'off'} {row['name']}: {server.base_url()}/hooks/{row['id']} -> {row['project']}")
+        if not server.rows():
+            print("  No webhooks yet: add them in Settings -> Webhooks of the desktop app on the same data folder.")
+    channels = [row["name"] for row in settings.values.get("notify_channels") or [] if row.get("enabled")]
+    print("Notification channels: " + (", ".join(channels) or "none"))
+    for name in ("SIGINT", "SIGTERM"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_args: app.quit())
+    beat = QTimer()
+    beat.timeout.connect(lambda: None)  # lets Python see Ctrl+C while Qt waits
+    beat.start(300)
+    try:
+        return app.exec()
+    finally:
+        bridge.close()
+
+
 def app_icon():
     pixmap = QPixmap(128, 128)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -87,15 +122,22 @@ def main():
     parser.add_argument("--smoke-test", type=Path, metavar="OUTPUT_DIR", help="Save a UI screenshot and boot report, then exit")
     parser.add_argument("--qt-window", action="store_true", help="Use the slower built-in Qt window instead of Chrome or Edge")
     parser.add_argument("--browser", choices=["auto", "chrome", "edge"], default="auto", help="Browser that draws the interface")
+    parser.add_argument("--server", action="store_true",
+                        help="No window: the webhooks, notification channels and agents only (on a server)")
+    # Taken by sim_gui/launch.py before Qt loads; listed here so --help shows it.
+    parser.add_argument("--cli", action="store_true",
+                        help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
     args = parser.parse_args()
+    if args.server and sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # a server has no screen
     if __version_info__ < (6, 10, 3):
         if sys.stderr is None:  # no console (pythonw.exe): main.py shows it in a message box
             raise RuntimeError("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.")
         print("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.", file=sys.stderr)
         return 1
     from .web_host import find_browser, run as run_in_browser
-    browser = None if args.qt_window or args.smoke_test else find_browser(args.browser)
-    if browser is None:
+    browser = None if args.qt_window or args.smoke_test or args.server else find_browser(args.browser)
+    if browser is None and not args.server:
         configure_renderer("auto" if os.environ.get("AGENT_SIM_GPU") == "1" else "software")
         # Qt WebEngine must be loaded before QApplication exists.
         from . import qt_window  # noqa: F401
@@ -112,6 +154,9 @@ def main():
     try:
         settings = Settings(directory, args.engine_path)
         if not lock.tryLock(100):
+            if args.server:
+                print(f"Workroom Agent already runs on {directory}", file=sys.stderr)
+                return 1
             # The app already runs on this data folder (maybe only in the tray): it shows its window.
             from .web_host import ask_running_instance
             if not ask_running_instance(directory):
@@ -122,15 +167,24 @@ def main():
             if not project.is_dir():
                 raise ValueError("--project must be a directory")
             settings.values["default_project"] = str(project)
+        if args.server:
+            result = run_server(app, settings)
+            lock.unlock()
+            return result
         if browser:
             app.setQuitOnLastWindowClosed(False)
-            result = run_in_browser(settings, Bridge(settings), FRONTEND, app_icon(), browser)
+            bridge = Bridge(settings)
+            bridge.start_update_checks()  # once a day at most, and only while Settings -> About allows it
+            result = run_in_browser(settings, bridge, FRONTEND, app_icon(), browser)
             lock.unlock()
             return result
         from .qt_window import Window
         window = Window(settings, args.smoke_test)
     except Exception as exc:
-        QMessageBox.critical(None, "Workroom Agent", str(exc))
+        if args.server:
+            print(f"Workroom Agent: {exc}", file=sys.stderr)
+        else:
+            QMessageBox.critical(None, "Workroom Agent", str(exc))
         return 1
     window.show()
     result = app.exec()

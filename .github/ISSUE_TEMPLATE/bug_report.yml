@@ -1,0 +1,76 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please check the [open issues](https://github.com/NjProVk/workroom-agent/issues) first.
+        Never paste API keys or tokens: the app's log hides them, but check what you paste.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → About, or the release you downloaded.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Which download
+      options:
+        - Installer (setup.exe)
+        - Portable zip
+        - macOS disk image (dmg)
+        - Linux AppImage
+        - Linux tar.gz
+        - Source archive / git checkout
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model server and model
+      description: For example llama.cpp with Qwen3-Coder-30B, Ollama, or a cloud provider.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a chat in a project folder
+        2. Ask the agent to ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Screenshots help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Settings → Open data folder → agent-sim.log (the last lines around the problem).
+      render: text

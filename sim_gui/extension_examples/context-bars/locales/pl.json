@@ -1,0 +1,13 @@
+{
+  "name": "Paski kontekstu",
+  "description": "Paski pokazują, ile miejsca zajmuje każda część kontekstu i ile go zostało.",
+  "messages": "Wiadomości",
+  "system_tools": "Wbudowane narzędzia",
+  "mcp_tools": "Narzędzia MCP",
+  "system_prompt": "Prompt systemowy",
+  "skills": "Umiejętności",
+  "memory_files": "Pliki pamięci",
+  "buffer": "Bufor automatycznego skracania kontekstu",
+  "free": "Wolne miejsce",
+  "noData": "Brak danych. Wyślij wiadomość."
+}

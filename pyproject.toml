@@ -4,23 +4,32 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "workroom-agent"
-version = "0.3.0"
+dynamic = ["version"]
 description = "A desktop workspace for AI agents on your own models"
 requires-python = ">=3.11"
 dependencies = ["PySide6>=6.10.3,<6.11", "PyYAML>=6,<7"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "playwright>=1.48", "psutil", "numpy"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "playwright>=1.48", "psutil", "numpy"]
 
 [project.scripts]
-workroom-agent = "sim_gui.app:main"
+# workroom-agent opens the window; workroom-agent --cli starts the engine's console instead.
+workroom-agent = "sim_gui.launch:main"
 
 [tool.setuptools.packages.find]
-include = ["sim_gui*"]
+include = ["sim_gui*", "agent_sim*"]
+exclude = ["agent_sim.tests*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "sim_gui.version.VERSION" }
 
 [tool.setuptools.package-data]
-sim_gui = ["frontend/*", "frontend/vendor/*", "frontend/locales/*.json", "builtin_extensions/*/*", "extension_examples/*/*"]
+sim_gui = ["frontend/*", "frontend/vendor/*", "frontend/locales/*.json", "builtin_extensions/*/*", "builtin_extensions/*/locales/*.json",
+           "extension_examples/*/*", "extension_examples/*/locales/*.json"]
+agent_sim = ["config.ini.example", "locales/*.json", "models/*/*.md", "models/*/*/*.md", "models/*/*/*.yaml"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# The app's tests and the engine's; conftest.py at the root keeps both away from the real engine data.
+testpaths = ["tests", "agent_sim/tests"]
 pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"

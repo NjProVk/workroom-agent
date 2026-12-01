@@ -1,0 +1,347 @@
+"""Shared control plane for cancel / mid-run user steering."""
+from __future__ import annotations
+
+from agent_sim.core.i18n import t
+
+import asyncio
+import queue
+import threading
+from typing import Callable
+from dataclasses import dataclass, field
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+
+@dataclass
+class RunControl:
+    """Signals between console input and model stream loops.
+
+    - cancel (Ctrl+P): stop current turn, keep partial memory
+    - stop tool (Ctrl+K): cancel only the latest active call, continue the turn
+    - inject (Enter): deliver steering like a tool result
+    """
+
+    cancel: asyncio.Event = field(default_factory=asyncio.Event)
+    # Thread-safe: key thread (msvcrt) writes here; async loops drain it.
+    _inject_sync: queue.Queue[str] = field(default_factory=queue.Queue)
+    running: bool = False
+    model_name: str = ""
+    ctx_used: int = 0
+    ctx_limit: int = 0
+    status_text: str = ""
+    partial_content: str = ""
+    cancelled: bool = False
+    injected_count: int = 0
+    ui_mode: str = "classic"
+    runtime_command_handler: Callable[[str], str | None] | None = field(default=None, repr=False)
+    _tool_calls: dict = field(default_factory=dict, repr=False)
+    _tool_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)
+
+    def reset_for_turn(self) -> None:
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._loop = None
+        self.cancel = asyncio.Event()
+        self._inject_sync = queue.Queue()
+        self.running = True
+        self.cancelled = False
+        self.injected_count = 0
+        self.partial_content = ""
+        self.status_text = "Ctrl+K=stop tool · Ctrl+P=stop turn · Enter=inject"
+
+    def finish(self) -> None:
+        self.running = False
+        self.status_text = ""
+
+    def request_cancel(self) -> None:
+        self.cancelled = True
+        if self._loop is not None and not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(self.cancel.set)
+        else:
+            self.cancel.set()
+
+    def register_tool_call(self, call) -> None:
+        with self._tool_lock:
+            self._tool_calls[id(call)] = call
+
+    def unregister_tool_call(self, call) -> None:
+        with self._tool_lock:
+            self._tool_calls.pop(id(call), None)
+
+    def request_tool_cancel(self, reason: str = "The user stopped the tool (Ctrl+K).") -> str:
+        with self._tool_lock:
+            active = [call for call in self._tool_calls.values() if not call.stop_requested.is_set()]
+            call = active[-1] if active else None
+        if call is None:
+            return f"{t('system')} {t('cancel.nothing')}"
+        call.request_stop(reason)
+        return f"{t('system')} {t('cancel.requested', name=call.name)}"
+
+    def handle_runtime_command(self, text: str) -> str | None:
+        if self.runtime_command_handler is not None:
+            return self.runtime_command_handler(text)
+        if text.strip().split(maxsplit=1)[:1] == ["/stop-tool"]:
+            parts = text.strip().split(maxsplit=1)
+            return self.request_tool_cancel(parts[1] if len(parts) > 1 else "Stopped by the user.")
+        return None
+
+    def push_inject(self, text: str) -> None:
+        """Called from keyboard thread — must be thread-safe."""
+        text = (text or "").strip()
+        if text:
+            self._inject_sync.put(text)
+
+    def ctx_percent(self) -> float | None:
+        if self.ctx_limit <= 0:
+            return None
+        return min(100.0, 100.0 * max(0, self.ctx_used) / self.ctx_limit)
+
+    def toolbar_parts(self) -> list[tuple[str, str]]:
+        parts: list[tuple[str, str]] = []
+        model = self.model_name or "?"
+        parts.append(("class:toolbar-model", f" {model} "))
+        if self.ctx_limit > 0:
+            pct = self.ctx_percent() or 0.0
+            parts.append(("class:toolbar-sep", "│"))
+            parts.append(
+                (
+                    "class:toolbar-ctx",
+                    f" ctx {self.ctx_used:,}/{self.ctx_limit:,} ({pct:.1f}%) ",
+                )
+            )
+        elif self.ctx_used > 0:
+            parts.append(("class:toolbar-sep", "│"))
+            parts.append(("class:toolbar-ctx", f" in {self.ctx_used:,} tok "))
+        if self.running:
+            parts.append(("class:toolbar-sep", "│"))
+            hint = self.status_text or "Ctrl+K stop tool · Ctrl+P stop turn · Enter inject"
+            parts.append(("class:toolbar-hint", f" {hint} "))
+            from agent_sim.core.observability import session_metrics
+            if session_metrics.activity:
+                parts.append(("class:toolbar-hint", f" · {session_metrics.activity} "))
+        return parts
+
+    async def drain_inject(self) -> list[str]:
+        items: list[str] = []
+        while True:
+            try:
+                items.append(self._inject_sync.get_nowait())
+            except queue.Empty:
+                break
+        if items:
+            self.injected_count += len(items)
+        return items
+
+    def update_stats(
+        self,
+        *,
+        model_name: str | None = None,
+        in_tok: int | None = None,
+        ctx_limit: int | None = None,
+    ) -> None:
+        if model_name is not None:
+            self.model_name = model_name
+        if in_tok is not None:
+            self.ctx_used = max(0, int(in_tok))
+        if ctx_limit is not None and int(ctx_limit) > 0:
+            self.ctx_limit = int(ctx_limit)
+
+
+_active_control: RunControl | None = None
+_control_override: ContextVar[RunControl | None] = ContextVar("run_control_override", default=None)
+
+
+def get_active_control() -> RunControl | None:
+    return _control_override.get() or _active_control
+
+
+@contextmanager
+def isolated_run_control(control):
+    token = _control_override.set(control)
+    try:
+        yield
+    finally:
+        _control_override.reset(token)
+
+
+def set_active_control(control: RunControl | None) -> None:
+    global _active_control
+    _active_control = control
+
+
+def format_user_steering(texts: list[str]) -> str:
+    body = "\n\n".join(t.strip() for t in texts if t and t.strip())
+    return (
+        "SYSTEM EVENT: Mid-run user steering — NOT a new user turn and NOT task completion.\n"
+        "The user interrupted you to correct course. Treat this exactly like a tool result.\n"
+        "Mandatory:\n"
+        "- Do NOT produce a final answer just because you received this.\n"
+        "- Do NOT only acknowledge. A short reply with no further work is a failure.\n"
+        "- Apply the correction below and CONTINUE the original task.\n"
+        "- Keep using tools until the original task is actually finished.\n"
+        "- Only then give a final answer, incorporating this guidance.\n"
+        "- Never call a tool named user_steering; the system injects it.\n\n"
+        f"{body}"
+    )
+
+
+def absorb_graph_messages(messages: list, event_data: object) -> None:
+    """Append new messages from a LangGraph `updates` payload onto `messages`."""
+    if not isinstance(event_data, dict):
+        return
+    from langchain_core.messages import BaseMessage, RemoveMessage
+    from langgraph.graph.message import REMOVE_ALL_MESSAGES
+
+    for update in event_data.values():
+        if not isinstance(update, dict):
+            continue
+        for msg in update.get("messages", []) or []:
+            if isinstance(msg, RemoveMessage) and msg.id == REMOVE_ALL_MESSAGES:
+                # Compaction replaced the whole history; what follows is the new one.
+                messages.clear()
+            elif isinstance(msg, BaseMessage):
+                messages.append(msg)
+
+
+def apply_user_steering(
+    messages: list,
+    steering: str,
+    *,
+    partial_content: str = "",
+) -> list:
+    """Resume after inject: steering arrives as a synthetic tool result, not a HumanMessage.
+
+    A trailing HumanMessage looks like a new user turn, so the model wraps up and
+    answers immediately. After a ToolMessage the agent loop continues working.
+    """
+    import uuid
+
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    out = list(messages)
+    draft = (partial_content or "").strip()
+
+    if out:
+        last = out[-1]
+        pending = getattr(last, "tool_calls", None) or []
+        if pending:
+            answered = {
+                getattr(m, "tool_call_id", None)
+                for m in out
+                if isinstance(m, ToolMessage)
+            }
+            for tc in pending:
+                if isinstance(tc, dict):
+                    tid = tc.get("id")
+                    name = tc.get("name") or "tool"
+                else:
+                    tid = getattr(tc, "id", None)
+                    name = getattr(tc, "name", "tool") or "tool"
+                if tid and tid not in answered:
+                    out.append(
+                        ToolMessage(
+                            content=(
+                                "[Interrupted by user steering before this tool ran. "
+                                "Re-issue the call if still needed.]"
+                            ),
+                            tool_call_id=str(tid),
+                            name=str(name),
+                        )
+                    )
+
+    if out and isinstance(out[-1], AIMessage) and not getattr(out[-1], "tool_calls", None):
+        prev = str(getattr(out[-1], "content", "") or "").strip()
+        if prev and not draft:
+            draft = prev
+        elif prev and draft and prev not in draft:
+            draft = f"{prev}\n{draft}"
+        out.pop()
+
+    tid = f"user_steering_{uuid.uuid4().hex[:12]}"
+    out.append(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "id": tid,
+                    "name": "user_steering",
+                    "args": {"source": "user"},
+                    "type": "tool_call",
+                }
+            ],
+        )
+    )
+    body = steering
+    if draft:
+        body = (
+            f"{steering}\n\n"
+            "Interrupted assistant draft (not a finished answer — "
+            "revise and continue, do not wrap up):\n"
+            f"{draft}"
+        )
+    out.append(ToolMessage(content=body, tool_call_id=tid, name="user_steering"))
+    return out
+
+
+def apply_tool_error(
+    messages: list,
+    error_text: str,
+    *,
+    tool_name: str = "mcp",
+) -> list:
+    """Resume after a crashed tool: unanswered tool_calls get the error as a ToolMessage.
+
+    If there is no pending call, inject a synthetic error result so the model can continue.
+    """
+    import uuid
+
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    out = list(messages)
+    filled = False
+    if out:
+        last = out[-1]
+        pending = getattr(last, "tool_calls", None) or []
+        if pending:
+            answered = {
+                getattr(m, "tool_call_id", None)
+                for m in out
+                if isinstance(m, ToolMessage)
+            }
+            for tc in pending:
+                if isinstance(tc, dict):
+                    tid = tc.get("id")
+                    name = tc.get("name") or tool_name
+                else:
+                    tid = getattr(tc, "id", None)
+                    name = getattr(tc, "name", tool_name) or tool_name
+                if tid and tid not in answered:
+                    out.append(
+                        ToolMessage(
+                            content=error_text,
+                            tool_call_id=str(tid),
+                            name=str(name),
+                        )
+                    )
+                    filled = True
+    if filled:
+        return out
+
+    tid = f"tool_error_{uuid.uuid4().hex[:12]}"
+    out.append(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "id": tid,
+                    "name": tool_name,
+                    "args": {"error": True},
+                    "type": "tool_call",
+                }
+            ],
+        )
+    )
+    out.append(ToolMessage(content=error_text, tool_call_id=tid, name=tool_name))
+    return out

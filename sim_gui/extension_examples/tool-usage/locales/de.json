@@ -1,0 +1,5 @@
+{
+  "name": "Werkzeugnutzung",
+  "description": "Zeigt, wie oft jedes Werkzeug in diesem Chat aufgerufen wurde und wie viele Aufrufe fehlgeschlagen sind.",
+  "noTools": "Es wurde noch kein Werkzeug aufgerufen."
+}

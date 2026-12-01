@@ -1,0 +1,13 @@
+{
+  "name": "上下文条形图",
+  "description": "用条形图展示上下文各部分的占用量和剩余空间。",
+  "messages": "消息",
+  "system_tools": "内置工具",
+  "mcp_tools": "MCP 工具",
+  "system_prompt": "系统提示词",
+  "skills": "技能",
+  "memory_files": "记忆文件",
+  "buffer": "自动压缩预留空间",
+  "free": "剩余空间",
+  "noData": "暂无数据，请发送一条消息。"
+}

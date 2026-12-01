@@ -7,6 +7,8 @@ build/
 dist/
 .test-artifacts/
 .local-data/
+# Files handed to a translator and their results, before they go back in place
+/translate/
 # Logs: agent-sim.log lives in the data folder; agent-sim-start-error.log beside main.py
 *.log
 # Private notes and secrets
@@ -20,3 +22,33 @@ docs/media/*-frames/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+# The engine (agent_sim/): only its code is in the repository. Its folder also holds what never
+# goes out: skills, MCP tools, config.ini and mcp_servers.json, chats, RAG bases, notes and
+# old copies. Anything new there stays out until it is named below
+# (scripts/check_private.py checks every commit as well).
+/agent_sim/*
+!/agent_sim/.gitignore
+!/agent_sim/__init__.py
+!/agent_sim/main.py
+!/agent_sim/auto_index.py
+!/agent_sim/config.ini.example
+!/agent_sim/requirements.txt
+!/agent_sim/requirements-rag.txt
+!/agent_sim/rag_editor.bat
+!/agent_sim/README.md
+!/agent_sim/MODELS.md
+!/agent_sim/SKILLS.md
+!/agent_sim/core/
+!/agent_sim/mcp_client/
+!/agent_sim/models/
+!/agent_sim/locales/
+!/agent_sim/embed.py
+!/agent_sim/rag/
+!/agent_sim/tools/
+!/agent_sim/ui/
+!/agent_sim/tests/
+/agent_sim/tools/old/
+/agent_sim/tools/md_anomaly_kit/
+/agent_sim/**/* - Copy.*
+/agent_sim/**/* - Copy (*).*

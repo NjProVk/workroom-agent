@@ -176,7 +176,7 @@ def todos(*states):
 class Scene:
     theme = "dark"
     settings: dict = {}
-    gif = {"width": 1280, "fps": 12}
+    gif = {"width": 1200, "fps": 10}  # styled clips: a 1600x900 canvas, scaled
     plan: list = []
     steps: list = []
     final = {"text": "Done."}
@@ -242,6 +242,7 @@ class Hero(Scene):
     def run(self, stage):
         page = stage.page
         stage.record()
+        stage.caption("One message: the agent plans, edits and tests")
         stage.pause(700)
         stage.click("#prompt")
         stage.type(self.prompt, delay=24)
@@ -249,22 +250,48 @@ class Hero(Scene):
         page.keyboard.press("Enter")
         # The edit to table.py waits for approval: read the diff, then allow edits for this chat.
         allow = stage.wait('#question [data-action="answer"][data-value="a"]')
+        stage.caption("Each edit waits for your yes, with its diff")
+        stage.focus("#question", zoom=1.45)
         stage.pause(2600)
         stage.click(allow)
+        stage.focus(None)
+        # The change card: closed, to keep the chat clear; a button in the header brings it back.
+        # (Clicked through its locator: the chat may scroll while the pointer travels to it.)
+        close = '#change-card [data-action="toggle-change-card"]'
+        stage.wait(close)
+        stage.caption("Close what you do not need: it waits in the header")
+        stage.pause(600)
+        stage.point(close)
+        stage.pause(150)
+        page.locator(close).click()
+        stage.wait("#show-change-card", timeout=10_000)
         # Open the list of calls to watch the next edits go through without asking.
-        stage.pause(250)
+        stage.pause(400)
         stage.click(page.locator(".tool-sequence > summary").last, before=120)
-        # The commands ask each time.
-        for wait in (1600, 1000):
+        # The commands ask each time, and the card says which command.
+        stage.caption("Commands too: you see each one before it runs")
+        for wait in (1800, 1200):
             approve = stage.wait('#question [data-action="answer"][data-value="y"]')
+            stage.focus("#question", zoom=1.5)
             stage.pause(wait)
             stage.click(approve)
+            stage.focus(None)
         stage.wait('#messages >> text=4 tests pass')
+        stage.caption("Tests pass, the answer says what was done")
         stage.pause(1400)
+        stage.caption("Every change, file by file")
+        stage.point("#show-change-card")
+        stage.pause(150)
+        page.locator("#show-change-card").click()
+        stage.pause(700)
         stage.click('[data-action="view-session-changes"]')
-        stage.pause(1100)
+        stage.pause(1000)
         stage.click(page.locator('[data-action="open-session-diff"]', has_text="table.py").first)
-        stage.pause(3400)
+        stage.pause(1300)
+        # The side panel is narrow: the diff opens in a tab of its own, full width.
+        stage.caption("…or in a tab of its own, full width")
+        stage.click(page.locator('[data-action="changes-tab-open"]').last)
+        stage.pause(3200)
         page.mouse.move(*VIEW_PARK, steps=10)
         stage.stop()
         stage.shot("changes")
@@ -297,6 +324,7 @@ class Console(Scene):
     def run(self, stage):
         page = stage.page
         stage.record()
+        stage.caption("Your console, beside the chat")
         stage.pause(600)
         stage.click("#terminal-open")
         stage.wait("#term-line")
@@ -307,6 +335,7 @@ class Console(Scene):
         stage.wait(page.locator(".term-entry", has_text="croissant"))
         stage.pause(1500)
         stage.click("#code-tab")
+        stage.caption("The agent sees what you ran, and goes on from it")
         stage.pause(400)
         stage.click("#prompt")
         stage.type(self.prompt, delay=30)
@@ -318,6 +347,7 @@ class Console(Scene):
         stage.wait('#messages >> text=right-aligned now')
         stage.pause(900)
         stage.click('.surface-tab.terminal-tab [data-action="terminal-tab"]')
+        stage.caption("…in the same console, where you watch it")
         stage.wait(page.locator(".term-entry.agent", has_text="croissant"))
         page.mouse.move(*VIEW_PARK, steps=10)
         stage.pause(3000)
@@ -330,6 +360,7 @@ class Languages(Scene):
 
     def run(self, stage):
         page = stage.page
+        stage.caption("Fifteen languages, switched in a second")
         for index, language in enumerate(self.order):
             page.locator('[data-action="settings"]').first.click()
             page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
@@ -361,12 +392,14 @@ class Undo(Scene):
         page.mouse.move(*VIEW_PARK)
         stage.pause(800)
         stage.record()
+        stage.caption("Every turn can be taken back")
         stage.pause(600)
         stage.click(page.locator('[data-action="turn-files"]').last)
         stage.pause(900)
         stage.click(page.locator('[data-action="turn-diff"]', has_text="table.py").first)
         stage.pause(2200)
         revert = page.locator('.turn-files-modal [data-action="turn-revert"]')
+        stage.caption("Its files, put back as they were")
         stage.click(revert)
         stage.pause(900)
         stage.click(revert, steps=4)
@@ -385,19 +418,28 @@ def subagent_task(messages):
 
 
 class Agents(Scene):
-    """Two subagents, each in a tab of its own with its own conversation; the main agent gathers
-    what they found."""
-    settings = {"subagents_enabled": True, "subagents_background": False, "permission_mode": "acceptEdits"}
-    prompt = "Get two reviewers on csv2md: one for the tests, one for the command line. Then sum up."
+    """Two subagents, each in a tab of its own with its own conversation: one asks the main agent a
+    question and the main agent answers it (the user only when it cannot), the other runs on
+    another model of Settings -> Other models; the main agent gathers what they found."""
+    settings = {"subagents_enabled": True, "subagents_background": False, "permission_mode": "acceptEdits",
+                "subagents_parent_answers": True, "external_agents_enabled": True}
+    prompt = "Get two reviewers on csv2md: one for the tests, one for the command line on DeepSeek. Then sum up."
     plan_text = {"text": "<plan>\n1. delegate_task: a test reviewer for tests/test_table.py.\n"
-                         "2. delegate_task: a CLI reviewer for csv2md/cli.py.\n3. Sum up what both found.\n</plan>"}
+                         "2. call_model: DeepSeek reviews csv2md/cli.py.\n3. Sum up what both found.\n</plan>"}
     steps = [
         step("tests", "delegate_task", {"task": "Review tests/test_table.py: which cases of render() are not covered?",
                                         "name": "Test reviewer", "agent": "general-purpose"},
              thinking="Two independent reviews; a subagent for each keeps my context small."),
-        step("cli", "delegate_task", {"task": "Review csv2md/cli.py: is anything missing from the command line?",
-                                      "name": "CLI reviewer", "agent": "general-purpose"}),
+        step("cli", "call_model", {"model": "DeepSeek reviewer",
+                                   "task": "Review csv2md/cli.py: is anything missing from the command line? Read the file and README.md."},
+             thinking="The command line goes to the other model, as asked."),
     ]
+    answered = "Only tests/test_table.py: the command line has a reviewer of its own."
+
+    def prepare(self, settings, url, base):
+        # Settings -> Other models: a model on another server (the demo's server stands in for it).
+        settings.save({"external_agents": [{"id": "deepseek", "name": "DeepSeek reviewer", "host": url, "model": "deepseek-chat",
+                                            "api_provider": "auto", "access": "read"}]})
     final = {"thinking": "Both reports are in. Merge them into a short list.",
              "text": "Both reviews are in:\n\n"
                      "**Tests**: no case for an empty CSV, rows shorter than the header, or an `--align` longer "
@@ -406,7 +448,9 @@ class Agents(Scene):
                      "traceback instead of a message.\n\n"
                      "Shall I fix these one by one?"}
     reviews = {
-        "test_table.py": ([("read-tests", "read_file", {"path": "tests/test_table.py"}),
+        "test_table.py": ([("ask-main", "ask_parent_agent", {"question": "Should I review only tests/test_table.py, "
+                                                                          "or the command line's tests too?"}),
+                           ("read-tests", "read_file", {"path": "tests/test_table.py"}),
                            ("read-table", "read_file", {"path": "csv2md/table.py"})],
                           "Not covered: an empty CSV (render() fails on `[]`), rows shorter than the header, "
                           "and an align string longer than the columns."),
@@ -419,36 +463,68 @@ class Agents(Scene):
         return [("csv2md", csv2md(base / "csv2md", done=True))] + other_projects(base)
 
     def answer(self, messages, request):
-        if request.get("tools") and any("You have a separate conversation" in str(row.get("content", "")) for row in messages):
-            task, seen = subagent_task(messages), calls_made(messages)
-            for key, (moves, report) in self.reviews.items():
-                if key in task:
-                    for identifier, name, arguments in moves:
-                        if identifier not in seen:
-                            return step(identifier, name, arguments, thinking=f"Reading {arguments.get('path', 'the help')}.")
-                    return {"thinking": "Enough to report.", "text": report}
-            return {"text": "Nothing to report."}
+        # The main agent, asked by a subagent: it knows the answer from the chat.
+        if any("You are the main agent of this chat" in str(row.get("content", "")) for row in messages):
+            return {"text": "ANSWER: " + self.answered, "wait": 0.3}
+        task = subagent_task(messages)
+        review = next(((moves, report) for key, (moves, report) in self.reviews.items() if key in task), None)
+        # The main chat holds the user's message; a reviewer's own conversation does not.
+        if request.get("tools") and review is not None and self.prompt not in json.dumps(messages):
+            seen = calls_made(messages)
+            for identifier, name, arguments in review[0]:
+                if identifier not in seen:
+                    move = step(identifier, name, arguments, thinking=f"Reading {arguments.get('path', 'the task again')}.")
+                    if identifier == "read-tests":
+                        move["wait"] = 5.0  # the main agent's answer stays in sight a moment
+                    return move
+            return {"thinking": "Enough to report.", "text": review[1]}
         return super().answer(messages, request)
 
     def run(self, stage):
         page = stage.page
         stage.record()
+        stage.caption("Subagents: each in a tab of its own")
         stage.pause(600)
         stage.click("#prompt")
         stage.type(self.prompt, delay=24)
         page.keyboard.press("Enter")
+        # The list of the turn's steps, open: the subagent's question and who answered it show there.
+        summary = page.locator(".tool-sequence > summary").last
+        stage.wait(summary)
+        stage.pause(300)
+        stage.click(summary, before=120)
+        answered = page.locator("#messages", has_text="the main agent answered").locator("text=the main agent answered").last
+        stage.wait(answered)
+        stage.caption("A subagent asks: the main agent answers, you only if it cannot")
+        stage.pause(500)
+        # The step opened: the question, and the main agent's answer to it.
+        stage.click(answered, steps=14)
+        reply = page.locator("#messages").locator("text=" + self.answered[:28]).last
+        stage.wait(reply)
+        stage.focus(reply, zoom=1.6)
+        stage.pause(2600)
+        stage.focus(None)
         tab = page.locator(".surface-tab.agent-tab", has_text="Test reviewer")
         stage.wait(tab)
-        stage.pause(500)
         stage.click(tab)
         stage.wait("text=an empty CSV")
-        stage.pause(1300)
-        second = page.locator(".surface-tab.agent-tab", has_text="CLI reviewer")
+        stage.pause(1400)
+        # The second reviewer runs on another model, of another provider; calling one asks first.
+        stage.click("#code-tab")
+        allow = stage.wait('#question [data-action="answer"][data-value="y"]')
+        stage.caption("…and one on another model, another provider")
+        stage.focus("#question", zoom=1.5)
+        stage.pause(2000)
+        stage.click(allow)
+        stage.focus(None)
+        second = page.locator(".surface-tab.agent-tab", has_text="DeepSeek")
         stage.wait(second)
+        stage.pause(300)
         stage.click(second)
         stage.wait("text=no --output option")
-        stage.pause(1300)
+        stage.pause(1600)
         stage.click("#code-tab")
+        stage.caption("The main agent gathers what they found")
         stage.wait("#messages >> text=Shall I fix these")
         page.mouse.move(*VIEW_PARK, steps=10)
         stage.pause(2800)
@@ -457,9 +533,9 @@ class Agents(Scene):
 
 HERE = Path(__file__).resolve().parent
 # The themes in the repository's themes folder, under English names for the English demo.
-THEMES = {"Strata-Volt-Lime": "Strata · Volt Lime", "Полярный-импульс": "Polar Pulse",
-          "Сигнальный-оранжевый": "Signal Orange", "Графит-и-ультрафиолет": "Graphite & Ultraviolet",
-          "Ночной-тираж": "Night Edition", "Тихий-графит": "Quiet Graphite"}
+THEMES = {"Strata-Volt-Lime": "Strata · Volt Lime", "Polar-Pulse": "Polar Pulse",
+          "Signal-Orange": "Signal Orange", "Graphite-and-Ultraviolet": "Graphite & Ultraviolet",
+          "Night-Edition": "Night Edition", "Quiet-Graphite": "Quiet Graphite"}
 
 
 class Customize(Scene):
@@ -515,6 +591,7 @@ class Customize(Scene):
         page.mouse.move(*VIEW_PARK)
         stage.pause(800)
         stage.record()
+        stage.caption("Themes: one click each")
         stage.pause(500)
         stage.click('[data-action="settings"]')
         stage.click('[data-action="settings-tab"][data-tab="appearance"]')
@@ -529,6 +606,7 @@ class Customize(Scene):
             stage.pause(1100)
         # Your own animation for the time the model reasons, a little larger than the spinner.
         row = page.locator('[data-anim-row="thinking"]')
+        stage.caption("Your own animations while it thinks and works")
         stage.point(row.locator(".anim-pick"))
         stage.pause(300)
         page.locator('[data-anim-slot="thinking"]').set_input_files(str(HERE / "thinking-dots.svg"))
@@ -542,6 +620,7 @@ class Customize(Scene):
         stage.click('[data-action="save-settings"]')
         page.locator(".modal").wait_for(state="detached")
         stage.pause(500)
+        stage.caption("The chat goes on in your look")
         stage.click("#prompt")
         stage.type(self.prompt, delay=30)
         page.keyboard.press("Enter")

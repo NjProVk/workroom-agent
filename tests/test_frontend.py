@@ -627,7 +627,7 @@ def test_locale_files_have_the_same_keys_and_plural_forms():
     assert {language: lines for language, lines in report.items() if lines} == {}
     ru = json.loads((ROOT / "sim_gui/frontend/locales/ru.json").read_text(encoding="utf-8"))
     for key, value in ru.items():
-        if isinstance(value, dict) and key != "errors":
+        if isinstance(value, dict) and key not in tool.MAPS:  # MAPS: English text -> translation, not plurals
             assert {"one", "few", "many", "other"} <= set(value), key
 
 
@@ -989,7 +989,7 @@ def test_settings_menu_fits_short_windows_and_large_text(page, height, scale):
       return {navBottom: n.bottom, footerTop: f.top, aboutTop: a.top, aboutBottom: a.bottom, navTop: n.top,
               buttons: nav.querySelectorAll('button').length};
     }""")
-    assert layout["buttons"] == 25  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice and Console joined the tabs
+    assert layout["buttons"] == 26  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console and Webhooks joined the tabs
     assert layout["navBottom"] <= layout["footerTop"] + 1
     assert layout["navTop"] <= layout["aboutTop"] and layout["aboutBottom"] <= layout["navBottom"] + 1
     page.locator('.modal').screenshot(path=str(ARTIFACTS / f"settings-menu-{height}-{scale}.png"))
@@ -1820,3 +1820,22 @@ def test_an_unanswered_question_shows_how_long_until_the_agent_goes_on(page):
       s.question = {id: "q1", kind: "text", message: "Какую базу взять?", deadline: Date.now() / 1000 + 125};
       window.__fixture.emit(); }""")
     expect(page.locator('#question .question-deadline')).to_contain_text('Без ответа агент продолжит сам через 2:0')
+
+
+def test_a_scrollbar_drag_keeps_frames_from_taking_the_release(page):
+    """Released over a frame, the button never comes up in the page and the browser keeps dragging
+    the chat's scrollbar with every move of the mouse; frames ignore the mouse during the drag."""
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    state = page.evaluate("""() => { const sc = document.getElementById('conversation-scroll');
+      const frame = document.createElement('iframe'); document.body.append(frame);
+      const box = sc.getBoundingClientRect(), y = box.top + 40;
+      sc.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + sc.clientWidth + 1, clientY: y }));
+      const during = [document.body.classList.contains('scrollbar-drag'), getComputedStyle(frame).pointerEvents];
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      const after = [document.body.classList.contains('scrollbar-drag'), getComputedStyle(frame).pointerEvents];
+      sc.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + 40, clientY: y }));
+      const onText = document.body.classList.contains('scrollbar-drag');
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      frame.remove();
+      return { during, after, onText }; }""")
+    assert state == {"during": [True, "none"], "after": [False, "auto"], "onText": False}

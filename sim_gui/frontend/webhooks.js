@@ -1,0 +1,191 @@
+/* Settings -> Webhooks: the agent started from outside. The server (on, the address it listens on,
+   the address others reach it at) and the webhooks: each with its folder, its instructions, its
+   permission mode and what happens when the agent is done. A webhook's token is shown once, when
+   it is made; the app keeps only its encrypted copy. */
+window.WebhooksPage = (function webhooksPage() {
+  "use strict";
+  return { create(host) {
+    const { rpc, t, escape, icon, toast } = host;
+    const view = { data: null, loading: false, error: "", editing: null, token: null };
+
+    function page(indexing) {
+      if (!indexing && !view.data && !view.loading) setTimeout(load, 0);
+      return `<p class="settings-description">${escape(t("webhooksDescription"))}</p><div id="webhooks-root" class="channels">${body()}</div>`;
+    }
+    async function load() {
+      view.loading = true;
+      try {
+        view.data = await rpc("webhooks", {});
+        view.error = "";
+      } catch (error) {
+        view.error = error.message;
+      }
+      view.loading = false;
+      draw();
+    }
+    function draw() {
+      const root = document.getElementById("webhooks-root");
+      if (root) root.innerHTML = body();
+    }
+
+    function body() {
+      if (view.error && !view.data) return `<div class="connection-result error">${escape(view.error)}</div>`;
+      if (!view.data) return `<p class="settings-description">${escape(t("loading"))}</p>`;
+      if (view.editing) return editor(view.editing);
+      return server() + (view.token ? tokenBox(view.token) : "") +
+        `<h4 class="settings-subheading">${icon("link")}${escape(t("webhooksList"))}</h4>` +
+        `<div class="channel-list">${view.data.hooks.map(hookRow).join("") || `<p class="settings-description">${escape(t("webhooksEmpty"))}</p>`}</div>` +
+        `<div class="channel-actions"><button class="btn primary" data-action="webhook-add">${icon("plus")}${escape(t("webhooksAdd"))}</button></div>` +
+        `<p class="settings-description">${escape(t("webhooksServerMode"))}</p>`;
+    }
+    function server() {
+      const data = view.data;
+      const status = data.running
+        ? `<div class="connection-result ok">${escape(t("webhooksListening").replace("{url}", data.base_url))}</div>`
+        : data.error ? `<div class="connection-result error">${escape(data.error)}</div>` : "";
+      return `<div class="channel-editor">` +
+        `<label class="channel-check"><input type="checkbox" data-hook-server="enabled"${data.enabled ? " checked" : ""}>${escape(t("webhooksEnabled"))}</label>` +
+        `<div class="webhook-grid"><div class="setting-field"><label for="webhooks-host">${escape(t("webhooksHost"))}</label><input id="webhooks-host" data-hook-server="host" value="${escape(data.host || "127.0.0.1")}"><small>${escape(t("webhooksHostHelp"))}</small></div>` +
+        `<div class="setting-field"><label for="webhooks-port">${escape(t("webhooksPort"))}</label><input id="webhooks-port" type="number" data-hook-server="port" value="${escape(data.port || 8787)}"></div></div>` +
+        `<div class="setting-field"><label for="webhooks-public">${escape(t("webhooksPublicUrl"))}</label><input id="webhooks-public" data-hook-server="public_url" value="${escape(data.public_url || "")}" placeholder="https://agent.example.com"><small>${escape(t("webhooksPublicUrlHelp"))}</small></div>` +
+        `<div class="channel-actions"><button class="btn" data-action="webhooks-apply">${escape(t("webhooksApply"))}</button></div>${status}</div>`;
+    }
+    function hookRow(row) {
+      const last = row.last ? t(row.last.status === "done" ? "webhookLastDone" : "webhookLastFailed")
+        .replace("{time}", new Date(row.last.finished * 1000).toLocaleString()) : "";
+      return `<div class="channel-row${row.enabled ? "" : " off"}"><div class="channel-main"><strong>${escape(row.name)}</strong>` +
+        `<span class="channel-kind">${escape(row.project)}</span>` +
+        (row.running.length ? `<span class="channel-badge two-way">${escape(t("webhookRunning"))}</span>` : "") +
+        (row.url ? `<small><code>POST ${escape(row.url)}</code></small>` : `<small>${escape(t("webhooksOff"))}</small>`) +
+        (last ? `<small>${escape(last)}</small>` : "") + `</div>` +
+        `<div class="channel-buttons">` +
+        (row.url ? `<button class="icon-button small" data-action="webhook-copy" data-url="${escape(row.url)}" title="${escape(t("webhookCopyUrl"))}" aria-label="${escape(t("webhookCopyUrl"))}">${icon("copy")}</button>` : "") +
+        `<button class="icon-button small" data-action="webhook-edit" data-id="${escape(row.id)}" title="${escape(t("channelEdit"))}" aria-label="${escape(t("channelEdit"))}">${icon("edit")}</button>` +
+        `<button class="icon-button small" data-action="webhook-delete" data-id="${escape(row.id)}" title="${escape(t("channelDelete"))}" aria-label="${escape(t("channelDelete"))}">${icon("trash")}</button></div></div>`;
+    }
+    function example(url, token) {
+      return `curl -X POST "${url}" -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" ` +
+        `-d '{"message": "The parser broke", "files": [{"name": "run.log", "content": "..."}]}'`;
+    }
+    function tokenBox(token) {
+      const hook = view.data.hooks.find((row) => row.id === token.id);
+      const url = hook?.url || `${view.data.base_url || "http://127.0.0.1:" + (view.data.port || 8787)}/hooks/${token.id}`;
+      return `<div class="channel-editor webhook-token"><strong>${escape(t("webhookTokenTitle"))}</strong>` +
+        `<p class="settings-description">${escape(t("webhookTokenHelp"))}</p>` +
+        `<pre class="webhook-code">${escape(token.value)}</pre>` +
+        `<pre class="webhook-code">${escape(example(url, token.value))}</pre>` +
+        `<div class="channel-actions"><button class="btn" data-action="webhook-copy-token">${icon("copy")}${escape(t("webhookCopyToken"))}</button>` +
+        `<button class="btn" data-action="webhook-copy-example">${icon("copy")}${escape(t("webhookCopyExample"))}</button>` +
+        `<button class="btn" data-action="webhook-token-hide">${escape(t("close"))}</button></div></div>`;
+    }
+
+    const MODES = ["acceptEdits", "bypassPermissions", "default", "plan"];
+    function editor(draft) {
+      const select = (name, options, value) => `<select data-hook="${name}" id="hook-${name}">` +
+        options.map(([key, label]) => `<option value="${escape(key)}"${key === value ? " selected" : ""}>${escape(label)}</option>`).join("") + `</select>`;
+      return `<div class="channel-editor">` +
+        `<div class="setting-field"><label for="hook-name">${escape(t("channelName"))}</label><input id="hook-name" data-hook="name" value="${escape(draft.name)}" maxlength="60" placeholder="${escape(t("webhookNamePlaceholder"))}"></div>` +
+        `<div class="setting-field"><label for="hook-project">${escape(t("webhookFolder"))}</label><div class="webhook-folder"><input id="hook-project" data-hook="project" value="${escape(draft.project)}" spellcheck="false">` +
+        `<button class="btn" data-action="webhook-folder">${icon("folder")}${escape(t("webhookChoose"))}</button></div><small>${escape(t("webhookFolderHelp"))}</small></div>` +
+        `<div class="setting-field"><label for="hook-instructions">${escape(t("webhookInstructions"))}</label><textarea id="hook-instructions" data-hook="instructions" rows="7" spellcheck="false" placeholder="${escape(t("webhookInstructionsPlaceholder"))}">${escape(draft.instructions)}</textarea><small>${escape(t("webhookInstructionsHelp"))}</small></div>` +
+        `<div class="webhook-grid"><div class="setting-field"><label for="hook-permission_mode">${escape(t("webhookPermission"))}</label>${select("permission_mode", MODES.map((mode) => [mode, t("webhookMode_" + mode)]), draft.permission_mode)}</div>` +
+        `<div class="setting-field"><label for="hook-model">${escape(t("webhookModel"))}</label><input id="hook-model" data-hook="model" value="${escape(draft.model)}" placeholder="${escape(t("webhookModelPlaceholder"))}"></div></div>` +
+        `<h4 class="settings-subheading">${icon("check")}${escape(t("webhookAfter"))}</h4>` +
+        `<div class="setting-field"><label for="hook-git">${escape(t("webhookGit"))}</label>${select("git", [["none", t("webhookGit_none")], ["commit", t("webhookGit_commit")], ["push", t("webhookGit_push")]], draft.git)}</div>` +
+        `<div class="setting-field"><label for="hook-after_command">${escape(t("webhookCommand"))}</label><input id="hook-after_command" data-hook="after_command" value="${escape(draft.after_command)}" spellcheck="false" placeholder="python parser.py --once"><small>${escape(t("webhookCommandHelp"))}</small></div>` +
+        `<label class="channel-check"><input type="checkbox" data-hook="notify"${draft.notify ? " checked" : ""}>${escape(t("webhookNotify"))}</label>` +
+        `<label class="channel-check"><input type="checkbox" data-hook="close_engine"${draft.close_engine ? " checked" : ""}>${escape(t("webhookCloseEngine"))}</label>` +
+        `<label class="channel-check"><input type="checkbox" data-hook="enabled"${draft.enabled ? " checked" : ""}>${escape(t("channelEnabled"))}</label>` +
+        (draft.id ? `<label class="channel-check"><input type="checkbox" data-hook="new_token">${escape(t("webhookNewToken"))}</label>` : "") +
+        `<div class="channel-actions"><button class="btn primary" data-action="webhook-save">${escape(t("webhookSave"))}</button>` +
+        `<button class="btn" data-action="webhook-cancel">${escape(t("cancel"))}</button></div><div id="webhook-form-result" class="connection-result"></div></div>`;
+    }
+    function fresh() {
+      return { id: "", name: "", project: "", instructions: "", permission_mode: "acceptEdits", model: "", git: "none",
+        after_command: "", notify: true, close_engine: true, enabled: true };
+    }
+    function collect() {
+      const root = document.getElementById("webhooks-root");
+      const value = (name) => root.querySelector(`[data-hook="${name}"]`);
+      const args = { id: view.editing.id };
+      ["name", "project", "instructions", "permission_mode", "model", "git", "after_command"].forEach((name) => { args[name] = value(name).value; });
+      ["notify", "close_engine", "enabled", "new_token"].forEach((name) => { args[name] = !!value(name)?.checked; });
+      return args;
+    }
+
+    async function handle(action, data) {
+      if (!action.startsWith("webhook")) return false;
+      const root = document.getElementById("webhooks-root");
+      switch (action) {
+        case "webhooks-apply": {
+          const field = (name) => root.querySelector(`[data-hook-server="${name}"]`);
+          try {
+            view.data = await rpc("webhooks_configure", { enabled: field("enabled").checked, host: field("host").value,
+              port: Number(field("port").value), public_url: field("public_url").value });
+          } catch (error) {
+            toast(error.message, true);
+            return true;
+          }
+          break;
+        }
+        case "webhook-add":
+          view.editing = fresh();
+          view.token = null;
+          break;
+        case "webhook-edit":
+          view.editing = { ...fresh(), ...view.data.hooks.find((row) => row.id === data.id) };
+          view.token = null;
+          break;
+        case "webhook-cancel":
+          view.editing = null;
+          break;
+        case "webhook-folder": {
+          const folder = await rpc("workspace_folder", { title: t("webhookFolder") });
+          if (folder) root.querySelector('[data-hook="project"]').value = folder;
+          return true;
+        }
+        case "webhook-save":
+          try {
+            const result = await rpc("webhook_save", collect());
+            view.data = result;
+            view.token = result.token ? { id: result.id, value: result.token } : null;
+            view.editing = null;
+          } catch (error) {
+            const target = document.getElementById("webhook-form-result");
+            if (target) { target.className = "connection-result error"; target.textContent = error.message; }
+            return true;
+          }
+          break;
+        case "webhook-delete": {
+          const row = view.data.hooks.find((item) => item.id === data.id);
+          if (!row || !confirm(t("webhookDeleteConfirm").replace("{name}", row.name))) return true;
+          view.data = await rpc("webhook_delete", { id: data.id });
+          break;
+        }
+        case "webhook-copy":
+          await rpc("copy", { text: data.url });
+          toast(t("copied"));
+          return true;
+        case "webhook-copy-token":
+          await rpc("copy", { text: view.token.value });
+          toast(t("copied"));
+          return true;
+        case "webhook-copy-example": {
+          const hook = view.data.hooks.find((row) => row.id === view.token.id);
+          await rpc("copy", { text: example(hook?.url || "", view.token.value) });
+          toast(t("copied"));
+          return true;
+        }
+        case "webhook-token-hide":
+          view.token = null;
+          break;
+        default:
+          return false;
+      }
+      draw();
+      return true;
+    }
+
+    return { page, handle, reload: load };
+  } };
+})();

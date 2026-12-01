@@ -1,0 +1,163 @@
+"""Fetch live model metadata from llama-server / OpenAI-compatible /v1/models."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+from urllib.parse import urljoin, urlparse
+
+import httpx
+
+
+@dataclass
+class ModelInfo:
+    """Display + context limits for the active LLM."""
+
+    model_id: str = ""
+    display_name: str = "unknown"
+    n_ctx: int = 0
+    n_params: int = 0
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def ctx_limit(self) -> int:
+        return int(self.n_ctx or 0)
+
+
+def _models_url(base_url: str) -> str:
+    base = (base_url or "").rstrip("/") + "/"
+    # config often has .../v1 already
+    if base.rstrip("/").endswith("/v1"):
+        return urljoin(base, "models")
+    return urljoin(base, "v1/models")
+
+
+def _short_name(model_id: str) -> str:
+    if not model_id:
+        return "unknown"
+    name = Path(str(model_id).replace("\\", "/")).name
+    name = re.sub(r"\.(gguf|bin|safetensors)$", "", name, flags=re.IGNORECASE)
+    return name or str(model_id)
+
+
+def _pick_entry(payload: dict[str, Any], preferred_id: str | None) -> dict[str, Any]:
+    models = payload.get("models") or []
+    data = payload.get("data") or []
+    preferred = (preferred_id or "").strip()
+
+    # Prefer OpenAI-style data[] (has meta.n_ctx on llama.cpp)
+    candidates: list[dict[str, Any]] = []
+    if isinstance(data, list):
+        candidates.extend(x for x in data if isinstance(x, dict))
+    if isinstance(models, list):
+        candidates.extend(x for x in models if isinstance(x, dict))
+
+    if not candidates:
+        return {}
+
+    if preferred and preferred.lower() not in ("default", ""):
+        for item in candidates:
+            mid = str(item.get("id") or item.get("model") or item.get("name") or "")
+            if mid == preferred or preferred in mid or _short_name(mid) == preferred:
+                return item
+
+    return candidates[0]
+
+
+def parse_model_info(payload: dict[str, Any], preferred_id: str | None = None) -> ModelInfo:
+    entry = _pick_entry(payload, preferred_id)
+    if not entry:
+        return ModelInfo()
+
+    model_id = str(entry.get("id") or entry.get("model") or entry.get("name") or "")
+    meta = entry.get("meta") if isinstance(entry.get("meta"), dict) else {}
+    details = entry.get("details") if isinstance(entry.get("details"), dict) else {}
+
+    n_ctx = 0
+    for key in ("n_ctx", "n_ctx_train", "context_length", "max_model_len"):
+        val = meta.get(key) if key in meta else entry.get(key)
+        if val is None and key in details:
+            val = details.get(key)
+        try:
+            if val is not None and int(val) > 0:
+                n_ctx = int(val)
+                if key == "n_ctx":
+                    break
+        except (TypeError, ValueError):
+            continue
+
+    n_params = 0
+    try:
+        n_params = int(meta.get("n_params") or 0)
+    except (TypeError, ValueError):
+        n_params = 0
+
+    return ModelInfo(
+        model_id=model_id,
+        display_name=_short_name(model_id),
+        n_ctx=n_ctx,
+        n_params=n_params,
+        raw=entry,
+    )
+
+
+def fetch_model_info(
+    base_url: str | None = None,
+    preferred_id: str | None = None,
+    timeout: float | None = None,
+) -> ModelInfo:
+    """Sync fetch of /v1/models. Safe to call at startup / stats time."""
+    from agent_sim.core.config import get_settings, llm_base_url
+
+    settings = get_settings()
+    host = (base_url or llm_base_url() or "").strip()
+    timeout = max(0.1, settings.model_info_timeout if timeout is None else timeout)
+    preferred = preferred_id if preferred_id is not None else settings.model
+    if not host:
+        return ModelInfo(display_name=str(preferred or "unknown"))
+
+    url = _models_url(host)
+    headers: dict[str, str] = {}
+    api_key = (settings.api_key or "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            resp = client.get(url, headers=headers)
+            resp.raise_for_status()
+            payload = resp.json()
+            if not isinstance(payload, dict):
+                return ModelInfo(display_name=_short_name(str(preferred or "")))
+            info = parse_model_info(payload, preferred)
+            if not info.display_name or info.display_name == "unknown":
+                info.display_name = _short_name(str(preferred or info.model_id))
+            if getattr(settings, "context_auto", True):
+                # /v1/models of llama.cpp and Strata has only the training maximum; the context the
+                # server really runs with (its -c) is in /props and /slots.
+                from agent_sim.core.server_probe import detect_context
+                info.n_ctx = detect_context(host, api_key, str(preferred or info.model_id or ""), timeout) or info.n_ctx
+            return info
+    except Exception:
+        return ModelInfo(
+            model_id=str(preferred or ""),
+            display_name=_short_name(str(preferred or "unknown")),
+        )
+
+
+@lru_cache(maxsize=4)
+def fetch_model_info_cached(base_url: str, preferred_id: str) -> ModelInfo:
+    return fetch_model_info(base_url=base_url, preferred_id=preferred_id or None)
+
+
+def invalidate_model_info_cache() -> None:
+    fetch_model_info_cached.cache_clear()
+
+
+def host_label(base_url: str | None = None) -> str:
+    from agent_sim.core.config import get_settings
+
+    host = (base_url or get_settings().ollama_host or "").strip()
+    parsed = urlparse(host if "://" in host else f"http://{host}")
+    return parsed.netloc or host or "local"

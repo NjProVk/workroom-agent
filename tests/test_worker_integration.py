@@ -19,7 +19,7 @@ import pytest
 from sim_gui.services.settings import DEFAULT_ENGINE, DEFAULTS, ROOT
 from sim_gui.engine.process import worker_python
 
-pytestmark = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+pytestmark = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 
 
 class FixtureAPI(BaseHTTPRequestHandler):
@@ -696,7 +696,7 @@ def test_manual_compact_lets_the_model_write_the_summary(tmp_path, api):
         finished = next(event["payload"] for event in client.seen if event["type"] == "tool_result")
         assert "→" in finished["content"] and "Read the project files and report." in finished["content"]
         notice = next(event["payload"] for event in client.seen if event["type"] == "notice")
-        assert "Контекст сжат" in notice and "модель написала сводку" in notice
+        assert "Context compacted" in notice and "the model wrote a summary" in notice  # the interface's language
         # The summary request's own size is not the chat's context.
         assert not any(event["type"] == "telemetry" and event["payload"].get("context_used") == 100049 for event in client.seen)
         # The next turn carries the summary and the user's first message word for word.

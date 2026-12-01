@@ -1,0 +1,188 @@
+"""OpenAI-compatible client that preserves vendor reasoning through tool turns.
+
+Older langchain-openai versions discard reasoning_content while parsing SSE.
+Keep the raw fields on AI messages, including non-streamed planner replies.
+"""
+import os
+from typing import Any
+
+from pydantic import PrivateAttr
+from langchain_core.messages import AIMessage
+from langchain_openai import ChatOpenAI as _ChatOpenAI
+
+from agent_sim.core.vision import (
+    VisionState, has_images, is_vision_unsupported_error,
+    prepare_vision_messages, remove_vision_tools,
+)
+
+_REASONING_FIELDS = ("reasoning_content", "reasoning", "reasoning_details")
+
+
+class ChatOpenAI(_ChatOpenAI):
+    _vision_state: VisionState = PrivateAttr(default_factory=VisionState)
+    _subagent_policy: Any = PrivateAttr(default=None)
+
+    @property
+    def vision_available(self) -> bool:
+        from agent_sim.core.config import get_settings
+
+        enabled = self._vision_state.enabled_override
+        if enabled is None:
+            enabled = get_settings().vision_enabled
+        return enabled and not self._vision_state.unavailable
+
+    def set_vision_mode(self, mode: str) -> None:
+        """Session override; on/auto explicitly allow probing a previously rejected server again."""
+        if mode not in ("on", "off", "auto"):
+            raise ValueError("vision mode must be on, off or auto")
+        self._vision_state.enabled_override = None if mode == "auto" else mode == "on"
+        if mode != "off":
+            self._vision_state.unavailable = False
+
+    def vision_status(self) -> str:
+        configured = self._vision_state.enabled_override
+        mode = "auto (config.ini)" if configured is None else ("on" if configured else "off")
+        from agent_sim.core.i18n import t
+        available = t("vision.available" if self.vision_available else "vision.off")
+        reason = t("vision.refusedBefore") if self._vision_state.unavailable else ""
+        return t("vision.clientStatus", available=available, mode=mode, reason=reason)
+
+    def _recover_without_vision(self, exc, sent_images: bool) -> bool:
+        if not sent_images or not is_vision_unsupported_error(exc):
+            return False
+        self._vision_state.unavailable = True
+        from agent_sim.core.debug import debug
+
+        debug("Image input rejected: disabling vision for this session and continuing with text.")
+        return True
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        sent_images = self.vision_available and has_images(messages)
+        try:
+            return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        except Exception as exc:
+            # In streaming=True mode, _stream owns recovery and partial-output handling.
+            if self.streaming or not self._recover_without_vision(exc, sent_images):
+                raise
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        sent_images = self.vision_available and has_images(messages)
+        try:
+            return await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        except Exception as exc:
+            if self.streaming or not self._recover_without_vision(exc, sent_images):
+                raise
+        return await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        from agent_sim.core.tool_call_parsing import ToolCallStreamRepair
+        repair = ToolCallStreamRepair(kwargs.get("tools"))
+        sent_images = self.vision_available and has_images(messages)
+        emitted = False
+        try:
+            for chunk in super()._stream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                emitted = True
+                yield from repair.feed(chunk)
+            yield from repair.finish()
+            return
+        except Exception as exc:
+            recovered = self._recover_without_vision(exc, sent_images)
+            if emitted or not recovered:
+                raise
+        repair = ToolCallStreamRepair(kwargs.get("tools"))
+        for chunk in super()._stream(messages, stop=stop, run_manager=run_manager, **kwargs):
+            yield from repair.feed(chunk)
+        yield from repair.finish()
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        from agent_sim.core.tool_call_parsing import ToolCallStreamRepair
+        repair = ToolCallStreamRepair(kwargs.get("tools"))
+        sent_images = self.vision_available and has_images(messages)
+        emitted = False
+        try:
+            async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                emitted = True
+                for repaired in repair.feed(chunk):
+                    yield repaired
+            for repaired in repair.finish():
+                yield repaired
+            return
+        except Exception as exc:
+            recovered = self._recover_without_vision(exc, sent_images)
+            if emitted or not recovered:
+                raise
+        repair = ToolCallStreamRepair(kwargs.get("tools"))
+        async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+            for repaired in repair.feed(chunk):
+                yield repaired
+        for repaired in repair.finish():
+            yield repaired
+
+    def _convert_chunk_to_generation_chunk(self, chunk, *args, **kwargs):
+        result = super()._convert_chunk_to_generation_chunk(chunk, *args, **kwargs)
+        choices = chunk.get("choices") or chunk.get("chunk", {}).get("choices") or []
+        if result is not None and choices:
+            delta = choices[0].get("delta") or {}
+            for key in _REASONING_FIELDS:
+                if key in delta:
+                    result.message.additional_kwargs[key] = delta[key]
+        if result is not None and (chunk.get("usage") or {}).get("cost") is not None:
+            result.message.response_metadata["cost"] = chunk["usage"]["cost"]
+        return result
+
+    def _create_chat_result(self, response, *args, **kwargs):
+        result = super()._create_chat_result(response, *args, **kwargs)
+        raw = response if isinstance(response, dict) else response.model_dump()
+        for generation, choice in zip(result.generations, raw.get("choices", [])):
+            message = choice.get("message") or {}
+            for key in _REASONING_FIELDS:
+                if key in message:
+                    generation.message.additional_kwargs[key] = message[key]
+            if (raw.get("usage") or {}).get("cost") is not None:
+                generation.message.response_metadata["cost"] = raw["usage"]["cost"]
+        return result
+
+    def _get_request_payload(self, input_, *, stop=None, **kwargs) -> dict[str, Any]:
+        enabled = self.vision_available
+        messages = prepare_vision_messages(self._convert_input(input_).to_messages(), enabled=enabled)
+        payload = super()._get_request_payload(messages, stop=stop, **kwargs)
+        if not enabled:
+            remove_vision_tools(payload)
+        if self._subagent_policy is not None and not self._subagent_policy.enabled:
+            from agent_sim.core.subagents import DELEGATION_TOOLS
+
+            remove_vision_tools(payload, names=DELEGATION_TOOLS)
+        for message, raw in zip(messages, payload.get("messages", [])):
+            if isinstance(message, AIMessage):
+                for key in _REASONING_FIELDS:
+                    if key in message.additional_kwargs:
+                        raw[key] = message.additional_kwargs[key]
+        return payload
+
+
+def create_chat_model(model: str, use_think: bool = False):
+    """Shared backend selection for chat/debug (agent has a vision subclass)."""
+    from agent_sim.core.config import (
+        build_chat_extra_body, get_api_provider, get_settings, llm_api_key, llm_base_url,
+    )
+    from agent_sim.core.sampling import from_settings
+
+    settings = get_settings()
+    fields = from_settings(settings)  # temperature and the rest from config.ini / AGENT_SIM_*
+    # How long a stream may stay silent (a long prompt being read, thinking); an app may set it first.
+    os.environ.setdefault("LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S",
+                          str(max(0, int(getattr(settings, "model_silence_timeout", 600) or 0))))
+    if get_api_provider() == "ollama":
+        from langchain_ollama import ChatOllama
+
+        names = {"temperature": "temperature", "top_p": "top_p", "top_k": "top_k",
+                 "repetition_penalty": "repeat_penalty", "seed": "seed", "max_tokens": "num_predict"}
+        options = {names[key]: value for key, value in fields.items() if key in names}
+        return ChatOllama(model=model, base_url=settings.ollama_host, reasoning=use_think, **options)
+    temperature = fields.pop("temperature", None)
+    return ChatOpenAI(
+        model=model, base_url=llm_base_url(), api_key=llm_api_key(), stream_usage=True,
+        extra_body={**build_chat_extra_body(use_think), **fields},
+        **({"temperature": temperature} if temperature is not None else {}),
+    )

@@ -70,7 +70,7 @@ while ($true) {
 BASH_LOOP = r"""
 while IFS= read -r __line; do
   __id=${__line%% *}
-  __code=$(printf '%s' "${__line#* }" | base64 -d 2>/dev/null)
+  __code=$(printf '%s' "${__line#* }" | base64 --decode 2>/dev/null)
   eval "$__code" 2>&1
   __status=$?
   printf '\001END %s %s %s\n' "$__id" "$__status" "$PWD"

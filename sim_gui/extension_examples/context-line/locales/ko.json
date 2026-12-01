@@ -1,0 +1,15 @@
+{
+  "name": "컨텍스트 표시줄",
+  "description": "입력창 아래 한 줄에 컨텍스트와 속도를 표시합니다. 클릭하면 전체 내역이 별도 탭에서 열립니다.",
+  "messages": "메시지",
+  "system_tools": "내장 도구",
+  "mcp_tools": "MCP 도구",
+  "system_prompt": "시스템 프롬프트",
+  "skills": "스킬",
+  "memory_files": "메모리 파일",
+  "openBreakdown": "컨텍스트 상세 내역 열기",
+  "tokensPerSecond": "토큰/초",
+  "noDataShort": "컨텍스트: 데이터 없음",
+  "context": "컨텍스트",
+  "largestSchemas": "가장 큰 도구 스키마"
+}

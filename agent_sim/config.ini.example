@@ -1,0 +1,82 @@
+# agent_sim: the engine's settings for its console (the desktop app keeps its own).
+# Copy to config.ini and edit. Looked for in: agent_sim/config.ini, then ~/.agent_sim/config.ini
+# (use the second with a release build: an update replaces the app's folder).
+# Priority: AGENT_SIM_* environment variables > config.ini > the defaults.
+
+[agent_sim]
+
+# Server: auto / llamacpp / strata / openrouter / ollama. With auto, an address ending in /v1 is
+# llama.cpp unless its /health says it is Strata; one without /v1 is Ollama.
+api_provider = auto
+# llama.cpp or Strata: ollama_host = http://127.0.0.1:8080/v1
+ollama_host = http://localhost:11434
+model = llama3.2
+api_key =
+reasoning_effort = medium
+# The interface language of the console: en, ru, uk, de, es, fr, pl, pt, ar, bn, hi, ko, ur, vi, zh.
+# Empty: the system's language.
+language =
+# true: fall back to text when the model refuses images; false: never send images.
+vision_enabled = true
+# classic: the Rich console; tui: separate log, input line and tool questions.
+ui_mode = classic
+model_info_timeout = 1.0
+# RAG embeddings always use an Ollama address of their own (not Strata).
+embed_host = http://localhost:11434
+embed_model = nomic-embed-text
+use_think = false
+
+# Generation. Empty leaves the server's own default.
+temperature = 0.6
+top_p =
+top_k =
+min_p =
+repetition_penalty =
+presence_penalty =
+frequency_penalty =
+max_tokens =
+seed =
+# Any other request fields, as JSON: {"typical_p": 0.9}
+sampling_extra =
+
+# Context. With context_auto the server is asked for the context it runs with (llama.cpp's -c);
+# model_context_tokens is used when it does not say.
+context_auto = true
+model_context_tokens = 200000
+# Seconds the model may send nothing (a long prompt being read, thinking) before a step is given up.
+model_silence_timeout = 600
+# Kept for old configs; history is compacted by tokens now.
+context_window = 10
+context_compression_enabled = false
+full_tools_and_skills = true
+# ask: a question; its "a" keeps that tool's permission to read/write outside the project.
+# allow: always allow paths outside the project; deny: never, including kept "a" answers.
+external_access_mode = ask
+# 0: computed from the model's live limit.
+compact_trigger_tokens = 0
+compact_keep_tokens = 0
+compact_summary_tokens = 4096
+max_tool_concurrency = 10
+# Full schemas suit local servers. true sends deferred tools found through tool_search.
+deferred_tools_enabled = false
+command_default_timeout_ms = 120000
+command_max_timeout_ms = 600000
+file_checkpointing_enabled = true
+file_checkpoint_limit = 100
+# The file tools' boundary, not an operating-system sandbox for the shell or MCP.
+files_sandbox_enabled = true
+skills_catalog_context_tokens = 200000
+skills_catalog_budget_percent = 0.01
+# When the server reports no cost: US dollars per million tokens. 0: unknown.
+input_cost_per_million = 0
+output_cost_per_million = 0
+
+# Paths. files_base_path empty: the folder the console was started from (or /set-project's).
+files_base_path =
+chroma_path =
+
+# RAG chunking
+rag_chunk_size = 1000
+rag_chunk_overlap = 200
+rag_search_k = 6
+rag_max_context_chars = 16000

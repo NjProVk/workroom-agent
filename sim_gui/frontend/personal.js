@@ -39,7 +39,8 @@ window.Personal = (function personal() {
         `<button class="icon-button small tray-remove" data-action="tray-remove" data-index="${index}" title="${escape(t("trayRemove"))}" aria-label="${escape(t("trayRemove"))}">${icon("trash")}</button></section>`).join("");
       return `<p class="settings-description">${escape(t("trayDescription"))}</p>` +
         toggle("tray_enabled", "trayEnabled", "trayEnabledHelp") +
-        toggle("tray_keep_running", "trayKeepRunning", "trayKeepRunningHelp") +
+        toggle("tray_close_to_tray", "trayKeepRunning", "trayKeepRunningHelp") +
+        toggle("tray_notifications", "trayNotifications", "trayNotificationsHelp") +
         `<h4 class="settings-subheading">${icon("plus")}${escape(t("trayItems"))}</h4><p class="settings-description">${escape(t("trayItemsHelp"))}</p>` +
         `<div class="tray-items">${rows || `<div class="notice-block">${escape(t("trayItemsEmpty"))}</div>`}</div>` +
         `<button class="btn" data-action="tray-add">${icon("plus")}${escape(t("trayAdd"))}</button>`;

@@ -52,12 +52,6 @@ PREAMBLE_OFF = ("You may call tools without writing anything first. Do not narra
                 "tells the user something new, and give the complete answer at the end.")
 
 
-async def skip_plan(_message):
-    """Stands in for the agent's planning phase when the user turns planning off."""
-    if False:
-        yield None
-
-
 def emit(kind: str, payload=None):
     with _output_lock:
         _output.write(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False, default=str) + "\n")
@@ -104,6 +98,7 @@ class Worker:
         self.steering_wait = True
         # The calls of the current turns, by id (the call an approval is about).
         self.recent_calls = {}
+        self.latest_calls = {}  # by tool name, for calls a server sent without an id
         # The engine's newest file checkpoint when the turn began: what this turn changed comes after.
         self.history_mark = None
         # The turn limit and the loop guard (Settings -> Agent), asked before every tool call.
@@ -299,6 +294,9 @@ class Worker:
             self.recent_calls[str(call["call_id"])] = {"name": str(call.get("name") or ""), "args": call.get("args") or {}}
             while len(self.recent_calls) > 200:
                 self.recent_calls.pop(next(iter(self.recent_calls)))
+        if isinstance(call, dict) and call.get("name"):
+            # A server that gives its calls no id: the card still names the latest call of that tool.
+            self.latest_calls[str(call["name"])] = {"name": str(call["name"]), "args": call.get("args") or {}}
         if kind == "tool_result":
             payload = self.outputs.capture(payload if isinstance(payload, dict) else {"content": payload})
             self.changes_dirty = True
@@ -525,13 +523,18 @@ class Worker:
         from sim_gui.engine.turn_support import question_view
         # A text question's default carries the answers the agent offers (ask_user options).
         options = [str(row)[:120] for row in default][:8] if kind == "text" and isinstance(default, (list, tuple)) else None
-        from agent_sim.core.tool_control import _current_tool_call
-        current = _current_tool_call.get()
+        from agent_sim import embed
+        current = embed.current_tool_call()
         call = None
         if kind != "text" and current is not None:
-            known = self.recent_calls.get(str(current.call_id)) or {"name": current.name, "args": {}}
-            text = json.dumps(known.get("args") or {}, ensure_ascii=False, default=str)
-            call = {"name": known.get("name") or current.name, "args": known.get("args") if len(text) <= 4000 else {}}
+            known = (self.recent_calls.get(str(current.call_id)) or self.latest_calls.get(str(current.name))
+                     or {"name": current.name, "args": {}})
+            # The card shows each argument's start (a command, a path); a long one (a file's new
+            # text) is cut, not the call's arguments dropped as a whole.
+            args = {key: (value[:1500] + " …" if isinstance(value, str) and len(value) > 1500 else value)
+                    for key, value in (known.get("args") or {}).items()}
+            text = json.dumps(args, ensure_ascii=False, default=str)
+            call = {"name": known.get("name") or current.name, "args": args if len(text) <= 12000 else {}}
         emit("question", {"id": identifier, "kind": kind, "message": message,
                           "default": None if options else default, "options": options or None,
                           "view": question_view(message) if kind != "text" else None,
@@ -556,6 +559,14 @@ class Worker:
                 label = call["name"] if call else str(message or "").split("\n")[0]
                 self.timeline.waiting(kind, asked, time.time(), label)
             emit("question_resolved", {"id": identifier})
+
+    @staticmethod
+    def follow_language(language):
+        """The engine's own texts (approvals, questions, notices) in the interface's language. It
+        comes with the engine's start and again with each message, so a change needs no restart."""
+        if language:
+            from agent_sim import embed
+            embed.set_language(str(language))
 
     async def initialize(self, command):
         emit("status", {"startup": "Loading engine configuration"})
@@ -616,14 +627,14 @@ class Worker:
             TIMELINE.listener = self.timeline.model_call
         # Automatic compaction starts at this share of the context (Settings -> Agent).
         settings.compact_trigger_ratio = min(0.95, max(0.3, float(options.get("compact_trigger_percent", 80) or 80) / 100))
-        import agent_sim.core.project_path as paths
-        paths.RUNTIME_PROJECT_FILE = project_file
+        # The chat's own folder holds what the engine writes: its sessions (the other chats' folders
+        # beside it), the grants to work outside the project and the project file MCP servers read.
+        from agent_sim import embed
+        embed.configure_paths(runtime_project=project_file, sessions=runtime.parent,
+                              external_access=runtime / "external-access.json")
+        self.follow_language(options.get("language") or "en")
         from agent_sim.core.tool_results import set_session_dir
         set_session_dir(runtime / "core")
-        import agent_sim.core.session_history as history
-        history.SESSION_ROOT = runtime.parent
-        import agent_sim.core.external_access as external
-        external.EXTERNAL_ACCESS_FILE = runtime / "external-access.json"
         from agent_sim.core.run_control import RunControl, set_active_control
         from agent_sim.core.permissions import get_permission_context
         self.control = RunControl()
@@ -667,12 +678,9 @@ class Worker:
         accepted = inspect.signature(model_class).parameters
         emit("status", {"startup": "Creating model"})
         self.model = model_class(**{k: v for k, v in kwargs.items() if k in accepted})
-        if hasattr(type(self.model), "_handle_leaked_tool_error"):
-            from sim_gui.engine.turn_support import leaked_error
-            type(self.model)._handle_leaked_tool_error = staticmethod(leaked_error)
         self.desktop_tools.install(self.model)
-        if hasattr(self.model, "_plan_shared"):
-            self.model._plan_shared = bool(options.get("planning_shared_prefix", True))
+        from agent_sim import embed
+        embed.set_shared_plan_prefix(self.model, bool(options.get("planning_shared_prefix", True)))
         from agent_sim.ui.prompt_bridge import prompt_handler
         self.prompt_context = prompt_handler(self.question)
         self.prompt_context.__enter__()
@@ -698,9 +706,7 @@ class Worker:
         self.context_applied = False
         self.base_system = next((message for message in self.model.memory.get_all()
                                  if message.type == "system" and message.name != "context_summary"), None)
-        self.instruction_targets = [(member, member._system_prompt) for member in
-                                    (getattr(self.model, "_planner", None), getattr(self.model, "_developer", None))
-                                    if hasattr(member, "_system_prompt")]
+        self.instruction_targets = [(member, embed.system_prompt(member)) for member in embed.system_prompt_targets(self.model)]
         self.snapshot_path = snapshot
         self.mode_name = options.get("mode", "agent")
         from agent_sim.core.hooks import dispatch
@@ -734,16 +740,9 @@ class Worker:
     def cache_options(self, options):
         """Settings -> Agent and Provider: what keeps the server's prompt cache. An older engine
         without these switches works as before."""
-        try:
-            from agent_sim.core.runtime import PROMPT_OPTIONS
-            PROMPT_OPTIONS["plan_mode"] = bool(options.get("mode_in_system_prompt", False))
-        except ImportError:
-            pass
-        try:
-            from agent_sim.core.tool_search import STABLE_TOOLS
-            STABLE_TOOLS["enabled"] = bool(options.get("stable_tool_list", True))
-        except ImportError:
-            pass
+        from agent_sim import embed
+        embed.configure_prompts(permission_mode_in_system_prompt=bool(options.get("mode_in_system_prompt", False)),
+                                stable_tool_list=bool(options.get("stable_tool_list", True)))
         from sim_gui.engine.slot_keeper import KEEPER
         KEEPER.path = self.runtime.parent.parent / "slot-cache.json"
         KEEPER.chat = self.runtime.name
@@ -779,26 +778,16 @@ class Worker:
         return "<permission_state>\n" + "\n".join(lines) + "\n</permission_state>" if lines else ""
 
     async def resolve_provider(self, settings):
-        """With provider "auto" the engine treats any /v1 address as llama.cpp, so Strata got
-        llama.cpp's thinking options and never its reasoning_effort. Ask the server instead."""
-        self.provider = settings.api_provider
-        if settings.api_provider != "auto":
-            return
-        from agent_sim.core.config import llm_base_url
-        from sim_gui.engine.turn_support import detect_provider
-        found = await asyncio.to_thread(detect_provider, llm_base_url(), settings.api_key or "")
-        if found:
-            settings.api_provider = found
-            os.environ["AGENT_SIM_API_PROVIDER"] = found
-            self.provider = found
-        else:
-            from agent_sim.core.config import get_api_provider
-            self.provider = get_api_provider()
+        """The engine names the server; with "auto" it asks a /v1 server whether it is Strata
+        (once, before the model is built: its request options depend on the answer)."""
+        from agent_sim.core.config import get_api_provider
+        self.provider = await asyncio.to_thread(get_api_provider)
 
     async def context_limit(self, settings, options):
         """Ask the server for its real context; the number in settings is the fallback."""
         manual = int(options.get("model_context_tokens") or settings.model_context_tokens or 0)
-        limit, source = getattr(self.model, "_ctx_limit", 0) or manual, "manual"
+        from agent_sim import embed
+        limit, source = embed.context_limit(self.model) or manual, "manual"
         if options.get("context_auto", True):
             from agent_sim.core.config import llm_base_url
             from sim_gui.engine.turn_support import detect_context
@@ -812,11 +801,7 @@ class Worker:
                 limit, source = detected, "api"
         else:
             limit = manual
-        if hasattr(self.model, "_ctx_limit"):
-            self.model._ctx_limit = limit
-            memory = getattr(self.model, "memory", None)
-            if hasattr(memory, "set_context_limit"):
-                memory.set_context_limit(limit)
+        embed.set_context_limit(self.model, limit)
         self.control.update_stats(ctx_limit=limit)
         return limit, source
 
@@ -1032,15 +1017,14 @@ class Worker:
 
     def plans(self):
         """Only the agent mode has a separate planning phase."""
-        return self.model is not None and hasattr(type(self.model), "_create_plan")
+        from agent_sim import embed
+        return self.model is not None and embed.plans(self.model)
 
     def set_planning(self, enabled):
+        from agent_sim import embed
         self.planning = bool(enabled)
         if self.plans():
-            if self.planning:
-                self.model.__dict__.pop("_create_plan", None)
-            else:
-                self.model._create_plan = skip_plan
+            embed.set_planning(self.model, self.planning)
 
     def attachments(self, text):
         """What the settings ask to send with a message: related notes and the last turn's tool results."""
@@ -1088,11 +1072,12 @@ class Worker:
             return
         self.context_applied = bool(notes)
         extra = "\n\n" + notes if notes else ""
+        from agent_sim import embed
         for member, prompt in self.instruction_targets:
-            member._system_prompt = prompt + extra
+            embed.set_system_prompt(member, prompt + extra)
         text = (self.base_system.content if self.base_system else "") + extra
         # Preserve native ToolMessages and the compacted conversation summary.
-        messages = self.model.memory._messages
+        messages = embed.conversation(self.model)
         for index, message in enumerate(messages):
             if message.type == "system" and message.name != "context_summary":
                 messages[index] = SystemMessage(content=text)
@@ -1107,6 +1092,7 @@ class Worker:
         from agent_sim.core.run_control import set_active_control
         from agent_sim.core.summarize import estimate_tokens, count_tokens
         from sim_gui.engine.turn_support import ContextMeter, Speed, step_notice
+        from agent_sim import embed
         self.set_planning(planning)
         self.guard.start_turn()
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
@@ -1121,7 +1107,7 @@ class Worker:
         text = self.attachments(text)
         self.control.reset_for_turn()
         self.control.update_stats(in_tok=estimate_tokens(self.model.memory.get_all()) + count_tokens(text),
-                                  ctx_limit=getattr(self.model, "_ctx_limit", None) or self.control.ctx_limit)
+                                  ctx_limit=embed.context_limit(self.model) or self.control.ctx_limit)
         # The server's figure from the last answer plus this message beats re-estimating the
         # whole history, which counts tool output the engine never sends again.
         from agent_sim.core.summarize import GAUGE
@@ -1316,6 +1302,7 @@ class Worker:
                     set_thinking_stop(command.get("thinking_stop"))
                     await self.use_slots(command.get("slots"))
                     self.guard.configure(command.get("guard"))
+                    self.follow_language((command.get("guard") or {}).get("language"))
                     self.role_prompt = str(command.get("system_prompt") or "")[:20000]
                     self.steering_wait = bool(command.get("steering_wait", True))
                     self.terminal_note = str(command.get("terminal") or "")[:100000]

@@ -282,7 +282,7 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
     user takes none of them (can_ask)."""
     from langchain_core.runnables.config import set_config_context
     from agent_sim.core.permissions import get_permission_context
-    from agent_sim.core.subagents import _definition
+    from agent_sim import embed
 
     Observer = observer_class(emit, outputs)
     original = manager._execute
@@ -296,7 +296,7 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
     async def observed(self, task, control, *more, _original=original):
         job = next((job for job in self.jobs.values() if job.get("control") is control), None)
         identifier = job["id"] if job else __import__("uuid").uuid4().hex[:12]
-        definition = _definition.get()
+        definition = embed.running_subagent()
         limit = context_limit() if callable(context_limit) else context_limit
         limit = int(limit or getattr(self, "context_tokens", 0) or 0)
         # A follow-up (more holds the earlier conversation) keeps its tab: the first task stays in

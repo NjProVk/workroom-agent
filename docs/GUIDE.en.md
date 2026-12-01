@@ -1,0 +1,456 @@
+# Workroom Agent — detailed user guide
+
+For an overview, installation, and first launch, see the [README](../README.md). This guide covers the app section by section.
+
+A local Python desktop app for the existing `agent_sim` engine. It has light and dark themes, a sidebar for workspaces and chats, and a tabbed work area. Use your own engine, models, and API.
+
+The GUI uses the console project directly. It contains no copy of the agent logic and leaves the project's `config.ini`, `mcp_servers.json`, `.runtime_project`, and source files intact.
+
+![The Workroom Agent main screen](screenshots/home.png)
+
+## Launch
+
+The `.venv` environment is already set up on this computer. Double-click **`start.bat`**. The app opens in a single window without a console, using `pythonw.exe`. The `start.bat` window flashes briefly and closes. To avoid even that, go to **Settings → About → Make the shortcut**. The desktop and Start menu shortcuts open the app window directly. When the app runs without a console, everything it prints goes to `agent-sim.log` in the data folder. If startup fails, the reason appears in a message box and in `agent-sim-start-error.log` next to `main.py`. To see the output as it happens, launch the app with a console using **`start-console.bat`**.
+
+Or run this from PowerShell in the `agent_sim_gui` folder:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+When moving to another computer with Python 3.11+, run **`setup.bat`**, then **`start.bat`**. The `agent_sim` folder must be alongside this one. The setup script creates a separate environment for the GUI and installs dependencies from `requirements.txt` and `requirements-engine.txt`.
+
+```text
+ai_tune/
+├── agent_sim/          ← existing console engine
+└── agent_sim_gui/      ← this app
+```
+
+You can set a different path to the engine in Settings or at launch:
+
+```powershell
+.\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
+```
+
+`--data-dir "D:\agent-sim-data"` lets you choose a separate data folder, for example for an independent test profile.
+
+## Building for Linux (Manjaro, Arch)
+
+`build.bat` (`./build.sh` on Linux) packages the interface and the `agent_sim` engine into `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. The archive contains source files only. Python wheels are built for a specific OS, so `install.sh` sets up the environment on Linux.
+
+```bat
+build.bat                 :: app without personal data
+build.bat --with-data     :: also include chats, the notebook, and settings (without the API key or Windows paths)
+build.bat --with-rag-db   :: also include the chroma_db RAG database
+```
+
+On Linux, run `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`. Then choose “Workroom Agent” in the applications menu or run `./start.sh`. See `packaging/linux/README-LINUX.md`, included in the archive as `README-LINUX.md`, for details.
+
+The archive excludes environments and caches, console sessions (`.agent_sim`), logs and test folders, keys from `config.ini`, Windows builds of Chromium and `.exe`/`.dll` files, archives, and files over 50 MB. `BUILD-REPORT.txt` inside the archive lists the exclusions. Absolute paths in `mcp_servers.json` are replaced with markers, and `install.sh` substitutes the folder on the new machine.
+
+## First session
+
+1. In **Settings → Connection**, check the endpoint and Model ID. On first launch, the GUI reads them from `agent_sim/config.ini` and `AGENT_SIM_*`.
+2. Create a workspace with the folder button in the sidebar, or choose a folder below the composer.
+3. Choose a model and permission mode, describe the task, and press Enter.
+4. Tool approvals and the agent's questions appear right above the composer.
+5. The right panel button opens session and Git changes, files, statistics, subagents, and the built-in MCP browser.
+
+## Workspaces
+
+A workspace has a name, one or more folders, and its own chats. Workspaces appear in a tree in the sidebar. The arrow collapses a workspace, `+` opens a new chat in it, and right-clicking or selecting `⋯` opens the edit and delete options.
+
+The first folder is the main folder and is where new chats start. To use a different folder, select it below the composer. The agent has access to every folder in the workspace. They are added to the engine's working directories and listed in the context. Deleting a workspace leaves its chats and folders on disk. Chats without a workspace appear under “Recent sessions.” To move a chat, use its menu.
+
+## Importing sessions from the console
+
+**Import session** lists searchable console sessions, so you can find them from the app. **Choose file…** accepts `conversation.json`, `history.jsonl`, a `/dump` dump, and a Desktop export.
+
+The import reads the step-by-step `history.jsonl` log because `conversation.json` only contains compacted memory, with one user message and one combined reply per turn. The import restores reasoning, text between steps, tool calls with their full arguments and results, errors, tokens, and working time. Blocks are grouped just as they are in a new chat. For a `/dump` dump, the log is found automatically in the engine archive.
+
+Turns restored from an earlier session come from the snapshot and the `working_memory` log. The CLI truncates the results there to 8,000 characters and combines each turn's reasoning. Internal markers such as `[RESTORED HISTORICAL SESSIONS…]` are hidden in user messages, while the model still receives them.
+
+You can continue a chat after import. To update sessions imported with an older version of the app, import them again.
+
+## Working in a chat
+
+- **Editing and deleting.** Hover over a message to reveal its buttons, or right-click for the same actions. After an edit, the next turn's context is rebuilt from the visible history.
+- **Send again.** In the editor for your own message, this button removes everything after the message and runs the turn again.
+- **Continue generating.** This button appears on a reply that was interrupted, for example by a lost connection. The reply continues in the same message and keeps the part already received.
+- **Code.** Code blocks have a copy button. You can view rendered `svg` and `html` blocks.
+- **Images.** Paste with Ctrl+V or drag an image into the window. You can add up to six PNG, JPEG, GIF, or WebP files. Large images are resized to 2,048 px. The file is saved in the session folder, the agent views it with `view_image`, and the chat shows a thumbnail. “Vision” turns on automatically if it was off.
+- **Drag and drop files.** Drag or paste files into the window with Ctrl+V, up to eight at 20 MB each. Files can come from any folder, including when the chat uses a temporary folder. The page reads the file and the app copies it into the chat's folder (`runtime/<id>/core/attachments`), leaving the original in place. A text file of up to 200,000 characters goes into the message in full. For larger or binary files, the message includes the path to the copy so the agent can open it with its tools. The “+” button still attaches project files.
+- **New chat from here.** Use the branch button on a message or the same action in its context menu. Branching from a reply includes all history through that reply. Branching from your own message includes the preceding history and puts that message in the composer for you to edit and send. A branch from the latest reply gets the engine memory as is. A branch from an earlier point rebuilds it from the visible history. Full tool results are copied. The original chat stays as it was, and the new one is named “… · branch.”
+- **Message times.** Your message shows when you sent it. A reply shows when it started and how long it took (“14:32 · 2 min 13 s”). Messages from earlier days also show the date. Times appear in Markdown and HTML exports and in search. You can hide them in **Settings → Appearance**. Messages written before this version have no times.
+- **New answer in another chat.** When a turn finishes in a chat that is offscreen, a dot appears next to it in the chat list. Opening the chat clears the dot. You can turn it off in **Settings → Appearance**.
+- **Tokens beside an answer.** Next to the reply time, the app shows how many tokens the turn read in its last request and how many it wrote, for example “45.2K → 830 tokens,” as counted by the server. “≈” marks an estimate when the server did not supply a count. The counts also appear in exports. You can turn them off in the same settings.
+- **Cache beside an answer** (**Settings → Appearance → Server cache**, on). Next to the tokens, “cache 41K · reread 3.4K” shows how much the server took from its cache in the first request of the turn and how much it reread over the whole turn. The tooltip breaks it down by request. If the server discarded more than the threshold it had cached after the previous request (8,000 tokens by default), the badge is highlighted and gives a likely cause. Possible causes include a change of model, tool set, system prompt, or slot, compaction or editing of history, another chat or subagent taking the cache, or a restart. New content such as your message and tool results does not count as a loss. The counts come from `timings.cache_n`/`prompt_n` for llama.cpp and `prompt_tokens_details.cached_tokens` for OpenAI-style servers. Servers that do not provide them have no badge.
+- **Avoid rereading the prompt** (**Settings → Agent → Server cache**). A server with a cache (llama.cpp with one slot) can reuse the conversation as long as the start of the request stays the same. Four switches keep it stable, and each can also restore the earlier behavior:
+  - **Plan with the same prompt and tools** (on). The planning request uses the same system prompt, tools, and history as the working request. The instruction to make a plan goes at the end, after your message. Planning used to have its own prompt and tools, so the server read the entire conversation twice on every turn. Now it only reads the new tail. Engine rules disallow writes during planning before hooks or approval cards run. The agent can read files if “Read while planning” is on and cannot perform other actions.
+  - **A fixed tool list** (on and applies when “Full tool schemas” is off). The agent calls tools found with `tool_search` through `use_tool(name, arguments)`. The request's tool list and the deferred tool names in the system prompt stay fixed. The chat shows it as a call to the tool itself. Permissions and hooks use the tool's name.
+  - **Permission mode in the system prompt** (off). When they change, “Plan” mode and the list of tools currently requiring approval go to the agent with your message (`<permission_state>`). So does the instruction that planning is off for the turn. This once went in the system prompt, so changing the mode or toggling “Plan” made the server reread everything.
+  - **Notebook titles in the system prompt** (off). See “Notebook.”
+- **Chat cache on the server's disk** (**Settings → Connection**, off). This works only with llama.cpp started with `--slot-save-path ПАПКА`. Before a subagent or another chat takes a slot, the current chat's cache is saved to a file on the server (`POST /slots/<id>?action=save`, one `agentsim-<чат>.bin` file per chat). It is loaded back before that chat's next request (`action=restore`), so the server can skip rereading the conversation. Subagent caches are not saved. The minimum cache size to save is 8,000 tokens and can be changed. The server can reread a short conversation faster. The app tracks slot owners across all chats in `slot-cache.json` in the data folder. Everything happens inside the shared model request queue. The app knows the slot if “llama.cpp slots” is enabled or the server has one slot. If a server does not support this, the app reports it and stops asking. Files stay on the server and are large, from hundreds of MB to several GB for a long conversation. Deleting a chat does not delete its file. The turn timeline shows the load in its own “Chat cache from the server's disk” bar. The cache badge's tooltip shows how many tokens were loaded.
+- **Answer again.** The button on the latest reply writes a new reply from the same request. The old one remains available as a variant (**Settings → Appearance**, “Keep earlier answers,” on). Use ‹ 2/3 › to browse variants. The chat continues from the one on screen, and the engine memory is rebuilt for it. File edits from earlier variants stay on disk.
+- **Agent task list.** The collapsible list above the composer shows what the agent last recorded with `todo_write`, with a progress ring, the current task, and check marks. It appears while work remains. You can turn it off in the same settings.
+- **Outline of a long chat.** The strip on the right appears from six messages onward. It shows requests, errors, bookmarks, and goals, with a box around the visible part. Click to jump to a message. You can turn it off in the same settings.
+- **Two chats side by side** (same settings, 520 px wide). Right-click a chat in the list and choose “Open beside.” The live chat appears on the right, with its own composer and stop control. “Make it the main chat” swaps the two. Right-click a subagent tab to open it beside the chat.
+- **“Ask about this.”** Select part of a message and a button appears above it. Click to quote the selection in the composer (`> …`). You can turn this off in **Settings → Appearance → In the chat**.
+- **File paths are links.** A path in `code` (`src/app.py`, `src/app.py:42`, `.env`) or a relative link in a reply opens the file at the relevant line in the side panel. If the chat changed the file, its changes open in the “Changes” tab. `console.log` and `process.env` do not become links. You can turn this off in the same settings.
+- **Keys in the chat.** `Alt+↑` and `Alt+↓` go to the previous or next message. `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through the tabs above the chat. Change them in **Settings → Keyboard shortcuts**, or turn them off in **Appearance → In the chat**.
+- **Order of tabs above the chat.** Drag a tab to another position in its group (at the edge, pinned, or the others). The app remembers the order. You can turn this off in the same settings.
+- **Voice input** (**Settings → Voice input**, off). Press the microphone button by the composer to speak. The recording time appears above the button. Press it again to put the recognized text in the composer, or press `Esc` to cancel. The recording (WAV, 16 kHz, mono) goes only to the speech recognition server set in Settings, either whisper.cpp (`whisper-server -m ggml-small.bin --port 8178`, address `http://127.0.0.1:8178/inference`) or OpenAI-style (`…/v1/audio/transcriptions`, such as faster-whisper-server, speaches, or LocalAI). The app skips browser speech recognition because Edge sends audio to Microsoft's cloud. You can send recognized text immediately.
+- **Bookmarks.** Use the bookmark button on a message or in its context menu to mark it. A bar appears on its left. Use the bookmark button in the chat header for this chat's bookmarks or “Bookmarks” at the bottom of the sidebar for all chats. Click a bookmark to open the chat at that message.
+- **Command palette** (`Ctrl+Shift+P`). Search for any action, including a new chat, search, planning, permission mode, changing a model, exporting, archive, context compaction, trash, and the notebook, or for any setting. Use the arrow keys to select and Enter to run. Settings open on their own tab with the item highlighted.
+- **Keyboard shortcuts** (`F1`). All shortcuts appear on one page. Change the palette and cheat sheet shortcuts in **Settings → Keyboard shortcuts**. F1–F12 can be used without Ctrl.
+- **Up arrow.** In an empty composer, this recalls earlier messages in the chat, newest first. ↓ goes the other way, as in a terminal. Text you have typed is kept. Turn it off in **Settings → General**.
+- **Stop thinking.** While the model is reasoning, this button appears below the composer. A subagent tab has its own button, which only affects that subagent. The main agent's button only affects the main agent. The reply stream stops, the turn continues, and the reasoning so far stays in the chat. Set how to continue in **Settings → Agent → Stopping a reasoning**:
+  - **Auto** (default). Uses “Complete the reasoning” when reasoning comes inside the reply in `<think>` (llama.cpp), and “Send the model a message” otherwise.
+  - **Complete the reasoning.** The same model reply goes back with its reasoning closed and a final phrase in the model's voice (“The user stopped my reasoning…”). The model continues that reply by answering or calling a tool. The server already has the content in its cache and does not reread it. The server must be able to continue the last model message. llama.cpp can do this unless started with `--no-prefill-assistant`.
+  - **Send the model a message.** A message goes at the end of the conversation with the reasoning so far and a request to act now. You can change the text in Settings. `{reasoning}` is the placeholder for the reasoning. The conversation up to that point stays in the server cache.
+  - **Turn off reasoning.** Sends a message and disables reasoning, as in earlier versions. Servers that put the reasoning level at the start of the prompt (Strata, gpt-oss) then reread the entire context. The first three options keep the request settings the same.
+- **Subsessions.** The agent can start a separate session with `start_session`, like asking a colleague for help. It writes a detailed assignment. The default folder is the same as the chat's, or one of the workspace folders. Starting a session asks for approval like any other action. The new session has a ↳ icon in the list. Use “Open session” on the call to open it. `session_status` shows the agent the session's status and latest reply.
+- **Subagents in the background** (**Settings → Subagents**, “Allow subagents in the background,” on). When off, `delegate_task` and `continue_subagent` have no `background` parameter. The main agent always waits for the subagent, even if its definition asks to run in the background. For a single-slot local model, the two streams still take turns. Calls to other models (`call_model`) still go to their own servers.
+- **The chat's console** (**Settings → Console**, on). The console button in the top bar (or ``Ctrl+` ``) opens the “Console” tab. This is the chat's live shell (PowerShell on Windows, otherwise pwsh or bash) and keeps its folder, variables, and activated environment between commands. Press `Enter` to run, `Shift+Enter` for a new line, `↑`/`↓` for earlier commands, `Ctrl+C` to stop (the shell restarts and keeps the folder), and `Ctrl+L` to clear. While a command runs, the line goes to its input, for example if a program asks for something. The agent:
+  - sees the commands you ran since the previous message and their output with your next message (`<terminal_activity>`, up to 6,000 characters, newest commands first). You can turn this off.
+  - runs commands there with `terminal_run`. Each command needs approval, just like `run_command`. Its commands are marked “agent,” and the tab appears without stealing focus. A command can run for up to 600 seconds, after which the console restarts.
+  - reads the entire console with `terminal_read`.
+  The console is available in a new chat before its first message. It opens in the selected folder. The first message attaches that console to the new chat and sends the agent whatever you ran in it. Agent console tools have a separate switch, “The agent may work in the console.” Stopping a turn also stops the agent's console command. Deleting a chat closes its console.
+- **Right-click.** Input fields offer cut, copy, paste, and select all. Selected text can be copied.
+- **Subagents.** Each gets a tab next to **Code**. Click × to close it and restore it from the row above the chat. When a subagent is using a tool, its tab header shows “Stop current tool: name.” This stops that call alone. You can write a reason, which the subagent gets as the call's result before it continues without the tool. “Cancel” stops the entire subagent.
+- **Sessions.** The context menu offers the name and description, pinning, archive, export, move to a workspace, delete, and “Use.”
+- **Multiple chats at once.** Ctrl-click selects a chat, and Shift-click selects the range up to the last selected chat. While anything is selected, a regular click also selects. A bar above the list lets you archive or unarchive, pin, move to a workspace, move to Trash (with confirmation), select all visible chats, or clear the selection (also with Esc). A message explains if a running chat cannot be moved to Trash.
+- **Trash.** A deleted session goes to Trash, available from the trash button above the session list, along with its engine folder and draft. Restore it with one click. After 30 days (**Settings → General**), it is deleted permanently. The chat database is copied daily into `backups` in the data folder, with seven copies kept. For each copy, the Trash window shows which chats are missing from both the list and Trash and lets you restore them. The engine memory for those chats is rebuilt from their messages.
+- **Export.** Export Markdown to read or share, a self-contained HTML page that opens offline in any browser (it renders Markdown with built-in copies of marked and DOMPurify), or JSON to import back later. The document identifies the user, the agent, messages sent during agent work, and automatic messages. Tool calls include arguments and results (long results are truncated to 20,000 characters). Subagents appear in a separate section.
+- **Search all chats.** `Ctrl+K` searches names and content, including your messages, agent replies, tool calls with arguments and results, and subagent conversations. All query words must appear in the same place, regardless of case. Click a result to open the session and highlight the matching message.
+- **Search filters.** Below the search field (`Ctrl+K`), “Bookmarks” limits results to marked messages, “Tool errors” limits them to failed calls, and you can also filter by period (today, 7 days, 30 days) and project folder. Filters work with an empty query, for example to find all tool errors from the last week.
+- **Turn limit** (**Settings → Agent**, off). After a set time (30 minutes) or number of main-agent tool calls (100), an approval card, Telegram buttons, and a notification ask what to do before the next call. Choose “Go on,” “Stop the turn,” or “Answer now, without tools.” “Go on” gives the agent the same allowance again. Typing your own reply also tells it to go on, with your words passed to the agent. The same settings control how long to wait and what to do without an answer.
+- **Loop guard** (same settings, on). If the same tool runs repeatedly with the same arguments, the third call prompts the agent to change its approach. On the fifth, the turn pauses and asks you. If you do not answer in five minutes, the agent is told that it is probably stuck in a loop. It stops calling tools and explains what it tried and where it got stuck. For a subagent, the repeated call is simply denied. You can change the counts and the timeout.
+- **Goal: `/goal условие`**. The agent starts working on the condition immediately and continues turn after turn. A check after each turn looks at whether the goal was met. If work remains, the agent is told what is missing and continues on its own. This message is marked “Toward the goal.” If the goal is reached or cannot be reached, it is cleared, the chat records why, and you get a notification.
+  - `/goal` shows progress: the condition, time, turns, checks, and what the latest check said. `/goal clear` (also `stop`, `off`, `reset`, `none`, or `cancel`) clears it. A new `/goal` replaces the previous one. Each chat has one goal, which survives restarting the app.
+  - The goal panel above the composer shows the condition, state, and latest check. Click for details, use × to clear the goal, or choose “Continue” to resume.
+  - The goal pauses until your next message if a turn is stopped or fails, the agent makes no tool calls for several consecutive turns (3), the turn limit is reached (30, or 0 for no limit), or the check gets no answer three times. While background commands or subagents are running, the check waits for a turn after which nothing is running.
+  - **Who checks** (**Settings → Agent → Goal**). By default, the chat model checks. Its latest request goes out again with the same settings and tools, followed by its reply and the question of whether the goal was met. It answers in JSON with reached, not reached, or unreachable, and the reason. A server with the conversation in cache reads only the question. The question does not enter chat memory. For a fresh view, choose a model from “Other models,” which receives the conversation as text.
+  - The check sees only the chat and cannot run commands, so use a condition it can verify from the output, such as “`npm test` passes and the other tests are untouched.”
+- **Scheduled tasks** (**Settings → Schedule**). A prompt runs automatically once at a date and time, every day, on selected weekdays, or every N minutes (at least five). Each run can use a new chat in a selected or temporary folder, or a selected chat. If that chat is busy, the task waits for the turn to finish. The message is marked “Scheduled: name,” and the chat on screen does not change. Each task has a switch, “Run now,” and its previous and next run times. Scheduling works while the app is open. Missed runs are not made up. There is a master switch in the same settings.
+- **Background command readiness.** `run_command` takes `wait_for`, a case-insensitive regular expression for text the server prints when ready, such as `Listening on|ready in`, and `wait_timeout` (60 seconds by default, at most 600). The command starts in the background and the call waits for the matching line. It returns `ready: true` with the match and the end of the output, or `ready: false` with a reason if the command exited early or timed out. If the command fails just after a match, for example when the shell repeats the command text in an error, the result is also `ready: false`. The agent can proceed without guessing how long to wait or polling the output.
+- **Background commands.** While the session has agent commands in the background, a “background: N” badge appears below the composer. It opens a list with status, time, exit code, output, and a “Stop” button. The agent learns about stops immediately or with your next message. Quitting the app while background commands run asks for confirmation because they stop with the engine.
+- **Unanswered question.** If you do not answer a question from `ask_user` within the chosen time (**Settings → Agent**, ten minutes by default, at least one minute, or “Wait for the answer”), the question clears and the agent continues. At the end, it tells you what it assumed. A countdown appears on the question card. Action approvals are handled separately.
+- **Telegram notifications** (**Settings → Notifications**, off by default). You need your bot token from @BotFather and the chat ID. The agent gets `send_notification` (plain text, Telegram Markdown or HTML, falling back to plain text when markup fails) and instructions to message you before an action that needs approval, before a question, and at the end of a long task. The prompt lists the tools currently requiring approval. If the agent has not sent a notice, the app notifies you when a question or approval appears. The app sends the message and encrypts the token like an API key. It stays out of the agent, page, and chats. “Send a test” checks the setup.
+- **Questions with options.** `ask_user` takes `options`, two to six short answers. They appear as buttons on the question card, with keys 1–9 when focus is outside the composer. You can still type a custom answer. In Telegram, they appear as buttons below the message. The agent is prompted to offer options when there is a choice among several answers.
+- **Replies from Telegram** (same settings, “Answer the agent's questions from Telegram,” on). An agent question (`ask_user`) arrives as a message you can reply to, or with option buttons. Your reply goes to the agent. The chat shows “Answered from Telegram,” and your phone gets “✅ The answer went to the agent.” If only one question is pending, a normal message works too. Use `/skip` or `-` to skip, `/status` for pending questions, and `/help` (or `/start`) for help. Commands do not count as answers. Only messages from the configured chat are accepted while the question is open. Old messages and answers to closed questions do not reach the agent. Use the numeric ID of your private chat with the bot. The app polls the bot only while a question is waiting.
+- **Approvals from Telegram** (same settings, “Approve actions from Telegram,” on). An action approval arrives with “✅ Approve” and “❌ Deny,” along with the action details (command, path, or tool). A button only applies to its own open card and only works when you press it in the private bot chat. Answering in the app removes the buttons from your phone. An old button reports that the question is already closed. Text cannot grant approval. If the app window is in front, the message is sent after 30 seconds and only if you have not already answered.
+- **Windows notifications** (**Settings → Notifications**, on). While the window is minimized or in the background, “Done: chat” shows the start of the reply and the turn duration. “Your agent has a question” or “Approval needed” stays visible until dismissed. Clicking a notification opens the chat. There are switches for each kind, “With sound” (off), and “Show a test.” The app window has notification permission in its own browser profile.
+- **Messaging while the agent works.** By default your message waits for the end of the current step without interrupting reasoning. It goes to the agent after the next tool call, or immediately during planning. If the agent is already writing its final reply, your message starts the next turn. To restore the earlier behavior that interrupts immediately, go to **Settings → Agent**.
+- **Take the message back.** While a message sent during agent work waits for the step to end, it has a “waiting for the agent's step to finish” label and a “Take the message back” button. That button removes the message from the chat and returns it to the composer before the agent can receive it. If the agent already picked it up, the message stays and the app reports that it is too late.
+- **Drafts in the chat list.** If a chat has unsent text, a pencil appears next to it in the list, except while that chat is open. Turn it off in **Settings → Appearance**.
+- **Turn files and undo.** A reply from a turn that changed files with write or edit tools, including calls by its subagents, has a “This turn's files” button. The changes card links to the latest turn's files. The window lists the files and shows their diffs against the state before the turn. Click “Revert this turn” twice to restore the copies the engine took before writing and remove files created by the turn. It also reverts later turns with edits, and the window says how many. The app checks the whole plan first. If something else changed a file after the agent, such as a command, your editor, or you, it does not start the revert or overwrite anything. Changes from console commands are not copied or reverted by this mechanism. The agent is told that the files were restored.
+- **Reverting changes from commands** (**Settings → Agent → File changes**, “Copy files before console commands,” on). Before `run_command`, the app snapshots the project files in a hidden Git repository inside the chat's engine folder (`runtime/<id>/core/shadow.git`). It leaves the project's `.git` alone, and the project does not need a repository of its own. After the command, the app saves the previous contents of changed files. “Revert this turn” can then restore changes made by a formatter, generator, `git checkout`, or another command, remove files it created, and restore files it deleted. Git must be installed. Background commands are not tracked. Folders with more than 20,000 files, excluding `node_modules`, `.venv`, `build`, and similar folders, are not copied.
+- **Review edits hunk by hunk** (same settings, off). Before `write_file`, `edit_file`, or `multi_edit` changes a project file, a card shows the diff split into hunks. You can select or clear each hunk and add a comment for the agent. Only accepted hunks are written, and the agent learns which were rejected. “Accept all” applies the whole edit, and “Reject all” denies it. This applies only to the main agent. By default the card also appears in full access mode.
+- **Lost connection to the model server** (**Settings → Connection**, on). If a network or server issue interrupts the turn (no connection, reset, timeout, or 5xx error), it continues automatically after 10 seconds and makes up to three attempts. You can change the count and delay. Each attempt is marked in the interrupted reply. The completion notification waits.
+- **Fallback model** (same settings, “None” by default). If the attempts run out, the chat continues the turn on a selected profile from “Other models,” using its address, model, provider, and key. The key stays out of the page. The app checks the main server once a minute. When it responds, the next turn uses it and the chat shows a note.
+- **Context breakdown** (the Statistics panel) is the built-in `context-breakdown` extension in `sim_gui/builtin_extensions`. It runs in the same sandbox as your extensions and sees only the chat's context, status, and statistics. Disable it in **Settings → Extensions** (“Built-in”). It shows messages and how many are tool results, built-in and MCP tool schemas, the system prompt, the skill catalog, memory files (project instructions and notes, and the notebook), the space reserved for automatic compaction, and free space. It shows both a bar and rows, with expandable lists of tools and memory files. Deferred tools awaiting `tool_search` appear separately because they do not count toward context. The engine estimates the breakdown after each turn and adjusts it using the server's replies. “Count exactly” uses the model server's tokenizer (`/tokenize` on llama.cpp and Strata). “Compact now” is there too.
+- **Extensions** (**Settings → Extensions**). The built-in extensions (“Context breakdown” and “Turn timeline”) start enabled. You can clear their checkboxes to disable them, but you cannot remove them. To add your own block, put `extension.json` and `block.js` in `extensions/<id>` inside the data folder. Specify one or more locations in the manifest: `activity` for the Statistics panel, `panel` for the side panel's Extensions tab (which can be pinned), `tab` for a tab next to **Code**, or `composer` for a line under the composer. A block can ask to open its tab (`AgentSim.openTab()`) and draws only in its own titled frame. It runs in an isolated window (`extension.html`) with no network or access to the app, token, or files. It receives only the data listed in its manifest (`session`, `stats`, `context`, `tools`, `changes`, `messages`, `server`, `timeline`). Settings shows exactly what it receives, with conversation access highlighted. Enable a new extension with its checkbox. The app can perform three actions for a block's buttons in the current chat: count the context again, count it exactly, or compact it. The manifest must list the allowed actions (`actions`), which appear in Settings under “Can: …”. There are three examples (`context-bars`, `tool-usage`, and `context-line`, a line under the composer that opens its own tab when clicked), plus “Copy the documentation for an AI.” The format is described in [docs/EXTENSIONS.ru.md](EXTENSIONS.ru.md) so another AI can write a block.
+- **Do not shrink the context between messages** (**Settings → Agent**, off). In `agent` mode, usually only the final text remains in the history after a reply. Tool calls and results are dropped, so the context shrinks at the next message. With this setting on, the full turn is saved, including calls, results, and the reply, without reasoning. It survives an engine restart. The agent remembers what the tools returned, and the context grows faster, so compaction helps in long chats.
+- **Settings window.** Resize it from the lower-right corner or maximize it with the title-bar button or a double-click on the title bar. The app remembers its size. Tabs are grouped under App, Model, Agent, and Tools.
+- **Search settings.** The field above the tabs (`Ctrl+F` in the Settings window) searches names, descriptions, and tabs. Select a result to open the tab and highlight the setting. A setting that differs from the default is marked “changed” and has a “reset” button. The tooltip shows the default, which comes from the app or the engine's `config.ini`.
+- **Tabs above the chat.** Browser tabs and Changes stay at a fixed side of the row while it scrolls, either on the left after **Code** or on the right edge. Choose the side under **Settings → Appearance → Tabs above the chat**, or right-click the tab. Right-click a subagent or extension tab and choose “Pin on the left” or “Pin on the right” to keep it from scrolling and remove its close button. “Unpin” returns it to the scrolling row. Subagents are pinned by name across all chats. The same settings show pinned items and let you unpin them.
+- **Changes in a tab.** The frame button in the “Changes” panel or on an open file diff opens Changes in a tab above the chat. The left side lists session or Git files with line counts, and the right side shows the selected diff at full width. The list tracks new changes, and the open diff refreshes when the file changes. If “Open changes in a tab” is on (**Settings → Appearance**), “View changes” also opens that tab. It stays open when you switch chats and shows the new chat's changes.
+- **A separate KV cache for each chat** (**Settings → Connection**, “llama.cpp slots,” off). Each chat keeps a server slot (`id_slot` in the request). Subagents take free slots first, then slots from chats that have not been opened recently. When all slots are occupied, the chat opened least recently gives up its slot. Start `llama-server -np 4` for multiple slots. Unless the server is started with `--kv-unified`, each slot gets `ctx-size / np` of the context. The app asks the server how many slots it has (`/props` → `total_slots` or `/slots`), regardless of the provider name. A server that does not report slots, such as Strata, still receives requests as before. “Context breakdown” shows the slot number.
+- **Window size.** The app reopens where you closed it, at the same size. A maximized window reopens maximized. The saved bounds are checked against connected monitors. The window is at least 640×420, no larger than the screen, and fully on it. If its monitor is disconnected, it moves to the center of the main screen.
+
+## Statistics and panels
+
+**Statistics across all chats** (**Settings → Statistics**. Disable the page in **Appearance → In the chat**). View the last 7, 30, or 90 days of turns, tokens read and written, time, the share of prompts served from cache, and how much cache was lost. The daily chart shows tokens read and written, time, turns, or cache, with tooltips on the bars. The per-model table shows turns, tokens, time, tok/s across the whole turn, and cache. The page lists the longest turns and the chats that used the most tokens. Click to open the chat at that reply. It counts the main agent and uses data already stored with each reply. For older replies recorded before token tracking, it counts only time. Starting with this version, each reply records its model. Older replies use the chat's model.
+
+**Turn timeline** is a built-in extension with its own tab above the chat. Disable it in **Settings → Extensions**. Each turn has lanes for “Model” (waiting for the model, prompt reading, reasoning, and generation), “Tools,” “You” (waiting for approval or an answer), and each subagent. Bars show time, with parallel calls on separate rows. At the top are recent turns with small bars, totals by activity with their share of the turn, “other” time for the engine and app, and the share of prompts served from the server cache. Hover over a bar to see its start and duration. Prompt-reading bars also show how much came from cache and why any cache was lost. Zoom with “−,” “Fit width,” “+,” or Ctrl+scroll. The current turn updates live.
+
+Below the composer, the app shows a context usage ring, tokens, and speed. Click to open statistics for context, working time, speed, input and output tokens, tool calls, and file changes. Working time includes waits for tools and approvals. Speed is calculated only from generation time, excluding tool waits and prompt reading.
+
+If Strata is the model server, a “Model server” section appears below using its `/metrics`. It shows the current phase (reading the prompt with a percentage and bar, reasoning, or writing the reply), generation and prompt-reading speeds, draft acceptance and cache hit rates, GPU load, video memory, CPU, RAM, and a speed chart. The status line below the composer also shows the phase. During a turn, the data updates every 1.5 seconds. Servers without `/metrics` are polled infrequently and have no panel.
+
+The “Auto” provider queries `/health`. If it returns `"service": "strata"`, the engine uses Strata behavior and sends `reasoning_effort` (low/medium/high, or `none` for no reasoning). Otherwise an address with `/v1` is treated as llama.cpp, as before. The activity panel shows the selected provider and reasoning level.
+
+**Generation settings** live on the **Settings → Generation** tab. At the top are presets (“Server default,” “Precise,” “Balanced,” and “Creative,” which change only temperature, top-p, top-k, and min-p) and a summary of what goes into each request. Below are “Randomness,” “Repetition,” and “Length and repeatability” cards. Each setting has a slider with its exact value and an “own value” switch. While it is off, the parameter is not sent and the row shows the server's value in gray (from `/props` for llama.cpp and Strata). You can add other JSON fields under “Advanced.” The app validates them as you type. `messages`, `model`, `tools`, and `stream` cannot be changed. The configured values go into the body of every model request, including the main turn, planning, subagents, and continuation after “Stop thinking.” They override the engine's values. The repetition penalty is sent as both `repetition_penalty` and `repeat_penalty`, the llama.cpp name. Changes apply from the next message without an engine restart.
+
+“One model request at a time” (**Settings → Connection**, on by default) queues generation from all chats, subagents, and turn phases through a shared lock file in the data folder. While a request waits, “Waiting for the model to be free” appears below the composer. Model lists and status checks do not wait in that queue.
+
+The app reads the context size from the model server when a session starts. For llama.cpp and Strata, it uses `/props` or `/slots` for the actual allocated context, rather than `n_ctx_train` from the model list. Other servers use `/v1/models`, and Ollama uses `/api/show`.
+
+The chat follows the latest content until you scroll up and resumes following when you return to the bottom. Expanding calls, loading images, or growing the composer does not break this behavior.
+
+You can view rendered `svg` and `html` code blocks. The button next to “Copy” shows the result in place of the code, with animations and scripts enabled. Rendering takes place in an isolated frame (`sandbox="allow-scripts"` without a shared origin). It cannot access the app window, its token, or local HTTP services. It can load only HTTPS resources.
+
+The “Plan” button below the composer in `agent` mode toggles a separate planning phase from the next message without an engine restart. The plan appears as a separate `planning` step among the tool calls. The number under **Settings → Agent** remains the fallback, and you can disable automatic detection there.
+
+When a reply is ready, everything before the final text (intermediate text, reasoning, and calls) collapses into “Work · time · N calls.” Click to expand. Use × to dismiss the changed-files card and the button in the chat header to bring it back.
+
+The pin button moves the current panel tab beside the chat. You can pin multiple tabs and use the arrow in each header to move it to the left or right of the chat.
+
+## Tools, MCP, and permissions
+
+**Settings → Tools** shows all tools with descriptions, search, and switches. The app fetches and caches the list from the engine in the background without creating a chat. The engine responds even when the model server is off.
+
+**Settings → MCP servers:**
+
+- Add a server through the form or paste JSON with the `mcpServers` key. Edit, delete, or restore servers.
+- See each server's status, error, and tools. Restart applies to the current session, or checks the server in the background when there is no session.
+- Select “No prompt” for a single tool or allow the entire server. If you allow the server, you can clear the checkbox for a particular tool so it still asks.
+- Set rules that match the exact arguments of individual calls.
+
+Create a rule from an approval card with **Always allow this tool** or **Always allow this call**. A new rule takes effect immediately in running sessions without a restart. The settings are stored in Desktop, and the engine file stays intact.
+
+**Deny always** appears on the approval card. Choose whether to deny the whole tool, commands with the same prefix (`run_command(git push*)`), or the path. The rule goes into `deny` (**Settings → Permissions**), takes effect immediately in every running session, and denies the current call.
+
+**Hooks** (**Settings → Hooks**, off) are commands the app runs before or after a tool call whose name matches a regular expression, such as `write_file|edit_file`, `run_command`, or `mcp__.*`. The command runs in the project folder and receives the call as JSON on standard input (`event`, `tool`, `args`, and after the call, `result`). Before a call, exit code 0 continues, and JSON `{"decision": "allow" | "deny" | "ask", "reason", "updated_input"}` can decide or change the arguments. Exit code 2 denies the call with the reason from stderr. After a call, exit code 2 sends stderr to the agent so it can fix the problem, for example a failed linter. With exit code 0, `{"message": "..."}` is also sent to the agent. For another code or a timeout, the app reports it and continues. “allow” cannot override a deny rule in Permissions. The same tab has the full documentation.
+
+**Settings profiles** (**Settings → Profiles**). Save the current connection and agent settings under a name, for example “Local, one slot” or “Cloud, fast.” Apply a profile with one click in Settings or through the switcher below the composer. An asterisk marks settings changed after applying it. A profile contains the server, model, generation settings, modes, subagents, MCP, limits, and an encrypted copy of the API key that stays out of the page. Applying a profile works like a settings change. Chats pick it up at the next message.
+
+**MCP tools in the background** (**Settings → MCP servers**, off). Each MCP tool gets a `run_in_background` parameter like a background console command, and the agent receives a short hint about it. Checks and approval work as usual. Rules, “No prompt,” and the approval card see only the tool's own arguments. The call then runs on its own. The agent gets a task number immediately and can keep working. When the call finishes, the agent receives its result just like a completed background command. It appears among the background tasks below the composer (“MCP server/tool …”) with a “Stop” button. `task_output`, `task_wait`, and `task_stop` work for it too. Calls still running after an hour are canceled. Background results do not keep images, so call the tool normally for those. `ask_user` does not run in the background. The switch applies from the next message, when the engine restarts.
+
+**Settings → Permissions** sets the mode and your `allow`, `ask`, and `deny` rules in the format `run_command(git status*)`. Deny takes precedence over the other rules.
+
+Agent tools:
+
+| Tool | What it does |
+| --- | --- |
+| `agent_pause` | Waits up to 300 seconds at a time, with a maximum of 900 seconds per turn. The chat shows a countdown and a “Continue now” button. Stop ends the wait. |
+| `mcp_restart`, `mcp_status` | Restart selected MCP servers and check their status without restarting the agent. |
+| `session_mcp` | Connects a custom MCP server for the session, using a Python script from the project folders or an HTTP address on `localhost`, loopback, or a private network. The add, restart, disable, and remove commands apply only to servers created by this session. |
+| `notebook_search`, `notebook_read`, `notebook_save`, `notebook_edit`, `notebook_delete` | Search the shared notebook by word, read full notes by page, edit a particular passage, append text, or rename a note. |
+| `send_notification` | Sends a message to your phone through your Telegram bot before an action that needs approval, before a question, or after a long task. Available only when notifications are on. |
+
+## Notebook and instructions
+
+The **Notebook** is the agent's personal long-term memory across sessions. It holds information about you and your projects, verified facts about tools, errors, and lessons learned. Only the rules for keeping the notebook go into the system prompt. The agent receives the list of titles with your first message and with later messages when the list changes. Previously the titles were in the system prompt, so a new note made the server reread the whole context. You can restore that behavior under **Settings → Agent** (“Notebook titles in the system prompt”). The agent requests the note text itself. With “Attach notes to messages” on, notes with similar words are attached automatically. The side panel lists notes and lets you edit or delete them. By default the agent keeps the notebook without asking. Turn approvals on in **Settings → Agent**.
+
+**Skills** (**Settings → Skills**). A skill is a folder with a `SKILL.md` file and frontmatter keys `name`, `description`, and optionally `disable-model-invocation`. Install it with “From a folder…,” “From a ZIP…,” or a GitHub link to a repository (`https://github.com/owner/repo`), a folder (`…/tree/main/skills/name`), or the `SKILL.md` file itself. The app downloads only skill folders. If Git is installed, it uses a `--depth 1 --filter=blob:none --sparse` clone and `sparse-checkout` for the folders it needs. It gets the list from the repository tree without downloading the files. Without Git, it reads the tree through the GitHub API and downloads just the skill files. If the source contains several skills, it installs all that qualify and lists the others as skipped. An existing skill with the same name is overwritten only if you choose “Replace.” The app only copies the files and does not run anything from the skill. It rejects archive entries outside the destination and enforces limits on file size and count.
+
+Under “Where to install,” choose the **test folder** (`skills-test` in the app's data folder, the default), the main `~/.agent_sim/skills` folder, the engine folder `agent_sim/skills`, or **your own folder** with “Choose folder.” While the test or custom folder is selected, the engine uses it as an additional skill directory. You can test a skill in chat, then switch to the main folder and install it there. The list shows each skill's source. A skill with the same name as one from a higher-priority folder (main > test > engine) is marked “hidden.” For each skill you can view `SKILL.md`, open its folder, or click twice to delete it. Skills in the engine folder cannot be deleted from the interface. The engine reads skills at startup, so changes apply from the next message.
+
+**The agent's two kinds of memory.** The notebook holds information that applies across projects, including who you are, your preferences and environment, how tools behave, where to find things, and lessons with their reasons. Tool results, logs, versions, and one-off errors stay out because they get stale and an error that happened once may not recur. For information about one project, the agent keeps project notes in `AGENTS.md` (or an existing `Agent.md` or `CLAUDE.md`). They cover how the project is organized, how to build and test it, the current task's context, techniques that worked, and pitfalls. If the file exists, the agent is told to read it before starting work. Otherwise it is told to create one when it has something to save. Turn this off under **Settings → Agent** with “The agent keeps project notes.” The prompt records only whether the file exists, so changes to it do not invalidate the prompt cache.
+
+**Project instructions** are project rules in `AGENTS.md` (also `Agent.md` or `CLAUDE.md`), including how to build, what style to use, and what to leave alone. In the window you can read the file, create it, write it by hand, or ask the agent to write it. Use the switch in that window or in **Settings → Agent** to add it to context. The app rereads the file before each turn.
+
+## Languages, keyboard shortcuts, and frame rate
+
+The interface is available in 15 languages: English, Russian, Ukrainian, Polish, German, French, Spanish, Portuguese, Chinese, Korean, Vietnamese, Hindi, Bengali, Arabic, and Urdu. Translations are in [sim_gui/frontend/locales](../sim_gui/frontend/locales), with `en.json` as the source. For a new language, copy `en.json`, name the file by its language code (for example `pt-BR.json`), translate the values, and set the language name in `languageName`. The language appears in Settings at startup. Missing keys fall back to the English dictionary. Plurals are objects with keys for the language's forms (`one`, `few`, `many`, `other`, plus `zero` and `two` in Arabic). The `errors` section translates Python messages.
+
+Translation tool [scripts/locales.py](../scripts/locales.py):
+
+- `python scripts/locales.py check` checks every language for all `en.json` strings, the same `{...}` placeholders, and the necessary plural forms. A test checks the same things.
+- `python scripts/locales.py missing <папка>` writes one file per language with its untranslated strings in English so you can translate them separately.
+- `python scripts/locales.py merge <папка>` merges the translated files back in `en.json` key order.
+
+The engine writes approval cards in Russian. For other interface languages, the app builds the card from the call itself, with the tool and its arguments, the original file diff, and button hints in the interface language. The engine's text is under a “Core message” disclosure. Right-to-left text (Arabic and Urdu) reads correctly in messages and the composer regardless of the interface language. The interface layout itself is not yet mirrored for Arabic or Urdu.
+
+Change shortcuts in **Settings → Keyboard shortcuts**. Defaults:
+
+- `Enter` sends the message or a clarification for the current task.
+- `Shift+Enter` inserts a new line.
+- `Ctrl+N` starts a new session in the current workspace.
+- `Ctrl+K` searches sessions and their contents.
+- `Ctrl+B` hides or shows the sidebar.
+- `Ctrl+,` opens Settings.
+- `Ctrl+Shift+E` opens the project panel.
+- `Ctrl+P` stops the current turn.
+- `Escape` closes a menu or dialog, or clears chat selection.
+- `Ctrl+Shift+P` opens the Command palette.
+- `F1` opens the shortcut reference.
+- `Ctrl+F` in Settings searches settings.
+- `Alt+↑` / `Alt+↓` goes to the previous or next chat message.
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` goes to the next or previous tab above the chat.
+- ``Ctrl+` `` switches between the chat and its console, including in a new chat.
+- `↑` / `↓` in an empty composer recalls earlier chat messages.
+- `1`–`9` selects an answer to the agent's question when the cursor is outside the composer.
+- `Ctrl+клик` and `Shift+клик` select multiple chats.
+
+Set the streaming refresh rate (5–60 fps) in **Settings → Appearance**.
+
+Typing `/` shows the app's `/goal` command (see “Goal”) and commands from the original engine: `/compact`, `/stats`, `/cost`, `/plan`, `/rewind`, `/vision`, `/mcp`, `/permissions`, `/recall-session`, and `/subagents`. Stop an active turn before running a command. Plain text goes to the agent as a clarification.
+
+## App window and rendering
+
+The interface opens in a Chrome app window without tabs or an address bar. If Chrome is unavailable, it uses Edge, which comes with Windows. To choose manually, use `--browser chrome` or `--browser edge`. Chrome is tried first because Edge adds things over pages, including a Copilot button while typing, a selection menu, and translation offers. These are disabled in the app's separate profile, though Edge updates may re-enable them. Your regular browser and its settings are unaffected. Python remains the backend, and agent processes, files, settings, and keys work as before. A local WebSocket on `127.0.0.1` connects the page to Python, with a one-time token and an origin check. Closing the window quits the app unless “Keep running when the window closes” is on (**Settings → Tray icon**). The window asks for confirmation if agents are running.
+
+This window design avoids a trade-off in Qt WebEngine between responsiveness and safe rendering:
+
+| 2546×1318 window (4K screen, 150%) | Click-to-display: Settings | Panel | Scrolling | Video memory |
+| --- | --- | --- | --- | --- |
+| Qt, software rendering | 709 ms | 230 ms | Choppy | 0 MB |
+| Qt, GPU (D3D11 or Vulkan) | 70 ms | 58 ms | Smooth | **Leaks 12.7–25 MB per frame** |
+| Edge | Under 16 ms | Under 16 ms | 144 fps, p95 7.3 ms | 290 MB, stable |
+
+The leak reproduces on an empty `QWebEngineView` in Qt 6.10.3 and 6.12.0 and with QML `WebEngineView`, so it is in Qt WebEngine itself. The leak consumed 15 GB in 24 seconds of animation. During 30 seconds of continuous streaming and scrolling in Edge, video memory grew by 5 MB.
+
+**Settings → Appearance → Hardware acceleration** turns off the GPU if a local model needs the memory. The interface will be slower.
+
+The fallback is a built-in Qt window with software rendering. It is used automatically when Edge and Chrome are unavailable, or with `--qt-window`. `tests/qt_vram_runner.py --backend auto` checks whether newer Qt versions fix the leak. `AGENT_SIM_GPU=1` enables the GPU in this window for that check only.
+
+Other performance changes include step animations for spinners, streaming only deltas, rebuilding only the unfinished tail of a Markdown reply, moving SQLite writes off the Qt thread, and building rows for collapsed tool groups when first opened.
+
+## Tray icon and custom icons
+
+**Settings → Tray icon.** The Workroom Agent icon next to the clock is on by default. Click it to show the window. The menu includes “Show Workroom Agent,” new chat, Settings, what the agents are doing (working, waiting for an answer, or running background commands), custom items, and “Quit Workroom Agent.” You are asked to confirm if agents are working.
+
+- **Keep running when the window closes** (off). Agents and scheduled tasks keep running after the window closes. Use the tray icon to reopen it. Replies and questions arrive as tray notifications.
+- **Your own menu items** have a name and an action. Open a new chat with text in the composer, run a scheduled task, open a link (http/https) or folder, open a Settings tab, or open a chat. An action for a closed window runs when it opens.
+- **Launching the app again** shows the window that is already running.
+
+**Settings → Icons.** Replace any interface icon with your own SVG, including icons in the sidebar, below the composer, in menus, in messages, and in Settings. The **App logo** becomes the icon for the window, taskbar, tray, and tab, and replaces the spark inside the app. The app imports only shapes (up to 64 KB) and discards scripts, styles, external references, and event handlers. File colors are kept. An icon without a color uses the text color. “Back to standard” and “All back to standard” undo icon replacements.
+
+## Settings and data
+
+The GUI keeps its settings separate from the CLI. On Windows, open the data folder with **Settings → About → Open data folder**. The default is Qt's `AppLocalDataLocation`, usually `%LOCALAPPDATA%\AgentSim\Agent Sim`.
+
+```text
+<папка данных>/
+├── settings.json           # GUI settings and protected key
+├── agent-sim.log           # app output when launched without a console (previous log: agent-sim.old.log)
+├── agent-sim.ico           # shortcut icon from “About”
+├── sessions.sqlite3        # history, reply blocks, drafts, and metadata
+├── interface-profile-*/    # separate window profile with size and position
+├── notebook.sqlite3        # shared agent notebook
+├── tool_catalog.json       # tool list cache
+└── runtime/
+    └── <session-id>/
+        ├── project.txt     # separate project runtime path
+        ├── memory.json     # memory snapshot from the original engine
+        ├── owned-mcp.json  # MCP servers created by the agent in this session
+        ├── outputs/        # full tool results and images
+        └── core/           # tool log, plans, and backups
+```
+
+On Windows, a new API key entered in the GUI is encrypted for the current user with Windows DPAPI. The key is not returned to JavaScript or included in a session export. You can leave the field blank to retain the previously entered key or let the engine use its own `config.ini` or environment variables. Conversation history and tool results are stored locally as plain text.
+
+Agent settings apply from the next turn. When the connection settings, model, or agent settings change, the process restarts and loads the saved memory. A Python executable explicitly set in Settings takes precedence. Otherwise the app uses the GUI's `.venv`, then the app's Python.
+
+## Project structure
+
+```text
+agent_sim_gui/
+├── main.py                 # app entry point
+├── start.bat               # launch on Windows without a console (pythonw)
+├── start-console.bat       # launch with a console to see the output
+├── setup.bat               # install in a separate environment
+├── requirements*.txt
+├── pyproject.toml
+├── sim_gui/
+│   ├── app.py              # startup, fallback Qt window, and icon
+│   ├── web_host.py         # Chrome/Edge window, local WebSocket, and pages
+│   ├── bridge.py           # allowed RPC operations, sessions, stream deltas, and import
+│   ├── terminal_host.py    # app-side chat consoles: page and agent tools
+│   ├── tray.py             # tray icon, its menu, and notifications when the window is closed
+│   ├── engine/
+│   │   ├── process.py      # QProcess, JSONL, stopping, and diagnostics
+│   │   ├── worker.py       # adapter for the existing agent_sim
+│   │   ├── desktop_tools.py # pause, notebook, session MCP, and MCP rules
+│   │   ├── mcp_background.py # background MCP calls as engine background tasks
+│   │   ├── turn_timeline.py # turn timeline: model, tools, waits, and subagents
+│   │   ├── hunk_review.py  # review file edits by hunk before writing
+│   │   ├── user_hooks.py   # hook commands before and after tool calls
+│   │   ├── command_snapshots.py # file copies before console commands (the chat's hidden Git repository)
+│   │   ├── slot_keeper.py  # chat cache on the llama.cpp server disk while something else holds the slot
+│   │   ├── subagents.py    # observe the original subagent executor
+│   │   └── browser_server.py # start the original MCP browser with a local relay
+│   ├── services/
+│   │   ├── settings.py     # GUI settings and CLI configuration lookup
+│   │   ├── secrets.py      # Windows DPAPI
+│   │   ├── store.py        # SQLite, Trash, daily backups, and conversion of events into history
+│   │   ├── search.py       # search all chat content and filter results
+│   │   ├── terminal.py     # chat console: shell, command queue, input, and stopping
+│   │   ├── stats.py        # statistics across all chats: days, models, and long turns
+│   │   ├── voice.py        # record voice for a local speech recognition server
+│   │   ├── turns.py        # turn files and undo
+│   │   ├── goals.py        # /goal: command, goal check, and continuation
+│   │   ├── icons.py        # sanitize custom SVG icons and logo
+│   │   ├── shortcut.py     # Windows shortcut without a console
+│   │   ├── export.py       # export chats to Markdown and HTML
+│   │   ├── notifications.py # send Telegram notifications
+│   │   ├── extensions.py   # extensions: manifests, examples, and documentation
+│   │   ├── cli_import.py   # full chats from console archives
+│   │   ├── transfers.py    # Desktop export and import, dumps without a log
+│   │   ├── instructions.py # project instructions file
+│   │   ├── notebook.py     # shared notebook
+│   │   ├── mcp.py          # MCP configuration and permission rules
+│   │   ├── workspace.py    # read files, Git, and model list
+│   │   ├── changes.py      # snapshots and diffs against the start of the session
+│   │   ├── outputs.py      # full results, pages of context, and images
+│   │   └── browser.py      # Python access to the local MCP relay
+│   └── frontend/
+│       ├── index.html      # interface skeleton
+│       ├── styles.css      # design, themes, and dimensions
+│       ├── app.js          # shell, actions, panels, and applying deltas
+│       ├── sidebar.js      # workspace and chat tree
+│       ├── controls.js     # dialogs and Settings pages
+│       ├── transcript.js   # stable message nodes and streaming Markdown
+│       ├── select.js       # dropdown lists within the page
+│       ├── browser.js      # built-in MCP browser view and controls
+│       ├── icons.js        # built-in SVG icons and custom replacements
+│       ├── personal.js     # “Tray icon” and “Icons” pages
+│       ├── workbench.js    # task list, chat outline, and settings profiles
+│       ├── split.js        # second chat or subagent beside the main one
+│       ├── terminal.js     # “Console” tab
+│       ├── chataids.js     # “Ask about this,” file path links, keys, and tab order
+│       ├── stats.js        # “Statistics” page
+│       ├── voice.js        # voice input: 16 kHz WAV recording
+│       ├── locales/        # translations
+│       └── vendor/         # local copies of Marked and DOMPurify and their licenses
+├── scripts/
+│   ├── locales.py          # check translations, export untranslated strings, and merge them back
+│   └── recover_chats.py    # find and restore deleted chats from a database copy
+├── docs/
+│   ├── architecture.md
+│   └── backlog.md
+└── tests/                  # services, the real engine, Qt, and the browser UI
+```
+
+HTML/CSS/JavaScript draw the interface. Python handles startup, agent processes, permissions, files, settings, keys, and storage. Running the app requires no Node.js, npm, or frontend build. The delays came from rendering, so Rust is unnecessary.
+
+## Features
+
+- Streaming replies from the real `AgentModel`. Runs of calls and reasoning collapse into sequential blocks separated by regular text. Tools have icons, full results that load on demand, and images.
+- Modes from `agent_sim/models`, including `agent`, `chat`, `debug`, `orchestrator`, and other detected folders with a `run.py`.
+- Multiple simultaneous sessions with separate processes, permissions, memory, runtime files, and MCP connections.
+- Resume saved conversations after closing the app. Excess idle processes are unloaded automatically.
+- Attach text files from the selected project, up to 8 files, 500 KB per file, and 700,000 characters per message including attachments.
+- Pick a model from `/v1/models` or enter a custom ID.
+- The original engine enforces `default`, `acceptEdits`, `plan`, and `bypassPermissions`. You can change the mode during work. In “Full access” (`bypassPermissions`), the app skips approval for paths outside the sandbox too. The engine checks those separately from the mode, so Desktop answers the requests itself. Switching modes while an approval card is open closes it and grants approval. Your explicit ask rules still ask.
+- Stop a turn, stop an individual tool, or clarify the task while it runs.
+- Session changes summary with files, lines, characters, and a detailed diff. The baseline is a snapshot before the first turn. Git / HEAD is available separately.
+- Subagent settings for activation, tools, MCP, approval prompts, permission limits, and concurrency.
+- Built-in NewMCPBrowser with the same pages, tabs, and cookies the agent uses. Enable MCP, select **browser_tools_server**, and choose “Start browser” in the “Browser” tab.
+- Skill catalog and settings for RAG, thinking, memory, context, vision, and tool concurrency.
+
+## Testing
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m pytest -q tests
+.\.venv\Scripts\python.exe main.py --data-dir .test-artifacts\smoke-data --smoke-test .test-artifacts\smoke
+```
+
+UI tests require Google Chrome or, when Chrome is unavailable (as on CI), Playwright's Chromium. Install it with `python -m playwright install chromium`. Test pages remove the page security policy so Playwright waits work. A separate test verifies that the real page has that policy. Integration tests use the real neighboring `agent_sim` and a deterministic local OpenAI-style test server. They do not call the live API or consume model tokens.
+
+Separate checks for the real Qt window:
+
+| Command | What it tests |
+| --- | --- |
+| `tests/qt_stress_runner.py --output <папка>` | Node stability through 200 updates, the dropdown, and the context menu. |
+| `tests/qt_repaint_runner.py --output <папка>` | Switch repainting without a second input. |
+| `tests/qt_artifact_runner.py --output <папка>` | Artifacts from fast clicks, including white flashes on the actual display and stale pixels after a full repaint. |
+| `tests/qt_perf_runner.py --output <папка>` | Frame rate, Qt thread latency, switching chats, and memory. |
+| `tests/qt_latency_runner.py --output <папка> --size max` | Delay from actual clicks and scrolling to new pixels in the Qt window. |
+| `tests/qt_vram_runner.py --backend auto` | The per-frame video memory leak in Qt. |
+| `tests/browser_latency_runner.py --output <папка>` | Click latency, scrolling smoothness, and memory in the Edge window. |
+| `tests/browser_vram_runner.py --output <папка>` | Edge video memory stability during a long stream. |
+
+## Current limitations
+
+File views and diffs are read-only. The agent edits files. Cloud execution, PR creation, and automatic worktrees are not implemented. The Arabic and Urdu interfaces are not yet mirrored right to left, though messages read correctly.
+
+Support for a given model, RAG database, or MCP server depends on the engine configuration and whether the corresponding services are available.
+
+If a third-party tool ignores cancellation, the app terminates the session process and its child processes on Windows after 6 seconds. The interface history is preserved, and agent memory is restored from the last completed turn.
+
+Windows with Python 3.13 is the main tested platform. On Linux, the API key is stored through keyring (KWallet, GNOME Keyring). macOS has not been tested.

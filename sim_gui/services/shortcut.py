@@ -1,4 +1,5 @@
-"""A Windows shortcut that opens Workroom Agent with no console window beside it.
+"""A shortcut that opens Workroom Agent: on Windows a .lnk with no console window beside it, on
+macOS a small Workroom Agent.app in ~/Applications (Launchpad and Spotlight find it).
 
 The shortcut starts pythonw.exe (Python without a console) with main.py, on the desktop and in
 the Start menu, with the app's icon (the user's logo when there is one). Paths reach PowerShell
@@ -8,8 +9,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import plistlib
+import shlex
 import subprocess
 import sys
+
+from sim_gui.version import VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "Workroom Agent.lnk"
@@ -52,10 +57,48 @@ def save_icon(icon, path: Path) -> Path:
     return path
 
 
+MAC_LAUNCHER = """#!/bin/sh
+# Workroom Agent: started from the Dock, Launchpad or Spotlight. The app writes its output to its log.
+cd {root} || exit 1
+exec {python} {main} "$@"
+"""
+
+
+def mac_python() -> Path:
+    for candidate in (ROOT / ".venv" / "bin" / "python3", ROOT / ".venv" / "bin" / "python", Path(sys.executable)):
+        if candidate.is_file():
+            return candidate
+    raise ValueError("Python was not found in .venv: run ./setup.sh first")
+
+
+def make_mac_app(icon, folder: Path | None = None) -> list[str]:
+    """~/Applications/Workroom Agent.app: a launcher script, its Info.plist and the app's icon."""
+    bundle = (folder or Path.home() / "Applications") / "Workroom Agent.app"
+    contents = bundle / "Contents"
+    (contents / "MacOS").mkdir(parents=True, exist_ok=True)
+    (contents / "Resources").mkdir(parents=True, exist_ok=True)
+    launcher = contents / "MacOS" / "workroom-agent"
+    launcher.write_text(MAC_LAUNCHER.format(root=shlex.quote(str(ROOT)), python=shlex.quote(str(mac_python())),
+                                            main=shlex.quote(str(ROOT / "main.py"))), encoding="utf-8")
+    launcher.chmod(0o755)
+    info = {"CFBundleName": "Workroom Agent", "CFBundleDisplayName": "Workroom Agent", "CFBundleExecutable": "workroom-agent",
+            "CFBundleIdentifier": "app.workroom.agent", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION,
+            "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True}
+    if icon is not None:
+        from PySide6.QtCore import QSize
+        image = icon.pixmap(QSize(512, 512)).toImage()
+        # Qt writes .icns on macOS; elsewhere a PNG stands in (the bundle still opens).
+        if image.save(str(contents / "Resources" / "app.icns"), "ICNS") or image.save(str(contents / "Resources" / "app.png"), "PNG"):
+            info["CFBundleIconFile"] = "app.icns" if (contents / "Resources" / "app.icns").exists() else "app.png"
+    with open(contents / "Info.plist", "wb") as handle:
+        plistlib.dump(info, handle)
+    return [str(bundle)]
+
+
 def make(icon_file: Path, folders: list[Path] | None = None) -> list[str]:
     """Write the shortcut; returns where it was put."""
     if os.name != "nt":
-        raise ValueError("Shortcuts are made on Windows; on Linux install.sh adds the menu entry")
+        raise ValueError("Shortcuts are made on Windows and macOS; on Linux install.sh adds the menu entry")
     environment = {**os.environ, "AGENT_SIM_LINK_NAME": NAME, "AGENT_SIM_LINK_TARGET": str(pythonw()),
                    "AGENT_SIM_LINK_ARGUMENTS": f'"{ROOT / "main.py"}"', "AGENT_SIM_LINK_DIRECTORY": str(ROOT),
                    "AGENT_SIM_LINK_ICON": str(icon_file), "AGENT_SIM_LINK_FOLDERS": "\n".join(map(str, folders or []))}

@@ -1,0 +1,13 @@
+{
+  "name": "Kontextbalken",
+  "description": "Balken zeigen den Platzbedarf der einzelnen Kontextbestandteile und den noch freien Platz.",
+  "messages": "Nachrichten",
+  "system_tools": "Integrierte Werkzeuge",
+  "mcp_tools": "MCP-Werkzeuge",
+  "system_prompt": "Systemprompt",
+  "skills": "Skills",
+  "memory_files": "Speicherdateien",
+  "buffer": "Puffer für automatische Komprimierung",
+  "free": "Freier Platz",
+  "noData": "Noch keine Daten. Sende eine Nachricht."
+}

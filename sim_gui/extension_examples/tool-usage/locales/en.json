@@ -1,0 +1,5 @@
+{
+  "name": "Tool usage",
+  "description": "How many times each tool was called in this chat, and how many calls failed.",
+  "noTools": "No tool has been called yet."
+}

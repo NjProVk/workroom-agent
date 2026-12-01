@@ -4,7 +4,7 @@
     .venv\\Scripts\\python.exe scripts\\demo\\record.py hero         # one scene
     .venv\\Scripts\\python.exe scripts\\demo\\record.py --frames     # also keep the PNG frames
 
-What runs is the application itself: its Python side, the agent_sim engine next to it, the engine's
+What runs is the application itself: its Python side, the agent_sim engine inside it, the engine's
 real tools on a small demo project, approvals, the console, the cache numbers on their way through
 the app. Only the model is scripted (scenes.py): a local server that answers like llama.cpp,
 reasoning first, and reports how much of each prompt it found in its cache by comparing the
@@ -40,6 +40,10 @@ STAND_IN_KEY = "demo-key-not-a-secret"
 os.environ["AGENT_SIM_API_KEY"] = STAND_IN_KEY
 
 import scenes  # noqa: E402
+import scenes_more  # noqa: E402
+import style  # noqa: E402
+
+scenes.SCENES.update(scenes_more.MORE)
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
 MODEL = "coder-30b-q4_k_m"
@@ -159,6 +163,7 @@ class Frames:
         self.folder = folder
         self.folder.mkdir(parents=True, exist_ok=True)
         self.shots = []
+        self.captions, self.focus = [], []  # what the styled clip shows when (style.py)
         self.cdp = page.context.new_cdp_session(page)
         self.cdp.on("Page.screencastFrame", self.frame)
         self.recording = False
@@ -172,7 +177,8 @@ class Frames:
             return
         path = self.folder / f"{len(self.shots):05d}.jpg"
         path.write_bytes(base64.b64decode(event["data"]))
-        self.shots.append((event["metadata"]["timestamp"], path))
+        # On the recorder's own clock, which the captions and the camera marks use too.
+        self.shots.append((time.time(), path))
 
     def start(self):
         self.recording = True
@@ -188,23 +194,28 @@ class Frames:
         """A still shown for this long: a slideshow instead of the screencast."""
         path = self.folder / f"{len(self.shots):05d}.png"
         page.screenshot(path=str(path))
-        clock = self.shots[-1][0] + self.hold if self.shots else 0.0
+        clock = max(time.time(), self.shots[-1][0] + self.hold) if self.shots else time.time()
         self.shots.append((clock, path))
         self.hold = seconds
 
     hold = 2.0
 
-    def gif(self, target: Path, width=1100, fps=12):
-        """The frames at their own times, as a GIF with one palette for the whole clip."""
+    def gif(self, target: Path, width=1280, fps=12, styled=True):
+        """The frames as a GIF with one palette for the whole clip: styled (the app in a window on a
+        gradient, captions, the camera; style.py) at a steady rate, or plain at their own times."""
         hold = self.hold
         if not self.shots:
             raise RuntimeError("No frames were recorded")
+        if styled:
+            entries = style.compose(self.shots, self.captions, self.focus, self.folder / "styled", fps=fps, hold=hold)
+        else:
+            entries = [(path, max(0.01, (self.shots[index + 1][0] if index + 1 < len(self.shots) else stamp + hold) - stamp))
+                       for index, (stamp, path) in enumerate(self.shots)]
         listing = self.folder / "frames.txt"
         lines = []
-        for index, (stamp, path) in enumerate(self.shots):
-            following = self.shots[index + 1][0] if index + 1 < len(self.shots) else stamp + hold
-            lines += [f"file '{path.as_posix()}'", f"duration {max(0.01, following - stamp):.3f}"]
-        lines.append(f"file '{self.shots[-1][1].as_posix()}'")
+        for path, seconds in entries:
+            lines += [f"file '{path.as_posix()}'", f"duration {seconds:.3f}"]
+        lines.append(f"file '{entries[-1][0].as_posix()}'")
         listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
         target.parent.mkdir(parents=True, exist_ok=True)
         # One palette for the clip keeps the frames small (a palette per frame made them 30 times
@@ -244,7 +255,12 @@ def start_app(base: Path, scene):
         "plan_read": True, "show_cache_stats": True, "show_message_tokens": True, "show_todo_panel": True,
         **scene.extra_settings(),
     })
+    # What a scene sets up before the app starts (a server to find, another model), and with it.
+    if hasattr(scene, "prepare"):
+        scene.prepare(settings, f"http://127.0.0.1:{model.server_port}/v1", base)
     bridge = Bridge(settings)
+    if hasattr(scene, "ready"):
+        scene.ready(bridge)
     host = WebHost(bridge, FRONTEND, app_icon(), scene.theme, settings.directory)
     host.idle.timeout.disconnect()
     return app, model, bridge, host, projects
@@ -293,7 +309,13 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
                 page.wait_for_function("window.agentSimReady === true")
                 page.wait_for_timeout(600)
                 frames = Frames(page, base / "frames" / name)
-                scene.run(Stage(page, frames, base / "shots", projects))
+                try:
+                    scene.run(Stage(page, frames, base / "shots", projects))
+                except Exception:
+                    # What the page showed when the scene stopped: to see why, beside the GIFs.
+                    out.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(out / f"{name}-failed.png"))
+                    raise
                 if model.state.get("foreign_key"):
                     raise RuntimeError("A key other than the stand-in reached the demo server; nothing was kept")
                 for shot in (base / "shots").glob("*.png"):
@@ -355,6 +377,19 @@ class Stage:
         x, y = self.point(target, steps)
         self.pause(before)
         self.page.mouse.click(x, y)
+
+    def caption(self, text):
+        """The step's caption on the styled clip, from now until the next (None: none)."""
+        self.frames.captions.append((time.time(), text))
+
+    def focus(self, target=None, zoom=1.6):
+        """The camera moves in on target (a selector or locator), or back out with None."""
+        rect = None
+        if target is not None:
+            locator = self.page.locator(target).first if isinstance(target, str) else target
+            box = locator.bounding_box()
+            rect = (box["x"], box["y"], box["width"], box["height"]) if box else None
+        self.frames.focus.append((time.time(), rect, zoom if rect else 1))
 
     def slide(self, seconds):
         self.page.evaluate("document.getElementById('demo-cursor')?.style.setProperty('display', 'none')")

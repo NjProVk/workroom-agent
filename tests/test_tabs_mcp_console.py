@@ -13,7 +13,7 @@ import pytest
 
 from sim_gui.services.settings import DEFAULT_ENGINE, DEFAULTS, ROOT, Settings, clean_pinned_tabs
 
-engine_needed = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+engine_needed = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 
 
 def settings(tmp_path):

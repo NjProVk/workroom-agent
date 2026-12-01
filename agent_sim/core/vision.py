@@ -1,0 +1,160 @@
+"""Image messages and tool results shared by every OpenAI-compatible agent."""
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass
+import json
+import mimetypes
+from pathlib import Path
+import re
+
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+
+IMAGE_TYPES = {"image", "image_url", "input_image"}
+VISION_UNAVAILABLE = (
+    "Image viewing is unavailable for the current model/server in this session. "
+    "It does not support image input, its vision encoder is unavailable, or vision_enabled=false. "
+    "Image contents have NOT been inspected. Do not call view_image again in this session. "
+    "Continue using available text, DOM, accessibility or file tools; if visual inspection is "
+    "essential, explain the limitation to the user. Do not guess what the image contains."
+)
+
+
+@dataclass
+class VisionState:
+    # A mutable object keeps capability state shared by shallow LangChain model copies.
+    unavailable: bool = False
+    enabled_override: bool | None = None
+
+
+def is_vision_unsupported_error(exc: Exception) -> bool:
+    """Do not turn bad images, context limits, auth or unrelated 400s into capability errors."""
+    if getattr(exc, "status_code", None) not in (400, 422):
+        return False
+    detail = str(exc).casefold()
+    patterns = (
+        r"without (?:the |a )?(?:vision|image) encoder",
+        r"(?:vision|image) encoder.{0,60}(?:not (?:loaded|available|enabled)|unavailable|disabled|missing)",
+        r"(?:does not|doesn't) support.{0,45}(?:image|vision)",
+        r"(?:model|server).{0,40}(?:cannot|can't|does not|doesn't) (?:process|read|accept) images\b",
+        r"(?:image(?:_url| input| inputs| content)?|vision|multimodal).{0,50}(?:not supported|unsupported|not enabled|disabled)",
+        r"image_url is only supported by certain models",
+        r"(?:does not|doesn't) have.{0,30}(?:vision|image) (?:capabilities|support|encoder)",
+        r"text[- ]only (?:model|server)",
+    )
+    return any(re.search(pattern, detail) for pattern in patterns)
+
+
+def _vision_data(message):
+    if not isinstance(message, ToolMessage) or not isinstance(message.content, str):
+        return None
+    # Avoid parsing every text tool result (or interpreting arbitrary JSON as an image).
+    if '"is_vision_content"' not in message.content:
+        return None
+    try:
+        data = json.loads(message.content)
+    except (ValueError, TypeError):
+        return None
+    return data if isinstance(data, dict) and data.get("is_vision_content") else None
+
+
+def has_images(messages) -> bool:
+    return any(_vision_data(message) is not None or (
+        isinstance(message.content, list) and any(
+            isinstance(block, dict) and block.get("type") in IMAGE_TYPES
+            for block in message.content)) for message in messages)
+
+
+def prepare_vision_messages(messages, *, enabled: bool):
+    """Never mutate graph history; strip old images as well as the latest attachment."""
+    output, attachments = [], []
+    for message in messages:
+        # Keep all tool replies adjacent, ahead of the generated image/user message.
+        if not isinstance(message, ToolMessage) and attachments:
+            output.append(HumanMessage(content=attachments))
+            attachments = []
+        data = _vision_data(message)
+        if data is not None:
+            path = str(data.get("url") or "")
+            b64 = data.get("screenshot_base64")
+            if enabled and isinstance(b64, str) and b64:
+                mime = data.get("mime_type") or mimetypes.guess_type(path)[0] or "image/png"
+                output.append(message.model_copy(update={"content": "Image attached for inspection."}))
+                attachments.extend([
+                    {"type": "text", "text": f"Attached image: {path}"},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                ])
+            else:
+                notice = VISION_UNAVAILABLE if not enabled else "Image attachment is missing image data."
+                output.append(message.model_copy(update={
+                    "content": f"{notice}\nFile: {path}", "status": "error"}))
+            continue
+        if not enabled and isinstance(message.content, list):
+            content = [block if not isinstance(block, dict) or block.get("type") not in IMAGE_TYPES
+                       else {"type": "text", "text": "[Image omitted: vision is unavailable; contents were not inspected.]"}
+                       for block in message.content]
+            message = message.model_copy(update={"content": content})
+        output.append(message)
+    if attachments:
+        output.append(HumanMessage(content=attachments))
+    if not enabled:
+        # Override stale instructions that insist on using view_image after a screenshot.
+        index = 0
+        while index < len(output) and isinstance(output[index], SystemMessage):
+            index += 1
+        output.insert(index, SystemMessage(content=VISION_UNAVAILABLE))
+    return output
+
+
+def remove_vision_tools(payload, names=None):
+    names = {"view_image"} if names is None else names
+    tools = payload.get("tools")
+    if not isinstance(tools, list):
+        return
+    remaining = [tool for tool in tools if not (
+        isinstance(tool, dict) and tool.get("function", {}).get("name") in names)]
+    if len(remaining) == len(tools):
+        return
+    if remaining:
+        payload["tools"] = remaining
+        choice = payload.get("tool_choice")
+        if isinstance(choice, dict) and choice.get("function", {}).get("name") in names:
+            payload["tool_choice"] = "auto"
+    else:
+        for key in ("tools", "tool_choice", "parallel_tool_calls"):
+            payload.pop(key, None)
+
+
+def create_view_image_tool(llm):
+    """A disabled viewer returns useful text without opening or encoding the file."""
+    from langchain_core.tools import StructuredTool
+    from agent_sim.core.permissions import file_access_call, resolve_file_path
+
+    @file_access_call
+    def view_image(file_path: str) -> str:
+        if not llm.vision_available:
+            return f"{VISION_UNAVAILABLE}\nFile: {file_path}"
+        try:
+            path = resolve_file_path(file_path, operation="read")
+            data = path.read_bytes()
+            mime = mimetypes.guess_type(path.name)[0] or "image/png"
+            if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                mime = "image/png"
+            elif data.startswith(b"\xff\xd8\xff"):
+                mime = "image/jpeg"
+            elif data.startswith((b"GIF87a", b"GIF89a")):
+                mime = "image/gif"
+            elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+                mime = "image/webp"
+            return json.dumps({"is_vision_content": True,
+                               "screenshot_base64": base64.b64encode(data).decode("ascii"),
+                               "mime_type": mime, "url": file_path})
+        except OSError as exc:
+            return f"Error reading image: {exc}"
+
+    return StructuredTool.from_function(
+        func=view_image, name="view_image",
+        description=("View an image file on disk if the model/server supports image input. "
+                     "If image viewing is unavailable, use available text/DOM tools instead. "
+                     "Never guess image contents. Argument file_path: absolute path to the image."),
+    )

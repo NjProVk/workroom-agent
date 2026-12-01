@@ -1,0 +1,15 @@
+{
+  "name": "Línea de contexto",
+  "description": "Una línea debajo del cuadro de texto muestra el contexto y la velocidad. Haz clic en ella para abrir el desglose completo en su propia pestaña.",
+  "messages": "Mensajes",
+  "system_tools": "Herramientas integradas",
+  "mcp_tools": "Herramientas MCP",
+  "system_prompt": "Prompt del sistema",
+  "skills": "Habilidades",
+  "memory_files": "Archivos de memoria",
+  "openBreakdown": "Abrir el desglose del contexto",
+  "tokensPerSecond": "tok/s",
+  "noDataShort": "contexto: sin datos",
+  "context": "Contexto",
+  "largestSchemas": "Esquemas de herramientas más grandes"
+}

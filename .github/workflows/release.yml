@@ -1,0 +1,139 @@
+# A release, from a version tag:
+#
+#   python scripts/release.py bump 0.5.0     (then write the changes in CHANGELOG.md and commit)
+#   git tag v0.5.0 && git push origin v0.5.0
+#
+# 1. The tag must match sim_gui/version.py and have its section in CHANGELOG.md.
+# 2. Every test runs (the Tests workflow); one failure and nothing is built.
+# 3. Each system builds its own full package (Python inside, started once before packing); Linux
+#    also makes the light source archive.
+# 4. A draft release gets every file, SHA256SUMS.txt and its text: the CHANGELOG section, which file
+#    to download for which system, how to start it and how to check it. Read it over and publish it
+#    yourself. A tag with a suffix (v0.5.0-rc1) becomes a pre-release.
+#
+# Started by hand from the Actions tab, it runs the tests and the builds only, to try them.
+# The engine is in this repository (agent_sim/): only its code goes in, by packaging/build_bundle.py.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version and changelog
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches sim_gui/version.py and CHANGELOG.md
+        run: python scripts/release.py check "$GITHUB_REF_NAME"
+
+  tests:
+    name: Tests
+    needs: version
+    if: ${{ !cancelled() && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: tests
+    # Only after every test passed; by hand (no version check before it) as well as from a tag.
+    if: ${{ !cancelled() && needs.tests.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-2022
+          - name: macOS Apple silicon
+            os: macos-15
+          - name: macOS Intel
+            os: macos-15-intel
+          - name: Linux x64
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - name: The app and the engine
+        uses: actions/checkout@v4
+      - name: Python for the build script
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Qt to draw the icon
+        run: python -m pip install "PySide6>=6.10.3,<6.11"
+      - name: C compiler for Workroom Agent.exe
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Inno Setup for the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+          "C:\Program Files (x86)\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Libraries Qt needs without a screen, and appimagetool
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 file
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          sudo mv appimagetool /usr/local/bin/appimagetool
+      - name: Full build (started once before packing)
+        run: python packaging/build_bundle.py full --out dist
+      - name: Light archive
+        if: runner.os == 'Linux'
+        run: python packaging/build_bundle.py source --out dist
+      - name: Keep the files
+        uses: actions/upload-artifact@v4
+        with:
+          name: files-${{ matrix.os }}
+          path: dist/WorkroomAgent-*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum WorkroomAgent-* > SHA256SUMS.txt
+      - name: The release's text
+        run: python scripts/release.py notes "$GITHUB_REF_NAME" > notes.md
+      - name: Draft release with the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kind=""
+          case "$GITHUB_REF_NAME" in *-*) kind="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft $kind --verify-tag \
+            --title "Workroom Agent ${GITHUB_REF_NAME#v}" --notes-file notes.md

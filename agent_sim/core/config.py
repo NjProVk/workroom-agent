@@ -1,0 +1,286 @@
+"""
+Configuration for agent_sim.
+
+Sources, the first one wins:
+1. AGENT_SIM_* environment variables
+2. config.ini (agent_sim/config.ini or ~/.agent_sim/config.ini)
+3. The defaults
+"""
+import configparser
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Where config.ini is looked for (the first one found is used)
+CONFIG_PATHS = [
+    Path(__file__).resolve().parent.parent / "config.ini",
+    Path.home() / ".agent_sim" / "config.ini",
+]
+
+
+class Settings(BaseSettings):
+    """Agent Sim settings."""
+
+    # Ollama / OpenAI-compatible host (llama-server, OpenRouter, …)
+    ollama_host: str = "http://localhost:11434"
+    api_provider: Literal["auto", "llamacpp", "strata", "openrouter", "ollama"] = "auto"
+    reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    vision_enabled: bool = True  # Auto-fallback on unsupported images; false skips image requests
+    language: str = ""  # The console's interface language (agent_sim/locales); empty: the system's
+    ui_mode: Literal["classic", "tui"] = "classic"
+    model: str = "llama3.2"
+    embed_model: str = "nomic-embed-text"
+    embed_host: str = ""  # Independent Ollama embedding endpoint; no /v1 suffix
+    api_key: str = ""  # OpenRouter (and other remote hosts); unused for local llama
+    use_think: bool = False  # Extended thinking mode (not all models support it)
+    plan_read: bool = False  # Agent planning may call read-only file tools
+
+    # Context
+    context_window: int = 10  # Legacy option; history is compacted by tokens now
+    model_context_tokens: int = 200_000  # Used when the server does not say (or context_auto is off)
+    context_auto: bool = True  # Ask the server for the context it runs with (/props, /slots, /api/show)
+    # How long the model may send nothing (reading a long prompt, thinking) before a step is given
+    # up, in seconds; 0 waits forever. LangChain's own 120 s cut long prompts off on local servers.
+    model_silence_timeout: int = 600
+
+    # Generation parameters; empty (None) leaves the server's own default.
+    temperature: float | None = 0.6
+    top_p: float | None = None
+    top_k: int | None = None
+    min_p: float | None = None
+    repetition_penalty: float | None = None
+    presence_penalty: float | None = None
+    frequency_penalty: float | None = None
+    max_tokens: int | None = None
+    seed: int | None = None
+    sampling_extra: str = ""  # Any other request fields, as a JSON object (for example {"typical_p": 0.9})
+    context_compression_enabled: bool = False  # Automatic summaries and large-result file previews
+    # Agent mode: keep a finished turn whole in the history (tool calls and their results), not only
+    # its final answer. The next turn sees everything; the context grows faster.
+    keep_turn_tools: bool = False
+    full_tools_and_skills: bool = True  # Full tool schemas and complete skill descriptions
+    external_access_mode: Literal["ask", "allow", "deny"] = "ask"
+    compact_trigger_tokens: int = 0  # 0 = compact_trigger_ratio of live model context
+    compact_trigger_ratio: float = 0.8  # Share of the context at which automatic compaction starts
+    compact_keep_tokens: int = 0
+    compact_summary_tokens: int = 0  # 0 = 5% of the context, 2048-12000 tokens
+    max_tool_concurrency: int = 10
+    deferred_tools_enabled: bool = False  # Full schemas preserve local-model tool calling by default
+    command_default_timeout_ms: int = 120_000
+    command_max_timeout_ms: int = 600_000
+    file_checkpoint_limit: int = 100
+    file_checkpointing_enabled: bool = True
+    files_sandbox_enabled: bool = True
+    skills_catalog_context_tokens: int = 200_000
+    skills_catalog_budget_percent: float = 0.01
+    input_cost_per_million: float = 0.0
+    output_cost_per_million: float = 0.0
+
+    # Paths
+    files_base_path: str = ""  # Sandbox for file tools; empty = project root
+    chroma_path: str = ""  # Empty = ~/.agent_sim/chroma/
+
+    # RAG
+    rag_chunk_size: int = 1000
+    rag_chunk_overlap: int = 200
+    rag_search_k: int = 6
+    rag_max_context_chars: int = 16000
+    model_info_timeout: float = 1.0
+
+    # WEB
+    web_max_chars: int = 120000
+    web_max_pre_chars: int = 120000
+    web_max_pre_blocks: int = 120000
+    web_include_pre_blocks: bool = True
+
+    # Skills (Cursor-compatible SKILL.md packs)
+    skills_enabled: bool = True
+    skills_path: str = ""  # Extra skills directory; empty = none
+
+    model_config = SettingsConfigDict(env_prefix="AGENT_SIM_")
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings,
+                                   dotenv_settings, file_secret_settings):
+        # INI values are constructor arguments; env must still take priority.
+        return env_settings, init_settings, dotenv_settings, file_secret_settings
+
+
+def _load_ini_values() -> dict[str, Any]:
+    """Load the values from config.ini."""
+    for path in CONFIG_PATHS:
+        if path.is_file():
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read(path, encoding="utf-8")
+            raw = dict(parser["agent_sim"]) if parser.has_section("agent_sim") else {}
+
+            values: dict[str, Any] = {}
+            int_keys = {"context_window", "rag_chunk_size", "rag_chunk_overlap",
+                        "rag_search_k", "rag_max_context_chars"}
+            bool_keys = {"use_think", "skills_enabled", "web_include_pre_blocks", "plan_read", "vision_enabled",
+                         "context_compression_enabled", "full_tools_and_skills", "deferred_tools_enabled",
+                         "keep_turn_tools", "context_auto"}
+            # Generation parameters may be left empty: the server's default then applies.
+            optional_keys = {"temperature", "top_p", "top_k", "min_p", "repetition_penalty", "presence_penalty",
+                             "frequency_penalty", "max_tokens", "seed"}
+            for k, v in raw.items():
+                k = k.strip()
+                v = v.strip()
+                if not k:
+                    continue
+                if k in optional_keys and not v:
+                    values[k] = None
+                elif k in int_keys:
+                    try:
+                        values[k] = int(v) if v else 0
+                    except ValueError:
+                        pass
+                elif k in bool_keys:
+                    values[k] = str(v).strip().lower() in ("1", "true", "yes", "on")
+                else:
+                    values[k] = v
+            return values
+    return {}
+
+
+def get_config_path() -> Path | None:
+    """The config.ini in use, or None."""
+    for path in CONFIG_PATHS:
+        if path.is_file():
+            return path
+    return None
+
+
+def get_chroma_path() -> Path:
+    """Resolve ChromaDB storage path."""
+    s = get_settings()
+    if s.chroma_path:
+        return Path(s.chroma_path).resolve()
+    return Path.home() / ".agent_sim" / "chroma"
+
+
+def get_files_base_path() -> Path:
+    """The folder the agent works in: the setting, else the one /set-project chose last (shared
+    with MCP child processes), else the folder the console was started from."""
+    from agent_sim.core.project_path import get_runtime_project_file
+
+    s = get_settings()
+    if s.files_base_path:
+        return Path(s.files_base_path).resolve()
+
+    project_file = get_runtime_project_file()
+    try:
+        if project_file.is_file():
+            text = project_file.read_text(encoding="utf-8").strip()
+            if text:
+                p = Path(text).expanduser().resolve()
+                if p.is_dir():
+                    return p
+    except OSError:
+        pass
+
+    # Never the engine's own folder: the agent would be editing itself.
+    return Path.cwd().resolve()
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Cached settings instance: config.ini and the environment (the environment wins)."""
+    ini = _load_ini_values()
+    return Settings(**ini)
+
+
+def use_full_tool_schemas(settings=None) -> bool:
+    settings = settings if settings is not None else get_settings()
+    # Keep the previous explicit deferred opt-in compatible with existing configs.
+    return bool(getattr(settings, "full_tools_and_skills", True) and
+                not getattr(settings, "deferred_tools_enabled", False))
+
+
+def is_openrouter_host(host: str | None = None) -> bool:
+    """True when ollama_host points at OpenRouter."""
+    if host is None:
+        host = get_settings().ollama_host
+    return "openrouter.ai" in (host or "").lower()
+
+
+def get_api_provider(host: str | None = None) -> str:
+    """The server dialect. With "auto": OpenRouter by its address, an address without /v1 is Ollama,
+    and a /v1 address is llama.cpp unless its /health says it is Strata (asked once per address)."""
+    settings = get_settings()
+    if settings.api_provider != "auto":
+        return settings.api_provider
+    resolved = (host or settings.ollama_host).rstrip("/")
+    if is_openrouter_host(resolved):
+        return "openrouter"
+    if not resolved.endswith("/v1"):
+        return "ollama"
+    from agent_sim.core.server_probe import cached_provider
+    return cached_provider(resolved, getattr(settings, "api_key", "") or "") or "llamacpp"
+
+
+def llm_base_url() -> str:
+    host = get_settings().ollama_host.rstrip("/")
+    if not host.endswith("/v1"):
+        host += "/v1"
+    return host
+
+
+def embedding_base_url() -> str:
+    settings = get_settings()
+    if settings.embed_host:
+        return settings.embed_host.rstrip("/")
+    if get_api_provider() in ("strata", "openrouter"):
+        return "http://localhost:11434"
+    return settings.ollama_host.rstrip("/")
+
+
+def llm_api_key(host: str | None = None) -> str:
+    """Strata/OpenRouter use the configured key; llama keeps its legacy dummy key."""
+    settings = get_settings()
+    resolved = settings.ollama_host if host is None else host
+    if get_api_provider(resolved) in ("openrouter", "strata"):
+        return (settings.api_key or "").strip() or "sk-no-key-required"
+    return "sk-no-key-required"
+
+
+def build_chat_extra_body(
+    use_think: bool,
+    host: str | None = None,
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Keep each server's thinking controls separate (Strata uses reasoning_effort)."""
+    if get_api_provider(host) == "strata":
+        return {"reasoning_effort": get_settings().reasoning_effort if use_think else "none"}
+    if get_api_provider(host) == "openrouter":
+        extra_body: dict[str, Any] = {"usage": {"include": True}}
+        if use_think:
+            extra_body["reasoning"] = {"effort": "high"}
+        else:
+            extra_body["reasoning"] = {"enabled": False}
+        sid = (session_id or "").strip()
+        if sid:
+            extra_body["session_id"] = sid
+            extra_body["prompt_cache_key"] = sid
+        return extra_body
+
+    extra_body: dict[str, Any] = {
+        "top_k": 20,
+        "min_p": 0.0,
+        "repetition_penalty": 1.0,
+    }
+    if use_think:
+        extra_body["reasoning"] = True
+        extra_body["reasoning_format"] = "none"
+        extra_body["chat_template_kwargs"] = {
+            "enable_thinking": True,
+            "reasoning_effort": "xhigh",
+        }
+    else:
+        extra_body["chat_template_kwargs"] = {
+            "enable_thinking": False,
+            "reasoning_effort": "none",
+        }
+    return extra_body

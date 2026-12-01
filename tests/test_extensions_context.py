@@ -64,8 +64,9 @@ def test_examples_install_once_and_are_valid(tmp_path):
         extensions.install_example(tmp_path, "../settings")
 
 
-def test_docs_exist_in_both_languages_and_describe_the_format():
-    for language in ("ru", "en"):
+def test_the_docs_for_an_ai_are_english_in_every_language_and_describe_the_format():
+    assert extensions.docs("ru") == extensions.docs("de") == extensions.docs("en")
+    for language in ("en",):
         text = extensions.docs(language)
         for word in ("extension.json", "block.js", "Workroom.onData", '"activity"', "--ctx-messages", "fetch", "localStorage",
                      "Workroom.place", "Workroom.openTab()", "`composer`", "`panel`", "`tab`", "Workroom.action",

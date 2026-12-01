@@ -1,0 +1,278 @@
+/* The first run: language and look, a model (a server found on this computer, or a cloud with its
+   key), the folder the agent works in. A fresh install opens it by itself; Settings -> Connection
+   opens it again. And the line that says a newer version is out (GitHub Releases). */
+window.SetupWizard = (function setupWizard() {
+  "use strict";
+  return { create(host) {
+    const { state, rpc, t, escape, icon, toast } = host;
+    const STEPS = ["look", "model", "folder", "ready"];
+    const view = { step: 0, presets: [], found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "",
+      status: null, busy: false, folder: "", temporary: false, updates: true, language: "", theme: "" };
+
+    /* The page's own language at first: the system's, when the app speaks it. */
+    function systemLanguage() {
+      const known = host.languages().map(([code]) => code);
+      for (const wanted of navigator.languages || [navigator.language || ""]) {
+        const code = String(wanted).toLowerCase();
+        const hit = known.find((row) => row.toLowerCase() === code) || known.find((row) => row.toLowerCase() === code.split("-")[0]);
+        if (hit) return hit;
+      }
+      return known.includes("en") ? "en" : state.settings.language;
+    }
+    const shouldOpen = () => !state.settings.setup_done && !state.settings.ollama_host && !(state.sessions || []).length;
+
+    async function open(again = false) {
+      Object.assign(view, { step: 0, found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "", status: null,
+        busy: false, folder: state.settings.default_project || "", temporary: false, updates: state.settings.update_check !== false,
+        theme: state.settings.theme, language: again ? state.settings.language : systemLanguage() });
+      if (view.language !== state.settings.language) use({ language: view.language });
+      document.getElementById("modal-root").innerHTML =
+        `<div class="modal-overlay setup-overlay"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
+      draw();
+      try {
+        view.presets = (await rpc("setup_presets", {})).presets || [];
+      } catch (error) { toast(error.message, true); }
+      search();
+    }
+    /* A choice shows at once (the language, the theme); it is saved when the setup ends. */
+    function use(values) {
+      state.settings = { ...state.settings, ...values };
+      host.applyTheme();
+      host.translateStatic();
+    }
+    async function search() {
+      view.found = null;
+      draw();
+      try {
+        view.found = await rpc("setup_detect", {});
+      } catch {
+        view.found = [];
+      }
+      // One server found, and nothing chosen yet: it is the one.
+      if (view.found.length && !view.pick && !view.cloud) choose(view.found[0].id);
+      draw();
+    }
+    function choose(id) {
+      const found = (view.found || []).find((row) => row.id === id);
+      view.pick = found ? id : null;
+      view.cloud = null;
+      view.url = found?.url || "";
+      view.models = found?.models || [];
+      view.model = view.models[0] || "";
+      view.status = found ? { kind: "connected", count: view.models.length } : null;
+    }
+    function cloud(id) {
+      const preset = view.presets.find((row) => row.id === id);
+      view.cloud = id;
+      view.pick = null;
+      view.url = preset ? preset.url : "";
+      view.models = [];
+      view.model = "";
+      view.status = null;
+    }
+    async function check() {
+      view.busy = true;
+      view.status = { kind: "checking" };
+      draw();
+      try {
+        const answer = await rpc("setup_check", { url: view.url, key: view.key });
+        view.models = answer.models || [];
+        view.model = view.models.includes(view.model) ? view.model : view.models[0] || "";
+        view.status = answer.ok ? { kind: "connected", count: view.models.length } : { kind: "failed", error: answer.error || "" };
+      } catch (error) {
+        view.status = { kind: "failed", error: error.message };
+      }
+      view.busy = false;
+      draw();
+    }
+    /* Made when drawn, so a language chosen meanwhile shows in it too. */
+    const statusText = () => ({ checking: t("setupChecking"), connected: t("setupConnected").replace("{count}", view.status.count),
+      failed: t("setupFailed").replace("{error}", view.status.error) })[view.status.kind];
+    const preset = () => view.presets.find((row) => row.id === (view.pick || view.cloud)) || null;
+
+    /* Drawing ----------------------------------------------------------------------------- */
+    function draw() {
+      const root = document.querySelector(".setup-modal");
+      if (!root) return;
+      const step = STEPS[view.step];
+      const dots = STEPS.map((name, index) => `<li class="${index === view.step ? "current" : index < view.step ? "done" : ""}">` +
+        `<span>${index < view.step ? icon("check") : index + 1}</span>${escape(t("setupStep_" + name))}</li>`).join("");
+      const body = { look, model, folder, ready }[step]();
+      const back = view.step ? `<button class="btn" data-action="setup-back">${escape(t("setupBack"))}</button>` : "";
+      const next = step === "ready"
+        ? `<button class="btn primary" data-action="setup-finish">${icon("zap")}${escape(t("setupStart"))}</button>`
+        : `<button class="btn primary" data-action="setup-next"${step === "model" && view.busy ? " disabled" : ""}>${escape(t("setupNext"))}</button>`;
+      root.innerHTML = `<header class="setup-head"><div class="setup-brand">${icon("spark")}<span>Workroom Agent</span></div>` +
+        `<ol class="setup-steps">${dots}</ol><button class="setup-skip" data-action="setup-skip">${escape(t("setupSkip"))}</button></header>` +
+        `<div class="setup-body">${body}</div><footer class="setup-foot">${back}<span class="scheme-spacer"></span>${next}</footer>`;
+      root.querySelector("[data-setup-focus]")?.focus();
+    }
+    function look() {
+      const languages = host.languages().map(([code, name]) =>
+        `<button class="setup-choice${code === state.settings.language ? " chosen" : ""}" data-action="setup-language" data-code="${escape(code)}" lang="${escape(code)}">${escape(name)}</button>`).join("");
+      const themes = [["light", "sun"], ["dark", "moon"], ["system", "monitor"]].map(([name, ic]) =>
+        `<button class="setup-theme${state.settings.theme === name ? " chosen" : ""}" data-action="setup-theme" data-theme="${name}">` +
+        `<span class="setup-swatch ${name}"></span>${icon(ic)}${escape(t("setupTheme_" + name))}</button>`).join("");
+      return `<h2 id="setup-title">${escape(t("setupWelcome"))}</h2><p class="setup-lead">${escape(t("setupWelcomeLead"))}</p>` +
+        `<h3>${escape(t("setupLanguage"))}</h3><div class="setup-languages">${languages}</div>` +
+        `<h3>${escape(t("setupLook"))}</h3><div class="setup-themes">${themes}</div>`;
+    }
+    function model() {
+      const found = view.found === null
+        ? `<div class="setup-searching"><span class="setup-spinner"></span>${escape(t("setupSearching"))}</div>`
+        : view.found.length
+          ? `<div class="setup-servers">${view.found.map((row) =>
+            `<button class="setup-server${view.pick === row.id ? " chosen" : ""}" data-action="setup-server" data-id="${escape(row.id)}">` +
+            `${icon("cpu")}<span><strong>${escape(row.name)}</strong><small>${escape(row.url)} · ${escape(t("setupModels").replace("{count}", row.models.length))}</small></span></button>`).join("")}</div>`
+          : `<p class="setup-empty">${escape(t("setupNothingFound"))}</p>`;
+      const local = view.presets.filter((row) => row.local);
+      const clouds = view.presets.filter((row) => !row.local);
+      const chosen = preset();
+      const form = view.cloud ? `<div class="setup-cloud-form">` +
+        `<label>${escape(t("setupAddress"))}<input data-setup="url" value="${escape(view.url)}" spellcheck="false"></label>` +
+        (chosen?.keys || view.cloud === "custom" ? `<label>${escape(t("setupKey"))}<span class="setup-key-row"><input data-setup="key" type="password" autocomplete="off" value="${escape(view.key)}" data-setup-focus placeholder="${escape(t("setupKeyPlaceholder"))}">` +
+          (chosen?.keys ? `<button class="btn" data-action="setup-link" data-url="${escape(chosen.keys)}">${icon("arrow-up-right")}${escape(t("setupGetKey"))}</button>` : "") + `</span></label>` : "") +
+        `<button class="btn" data-action="setup-check"${view.busy ? " disabled" : ""}>${icon("refresh")}${escape(t("setupCheck"))}</button></div>` : "";
+      const models = view.models.length ? `<label class="setup-model">${escape(t("setupModel"))}<select data-setup="model">` +
+        view.models.map((name) => `<option${name === view.model ? " selected" : ""}>${escape(name)}</option>`).join("") + `</select></label>` : "";
+      return `<h2 id="setup-title">${escape(t("setupModelTitle"))}</h2><p class="setup-lead">${escape(t("setupModelLead"))}</p>` +
+        `<div class="setup-columns"><section><h3>${icon("monitor")}${escape(t("setupLocal"))}` +
+        `<button class="icon-button small" data-action="setup-search" title="${escape(t("setupSearchAgain"))}" aria-label="${escape(t("setupSearchAgain"))}">${icon("refresh")}</button></h3>` +
+        found + `<p class="setup-hint">${escape(t("setupLocalHint"))} ` + local.map((row) =>
+          `<button class="setup-link" data-action="setup-link" data-url="${escape(row.site)}">${escape(row.name)}</button>`).join(" · ") + `</p></section>` +
+        `<section><h3>${icon("globe")}${escape(t("setupCloud"))}</h3><div class="setup-clouds">` +
+        clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
+        `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +
+        models + (view.status ? `<p class="setup-status${view.status.kind === "connected" ? " ok" : ""}" role="status">${escape(statusText())}</p>` : "");
+    }
+    function folder() {
+      const where = view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder");
+      return `<h2 id="setup-title">${escape(t("setupFolderTitle"))}</h2><p class="setup-lead">${escape(t("setupFolderLead"))}</p>` +
+        `<div class="setup-folder">${icon("folder")}<code>${escape(where)}</code></div>` +
+        `<div class="setup-row"><button class="btn primary" data-action="setup-folder">${icon("folder-plus")}${escape(t("setupChooseFolder"))}</button>` +
+        `<button class="btn" data-action="setup-temporary">${escape(t("setupTemporary"))}</button></div>` +
+        `<p class="setup-hint">${escape(t("setupFolderHint"))}</p>`;
+    }
+    function ready() {
+      const chosen = preset();
+      const rows = [[t("setupLanguage"), host.languages().find(([code]) => code === state.settings.language)?.[1] || state.settings.language],
+        [t("setupStep_model"), view.url ? `${chosen?.name || view.url} · ${view.model || t("setupModelLater")}` : t("setupModelLater")],
+        [t("setupStep_folder"), view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder")]];
+      return `<h2 id="setup-title">${escape(t("setupReadyTitle"))}</h2><p class="setup-lead">${escape(t("setupReadyLead"))}</p>` +
+        `<dl class="setup-summary">${rows.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join("")}</dl>` +
+        `<label class="channel-check"><input type="checkbox" data-setup="updates"${view.updates ? " checked" : ""}>${escape(t("setupUpdates"))}</label>` +
+        `<p class="setup-hint">${escape(t("setupLaterHint"))}</p>`;
+    }
+
+    /* Acting ------------------------------------------------------------------------------ */
+    async function finish(skipped) {
+      const chosen = preset();
+      const args = { language: state.settings.language, theme: state.settings.theme, update_check: view.updates };
+      if (!skipped && view.url) Object.assign(args, { url: view.url, provider: chosen?.provider || "auto", model: view.model, key: view.key });
+      try {
+        state.settings = await rpc("setup_finish", args);
+        view.key = "";
+        host.closeModal();
+        host.applyTheme();
+        host.translateStatic();
+        host.rerender();
+        if (!skipped) toast(t("setupDone"));
+      } catch (error) { toast(error.message, true); }
+    }
+    async function handle(action, data) {
+      if (!action.startsWith("setup-") && !action.startsWith("update-")) return false;
+      switch (action) {
+        case "setup-open": host.closeModal(); await open(true); break;
+        case "setup-language": use({ language: data.code }); draw(); break;
+        case "setup-theme": use({ theme: data.theme }); draw(); break;
+        case "setup-search": await search(); break;
+        case "setup-server": choose(data.id); draw(); break;
+        case "setup-cloud": cloud(data.id); draw(); break;
+        case "setup-check": await check(); break;
+        case "setup-link": await rpc("open_url", { url: data.url }).catch((error) => toast(error.message, true)); break;
+        case "setup-folder": {
+          const path = await rpc("choose_project", { title: t("setupChooseFolder") });
+          if (path) Object.assign(view, { folder: path, temporary: false });
+          draw();
+          break;
+        }
+        case "setup-temporary":
+          state.settings = await rpc("use_temporary");
+          Object.assign(view, { temporary: true, folder: "" });
+          draw();
+          break;
+        case "setup-back": view.step = Math.max(0, view.step - 1); draw(); break;
+        case "setup-next":
+          // A cloud chosen and its key typed, but not checked: checked on the way.
+          if (STEPS[view.step] === "model" && view.cloud && view.url && !view.models.length) {
+            await check();
+            if (!view.models.length) return true;
+          }
+          view.step = Math.min(STEPS.length - 1, view.step + 1);
+          draw();
+          break;
+        case "setup-finish": await finish(false); break;
+        case "setup-skip": await finish(true); break;
+        case "update-install": await install(); break;
+        case "update-notes": await rpc("open_url", { url: data.url }).catch((error) => toast(error.message, true)); break;
+        case "update-skip":
+          state.settings = await rpc("update_skip", { version: data.version });
+          document.getElementById("update-banner")?.remove();
+          break;
+        case "update-later": document.getElementById("update-banner")?.remove(); break;
+        case "update-check-now": await checkNow(); break;
+        default: return false;
+      }
+      return true;
+    }
+    function input(target) {
+      const name = target.dataset.setup;
+      if (!name) return;
+      if (name === "updates") view.updates = target.checked;
+      else view[name] = target.value;
+      if (name === "url" || name === "key") {
+        view.models = [];  // another server or key: checked anew
+        view.status = null;
+      }
+    }
+
+    /* A newer version (GitHub Releases) -------------------------------------------------- */
+    function showUpdate(found) {
+      document.getElementById("update-banner")?.remove();
+      const node = document.createElement("div");
+      node.id = "update-banner";
+      node.className = "update-banner";
+      node.setAttribute("role", "status");
+      node.innerHTML = `${icon("spark")}<span><strong>${escape(t("updateAvailable").replace("{version}", found.version))}</strong>` +
+        `<small>${escape(t("updateCurrent").replace("{version}", found.current))}</small></span>` +
+        `<button class="btn" data-action="update-notes" data-url="${escape(found.page)}">${escape(t("updateNotes"))}</button>` +
+        `<button class="btn primary" data-action="update-install">${icon("arrow-up-right")}${escape(t(found.install ? "updateInstall" : "updateDownload"))}</button>` +
+        `<button class="icon-button small" data-action="update-skip" data-version="${escape(found.version)}" title="${escape(t("updateSkip"))}" aria-label="${escape(t("updateSkip"))}">${icon("close")}</button>`;
+      document.body.append(node);
+    }
+    async function install() {
+      const button = document.querySelector('#update-banner [data-action="update-install"]');
+      if (button) { button.disabled = true; button.textContent = t("updateDownloading"); }
+      try {
+        const answer = await rpc("update_install", {});
+        if (answer?.started) toast(t("updateStarting"));
+        else document.getElementById("update-banner")?.remove();
+      } catch (error) {
+        toast(error.message, true);
+        if (button) { button.disabled = false; button.textContent = t("updateInstall"); }
+      }
+    }
+    async function checkNow() {
+      const out = document.getElementById("update-result");
+      if (out) out.textContent = t("updateChecking");
+      try {
+        const found = await rpc("update_check", {});
+        if (found.available) showUpdate(found);
+        if (out) out.textContent = found.available ? t("updateAvailable").replace("{version}", found.version) : t("updateLatest").replace("{version}", found.current);
+      } catch (error) {
+        if (out) out.textContent = t("updateFailed").replace("{error}", error.message);
+      }
+    }
+    return { open, shouldOpen, handle, input, showUpdate };
+  } };
+})();

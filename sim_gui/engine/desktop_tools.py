@@ -82,6 +82,8 @@ class DesktopTools:
             # The chat's console: running a command there asks like run_command; reading it does not.
             "terminal_run": {},
             "terminal_read": {"read_only": True},
+            # A scheme block asking the block before it: a question, like ask_parent_agent; no approval.
+            "ask_previous_block": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -222,8 +224,8 @@ class DesktopTools:
     async def change_owned(self, action: str, name: str, script: str = "", url: str = "") -> str:
         """Add/update, restart or remove only servers created by this conversation."""
         from agent_sim.core.permissions import get_permission_context
-        from agent_sim.core.subagents import _definition
-        if _definition.get() is not None or get_permission_context().mode == "plan":
+        from agent_sim import embed
+        if embed.running_subagent() is not None or get_permission_context().mode == "plan":
             return "Error: only the primary agent in execution mode can manage session MCP."
         if not NAME.fullmatch(name) or len(name) > 80:
             return "Error: use a short alphanumeric server name."
@@ -352,8 +354,8 @@ class DesktopTools:
             return "Deleted." if note and self.notebook.delete(note["title"]) else "No note has that title."
 
         self.model = model
-        pools = [member._tools for member in (model, getattr(model, "_developer", None), getattr(model, "_planner", None))
-                 if isinstance(getattr(member, "_tools", None), list)]
+        from agent_sim import embed
+        pools = embed.tool_pools(model)
         self.builtins = list({tool.name: tool for pool in pools for tool in pool
                               if not (tool.metadata or {}).get("is_mcp")}.values())
         # Modes without tools (chat) cannot read files or keep notes.
@@ -378,8 +380,8 @@ class DesktopTools:
             folder: the project folder; by default this chat's folder (it may be one of the
             workspace folders or a folder inside them). Returns the new session's id."""
             from agent_sim.core.permissions import get_permission_context
-            from agent_sim.core.subagents import _definition
-            if _definition.get() is not None:
+            from agent_sim import embed
+            if embed.running_subagent() is not None:
                 return "Error: only the main agent can start sessions."
             if get_permission_context().mode == "plan":
                 return "Error: sessions cannot be started in plan mode."
@@ -402,6 +404,24 @@ class DesktopTools:
 
         additions.extend([StructuredTool.from_function(start_session, name="start_session"),
                           StructuredTool.from_function(session_status, name="session_status")])
+
+        def ask_previous_block(question: str) -> str:
+            """Ask the block of this scheme that handed you your work, when something in its handoff is
+            unclear or missing. It answers from its own conversation; what it cannot say, or a question
+            of a block whose questions go to the user, is put to the user. It sees only what you write
+            here: ask the whole question."""
+            text = str(question or "").strip()[:8000]
+            if len(text) < 10:
+                return "Error: write the whole question; the block sees nothing else of your work."
+            reply = self.worker.ask_app("scheme_ask", {"question": text}, timeout=1800)
+            if isinstance(reply, dict) and reply.get("answer"):
+                return f"The block before you answered: {reply['answer']}"
+            # No block before this one, it did not know, or this block's questions go to the user.
+            answer = self.worker.question("text", text)
+            return f"The user answered: {answer}" if answer else "No answer came; go on with what you know, and say what was missing."
+
+        if self.options.get("scheme_block"):
+            additions.append(StructuredTool.from_function(ask_previous_block, name="ask_previous_block"))
 
         def send_notification(text: str, format: str = "text", silent: bool = False) -> str:
             reply = self.worker.request("notify_send", {"text": str(text)[:4096], "format": str(format or "text"),

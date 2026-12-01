@@ -55,7 +55,7 @@ def test_the_documentation_and_the_built_in_themes_agree():
     css = (FRONTEND / "styles.css").read_text(encoding="utf-8")
     light, dark = css_block(css, ":root"), {**css_block(css, ":root"), **css_block(css, ':root[data-theme="dark"]')}
     script = (FRONTEND / "themes.js").read_text(encoding="utf-8")
-    rows = re.findall(r'\["([\w-]+)", "[^"]*", "[^"]*", "(#[0-9a-f]+|system)", "(#[0-9a-f]+|system)"\]', script)
+    rows = re.findall(r'\["([\w-]+)", "[^"]*", "(#[0-9a-f]+|system)", "(#[0-9a-f]+|system)"\]', script)
     assert [row[0] for row in rows] == list(themes.COLORS)
     resolve = lambda table, value: resolve(table, table[value[6:-1]]) if value.startswith("var(--") else value
     for key, light_value, dark_value in rows:
@@ -76,7 +76,7 @@ def test_blocks_are_checked_and_each_key_paints_something():
         themes.clean_theme({**GOOD, "composer": {"border": "1px solid red"}})
     css = (FRONTEND / "styles.css").read_text(encoding="utf-8")
     script = (FRONTEND / "themes.js").read_text(encoding="utf-8")
-    documented = re.findall(r'\["([\w-]+)", "[^"]*", "[^"]*", "[^"]*", "(?:#[0-9a-f]+|transparent)", "(?:#[0-9a-f]+|transparent)"\]', script)
+    documented = re.findall(r'\["([\w-]+)", "[^"]*", "[^"]*", "(?:#[0-9a-f]+|transparent)", "(?:#[0-9a-f]+|transparent)"\]', script)
     assert documented == [key for keys in themes.BLOCKS.values() for key in keys]
     for block, keys in themes.BLOCKS.items():
         for key in keys:

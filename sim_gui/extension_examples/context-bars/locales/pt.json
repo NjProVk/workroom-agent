@@ -1,0 +1,13 @@
+{
+  "name": "Barras de contexto",
+  "description": "As barras mostram quanto espaço cada parte do contexto ocupa e quanto ainda está livre.",
+  "messages": "Mensagens",
+  "system_tools": "Ferramentas integradas",
+  "mcp_tools": "Ferramentas MCP",
+  "system_prompt": "Prompt do sistema",
+  "skills": "Habilidades",
+  "memory_files": "Arquivos de memória",
+  "buffer": "Reserva para compactação automática",
+  "free": "Espaço livre",
+  "noData": "Ainda não há dados. Envie uma mensagem."
+}

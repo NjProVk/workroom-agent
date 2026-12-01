@@ -162,7 +162,7 @@ def test_scheduled_tasks_are_checked_and_know_when_they_run():
             schedules.clean(bad, now)
 
 
-@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_guard_and_schedule_settings_are_checked(tmp_path):
     settings = Settings(tmp_path / "data")
     with pytest.raises(ValueError, match="Loop guard"):
@@ -175,7 +175,7 @@ def test_guard_and_schedule_settings_are_checked(tmp_path):
     assert settings.defaults()["loop_guard_ask"] == 5 and "schedules" not in settings.defaults()
 
 
-@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_a_new_answer_elsewhere_marks_the_chat_and_each_answer_keeps_its_tokens(tmp_path):
     app, bridge, session = bridge_with_chat(tmp_path)
     sid = session["id"]
@@ -218,7 +218,7 @@ def test_a_new_answer_elsewhere_marks_the_chat_and_each_answer_keeps_its_tokens(
         bridge.close()
 
 
-@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_a_scheduled_task_starts_a_chat_or_waits_for_its_own(tmp_path, monkeypatch):
     from sim_gui.engine.process import AgentProcess
     monkeypatch.setattr(AgentProcess, "start", lambda self: None)
@@ -268,7 +268,7 @@ def test_a_scheduled_task_starts_a_chat_or_waits_for_its_own(tmp_path, monkeypat
         bridge.close()
 
 
-@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_a_live_engine_hears_the_hint_and_stops_when_stuck(tmp_path, api):
     from test_worker_integration import Client
 

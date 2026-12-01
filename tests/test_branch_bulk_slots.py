@@ -19,7 +19,7 @@ from sim_gui.web_host import prepare_profile
 from test_qt_bridge import FakeProcess, FakeReplies, bridge_with_chat, spin_until
 from test_trash_search_notify import TOKEN, Telegram, telegram  # noqa: F401 (fixture)
 
-pytestmark = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+pytestmark = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 
 
 def data_url(raw: bytes, kind="application/octet-stream"):
@@ -59,7 +59,7 @@ def test_a_new_chat_from_a_message_takes_the_history_up_to_it(tmp_path):
         result = bridge.fork_session({"id": sid, "message_id": "a1"})
         child = result["session"]
         assert [row["id"] for row in child["messages"]] == ["u1", "a1"] and result["draft"] is None
-        assert child["forked_from"] == {"id": sid, "message_id": "a1"} and child["title"] == "Parser fix · ветка"
+        assert child["forked_from"] == {"id": sid, "message_id": "a1"} and child["title"] == "Parser fix · branch"
         assert child["project"] == session["project"] and child["id"] in bridge.sessions
         folder = bridge.settings.directory / "runtime" / child["id"]
         assert (folder / "outputs" / output).read_text(encoding="utf-8") == "the whole output"
@@ -228,7 +228,7 @@ def test_options_and_approvals_are_answered_with_buttons_in_telegram(tmp_path, m
                                                              "options": ["PostgreSQL", "SQLite"]}})
         spin_until(app, lambda: bridge.telegram_questions, timeout=5)
         keyboard = sent[0]["reply_markup"]["inline_keyboard"]
-        assert [row[0]["text"] for row in keyboard] == ["PostgreSQL", "SQLite"] and "Нажми вариант" in sent[0]["text"]
+        assert [row[0]["text"] for row in keyboard] == ["PostgreSQL", "SQLite"] and "Tap an answer" in sent[0]["text"]
         # A made-up or old button never answers.
         bridge.telegram_received({"button": "q:nope:0", "callback_id": "c0", "message_id": 101})
         bridge.telegram_received({"button": keyboard[0][0]["callback_data"].replace(":0", ":9"), "callback_id": "c0", "message_id": 101})
@@ -255,11 +255,11 @@ def test_options_and_approvals_are_answered_with_buttons_in_telegram(tmp_path, m
         count = len(sent)
         bridge.telegram_received({"text": "yes", "message_id": 9, "reply_to": message_id})
         spin_until(app, lambda: len(sent) > count, timeout=5)
-        assert "кнопками" in sent[-1]["text"] and len(process.written) == 1
+        assert "buttons" in sent[-1]["text"] and len(process.written) == 1
         bridge.telegram_received({"button": buttons[0]["callback_data"], "callback_id": "c3", "message_id": message_id})
         assert process.written[-1] == {"type": "answer", "id": "q2", "value": "y"}
         assert session["messages"][-1]["blocks"][-1]["key"] == "telegramApprovedNotice"
-        spin_until(app, lambda: any(row["text"] == "✓ Разрешено" for row in sent), timeout=5)
+        spin_until(app, lambda: any(row["text"] == "✓ Approved" for row in sent), timeout=5)
         bridge.receive(sid, {"type": "question_resolved", "payload": {"id": "q2"}})
 
         # With the window in front, an approval answered in the app never reaches the phone.

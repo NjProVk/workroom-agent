@@ -5,6 +5,7 @@ import configparser
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,9 +16,36 @@ from .mcp import configured_servers, approval_rules
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_ENGINE = ROOT.parent / "agent_sim"
+# The engine is part of the repository and of every release: agent_sim/ beside sim_gui/.
+DEFAULT_ENGINE = ROOT / "agent_sim"
+# Up to 0.3 it was a folder of its own beside the app's; a path saved then means the built-in one.
+OLD_ENGINE = ROOT.parent / "agent_sim"
+
+
+def is_engine(path: Path) -> bool:
+    return (path / "core" / "stream.py").is_file()
+
+
+def built_in_engine() -> Path:
+    """agent_sim/ of this repository or build; the sibling folder where only that one exists
+    (an install laid out as before, such as packaging/build_release.py's Linux archive)."""
+    if not is_engine(DEFAULT_ENGINE) and is_engine(OLD_ENGINE):
+        return OLD_ENGINE
+    return DEFAULT_ENGINE
+
+
+def saved_engine(saved: str) -> Path:
+    """The engine a settings file names: the built-in one when it names none, the old sibling
+    folder or a folder that no longer holds an engine."""
+    built_in = built_in_engine()
+    if not saved:
+        return built_in
+    path = Path(saved)
+    if not is_engine(path) or os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(OLD_ENGINE)):
+        return built_in
+    return path
 DEFAULTS = {
-    "engine_path": str(DEFAULT_ENGINE), "python_path": "", "theme": "light", "language": "ru",
+    "engine_path": str(DEFAULT_ENGINE), "python_path": "", "theme": "light", "language": "en",
     "font_size": 15, "default_project": "", "mode": "agent", "permission_mode": "default",
     "use_rag": False, "use_mcp": False, "mcp_enabled": [], "tools_memory": False,
     "persistent_memory": True, "deep_research": False, "use_think": False,
@@ -67,6 +95,15 @@ DEFAULTS = {
     # The send_notification tool: messages to the user's Telegram bot. The bot's token is kept
     # like the API key (protected_telegram_token), never in the page or the chats.
     "notifications_enabled": False, "telegram_chat_id": "",
+    # Other notification channels (ntfy, Matrix, e-mail, your own...): Settings -> Notifications
+    # edits them through its own requests; their secrets are in protected_channel_secrets.
+    "notify_channels": [],
+    # Webhooks (Settings -> Webhooks): an HTTP server that starts the agent from outside. Off by
+    # default; 127.0.0.1 keeps it to this computer. The webhooks' tokens are in protected_hook_tokens.
+    "webhooks_enabled": False, "webhooks_host": "127.0.0.1", "webhooks_port": 8787, "webhooks_public_url": "",
+    "webhook_hooks": [],
+    # Schemes: workflows of blocks (their own prompts, tools and links), edited in their own window.
+    "schemes": [],
     # The app itself notifies when the agent waits for an answer and has not just done so.
     "notify_when_waiting": True,
     # The agent's questions (ask_user) can be answered by replying to them in Telegram.
@@ -113,10 +150,20 @@ DEFAULTS = {
     # When the model server does not answer (after the retries), the chat goes on with this model
     # of Settings -> Other models until the main server answers again. Empty: off.
     "fallback_model": "",
+    # The first-run setup (language, model, folder) was finished or skipped; until then a fresh
+    # install opens it. An install that already has a model server never sees it.
+    "setup_done": False,
+    # Ask GitHub Releases, at most once a day, whether a newer version is out; the version the user
+    # chose to skip, and when it was last asked.
+    "update_check": True, "update_skipped": "", "update_checked": 0,
     # An icon in the system tray: show the window, new chat, Settings, the user's own items, quit.
     "tray_enabled": True,
-    # Closing the window leaves the app running in the tray: agents and schedules go on.
-    "tray_keep_running": False,
+    # Closing the window hides the app in the tray: agents, schedules and webhooks go on; Quit in
+    # the icon's menu ends it. (Was tray_keep_running, off by default: a new name, so it is on now.)
+    "tray_close_to_tray": True,
+    # While the window is closed, the tray icon says when an agent finished or waits (and, the
+    # first time, that the app is still running). Answers to the tray menu's own items always show.
+    "tray_notifications": True,
     "tray_items": [],
     # The user's own SVG icons by name, and the app's logo (window, taskbar, tray).
     "custom_icons": {}, "app_logo": "",
@@ -171,7 +218,7 @@ DEFAULTS = {
     "stats_page": True,
     # Voice input through a local speech recognition server (whisper.cpp's server or an OpenAI-style
     # /v1/audio/transcriptions): the recording goes only to the address given here.
-    "voice_enabled": False, "voice_url": "", "voice_api": "whispercpp", "voice_language": "ru",
+    "voice_enabled": False, "voice_url": "", "voice_api": "whispercpp", "voice_language": "auto",
     "voice_model": "", "voice_auto_send": False,
     # The chat's console (PowerShell on Windows): the user types into it, the agent sees what was run
     # and what it printed, and may run commands there itself (each asks like run_command).
@@ -198,7 +245,10 @@ TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
 TELEGRAM_CHAT = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,63}")
 TELEGRAM_TOKEN = re.compile(r"\d{5,20}:[A-Za-z0-9_-]{30,60}")
 TELEGRAM_KEYRING = "telegram_token"
-SECRET_KEYS = {"protected_key", "protected_telegram_token"}
+SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens"}
+# Settings kept by requests of their own: the Settings window's Save never sends them back.
+MANAGED_KEYS = {"notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
+                "webhooks_public_url"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -382,7 +432,7 @@ class Settings:
                 raise ValueError(f"Cannot read {self.path}: {exc}") from exc
             if not isinstance(saved, dict):
                 raise ValueError("settings.json must contain an object")
-        engine = Path(engine_path or saved.get("engine_path") or DEFAULT_ENGINE)
+        engine = Path(engine_path) if engine_path else saved_engine(str(saved.get("engine_path") or ""))
         self.values.update(engine_defaults(engine))
         self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
@@ -405,14 +455,15 @@ class Settings:
         inherited = parser.get("agent_sim", "api_key", fallback="")
         values["has_api_key"] = bool(self.values.get("protected_key") or os.environ.get("AGENT_SIM_API_KEY") or inherited)
         values["data_directory"] = str(self.directory)
-        values["can_make_shortcut"] = os.name == "nt"  # Settings -> About: a shortcut without a console
+        # Settings -> About: a shortcut without a console (Windows), or an app in ~/Applications (macOS).
+        values["can_make_shortcut"] = os.name == "nt" or sys.platform == "darwin"
         return values
 
     def defaults(self) -> dict:
         """What each simple setting is when nobody changed it: the app's own value, or the
         engine's config.ini where it sets one. Settings marks the fields that differ."""
         values = {**DEFAULTS, **engine_defaults(Path(self.values["engine_path"]))}
-        values["engine_path"] = str(DEFAULT_ENGINE.resolve())
+        values["engine_path"] = str(built_in_engine().resolve())
         return {key: value for key, value in values.items()
                 if isinstance(value, (bool, int, float, str)) and key not in SECRET_KEYS}
 
@@ -438,7 +489,7 @@ class Settings:
                     and re.fullmatch(r"-?\d{1,20}", str(self.values.get("telegram_chat_id", ""))))
 
     def save(self, updates: dict) -> dict:
-        candidate = {**self.values, **{k: v for k, v in updates.items() if k in DEFAULTS}}
+        candidate = {**self.values, **{k: v for k, v in updates.items() if k in DEFAULTS and k not in MANAGED_KEYS}}
         # Checked first: the theme setting may name one of them.
         candidate["custom_themes"] = themes.clean_themes(candidate["custom_themes"])
         for key, choices in {
@@ -541,7 +592,7 @@ class Settings:
         if not isinstance(candidate["shortcuts"], dict) or not all(isinstance(v, str) and len(v) <= 40 for v in candidate["shortcuts"].values()):
             raise ValueError("Invalid keyboard shortcut")
         engine = Path(candidate["engine_path"]).expanduser().resolve()
-        if not (engine / "core" / "stream.py").is_file() or engine.name != "agent_sim":
+        if not is_engine(engine) or engine.name != "agent_sim":
             raise ValueError("Choose the agent_sim directory containing core/stream.py")
         candidate["engine_path"] = str(engine)
         if candidate["mode"] not in self.modes(engine):
@@ -646,8 +697,8 @@ class Settings:
 
     def text(self, key: str) -> str:
         """A native dialog's text in the interface language."""
-        dictionary = self.translations()
-        return dictionary.get(self.values.get("language"), {}).get(key) or dictionary.get("en", {}).get(key, key)
+        from sim_gui.i18n import text
+        return text(self.values.get("language"), key)
 
     @staticmethod
     def translations() -> dict:

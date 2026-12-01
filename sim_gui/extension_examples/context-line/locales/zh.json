@@ -1,0 +1,15 @@
+{
+  "name": "上下文状态行",
+  "description": "在输入框下方一行显示上下文和速度。点击可在独立标签页中查看完整明细。",
+  "messages": "消息",
+  "system_tools": "内置工具",
+  "mcp_tools": "MCP 工具",
+  "system_prompt": "系统提示词",
+  "skills": "技能",
+  "memory_files": "记忆文件",
+  "openBreakdown": "打开上下文明细",
+  "tokensPerSecond": "词元/秒",
+  "noDataShort": "上下文：暂无数据",
+  "context": "上下文",
+  "largestSchemas": "占用空间最大的工具结构定义"
+}

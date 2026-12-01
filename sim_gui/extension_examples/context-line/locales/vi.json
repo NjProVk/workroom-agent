@@ -1,0 +1,15 @@
+{
+  "name": "Dòng ngữ cảnh",
+  "description": "Một dòng bên dưới ô soạn tin nhắn hiển thị ngữ cảnh và tốc độ. Nhấp vào đó để mở tab riêng với số liệu đầy đủ.",
+  "messages": "Tin nhắn",
+  "system_tools": "Công cụ tích hợp",
+  "mcp_tools": "Công cụ MCP",
+  "system_prompt": "Lời nhắc hệ thống",
+  "skills": "Kỹ năng",
+  "memory_files": "Tệp bộ nhớ",
+  "openBreakdown": "Mở chi tiết ngữ cảnh",
+  "tokensPerSecond": "token/s",
+  "noDataShort": "ngữ cảnh: chưa có dữ liệu",
+  "context": "Ngữ cảnh",
+  "largestSchemas": "Các lược đồ công cụ lớn nhất"
+}

@@ -123,15 +123,21 @@ window.DesktopControls = (function desktopControls() {
       // The chat's console, in a new chat too (Settings -> Console).
       terminal: ["Ctrl+Backquote", "shortcutTerminal"],
     };
-    const shortcutOf = (action) => (state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "").replace("Comma", ",").replace("Backquote", "`");
+    // On a Mac, ⌘ does what Ctrl does elsewhere (⌘N, ⌘K, ⌘,), and the keys are shown as a Mac shows them.
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+    const keyText = (text) => mac ? text.replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧").replace(/Meta\+/g, "⌃") : text;
+    const shortcutOf = (action) => keyText((state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "").replace("Comma", ",").replace("Backquote", "`"));
     // For the sheet (F1): every key that can be changed, as it is now.
     const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutOf(action), t(label)]);
     function shortcut(event) {
       if (event.isComposing || event.repeat) return null;
       const code = event.code?.replace(/^Key|^Digit/g, "") || event.key;
       if (/^(Control|Shift|Alt|Meta)(Left|Right)?$/.test(code)) return null;
-      const press = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift",
-        event.metaKey && "Meta", code].filter(Boolean).join("+");
+      // A Mac's ⌘ counts as Ctrl, and its Control key as Meta (Ctrl+Tab stays Control+Tab there).
+      const command = mac ? event.metaKey || (event.ctrlKey && code === "Tab") : event.ctrlKey;
+      const other = mac ? event.ctrlKey && code !== "Tab" : event.metaKey;
+      const press = [command && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift",
+        other && "Meta", code].filter(Boolean).join("+");
       const capture = event.target.closest?.("[data-shortcut]");
       if (capture) {
         event.preventDefault();
@@ -161,11 +167,11 @@ window.DesktopControls = (function desktopControls() {
       const labels = { new: '[data-action="new"] kbd', search: '[data-action="search"] kbd', settings: '[data-action="settings"] kbd' };
       for (const [key, selector] of Object.entries(labels)) {
         const target = $(selector);
-        if (target) target.textContent = (state.settings.shortcuts?.[key] ?? keys[key][0]).replace("Comma", ",");
+        if (target) target.textContent = keyText((state.settings.shortcuts?.[key] ?? keys[key][0]).replace("Comma", ","));
       }
       for (const [key, selector] of [["sidebar", "[data-action=toggle-sidebar]"], ["details", "[data-action=toggle-details]"], ["send", "#send-button"]]) {
         const target = $(selector);
-        if (target) target.title = state.settings.shortcuts?.[key] ?? keys[key][0];
+        if (target) target.title = keyText(state.settings.shortcuts?.[key] ?? keys[key][0]);
       }
     }
 

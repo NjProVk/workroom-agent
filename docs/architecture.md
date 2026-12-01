@@ -1,105 +1,105 @@
-# Архитектура
+# Architecture
 
-## Поток данных
+## Data flow
 
 ```text
-Окно Edge/Chrome: локальные HTML/CSS/JS (запасной вариант: Qt WebEngine)
-              │ WebSocket 127.0.0.1 + токен (Qt: QWebChannel): request / response / changed
+Edge/Chrome window: local HTML/CSS/JS (fallback: Qt WebEngine)
+              │ WebSocket 127.0.0.1 + token (Qt: QWebChannel): request / response / changed
               ▼
-Python Bridge ────────────── SQLite: история и черновики
+Python Bridge ────────────── SQLite: history and drafts
     │        └────────────── Settings + DPAPI
-    │        └────────────── QThreadPool: файлы, Git, HTTP metadata
-    │ JSONL через stdin/stdout
+    │        └────────────── QThreadPool: files, Git, HTTP metadata
+    │ JSONL over stdin/stdout
     ▼
-QProcess: sim_gui.engine.worker, один на разговор
-    ├── настройки и права только этой сессии
-    ├── prompt_bridge → вопрос в GUI → ответ в stdin
+QProcess: sim_gui.engine.worker, one per conversation
+    ├── settings and permissions of this session only
+    ├── prompt_bridge → question in the GUI → answer to stdin
     ├── RunControl → cancel / stop-tool / steering
-    ├── AgentModel.stream → StreamEvent → история GUI
-    ├── tap_stream → журнал исходного движка
-    └── session_io → memory.json → продолжение после перезапуска
+    ├── AgentModel.stream → StreamEvent → GUI history
+    ├── tap_stream → the engine's own log
+    └── session_io → memory.json → resume after a restart
 ```
 
-## Почему процесс на сессию
+## Why each session has its own process
 
-Движок содержит глобальные объекты настроек, активного RunControl, обработчика вопросов, MCP и текущего проекта. Отдельные процессы позволяют использовать эти API без изменения исходного CLI и без смешивания разных разговоров. Адаптер перенаправляет runtime-путь, каталоги результатов и внешний доступ в отдельную папку сессии.
+The engine holds global objects for settings, the active RunControl, the question handler, MCP, and the current project. Separate processes let the app use these APIs without changing the original CLI or mixing conversations. The adapter redirects the runtime path, output directories, and external access to a dedicated session folder.
 
-Движок импортируется только в worker. Главное окно не импортирует LangChain, Chroma или инструменты агента. Пока модель загружается или инструмент работает, интерфейс продолжает обрабатывать ввод. До двух неактивных процессов сохраняются для быстрого продолжения; остальные освобождаются после сохранения памяти. Активные процессы автоматически не выгружаются.
+Only the worker imports the engine. The main window does not import LangChain, Chroma, or the agent's tools. The interface continues to handle input while the model loads or a tool runs. Up to two idle processes stay alive so their sessions can resume quickly. The rest are released after their memory is saved. Active processes are never unloaded automatically.
 
-## Протокол
+## Protocol
 
-Одна JSON-запись на строку. `stdout` worker зарезервирован для протокола; обычный вывод исходного движка перенаправляется в `stderr` и отображается в диагностике.
+One JSON record per line. The worker reserves `stdout` for the protocol. The original engine's regular output goes to `stderr` and appears in diagnostics.
 
-Команды: `init`, `send`, `inject`, `cancel`, `stop_tool`, `end_pause`, `answer`, `permission`, `command`, `mcp_control`, `mcp_rules`, `subagent_cancel`, `shutdown`.
+Commands are `init`, `send`, `inject`, `cancel`, `stop_tool`, `end_pause`, `answer`, `permission`, `command`, `mcp_control`, `mcp_rules`, `subagent_cancel`, `shutdown`.
 
-События исходного движка: `thinking`, `thinking_done`, `tool_args`, `tool_call`, `tool_result`, `content`, `done`, `error`, `stats`, `status`, `cancelled`. Дополнительные события адаптера: `ready`, `question`, `question_resolved`, `notice`, `telemetry`, `pause`, `tool_catalog`, `mcp_state`, `file_changes`, `subagent_status`, `subagent_event`, `turn_finished`, `worker_exit`.
+The original engine emits `thinking`, `thinking_done`, `tool_args`, `tool_call`, `tool_result`, `content`, `done`, `error`, `stats`, `status`, `cancelled`. The adapter also emits `ready`, `question`, `question_resolved`, `notice`, `telemetry`, `pause`, `tool_catalog`, `mcp_state`, `file_changes`, `subagent_status`, `subagent_event`, `turn_finished`, `worker_exit`.
 
-`done` у AgentModel содержит сводку для памяти, в том числе следы инструментов. GUI показывает потоковые `content` и карточки инструментов, не заменяет их сводкой. `turn_finished` означает, что поток обработан и снимок памяти сохранён. Он возвращает сессию в состояние `idle`.
+AgentModel's `done` event contains a summary for memory, including tool traces. The GUI keeps the streamed `content` and tool cards on screen. `turn_finished` means the stream has been processed and the memory snapshot saved. It returns the session to `idle`.
 
-Поток stdin читается отдельным потоком: он может ответить на блокирующий вопрос инструмента, запросить отмену или передать уточнение, пока asyncio-loop выполняет ход. Вопросы имеют ID; устаревший ответ не применяется к новому вопросу.
+A separate thread reads stdin. It can answer a blocking tool question, request cancellation, or pass on a clarification while the asyncio loop runs the turn. Questions have IDs so an old answer cannot resolve a new question.
 
-## Границы доступа
+## Access boundaries
 
-В WebChannel опубликован только объект Bridge с методом `request` и сигналами. Имена разрешённых операций перечислены явно. Произвольный Python-код, команды shell и доступ к объектам движка через RPC не предоставляются.
+WebChannel exposes only the Bridge object, with its `request` method and signals. The allowed operation names are explicitly listed. RPC provides no access to arbitrary Python code, shell commands, or engine objects.
 
-Модельный Markdown проходит через DOMPurify. CSP запрещает сетевые запросы из страницы, внешние скрипты, формы и удалённые изображения. Основная страница не может перейти на произвольный локальный файл. Обычные HTTP(S)-ссылки открываются системным браузером после нажатия пользователя.
+Model-generated Markdown passes through DOMPurify. The CSP blocks network requests from the page, external scripts, forms, and remote images. The main page cannot navigate to arbitrary local files. Regular HTTP(S) links open in the system browser when the user clicks them.
 
-Файловый просмотр разрешает только разрешённые пути внутри выбранного проекта с проверкой `Path.resolve()`, отклоняет выход через `..` и символические ссылки, ограничивает размеры. Он не вызывает инструменты агента. Git запускается массивом аргументов с `--no-ext-diff`; имена файлов передаются после `--`.
+The file viewer checks `Path.resolve()` and allows only approved paths inside the selected project. It rejects escapes through `..` or symlinks and enforces size limits. It never calls agent tools. Git runs with an argument array and `--no-ext-diff`. File names follow `--`.
 
-Права инструментов остаются ответственностью `agent_sim`. GUI не выдаёт разрешение при закрытии вопроса, сбое или тайм-ауте. Наличие файловой границы в движке не является ОС-песочницей для запускаемых команд.
+`agent_sim` handles tool permissions. The GUI gives no approval when a question is closed, a failure occurs, or a timeout expires. The engine's file boundary does not sandbox the commands it runs at the OS level.
 
-## Изменение и развитие
+## Making changes
 
-- Новое действие интерфейса: обработчик `data-action` в `frontend/app.js`, отдельная разрешённая RPC-операция в `bridge.py` при необходимости доступа к Python.
-- Новая настройка: `DEFAULTS`, валидация и при необходимости `ENGINE_KEYS` в `services/settings.py`; поле в frontend, тексты в `frontend/locales`.
-- Новое событие: преобразование истории в `services/store.py` и отображение блока в frontend.
-- Долгая операция: `Bridge.background`, не главный поток Qt.
-- Новые инструменты и способы работы агента добавляются в исходный `agent_sim`; GUI продолжает использовать тот же движок.
+- New interface action: add a `data-action` handler in `frontend/app.js` and, if access to Python is needed, a separate allowed RPC operation in `bridge.py`.
+- New setting: update `DEFAULTS`, validation, and, if needed, `ENGINE_KEYS` in `services/settings.py`. Add the field to the frontend and text to `frontend/locales`.
+- New event: transform the history in `services/store.py` and render the block in the frontend.
+- Long-running operation: use `Bridge.background` to keep the Qt main thread free.
+- Add new tools and agent behaviors to the original `agent_sim`. The GUI continues to use the same engine.
 
-Локальные библиотеки Markdown закреплены в `frontend/vendor/versions.json`; рядом находятся их лицензии. При обновлении сохраняйте автономность UI и повторно проверяйте sanitization-тесты.
+The local Markdown libraries are pinned in `frontend/vendor/versions.json`, alongside their licenses. When updating them, keep the UI self-contained and rerun the sanitization tests.
 
-## Потоковый интерфейс и расширения 0.2
+## Streaming interface and extensions 0.2
 
-`frontend/transcript.js` сохраняет узлы сообщений, серий и инструментов по ключам. Пакеты стрима обновляют текст и небольшие заголовки; раскрытые `<details>`, дозагруженный контекст и изображения не пересоздаются. Большие результаты хранятся отдельно через `Outputs` и выдаются страницами. Снимки `ChangeTracker` задают начальное состояние сессии, независимо от Git HEAD.
+`frontend/transcript.js` keeps message, group, and tool nodes by key. Stream packets update text and small headings. Open `<details>`, context that has already loaded, and images stay in place. Large outputs are stored separately through `Outputs` and delivered in pages. `ChangeTracker` snapshots define the session's initial state independently of Git HEAD.
 
-Адаптер субагентов оборачивает существующий `_execute`, сохраняя оригинальную логику делегирования, отмены и наследования прав. LangChain callbacks и runtime hooks передают текст, рассуждения и инструменты в отдельный transcript. Границы прав могут только сужаться, а разрешение вопросов задаётся явно. Политика MCP фильтрует реальный набор инструментов до построения графа субагента.
+The subagent adapter wraps the existing `_execute` and keeps the original logic for delegation, cancellation, and permission inheritance. LangChain callbacks and runtime hooks send text, reasoning, and tools to a separate transcript. Permission boundaries can only narrow, and the behavior for resolving questions is explicit. MCP policy filters the actual tool set before the subagent graph is built.
 
-Для распознанного stdio NewMCPBrowser меняется только команда запуска внутри GUI-процесса: её выполняет тот же настроенный Python, через `engine/browser_server.py`. Существующий `Session` остаётся владельцем браузера. Локальный HTTP relay привязан к `127.0.0.1` и требует сгенерированный токен из manifest в папке сессии. Сетевое обращение выполняет Python, токен в JavaScript не выдаётся. GUI получает кадры страницы как raster data URL, а не удалённый HTML в контексте WebChannel. Изменяющие действия используют оригинальный lock сессии; пассивные кадры не блокируются длительным инструментом навигации.
+For a recognized stdio NewMCPBrowser, the only change is to the launch command inside the GUI process. It uses the same configured Python through `engine/browser_server.py`. The existing `Session` still owns the browser. The local HTTP relay binds to `127.0.0.1` and requires the generated token from the manifest in the session folder. Python makes the network request and keeps the token out of JavaScript. The GUI receives page frames as raster data URLs, so remote HTML stays outside the WebChannel context. Actions that make changes use the original session lock. Passive frames keep coming while a navigation tool runs.
 
-## Поток данных при стриме
+## Streaming data flow
 
-Главная цена стрима — работа на каждый кадр, поэтому она пропорциональна изменению, а не длине разговора.
+The main cost of streaming is the work done per frame, so that work scales with how much has changed, regardless of conversation length.
 
-`Bridge.publish_dirty` отправляет странице `session_delta`. В нём есть изменившиеся поля сессии и хвост последнего сообщения. `tail_delta` смотрит только на последний блок и незавершённые инструменты; текст приходит как `{"append": ...}`. Субагенты передаются так же и только когда изменились. Python сообщает о снятых полях явно: `question`, `pause`, `activity` приходят как `null`. Полный `session` отправляется после действий пользователя, меняющих историю.
+`Bridge.publish_dirty` sends the page a `session_delta` with the changed session fields and the tail of the latest message. `tail_delta` only checks the latest block and unfinished tools. Text arrives as `{"append": ...}`. Subagents are sent the same way and only when they change. Python explicitly marks cleared fields: `question`, `pause`, and `activity` arrive as `null`. A full `session` is sent after user actions that change the history.
 
-Страница применяет дельту в `applyTail`. Если счётчики не сходятся, она запрашивает `get_session`, и этот ответ становится новой базой на стороне Python. Для чата, которого нет на экране, Python шлёт только `session_summary`, и только при изменении строки в боковой панели.
+The page applies the delta in `applyTail`. If the counters disagree, it requests `get_session`, and the response becomes the new baseline on the Python side. For a chat that is offscreen, Python sends only `session_summary` and sends it only when the sidebar row changes.
 
-`transcript.js` делит Markdown ответа по `stableBoundary`: всё до границы уже не изменится следующим токеном, поэтому собирается один раз, а `marked` и DOMPurify каждый кадр обрабатывают только хвост. Граница не ставится внутри блока кода и перед продолжением списка, цитаты или таблицы. После завершения ответа текст один раз собирается целиком. Строки свёрнутой группы инструментов создаются при первом открытии.
+`transcript.js` splits the reply's Markdown at `stableBoundary`. The next token cannot change anything before the boundary, so that part is built once. On each frame, `marked` and DOMPurify process only the tail. The boundary never falls inside a code block or before a continuation of a list, block quote, or table. When the reply is complete, the full text is built once. A collapsed tool group's rows are created when it first opens.
 
-`Store.save_later` сериализует сессию в потоке Qt, пока он владеет объектом, а коммит SQLite выполняет отдельный поток со своим соединением. `Store.delete` и `Store.close` дожидаются очереди.
+`Store.save_later` serializes the session on the Qt thread while that thread owns the object. A separate thread commits to SQLite using its own connection. `Store.delete` and `Store.close` wait for the queue.
 
-## Импорт сессий CLI
+## Importing CLI sessions
 
-`conversation.json` движка — это память модели, а не запись разговора: по одному сообщению пользователя и одному склеенному ответу на ход. `working_memory` склеивает мысли хода и обрезает результаты. Пошаговая запись есть только в `history.jsonl`.
+The engine's `conversation.json` stores model memory as one user message and one combined reply per turn. `working_memory` combines a turn's reasoning and truncates the results. Only `history.jsonl` has a step-by-step record of the conversation.
 
-`services/cli_import.py` строит чат из журнала и проигрывает записи через `apply_event`, поэтому импортированный чат имеет те же блоки, что и живой. Снимок используется для того, чего нет в журнале: ходов из более ранней сессии (`/load`, `/recall-session`) и ответов режимов без пошаговой записи. Совпадение ищется по тексту сообщения пользователя без служебной вставки `User message:`. Разбор выполняется в пуле потоков, результат попадает в SQLite уже в потоке Qt.
+`services/cli_import.py` builds a chat from the log and replays its entries through `apply_event`, so imported chats have the same blocks as live chats. The snapshot covers what the log lacks, including turns from an earlier session (`/load`, `/recall-session`) and replies from modes that do not log individual steps. It matches the user message text with the `User message:` marker removed. A thread pool does the parsing, and the Qt thread writes the result to SQLite.
 
-## Каталог инструментов
+## Tool catalog
 
-Инструменты известны только загруженному движку. `Bridge.start_probe` запускает короткоживущий процесс без сессии, получает `tool_catalog` и останавливает его. Результат хранится в `tool_catalog.json`; живые сессии обновляют тот же кеш. Проба не обращается к модели, поэтому работает при выключенном сервере модели.
+Only the loaded engine knows which tools are available. `Bridge.start_probe` starts a short-lived process without a session, fetches `tool_catalog`, and stops it. The result is stored in `tool_catalog.json`, and live sessions update the same cache. The probe makes no model requests, so it works while the model server is off.
 
-## Рабочие пространства
+## Workspaces
 
-Папки пространства, кроме рабочей, передаются процессу как `workspace_folders`. Worker добавляет их в `additional_working_directories`, тот же механизм, что `/permissions add-dir`; субагенты наследуют список. Изменение состава папок перезапускает процесс на следующем ходе.
+Folders other than the working folder are passed to the process as `workspace_folders`. The worker adds them to `additional_working_directories`, using the same mechanism as `/permissions add-dir`. Subagents inherit the list. Changing the folders restarts the process on the next turn.
 
-`Worker.context_notes` перед каждым ходом собирает добавку к системному сообщению: папки пространства, инструкции проекта, правила и заголовки записной книжки, правило о пояснениях перед инструментами. То, что меняется от хода к ходу (похожие заметки, результаты инструментов прошлого ответа), `Worker.attachments` добавляет в само сообщение пользователя: так начало промпта остаётся стабильным, а каждая вставка попадает в историю один раз. Заголовки отсортированы, чтобы новая заметка не сдвигала начало промпта и не сбрасывала кеш префикса у локальных моделей.
+Before each turn, `Worker.context_notes` collects material to append to the system message, including workspace folders, project instructions, notebook rules and titles, and the rule about explanations before tool calls. `Worker.attachments` adds material that changes from turn to turn, such as related notes and tool results from the previous reply, to the user message itself. That keeps the start of the prompt stable, and each insertion enters the history once. Titles are sorted so a new note does not shift the start of the prompt and invalidate local models' prefix cache.
 
-## Окно и отрисовка
+## Window and rendering
 
-`web_host.py` открывает страницу в окне-приложении Edge или Chrome. Причина в замерах: Qt WebEngine в программном режиме показывает диалог на 4K за 700 мс, а в GPU-режиме теряет текстуру размером с кадр на каждый кадр (D3D11, Vulkan, OpenGL, виджет и QML, Qt 6.10 и 6.12). Счётчики кадров внутри страницы этого не показывают: они оставались на 60 при заметной задержке. Отзывчивость нужно мерить от настоящего ввода до пикселей: `tests/qt_latency_runner.py`, `tests/browser_latency_runner.py`.
+`web_host.py` opens the page in an Edge or Chrome app window. Measurements showed that Qt WebEngine in software mode takes 700 ms to show a dialog at 4K. In GPU mode it leaks a frame-sized texture on every frame (D3D11, Vulkan, OpenGL, widget and QML, Qt 6.10 and 6.12). The page's frame counters stayed at 60 despite the noticeable delay. Measure responsiveness from real input to pixels with `tests/qt_latency_runner.py` and `tests/browser_latency_runner.py`.
 
-Bridge не зависит от транспорта. Страница получает один объект с `request`, `response`, `changed`: в браузере это WebSocket, где первый символ сообщения выбирает канал (`r` или `c`), в Qt — QWebChannel. Статику отдаёт `ThreadingHTTPServer` на `127.0.0.1`; в `index.html` подставляется сохранённая тема. Токен передаётся во фрагменте URL и не попадает в запросы. Сокет принимает только этот токен и origin своей страницы. Ссылки открываются через `open_url` в обычном браузере.
+Bridge is transport-independent. The page gets one object with `request`, `response`, and `changed`. The browser uses a WebSocket, where the first character of the message (`r` or `c`) selects the channel. Qt uses QWebChannel. `ThreadingHTTPServer` serves static assets on `127.0.0.1`, and the saved theme is inserted into `index.html`. The token travels in the URL fragment and stays out of requests. The socket only accepts that token and its own page's origin. `open_url` opens links in the regular browser.
 
-Диалоги выбора файлов остаются в Qt. `DialogOwner` делает их дочерними окну браузера, иначе Windows открывает их позади него. Python завершается, когда сокет закрыт и за 4 секунды не появился новый: перезагрузка страницы приложение не останавливает.
+File pickers still use Qt. `DialogOwner` makes them children of the browser window so Windows opens them in front. Python exits if the socket closes and no new connection appears within 4 seconds, giving the page time to reload without stopping the app.
 
-В запасном окне Qt бесконечные CSS-анимации дороги: плавный спиннер перерисовывал слой на каждом кадре и снижал частоту с 60 до 30 кадров в секунду. Поэтому `.spinner` анимируется шагами, а индикатор работы в боковой панели статичен.
+In the fallback Qt window, continuous CSS animations are expensive. A smooth spinner repainted a layer every frame and reduced the frame rate from 60 to 30 frames per second. The `.spinner` therefore animates in steps, and the sidebar activity indicator is static.

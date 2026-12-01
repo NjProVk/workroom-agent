@@ -1,0 +1,13 @@
+{
+  "name": "Context bars",
+  "description": "The context as bars: how much each part takes and how much is free.",
+  "messages": "Messages",
+  "system_tools": "Built-in tools",
+  "mcp_tools": "MCP tools",
+  "system_prompt": "System prompt",
+  "skills": "Skills",
+  "memory_files": "Memory files",
+  "buffer": "Autocompact buffer",
+  "free": "Free space",
+  "noData": "No data yet: send a message."
+}

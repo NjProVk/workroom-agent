@@ -288,6 +288,9 @@ class WebHost(QObject):
         if self.client is not None:
             self.client.close()
         self.client = socket
+        # A message goes out whole: cut into the default 512 KB frames, the start-up message (every
+        # language) can split a letter between frames, which a strict client takes for broken UTF-8.
+        socket.setOutgoingFrameSize(64 * 1024 * 1024)
         self.idle.stop()
         socket.textMessageReceived.connect(self.bridge.request)
         socket.disconnected.connect(lambda: self.lost(socket))
@@ -301,6 +304,17 @@ class WebHost(QObject):
             # A reload reconnects at once; a closed window does not, unless the app stays in the tray.
             if not (self.tray is not None and self.tray.keeps_running()):
                 self.idle.start(RECONNECT_GRACE_MS)
+            else:
+                QTimer.singleShot(RECONNECT_GRACE_MS, self.hidden_in_tray)
+
+    def hidden_in_tray(self):
+        """The window was closed, not reloaded: the first time, the tray says the app is still there."""
+        if self.client is not None or self.closing or self.tray is None or getattr(self, "told_tray", False):
+            return
+        if not self.bridge.settings.values.get("tray_notifications", True):
+            return
+        self.told_tray = True
+        self.tray.icon.showMessage("Workroom Agent", self.tray.text("trayStillRunning"))
 
     def show_window(self):
         """The window in front; opened again when it was closed (the app stayed in the tray)."""

@@ -1,0 +1,446 @@
+"""Webhooks: the agent started from outside.
+
+Each webhook has its own address and token, a folder to work in, its own instructions (a system
+prompt for what to do with what arrives), a permission mode, and what to do once the agent is done:
+commit and push with Git, run a command, notify the channels, stop the chat's engine.
+
+    POST /hooks/<id>          Authorization: Bearer <token>
+    {"message": "The parser broke: ...", "files": [{"name": "run.log", "content": "..."}], "wait": false}
+
+starts a chat in the webhook's folder; the message and the files (saved in
+<folder>/.workroom/incoming/<run>/) are its first message. The answer names the chat and a status
+address; with "wait": true it comes when the agent is done. POST /answer is where the generic
+webhook channel's server answers approvals. The server runs on the app's own thread pool; each
+request that touches chats is handed to the window's thread and answered from there.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import re
+import secrets
+import subprocess
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from PySide6.QtCore import QObject, Signal
+
+from .services.secrets import forget_key, protect, unprotect
+
+LIMIT = 20 * 2 ** 20          # one request's body
+INLINE = 20000                # files up to this many characters go into the message itself
+NAME = re.compile(r"[\w .,()'&+/-]{1,60}")
+FILE = re.compile(r"[^\w.\-]+")
+MODES = {"default", "acceptEdits", "bypassPermissions", "plan"}
+GIT = {"none", "commit", "push"}
+
+
+def keyring_name(hook_id: str) -> str:
+    return f"webhook:{hook_id}"
+
+
+def handler_for(server: "WebhookServer"):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "WorkroomAgent"
+
+        def log_message(self, *_args):
+            pass
+
+        def reply(self, status, body):
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def token(self, query):
+            header = self.headers.get("Authorization", "")
+            if header.lower().startswith("bearer "):
+                return header[7:].strip()
+            return self.headers.get("X-Workroom-Token", "") or (query.get("token") or [""])[0]
+
+        def body(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > LIMIT:
+                raise ValueError("The request is larger than 20 MB")
+            raw = self.rfile.read(length) if length else b""
+            if "json" in (self.headers.get("Content-Type") or "") or raw[:1] in (b"{", b"["):
+                data = json.loads(raw.decode("utf-8") or "{}")
+                if not isinstance(data, dict):
+                    raise ValueError("Send a JSON object")
+                return data
+            return {"message": raw.decode("utf-8", errors="replace")}
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            parts = [part for part in url.path.split("/") if part]
+            if parts == ["health"]:
+                return self.reply(200, {"ok": True, "app": "Workroom Agent"})
+            if len(parts) == 2 and parts[0] == "runs":
+                status, body = server.call("status", {"chat": parts[1], "token": self.token(parse_qs(url.query))})
+                return self.reply(status, body)
+            self.reply(404, {"ok": False, "error": "Unknown address"})
+
+        def do_POST(self):
+            url = urlparse(self.path)
+            parts = [part for part in url.path.split("/") if part]
+            try:
+                data = self.body()
+            except (ValueError, UnicodeDecodeError) as exc:
+                return self.reply(400, {"ok": False, "error": str(exc)})
+            if len(parts) == 2 and parts[0] == "hooks":
+                status, body = server.call("run", {"hook": parts[1], "token": self.token(parse_qs(url.query)), "data": data})
+                if status == 202 and data.get("wait"):
+                    body = server.wait(body["chat_id"], min(3600, max(5, int(data.get("timeout") or 600))))
+                    status = 200
+                return self.reply(status, body)
+            if parts == ["answer"]:
+                status, body = server.call("answer", {"token": str(data.get("token") or self.token(parse_qs(url.query))),
+                                                      "value": data.get("value")})
+                return self.reply(status, body)
+            self.reply(404, {"ok": False, "error": "Unknown address"})
+
+    return Handler
+
+
+class WebhookServer(QObject):
+    asked = Signal(object)
+
+    def __init__(self, bridge):
+        super().__init__()
+        self.bridge = bridge
+        self.httpd = None
+        self.thread = None
+        self.error = ""
+        self.runs: dict[str, dict] = {}
+        self.history: dict[str, dict] = {}
+        self.asked.connect(self.on_asked)
+
+    @property
+    def settings(self):
+        return self.bridge.settings
+
+    # The server ----------------------------------------------------------------------------
+    def apply(self, force=False):
+        """Start, stop or move the server as Settings say (force: the server mode's --server)."""
+        values = self.settings.values
+        wanted = bool(values.get("webhooks_enabled") or force)
+        place = (str(values.get("webhooks_host") or "127.0.0.1"), int(values.get("webhooks_port") or 8787))
+        if self.httpd is not None and (not wanted or self.httpd.server_address[:2] != place):
+            self.stop()
+        if wanted and self.httpd is None:
+            try:
+                self.httpd = ThreadingHTTPServer(place, handler_for(self))
+                self.httpd.daemon_threads = True
+                self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True, name="webhooks")
+                self.thread.start()
+                self.error = ""
+            except OSError as exc:
+                self.httpd, self.error = None, f"Cannot listen on {place[0]}:{place[1]}: {exc}"
+                print("Webhooks: " + self.error)
+
+    def stop(self):
+        if self.httpd is not None:
+            self.httpd.shutdown()
+            self.httpd.server_close()
+            self.httpd = None
+
+    def base_url(self) -> str:
+        public = str(self.settings.values.get("webhooks_public_url") or "").rstrip("/")
+        if public:
+            return public
+        if self.httpd is None:
+            return ""
+        host, port = self.httpd.server_address[:2]
+        return f"http://{'127.0.0.1' if host in {'0.0.0.0', ''} else host}:{port}"
+
+    def answer_url(self) -> str:
+        return self.base_url() + "/answer" if self.httpd is not None else ""
+
+    # The webhooks ----------------------------------------------------------------------------
+    def rows(self) -> list[dict]:
+        return list(self.settings.values.get("webhook_hooks") or [])
+
+    def public(self, token: str = "") -> dict:
+        base = self.base_url()
+        values = self.settings.values
+        hooks = []
+        for row in self.rows():
+            hooks.append({**row, "url": f"{base}/hooks/{row['id']}" if base else "",
+                          "last": self.history.get(row["id"]),
+                          "running": [chat for chat, run in self.runs.items() if run["hook"] == row["id"]]})
+        result = {"enabled": bool(values.get("webhooks_enabled")), "host": values.get("webhooks_host"),
+                  "port": values.get("webhooks_port"), "public_url": values.get("webhooks_public_url"),
+                  "running": self.httpd is not None, "error": self.error, "base_url": base, "hooks": hooks}
+        if token:
+            result["token"] = token  # shown once, right after it is made
+        return result
+
+    def configure(self, args: dict) -> dict:
+        """The server's own settings: on, the address it listens on, the address others use."""
+        host = str(args.get("host") or "127.0.0.1").strip()
+        if not re.fullmatch(r"[A-Za-z0-9.:\-]{1,100}", host):
+            raise ValueError("Webhooks: enter an address such as 127.0.0.1 or 0.0.0.0")
+        port = int(args.get("port") or 8787)
+        if not 1 <= port <= 65535:
+            raise ValueError("Webhooks: the port is a number from 1 to 65535")
+        public = str(args.get("public_url") or "").strip().rstrip("/")
+        if public and not re.fullmatch(r"https?://[^\s/@]+(/[^\s]*)?", public):
+            raise ValueError("Webhooks: the public address is an http(s) address")
+        self.settings.values.update(webhooks_enabled=bool(args.get("enabled")), webhooks_host=host,
+                                    webhooks_port=port, webhooks_public_url=public)
+        self.settings.keep()
+        self.apply()
+        return self.public()
+
+    def save(self, args: dict) -> dict:
+        rows = self.rows()
+        identifier = str(args.get("id") or "")
+        old = next((row for row in rows if row["id"] == identifier), None)
+        if identifier and old is None:
+            raise ValueError("This webhook no longer exists")
+        name = " ".join(str(args.get("name") or "").split())[:60]
+        if not NAME.fullmatch(name):
+            raise ValueError("Give the webhook a name: letters, digits and simple punctuation")
+        folder = Path(str(args.get("project") or "")).expanduser()
+        if not folder.is_dir():
+            raise ValueError("Choose an existing folder for the webhook to work in")
+        mode = str(args.get("permission_mode") or "acceptEdits")
+        git = str(args.get("git") or "none")
+        if mode not in MODES or git not in GIT:
+            raise ValueError("Unknown permission mode or Git step")
+        row = {"id": identifier or secrets.token_hex(5), "name": name, "enabled": bool(args.get("enabled", True)),
+               "project": str(folder.resolve()), "instructions": str(args.get("instructions") or "")[:20000],
+               "permission_mode": mode, "model": str(args.get("model") or "")[:200], "git": git,
+               "after_command": str(args.get("after_command") or "")[:2000], "notify": bool(args.get("notify", True)),
+               "close_engine": bool(args.get("close_engine", True))}
+        token = ""
+        stored = dict(self.settings.values.get("protected_hook_tokens") or {})
+        if old is None or args.get("new_token"):
+            token = secrets.token_urlsafe(24)
+            if row["id"] in stored:
+                forget_key(stored[row["id"]], keyring_name(row["id"]))
+            stored[row["id"]] = protect(token, keyring_name(row["id"]))
+        rows = [row if item["id"] == row["id"] else item for item in rows] if old else rows + [row]
+        if len(rows) > 50:
+            raise ValueError("At most 50 webhooks")
+        self.settings.values["webhook_hooks"] = rows
+        self.settings.values["protected_hook_tokens"] = stored
+        self.settings.keep()
+        return {"id": row["id"], **self.public(token)}
+
+    def delete(self, identifier: str) -> dict:
+        stored = dict(self.settings.values.get("protected_hook_tokens") or {})
+        if identifier in stored:
+            forget_key(stored.pop(identifier), keyring_name(identifier))
+        self.settings.values["webhook_hooks"] = [row for row in self.rows() if row["id"] != identifier]
+        self.settings.values["protected_hook_tokens"] = stored
+        self.settings.keep()
+        return self.public()
+
+    def token_ok(self, hook_id: str, token: str) -> bool:
+        stored = (self.settings.values.get("protected_hook_tokens") or {}).get(hook_id)
+        return bool(stored and token and secrets.compare_digest(unprotect(stored, keyring_name(hook_id)), token))
+
+    # From the server's threads to the window's ----------------------------------------------
+    def call(self, kind: str, payload: dict, timeout: float = 30):
+        box = {"kind": kind, "payload": payload, "done": threading.Event(), "result": (500, {"ok": False, "error": "No answer"})}
+        self.asked.emit(box)
+        if not box["done"].wait(timeout):
+            return 503, {"ok": False, "error": "The app is busy; try again"}
+        return box["result"]
+
+    def on_asked(self, box):
+        try:
+            box["result"] = getattr(self, "handle_" + box["kind"])(box["payload"])
+        except ValueError as exc:
+            box["result"] = (400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # the caller gets the reason, the app goes on
+            box["result"] = (500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        box["done"].set()
+
+    def handle_answer(self, payload):
+        result = self.bridge.channels.answer_by_token(payload["token"], payload["value"])
+        return (200 if result["ok"] else 409), result
+
+    def handle_status(self, payload):
+        chat = str(payload["chat"])
+        run = self.runs.get(chat) or next((row for row in self.history.values() if row.get("chat_id") == chat), None)
+        if run is None or not self.token_ok(run["hook"], payload["token"]):
+            return 404, {"ok": False, "error": "Unknown run"}
+        return 200, self.status_of(chat, run)
+
+    def status_of(self, chat: str, run: dict) -> dict:
+        session = self.bridge.sessions.get(chat) or {}
+        answer = next((block.get("text", "") for message in reversed(session.get("messages") or [])
+                       if message.get("role") == "assistant" for block in reversed(message.get("blocks") or [])
+                       if block.get("type") == "content"), "")
+        return {"ok": True, "chat_id": chat, "status": run.get("status", "running"), "answer": answer[-8000:],
+                "after": run.get("after") or [], "started": run.get("started"), "finished": run.get("finished")}
+
+    def handle_run(self, payload):
+        hook = next((row for row in self.rows() if row["id"] == payload["hook"]), None)
+        if hook is None or not self.token_ok(hook["id"], payload["token"]):
+            return 404, {"ok": False, "error": "Unknown webhook or wrong token"}
+        if not hook.get("enabled", True):
+            return 409, {"ok": False, "error": "This webhook is switched off"}
+        if len(self.runs) >= 4:
+            return 429, {"ok": False, "error": "Four webhook runs are working already; try again later"}
+        chat = self.start(hook, payload["data"])
+        base = self.base_url()
+        return 202, {"ok": True, "chat_id": chat, "status_url": f"{base}/runs/{chat}" if base else ""}
+
+    # A run -----------------------------------------------------------------------------------
+    def start(self, hook: dict, data: dict) -> str:
+        project = Path(hook["project"])
+        if not project.is_dir():
+            raise ValueError("The webhook's folder is gone: " + hook["project"])
+        message = str(data.get("message") or data.get("text") or "").strip()
+        extra = data.get("data")
+        files = data.get("files") if isinstance(data.get("files"), list) else []
+        if not message and not files and extra is None:
+            raise ValueError("Send a message, files or data")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        saved, inline = [], []
+        incoming = project / ".workroom" / "incoming" / f"{stamp}-{secrets.token_hex(2)}"
+        for row in files[:20]:
+            if not isinstance(row, dict):
+                continue
+            name = FILE.sub("_", str(row.get("name") or "file.txt")).strip("._")[:100] or "file.txt"
+            raw = base64.b64decode(row.get("content") or "") if row.get("base64") else str(row.get("content") or "").encode("utf-8")
+            incoming.mkdir(parents=True, exist_ok=True)
+            # What arrives (logs, dumps) is never committed by the Git step: .workroom ignores itself.
+            ignore = project / ".workroom" / ".gitignore"
+            if not ignore.exists():
+                ignore.write_text("*\n", encoding="utf-8")
+            target = incoming / name
+            target.write_bytes(raw)
+            relative = target.relative_to(project).as_posix()
+            saved.append(relative)
+            text = raw.decode("utf-8", errors="replace") if not row.get("base64") else ""
+            if text and sum(len(part) for part in inline) + len(text) <= INLINE:
+                inline.append(f"<incoming_file path={json.dumps(relative)}>\n{text}\n</incoming_file>")
+        parts = [f"[This chat was started by the webhook \"{hook['name']}\" at {datetime.now():%Y-%m-%d %H:%M}. "
+                 "Nobody is watching it live: do the work, then say in a few lines what you did and how it ended.]"]
+        if hook.get("instructions"):
+            parts.append(f"<webhook_instructions>\n{hook['instructions']}\n</webhook_instructions>")
+        if message:
+            parts.append(f"<incoming_message>\n{message[:100000]}\n</incoming_message>")
+        if extra is not None:
+            parts.append("<incoming_data>\n" + json.dumps(extra, ensure_ascii=False, indent=1)[:50000] + "\n</incoming_data>")
+        if saved:
+            parts.append("Files that came with it (in the project): " + ", ".join(saved))
+        parts += inline
+        session = self.bridge.store.create(str(project), self.settings.public())
+        space = self.bridge.workspace_of(project=str(project))
+        first = (message.splitlines() or [hook["name"]])[0][:60]
+        session.update(title=f"⚡ {hook['name']}: {first}", workspace_id=space["id"] if space else "")
+        self.bridge.sessions[session["id"]] = session
+        self.runs[session["id"]] = {"hook": hook["id"], "status": "running", "started": time.time(),
+                                    "event": threading.Event(), "first": first, "chat_id": session["id"]}
+        self.bridge.send_message({"id": session["id"], "text": "\n\n".join(parts), "scheduled": "webhook " + hook["name"],
+                                  "permission_mode": hook["permission_mode"], "model": hook.get("model") or None})
+        self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
+                                    self.settings.text("webhookStarted").replace("{name}", hook["name"]) + "\n\n" + first,
+                                    session, "low")
+        return session["id"]
+
+    def wait(self, chat: str, seconds: float) -> dict:
+        run = self.runs.get(chat)
+        if run is not None:
+            run["event"].wait(seconds)
+        status, body = self.call("status_any", {"chat": chat})
+        return body
+
+    def handle_status_any(self, payload):
+        chat = payload["chat"]
+        run = self.runs.get(chat) or next((row for row in self.history.values() if row.get("chat_id") == chat), None)
+        return 200, self.status_of(chat, run or {"status": "unknown"})
+
+    def finished(self, chat: str, failed: bool = False):
+        """The run's turn is over (Bridge.receive): the steps after it, then the report."""
+        run = self.runs.get(chat)
+        if run is None or run.get("finishing"):
+            return
+        hook = next((row for row in self.rows() if row["id"] == run["hook"]), None)
+        run["finishing"] = True
+        if hook is None:
+            self.close_run(chat, "failed" if failed else "done", [])
+            return
+        project = hook["project"]
+
+        def after():
+            steps = []
+            if not failed and hook.get("git") in {"commit", "push"} and (Path(project) / ".git").exists():
+                steps += git_steps(project, f"{hook['name']}: {run['first']}", hook["git"] == "push")
+            if hook.get("after_command") and not failed:
+                steps.append(command(project, hook["after_command"]))
+            return steps
+
+        def done(steps, error):
+            steps = steps or ([{"step": "after", "ok": False, "output": str(error)}] if error else [])
+            self.close_run(chat, "failed" if failed or any(not row["ok"] for row in steps) else "done", steps)
+        self.bridge.run_task(after, done)
+
+    def close_run(self, chat: str, status: str, steps: list):
+        run = self.runs.pop(chat, None)
+        if run is None:
+            return
+        run.update(status=status, after=steps, finished=time.time())
+        self.history[run["hook"]] = {key: value for key, value in run.items() if key not in {"event", "finishing"}}
+        hook = next((row for row in self.rows() if row["id"] == run["hook"]), {})
+        session = self.bridge.sessions.get(chat)
+        if hook.get("notify", True) and session is not None:
+            answer = self.status_of(chat, run)["answer"]
+            lines = [self.settings.text("webhookDone" if status == "done" else "webhookFailed").replace("{name}", hook.get("name", "")),
+                     "", answer[-1500:]]
+            lines += [f"{'✓' if row['ok'] else '✗'} {row['step']}: {row['output'][-300:]}" for row in steps]
+            self.bridge.channels.notify("webhook", f"Workroom Agent · {hook.get('name', '')}", "\n".join(lines).strip(),
+                                        session, "normal" if status == "done" else "high")
+        if hook.get("close_engine", True) and session is not None and session.get("status") == "idle":
+            self.bridge.stop_process(chat)
+        run["event"].set()
+
+    def close(self):
+        self.stop()
+        for run in self.runs.values():
+            run["event"].set()
+
+
+def run_shell(folder: str, line: list | str, timeout: int = 600) -> tuple[bool, str]:
+    try:
+        result = subprocess.run(line, cwd=folder, shell=isinstance(line, str), capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+    return result.returncode == 0, ((result.stdout or "") + (result.stderr or "")).strip()[-4000:]
+
+
+def git_steps(folder: str, message: str, push: bool) -> list[dict]:
+    """Everything the run changed in one commit (nothing to commit is fine), then the push."""
+    steps = []
+    ok, output = run_shell(folder, ["git", "status", "--porcelain"])
+    if not ok:
+        return [{"step": "git status", "ok": False, "output": output}]
+    if output.strip():
+        for name, line in (("git add", ["git", "add", "-A"]), ("git commit", ["git", "commit", "-m", message])):
+            ok, output = run_shell(folder, line)
+            steps.append({"step": name, "ok": ok, "output": output})
+            if not ok:
+                return steps
+    else:
+        steps.append({"step": "git commit", "ok": True, "output": "nothing to commit"})
+    if push:
+        ok, output = run_shell(folder, ["git", "push"])
+        steps.append({"step": "git push", "ok": ok, "output": output})
+    return steps
+
+
+def command(folder: str, line: str) -> dict:
+    ok, output = run_shell(folder, line)
+    return {"step": line[:80], "ok": ok, "output": output}

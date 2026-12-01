@@ -10,7 +10,8 @@ A folder with two or three files. The app shows it as a block: in the **Statisti
 <data folder>/extensions/<id>/
 ├── extension.json   what it is: name, where it shows, which data it needs
 ├── block.js         the block itself (plain JavaScript, no build step, no imports)
-└── block.css        styles (optional)
+├── block.css        styles (optional)
+└── locales/         the block's words, one file per language (optional): en.json, de.json…
 ```
 
 - `<id>` is the folder name: 2–60 characters, lowercase latin letters, digits and dashes, such as `my-context-chart`.
@@ -39,7 +40,7 @@ A folder with two or three files. The app shows it as a block: in the **Statisti
 | `data` | no | Which data the block needs, from the table below. The block gets **only** what is listed. Without the field it gets no data. |
 | `height` | no | Starting height in pixels (40–1200, default 160) in the `activity` and `panel` places. After that the height follows the content. |
 | `actions` | no | What the block may ask the app to do for the open chat — a list from the "Actions" table below. Without it, nothing. |
-| `names`, `descriptions` | no | The name and description per interface language: `{"ru": "…", "en": "…"}`. A language not listed gets `name` and `description`. |
+| `names`, `descriptions` | no | The name and description per interface language: `{"de": "…", "en": "…"}`. A language not listed gets `name` and `description`. `"name"` and `"description"` in `locales/<language>.json` do the same. |
 
 Unknown `place`, `data` or `actions` values are an error: Settings shows it for that extension, and the block is not loaded.
 
@@ -137,24 +138,35 @@ const box = document.createElement("div");
 document.body.append(box);
 
 Workroom.onData((data, update) => {
-  // data holds only the fields asked for in extension.json; update.language is "ru" or "en"
+  // data holds only the fields asked for in extension.json; update.language is the interface's, such as "en"
   const context = data.context;
   box.textContent = context
     ? `${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(context.limit)}`
-    : Workroom.text({ ru: "Нет данных", en: "No data" });
+    : Workroom.t("noData"); // "No data" in locales/en.json, "Keine Daten" in locales/de.json…
 });
 ```
+
+### The block's languages
+
+Put the block's words in `locales/<language>.json`, one flat object of strings per language, with the same keys in each:
+
+```json
+{ "name": "Context size", "description": "How full the context is.", "noData": "No data", "used": "{percent} used" }
+```
+
+`Workroom.t("used", { percent: "42%" })` gives the reader's language, or English when that file lacks the key. `"name"` and `"description"` are the block's name and description in Settings. Each file is at most 64 KB.
 
 ### What `Workroom` offers
 
 | What | For |
 | --- | --- |
-| `Workroom.onData(callback)` | `callback(data, update)` is called with the data and whenever it changes. `update` = `{data, language, theme}`. Several callbacks may subscribe. |
-| `Workroom.language` | The interface language: `"ru"` or `"en"`. |
+| `Workroom.onData(callback)` | `callback(data, update)` is called with the data and whenever it changes. `update` = `{data, language, texts, theme}`. Several callbacks may subscribe. |
+| `Workroom.language` | The interface language, such as `"en"`, `"de"` or `"zh"`. |
 | `Workroom.place` | Where this block is: `"activity"`, `"panel"`, `"tab"` or `"composer"`. |
 | `Workroom.openTab()` | Opens this extension's tab beside Code (only when its `place` has `"tab"`). |
 | `Workroom.action(name)` | Asks the app for an action listed in the manifest's `actions`. Returns a promise. |
-| `Workroom.text({ru, en})` | The string in the interface language (`en` when that one is missing). |
+| `Workroom.t(key, values)` | The block's own text from `locales/<language>.json` (from `en.json` when the language lacks it; the key itself when neither has it), with `{name}` placeholders filled from `values`. |
+| `Workroom.text({de, en})` | The string in the interface language from an inline object (`en` when that one is missing). For a word or two; `Workroom.t` keeps the texts out of the code. |
 | `Workroom.shortNumber(n)` | `1530` → `"1.5K"`, `2400000` → `"2.4M"`. |
 
 ### Looks

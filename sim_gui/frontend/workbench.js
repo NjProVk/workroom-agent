@@ -122,7 +122,7 @@ window.Workbench = (function workbench() {
         const active = state.settings.active_profile === row.id;
         return `<div class="profile-row${active ? " active" : ""}" data-profile="${escape(row.id)}">` +
           `<span class="profile-name"><strong>${escape(row.name)}</strong>` +
-          `<small>${active ? escape(t(row.changed ? "profileActiveChanged" : "profileActive")) + " · " : ""}${row.has_key ? escape(t("profileWithKey")) + " · " : ""}${escape(new Date((row.saved || 0) * 1000).toLocaleString(state.settings.language || "ru"))}</small></span>` +
+          `<small>${active ? escape(t(row.changed ? "profileActiveChanged" : "profileActive")) + " · " : ""}${row.has_key ? escape(t("profileWithKey")) + " · " : ""}${escape(new Date((row.saved || 0) * 1000).toLocaleString(state.settings.language || "en"))}</small></span>` +
           `<button class="btn" data-action="profile-apply" data-id="${escape(row.id)}">${escape(t("profileApply"))}</button>` +
           `<button class="icon-button small" data-action="profile-overwrite" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileOverwrite"))}" aria-label="${escape(t("profileOverwrite"))}">${icon("refresh")}</button>` +
           `<button class="icon-button small" data-action="profile-rename" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileRename"))}" aria-label="${escape(t("profileRename"))}">${icon("edit")}</button>` +
@@ -133,7 +133,10 @@ window.Workbench = (function workbench() {
         `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
         `<input id="profile-new-name" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
         `<small>${escape(t("profileSaveHelp"))}</small></div>` +
-        `<div class="profile-list">${rows || `<div class="sidebar-empty">${escape(t("profilesEmpty"))}</div>`}</div>`;
+        `<div class="profile-list">${rows || `<div class="sidebar-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
+        `<h4 class="settings-subheading">${icon("export")}${escape(t("settingsMoveTitle"))}</h4><p class="settings-description">${escape(t("settingsMoveHelp"))}</p>` +
+        `<div class="setup-row"><button class="btn" data-action="settings-export">${icon("export")}${escape(t("settingsExport"))}</button>` +
+        `<button class="btn" data-action="settings-import">${icon("import")}${escape(t("settingsImport"))}</button></div>`;
     }
     function renderProfileChip() {
       const chip = $("#profile-chip");
@@ -182,6 +185,20 @@ window.Workbench = (function workbench() {
           await applyProfile(data.id);
           renderSettings();
           return true;
+        // Settings in one file for another computer: no keys, no paths of this one.
+        case "settings-export": {
+          const saved = await rpc("settings_export", {});
+          if (saved) toast(t("settingsExported").replace("{path}", saved.path));
+          return true;
+        }
+        case "settings-import": {
+          const taken = await rpc("settings_import", {});
+          if (!taken) return true;
+          applySettings(taken.settings);
+          renderSettings();
+          toast(t("settingsImported").replace("{count}", taken.count).replace("{schemes}", taken.schemes));
+          return true;
+        }
         case "profile-save": {
           const name = $("#profile-new-name")?.value.trim();
           if (!name) {

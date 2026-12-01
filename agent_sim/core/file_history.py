@@ -1,0 +1,133 @@
+"""Bounded, session-local backups for file tools and safe user-requested rewind."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import json
+from pathlib import Path
+import threading
+import uuid
+
+
+def _digest(data: bytes | None) -> str | None:
+    return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+@dataclass(frozen=True)
+class FileSnapshot:
+    path: Path
+    backup: Path | None
+    after_hash: str
+
+
+class FileHistory:
+    """Each entry undoes one actual change; new files are removed when rewound."""
+
+    def __init__(self, directory: Path, max_snapshots: int = 100):
+        self.directory = Path(directory)
+        self.max_snapshots = max(1, int(max_snapshots))
+        self.snapshots: list[FileSnapshot] = []
+        self._lock = threading.RLock()
+
+    def write(self, path: Path, data: bytes, *, expected: bytes | None = None) -> bool:
+        path = Path(path).resolve()
+        with self._lock:
+            before = path.read_bytes() if path.exists() else None
+            if expected is not None and before != expected:
+                raise RuntimeError("File changed since it was read; read it again before editing.")
+            if before == data:
+                return False
+            self.directory.mkdir(parents=True, exist_ok=True)
+            backup = None
+            if before is not None:
+                backup = self.directory / (uuid.uuid4().hex + ".bak")
+                backup.write_bytes(before)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                path.write_bytes(data)
+            except BaseException:
+                if backup is not None:
+                    backup.unlink(missing_ok=True)
+                raise
+            self.snapshots.append(FileSnapshot(path, backup, _digest(data)))
+            while len(self.snapshots) > self.max_snapshots:
+                expired = self.snapshots.pop(0)
+                if expired.backup is not None:
+                    expired.backup.unlink(missing_ok=True)
+            self._save_index()
+            return True
+
+    def _save_index(self) -> None:
+        payload = [{"path": str(item.path), "backup": str(item.backup) if item.backup else None,
+                    "after_hash": item.after_hash} for item in self.snapshots]
+        (self.directory / "index.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    def rewind(self, count: int = 1) -> str:
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            return "Error: rewind count must be a positive integer."
+        with self._lock:
+            if count > len(self.snapshots):
+                return f"Error: only {len(self.snapshots)} file checkpoint(s) available."
+            selected = list(reversed(self.snapshots[-count:]))
+            # Validate the complete operation before restoring any file. Simulate multiple
+            # edits to the same file so legitimate intermediate versions also pass.
+            simulated: dict[Path, bytes | None] = {}
+            from agent_sim.core.permissions import resolve_file_path
+            for item in selected:
+                resolve_file_path(str(item.path), operation="write")
+                current = simulated.get(item.path) if item.path in simulated else (
+                    item.path.read_bytes() if item.path.exists() else None)
+                if _digest(current) != item.after_hash:
+                    return f"Error: {item.path} changed outside file tools; rewind refused to overwrite it."
+                simulated[item.path] = item.backup.read_bytes() if item.backup is not None else None
+            restored = []
+            for item in selected:
+                if item.backup is None:
+                    item.path.unlink(missing_ok=True)
+                else:
+                    item.path.parent.mkdir(parents=True, exist_ok=True)
+                    item.path.write_bytes(item.backup.read_bytes())
+                    item.backup.unlink(missing_ok=True)
+                self.snapshots.pop()
+                restored.append(str(item.path))
+            self._save_index()
+        from agent_sim.tools.file_tools import clear_read_cache
+        clear_read_cache()
+        return f"Restored {count} file checkpoint(s):\n" + "\n".join(restored)
+
+
+_histories: dict[str, FileHistory] = {}
+_histories_lock = threading.RLock()
+
+
+def get_file_history() -> FileHistory:
+    from agent_sim.core.config import get_settings
+    from agent_sim.core.tool_results import get_session_dir
+
+    directory = get_session_dir() / "file-history"
+    with _histories_lock:
+        key = str(directory)
+        if key not in _histories:
+            _histories[key] = FileHistory(directory, getattr(get_settings(), "file_checkpoint_limit", 100))
+        return _histories[key]
+
+
+def write_with_checkpoint(path: Path, content: str, *, expected: bytes | None = None) -> bool:
+    from agent_sim.core.config import get_settings
+
+    data = content.encode("utf-8")
+    if getattr(get_settings(), "file_checkpointing_enabled", True):
+        return get_file_history().write(path, data, expected=expected)
+    current = path.read_bytes() if path.exists() else None
+    if expected is not None and current != expected:
+        raise RuntimeError("File changed since it was read; read it again before editing.")
+    if current == data:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return True
+
+
+def rewind(count: int = 1) -> str:
+    """Undo the last count changes made by write_file/edit_file in this session."""
+    return get_file_history().rewind(count)

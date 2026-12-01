@@ -1,0 +1,15 @@
+{
+  "name": "Wiersz kontekstu",
+  "description": "Wiersz pod polem wiadomości pokazuje kontekst i szybkość. Kliknij go, aby otworzyć szczegółowy podział w osobnej karcie.",
+  "messages": "Wiadomości",
+  "system_tools": "Wbudowane narzędzia",
+  "mcp_tools": "Narzędzia MCP",
+  "system_prompt": "Prompt systemowy",
+  "skills": "Umiejętności",
+  "memory_files": "Pliki pamięci",
+  "openBreakdown": "Otwórz szczegółowy podział kontekstu",
+  "tokensPerSecond": "tok./s",
+  "noDataShort": "kontekst: brak danych",
+  "context": "Kontekst",
+  "largestSchemas": "Największe schematy narzędzi"
+}

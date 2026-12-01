@@ -1,0 +1,13 @@
+{
+  "name": "Barres de contexte",
+  "description": "Ces barres indiquent la place occupée par chaque partie du contexte et l’espace libre restant.",
+  "messages": "Messages",
+  "system_tools": "Outils intégrés",
+  "mcp_tools": "Outils MCP",
+  "system_prompt": "Prompt système",
+  "skills": "Compétences",
+  "memory_files": "Fichiers de mémoire",
+  "buffer": "Réserve pour la compression automatique",
+  "free": "Espace libre",
+  "noData": "Aucune donnée pour le moment. Envoyez un message."
+}

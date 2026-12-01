@@ -1,0 +1,5 @@
+description: Read project files, locate implementations and return concrete evidence.
+tools: [read_file, grep_search, find_files, list_directory, get_file_stats, rag_search, load_skill, view_image, tool_search]
+model: inherit
+max_turns: 1000
+permission_mode: plan

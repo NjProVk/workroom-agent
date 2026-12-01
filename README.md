@@ -9,13 +9,18 @@
 Your model, your files, your machine — and an agent that reads the code, edits it with your approval,<br>
 runs the commands and keeps llama.cpp's prompt cache warm, so a long chat stays fast.
 
+[![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
+![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
 ![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab)
+![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
 ![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
 ![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
 
-[Why](#why-workroom-agent) · [See it work](#see-it-work) · [Quick start](#quick-start) · [All features](#all-features) · [FAQ](#faq)
+**English** · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+
+[Download](#download) · [Why](#why-workroom-agent) · [See it work](#see-it-work) · [All features](#all-features) · [FAQ](#faq)
 
 </div>
 
@@ -23,8 +28,8 @@ runs the commands and keeps llama.cpp's prompt cache warm, so a long chat stays 
 
 ![One message: the agent plans, edits with approval, runs the tests and reports](docs/media/hero.gif)
 
-<sub>One message: a plan from the real code, a task list, an edit approved for the session, the tests run with
-your OK, every change one click away. Recorded from the app itself; only the model's replies are scripted, to keep
+<sub>One message: a plan from the real code, a task list, an edit approved for the session, each command
+shown before it runs, the tests passing, and every change in a tab of its own. Recorded from the app itself; only the model's replies are scripted, to keep
 the clip short ([scripts/demo](scripts/demo)).</sub>
 
 ## Why Workroom Agent
@@ -71,9 +76,37 @@ that add tabs and panels, hooks before and after tool calls, and an interface in
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### 📱 Answer from your phone
+
+Notifications through Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail,
+Lark, Feishu, Mattermost or your own webhook — and approve, deny or answer the agent's question
+right from ntfy, Matrix, Zulip, Telegram or your server. Any other service is one Python file.
+
+</td>
+<td valign="top">
+
+### 🔁 Automate it
+
+**Webhooks** start the agent from outside — a broken scraper posts its log, the agent fixes it and
+pushes. **Schemes** chain agent blocks with their own prompts and tools into a team that plans,
+builds and reviews until the result counts as done. `--server` runs it all without a window.
+
+</td>
+</tr>
 </table>
 
 ## See it work
+
+### Ready in half a minute
+
+The first run asks three things: the language and the look, the model — it finds llama.cpp, Ollama,
+LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenRouter, OpenAI, DeepSeek, Groq,
+Mistral and more) with your key, which it checks before saving — and the folder to work in.
+
+![The first run: language, the model server found on this computer, the folder, the first task](docs/media/setup.gif)
 
 ### A console you share with the agent
 
@@ -90,7 +123,39 @@ and think while the main agent waits, or let it run in the background — and th
 what they found. With llama.cpp's slots switched on, a subagent takes a free slot (or the chat's cache
 is saved to the server's disk meanwhile), so the chat does not have to be read again after it.
 
-![The main agent sends two reviewers; each works in its own tab](docs/media/agents.gif)
+A subagent that is stuck asks the main agent first, which answers from the chat; only what it cannot
+settle comes to you. A subagent can also run on another model of **Settings → Other models** — another
+server, another provider — in a tab of its own like the rest.
+
+![Two reviewers: one asks the main agent and is answered, the other runs on another provider's model](docs/media/agents.gif)
+
+### Schemes: a team of agents you draw
+
+Draw blocks — a planner, a coder, a reviewer — each with its own system prompt, its own tools (all,
+read-only, chosen or none), MCP and subagents; open a block's advanced settings and it gets its own
+model and provider, reasoning, temperature and the rest, its own MCP servers and tools, as many
+subagents as you allow. Link them, and say in your own words when the work
+goes along each line ("the tests fail", "the layout changed") — the block reads it and picks its
+route — or take a ready template: always, when sure, when not sure, when it mentions something. The
+main block checks the work against what counts as done and sends it back for another round —
+continuing the block's conversation or starting it over — until it is. The Finish card on the canvas
+says what counts as done, can run checks first (the tests: a failure goes back to the block you
+choose, with its output), and what happens then: notify, commit, push, deploy.
+([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
+
+![A scheme: a link's condition in your own words, the reviewer on its own model, a run sent back once and done](docs/media/schemes.gif)
+
+### Webhooks: the agent on call
+
+A webhook has its own address and token, a folder, and instructions. Post a message and files to
+it — `curl`, CI, a script's error handler — and the agent gets to work; when it is done the app can
+commit and push, run a command and tell your phone. Approvals during the run go to your two-way
+channels. On a server, `main.py --server` runs without a window. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
+
+![A failed nightly job calls the webhook; the agent fixes the code and asks your phone (ntfy) before editing and pushing](docs/media/automation.gif)
+
+<sub>The phone is drawn over the clip; what it shows is what the app sent to a local ntfy server, and its
+buttons answer through it, as ntfy's app does.</sub>
 
 ### Changed your mind? Take the whole turn back
 
@@ -128,47 +193,89 @@ English, Русский, Українська, Polski, Deutsch, Français, Espa�
 
 ![The interface in all fifteen languages, one after another](docs/media/languages.gif)
 
-## Quick start
+## Download
 
-**You need:** Windows 10/11 or Linux · Python 3.11+ · Google Chrome or Microsoft Edge (the window
-opens as an app window of either) · a model server: [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
-`llama-server`, Ollama, or any OpenAI-compatible API.
+Ready-to-run builds are on the **[Releases page](https://github.com/NjProVk/workroom-agent/releases/latest)**:
+Python and everything the app needs are inside.
 
-```text
-your-folder/
-├── agent_sim/          ← the engine (the agent, its tools, MCP, skills)
-└── agent_sim_gui/      ← this application
-```
+| System | File | How |
+|---|---|---|
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Install for your user (no administrator rights); Start menu entry, updates in place |
+| Windows, no install | `WorkroomAgent-<version>-windows-x64-portable.zip` | Unpack anywhere, run `Workroom Agent.exe` |
+| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Drag *Workroom Agent* to Applications |
+| Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` it and run |
+| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu |
+| Any system, light | `WorkroomAgent-<version>-source.zip` | About 5 MB; needs Python 3.11+: `setup` then `start` in `app/` |
+
+`SHA256SUMS.txt` beside them lists every file's checksum. The builds are not signed yet: Windows may
+say *Windows protected your PC* (**More info → Run anyway**), and macOS asks once — right-click the app,
+**Open**.
+
+**You also need** Google Chrome or Microsoft Edge (the window opens as an app window of either; without
+them a built-in window is used) and a model: [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
+`llama-server`, Ollama, LM Studio, or any OpenAI-compatible API.
+
+**On first run** the setup asks for the language and the look, finds a model server on your computer
+or takes a cloud with your key, and the folder to work in. It is in **Settings → Connection** again
+whenever you want it. The app checks GitHub Releases for a newer version once a day (Settings → About,
+where it can be switched off); the Windows installer updates in place, keeping your chats and settings.
+**Settings → Profiles** exports your settings to one file — without keys — for another computer.
+
+<details>
+<summary><b>From the source</b></summary>
+
+The engine is part of this repository (`agent_sim/`), so one clone has everything.
 
 On Windows:
 
 ```powershell
-cd agent_sim_gui
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
 .\setup.bat      # creates .venv, installs the app's and the engine's dependencies
 .\start.bat      # opens Workroom Agent
 ```
 
-Then:
+On macOS or Linux:
 
-1. **Settings → Connection** — the server's address (for example `http://localhost:8080/v1`) and the model.
-2. **Add a workspace** with the folder button in the sidebar, or pick a folder under the message field.
-3. **Choose how much the agent may do** — ask before changes, accept edits, plan only, full access — and describe the task.
+```sh
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+./setup.sh       # creates .venv with Python 3.11+ (on a Mac: brew install python@3.12 first)
+./start.sh       # opens Workroom Agent
+```
 
-Approvals and the agent's questions appear right above the message field. **Settings → About → Create
-shortcut** puts it in the Start menu.
-
-<details>
-<summary><b>More ways to start it</b></summary>
+On a Mac, **Settings → About → Create shortcut** puts *Workroom Agent.app* in your Applications
+folder (Launchpad and Spotlight find it), and ⌘ does what Ctrl does in the shortcuts. On Windows the
+same button puts it in the Start menu.
 
 ```powershell
 .\start-console.bat    # with a console window, to see what the app prints
-.\.venv\Scripts\python.exe main.py --engine-path "D:\agent_sim" --project "D:\work\my-project" --data-dir "D:\agent-data"
+.\.venv\Scripts\python.exe main.py --project "D:\work\my-project" --data-dir "D:\agent-data"
 .\.venv\Scripts\python.exe main.py --qt-window   # the built-in Qt window instead of Chrome/Edge
 ```
 
-On Linux, `./build.sh` (or `build.bat` on Windows) packs the app and the engine into one archive with
-an installer and an updater that keeps your own changes; see
-[packaging/linux/README-LINUX.md](packaging/linux/README-LINUX.md).
+The release files are made by `python packaging/build_bundle.py full` on each system (and `source`
+for the light archive); `.github/workflows/release.yml` builds them all on a version tag.
+
+</details>
+
+<details>
+<summary><b>The console, without the window</b></summary>
+
+The same install also runs as a terminal agent: `--cli` starts the engine's own console in the
+terminal you are in, working in the folder you start it from. Qt is not loaded for it.
+
+```powershell
+.\start-cli.bat                 # from a clone (./start-cli.sh on macOS and Linux)
+.\start-cli.bat --mode chat     # every argument goes to the console; --help lists them
+workroom-cli.cmd                # in the Windows builds, beside Workroom Agent.exe
+```
+
+In the macOS and Linux builds, start the app's launcher with `--cli`
+(`./workroom-agent --cli`, or `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). The console
+reads its connection from `agent_sim/config.ini` or `~/.agent_sim/config.ini`; copy
+`agent_sim/config.ini.example` to start one. With a build, use `~/.agent_sim/config.ini`: an update
+replaces the app's folder.
 
 </details>
 
@@ -206,7 +313,28 @@ an installer and an updater that keeps your own changes; see
 - Undo a turn: files the agent wrote and files its console commands changed (a hidden Git repository
   per chat keeps the copies; your project's own `.git` is never touched).
 - A notebook the agent keeps across all chats; project instructions in `AGENTS.md`.
-- Scheduled tasks, desktop and Telegram notifications — with approvals from your phone if you want them.
+- Scheduled tasks and desktop notifications.
+
+</details>
+
+<details>
+<summary><b>Notifications, webhooks and schemes</b></summary>
+
+- Notification channels: Telegram, ntfy, Gotify, Pushover, Slack, Discord, e-mail (SMTP), Lark,
+  Feishu, Mattermost, Matrix, Zulip and a generic JSON webhook with your own body template. Each
+  chooses what it hears of: a turn finished or failed, an approval, a question, the agent's own
+  messages, webhook tasks, schemes.
+- Two-way channels answer the agent: ntfy (buttons), Matrix (words or 👍 / 👎), Zulip (words),
+  Telegram (buttons and replies), your server (through the generic webhook). One-way ones only
+  receive. The first answer wins, wherever it comes from.
+- Your own channel: a Python file in the channels folder — the form in Settings is drawn from its
+  fields ([docs/CHANNELS.en.md](docs/CHANNELS.en.md)); "Copy the guide for an AI" writes it for you.
+- Webhooks with their own token, folder, instructions and permission mode; Git commit or push, a
+  command and a notification after the run; a status address; `--server` for a machine without a
+  screen ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md)).
+- Schemes: blocks with their own prompts, tools, MCP and subagents, linked by conditions; a main
+  block that checks the result and sends work back; a step limit; actions after a finished run
+  ([docs/SCHEMES.en.md](docs/SCHEMES.en.md)).
 
 </details>
 
@@ -247,15 +375,19 @@ work too. Models that call tools well do best — the agent edits files and runs
 **Does my code go anywhere?** Only to the model server you configure. If that is a local llama.cpp,
 nothing leaves your computer.
 
-**Why is the agent a separate engine?** The engine (`agent_sim`) also runs on its own from the command
-line. The desktop app runs one engine process per chat and never changes the engine's configuration or
-sources. Its repository will be linked here when it is published.
+**Why is the agent a separate engine?** The engine (`agent_sim/` in this repository) also runs on its
+own, as a console agent (`--cli`). The desktop app runs one engine process per chat and never changes
+the engine's configuration.
 
 **Where is my data?** In the app's data folder (**Settings → About** opens it): chats in SQLite,
 settings, the notebook, attachments. The API key is protected with Windows DPAPI, or the system
 keyring on Linux. `scripts/recover_chats.py` finds chats deleted from the database in a copy of the folder.
 
-**macOS?** Not tested yet.
+**macOS?** It runs with `./setup.sh` and `./start.sh`, and makes its own app in Applications; it has
+not been tested on a real Mac yet, so reports are welcome.
+
+**Can I answer the agent from my phone?** Yes: with Telegram, ntfy, Matrix or Zulip set up in
+Settings → Notifications, approvals and the agent's questions arrive there and can be answered.
 
 ## Known limits
 
@@ -265,6 +397,8 @@ keyring on Linux. `scripts/recover_chats.py` finds chats deleted from the databa
 - Saving a chat's cache to disk needs llama.cpp started with `--slot-save-path`; the files are large
   (hundreds of MB to a few GB for a long conversation).
 - File views and diffs are read-only: editing is the agent's work.
+- A scheme runs one block at a time (no parallel branches yet).
+- macOS is prepared but has not been tested on a real Mac.
 
 ## Development
 
@@ -274,24 +408,33 @@ keyring on Linux. `scripts/recover_chats.py` finds chats deleted from the databa
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-The tests use the real engine next to this folder and a local scripted OpenAI-compatible server — no
+The tests use the real engine (`agent_sim/`) and a local scripted OpenAI-compatible server — no
 real model is called. `scripts/demo/record.py` records the GIFs above the same way (it needs ffmpeg).
+The engine's own tests: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+
+Every commit is checked first by `scripts/check_private.py` (`setup` turns the hook on; by hand:
+`git config core.hooksPath .githooks`): no skills, MCP tools, `config.ini`, chats or keys from the
+engine's folder, and no file that names your home folder.
 
 ```text
-agent_sim_gui/
-├── main.py                 # entry point
+workroom-agent/
+├── main.py                 # entry point: the window, or --cli for the console (sim_gui/launch.py)
+├── agent_sim/              # the engine: the agent, its tools, MCP, skills, subagents, its console
 ├── sim_gui/
 │   ├── app.py              # start-up, the fallback Qt window
 │   ├── web_host.py         # the Chrome/Edge window, local WebSocket and pages
 │   ├── bridge.py           # the page's requests, chats, streaming
+│   ├── channel_hub.py      # notification channels at work: cards, answers
+│   ├── webhooks.py         # the webhook server and its runs
+│   ├── schemes.py          # schemes: blocks, links, the main block
 │   ├── terminal_host.py    # the chats' consoles
 │   ├── engine/             # the engine process: worker, model gate, slots, hooks, review…
-│   ├── services/           # settings, storage, search, skills, statistics, voice, console…
+│   ├── services/           # settings, storage, search, skills, statistics, voice, console, channels…
 │   ├── frontend/           # HTML, CSS and JavaScript of the interface, locales
 │   └── builtin_extensions/ # the turn timeline
-├── scripts/                # translations, chat recovery, demo recording
+├── scripts/                # translations, chat recovery, demo recording, the private-files check
 ├── docs/                   # guide, extension and theme formats, architecture, media
-├── packaging/              # Linux build
+├── packaging/              # release builds for Windows, macOS and Linux
 └── tests/
 ```
 
@@ -310,7 +453,7 @@ python scripts/locales.py missing todo     # what each language lacks, in Englis
 python scripts/locales.py merge todo       # the translated files back in
 ```
 
-A detailed guide to every part of the app is in [docs/GUIDE.ru.md](docs/GUIDE.ru.md) (Russian for now).
+A detailed guide to every part of the app is in [docs/GUIDE.en.md](docs/GUIDE.en.md).
 
 ## License
 

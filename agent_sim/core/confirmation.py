@@ -1,0 +1,325 @@
+"""The user's y/n/a/r before a tool acts, and the agent's questions to the user.
+
+What the user reads comes from the translations (agent_sim/locales, through i18n.t) when it is
+shown, so an app that chooses the language after start-up still gets its own. What the model reads
+back after a refusal is English.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import wraps
+from contextlib import contextmanager
+import threading
+import json
+from typing import Any, Callable
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.prompt import Prompt
+from rich.text import Text
+
+from agent_sim.core.i18n import t
+
+console = Console()
+_prompt_lock = threading.RLock()
+_permission_lock = threading.RLock()
+_session_allowed_tools: set[Callable[..., Any]] = set()
+_session_scoped_calls: set[tuple[Callable[..., Any], str]] = set()
+_active_prompts = 0
+
+DENIED = "The user declined this action."
+
+
+def confirmation_active() -> bool:
+    return _active_prompts > 0
+
+
+@contextmanager
+def prompt_transaction():
+    """Keep the whole question/reason transaction separate from other tool output."""
+    global _active_prompts
+    from agent_sim.ui.console import suspend_stream_ui
+    with _prompt_lock, suspend_stream_ui():
+        _active_prompts += 1
+        try:
+            yield
+        finally:
+            _active_prompts -= 1
+
+
+@dataclass(frozen=True)
+class ConfirmationDecision:
+    approved: bool
+    reason: str = ""
+
+    def __bool__(self) -> bool:
+        return self.approved
+
+
+def denial_message(decision, message: str) -> str:
+    """A plain n leaves the message as it is; a reason (r) goes back to the model with it."""
+    reason = getattr(decision, "reason", "").strip()
+    if not reason:
+        return message
+    return (f"{message}\nThe user's reason or instruction: {reason}\n"
+            "The action was not carried out. Take this instruction into account as you continue the "
+            "original task; do not repeat the refused call unchanged.")
+
+
+def text_of(value: str | None, **params) -> str:
+    """A translation key (as in agent_sim/locales/en.json) in the current language; any other text as it is."""
+    from agent_sim.core.i18n import table
+    if value and value in table("en"):
+        return t(value, **params)
+    return value or ""
+
+
+def _cancelled() -> bool:
+    from agent_sim.core.tool_control import _current_tool_call
+    from agent_sim.core.run_control import get_active_control
+
+    call = _current_tool_call.get()
+    control = get_active_control()
+    return bool((call and call.stop_requested.is_set()) or (control and control.cancel.is_set()))
+
+
+def _answer_words(key: str) -> set[str]:
+    """The words that mean the answer in any of the console's languages, lower case."""
+    from agent_sim.core.i18n import LANGUAGES, table
+    words = ",".join(table(code).get(key, "") for code in LANGUAGES)
+    return {word.strip().lower() for word in words.split(",") if word.strip()}
+
+
+def normalize_answer(value: str) -> str:
+    """y, n, a or r from what the user typed: the letters, or the words for them in their language."""
+    value = str(value or "").strip().lower()
+    if value in ("allowed", "allow", *_answer_words("confirm.wordsAllow")):
+        return "a"
+    if value in ("yes", *_answer_words("confirm.wordsYes")):
+        return "y"
+    if value in ("no", *_answer_words("confirm.wordsNo")):
+        return "n"
+    if value in ("reason", *_answer_words("confirm.wordsReason")):
+        return "r"
+    return value
+
+
+class _ActionPrompt(Prompt):
+    def process_response(self, value: str) -> str:
+        return super().process_response(normalize_answer(value))
+
+
+def confirm_action(message: str, title: str | None = None, default: bool = True,
+                   is_allowed=None, allow_session: Callable[[], None] | None = None,
+                   session_scope: str | None = None,
+                   color: str = "yellow", prompt_kind: str | None = None) -> ConfirmationDecision:
+    with prompt_transaction():
+        if _cancelled():
+            return ConfirmationDecision(False)
+        # A preceding queued question may have granted 'a' while we waited.
+        if is_allowed is not None and is_allowed():
+            return ConfirmationDecision(True)
+        from agent_sim.core.tool_control import _current_tool_call
+        call = _current_tool_call.get()
+        if call is not None:
+            message = f"{t('confirm.toolCall', name=call.name, id=call.call_id)}\n\n{message}"
+        return _confirm_action(message, title or t("confirm.title"), default, is_allowed, allow_session,
+                               session_scope or t("confirm.scopeTool"), color, prompt_kind)
+
+
+def _confirm_action(message, title, default, is_allowed, allow_session, session_scope, color, prompt_kind):
+    """y once, n refuse, a allow this tool for the session, r refuse with a reason."""
+    from agent_sim.ui.prompt_bridge import request
+    from agent_sim.core.permissions import get_permission_context
+
+    if get_permission_context().avoid_permission_prompts:
+        return ConfirmationDecision(False, "A background subagent cannot ask the user for permission.")
+
+    choices = ["y", "n", "a", "r"] if allow_session else ["y", "n", "r"]
+    legend = t("confirm.legendOnce")
+    if allow_session:
+        legend += "\n" + t("confirm.legendAllow", scope=session_scope)
+    legend += "\n" + t("confirm.legendReason")
+
+    def decide(answer, read_reason):
+        if _cancelled():
+            return ConfirmationDecision(False)
+        # bool results remain compatible with live /mcp allow and older prompt handlers.
+        if isinstance(answer, bool):
+            return ConfirmationDecision(answer)
+        choice = normalize_answer(str(answer or ("y" if default else "n")))
+        if choice == "a" and allow_session is not None:
+            allow_session()
+            return ConfirmationDecision(True)
+        if choice == "r":
+            reason = read_reason().strip()
+            return ConfirmationDecision(False, reason)
+        return ConfirmationDecision(choice == "y")
+
+    try:
+        handled, answer = request(prompt_kind or ("tool_confirm" if allow_session else "confirm"),
+                                  f"{title}\n{message}\n\n{legend}", default, check=is_allowed)
+        if handled:
+            def read_reason():
+                _, reason = request("text", t("confirm.reasonForAgent"))
+                return str(reason or "")
+            return decide(answer, read_reason)
+        from agent_sim.ui.console import suspend_stream_ui
+
+        # Keep classic's Live/key reader suspended for both the choice and its reason.
+        with _prompt_lock, suspend_stream_ui():
+            console.print(Panel(Text(message), title=Text(title, style=color), border_style=color))
+            console.print(legend, markup=False)
+            answer = _ActionPrompt.ask(t("confirm.ask"), choices=choices, default="y" if default else "n",
+                                       console=console)
+            return decide(answer, lambda: Prompt.ask(t("confirm.reason"), default="", console=console))
+    except (KeyboardInterrupt, EOFError):
+        return ConfirmationDecision(False)
+    except OSError as exc:
+        return ConfirmationDecision(False, f"The confirmation could not be shown: {exc}")
+
+
+def ask_text(message: str, options=None) -> str:
+    """options: the answers the agent offers; a host shows them as buttons (the default value of
+    a text question carries them), the console as a numbered list. Any other text still counts."""
+    with prompt_transaction():
+        return _ask_text(message, clean_options(options))
+
+
+def clean_options(options) -> list[str]:
+    if not isinstance(options, (list, tuple)):
+        return []
+    result = []
+    for option in options:
+        text = " ".join(str(option or "").split())[:120]
+        if text and text not in result:
+            result.append(text)
+    return result[:8]
+
+
+def _ask_text(message: str, options=()) -> str:
+    from agent_sim.ui.prompt_bridge import request
+    from agent_sim.core.permissions import get_permission_context
+
+    if get_permission_context().avoid_permission_prompts:
+        return ""
+
+    handled, answer = request("text", message, list(options) or None)
+    if handled:
+        return str(answer or "")
+    from agent_sim.ui.console import suspend_stream_ui
+
+    with suspend_stream_ui():
+        console.print(Panel(message, title=t("confirm.agentQuestion"), border_style="green"))
+        for number, option in enumerate(options, 1):
+            console.print(f"  {number}. {option}")
+        answer = Prompt.ask(t("confirm.answerPrompt"))
+        if answer.strip().isdigit() and 1 <= int(answer) <= len(options):
+            return options[int(answer) - 1]
+        return answer
+
+
+# Whether a confirmation is asked at all (True in the console).
+CONFIRMATION_INTERACTIVE: bool = True
+
+
+def set_confirmation_interactive(value: bool) -> None:
+    """Turn the interactive confirmation on or off."""
+    global CONFIRMATION_INTERACTIVE
+    CONFIRMATION_INTERACTIVE = value
+
+
+def require_confirmation(
+    message: str | None = None,
+    *,
+    title: str = "confirm.actionTitle",
+    deny_result: str = DENIED,
+    skip_if: Callable[[dict[str, Any]], bool] | None = None,
+    tool: str | None = None,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """
+    Decorator: y/n/a/r before the function runs; 'a' answers are kept in memory only.
+
+    Args:
+        message: What the user reads: a translation key or text; {name} is filled from the
+            function's argument of that name.
+        title: The question's title: a translation key or text.
+        deny_result: What the model reads when the user refuses (n): English.
+        skip_if: True for the bound arguments skips the question (the write-allow list, say).
+        tool: The tool this confirms, when the decorated function is a helper of it
+            (edit_file confirms through _edit_confirmed): permission rules, modes such as
+            acceptEdits, and the runtime's grant for the call all name the tool.
+    """
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        tool_name = tool or func.__name__
+
+        def allowed() -> bool:
+            with _permission_lock:
+                return func in _session_allowed_tools
+
+        def allow_session() -> None:
+            with _permission_lock:
+                _session_allowed_tools.add(func)
+
+        @wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            import inspect
+            from agent_sim.core.permissions import check_tool_permission, get_permission_context, is_call_granted
+            sig = inspect.signature(func)
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+            ctx = dict(bound.arguments)
+            permission = check_tool_permission(tool_name, ctx)
+            if permission.behavior == "deny":
+                get_permission_context().denial_count += 1
+                return denial_message(ConfirmationDecision(False, permission.reason), deny_result)
+            if is_call_granted(tool_name, ctx) or (permission.behavior == "allow" and permission.explicit):
+                return func(*args, **kwargs)
+            # 'a' for normal file editing means the tool for this session, as
+            # advertised in the menu. Other destructive tools stay argument-scoped.
+            from agent_sim.core.tool_meta import get_tool_meta
+            destructive = (get_tool_meta(tool_name).destructive and
+                           tool_name not in {"write_file", "edit_file", "create_directory"})
+            fingerprint = json.dumps(ctx, sort_keys=True, ensure_ascii=False, default=str)
+
+            def allowed_here():
+                if permission.behavior == "ask" and permission.explicit:
+                    return False
+                with _permission_lock:
+                    return (func, fingerprint) in _session_scoped_calls if destructive else allowed()
+
+            def allow_here():
+                if destructive:
+                    with _permission_lock:
+                        _session_scoped_calls.add((func, fingerprint))
+                else:
+                    allow_session()
+
+            if (not CONFIRMATION_INTERACTIVE and not permission.explicit) or allowed_here():
+                return func(*args, **kwargs)
+
+            if skip_if is not None and not (permission.behavior == "ask" and permission.explicit):
+                try:
+                    if skip_if(ctx):
+                        return func(*args, **kwargs)
+                except Exception:
+                    pass
+
+            def _fmt(v: Any) -> str:
+                s = str(v)
+                if len(s) <= 320:
+                    return s
+                return s[:320] + "\n" + t("confirm.truncated", total=len(s))
+
+            msg = text_of(message) or t("confirm.runTool", name=tool_name)
+            for k, v in ctx.items():
+                msg = msg.replace("{" + k + "}", _fmt(v))
+
+            options = {"session_scope": t("confirm.scopeCall")} if destructive else {}
+            decision = confirm_action(msg, title=text_of(title), is_allowed=allowed_here,
+                                      allow_session=allow_here, **options)
+            if not decision:
+                return denial_message(decision, deny_result)
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator

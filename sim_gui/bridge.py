@@ -9,17 +9,21 @@ import secrets
 from copy import deepcopy
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import time
 import uuid
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
+from PySide6.QtCore import QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from .engine.process import AgentProcess
 from .terminal_host import TerminalHost
-from .services.settings import Settings, atomic_json
+from .channel_hub import ChannelHub
+from .webhooks import WebhookServer
+from .schemes import SchemeRunner
+from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions
 from .services import workspace
 from .services import export as chat_export, extensions, notifications, search as chat_search
@@ -28,12 +32,13 @@ from .services.changes import ChangeTracker
 from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, voice
+from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, configured_servers, import_servers, server_config
 from .services.notebook import Notebook
 from .services.instructions import read_instructions, write_instructions
 
-VERSION = "0.3.0"
+from sim_gui.version import VERSION
 IMAGE_KINDS = {b"\x89PNG\r\n\x1a\n": ".png", b"\xff\xd8\xff": ".jpg", b"GIF87a": ".gif", b"GIF89a": ".gif"}
 THUMB = re.compile(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{1,400000}")
 
@@ -95,6 +100,8 @@ def file_text(data):
         return None
 # Changed without restarting a chat's engine: approvals are pushed, planning rides on each message.
 LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra",
+                # The engine's texts follow the interface's language with each message.
+                "language",
                 # Permission rules are pushed to running engines ("deny always" on a card, Settings).
                 "permission_allow", "permission_ask", "permission_deny"}
 # A turn ended by these is the network's or the model server's fault: it may be tried again.
@@ -147,6 +154,11 @@ def stale_background(session):
     session["background_running"] = 0
 
 
+def channel_docs() -> str:
+    """How to write a notification channel of your own (docs/CHANNELS.en.md), for an AI to read."""
+    return (Path(__file__).resolve().parents[1] / "docs" / "CHANNELS.en.md").read_text(encoding="utf-8")
+
+
 def temporary_folder() -> str:
     """A folder of its own in the system's Temp, for a chat started without a project."""
     root = Path(tempfile.gettempdir()) / "AgentSim"
@@ -154,6 +166,13 @@ def temporary_folder() -> str:
     folder.mkdir(parents=True, exist_ok=False)
     return str(folder.resolve())
 # Sent on demand: these can be large and do not change with every streamed token.
+# What a chat of its own may set over the app's settings (a scheme's block: its tools, MCP,
+# subagents, and in its advanced settings its model, reasoning, generation parameters and more).
+OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", "permission_allow", "permission_deny",
+               "plan_read", "ollama_host", "api_provider", "model", "model_profile", "use_think", "reasoning_effort",
+               "sampling", "model_context_tokens", "context_auto", "max_tool_concurrency", "model_silence_timeout",
+               "subagents_max_concurrent", "subagents_max_turns", "subagents_timeout", "subagents_allow_tools",
+               "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline"}
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
 VOLATILE_KEYS = ("question", "pause", "activity", "goal")
@@ -216,6 +235,13 @@ class Bridge(QObject):
         self.schedule_state = self.load_schedule_state()
         self.pending_schedules = {}
         self.replies = notifications.ReplyWatcher(self.telegram_event.emit)
+        # ntfy, Matrix, e-mail and the other channels of Settings -> Notifications.
+        self.channels = ChannelHub(self)
+        # Settings -> Webhooks: the agent started from outside (off unless switched on).
+        self.webhooks = WebhookServer(self)
+        self.webhooks.apply()
+        # Schemes: blocks with their own prompts and tools, linked into a chain (Schemes in the sidebar).
+        self.schemes = SchemeRunner(self)
         self.telegram_event.connect(self.telegram_received)
         self.processes = {}
         self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
@@ -345,15 +371,19 @@ class Bridge(QObject):
             return {}
 
     def save_layout(self, key, value):
-        if key != "settings" or not isinstance(value, dict):
+        # The settings window and the schemes window (there also the width of its block panel).
+        if key not in {"settings", "schemes"} or not isinstance(value, dict):
             raise ValueError("Unknown layout")
         try:
             width, height = int(value.get("width") or 0), int(value.get("height") or 0)
+            panel = int(value.get("inspector") or 0)
         except (TypeError, ValueError):
             raise ValueError("Unknown layout") from None
         layout = self.layout()
         layout[key] = {"width": max(0, min(10000, width)), "height": max(0, min(10000, height)),
                        "maximized": bool(value.get("maximized"))}
+        if key == "schemes":
+            layout[key]["inspector"] = max(0, min(3000, panel))
         atomic_json(self.settings.directory / "ui-layout.json", layout)
         return layout
 
@@ -408,7 +438,7 @@ class Bridge(QObject):
         return round(1000 / max(5, min(60, int(self.settings.values["render_fps"]))))
 
     def worker_options(self):
-        ui = {"protected_key", "theme", "language", "font_size", "render_fps",
+        ui = {"protected_key", "theme", "font_size", "render_fps",
               "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
               "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
               "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes",
@@ -420,7 +450,8 @@ class Bridge(QObject):
               # Slots ride on each message, so switching them needs no new engine.
               "llama_slots", "mark_unread", "show_message_tokens", "schedules_enabled", "schedules", *GUARD_KEYS,
               "show_draft_marks", "auto_retry_enabled", "auto_retry_attempts", "auto_retry_delay", "fallback_model",
-              "tray_enabled", "tray_keep_running", "tray_items", "custom_icons", "app_logo",
+              "tray_enabled", "tray_close_to_tray", "tray_notifications", "tray_items", "custom_icons", "app_logo",
+              "setup_done", "update_check", "update_skipped", "update_checked",
               "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
               # Sent with each message, or the app's own: none of them needs a new engine.
               "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
@@ -432,7 +463,10 @@ class Bridge(QObject):
               "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
               "voice_enabled", "voice_url", "voice_api", "voice_language", "voice_model", "voice_auto_send",
               "terminal_shell", "terminal_share", "terminal_share_chars", "terminal_timeout", "terminal_tab_side",
-              "anim_thinking", "anim_tool", "anim_size"}
+              "anim_thinking", "anim_tool", "anim_size",
+              # Notification channels, webhooks and schemes are the app's: their secrets never reach an engine.
+              "notify_channels", "protected_channel_secrets", "webhooks_enabled", "webhooks_host", "webhooks_port",
+              "webhooks_public_url", "webhook_hooks", "protected_hook_tokens", "schemes"}
         options = {key: value for key, value in self.settings.values.items() if key not in ui}
         # The turn's timeline is kept while its tab (a built-in extension) is on.
         options["turn_timeline"] = "turn-timeline" not in (self.settings.values.get("builtin_extensions_off") or [])
@@ -505,6 +539,135 @@ class Bridge(QObject):
         result = self.settings.public()
         self.notify("settings", result)
         return result
+
+    def question_to_user(self, session, payload):
+        """An approval or the agent's question for the user: the tray, the channels, Telegram."""
+        identifier = session["id"]
+        self.attention(session, "question" if payload.get("kind") == "text" else "approval", payload)
+        if payload.get("kind") == "text" and self.settings.telegram_answers_ready():
+            self.ask_by_telegram(session, payload)  # the message to reply to is the notification
+        elif payload.get("kind") != "text" and self.settings.telegram_approvals_ready():
+            # At the computer the card is usually answered at once: the phone hears of it only
+            # when the window is in the background, or after a while.
+            delay = 0 if not self.window_focused else APPROVAL_GRACE
+            QTimer.singleShot(delay * 1000, lambda sid=identifier, qid=payload.get("id"): self.approval_later(sid, qid))
+        else:
+            self.notify_waiting(session, payload)
+
+    # The first-run setup ---------------------------------------------------------------------
+    def finish_setup(self, args):
+        """The setup's choices, saved as the Settings window saves them. Skipped, it saves only
+        that it ran, and what the user picked before skipping (the language, the theme)."""
+        updates = {"setup_done": True}
+        for key in ("language", "theme"):
+            if args.get(key):
+                updates[key] = str(args[key])
+        if "update_check" in args:
+            updates["update_check"] = bool(args["update_check"])
+        url = str(args.get("url") or "").strip()
+        if url:
+            provider = str(args.get("provider") or "auto")
+            updates.update(ollama_host=url, api_provider=provider if provider in providers.PROVIDERS else "auto",
+                           model=str(args.get("model") or "")[:200])
+        if str(args.get("key") or "").strip():
+            updates["api_key"] = str(args["key"]).strip()
+        return self.update_configuration(updates)
+
+    # Settings in one file, for another computer (Settings -> Profiles) -------------------------
+    def export_settings(self):
+        path, _ = QFileDialog.getSaveFileName(self.dialog_parent(), self.settings.text("settingsExport"),
+                                              str(Path.home() / "workroom-agent-settings.json"), "JSON (*.json)")
+        if not path:
+            return None
+        data = settings_transfer.export(self.settings.values, DEFAULTS, VERSION)
+        atomic_json(Path(path), data)
+        return {"path": path, "count": len(data["settings"])}
+
+    def import_settings(self):
+        path, _ = QFileDialog.getOpenFileName(self.dialog_parent(), self.settings.text("settingsImport"), str(Path.home()),
+                                              "JSON (*.json);;All files (*)")
+        if not path:
+            return None
+        if Path(path).stat().st_size > 20_000_000:
+            raise ValueError("The file is too large for settings")
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        except ValueError:
+            raise ValueError("This is not a Workroom Agent settings file") from None
+        updates, schemes = settings_transfer.read(data, DEFAULTS)
+        result = self.update_configuration(updates)
+        taken = 0
+        for row in schemes[:100]:
+            if not isinstance(row, dict):
+                continue
+            # A folder of the other computer: the scheme then works in the default one.
+            if row.get("project") and not Path(str(row["project"])).expanduser().is_dir():
+                row = {**row, "project": ""}
+            try:
+                self.schemes.save(row)
+                taken += 1
+            except ValueError:
+                continue
+        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken}
+
+    # Updates from GitHub Releases --------------------------------------------------------------
+    def start_update_checks(self):
+        """The window's app: the first check a little after start, then every few hours (each one
+        asks GitHub only when a day has passed since the last)."""
+        self.update_timer = QTimer(self)
+        self.update_timer.timeout.connect(self.auto_update_check)
+        self.update_timer.start(6 * 3600 * 1000)
+        QTimer.singleShot(20000, self.auto_update_check)
+
+    def auto_update_check(self):
+        values = self.settings.values
+        if not values.get("update_check", True) or time.time() - float(values.get("update_checked") or 0) < 86400:
+            return
+        task = Task(self.check_update)
+        self.tasks.add(task)
+
+        def done(found, error):
+            self.tasks.discard(task)
+            if error is not None:
+                return  # offline, or GitHub did not answer: the next check tries again
+            self.update_checked(found)
+            if found.get("available") and found["version"] != values.get("update_skipped"):
+                self.notify("update", found)
+        task.signals.done.connect(done)
+        self.pool.start(task)
+
+    def check_update(self, manual=False):
+        """In a worker thread: what GitHub has (kept for "install"), against this version."""
+        release = app_updates.latest()
+        self.update_release = release
+        return {"available": bool(release["version"]) and app_updates.newer(release["version"], VERSION),
+                "version": release["version"], "current": VERSION, "page": release["page"], "notes": release["notes"],
+                "install": app_updates.installer_for(release) is not None, "manual": manual}
+
+    def update_checked(self, found):
+        """Back on the app's thread: when it was asked, so the next check waits a day."""
+        self.settings.values["update_checked"] = time.time()
+        self.settings.keep()
+        return found
+
+    def install_update(self, identifier):
+        """The Windows installer: downloaded, checked, started; the app quits so it can replace it.
+        Anywhere else the release's page opens, where the user takes the right file."""
+        release = getattr(self, "update_release", None)
+        asset = app_updates.installer_for(release) if release else None
+        if asset is None:
+            if release and release.get("page", "").startswith("https://github.com/"):
+                QDesktopServices.openUrl(QUrl(release["page"]))
+            self.reply(identifier, {"opened": True})
+            return
+        folder = self.settings.directory / "updates"
+
+        def started(path):
+            if not QProcess.startDetached(str(path), []):
+                raise ValueError("The installer did not start")
+            QTimer.singleShot(1500, QApplication.instance().quit)
+            return {"started": True}
+        self.background(identifier, lambda: app_updates.download(asset, folder), started)
 
     def profile_action(self, method, args):
         """Settings -> Profiles. Applying one is a change of settings like any other: chats take it
@@ -1016,7 +1179,7 @@ class Bridge(QObject):
                 extensions.install_example(self.settings.directory, str(args.get("name", "")))
                 self.reply(identifier, self.extensions_view())
             elif method == "extension_docs":
-                self.reply(identifier, extensions.docs(self.settings.values.get("language", "ru")))
+                self.reply(identifier, extensions.docs(self.settings.values.get("language", "en")))
             elif method == "context_breakdown":
                 # Counted by the chat's engine; the answer arrives as the chat's context_breakdown.
                 process = self.processes.get(args["id"])
@@ -1227,6 +1390,30 @@ class Bridge(QObject):
                     parser.read(Path(options["engine_path"]) / "config.ini", encoding="utf-8")
                     key = os.environ.get("AGENT_SIM_API_KEY") or parser.get("agent_sim", "api_key", fallback="")
                 self.background(identifier, lambda: workspace.discover_models(options, key))
+            # The first-run setup: known servers, the local ones that answer, a server checked
+            # with the key typed for it (which goes no further than Python), the choices saved.
+            elif method == "setup_presets":
+                self.reply(identifier, {"presets": providers.PRESETS, "has_api_key": self.settings.public().get("has_api_key"),
+                                        "host": self.settings.values.get("ollama_host", "")})
+            elif method == "setup_detect":
+                self.background(identifier, providers.detect_local)
+            elif method == "setup_check":
+                url, key = str(args.get("url") or "").strip(), str(args.get("key") or "").strip()
+                if not key and args.get("saved_key"):
+                    key = self.settings.api_key()
+                self.background(identifier, lambda: providers.list_models(url, key))
+            elif method == "setup_finish":
+                self.reply(identifier, self.finish_setup(args))
+            elif method == "settings_export":
+                self.reply(identifier, self.export_settings())
+            elif method == "settings_import":
+                self.reply(identifier, self.import_settings())
+            elif method == "update_check":
+                self.background(identifier, lambda: self.check_update(manual=True), self.update_checked)
+            elif method == "update_skip":
+                self.reply(identifier, self.update_configuration({"update_skipped": str(args.get("version") or "")[:40]}))
+            elif method == "update_install":
+                self.install_update(identifier)
             elif method == "diagnostics":
                 process = self.processes.get(args["id"])
                 self.reply(identifier, process.diagnostics if process else self.last_diagnostics.get(args["id"], ""))
@@ -1271,6 +1458,39 @@ class Bridge(QObject):
                 from .web_host import save_window_state
                 save_window_state(self.settings.directory, args)
                 self.reply(identifier, True)
+            elif method == "schemes":
+                self.reply(identifier, self.schemes.public())
+            elif method == "scheme_save":
+                self.reply(identifier, self.schemes.save(args))
+            elif method == "scheme_delete":
+                self.reply(identifier, self.schemes.delete(str(args.get("id") or "")))
+            elif method == "scheme_run":
+                self.reply(identifier, self.schemes.start(str(args.get("id") or ""), str(args.get("task") or "")))
+            elif method == "scheme_stop":
+                self.reply(identifier, self.schemes.stop(str(args.get("run") or "")))
+            elif method == "webhooks":
+                self.reply(identifier, self.webhooks.public())
+            elif method == "webhooks_configure":
+                self.reply(identifier, self.webhooks.configure(args))
+            elif method == "webhook_save":
+                self.reply(identifier, self.webhooks.save(args))
+            elif method == "webhook_delete":
+                self.reply(identifier, self.webhooks.delete(str(args.get("id") or "")))
+            elif method == "channels":
+                self.reply(identifier, self.channels.public())
+            elif method == "channel_save":
+                self.reply(identifier, self.channels.save(args))
+            elif method == "channel_delete":
+                self.reply(identifier, self.channels.delete(str(args.get("id") or "")))
+            elif method == "channel_test":
+                self.background(identifier, self.channels.test(str(args.get("id") or "")))
+            elif method == "channel_folder":
+                folder = self.channels.folder()
+                folder.mkdir(parents=True, exist_ok=True)
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+                self.reply(identifier, True)
+            elif method == "channel_docs":
+                self.reply(identifier, channel_docs())
             elif method == "notify_test":
                 token = str(args.get("token") or "").strip() or self.settings.telegram_token()
                 chat = str(args.get("chat_id") or "").strip() or self.settings.values.get("telegram_chat_id", "")
@@ -1377,6 +1597,11 @@ class Bridge(QObject):
             current["model"] = str(args["model"])
         if args.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
             current["permission_mode"] = args["permission_mode"]
+        # A scheme's block keeps its own tools, MCP and subagents, whoever writes to its chat.
+        for key, value in ((session or {}).get("overrides") or {}).items():
+            if key in OVERRIDABLE:
+                # Its generation parameters go over the app's, one by one.
+                current[key] = {**(current.get("sampling") or {}), **value} if key == "sampling" else value
         if pictures and not current.get("vision_enabled"):
             # The model sees pictures through the engine's view_image tool, which needs vision on.
             self.settings.save({"vision_enabled": True})
@@ -1506,7 +1731,8 @@ class Bridge(QObject):
                       # What the user ran in the chat's console since the agent was last told.
                       "terminal": self.terminal_host.unseen(session["id"]),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
-                      "sampling": sampling.request_fields(self.settings.values["sampling"], self.settings.values["sampling_extra"])})
+                      "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
+                                                          self.settings.values["sampling_extra"])})
         return session
 
     def slot_plan(self, sid):
@@ -1757,12 +1983,15 @@ class Bridge(QObject):
                 self.goal_pause(session, "error", str(exc)[:300])
 
     def make_shortcut(self, folders=None):
-        """Settings -> About: a shortcut that opens the app with no console window (Windows)."""
+        """Settings -> About: a shortcut that opens the app with no console window (Windows), or
+        Workroom Agent.app in ~/Applications (macOS)."""
         from sim_gui.app import app_icon
         from sim_gui.services import shortcut
         from sim_gui.tray import logo_icon
-        icon = shortcut.save_icon(logo_icon(self.settings.values.get("app_logo") or "", app_icon()),
-                                  self.settings.directory / "agent-sim.ico")
+        logo = logo_icon(self.settings.values.get("app_logo") or "", app_icon())
+        if sys.platform == "darwin":
+            return shortcut.make_mac_app(logo, folders[0] if folders else None)
+        icon = shortcut.save_icon(logo, self.settings.directory / "agent-sim.ico")
         return shortcut.make(icon, folders)
 
     # Network trouble: try again, then the fallback model ----------------------------------------
@@ -2138,6 +2367,8 @@ class Bridge(QObject):
                 self.tool_cache["mcp"][row["name"]] = {key: row.get(key) for key in ("status", "error", "tools")}
         atomic_json(self.settings.directory / "tool_catalog.json", self.tool_cache)
         self.notify("tools", self.tool_cache)
+        if self.tool_cache.get("builtins") and self.schemes.waiting:
+            QTimer.singleShot(0, self.schemes.tools_known)
 
     def catalog(self):
         return {**self.settings.catalog(), "tools": self.tool_cache, "probing": self.probe is not None}
@@ -2299,9 +2530,11 @@ class Bridge(QObject):
         return session
 
     def start_process(self, session, options):
-        # On the fallback model the engine gets that model's key, not the main server's.
-        key = external_models.keys(self.settings.values["external_agents"]).get(options["fallback_profile"], "") \
-            if options.get("fallback_profile") else self.settings.api_key()
+        # On the fallback model, or a scheme block's own one, the engine gets that model's key,
+        # not the main server's.
+        chosen = options.get("fallback_profile") or options.get("model_profile")
+        key = external_models.keys(self.settings.values["external_agents"]).get(chosen, "") \
+            if chosen else self.settings.api_key()
         process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
                                secrets={"external_keys": external_models.keys(self.settings.values["external_agents"])})
         self.processes[session["id"]] = process
@@ -2398,12 +2631,18 @@ class Bridge(QObject):
             if process is not None and self.processes.get(session["id"]) is process:
                 process.write({"type": "answer", "id": payload.get("id"), "value": value})
 
+        text, fmt, silent = str(payload.get("text") or ""), str(payload.get("format") or "text"), bool(payload.get("silent"))
+        title = f"Workroom Agent · {session.get('title') or self.settings.text('untitled')}"
+        channels_told = self.channels.notify("agent", title, text, session, "low" if silent else "normal")
         if not self.settings.notifications_ready():
-            answer({"ok": False, "error": "Notifications are turned off in Settings -> Notifications."})
+            if channels_told:
+                self.last_notified[session["id"]] = time.time()
+                answer({"ok": True, "channels": channels_told})
+            else:
+                answer({"ok": False, "error": "Notifications are turned off in Settings -> Notifications."})
             return
         self.last_notified[session["id"]] = time.time()
         token, chat = self.settings.telegram_token(), self.settings.values["telegram_chat_id"]
-        text, fmt, silent = str(payload.get("text") or ""), str(payload.get("format") or "text"), bool(payload.get("silent"))
         task = Task(lambda: notifications.send(token, chat, text, fmt, silent))
         self.tasks.add(task)
 
@@ -2448,10 +2687,24 @@ class Bridge(QObject):
             detail = str(view.get("title") or question.get("message") or "") if kind == "approval" else str(question.get("message") or "")
         else:
             detail = next((block["text"] for block in reversed(last.get("blocks") or []) if block["type"] == "content"), "")
+        failed = bool(not question and (last.get("interrupted") or last.get("cancelled")))
         self.notify("attention", {"kind": kind, "id": session["id"], "title": session.get("title") or "",
                                   "detail": " ".join(detail.split())[:300], "elapsed": last.get("elapsed") if not question else None,
-                                  "failed": bool(not question and (last.get("interrupted") or last.get("cancelled"))),
-                                  "subagent": (question or {}).get("subagent_name") or ""})
+                                  "failed": failed, "subagent": (question or {}).get("subagent_name") or ""})
+        try:
+            self.channels.attention(session, "failed" if failed else kind, question, " ".join(detail.split())[:1500])
+        except Exception as exc:  # a broken channel never stops the chat
+            print("Channels: " + str(exc))
+
+    def answer_url(self) -> str:
+        """Where a channel's own server posts answers (the generic webhook): the app's webhook
+        server, when it is on."""
+        server = getattr(self, "webhooks", None)
+        return server.answer_url() if server is not None else ""
+
+    def run_task(self, function, done=None):
+        """function on a pool thread; done(value, error) back on this one."""
+        self.telegram_task(function, done)
 
     def telegram_task(self, function, done=None):
         task = Task(function)
@@ -2669,6 +2922,16 @@ class Bridge(QObject):
         if event["type"] in {"spawn_session", "session_status"}:
             self.agent_request(session, event)
             return
+        if event["type"] == "scheme_ask":
+            # A scheme block's ask_previous_block: the block before it answers, or the tool asks the user.
+            payload = event.get("payload") or {}
+            if not self.schemes.ask(identifier, {"id": payload.get("id"), "message": payload.get("question")}, tool=True):
+                process = self.processes.get(identifier)
+                alone = self.schemes.alone(identifier)  # nobody at the computer: the block decides itself
+                if process:
+                    process.write({"type": "answer", "id": payload.get("id"),
+                                   "value": {"answer": alone} if alone else {"ask_user": True}})
+            return
         if event["type"] == "notify_send":
             self.notification_request(session, event.get("payload") or {})
             return
@@ -2765,17 +3028,14 @@ class Bridge(QObject):
         if event["type"] == "telemetry" and isinstance(event.get("payload"), dict) and "llama_slots" in event["payload"]:
             self.llama_total = max(0, int(event["payload"]["llama_slots"] or 0))
         if event["type"] == "question" and isinstance(event.get("payload"), dict):
-            payload = event["payload"]
-            self.attention(session, "question" if payload.get("kind") == "text" else "approval", payload)
-            if payload.get("kind") == "text" and self.settings.telegram_answers_ready():
-                self.ask_by_telegram(session, payload)  # the message to reply to is the notification
-            elif payload.get("kind") != "text" and self.settings.telegram_approvals_ready():
-                # At the computer the card is usually answered at once: the phone hears of it only
-                # when the window is in the background, or after a while.
-                delay = 0 if not self.window_focused else APPROVAL_GRACE
-                QTimer.singleShot(delay * 1000, lambda sid=identifier, qid=payload.get("id"): self.approval_later(sid, qid))
-            else:
-                self.notify_waiting(session, payload)
+            # A scheme block's question may go to the block that handed it the work first.
+            text = event["payload"].get("kind") == "text"
+            if not (text and self.schemes.ask(identifier, event["payload"])):
+                alone = self.schemes.alone(identifier) if text else ""
+                if alone and self.processes.get(identifier):
+                    self.processes[identifier].write({"type": "answer", "id": event["payload"].get("id"), "value": alone})
+                else:
+                    self.question_to_user(session, event["payload"])
         if event["type"] == "turn_timeline":
             # What the turn's time went on (the "Turn timeline" tab): the last 20 turns.
             turn = event.get("payload") or {}
@@ -2804,6 +3064,11 @@ class Bridge(QObject):
         if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
             self.attention(session, "finished")
+            if identifier in self.webhooks.runs:
+                last = session["messages"][-1] if session["messages"] else {}
+                self.webhooks.finished(identifier, bool(last.get("interrupted") or last.get("cancelled")))
+            if session.get("scheme_block"):
+                self.schemes.finished(identifier)
             # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
             if identifier != self.visible and self.settings.values.get("mark_unread", True):
                 session["unread"] = True
@@ -2811,6 +3076,14 @@ class Bridge(QObject):
             self.forget_telegram_question((event.get("payload") or {}).get("id"))
         if event["type"] == "worker_exit" and self.telegram_questions:
             self.forget_telegram_question(sid=identifier)
+        if event["type"] == "question_resolved" and self.channels.cards:
+            self.channels.forget((event.get("payload") or {}).get("id"))
+        if event["type"] == "worker_exit" and self.channels.cards:
+            self.channels.forget(sid=identifier)
+        if event["type"] == "worker_exit" and identifier in self.webhooks.runs:
+            self.webhooks.finished(identifier, failed=True)
+        if event["type"] == "worker_exit" and session.get("scheme_block"):
+            self.schemes.finished(identifier, failed=True)
         if event["type"] in {"subagent_status", "subagent_event"}:
             self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
         if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
@@ -2874,7 +3147,7 @@ class Bridge(QObject):
             return path
         labels = chat_export.labels_from(self.settings.text)
         document = chat_export.to_markdown(session, labels) if kind == "markdown" else \
-            chat_export.to_html(session, labels, self.settings.values.get("language", "ru"))
+            chat_export.to_html(session, labels, self.settings.values.get("language", "en"))
         Path(path).write_text(document, encoding="utf-8")
         return path
 
@@ -2977,6 +3250,9 @@ class Bridge(QObject):
         self.schedule_timer.stop()
         self.fallback_timer.stop()
         self.replies.close()
+        self.channels.close()
+        self.webhooks.close()
+        self.schemes.close()
         self.terminal_host.close()
         self.probe_queue.clear()
         if self.probe is not None:

@@ -1,0 +1,4 @@
+description: Carry out a bounded implementation or investigation under inherited permissions.
+model: inherit
+max_turns: 1000
+permission_mode: default

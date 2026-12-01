@@ -1,0 +1,47 @@
+{
+  "format": "agent-sim-theme",
+  "version": 1,
+  "name": "Polar Pulse",
+  "base": "dark",
+  "colors": {
+    "bg": "#101220",
+    "sidebar": "#0C0E19",
+    "panel": "#141726",
+    "card": "#1A1E30",
+    "ink": "#EDF0FC",
+    "muted": "#AAB2CA",
+    "subtle": "#8993AE",
+    "line": "#31374D",
+    "hover": "#252B41",
+    "accent": "#63E5F5",
+    "accent-hover": "#A3F3FC",
+    "accent-soft": "#18343F",
+    "on-accent": "#071A21",
+    "green": "#77E3A2",
+    "code": "#0D0F1B",
+    "danger": "#FF7D89",
+    "warn": "#FFA06C"
+  },
+  "fonts": {
+    "ui": "\"Segoe UI Variable\", \"Segoe UI\", sans-serif",
+    "serif": "Georgia, Cambria, serif",
+    "code": "\"Cascadia Code\", Consolas, monospace"
+  },
+  "chat": {
+    "user-message-bg": "#162830",
+    "user-message-text": "#DBF6FA",
+    "user-message-border": "#2C4954"
+  },
+  "composer": {
+    "border": "#46516A",
+    "border-focus": "#63E5F5"
+  },
+  "tool-call": {
+    "bg": "#171825",
+    "border": "#353348",
+    "name": "#C4B8FA",
+    "output": "#C4CCDF",
+    "error": "#FF7D89"
+  },
+  "font_size": 15
+}

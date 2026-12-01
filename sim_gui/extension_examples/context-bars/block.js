@@ -1,15 +1,6 @@
 // Context bars: one line per part of the context, its bar as wide as its share of the window.
 // Data: "context" (see EXTENSIONS.md). Text goes in with textContent, never as HTML.
-const LABELS = {
-  messages: { ru: "Сообщения", en: "Messages" },
-  system_tools: { ru: "Встроенные инструменты", en: "Built-in tools" },
-  mcp_tools: { ru: "MCP-инструменты", en: "MCP tools" },
-  system_prompt: { ru: "Системный промпт", en: "System prompt" },
-  skills: { ru: "Навыки", en: "Skills" },
-  memory_files: { ru: "Файлы памяти", en: "Memory files" },
-  buffer: { ru: "Запас до автосжатия", en: "Autocompact buffer" },
-  free: { ru: "Свободно", en: "Free space" },
-};
+// Its words are in locales/<language>.json (en.json is the fallback); Workroom.t(key) reads them.
 const COLORS = {
   messages: "--ctx-messages", system_tools: "--ctx-system-tools", mcp_tools: "--ctx-mcp-tools",
   system_prompt: "--ctx-system-prompt", skills: "--ctx-skills", memory_files: "--ctx-memory-files",
@@ -24,7 +15,7 @@ function line(key, tokens, limit) {
   const row = document.createElement("div");
   row.className = "row";
   const name = document.createElement("span");
-  name.textContent = Workroom.text(LABELS[key] || { en: key });
+  name.textContent = Workroom.t(key);
   const track = document.createElement("span");
   track.className = "track";
   const fill = document.createElement("span");
@@ -42,7 +33,7 @@ Workroom.onData((data) => {
   const context = data.context;
   root.replaceChildren();
   if (!context || !context.parts) {
-    root.textContent = Workroom.text({ ru: "Пока нет данных: отправь сообщение.", en: "No data yet: send a message." });
+    root.textContent = Workroom.t("noData");
     return;
   }
   const limit = context.limit || context.used || 1;

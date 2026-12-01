@@ -20,9 +20,10 @@ EXACT_LIMIT = 8_000_000  # characters sent for exact counting at most
 
 def tool_pool(model):
     """The tools the agent's requests offer, each once."""
+    from agent_sim import embed
     seen = {}
-    for member in (model, getattr(model, "_developer", None), getattr(model, "_planner", None)):
-        for tool in getattr(member, "_tools", None) or []:
+    for pool in embed.tool_pools(model):
+        for tool in pool:
             seen.setdefault(tool.name, tool)
     return list(seen.values())
 

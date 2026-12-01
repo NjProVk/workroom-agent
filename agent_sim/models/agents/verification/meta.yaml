@@ -1,0 +1,5 @@
+description: Verify an implementation, inspect tests and report actionable regressions.
+disallowed_tools: [write_file, edit_file, create_directory]
+model: inherit
+max_turns: 1000
+permission_mode: default

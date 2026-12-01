@@ -63,8 +63,8 @@ def install_external(worker, options, keys, emit, outputs):
     if not options.get("external_agents_enabled") or not profiles:
         return []
     model = worker.model
-    pools = [member._tools for member in (model, getattr(model, "_developer", None), getattr(model, "_planner", None))
-             if isinstance(getattr(member, "_tools", None), list)]
+    from agent_sim import embed
+    pools = embed.tool_pools(model)
     disabled = set(options.get("disabled_tools", []))
     if not pools or "call_model" in disabled:
         return []

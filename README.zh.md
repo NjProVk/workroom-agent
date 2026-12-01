@@ -1,0 +1,366 @@
+<div align="center">
+
+<img src="packaging/linux/agent-sim.svg" width="88" alt="">
+
+# Workroom Agent
+
+**在你自己的 GPU 上运行 AI 智能体的桌面应用。**
+
+使用你自己的模型、文件和电脑。智能体会读取代码，在获得你批准后修改代码，<br>
+执行命令，并让 llama.cpp 的提示词缓存保持可用，使长对话也能快速响应。
+
+[![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
+![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
+![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
+![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
+![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
+![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
+
+[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · **中文** · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+
+[下载](#download) · [为什么使用](#why-workroom-agent) · [功能演示](#see-it-work) · [全部功能](#all-features) · [常见问题](#faq)
+
+</div>
+
+<br>
+
+![一条消息：智能体制订计划，经批准后编辑，运行测试并报告结果](docs/media/hero.gif)
+
+<sub>一条消息就能看到基于实际代码制订的计划和任务清单、在本次会话获批的编辑、运行前展示的每条命令、通过的测试，以及各自在单独标签页中的每项更改。视频录自应用本身，只有模型回复是预先编排的，以控制视频长度（[scripts/demo](scripts/demo)）。</sub>
+
+## 为什么使用 Workroom Agent
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🏠 数据留在你的电脑上
+
+聊天、设置、密钥和代码都保存在你的磁盘上。应用只连接**你**指定的模型服务器，可以是你 GPU 上的 llama.cpp、Ollama 或任何兼容 OpenAI 的 API。只有在你启用相应功能时，它才会连接其他服务，例如 Telegram 通知或你自己的语音服务器。
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ 为单 GPU 设计
+
+独立的规划提示词、不断变化的工具列表，或写进系统提示词的模式，都容易让 llama.cpp 重新读取整段对话。这里的规划请求和工作请求共用前缀，工具保持不变，模式随你的消息一起发送，因此服务器能在缓存中找到提示词。**每条回复都会显示缓存命中量，以及丢失缓存的原因。**
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛡️ 由你掌控
+
+每次编辑和每条命令都可以在输入框正上方等待你的批准。你可以逐段查看更改，**撤销整个回合**（包括控制台命令造成的更改），并设置总是允许、总是询问或禁止的规则。
+
+</td>
+<td valign="top">
+
+### 🎨 按自己的习惯定制
+
+你可以自己制作主题，也可以请 AI 生成。应用支持自定义图标、徽标和思考动画，支持为标签页和面板添加扩展，还能在工具调用前后运行钩子。界面提供 **15 种语言**。
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📱 在手机上回复
+
+可通过 Telegram、ntfy、Matrix、Zulip、Slack、Discord、Gotify、Pushover、电子邮件、Lark、Feishu、Mattermost 或自定义 webhook 接收通知。你可以直接从 ntfy、Matrix、Zulip、Telegram 或自己的服务器批准、拒绝操作或回答智能体的问题。接入其他服务只需一个 Python 文件。
+
+</td>
+<td valign="top">
+
+### 🔁 自动执行任务
+
+**Webhooks** 可以从外部启动智能体。例如，抓取脚本出错后发送日志，智能体修复代码并推送更改。**流程图**将各有提示词和工具的智能体模块串联成团队，依次规划、执行和审核，直到结果符合完成条件。使用 `--server` 可在无窗口模式下运行。
+
+</td>
+</tr>
+</table>
+
+## 功能演示
+
+### 半分钟即可开始
+
+首次运行会要求你选择语言和外观、模型以及工作文件夹。应用会查找电脑上正在运行的 llama.cpp、Ollama、LM Studio、vLLM 或 Jan，也可以使用 OpenRouter、OpenAI、DeepSeek、Groq、Mistral 等云服务。使用云服务时，应用会先验证你的密钥，再保存它。
+
+![首次运行：选择语言、识别本机模型服务器、选择文件夹并开始第一个任务](docs/media/setup.gif)
+
+### 与智能体共用控制台
+
+每个聊天都有自己的 shell（Windows 上是 PowerShell，Linux 上是 bash），新聊天在发出第一条消息前也一样。你运行命令后，智能体会在收到下一条消息时看到它。智能体在同一个 shell 中运行命令，你也能实时看到。
+
+![你执行一条命令，智能体在同一个控制台中接着工作](docs/media/console.gif)
+
+### 每个子智能体都有独立标签页
+
+把任务的一部分分给子智能体。每个子智能体都有自己的对话和标签页。主智能体等待时，你可以查看子智能体读取内容和推理的过程，也可以让它在后台运行。主智能体会汇总结果。启用 llama.cpp 槽位后，子智能体会占用一个空闲槽位，或者应用会将聊天缓存临时保存到服务器磁盘，从而避免之后重新读取聊天。
+
+子智能体遇到阻碍时会先问主智能体，主智能体根据聊天内容回答。只有主智能体解决不了的问题才会交给你。也可以让子智能体使用 **设置 → 其他模型** 中的模型，连接不同的服务器或提供商，并在独立标签页中工作。
+
+![两个子智能体分别审核：一个向主智能体提问并得到回答，另一个使用其他提供商的模型](docs/media/agents.gif)
+
+### 流程图：画出你的智能体团队
+
+绘制负责规划、编程或审核的模块。每个模块都有独立的系统提示词、工具（全部、只读、指定工具或无工具）、MCP 和子智能体。打开模块的高级设置，即可配置其模型和提供商、推理、温度等参数，以及 MCP 服务器、工具和允许使用的子智能体数量。连接这些模块，用自己的话写出每条连线的条件，例如“测试失败”或“布局已更改”。模块读取条件后选择路径。也可以使用现成的模板：总是、有把握时、没把握时或提及某项内容时。主模块按完成条件检查结果，如需修改，就退回再做一轮，可以继续模块的对话或重新开始。流程图上的“完成”卡片定义完成条件、可先执行的检查，以及完成后执行的操作：通知、提交、推送或部署。如果检查（例如测试）失败，输出会发送回你选中的模块。
+([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
+
+![一个流程图：用自己的话写连线条件，审核模块使用独立模型，任务退回一次后完成](docs/media/schemes.gif)
+
+### Webhooks：随时调用智能体
+
+每个 webhook 都有自己的地址、令牌、文件夹和指令。通过 `curl`、CI 或脚本的错误处理程序向它发送消息和文件，智能体就会开始工作。完成后，应用可以提交并推送更改、运行命令并向手机发送通知。运行期间的批准请求会发到双向通知渠道。在服务器上，`main.py --server` 可以无窗口运行。 ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
+
+![夜间任务失败后调用 webhook。智能体修复代码，并在编辑和推送前通过手机上的 ntfy 请求批准](docs/media/automation.gif)
+
+<sub>手机画面叠加在视频上。画面显示应用实际发送到本地 ntfy 服务器的内容，按钮也通过该服务器发送回复，和 ntfy 应用中的行为相同。</sub>
+
+### 改主意了？撤销整个回合
+
+每个回合都会保留所改文件的副本。查看更改后，点击两次即可还原。之后的回合也会一起撤销，智能体会收到文件已还原的通知。
+
+![一个回合中的文件、差异和撤销结果](docs/media/undo.gif)
+
+### 所有更改一目了然
+
+逐行查看回合中的文件更改，并与聊天开始时的状态或 Git 比较。可以逐项、逐段批准编辑，也可以一次批准整个会话中的编辑。
+
+![会话中的更改和一个文件的差异](docs/media/changes.png)
+
+### 时间花在哪里？
+
+回合时间线会显示读取提示词、推理、生成回复、每次工具调用以及等待你回应所花的时间。每个子智能体都有自己的轨道，你也可以看到服务器从缓存读取了多少提示词。
+
+![回合时间线：在同一时间轴上查看提示词读取、推理、工具和批准](docs/media/timeline.png)
+
+### 自定义外观
+
+一键切换主题，设置窗口后面的聊天会立即更新。你可以添加自己的 SVG、GIF 或 WebP 动画，在模型推理或工具运行时播放。
+
+![依次切换主题，然后显示自定义思考动画](docs/media/customize.gif)
+
+### 使用你的语言
+
+English、Русский、Українська、Polski、Deutsch、Français、Español、Português、中文、한국어、Tiếng Việt、हिन्दी、বাংলা、العربية 和 اردو。
+
+![依次展示全部十五种界面语言](docs/media/languages.gif)
+
+## 下载
+
+可直接运行的构建包在 **[发布页面](https://github.com/NjProVk/workroom-agent/releases/latest)**，内含 Python 和应用运行所需的所有组件。
+
+| 系统 | 文件 | 用法 |
+|---|---|---|
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 为当前用户安装，无需管理员权限。应用会添加到“开始”菜单，可在原位置更新。 |
+| Windows 免安装版 | `WorkroomAgent-<version>-windows-x64-portable.zip` | 解压到任意位置并运行 `Workroom Agent.exe`。 |
+| macOS 11+（Apple 芯片 / Intel） | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | 将 *Workroom Agent* 拖到“应用程序”。 |
+| Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | 用 `chmod +x` 添加执行权限后运行。 |
+| Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单。 |
+| 任意系统，精简版 | `WorkroomAgent-<version>-source.zip` | 约 5 MB，需要 Python 3.11+。在 `app/` 中依次运行 `setup` 和 `start`。 |
+
+旁边的 `SHA256SUMS.txt` 列出了各文件的校验和。构建包尚未签名。Windows 可能提示 *Windows 已保护你的电脑*（**更多信息 → 仍要运行**）。macOS 首次打开时，右键点击应用并选择 **打开**。
+
+**你还需要** Google Chrome 或 Microsoft Edge。应用会使用其中一个浏览器的应用窗口。如果两者都没有，就使用内置窗口。此外还需要一个模型，可通过 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server`、Ollama、LM Studio 或兼容 OpenAI 的 API 提供。
+
+**首次运行**时，设置向导会询问语言和外观，在本机查找模型服务器或用你的密钥连接云服务，最后询问工作文件夹。随时可通过 **设置 → 连接** 重新打开向导。应用每天在 GitHub Releases 检查一次新版本，可在 **设置 → 关于** 关闭。Windows 安装程序可以覆盖更新并保留聊天和设置。通过 **设置 → 配置档** 可将设置导出到一个文件以便在其他电脑使用，文件不含密钥。
+
+<details>
+<summary><b>从源代码运行</b></summary>
+
+引擎包含在这个仓库中（`agent_sim/`），克隆一次即可获得全部代码。
+
+在 Windows 上：
+
+```powershell
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+.\setup.bat      # 创建 .venv 并安装应用和引擎的依赖
+.\start.bat      # 打开 Workroom Agent
+```
+
+在 macOS 或 Linux 上：
+
+```sh
+git clone https://github.com/NjProVk/workroom-agent.git
+cd workroom-agent
+./setup.sh       # 用 Python 3.11+ 创建 .venv（Mac 上先运行 brew install python@3.12）
+./start.sh       # 打开 Workroom Agent
+```
+
+在 Mac 上，通过 **设置 → 关于 → 创建快捷方式** 将 *Workroom Agent.app* 添加到“应用程序”文件夹，之后可用 Launchpad 或 Spotlight 找到。快捷键中 ⌘ 的作用与 Ctrl 相同。在 Windows 上，同一按钮会将应用添加到“开始”菜单。
+
+```powershell
+.\start-console.bat    # 带控制台窗口启动，可查看应用输出
+.\.venv\Scripts\python.exe main.py --project "D:\work\my-project" --data-dir "D:\agent-data"
+.\.venv\Scripts\python.exe main.py --qt-window   # 使用内置 Qt 窗口代替 Chrome/Edge
+```
+
+在各个目标系统上运行 `python packaging/build_bundle.py full` 生成发布文件，精简包使用 `source`。添加版本标签后，`.github/workflows/release.yml` 会生成所有发布包。
+
+</details>
+
+<details>
+<summary><b>无窗口控制台</b></summary>
+
+同一套安装也可以作为终端智能体运行。`--cli` 在当前终端启动引擎自己的控制台，并使用启动时所在的文件夹。Qt 不会加载。
+
+```powershell
+.\start-cli.bat                 # 从克隆的仓库运行（macOS 和 Linux 上用 ./start-cli.sh）
+.\start-cli.bat --mode chat     # 所有参数都会传给控制台。用 --help 查看列表
+workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Agent.exe 旁边
+```
+
+使用 macOS 或 Linux 构建包时，为启动程序添加 `--cli`（`./workroom-agent --cli` 或 `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`）。控制台从 `agent_sim/config.ini` 或 `~/.agent_sim/config.ini` 读取连接设置，可复制 `agent_sim/config.ini.example` 来创建配置。使用构建包时，请使用 `~/.agent_sim/config.ini`，因为更新会替换应用文件夹。
+
+</details>
+
+## 全部功能
+
+<details>
+<summary><b>聊天和工作区</b></summary>
+
+- 工作区包含名称、一个或多个文件夹及其中的聊天，以树形结构展示。
+- 同时使用多个聊天，每个聊天都有独立的引擎进程、权限、记忆和 MCP 连接。
+- 两个聊天并排、长聊天目录、书签和可筛选的全局搜索。
+- 编辑、删除或重新发送消息，从任意消息创建聊天分支，或重新生成回复并保留旧版本。
+- “询问此内容”：选中回复中的文本，即可在下一条消息中引用。
+- 回复中的文件路径可点击。点击会打开相应文件的指定行或显示文件更改。
+- 拖放或粘贴图片和文件。
+- 从引擎命令行导入会话，将聊天导出为 Markdown 或 HTML。
+- 已删除的聊天保存在回收站。数据库每天备份。
+
+</details>
+
+<details>
+<summary><b>智能体如何工作</b></summary>
+
+- 权限模式（更改前询问、接受编辑、仅规划、完全访问）以及允许、询问和拒绝规则。
+- 每个回合前的规划步骤，可读取项目，也可针对每条消息开关。
+- 输入框上方实时显示智能体的任务清单。
+- `/goal <condition>` 让聊天逐轮继续工作，直到检查确认已满足条件。
+- 子智能体可以在后台或逐一运行，每个都有自己的对话和标签页。
+- 智能体运行期间发送的消息会等待当前步骤结束。点击 **立即发送** 则可直接送达。
+- 模型推理过久时可选择“停止思考”，之后模型会根据已有结论继续。
+- 技能：`/skill-name task` 会用你的消息运行已安装的技能，`/skills` 会列出技能。
+- MCP 服务器，包括智能体操控的浏览器，你可以观察其操作，也可以接管。
+- 钩子可在工具调用前后执行你的脚本，用于检查、拒绝、修改参数或运行代码检查器。
+- 撤销一个回合时，会还原智能体写入的文件和控制台命令修改的文件。每个聊天在一个隐藏的 Git 仓库中保存副本，不会改动项目自己的 `.git`。
+- 智能体在所有聊天间共用的笔记本，以及 `AGENTS.md` 中的项目说明。
+- 定时任务和桌面通知。
+
+</details>
+
+<details>
+<summary><b>通知、Webhooks 和流程图</b></summary>
+
+- 通知渠道包括 Telegram、ntfy、Gotify、Pushover、Slack、Discord、电子邮件（SMTP）、Lark、Feishu、Mattermost、Matrix、Zulip 以及带自定义请求正文模板的通用 JSON webhook。每个渠道都可以选择通知事件：回合完成或失败、批准请求、问题、智能体主动发送的消息、webhook 任务或流程图。
+- 双向渠道可以回答智能体：ntfy（按钮）、Matrix（文字或 👍 / 👎）、Zulip（文字）、Telegram（按钮和回复），以及你自己的服务器（通过通用 webhook）。单向渠道只能接收。应用采用最先收到的回复。
+- 自定义渠道只需在渠道文件夹放入一个 Python 文件。“设置”中的表单由该文件中的字段生成（[docs/CHANNELS.en.md](docs/CHANNELS.en.md)）。“复制给 AI 的指南”可生成说明，让 AI 帮你编写文件。
+- Webhook 有独立的令牌、文件夹、指令和权限模式。运行后可执行 Git 提交或推送、运行命令并发送通知，也可查询状态地址。无屏幕设备可使用 `--server`（[docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md)）。
+- 流程图通过条件连接模块，每个模块都有自己的提示词、工具、MCP 和子智能体。主模块检查结果并退回未完成的工作。可以设置步骤上限和运行结束后的操作（[docs/SCHEMES.en.md](docs/SCHEMES.en.md)）。
+
+</details>
+
+<details>
+<summary><b>本地模型</b></summary>
+
+- 规划请求复用工作请求的内容，因此两者共享服务器缓存。
+- 权限模式和需要批准的工具随你的消息发送。延后加载的工具通过同一个固定工具调用，工具列表保持不变。
+- llama.cpp 槽位：每个聊天保留自己的槽位，子智能体使用空闲槽位。使用 `--slot-save-path` 时，如果其他任务使用了该槽位，聊天缓存会先保存在服务器磁盘，之后再载入。
+- 上下文计量采用服务器返回的数据，并支持自动压缩。模型不再响应时，应用会停止等待。因网络中断的回合会重试，必要时改用备用模型。
+- 查看所有聊天的统计数据，包括按日期和模型统计的 token、耗时和缓存用量，以及耗时最长的回合。
+
+</details>
+
+<details>
+<summary><b>界面</b></summary>
+
+- 15 种语言，浅色、深色和自定义主题。可以让 AI 根据内置格式指南生成 JSON，再粘贴到应用中。
+- 自定义图标、徽标和动画，在模型推理或工具运行时播放 SVG、GIF、WebP 或 PNG。
+- 扩展是运行在沙箱中的小模块，可放在标签页、面板或输入框下方的一行中（[docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)）。
+- 语音输入连接自己的语音识别服务器（whisper.cpp 或兼容 OpenAI 的服务器）。
+- 各种操作均可使用键盘快捷键，也有命令面板和系统托盘图标。
+
+影响智能体工作方式的功能都可以在“设置”中关闭。
+
+</details>
+
+## FAQ
+
+**支持哪些模型？** 任何通过兼容 OpenAI 的 API 提供的模型。应用针对 llama.cpp 的 `llama-server` 优化，支持其提示词缓存、槽位及 token 计数。Ollama、OpenRouter 和其他兼容服务器也可以使用。擅长工具调用的模型效果更好，因为智能体通过工具编辑文件和执行命令。
+
+**我的代码会发到哪里？** 只会发送到你配置的模型服务器。如果使用本地 llama.cpp，数据会留在你的电脑上。
+
+**为什么引擎是独立的？** 引擎（仓库中的 `agent_sim/`）也可作为控制台智能体独立运行（`--cli`）。桌面应用为每个聊天运行一个引擎进程，并保留引擎自身的配置。
+
+**我的数据在哪里？** 在应用数据文件夹中，可通过 **设置 → 关于** 打开。里面有 SQLite 聊天记录、设置、笔记本和附件。Windows DPAPI 或 Linux 的系统密钥环会保护 API 密钥。`scripts/recover_chats.py` 可在文件夹副本中查找已从数据库删除的聊天。
+
+**支持 macOS 吗？** 可以用 `./setup.sh` 和 `./start.sh` 运行，并在“应用程序”中创建应用。目前还没有在实体 Mac 上测试，欢迎反馈运行结果。
+
+**可以用手机回复智能体吗？** 可以。在“设置 → 通知”配置 Telegram、ntfy、Matrix 或 Zulip，就能从对应渠道收到批准请求和智能体的问题，并直接回复。
+
+## 已知限制
+
+- 引擎用俄语编写批准请求。使用其他语言时，应用会根据调用生成批准卡片，点一下即可查看引擎原文。
+- 阿拉伯语和乌尔都语界面尚未镜像，消息文字则按从右到左的顺序显示。
+- 将聊天缓存写入磁盘需要用 `--slot-save-path` 启动 llama.cpp。长对话的文件会占数百 MB 到数 GB。
+- 文件及差异视图只读，由智能体执行编辑。
+- 流程图每次运行一个模块，暂不支持并行分支。
+- 已为 macOS 做好准备，但还没有在实体 Mac 上测试。
+
+## 开发
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright psutil numpy
+.\.venv\Scripts\python.exe -m playwright install chromium   # 仅在未安装 Chrome 时运行
+.\.venv\Scripts\python.exe -m pytest -q tests
+```
+
+测试使用真实引擎（`agent_sim/`）以及按脚本回复的本地 OpenAI 兼容服务器，不调用真实模型。`scripts/demo/record.py` 用同样的方式录制上面的 GIF，需要 ffmpeg。引擎本身的测试：`.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`。
+
+每次提交前都由 `scripts/check_private.py` 检查文件。`setup` 会启用该钩子，也可用 `git config core.hooksPath .githooks` 手动启用。检查会拦截来自引擎文件夹的技能、MCP 工具、`config.ini`、聊天和密钥，也会拦截提到用户主目录的文件。
+
+```text
+workroom-agent/
+├── main.py                 # 入口：打开窗口，或用 --cli 启动控制台（sim_gui/launch.py）
+├── agent_sim/              # 引擎：智能体、工具、MCP、技能、子智能体和控制台
+├── sim_gui/
+│   ├── app.py              # 启动和备用 Qt 窗口
+│   ├── web_host.py         # Chrome/Edge 窗口、本地 WebSocket 和页面
+│   ├── bridge.py           # 页面请求、聊天、流式传输
+│   ├── channel_hub.py      # 通知渠道：卡片和回复
+│   ├── webhooks.py         # webhook 服务器及其运行记录
+│   ├── schemes.py          # 流程图：模块、连线和主模块
+│   ├── terminal_host.py    # 聊天控制台
+│   ├── engine/             # 引擎进程：worker、模型队列、槽位、钩子、审核等
+│   ├── services/           # 设置、存储、搜索、技能、统计、语音、控制台、渠道等
+│   ├── frontend/           # 界面的 HTML、CSS 和 JavaScript 以及翻译
+│   └── builtin_extensions/ # 回合时间线
+├── scripts/                # 翻译、聊天恢复、演示录制及私密文件检查
+├── docs/                   # 指南、扩展和主题格式、架构、媒体
+├── packaging/              # Windows、macOS 和 Linux 的发布包
+└── tests/
+```
+
+HTML、CSS 和 JavaScript 负责呈现界面。进程、权限、文件、设置、密钥和存储由 Python 处理。无需安装 Node.js，也无需构建前端。
+
+## 翻译
+
+界面文本位于 [sim_gui/frontend/locales](sim_gui/frontend/locales)，源文件是 `en.json`。要添加语言，请复制 `en.json`，用语言代码命名文件（`pt-BR.json`），翻译各字段的值并设置 `languageName`。[scripts/locales.py](scripts/locales.py) 可检查每种语言是否完整：
+
+```powershell
+python scripts/locales.py check            # 检查每种语言是否包含全部字符串及相同的 {placeholders}
+python scripts/locales.py missing todo     # 导出缺失的英文字符串，每种语言一个文件
+python scripts/locales.py merge todo       # 合并已翻译的文件
+```
+
+应用各部分的详细说明见 [docs/GUIDE.zh.md](docs/GUIDE.zh.md)。
+
+## 许可证
+
+许可证尚未确定，将在首次公开发布前添加。

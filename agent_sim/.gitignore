@@ -1,0 +1,42 @@
+# Private: never in the engine's repository
+/skills/
+/mcp_tools/
+/config.ini
+/config.ini.txt
+/mcp_servers.json
+.env
+*.env
+
+# Your data: chats, memory, RAG bases and their backups
+/.agent_sim/
+/.runtime_project
+/chat_dumps/
+/DUMP/
+/chroma_db/
+/RAGS/
+/rag_index_folder*/
+/.RAG_BACKUP/
+*.db
+
+# Old copies kept on disk, not in the repository
+/_archive/
+/tools/old/
+* - Copy.*
+* - Copy (*).*
+
+# Caches, test leftovers, logs
+__pycache__/
+*.py[cod]
+.pytest_*/
+/.pytest_trash/
+/.pytest-tmp*/
+/.test-deps/
+/.test-cache/
+*.log
+*.tmp
+*.zip
+
+# What tools leave behind while they run
+*/Temp/*
+*/screenshots/*
+*/browser_tools_old/*

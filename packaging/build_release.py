@@ -37,7 +37,8 @@ TOP = "AgentSim"
 MANIFEST = "MANIFEST.json"
 SCRIPTS = ("install.sh", "start.sh", "update.sh", "uninstall.sh")
 
-GUI_SKIP_TOP = {".venv", "build", "dist", "tests", ".test-artifacts", "agent_sim_desktop.egg-info"}
+# agent_sim/ inside the app's folder is the engine: it goes in once, below, with the engine's own rules.
+GUI_SKIP_TOP = {".venv", "build", "dist", "tests", ".test-artifacts", "agent_sim_desktop.egg-info", "agent_sim"}
 ENGINE_SKIP_TOP = {".agent_sim", ".pytest_cache", ".pytest_trash", ".RAG_BACKUP", ".test-deps", "_archive", "DUMP",
                    "tests", ".runtime_project", "config.ini.txt", "crash.log", "work_log.log", "pasted-text.txt",
                    "rag_result.txt", "audit_task.txt", "query", "dev"}
@@ -277,7 +278,8 @@ def default_data_dir():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--engine", type=Path, default=GUI.parent / "agent_sim")
+    parser.add_argument("--engine", type=Path,
+                        default=GUI / "agent_sim" if (GUI / "agent_sim" / "core").is_dir() else GUI.parent / "agent_sim")
     parser.add_argument("--output", type=Path, default=GUI / "dist")
     parser.add_argument("--with-data", action="store_true")
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())

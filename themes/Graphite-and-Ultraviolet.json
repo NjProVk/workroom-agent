@@ -1,0 +1,47 @@
+{
+  "format": "agent-sim-theme",
+  "version": 1,
+  "name": "Graphite & Ultraviolet",
+  "base": "dark",
+  "colors": {
+    "bg": "#18181A",
+    "sidebar": "#131315",
+    "panel": "#1C1C1F",
+    "card": "#232326",
+    "ink": "#DADADD",
+    "muted": "#ACACB3",
+    "subtle": "#919199",
+    "line": "#323236",
+    "hover": "#2A2A2F",
+    "accent": "#B29AFF",
+    "accent-hover": "#C5B3FF",
+    "accent-soft": "#30293E",
+    "on-accent": "#1B1428",
+    "green": "#88BF99",
+    "code": "#121214",
+    "danger": "#EF9296",
+    "warn": "#E8A37C"
+  },
+  "fonts": {
+    "ui": "\"Segoe UI Variable\", \"Segoe UI\", sans-serif",
+    "serif": "Georgia, serif",
+    "code": "\"Cascadia Code\", Consolas, monospace"
+  },
+  "chat": {
+    "user-message-bg": "#242428",
+    "user-message-border": "#303035"
+  },
+  "composer": {
+    "bg": "#212124",
+    "border": "#47474E",
+    "border-focus": "#A98AF7"
+  },
+  "tool-call": {
+    "bg": "#1B1B1E",
+    "border": "#323236",
+    "name": "#CDCDD2",
+    "output": "#B6B6BE",
+    "error": "#EF9296"
+  },
+  "font_size": 15
+}

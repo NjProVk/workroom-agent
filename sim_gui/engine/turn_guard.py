@@ -31,23 +31,12 @@ LOOP_STUCK = ("SYSTEM EVENT: You are most likely stuck in a loop: {name} was cal
 LOOP_SUBAGENT = ("SYSTEM EVENT: Refused: {name} was called with the same arguments {count} times in a row. You are most "
                  "likely stuck in a loop. Stop, and report what you tried and where you are stuck.")
 
-TEXTS = {
-    "ru": {
-        "limit": "Ход идёт уже {minutes} мин и сделал {calls} вызовов инструментов — это предел из настроек. Что дальше?",
-        "loop": "Агент {count} раз подряд вызвал {name} с одними и теми же аргументами — похоже, он зациклился. Что дальше?",
-        CONTINUE: "Продолжать", STOP: "Остановить ход", ANSWER: "Ответить сейчас, без инструментов",
-        "nudge": "Пусть ответит, что застрял",
-    },
-    "en": {
-        "limit": "The turn has run {minutes} min and made {calls} tool calls, the limit from Settings. What next?",
-        "loop": "The agent called {name} with the same arguments {count} times in a row; it seems stuck in a loop. What next?",
-        CONTINUE: "Go on", STOP: "Stop the turn", ANSWER: "Answer now, without tools",
-        "nudge": "Have it say it is stuck",
-    },
-}
+# The user's question and buttons, from the interface's translations.
+TEXT_KEYS = {"limit": "guardLimitQuestion", "loop": "guardLoopQuestion", CONTINUE: "turnLimit_continue",
+             STOP: "turnLimit_stop", ANSWER: "turnLimit_answer", "nudge": "guardNudge"}
 DEFAULTS = {"turn_limit_enabled": False, "turn_limit_minutes": 30, "turn_limit_calls": 100, "turn_limit_timeout": 300,
             "turn_limit_default": CONTINUE, "loop_guard_enabled": True, "loop_guard_warn": 3, "loop_guard_ask": 5,
-            "loop_guard_timeout": 300, "language": "ru"}
+            "loop_guard_timeout": 300, "language": "en"}
 
 
 def signature(name, args):
@@ -79,8 +68,8 @@ class TurnGuard:
             self.last = {}  # who (main or a subagent) -> (call signature, times in a row)
 
     def text(self, key, **values):
-        texts = TEXTS.get(self.options.get("language"), TEXTS["en"])
-        return texts[key].format(**values)
+        from sim_gui.i18n import text
+        return text(self.options.get("language"), TEXT_KEYS[key], **values)
 
     # The engine calls the hook from its event loop (async tools) or a worker thread (sync ones).
     # Most calls are decided at once, with a plain answer. Only a question to the user waits: in a

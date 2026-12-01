@@ -10,7 +10,8 @@
 <папка данных>/extensions/<id>/
 ├── extension.json   описание: название, где показывать, какие данные нужны
 ├── block.js         сам блок (обычный JavaScript, без сборки и импортов)
-└── block.css        стили (по желанию)
+├── block.css        стили (по желанию)
+└── locales/         слова блока, по файлу на язык (по желанию): en.json, ru.json…
 ```
 
 - `<id>` — имя папки: 2–60 символов, строчные латинские буквы, цифры и дефис, например `my-context-chart`.
@@ -39,7 +40,7 @@
 | `data` | нет | Какие данные нужны блоку — список из таблицы ниже. Блок получает **только** перечисленное. Без поля — никаких данных. |
 | `height` | нет | Начальная высота в пикселях (40–1200, по умолчанию 160) в местах `activity` и `panel`. Дальше высота подстраивается под содержимое сама. |
 | `actions` | нет | Что блок может попросить приложение сделать для открытого чата — список из таблицы «Действия» ниже. Без поля — ничего. |
-| `names`, `descriptions` | нет | Название и описание на языках интерфейса: `{"ru": "…", "en": "…"}`. Для языка, которого нет, берутся `name` и `description`. |
+| `names`, `descriptions` | нет | Название и описание на языках интерфейса: `{"ru": "…", "en": "…"}`. Для языка, которого нет, берутся `name` и `description`. То же делают `"name"` и `"description"` в `locales/<язык>.json`. |
 
 Неизвестные значения `place`, `data` и `actions` — ошибка. Она показывается в настройках у этого расширения, и блок не загружается.
 
@@ -137,24 +138,35 @@ const box = document.createElement("div");
 document.body.append(box);
 
 Workroom.onData((data, update) => {
-  // data — только запрошенные в extension.json поля; update.language — "ru" или "en"
+  // data — только запрошенные в extension.json поля; update.language — язык интерфейса, например "ru"
   const context = data.context;
   box.textContent = context
     ? `${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(context.limit)}`
-    : Workroom.text({ ru: "Нет данных", en: "No data" });
+    : Workroom.t("noData"); // "No data" в locales/en.json, "Нет данных" в locales/ru.json
 });
 ```
+
+### Языки блока
+
+Слова блока кладите в `locales/<язык>.json`: в каждом файле плоский объект строк с одними и теми же ключами.
+
+```json
+{ "name": "Размер контекста", "description": "Насколько заполнен контекст.", "noData": "Нет данных", "used": "занято {percent}" }
+```
+
+`Workroom.t("used", { percent: "42%" })` вернёт строку на языке читателя, а если в его файле ключа нет — английскую. `"name"` и `"description"` — название и описание блока в настройках. Каждый файл — до 64 КБ.
 
 ### Что есть в `Workroom`
 
 | Что | Зачем |
 | --- | --- |
-| `Workroom.onData(callback)` | `callback(data, update)` вызывается с данными и при каждом их изменении. `update` = `{data, language, theme}`. Можно подписать несколько функций. |
-| `Workroom.language` | Язык интерфейса: `"ru"` или `"en"`. |
+| `Workroom.onData(callback)` | `callback(data, update)` вызывается с данными и при каждом их изменении. `update` = `{data, language, texts, theme}`. Можно подписать несколько функций. |
+| `Workroom.language` | Язык интерфейса, например `"ru"`, `"en"` или `"zh"`. |
 | `Workroom.place` | Где этот блок: `"activity"`, `"panel"`, `"tab"` или `"composer"`. |
 | `Workroom.openTab()` | Открыть вкладку этого расширения рядом с Code (работает, только если в `place` есть `"tab"`). |
 | `Workroom.action(name)` | Попросить приложение о действии из `actions` манифеста. Возвращает обещание. |
-| `Workroom.text({ru, en})` | Строка на языке интерфейса (если нужного нет — `en`). |
+| `Workroom.t(key, values)` | Текст блока из `locales/<язык>.json` (если в языке его нет — из `en.json`, если нет и там — сам ключ); `{имя}` в нём заменяются значениями из `values`. |
+| `Workroom.text({ru, en})` | Строка на языке интерфейса из объекта прямо в коде (если нужного нет — `en`). Для пары слов; `Workroom.t` держит тексты вне кода. |
 | `Workroom.shortNumber(n)` | `1530` → `"1.5K"`, `2400000` → `"2.4M"`. |
 
 ### Оформление

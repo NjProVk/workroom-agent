@@ -59,12 +59,32 @@ from playwright.sync_api import expect  # noqa: E402
 from test_frontend import page  # noqa: F401,E402 (fixture)
 from test_interface_additions import setting  # noqa: E402
 
-ENGINE_CARD = ("Подтверждение записи файла (diff)\nИнструмент: write_file · вызов #w1\n\nЗаписать файл: result.txt\n\n"
-               "--- /dev/null\n+++ b/result.txt\n@@ -0,0 +1 @@\n+GUI works\n\ny — выполнить один раз · n — отказать\n"
-               "a / allowed — разрешить этот инструмент до конца сессии\nr — отказать и написать причину для агента")
+DIFF = "--- /dev/null\n+++ b/result.txt\n@@ -0,0 +1 @@\n+GUI works"
 
 
-def ask(page, message=ENGINE_CARD, kind="tool_confirm"):  # noqa: F811
+def engine_card(language):
+    """An approval as the engine writes it for the console, in the interface's language."""
+    from agent_sim.core import i18n
+    i18n.set_language(language)
+    try:
+        t = i18n.t
+        return "\n".join([t("tool.writeFileTitle"), t("confirm.toolCall", name="write_file", id="w1"), "",
+                          t("tool.writeFile", path="result.txt", preview=DIFF), "", t("confirm.legendOnce"),
+                          t("confirm.legendAllow", scope=t("confirm.scopeTool")), t("confirm.legendReason")])
+    finally:
+        i18n.set_language("en")
+
+
+def engine_text(language, key):
+    from agent_sim.core import i18n
+    i18n.set_language(language)
+    try:
+        return i18n.t(key)
+    finally:
+        i18n.set_language("en")
+
+
+def ask(page, message, kind="tool_confirm"):  # noqa: F811
     from sim_gui.engine.turn_support import question_view
     view = question_view(message) if kind != "text" else None
     page.evaluate("""([message, view, kind]) => { const s = window.__fixture.session; s.status = 'waiting';
@@ -73,36 +93,33 @@ def ask(page, message=ENGINE_CARD, kind="tool_confirm"):  # noqa: F811
       window.__fixture.emit(); }""", [message, view, kind])
 
 
-def test_an_approval_reads_in_the_interface_language(page):  # noqa: F811
+@pytest.mark.parametrize("language, title, tool, once", [
+    ("de", "Datei schreiben (Diff)", "Werkzeug", "Einmal ausführen"),
+    ("ru", None, None, None), ("zh", None, None, None), ("ar", None, None, None)])
+def test_an_approval_is_the_engines_own_card_in_the_interface_language(page, language, title, tool, once):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
-    setting(page, language="de")
-    ask(page)
+    setting(page, language=language)
+    card_text = engine_card(language)
+    ask(page, card_text)
     card = page.locator('#question')
-    expect(card.locator('.question-header')).to_contain_text('write_file erlauben?')
+    lines = card_text.splitlines()
+    expect(card.locator('.question-header')).to_contain_text(title or lines[0])
     facts = card.locator('.question-facts')
-    expect(facts.locator('dt').first).to_have_text('Werkzeug')
+    if tool:
+        expect(facts.locator('dt').first).to_have_text(tool)
+    expect(facts).to_contain_text('write_file')
     expect(facts).to_contain_text('result.txt')
-    expect(facts).to_contain_text('GUI works …')  # a long argument: its first line
+    # The diff as it is; the key legend became the buttons' tips, the call's number is dropped.
+    expect(card.locator('.question-body > p')).to_have_count(4)
     expect(card.locator('.question-body > p').first).to_have_text('--- /dev/null')
-    expect(facts).not_to_contain_text('Записать файл')  # the engine's Russian is only in its own fold
-    expect(card.locator('.question-body > p')).to_have_count(4)  # the diff, without the key legend
-    engine = card.locator('details.question-engine')
-    assert engine.get_attribute("open") is None
-    expect(engine.locator('summary')).to_have_text('Meldung der Engine')
-    expect(engine.locator('pre')).to_contain_text('Подтверждение записи файла')
-    assert card.locator('[data-action="answer"][data-value="y"]').get_attribute("title") == "Nur dieses Mal ausführen"
-    # The engine's own question for a refusal's reason reads in German too.
-    ask(page, "Причина отказа для агента (Enter — без пояснения)", kind="text")
-    expect(card.locator('.question-body')).to_contain_text('Warum nicht?')
-
-
-def test_in_russian_the_engines_card_stays_as_it_was(page):  # noqa: F811
-    page.locator('[data-action="session"][data-id="fixture-session"]').click()
-    ask(page)
-    card = page.locator('#question')
-    expect(card.locator('.question-header')).to_contain_text('Подтверждение записи файла (diff)')
-    expect(card.locator('.question-facts')).to_contain_text('Записать файл')
+    expect(card.locator('.question-body')).not_to_contain_text('#w1')
     expect(card.locator('details.question-engine')).to_have_count(0)
+    tip = card.locator('[data-action="answer"][data-value="y"]').get_attribute("title")
+    assert tip and (once is None or tip == once)
+    # The engine's own question for a refusal's reason is in the same language.
+    reason = engine_text(language, "confirm.reasonForAgent")
+    ask(page, reason, kind="text")
+    expect(card.locator('.question-body')).to_contain_text(reason)
 
 
 def test_text_written_right_to_left_reads_that_way(page):  # noqa: F811

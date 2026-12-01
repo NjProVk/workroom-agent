@@ -17,7 +17,7 @@
         })[c],
     );
   const state = {
-    settings: { language: "ru", theme: "light", font_size: 15 },
+    settings: { language: "en", theme: "light", font_size: 15 },
     sessions: [],
     current: null,
     model: "",
@@ -85,7 +85,7 @@
     translations[state.settings.language]?.[key] ?? translations.en?.[key] ?? translations.ru?.[key] ?? key;
   const pluralRules = new Map();
   function plural(key, count) {
-    const language = state.settings.language || "ru";
+    const language = state.settings.language || "en";
     if (!pluralRules.has(language)) pluralRules.set(language, new Intl.PluralRules(language));
     const forms = t(key);
     return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
@@ -177,7 +177,7 @@
           : "light"
         : settings.theme;
     document.documentElement.dataset.theme = theme || "light";
-    document.documentElement.lang = settings.language || "ru";
+    document.documentElement.lang = settings.language || "en";
     const size = own?.font_size || settings.font_size || 15;
     document.documentElement.style.setProperty("--font-size", size + "px");
     document.documentElement.style.setProperty("--text-scale", size / 15);
@@ -210,7 +210,7 @@
     yesterday.setDate(today.getDate() - 1);
     if (date.toDateString() === today.toDateString()) return t("today");
     if (date.toDateString() === yesterday.toDateString()) return t("yesterday");
-    const language = state.settings.language || "ru";
+    const language = state.settings.language || "en";
     if (!dateFormats.has(language))
       dateFormats.set(language, new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }));
     return dateFormats.get(language).format(date);
@@ -223,7 +223,7 @@
     const parts = [];
     const date = message?.at ? new Date(message.at) : null;
     if (state.settings.show_message_time !== false && date && !Number.isNaN(date.getTime())) {
-      const language = state.settings.language || "ru";
+      const language = state.settings.language || "en";
       const today = date.toDateString() === new Date().toDateString();
       const key = language + (today ? ":t" : ":d");
       if (!timeFormats.has(key))
@@ -439,7 +439,7 @@
     button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : state.settings.shortcuts?.send || "Enter";
     $("#composer").classList.toggle("sending-soon", !!waiting);
     $("#composer-hint").textContent = waiting
-      ? t("sendPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "ru"))
+      ? t("sendPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : t(running ? "steerHint" : "composerHint")
       .replace(/^Enter/, state.settings.shortcuts?.send || "Enter");
     $("#prompt").placeholder = t(running ? "steerPlaceholder" : "placeholder");
@@ -577,7 +577,7 @@
 
   const numberFormats = new Map();
   function formatNumber(value) {
-    const lang = state.settings.language || "ru";
+    const lang = state.settings.language || "en";
     if (!numberFormats.has(lang)) numberFormats.set(lang, new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }));
     return numberFormats.get(lang).format(value);
   }
@@ -796,6 +796,13 @@
       if (message) setTimeout(() => revealMessage(message), 80);
     } });
   const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send() });
+  const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast });
+  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast });
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, closeModal: () => closeModal(),
+    openChat: (chat) => selectSession(chat) });
+  const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
+  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, languages: languageList, closeModal: () => closeModal(),
+    applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), rerender: () => { renderConversation(); renderPinned(true); } });
   function openTerminalTab() {
     if (state.settings.terminal_enabled === false) return;
     state.surfaceAgent = null;
@@ -1212,6 +1219,10 @@
     const session = state.current;
     const hasMessages = !!session?.messages?.length;
     $("#welcome").classList.toggle("hidden", hasMessages);
+    // "Runs locally with" the model the next message goes to; without one the line is left out.
+    const model = String(session?.model || state.settings.model || "").split(/[\\/]/).pop();
+    $("#welcome-model").textContent = model;
+    $(".welcome-project").classList.toggle("hidden", !model);
     $("#suggestions").classList.toggle("hidden", hasMessages);
     $("#welcome-bottom").classList.toggle("hidden", hasMessages);
     $("#messages").classList.toggle("hidden", !hasMessages);
@@ -1284,16 +1295,14 @@
     }
     const isText = question.kind === "text";
     const always = question.mcp ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
-    // The engine writes approvals for a console; the worker sends the facts apart from the key legend.
+    // The engine writes approvals for a console, in the interface's language; the worker sends the
+    // facts apart from the key legend, whose lines become the buttons' tips.
     const view = isText ? null : question.view;
-    const shown = localApproval(question, view);
-    const tip = (key) => shown?.options?.[key] ? ` title="${escape(shown.options[key])}"` : "";
-    const engineText = shown?.engine
-      ? `<details class="question-engine"><summary>${escape(t("approvalEngineText"))}</summary><pre>${escape(shown.engine)}</pre></details>` : "";
-    const body = shown
-      ? (shown.rows.length ? `<dl class="question-facts">${shown.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
-        shown.notes.map((note) => `<p>${escape(note)}</p>`).join("") + engineText
-      : escape(isText && ENGINE_REASON.test(question.message || "") && !russian() ? t("denyReasonPrompt") : question.message);
+    const tip = (key) => view?.options?.[key] ? ` title="${escape(view.options[key])}"` : "";
+    const body = view
+      ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+        view.notes.map((note) => `<p>${escape(note)}</p>`).join("")
+      : escape(question.message);
     // Why the main agent passed a subagent's question or approval on to the user.
     const note = question.note ? `<p class="question-note">${icon("agents")} ${escape(t("parentLeftToYou"))}: ${escape(question.note)}</p>` : "";
     const deadline = question.deadline ? `<p class="question-deadline">${icon("clock")}<span></span></p>` : "";
@@ -1302,35 +1311,8 @@
       ? `<div class="question-options" role="group" aria-label="${escape(t("questionOptions"))}">${question.options.map((option, index) =>
         `<button class="btn question-option" data-action="answer" data-value="option" data-index="${index}"><kbd>${index + 1}</kbd><span>${escape(option)}</span></button>`).join("")}</div>`
       : "";
-    target.innerHTML = `<div class="question-header">${icon(isText ? "chat" : "shield")}${escape(shown?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t("answer"))}</button><button class="btn" data-action="answer" data-value="">${escape(t("cancel"))}</button>` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    target.innerHTML = `<div class="question-header">${icon(isText ? "chat" : "shield")}${escape(view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t("answer"))}</button><button class="btn" data-action="answer" data-value="">${escape(t("cancel"))}</button>` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
-  }
-
-  /* The engine writes its approvals in Russian, for a console. In any other language the card is
-     made from the call itself: its tool and arguments, a diff as it is (it reads the same in any
-     language), the buttons' tips in the reader's language; the engine's own words stay one click
-     away. In Russian the engine's card is shown as it was. */
-  const ENGINE_REASON = /^Причина отказа/;
-  const russian = () => (state.settings.language || "ru") === "ru";
-  function localApproval(question, view) {
-    if (!view || russian()) return view;
-    const call = question.call || {};
-    const rows = call.name ? [[t("approvalToolLabel"), call.name]] : [];
-    for (const [key, value] of Object.entries(call.args || {})) {
-      if (rows.length >= 6) break;
-      if (value === null || value === undefined || typeof value === "object") continue;
-      let text = String(value);
-      const firstLine = text.split("\n")[0];
-      if (firstLine.length < text.length || text.length > 240) text = firstLine.slice(0, 240) + " …";
-      rows.push([key, text]);
-    }
-    const diff = view.notes.filter((line) => /^(\+\+\+ |--- |@@ |[+-])/.test(line));
-    return {
-      title: call.name ? t("approvalTitle").replace("{tool}", call.name) : t("question"),
-      rows, notes: diff,
-      options: { y: t("approveTip"), a: t("allowSessionTip"), n: t("denyTip"), r: t("denyReasonTip") },
-      engine: question.message || "",
-    };
   }
 
   /* A file change hunk by hunk (Settings -> Agent): each one accepted or rejected, then written as
@@ -1454,10 +1436,22 @@
       follow.on = false;
   });
   scroller.addEventListener("pointerdown", (event) => {
-    // The scrollbar sits outside the client area.
-    if (event.offsetX >= scroller.clientWidth) follow.dragging = true;
+    // The scrollbar sits outside the client area (on the left in a right-to-left page).
+    if (event.offsetX >= scroller.clientWidth || event.offsetX < 0) {
+      follow.dragging = true;
+      // Released over a frame (an extension's block, the browser tab), the button never comes
+      // up in this page and the browser goes on dragging the scrollbar with every move of the
+      // mouse: the chat follows the pointer. Frames ignore the mouse until the button is up.
+      document.body.classList.add("scrollbar-drag");
+    }
   });
-  window.addEventListener("pointerup", () => { follow.dragging = false; });
+  const dragEnded = () => {
+    follow.dragging = false;
+    document.body.classList.remove("scrollbar-drag");
+  };
+  window.addEventListener("pointerup", dragEnded);
+  window.addEventListener("pointercancel", dragEnded);
+  window.addEventListener("blur", dragEnded);
   scroller.addEventListener("scroll", () => {
     if (follow.dragging) follow.on = atEnd();
     else if (!follow.on && atEnd()) follow.on = true;
@@ -1625,7 +1619,7 @@
     const units = ["B", "KB", "MB"];
     let value = Number(bytes) || 0, unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-    return `${value.toLocaleString(state.settings.language || "ru", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+    return `${value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
   }
   async function addFiles(files) {
     let added = 0;
@@ -2845,7 +2839,7 @@
     const note = $("#sampling-extra-note");
     note.classList.toggle("error", extra === null);
     note.textContent = t(extra === null ? "samplingExtraInvalid" : "samplingExtraHelp");
-    const chips = [...keys.map((key) => `<code>${escape(t("sampling_" + key))} ${escape(values[key].toLocaleString(state.settings.language || "ru", { maximumFractionDigits: 3 }))}</code>`),
+    const chips = [...keys.map((key) => `<code>${escape(t("sampling_" + key))} ${escape(values[key].toLocaleString(state.settings.language || "en", { maximumFractionDigits: 3 }))}</code>`),
       ...(extra || []).map((key) => `<code>${escape(key)}</code>`)];
     summary.innerHTML = chips.length
       ? `<span>${escape(t("samplingSends"))}</span>${chips.join("")}<button class="link-button" data-action="sampling-reset">${escape(t("samplingResetAll"))}</button>`
@@ -3036,7 +3030,7 @@
     const draft = state.settingsDraft;
     const rows = (draft.custom_themes || []).map((theme) => {
       const active = draft.theme === "custom:" + theme.id;
-      const base = Object.fromEntries(Themes.COLORS.map((row) => [row[0], theme.base === "dark" ? row[4] : row[3]]));
+      const base = Object.fromEntries(Themes.COLORS.map((row) => [row[0], theme.base === "dark" ? row[3] : row[2]]));
       const dots = ["bg", "card", "ink", "accent", "green"].map((key) => {
         const color = theme.colors?.[key] || base[key];
         return `<i style="background:${SAFE_COLOR.test(color) ? escape(color) : "transparent"}"></i>`;
@@ -3048,7 +3042,7 @@
         `<button class="icon-button small" data-action="theme-delete" data-id="${escape(theme.id)}" title="${escape(t("themeDelete"))}" aria-label="${escape(t("themeDelete"))}">${icon("trash")}</button></div>`;
     }).join("");
     // The theme being edited on one made-up conversation, with the key behind each part.
-    const sample = Themes.preview(state.settings.language === "ru").replace('class="theme-preview"', `class="theme-preview${state.themeKeys ? " keys" : ""}"`);
+    const sample = Themes.preview(t).replace('class="theme-preview"', `class="theme-preview${state.themeKeys ? " keys" : ""}"`);
     return `<section class="theme-section"><h3>${escape(t("customThemes"))}</h3><p class="settings-description">${escape(t("customThemesHelp"))}</p>` +
       `<div class="theme-preview-head"><strong>${escape(t("themePreview"))}</strong><span class="theme-preview-actions"><span class="theme-keys-toggle"><input type="checkbox" data-action="theme-keys"${state.themeKeys ? " checked" : ""} aria-label="${escape(t("themeShowKeys"))}">${escape(t("themeShowKeys"))}</span><button class="btn" data-action="theme-preview-copy" title="${escape(t("themePreviewCopyHelp"))}">${icon("image")}${escape(t("themePreviewCopy"))}</button></span></div>${sample}<p class="theme-preview-info" id="theme-preview-info">${state.themePart ? themePartText(state.themePart) : escape(t("themeClickPart"))}</p>` +
       `<div class="theme-actions"><button class="btn" data-action="theme-docs-copy">${icon("book")}${escape(t("themeDocsCopy"))}</button><button class="btn" data-action="theme-docs-save">${icon("export")}${escape(t("themeDocsSave"))}</button><button class="btn" data-action="theme-template">${icon("code")}${escape(t("themeTemplate"))}</button></div>` +
@@ -3079,11 +3073,11 @@
     const slug = (name) => String(name || "theme").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "theme";
     switch (action) {
       case "theme-docs-copy":
-        await rpc("copy", { text: Themes.docs(state.settings.language) });
+        await rpc("copy", { text: Themes.docs() });
         toast(t("themeDocsCopied"));
         break;
       case "theme-docs-save":
-        if (await rpc("save_text_file", { name: "agent-sim-theme-format.md", text: Themes.docs(state.settings.language), kind: "md" }))
+        if (await rpc("save_text_file", { name: "agent-sim-theme-format.md", text: Themes.docs(), kind: "md" }))
           toast(t("themeFileSaved"));
         break;
       case "theme-template":
@@ -3201,7 +3195,7 @@
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "settings"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["generation", "activity"]]],
     ["agent", [["agent", "cpu"], ["prompts", "quote"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
-      ["schedules", "clock"]]],
+      ["schedules", "clock"], ["webhooks", "link"]]],
     ["tools", [["mcp", "plug"], ["builtins", "terminal"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["about", "info"]]],
@@ -3346,6 +3340,7 @@
           toggle("telegram_answers", "telegramAnswers", "telegramAnswersHelp") +
           toggle("telegram_approvals", "telegramApprovals", "telegramApprovalsHelp") +
           `<div style="height:18px"></div><button class="btn" data-action="notify-test">${icon("bell")}${escape(t("notifyTest"))}</button><div id="notify-result" class="connection-result"></div>` +
+          channelsPage.section(indexing) +
           `<h4 class="settings-subheading">${icon("monitor")}${escape(t("desktopNotifications"))}</h4>` +
           `<p class="settings-description">${escape(t("desktopNotificationsDescription"))}</p>` +
           toggle("desktop_notifications", "desktopNotificationsEnabled", "desktopNotificationsEnabledHelp") +
@@ -3364,7 +3359,7 @@
             ...(state.settingsDraft.custom_themes || []).map((row) => ["custom:" + row.id, row.name]),
           ]) +
           field("language", "language", "", [
-            ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || ({ ru: "Русский", en: "English" })[lang] || lang]),
+            ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || lang]),
           ]) +
           field("font_size", "fontSize", "", null, "number") +
           field("render_fps", "renderFps", "renderFpsHelp", null, "number") +
@@ -3399,6 +3394,7 @@
         break;
       case "provider":
         html +=
+          `<div class="setup-again"><span>${escape(t("setupAgainHelp"))}</span><button class="btn" data-action="setup-open">${icon("spark")}${escape(t("setupAgain"))}</button></div>` +
           `<p class="settings-description">${escape(t("baseUrlHelp"))}</p>` +
           field("ollama_host", "baseUrl", "") +
           `<div class="field-pair">` +
@@ -3591,6 +3587,9 @@
       case "statistics":
         html += statsPage.page(indexing);
         break;
+      case "webhooks":
+        html += webhooksPage.page(indexing);
+        break;
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
@@ -3669,6 +3668,8 @@
         break;
       case "about":
         html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail">Desktop ${escape(state.version || "")} · Python 3 · PySide6 / Qt</div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
+          `<div class="about-detail"><strong>${escape(t("updatesTitle"))}</strong>${toggle("update_check", "updateCheck", "updateCheckHelp")}` +
+          `<button class="btn" data-action="update-check-now">${icon("refresh")}${escape(t("updateCheckNow"))}</button><div id="update-result" class="connection-result" role="status"></div></div>` +
           // Windows: a shortcut that opens the window with no console beside it.
           (state.settings.can_make_shortcut ? `<div class="about-detail"><strong>${escape(t("shortcutTitle"))}</strong><br>${escape(t("shortcutHelp"))}<br><button class="btn" data-action="make-shortcut" style="margin-top:12px">${icon("link")}${escape(t("shortcutMake"))}</button><div id="shortcut-result" class="connection-result"></div></div>` : "");
         break;
@@ -3909,7 +3910,9 @@
       if (await prompts.handle(action, button.dataset) || await externals.handle(action, button.dataset) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
-          await terminalPage.handle(action) || await statsPage.handle(action, button.dataset)) return;
+          await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
+          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) ||
+          await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
           openPanel("activity");
@@ -4726,6 +4729,10 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target.dataset?.setup) {
+      setup.input(target);
+      return;
+    }
     if (target.id === "settings-search") {
       // The page being edited keeps its values while the results are shown.
       if (!target.dataset.searching) captureSettings();
@@ -4766,6 +4773,10 @@
     controls.input(event);
   });
   document.addEventListener("change", (event) => {
+    if (event.target.dataset?.setup) {
+      setup.input(event.target);
+      return;
+    }
     if (event.target.dataset?.animSlot) {
       animationChosen(event.target);
       return;
@@ -4809,6 +4820,7 @@
         applyTheme(state.settingsDraft);
     }
     controls.changed(event);
+    channelsPage.changed(event.target);
     schedulePage.changed(event);
     personalPages.changed(event);
     if (["search-period", "search-folder"].includes(event.target.id)) {
@@ -5051,6 +5063,8 @@
     else if (event.type === "attention") desktopNotify(event.payload);
     else if (event.type === "schedules") schedulePage.update(event.payload);
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
+    else if (event.type === "update") setup.showUpdate(event.payload);
+    else if (event.type === "scheme_error") toast(event.payload, true);
   }
 
   /* Windows notifications (Settings -> Notifications) while the window is not in front: a turn
@@ -5143,6 +5157,8 @@
     renderPinned();
     window.agentSimReady = true;
     reportFocus();
+    // A fresh install: language, a model and a folder before anything else.
+    if (setup.shouldOpen()) setup.open();
     // What the tray asked for while no window was open.
     for (const command of initial.commands || []) runPageCommand(command).catch((error) => toast(error.message, true));
     pollServer();
@@ -5202,7 +5218,7 @@
     window.addEventListener("beforeunload", (event) => {
       // Background commands end with the app too.
       // With the app staying in the tray, closing the window stops nothing: no question.
-      const stays = state.settings.tray_enabled !== false && state.settings.tray_keep_running;
+      const stays = state.settings.tray_enabled !== false && state.settings.tray_close_to_tray !== false;
       if (!stays && state.sessions.some((session) => ["running", "starting", "waiting"].includes(session.status) || session.background_running > 0)) {
         event.preventDefault();
         event.returnValue = "";

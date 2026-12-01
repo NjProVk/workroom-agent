@@ -11,7 +11,7 @@ from sim_gui.bridge import Bridge
 from sim_gui.services.settings import Settings, DEFAULT_ENGINE
 from test_worker_integration import api
 
-pytestmark = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="Sibling agent_sim checkout required")
+pytestmark = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 
 
 def spin_until(app, predicate, timeout=30):
@@ -317,7 +317,7 @@ def test_the_agents_question_is_answered_by_replying_in_telegram(tmp_path, monke
         assert "Which database?" in sent[0]["text"] and "Parser fix" in sent[0]["text"]
         assert bridge.telegram_questions == {71: (sid, "q1")}
         # Commands are never answers: /start comes from Telegram itself when the bot is opened.
-        for command, expected in (("/start", "/skip"), ("/help@my_bot", "/status"), ("/status", "Ждут ответа: 1")):
+        for command, expected in (("/start", "/skip"), ("/help@my_bot", "/status"), ("/status", "Waiting for an answer: 1")):
             count = len(sent)
             bridge.telegram_received({"text": command, "message_id": 3, "reply_to": None})
             spin_until(app, lambda: len(sent) > count, timeout=5)
@@ -335,7 +335,7 @@ def test_the_agents_question_is_answered_by_replying_in_telegram(tmp_path, monke
         written = len(process.written)
         bridge.telegram_received({"text": "hello?", "message_id": 6, "reply_to": None})
         spin_until(app, lambda: len(sent) == 3, timeout=5)
-        assert len(process.written) == written and "ничего не спрашивает" in sent[2]["text"]
+        assert len(process.written) == written and "not asking anything" in sent[2]["text"]
         # With one question waiting, a plain message answers it; /skip declines.
         session["question"] = {"id": "q2", "kind": "text", "message": "Name?"}
         bridge.telegram_questions = {80: (sid, "q2")}
@@ -411,6 +411,10 @@ def test_extensions_are_listed_installed_and_documented_through_the_bridge(tmp_p
         assert responses[-1]["result"]["settings"] == {"width": 980, "height": 10000, "maximized": True}
         bridge.request(json.dumps({"id": "b", "method": "bootstrap", "args": {}}))
         assert responses[-1]["result"]["layout"]["settings"]["width"] == 980
+        # The schemes window too, with the width of its block panel.
+        bridge.request(json.dumps({"id": "s", "method": "layout", "args": {"key": "schemes", "value": {"width": 1200, "height": 800, "inspector": 480}}}))
+        assert responses[-1]["result"]["schemes"] == {"width": 1200, "height": 800, "maximized": False, "inspector": 480}
+        assert responses[-1]["result"]["settings"]["width"] == 980
         bridge.request(json.dumps({"id": "x", "method": "layout", "args": {"key": "anything", "value": {}}}))
         assert responses[-1]["error"] == "Unknown layout"
         bridge.settings.save({"pinned_panels": [{"tab": "extensions", "side": "left"}]})  # the Extensions tab can be pinned

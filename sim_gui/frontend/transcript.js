@@ -433,13 +433,13 @@ window.Transcript = (() => {
       return title === "tool_" + name ? name : title;
     }
     function compactDescription(args) {
-      const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "ru");
+      const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "en");
       const how = t(args.trigger === "manual" ? "compactManual" : "compactAuto");
       return args.before ? `${how} · ${number(args.before)}${args.limit ? " / " + number(args.limit) : ""}` : how;
     }
     /* What a subagent was given: its model, tools, whether it knows the skills, and its limits. */
     function setupDescription(args) {
-      const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "ru");
+      const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "en");
       return [
         args.model,
         options.plural("toolsAvailable", Number(args.tools || 0)),

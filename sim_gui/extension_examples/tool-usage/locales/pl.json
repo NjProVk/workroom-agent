@@ -1,0 +1,5 @@
+{
+  "name": "Użycie narzędzi",
+  "description": "Liczba wywołań każdego narzędzia w tym czacie i liczba nieudanych wywołań.",
+  "noTools": "Nie wywołano jeszcze żadnego narzędzia."
+}
