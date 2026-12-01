@@ -13,6 +13,8 @@ from test_interface_additions import setting  # noqa: E402
 
 def open_chat(page):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    # Loaded: what the test sends next is for the open chat, not for the one before it.
+    expect(page.locator('#session-topline')).to_be_visible()
 
 
 def open_browser_tab(page):  # noqa: F811

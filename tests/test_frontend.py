@@ -1086,6 +1086,7 @@ def test_send_waits_a_moment_and_can_be_taken_back(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-setting="send_delay_ms"]').select_option("1000")
     page.locator('[data-action="save-settings"]').click()
+    expect(page.locator('.modal')).to_have_count(0)  # saved and applied, not only sent
     assert page.evaluate("window.__fixture.settings.send_delay_ms") == "1000"
     page.locator('#prompt').fill('Случайно отправленный текст')
     page.locator('#prompt').press('Enter')
@@ -1340,9 +1341,14 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
 
 def test_theme_blocks_change_one_part_and_inherit_the_rest(page):
     page.locator('[data-action="session"]').click()
-    style = "([selector, property]) => getComputedStyle(document.querySelector(selector))[property]"
+    css = "([selector, property]) => getComputedStyle(document.querySelector(selector))[property]"
+
+    def style(_script, args):  # the element first: a slow page may not have drawn it yet
+        expect(page.locator(args[0]).first).to_be_attached()
+        return page.evaluate(css, args)
+
     page.evaluate("document.activeElement.blur()")
-    before = page.evaluate(style, ['.composer', 'borderTopColor'])
+    before = style(css, ['.composer', 'borderTopColor'])
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
     page.locator('#theme-paste').fill('{"format": "agent-sim-theme", "version": 1, "name": "Focus", "base": "light", '
@@ -1357,13 +1363,13 @@ def test_theme_blocks_change_one_part_and_inherit_the_rest(page):
     expect(page.locator('.modal')).to_have_count(0)
     page.evaluate("document.activeElement.blur()")
     # Only the border while typing changes; the box's normal border stays the base's.
-    assert page.evaluate(style, ['.composer', 'borderTopColor']) == before
+    assert style(css, ['.composer', 'borderTopColor']) == before
     page.locator('#prompt').focus()
-    assert page.evaluate(style, ['.composer', 'borderTopColor']) == "rgb(0, 229, 255)"
-    assert page.evaluate(style, ['.message.user', 'backgroundColor']) == "rgb(230, 249, 252)"
+    expect(page.locator('.composer')).to_have_css('border-top-color', 'rgb(0, 229, 255)')
+    expect(page.locator('.message.user').first).to_have_css('background-color', 'rgb(230, 249, 252)')
     page.locator('.work-summary').first.click()
     page.locator('.tool-sequence > summary').first.click()
-    assert page.evaluate(style, ['.tool-name', 'color']) == "rgb(0, 122, 153)"
+    expect(page.locator('.tool-name').first).to_have_css('color', 'rgb(0, 122, 153)')
     page.screenshot(path=str(ARTIFACTS / "theme-blocks.png"))
 
 

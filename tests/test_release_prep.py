@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -299,7 +300,7 @@ def test_my_animation_replaces_the_spinner_while_the_model_reasons(page, tmp_pat
             break
         page.wait_for_timeout(100)
     assert saved["anim_thinking"].startswith("data:image/svg+xml;base64,") and not saved["anim_tool"]
-    assert page.evaluate("document.documentElement.hasAttribute('data-anim-thinking')")
+    expect(page.locator("html")).to_have_attribute("data-anim-thinking", re.compile(r".*"))
     # The chat is reasoning: the run status shows the animation, not the spinner.
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
     page.evaluate("""() => { const s = window.__fixture.session; s.status = 'running';

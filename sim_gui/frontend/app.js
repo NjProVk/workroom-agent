@@ -1387,9 +1387,13 @@
     closePopover();
     cancelPendingSend(false);
     saveDraft();
+    // Text typed while the chat loads is for that chat: it stays, after the chat's own draft.
+    const before = $("#prompt").value;
     // The chat beside becomes the main one, or the subagent beside belonged to the chat left.
     if (state.split && (state.split.kind === "agent" || state.split.id === identifier)) split.close();
     const session = await rpc("get_session", { id: identifier });
+    const typed = $("#prompt").value;
+    const extra = typed === before ? "" : typed.startsWith(before) ? typed.slice(before.length) : typed;
     const listed = state.sessions.find((row) => row.id === identifier);
     if (listed) listed.unread = false; // seen now
     state.surfaceAgent = null;
@@ -1404,6 +1408,10 @@
     state.permission =
       session.options.permission_mode || state.settings.permission_mode;
     restoreDraft();
+    if (extra) {
+      $("#prompt").value += extra;
+      $("#prompt").dispatchEvent(new Event("input", { bubbles: true })); // the command list, the size, the draft
+    }
     $("#messages").replaceChildren();
     renderSidebar();
     renderConversation();

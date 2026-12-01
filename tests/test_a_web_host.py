@@ -35,7 +35,8 @@ def host(tmp_path):
     pixmap = QPixmap(16, 16)
     pixmap.fill()
     settings = Settings(tmp_path / "data")
-    settings.save({"default_project": str(tmp_path)})
+    # The first-run setup is done: its dialog would cover the page on a fresh machine.
+    settings.save({"default_project": str(tmp_path), "setup_done": True})
     bridge = Bridge(settings)
     server = WebHost(bridge, FRONTEND, QIcon(pixmap), "dark", settings.directory)
     server.idle.timeout.disconnect()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import urllib.request
 import urllib.error
@@ -205,7 +206,7 @@ def test_the_main_agent_continues_a_finished_subagent(tmp_path, api):
 def test_the_user_stops_a_subagents_long_tool_with_a_reason(tmp_path, api):
     import time
     api.subagent_scenario = True
-    api.child_tool = ("run_command", {"cmd_command": "Start-Sleep -Seconds 60"})
+    api.child_tool = ("run_command", {"cmd_command": "Start-Sleep -Seconds 60" if os.name == "nt" else "sleep 60"})
     # The subagent may ask (and is told yes): this test is about stopping the call, not about approvals.
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions",
                     extra_options={"subagents_enabled": True, "subagents_can_ask": True})

@@ -735,7 +735,10 @@ def test_a_full_context_is_compacted_on_its_own_and_the_agent_is_told(tmp_path, 
         client.close()
 
 
-BUILD = "Start-Sleep -Milliseconds 1500; Write-Output 'build finished'"
+# The engine runs commands in the system's shell: PowerShell on Windows, sh elsewhere.
+BUILD = ("Start-Sleep -Milliseconds 1500; Write-Output 'build finished'" if os.name == "nt"
+         else "sleep 1.5; echo 'build finished'")
+LONG = "Start-Sleep -Seconds 60" if os.name == "nt" else "sleep 60"
 
 
 def test_a_background_command_tells_the_agent_when_it_ends(tmp_path, api):
@@ -802,7 +805,7 @@ def test_the_user_stops_a_background_command_and_the_agent_hears_of_it(tmp_path,
     def main(messages):
         users = [str(message.get("content")) for message in messages if message.get("role") == "user"]
         if "Start the server" in users[-1] and not any(message.get("role") == "tool" for message in messages):
-            return "run_command", {"cmd_command": "Start-Sleep -Seconds 60", "background": True}
+            return "run_command", {"cmd_command": LONG, "background": True}
         return None
     api.main_script = main
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions")
@@ -811,7 +814,7 @@ def test_the_user_stops_a_background_command_and_the_agent_hears_of_it(tmp_path,
         client.until("turn_finished", timeout=60)
         running = background_state(client, lambda state: state["running"] == 1)
         task = running["tasks"][0]
-        assert task["status"] == "running" and "Start-Sleep" in task["label"] and task["output"].endswith(task["id"] + ".txt")
+        assert task["status"] == "running" and LONG in task["label"] and task["output"].endswith(task["id"] + ".txt")
         client.send(type="background_stop", task_id=task["id"])
         stopped = background_state(client, lambda state: state["tasks"] and state["tasks"][0]["status"] == "stopped")
         assert stopped["running"] == 0

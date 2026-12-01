@@ -202,7 +202,7 @@ def test_only_the_switch_changes_a_setting_and_its_text_can_be_selected(page):  
     expect(switch).to_be_checked()
     # A click, or a double click to select a word for copying, on the title or the description.
     row.locator('[data-label]').click()
-    row.locator('[data-help]').dblclick()
+    row.locator('[data-help]').dblclick(position={"x": 8, "y": 8})  # on the first word, not between two
     expect(switch).to_be_checked()
     assert page.evaluate("window.getSelection().toString().trim()") != ""
     expect(page.locator('.toast', has_text='Значение по умолчанию')).to_have_count(0)
@@ -292,7 +292,9 @@ def test_the_command_palette_runs_actions_and_opens_settings(page):  # noqa: F81
     page.keyboard.press('Enter')
     expect(page.locator('.palette-modal')).to_have_count(0)
     page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'trash')")
+    expect(page.locator('.modal')).to_have_count(1)  # the trash opens once its list has come
     page.keyboard.press('Escape')
+    expect(page.locator('.modal')).to_have_count(0)
     # A setting: Settings open on its page with it in view.
     page.keyboard.press('Control+Shift+P')
     page.locator('#palette-search').fill('защита от зацикливания')

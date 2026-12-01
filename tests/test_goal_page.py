@@ -11,6 +11,8 @@ from test_frontend import page  # noqa: F401,E402 (fixture)
 
 def open_chat(page):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    # Loaded: what the test sends next is for the open chat, not for the one before it.
+    expect(page.locator('#session-topline')).to_be_visible()
 
 
 def set_goal(page, **values):  # noqa: F811

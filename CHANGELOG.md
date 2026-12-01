@@ -50,6 +50,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - The chat no longer follows the mouse pointer after its scrollbar is released over an extension's
   block or the browser tab.
+- Text typed while a chat is still opening is kept, not replaced by the chat's saved draft.
 - "Accept edits" mode now really approves file edits without asking.
 - Stopping a command waits for all its child processes.
 

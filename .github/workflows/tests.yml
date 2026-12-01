@@ -89,7 +89,8 @@ jobs:
       - name: Packages
         run: python -m pip install -r requirements.txt -r requirements-engine.txt "pytest>=8" "pytest-asyncio>=0.24" playwright psutil numpy
       - name: App tests
-        run: python -m pytest tests -q -rfE
+        # -v names each test as it ends: should Qt crash, the log still says where.
+        run: python -m pytest tests -v --tb=short -rfE
       - name: Screenshots of the page tests
         if: failure()
         uses: actions/upload-artifact@v4

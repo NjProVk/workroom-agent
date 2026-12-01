@@ -13,6 +13,8 @@ from test_interface_additions import setting  # noqa: E402
 
 def open_chat(page):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    # Loaded: what the test sends next is for the open chat, not for the one before it.
+    expect(page.locator('#session-topline')).to_be_visible()
 
 
 def change(page, script, *values):  # noqa: F811
@@ -111,6 +113,7 @@ def test_a_new_chat_has_its_console_before_the_first_message(page):  # noqa: F81
     page.locator('#prompt').fill('Что в папке?')
     page.locator('#prompt').press('Enter')
     assert wait_call(page, "send")["terminal_draft"] == draft
+    expect(page.locator('#session-topline')).to_be_visible()  # the chat is made and open
     send(page, "terminal", {"chat": "fixture-session", "kind": "adopted", "from": draft})
     send(page, "terminal", {"chat": draft, "kind": "output", "id": "d1", "text": "late.txt\n"})  # sent before the handover
     console_event(page, kind="output", id="d1", text="file.txt\n")
@@ -150,6 +153,7 @@ def test_the_console_settings_page(page):  # noqa: F811
 # -- Quoting, paths, keys --------------------------------------------------------------------------------
 def test_selected_text_is_asked_about_as_a_quote(page):  # noqa: F811
     open_chat(page)
+    expect(page.locator('#messages .message.assistant p', has_text='Готово').first).to_be_visible()
     page.evaluate("""() => {
       const node = [...document.querySelectorAll('#messages .message.assistant p')].find((p) => p.textContent.includes('Готово'));
       const range = document.createRange();
@@ -166,6 +170,7 @@ def test_selected_text_is_asked_about_as_a_quote(page):  # noqa: F811
     assert value.startswith("Вопрос:\n\n> Готово. Добавил поиск") and value.endswith("\n\n")
     expect(button).to_be_hidden()
     setting(page, quote_selection=False)
+    expect(page.locator('#messages .message.assistant p').first).to_be_visible()
     page.evaluate("""() => {
       const node = document.querySelector('#messages .message.assistant p');
       const range = document.createRange(); range.selectNodeContents(node);
@@ -225,8 +230,13 @@ def test_tabs_keep_the_order_they_were_dragged_to(page):  # noqa: F811
     console_event(page, kind="agent")
     change(page, """(s) => { s.changes = { count: 1, files: [{ path: 'README.md', status: 'M' }] }; }""")
     # The changes tab, as the side panel's "open in a tab" opens it.
-    page.evaluate("""() => { const b = document.createElement('button'); b.dataset.action = 'changes-tab-open';
-      document.body.append(b); b.click(); b.remove(); }""")
+    # Opened once the chat's changes have arrived; a slow page gets the click again.
+    for _ in range(50):
+        page.evaluate("""() => { const b = document.createElement('button'); b.dataset.action = 'changes-tab-open';
+          document.body.append(b); b.click(); b.remove(); }""")
+        if page.locator('#tabs-left .surface-tab[data-tab-key="changes"]').count():
+            break
+        page.wait_for_timeout(100)
     keys = lambda: page.evaluate("() => [...document.querySelectorAll('#tabs-left .surface-tab')].map((tab) => tab.dataset.tabKey)")  # noqa: E731
     expect(page.locator('#tabs-left .surface-tab')).to_have_count(2)
     assert keys() == ["changes", "terminal"]

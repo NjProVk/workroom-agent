@@ -90,10 +90,12 @@ def test_git_changes_cover_staged_untracked_renamed_and_deleted(tmp_path):
 @pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_gui_settings_do_not_modify_engine_config(tmp_path):
     config = DEFAULT_ENGINE / "config.ini"
-    before = config.read_bytes()
+    # A fresh checkout has none (it is the owner's, never in git): then none may appear.
+    state = lambda: config.read_bytes() if config.exists() else None  # noqa: E731
+    before = state()
     settings = Settings(tmp_path)
     settings.save({"theme": "dark", "model": "local-test-model", "mcp_enabled": ["fixture"]})
-    assert config.read_bytes() == before
+    assert state() == before
     restored = Settings(tmp_path)
     assert restored.values["theme"] == "dark"
     assert restored.values["model"] == "local-test-model"

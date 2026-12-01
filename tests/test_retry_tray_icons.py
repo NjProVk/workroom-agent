@@ -329,6 +329,9 @@ def qt_app():
     app = QApplication.instance() or QApplication([])
     if not isinstance(app, QApplication):
         pytest.skip("A widgets application is needed for the tray")
+    from PySide6.QtWidgets import QSystemTrayIcon
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        pytest.skip("No system tray here (offscreen Qt, a runner without a desktop)")
     return app
 
 
