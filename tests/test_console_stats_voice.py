@@ -21,7 +21,12 @@ from test_worker_integration import Client, api  # noqa: F401 (fixture: a script
 ENGINE = pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 SHELL = pytest.mark.skipif(not (shutil.which("powershell") or shutil.which("pwsh") or shutil.which("bash")),
                            reason="A shell is needed")
-POWERSHELL = os.name == "nt" and bool(shutil.which("powershell"))
+# The shell the console picks, as the app picks it: PowerShell on Windows, and pwsh elsewhere when it is
+# installed (GitHub's Linux and macOS runners have it), bash otherwise.
+try:
+    POWERSHELL = shell_command()[1] == "powershell"
+except OSError:
+    POWERSHELL = False
 
 
 def run(terminal, command, wait=60):
@@ -46,7 +51,7 @@ def test_the_console_keeps_its_state_between_commands(tmp_path):
             assert "привет, консоль" in text["output"]
             missing = run(terminal, "Get-Item nothing-here")
             assert missing["exit"] == 1 and "Get-Item" in missing["output"] and "nothing-here" in missing["output"]
-            assert run(terminal, "cmd /c exit 3")["exit"] == 3
+            assert run(terminal, "python -c \"import sys; sys.exit(3)\"")["exit"] == 3
             # A program's own error output is not a failure; its exit code says.
             noisy = run(terminal, "python -c \"import sys; sys.stderr.write('warn\\n'); print('ok')\"")
             assert noisy["exit"] == 0 and "ok" in noisy["output"] and "warn" in noisy["output"]

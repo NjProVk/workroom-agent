@@ -320,9 +320,11 @@ def test_the_agents_question_is_answered_by_replying_in_telegram(tmp_path, monke
         for command, expected in (("/start", "/skip"), ("/help@my_bot", "/status"), ("/status", "Waiting for an answer: 1")):
             count = len(sent)
             bridge.telegram_received({"text": command, "message_id": 3, "reply_to": None})
-            spin_until(app, lambda: len(sent) > count, timeout=5)
-            assert expected in sent[-1]["text"] and process.written == []
-        assert "Parser fix: Which database?" in sent[-1]["text"] and bridge.telegram_questions == {71: (sid, "q1")}
+            # Its reply: an approval card of the app's own may come in between.
+            spin_until(app, lambda: any(expected in row["text"] for row in sent[count:]), timeout=5)
+            reply = next(row["text"] for row in sent[count:] if expected in row["text"])
+            assert process.written == []
+        assert "Parser fix: Which database?" in reply and bridge.telegram_questions == {71: (sid, "q1")}
         sent[:] = sent[:1]
         # A reply to that message is the answer; the phone hears that it arrived.
         bridge.telegram_received({"text": " PostgreSQL ", "message_id": 5, "reply_to": 71})

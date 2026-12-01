@@ -147,7 +147,8 @@ def test_full_interface_runs_over_the_socket(host):
 
 def test_browser_is_found_on_windows():
     assert find_browser() is None or Path(find_browser()).is_file()
-    assert find_browser("edge") is None or "msedge" in find_browser("edge")
+    edge = find_browser("edge")
+    assert edge is None or "msedge" in edge or "microsoft-edge" in edge  # msedge.exe, or Linux's microsoft-edge
 
 
 def test_private_profile_keeps_window_size_and_stays_clean(tmp_path):
