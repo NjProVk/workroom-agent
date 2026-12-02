@@ -18,7 +18,7 @@
 ![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
 ![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
 
-[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · **中文** · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+[English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · **中文**
 
 [下载](#download) · [为什么使用](#why-workroom-agent) · [功能演示](#see-it-work) · [全部功能](#all-features) · [常见问题](#faq)
 
@@ -146,7 +146,7 @@
 
 ### 使用你的语言
 
-English、Русский、Українська、Polski、Deutsch、Français、Español、Português、中文、한국어、Tiếng Việt、हिन्दी、বাংলা、العربية 和 اردو。
+English、العربية、বাংলা、Deutsch、Español、Français、हिन्दी、한국어、Polski、Português、Русский、Українська、اردو、Tiếng Việt 和 中文。
 
 ![依次展示全部十五种界面语言](docs/media/languages.gif)
 

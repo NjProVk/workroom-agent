@@ -18,7 +18,7 @@ führt Befehle aus und hält den Prompt im Cache von llama.cpp, damit auch lange
 ![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
 ![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
 
-[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · **Deutsch** · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+[English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
 [Herunterladen](#download) · [Warum](#why-workroom-agent) · [In Aktion](#see-it-work) · [Alle Funktionen](#all-features) · [FAQ](#faq)
 
@@ -146,7 +146,7 @@ Wechseln Sie Themes mit einem Klick und beobachten Sie den Chat hinter den Einst
 
 ### In Ihrer Sprache
 
-English, Русский, Українська, Polski, Deutsch, Français, Español, Português, 中文, 한국어, Tiếng Việt, हिन्दी, বাংলা, العربية und اردو.
+English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt und 中文.
 
 ![Die Oberfläche nacheinander in allen fünfzehn Sprachen](docs/media/languages.gif)
 

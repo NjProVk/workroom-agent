@@ -18,7 +18,7 @@
 ![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
 ![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
 
-[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · **한국어** · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+[English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · **한국어** · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
 [다운로드](#download) · [사용 이유](#why-workroom-agent) · [사용 예시](#see-it-work) · [전체 기능](#all-features) · [FAQ](#faq)
 
@@ -146,7 +146,7 @@ Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, 이메일, Lark
 
 ### 원하는 언어로 사용
 
-English, Русский, Українська, Polski, Deutsch, Français, Español, Português, 中文, 한국어, Tiếng Việt, हिन्दी, বাংলা, العربية, اردو.
+English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt, 中文.
 
 ![15개 언어로 차례로 바뀌는 인터페이스](docs/media/languages.gif)
 

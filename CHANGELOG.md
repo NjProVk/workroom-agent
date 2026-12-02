@@ -27,8 +27,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - **Console mode.** `main.py --cli` (and `start-cli`, `workroom-cli.cmd` in the Windows builds) runs
   the engine in a terminal, without the window.
 - **Fifteen languages** across the interface, the engine's messages and approvals, the built-in
-  extensions, the README and the user guide: English, Русский, Українська, Polski, Deutsch,
-  Français, Español, Português, 中文, 한국어, Tiếng Việt, العربية, हिन्दी, اردو, বাংলা.
+  extensions, the README and the user guide: English, العربية, বাংলা, Deutsch, Español,
+  Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt, 中文.
 - **Translations for extensions.** An extension ships `locales/<language>.json` and reads its words
   with `Workroom.t(key)`.
 - **Update check** against GitHub Releases, and **settings export and import** without secrets.

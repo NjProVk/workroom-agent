@@ -18,7 +18,7 @@
 ![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
 ![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
 
-[English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · **العربية** · [हिन्दी](README.hi.md) · [اردو](README.ur.md) · [বাংলা](README.bn.md)
+[English](README.md) · **العربية** · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
 [نزّل](#download) · [لماذا](#why-workroom-agent) · [شاهده أثناء العمل](#see-it-work) · [جميع الميزات](#all-features) · [الأسئلة الشائعة](#faq)
 
@@ -146,7 +146,7 @@
 
 ### بلغتك
 
-English وРусский وУкраїнська وPolski وDeutsch وFrançais وEspañol وPortuguês و中文 و한국어 وTiếng Việt وहिन्दी وবাংলা والعربية واردو.
+English والعربية وবাংলা وDeutsch وEspañol وFrançais وहिन्दी و한국어 وPolski وPortuguês وРусский وУкраїнська واردو وTiếng Việt و中文.
 
 ![عرض الواجهة باللغات الخمس عشرة بالتتابع](docs/media/languages.gif)
 

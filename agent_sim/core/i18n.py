@@ -18,7 +18,8 @@ import threading
 from pathlib import Path
 
 LOCALES = Path(__file__).resolve().parents[1] / "locales"
-LANGUAGES = ("en", "ru", "uk", "de", "es", "fr", "pl", "pt", "ar", "bn", "hi", "ko", "ur", "vi", "zh")
+# English is the source; the others by their code.
+LANGUAGES = ("en", "ar", "bn", "de", "es", "fr", "hi", "ko", "pl", "pt", "ru", "uk", "ur", "vi", "zh")
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 _lock = threading.Lock()
 _tables: dict[str, dict[str, str]] = {}
