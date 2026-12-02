@@ -10,6 +10,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- **A new logo**: two crossing ribbons, on the app's icon, the installers, the window and the README.
+  On the welcome screen it moves, and stands still when the system asks for less motion.
 - **One download per system.** Windows installer and portable zip, macOS disk images for Apple
   silicon and Intel, Linux AppImage and tar.gz — each with its own Python inside, so nothing else
   needs installing. A light source archive for those who run it on their own Python.

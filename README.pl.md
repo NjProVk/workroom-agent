@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="packaging/linux/agent-sim.svg" width="88" alt="">
+<img src="sim_gui/frontend/brand/logo-animated.svg" width="96" alt="Workroom Agent logo">
 
 # Workroom Agent
 

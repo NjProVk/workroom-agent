@@ -8,7 +8,6 @@ import sys
 
 from PySide6 import __version_info__
 from PySide6.QtCore import Qt, QStandardPaths, QLockFile
-from PySide6.QtGui import QColor, QIcon, QPixmap, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .bridge import Bridge
@@ -71,20 +70,9 @@ def run_server(app, settings):
 
 
 def app_icon():
-    pixmap = QPixmap(128, 128)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor("#c46c4b"))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawRoundedRect(4, 4, 120, 120, 28, 28)
-    painter.translate(64, 64)
-    painter.setPen(QPen(QColor("#fff9ef"), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    for _ in range(12):
-        painter.drawLine(0, -17, 0, -37)
-        painter.rotate(30)
-    painter.end()
-    return QIcon(pixmap)
+    """The app's logo (frontend/brand/logo.svg) at every size the system asks for."""
+    from sim_gui import brand
+    return brand.icon()
 
 
 def __getattr__(name):

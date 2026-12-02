@@ -90,10 +90,19 @@ window.Icons = (() => {
   /* The user's own icons (Settings -> Icons): SVG the app has cleaned (shapes only), by name.
      The logo stands in for "spark" unless that one has an icon of its own. */
   let custom = {};
+  let userLogo = "";
   let version = 0;
   function setCustom(icons = {}, logo = "") {
-    custom = { ...(logo ? { spark: logo } : {}), ...(icons || {}) };
+    userLogo = typeof logo === "string" && logo.startsWith("<svg") ? logo : "";
+    custom = { ...(userLogo ? { spark: userLogo } : {}), ...(icons || {}) };
     version++;
+  }
+  /* The app's logo: the user's own (Settings -> Icons), or the built-in mark from brand/, moving
+     where asked unless the system asks for less motion. */
+  function logo(cls = "", animated = false) {
+    if (userLogo) return own(userLogo, cls);
+    const still = !animated || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return `<img class="${cls} brand-logo" src="brand/${still ? "mark" : "mark-animated"}.svg" alt="" draggable="false">`;
   }
   function builtin(name, cls = "") {
     return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.files}</svg>`;
@@ -109,6 +118,9 @@ window.Icons = (() => {
     root.querySelectorAll("[data-icon]").forEach((el) => {
       el.innerHTML = icon(el.dataset.icon);
     });
+    root.querySelectorAll("[data-logo]").forEach((el) => {
+      el.innerHTML = logo("", el.dataset.logo === "animated");
+    });
   }
-  return { icon, hydrate, setCustom, builtin, own, names: () => Object.keys(paths), version: () => version };
+  return { icon, logo, hydrate, setCustom, builtin, own, names: () => Object.keys(paths), version: () => version };
 })();

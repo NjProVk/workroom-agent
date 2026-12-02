@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="synGrad1" x1="27" y1="98" x2="101" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="synGrad2" x1="27" y1="30" x2="101" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <path d="M27 98C53.5 98 74.5 30 101 30" fill="none" stroke="url(#synGrad1)" stroke-width="23" stroke-linecap="round" opacity="0.58"/>
+  <path d="M27 30C53.5 30 74.5 98 101 98" fill="none" stroke="url(#synGrad2)" stroke-width="23" stroke-linecap="round" opacity="0.72"/>
+</svg>

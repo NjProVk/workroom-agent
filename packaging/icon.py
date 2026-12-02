@@ -1,26 +1,22 @@
-"""The app's icon for the release files, drawn as the app draws it (sim_gui/app.py), at any size."""
+"""The app's icon for the release files: the same SVG the app's window and tray show
+(sim_gui/frontend/brand/logo.svg), drawn at each size the systems want."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
+LOGO = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend" / "brand" / "logo.svg"
+
 
 def render(size: int):
     from PySide6.QtCore import Qt
-    from PySide6.QtGui import QColor, QImage, QPainter, QPen
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
     image = QImage(size, size, QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.scale(size / 128, size / 128)
-    painter.setBrush(QColor("#c46c4b"))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawRoundedRect(4, 4, 120, 120, 28, 28)
-    painter.translate(64, 64)
-    painter.setPen(QPen(QColor("#fff9ef"), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    for _ in range(12):
-        painter.drawLine(0, -17, 0, -37)
-        painter.rotate(30)
+    QSvgRenderer(str(LOGO)).render(painter)
     painter.end()
     return image
 

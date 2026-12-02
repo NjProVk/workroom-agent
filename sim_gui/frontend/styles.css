@@ -216,7 +216,9 @@ code {
   flex: none;
   color: var(--accent);
 }
-.brand-symbol svg {
+.brand-symbol svg,
+.brand-symbol img {
+  display: block;
   width: 26px;
   height: 26px;
   stroke-width: 2.8;
@@ -646,12 +648,13 @@ code {
 .welcome-logo {
   display: inline-block;
   color: var(--accent);
-  transform: rotate(-9deg);
   margin-bottom: 23px;
 }
-.welcome-logo svg {
-  height: 56px;
-  width: 56px;
+.welcome-logo svg,
+.welcome-logo img {
+  display: block;
+  height: 64px;
+  width: 64px;
   stroke-width: 2.7;
 }
 .eyebrow {
@@ -2833,9 +2836,10 @@ summary::-webkit-details-marker {
   .welcome-logo {
     margin-bottom: 16px;
   }
-  .welcome-logo svg {
-    width: 45px;
-    height: 45px;
+  .welcome-logo svg,
+  .welcome-logo img {
+    width: 50px;
+    height: 50px;
   }
   .welcome h1 {
     font-size: calc(35px * var(--text-scale, 1));
@@ -6086,7 +6090,8 @@ body.dropping .composer {
 .logo-row small {
   color: var(--muted);
 }
-.logo-preview svg {
+.logo-preview svg,
+.logo-preview img {
   width: 40px;
   height: 40px;
   color: var(--accent);

@@ -57,7 +57,7 @@ window.Personal = (function personal() {
         (own[name] ? `<button class="icon-button small" data-action="icon-reset" data-name="${escape(name)}" title="${escape(t("iconReset"))}" aria-label="${escape(t("iconReset"))}: ${escape(name)}">${icon("restore")}</button>` : "") +
         `</span></div>`).join("");
       return `<p class="settings-description">${escape(t("iconsDescription"))}</p>` +
-        `<section class="logo-row"><span class="logo-preview">${draft.app_logo ? Icons.own(draft.app_logo) : Icons.builtin("spark")}</span>` +
+        `<section class="logo-row"><span class="logo-preview">${draft.app_logo ? Icons.own(draft.app_logo) : '<img class="brand-logo" src="brand/mark.svg" alt="" draggable="false">'}</span>` +
         `<div><strong>${escape(t("appLogo"))}</strong><small>${escape(t("appLogoHelp"))}</small></div>` +
         `<button class="btn" data-action="logo-upload">${icon("import")}${escape(t("iconUpload"))}</button>` +
         (draft.app_logo ? `<button class="btn" data-action="logo-reset">${icon("restore")}${escape(t("iconReset"))}</button>` : "") + `</section>` +

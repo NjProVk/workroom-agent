@@ -24,7 +24,7 @@ exclude = ["agent_sim.tests*"]
 version = { attr = "sim_gui.version.VERSION" }
 
 [tool.setuptools.package-data]
-sim_gui = ["frontend/*", "frontend/vendor/*", "frontend/locales/*.json", "builtin_extensions/*/*", "builtin_extensions/*/locales/*.json",
+sim_gui = ["frontend/*", "frontend/vendor/*", "frontend/locales/*.json", "frontend/brand/*.svg", "builtin_extensions/*/*", "builtin_extensions/*/locales/*.json",
            "extension_examples/*/*", "extension_examples/*/locales/*.json"]
 agent_sim = ["config.ini.example", "locales/*.json", "models/*/*.md", "models/*/*/*.md", "models/*/*/*.yaml"]
 
