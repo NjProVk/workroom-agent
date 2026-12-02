@@ -233,7 +233,10 @@ def test_a_chat_missing_now_comes_back_from_a_daily_copy(tmp_path):
     bridge.response.connect(lambda raw: responses.append(json.loads(raw)))
     sid = session["id"]
     try:
-        # The copy made at start may predate the chat; today's copy is made again here.
+        # The copy made at start may predate the chat, and may still be writing on a slow machine: once
+        # it is done (its lock is free), today's copy is made again here.
+        with bridge.store.backup_lock:
+            pass
         for old in bridge.backup_directory.glob("sessions-*.sqlite3"):
             old.unlink()
         bridge.store.backup(bridge.backup_directory, 7)
