@@ -6,28 +6,6 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- A browser MCP server comes with the app. The agent drives the installed Chrome, Edge or Chromium
-  (pages, forms, frames, screenshots, the network log, downloads), found on Windows, macOS and
-  Linux, and the browser tab shows the same pages. Fingerprint protection is on by default
-  (Settings → Browser can switch it off). The browser itself is off until
-  you tick it on the last page of the first-run setup or switch it on in Settings → MCP servers:
-  its tools add about 5,000 tokens to every request.
-
-### Changed
-
-- The browser tab works with any copy of browser-mcp, whatever its folder is called, and the guide
-  and Settings call the browser server by its name in Settings, `browser`.
-
-### Removed
-
-- The separate Linux transfer archive (`build.bat`, `packaging/linux`): every release has Linux
-  builds, an AppImage and a folder with `install-desktop-entry.sh` for the applications menu.
-- desktop-pilot, an MCP server that lets the agent see and use the desktop (screenshots,
-  accessibility trees, mouse, keyboard and windows), comes with the app on Windows and Linux. It
-  is off until you switch it on in Settings → MCP servers.
-
 ## [0.4.0] - 2026-12-03
 
 ### Added
@@ -53,6 +31,15 @@ All notable changes to Workroom Agent are listed here. The format follows
   `Workroom.t(key)`).
 - `ask_user` is now built into the engine, so the agent can ask questions (with one-tap answers)
   without a separate MCP server.
+- A browser MCP server, [browser-mcp](https://github.com/NjProVk/browser-mcp), comes with the app.
+  The agent drives the installed Chrome, Edge or Chromium (pages, forms, frames, screenshots, the
+  network log, downloads) on Windows, macOS and Linux, and the browser tab shows the same pages.
+  Fingerprint protection is on by default; Settings → Browser can switch it off. The browser itself
+  is off until you switch it on, on the last page of the first-run setup or in Settings → MCP
+  servers: its tools add about 5,000 tokens to every request.
+- desktop-pilot, an MCP server that lets the agent see and use the desktop (screenshots,
+  accessibility trees, mouse, keyboard and windows), comes with the app on Windows and Linux. It
+  is off until you switch it on in Settings → MCP servers.
 - A deep research switch next to "Plan" under the prompt.
 - Statistics: hovering over a day's bar shows its numbers, and clicking it limits the cards below
   to that day.
@@ -80,6 +67,13 @@ All notable changes to Workroom Agent are listed here. The format follows
   only.
 - Engine: LangChain 1.5. The context size is read from llama.cpp, and sampling settings come from
   the app's settings.
+- The browser tab works with any copy of browser-mcp, whatever its folder is called, and the guide
+  and Settings call the browser server by its name in Settings, `browser`.
+
+### Removed
+
+- The separate Linux transfer archive (`build.bat`, `packaging/linux`): every release has Linux
+  builds, an AppImage and a folder with `install-desktop-entry.sh` for the applications menu.
 
 ### Fixed
 
