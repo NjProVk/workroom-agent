@@ -121,7 +121,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Перетягніть *Workroom Agent* до папки «Програми». |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Надайте дозвіл на виконання через `chmod +x` і запустіть файл. |
 | Linux x64, папка | `WorkroomAgent-<version>-linux-x64.tar.gz` | Розпакуйте й запустіть `./workroom-agent`. Скрипт `./install-desktop-entry.sh` додає програму до меню. |
-| Будь-яка система, полегшена збірка | `WorkroomAgent-<version>-source.zip` | Приблизно 5 МБ. Потрібен Python 3.11+. Запустіть `setup`, а потім `start` у `app/`. |
+| Будь-яка система, полегшена збірка | `WorkroomAgent-<version>-source.zip` | Приблизно 2 МБ. Потрібен Python 3.11+. Запустіть `setup`, а потім `start` у `app/`. |
 
 Поруч є `SHA256SUMS.txt` із контрольними сумами файлів. Збірки поки не підписані. Windows може показати повідомлення *Система Windows захистила ваш комп’ютер* (**Докладніше → Усе одно запустити**). У macOS при першому запуску клацніть правою кнопкою миші по програмі й виберіть **Відкрити**.
 

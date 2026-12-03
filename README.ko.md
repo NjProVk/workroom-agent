@@ -121,7 +121,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent*를 응용 프로그램 폴더로 드래그합니다. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x`로 실행 권한을 주고 실행합니다. |
 | Linux x64, 폴더 버전 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 압축을 풀고 `./workroom-agent`를 실행합니다. `./install-desktop-entry.sh`는 메뉴에 앱을 추가합니다. |
-| 모든 시스템, 경량 버전 | `WorkroomAgent-<version>-source.zip` | 약 5 MB. Python 3.11+가 필요합니다. `app/`에서 `setup`을 실행한 후 `start`를 실행합니다. |
+| 모든 시스템, 경량 버전 | `WorkroomAgent-<version>-source.zip` | 약 2 MB. Python 3.11+가 필요합니다. `app/`에서 `setup`을 실행한 후 `start`를 실행합니다. |
 
 같은 위치의 `SHA256SUMS.txt`에 각 파일의 체크섬이 있습니다. 빌드는 아직 서명되지 않았습니다. Windows에 *Windows의 PC 보호*가 표시되면 **추가 정보 → 실행**을 선택합니다. macOS에서는 처음 한 번 앱을 마우스 오른쪽 버튼으로 클릭하고 **열기**를 선택합니다.
 

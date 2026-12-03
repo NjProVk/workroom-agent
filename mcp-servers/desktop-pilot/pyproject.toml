@@ -1,6 +1,6 @@
 [project]
 name = "desktop-pilot-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "Local MCP server that gives an AI model eyes and hands on the desktop: screenshots, UI Automation, mouse, keyboard, windows (Windows + Linux X11, experimental Wayland)."
 readme = "README.md"
 requires-python = ">=3.11"

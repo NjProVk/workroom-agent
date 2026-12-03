@@ -121,7 +121,7 @@ Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Kéo *Workroom Agent* vào Applications. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Cấp quyền thực thi bằng `chmod +x` rồi chạy. |
 | Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.gz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu. |
-| Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 5 MB, cần Python 3.11+. Chạy `setup` rồi `start` trong `app/`. |
+| Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 2 MB, cần Python 3.11+. Chạy `setup` rồi `start` trong `app/`. |
 
 Tệp `SHA256SUMS.txt` bên cạnh chứa mã kiểm tra của từng tệp. Các bản dựng chưa được ký. Windows có thể hiện *Windows protected your PC* (**More info → Run anyway**). Trên macOS, lần đầu nhấp chuột phải vào ứng dụng rồi chọn **Open**.
 

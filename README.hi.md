@@ -121,7 +121,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* को Applications में खींचें। |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` से चलाने की अनुमति देकर फ़ाइल चलाएँ। |
 | Linux x64, फ़ोल्डर | `WorkroomAgent-<version>-linux-x64.tar.gz` | फ़ाइलें निकालें और `./workroom-agent` चलाएँ। `./install-desktop-entry.sh` ऐप को मेन्यू में जोड़ता है। |
-| कोई भी सिस्टम, हल्का बिल्ड | `WorkroomAgent-<version>-source.zip` | करीब 5 MB। Python 3.11+ चाहिए। `app/` में पहले `setup`, फिर `start` चलाएँ। |
+| कोई भी सिस्टम, हल्का बिल्ड | `WorkroomAgent-<version>-source.zip` | करीब 2 MB। Python 3.11+ चाहिए। `app/` में पहले `setup`, फिर `start` चलाएँ। |
 
 साथ की `SHA256SUMS.txt` फ़ाइल में सभी फ़ाइलों के चेकसम हैं। बिल्ड अभी हस्ताक्षरित नहीं हैं। Windows *Windows protected your PC* दिखा सकता है (**More info → Run anyway**)। macOS पर पहली बार ऐप पर राइट-क्लिक करके **Open** चुनें।
 

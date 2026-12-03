@@ -37,9 +37,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   Fingerprint protection is on by default; Settings → Browser can switch it off. The browser itself
   is off until you switch it on, on the last page of the first-run setup or in Settings → MCP
   servers: its tools add about 5,000 tokens to every request.
-- desktop-pilot, an MCP server that lets the agent see and use the desktop (screenshots,
-  accessibility trees, mouse, keyboard and windows), comes with the app on Windows and Linux. It
-  is off until you switch it on in Settings → MCP servers.
+- [desktop-pilot](https://github.com/NjProVk/desktop-pilot-mcp), an MCP server that lets the agent see
+  and use the desktop (screenshots, accessibility trees, mouse, keyboard and windows), comes with the
+  app on Windows and Linux. It is off until you switch it on in Settings → MCP servers.
 - A deep research switch next to "Plan" under the prompt.
 - Statistics: hovering over a day's bar shows its numbers, and clicking it limits the cards below
   to that day.

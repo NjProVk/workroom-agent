@@ -121,7 +121,7 @@ Des versions prêtes à l’emploi sont disponibles sur **[la page des versions]
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Glissez *Workroom Agent* dans Applications. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Rendez le fichier exécutable avec `chmod +x`, puis lancez-le. |
 | Linux x64, en dossier | `WorkroomAgent-<version>-linux-x64.tar.gz` | Décompressez et lancez `./workroom-agent`. `./install-desktop-entry.sh` ajoute l’application au menu. |
-| Tout système, version légère | `WorkroomAgent-<version>-source.zip` | Environ 5 Mo. Nécessite Python 3.11+. Lancez `setup` puis `start` dans `app/`. |
+| Tout système, version légère | `WorkroomAgent-<version>-source.zip` | Environ 2 Mo. Nécessite Python 3.11+. Lancez `setup` puis `start` dans `app/`. |
 
 Le fichier `SHA256SUMS.txt` fournit les sommes de contrôle. Les versions ne sont pas encore signées. Windows peut afficher *Windows a protégé votre ordinateur* (**Informations complémentaires → Exécuter quand même**). Au premier lancement sur macOS, faites un clic droit sur l’application et choisissez **Ouvrir**.
 

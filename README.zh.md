@@ -121,7 +121,7 @@ English、العربية、বাংলা、Deutsch、Español、Français、�
 | macOS 11+（Apple 芯片 / Intel） | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | 将 *Workroom Agent* 拖到“应用程序”。 |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | 用 `chmod +x` 添加执行权限后运行。 |
 | Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单。 |
-| 任意系统，精简版 | `WorkroomAgent-<version>-source.zip` | 约 5 MB，需要 Python 3.11+。在 `app/` 中依次运行 `setup` 和 `start`。 |
+| 任意系统，精简版 | `WorkroomAgent-<version>-source.zip` | 约 2 MB，需要 Python 3.11+。在 `app/` 中依次运行 `setup` 和 `start`。 |
 
 旁边的 `SHA256SUMS.txt` 列出了各文件的校验和。构建包尚未签名。Windows 可能提示 *Windows 已保护你的电脑*（**更多信息 → 仍要运行**）。macOS 首次打开时，右键点击应用并选择 **打开**。
 
