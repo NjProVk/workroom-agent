@@ -10,8 +10,9 @@ the app. Only the model is scripted (scenes.py): a local server that answers lik
 reasoning first, and reports how much of each prompt it found in its cache by comparing the
 prompt with the one before, as llama.cpp does.
 
-Everything lives in a temporary folder: a data folder of its own (no chats, settings or keys of
-yours), a stand-in API key, MCP servers and skills switched off. Needs Playwright's Chromium or
+Everything lives in a short folder of its own, removed afterwards (C:\\projects, or the one --folder
+names; never a temporary folder, whose path would show your user name): a data folder of its own
+(no chats, settings or keys of yours), a stand-in API key, MCP servers and skills switched off. Needs Playwright's Chromium or
 Chrome, and ffmpeg on PATH for the GIFs.
 """
 from __future__ import annotations
@@ -24,7 +25,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -285,18 +285,28 @@ def remove(folder: Path):
     print(f"Could not remove {folder} completely")
 
 
+NEUTRAL = ("C:\\projects", "C:\\workroom-demo") if os.name == "nt" else ("/tmp/projects", "/tmp/workroom-demo")
+
+
+def neutral_folder() -> Path:
+    """The first of the short folders that does not exist yet. Never a temporary folder: that one
+    lies in the user's own folder, and its path, with the user's name, would be on screen."""
+    for candidate in map(Path, NEUTRAL):
+        if not candidate.exists():
+            return candidate
+    raise SystemExit(f"{' and '.join(NEUTRAL)} exist already: give --folder, a short folder that does not")
+
+
 def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
     from playwright.sync_api import sync_playwright
 
     scene = scenes.SCENES[name]()
-    if folder is None:
-        base = Path(tempfile.mkdtemp(prefix="workroom-demo-"))
-    else:
-        # A short folder of its own, so the paths on screen say nothing about this computer.
-        if folder.exists():
-            raise SystemExit(f"{folder} exists already: choose a folder that does not")
-        folder.mkdir(parents=True)
-        base = folder
+    # A short folder of its own, so the paths on screen say nothing about this computer.
+    folder = folder or neutral_folder()
+    if folder.exists():
+        raise SystemExit(f"{folder} exists already: choose a folder that does not")
+    folder.mkdir(parents=True)
+    base = folder
     app, model, bridge, host, projects = start_app(base, scene)
     done, failures = threading.Event(), []
 
@@ -427,8 +437,9 @@ def main():
     parser.add_argument("scenes", nargs="*", help=", ".join(scenes.SCENES))
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "media")
     parser.add_argument("--frames", action="store_true", help="keep each scene's frames beside its GIF")
-    parser.add_argument("--folder", type=Path, help="a short folder that does not exist yet (C:\\demo), made for the "
-                                                   "recording and removed after it; the paths on screen show it")
+    parser.add_argument("--folder", type=Path, help="a short folder that does not exist yet, made for the recording "
+                                                   "and removed after it; the paths on screen show it (by default "
+                                                   "the first free one of " + ", ".join(NEUTRAL) + ")")
     args = parser.parse_args()
     if shutil.which("ffmpeg") is None:
         raise SystemExit("ffmpeg is needed on PATH for the GIFs")
