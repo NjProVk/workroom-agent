@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: A question
+    url: https://github.com/NjProVk/workroom-agent/discussions/categories/q-a
+    about: How to set something up or use it. Ask in Discussions, where answers stay findable.
+  - name: An idea, or something you built
+    url: https://github.com/NjProVk/workroom-agent/discussions
+    about: Ideas for the app, and schemes, webhooks or extensions you made with it.
   - name: Security problem
     url: https://github.com/NjProVk/workroom-agent/security/advisories/new
     about: Report a vulnerability privately, not in a public issue.

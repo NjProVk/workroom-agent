@@ -2,6 +2,10 @@
 
 Thanks for helping. Bug reports, translations, fixes and ideas are all welcome.
 
+Questions, ideas and what you built with the app go to
+[Discussions](https://github.com/NjProVk/workroom-agent/discussions); bugs, with the steps to see them,
+go to [Issues](https://github.com/NjProVk/workroom-agent/issues/new/choose).
+
 ## Run it from source
 
 ```bash
