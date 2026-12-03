@@ -104,6 +104,64 @@ def test_a_webhook_starts_a_chat_and_commits_what_the_agent_did(tmp_path, no_eng
         bridge.close()
 
 
+def test_a_webhook_runs_a_scheme_on_what_arrived(tmp_path, no_engine):
+    """The parser on a server breaks and posts its log; a scheme fixes it, its check runs the
+    parser, and its own steps after the work commit the fix."""
+    project = tmp_path / "parser"
+    project.mkdir()
+    git(project, "init", "-q", "-b", "main")
+    git(project, "config", "user.email", "test@example.org")
+    git(project, "config", "user.name", "Test")
+    (project / "parser.py").write_text("SELECTOR = '.price'\n", encoding="utf-8")
+    git(project, "add", "-A")
+    git(project, "commit", "-q", "-m", "first")
+    app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
+    try:
+        port = free_port()
+        bridge.webhooks.configure({"enabled": True, "host": "127.0.0.1", "port": port})
+        scheme = bridge.schemes.save({"name": "Parser repair", "project": str(project), "max_steps": 5,
+                                      "checks": {"commands": ["python -c \"print('parser ran')\""]},
+                                      "after": {"notify": True, "git": "commit", "commands": []},
+                                      "blocks": [{"id": "fix", "name": "Fixer", "prompt": "You fix the parser.",
+                                                  "start": True, "main": True}], "links": []})
+        with pytest.raises(ValueError, match="no longer exists"):
+            bridge.webhooks.save({"name": "Gone", "scheme": "missing"})
+        made = bridge.webhooks.save({"name": "Parser down", "scheme": scheme["id"],
+                                     "instructions": "Read the log and fix the parser."})
+        token, hook = made["token"], made["hooks"][0]
+        # A scheme brings its own folder: the webhook needs none.
+        assert hook["scheme"] == scheme["id"] and hook["project"] == ""
+        assert {"id": scheme["id"], "name": "Parser repair"} in made["schemes"]
+
+        status, answer = call(app, hook["url"], {"message": "The parser broke: no .price on the page",
+                                                  "files": [{"name": "run.log", "content": "KeyError: price"}],
+                                                  "data": {"exit_code": 1}}, token=token)
+        assert status == 202 and answer["chat_id"].startswith("scheme-")
+        run = next(iter(bridge.schemes.runs.values()))
+        assert bridge.sessions[run["chat"]]["title"] == "▶ Parser repair: The parser broke: no .price on the page"
+        block = run["chats"]["fix"]
+        told = bridge.processes[block].outbox[-1]["text"]
+        assert "<webhook_instructions>\nRead the log" in told and "KeyError: price" in told and '"exit_code": 1' in told
+        assert len(list((project / ".workroom" / "incoming").glob("*/run.log"))) == 1
+        status, running = call(app, answer["status_url"] + "?token=" + token)
+        assert status == 200 and running["status"] == "running"
+
+        # The block fixes the parser and calls it done; the check runs the parser, then the commit.
+        (project / "parser.py").write_text("SELECTOR = '.product-price'\n", encoding="utf-8")
+        bridge.receive(block, {"type": "content", "payload": 'Fixed the selector.\n<handoff>{"done": true, "output": "The parser reads .product-price now."}</handoff>'})
+        bridge.receive(block, {"type": "turn_finished"})
+        spin_until(app, lambda: answer["chat_id"] not in bridge.webhooks.runs, timeout=30)
+        last = bridge.webhooks.history[hook["id"]]
+        assert last["status"] == "done", last
+        assert [row["step"] for row in last["after"]] == ["python -c \"print('parser ran')\"", "git add", "git commit"]
+        assert git(project, "log", "-1", "--format=%s").strip() == "Parser repair: The parser broke: no .price on the page"
+        assert git(project, "status", "--porcelain").strip() == ""  # the incoming log was not committed
+        status, done = call(app, answer["status_url"], token=token)
+        assert done["status"] == "done" and ".product-price" in done["answer"]
+    finally:
+        bridge.close()
+
+
 def test_the_server_is_off_by_default_and_refuses_what_it_does_not_know(tmp_path):
     app, bridge, _session = bridge_with_chat(tmp_path)
     try:
@@ -176,6 +234,20 @@ def test_the_webhooks_page_shows_a_new_token_once():
             root.locator('[data-action="webhook-token-hide"]').click()
             expect(root.locator(".webhook-token")).to_have_count(0)
             expect(root.locator(".channel-row")).to_contain_text("POST http://127.0.0.1:8787/hooks/h1")
+            # A webhook that runs a scheme: the agent's own fields go, the scheme's note comes.
+            root.locator('[data-action="webhook-add"]').click()
+            expect(root.locator(".webhook-scheme-only")).to_be_hidden()
+            expect(root.locator('[data-hook="project"]')).to_be_visible()
+            root.locator('[data-hook="name"]').fill("Parser down")
+            root.locator('[data-hook="scheme"]').select_option("s1")
+            expect(root.locator(".webhook-scheme-only")).to_be_visible()
+            expect(root.locator('[data-hook="project"]')).to_be_hidden()
+            expect(root.locator('[data-hook="git"]')).to_be_hidden()
+            expect(root.locator('[data-hook="instructions"]')).to_be_visible()
+            root.locator('[data-action="webhook-save"]').click()
+            assert wait_call(page, "webhook_save")["scheme"] == "s1"
+            root.locator('[data-action="webhook-token-hide"]').click()
+            expect(root.locator(".channel-row").nth(1)).to_contain_text("Схема: Parser repair")
             assert page.evaluate("window.uiErrors") == []
         finally:
             browser.close()

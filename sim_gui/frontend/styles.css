@@ -7718,6 +7718,12 @@ a.path-link:hover {
 }
 
 /* Settings -> Webhooks */
+/* A webhook that runs a scheme: the scheme brings its folder, model and steps after the work, so
+   only the agent's own fields hide; a webhook that runs the agent hides the scheme's note. */
+.webhook-editor:has(#hook-scheme option:not([value=""]):checked) .webhook-agent-only,
+.webhook-editor:has(#hook-scheme option[value=""]:checked) .webhook-scheme-only {
+  display: none;
+}
 .webhook-grid {
   display: grid;
   grid-template-columns: 1fr 140px;

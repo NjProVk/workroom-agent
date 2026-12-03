@@ -176,7 +176,9 @@ class WebhookServer(QObject):
                           "running": [chat for chat, run in self.runs.items() if run["hook"] == row["id"]]})
         result = {"enabled": bool(values.get("webhooks_enabled")), "host": values.get("webhooks_host"),
                   "port": values.get("webhooks_port"), "public_url": values.get("webhooks_public_url"),
-                  "running": self.httpd is not None, "error": self.error, "base_url": base, "hooks": hooks}
+                  "running": self.httpd is not None, "error": self.error, "base_url": base, "hooks": hooks,
+                  # What a webhook can run besides the agent.
+                  "schemes": [{"id": row["id"], "name": row["name"]} for row in self.bridge.schemes.rows()]}
         if token:
             result["token"] = token  # shown once, right after it is made
         return result
@@ -207,15 +209,22 @@ class WebhookServer(QObject):
         name = " ".join(str(args.get("name") or "").split())[:60]
         if not NAME.fullmatch(name):
             raise ValueError("Give the webhook a name: letters, digits and simple punctuation")
-        folder = Path(str(args.get("project") or "")).expanduser()
-        if not folder.is_dir():
+        # What a call runs: the agent with the settings below, or one of the schemes, which brings
+        # its own folder, blocks, checks and steps after the work.
+        scheme = str(args.get("scheme") or "")
+        if scheme and not any(row["id"] == scheme for row in self.bridge.schemes.rows()):
+            raise ValueError("This scheme no longer exists")
+        raw = str(args.get("project") or "").strip()
+        folder = Path(raw).expanduser() if raw else None  # Path("") would be the current folder
+        if not scheme and not (folder and folder.is_dir()):
             raise ValueError("Choose an existing folder for the webhook to work in")
         mode = str(args.get("permission_mode") or "acceptEdits")
         git = str(args.get("git") or "none")
         if mode not in MODES or git not in GIT:
             raise ValueError("Unknown permission mode or Git step")
         row = {"id": identifier or secrets.token_hex(5), "name": name, "enabled": bool(args.get("enabled", True)),
-               "project": str(folder.resolve()), "instructions": str(args.get("instructions") or "")[:20000],
+               "scheme": scheme, "project": str(folder.resolve()) if folder and folder.is_dir() else "",
+               "instructions": str(args.get("instructions") or "")[:20000],
                "permission_mode": mode, "model": str(args.get("model") or "")[:200], "git": git,
                "after_command": str(args.get("after_command") or "")[:2000], "notify": bool(args.get("notify", True)),
                "close_engine": bool(args.get("close_engine", True))}
@@ -276,7 +285,8 @@ class WebhookServer(QObject):
         return 200, self.status_of(chat, run)
 
     def status_of(self, chat: str, run: dict) -> dict:
-        session = self.bridge.sessions.get(chat) or {}
+        # A scheme's run answers from the scheme's own chat once it exists.
+        session = self.bridge.sessions.get(run.get("chat") or chat) or {}
         answer = next((block.get("text", "") for message in reversed(session.get("messages") or [])
                        if message.get("role") == "assistant" for block in reversed(message.get("blocks") or [])
                        if block.get("type") == "content"), "")
@@ -297,9 +307,67 @@ class WebhookServer(QObject):
 
     # A run -----------------------------------------------------------------------------------
     def start(self, hook: dict, data: dict) -> str:
+        """One call: the agent in the webhook's folder, or the webhook's scheme."""
+        if hook.get("scheme"):
+            return self.start_scheme(hook, data)
         project = Path(hook["project"])
         if not project.is_dir():
             raise ValueError("The webhook's folder is gone: " + hook["project"])
+        parts, first = self.incoming(hook, data, project, "This chat was started by")
+        session = self.bridge.store.create(str(project), self.settings.public())
+        space = self.bridge.workspace_of(project=str(project))
+        session.update(title=f"⚡ {hook['name']}: {first}", workspace_id=space["id"] if space else "")
+        self.bridge.sessions[session["id"]] = session
+        self.runs[session["id"]] = {"hook": hook["id"], "status": "running", "started": time.time(),
+                                    "event": threading.Event(), "first": first, "chat_id": session["id"]}
+        self.bridge.send_message({"id": session["id"], "text": "\n\n".join(parts), "scheduled": "webhook " + hook["name"],
+                                  "permission_mode": hook["permission_mode"], "model": hook.get("model") or None})
+        self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
+                                    self.settings.text("webhookStarted").replace("{name}", hook["name"]) + "\n\n" + first,
+                                    session, "low")
+        return session["id"]
+
+    def start_scheme(self, hook: dict, data: dict) -> str:
+        """The scheme works in its own folder, with its own blocks, checks and steps after the work;
+        what arrived and the webhook's instructions are its task. The run's id stands for it in
+        /runs/<id> until the scheme's chat exists (a first run may wait for the engine's tools)."""
+        scheme = next((row for row in self.bridge.schemes.rows() if row["id"] == hook["scheme"]), None)
+        if scheme is None:
+            raise ValueError("The webhook's scheme no longer exists")
+        project = Path(scheme.get("project") or self.settings.values.get("default_project", ""))
+        if not str(project) or not project.is_dir():
+            raise ValueError("Choose a folder for the scheme to work in")
+        parts, first = self.incoming(hook, data, project, "This task was sent by")
+        key = "scheme-" + secrets.token_hex(6)
+        run = {"hook": hook["id"], "status": "running", "started": time.time(), "event": threading.Event(),
+               "first": first, "chat_id": key, "scheme": scheme["id"], "chat": ""}
+        self.runs[key] = run
+
+        def started(scheme_run):
+            run["chat"] = scheme_run["chat"]
+
+        def failed(reason):
+            self.close_run(key, "failed", [{"step": "start", "ok": False, "output": reason}])
+
+        def done(scheme_run):
+            steps = (scheme_run.get("checks") or []) + (scheme_run.get("after") or [])
+            ok = scheme_run["status"] == "done" and all(row["ok"] for row in steps)
+            self.close_run(key, "done" if ok else "failed", steps)
+        try:
+            self.bridge.schemes.start(scheme["id"], "\n\n".join(parts),
+                                      {"title": first, "started": started, "failed": failed, "done": done})
+        except Exception:
+            self.runs.pop(key, None)
+            raise
+        self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
+                                    self.settings.text("webhookStarted").replace("{name}", hook["name"]) + "\n\n" + first,
+                                    self.bridge.sessions.get(run["chat"]), "low")
+        return key
+
+    def incoming(self, hook: dict, data: dict, project: Path, opening: str) -> tuple[list[str], str]:
+        """What a call brought, as the text the agent or the scheme starts from: the webhook's
+        instructions, the message, the data, and the files (saved in the project's
+        .workroom/incoming, never committed; short text files also inline)."""
         message = str(data.get("message") or data.get("text") or "").strip()
         extra = data.get("data")
         files = data.get("files") if isinstance(data.get("files"), list) else []
@@ -325,7 +393,7 @@ class WebhookServer(QObject):
             text = raw.decode("utf-8", errors="replace") if not row.get("base64") else ""
             if text and sum(len(part) for part in inline) + len(text) <= INLINE:
                 inline.append(f"<incoming_file path={json.dumps(relative)}>\n{text}\n</incoming_file>")
-        parts = [f"[This chat was started by the webhook \"{hook['name']}\" at {datetime.now():%Y-%m-%d %H:%M}. "
+        parts = [f"[{opening} the webhook \"{hook['name']}\" at {datetime.now():%Y-%m-%d %H:%M}. "
                  "Nobody is watching it live: do the work, then say in a few lines what you did and how it ended.]"]
         if hook.get("instructions"):
             parts.append(f"<webhook_instructions>\n{hook['instructions']}\n</webhook_instructions>")
@@ -336,19 +404,7 @@ class WebhookServer(QObject):
         if saved:
             parts.append("Files that came with it (in the project): " + ", ".join(saved))
         parts += inline
-        session = self.bridge.store.create(str(project), self.settings.public())
-        space = self.bridge.workspace_of(project=str(project))
-        first = (message.splitlines() or [hook["name"]])[0][:60]
-        session.update(title=f"⚡ {hook['name']}: {first}", workspace_id=space["id"] if space else "")
-        self.bridge.sessions[session["id"]] = session
-        self.runs[session["id"]] = {"hook": hook["id"], "status": "running", "started": time.time(),
-                                    "event": threading.Event(), "first": first, "chat_id": session["id"]}
-        self.bridge.send_message({"id": session["id"], "text": "\n\n".join(parts), "scheduled": "webhook " + hook["name"],
-                                  "permission_mode": hook["permission_mode"], "model": hook.get("model") or None})
-        self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
-                                    self.settings.text("webhookStarted").replace("{name}", hook["name"]) + "\n\n" + first,
-                                    session, "low")
-        return session["id"]
+        return parts, (message.splitlines() or [hook["name"]])[0][:60]
 
     def wait(self, chat: str, seconds: float) -> dict:
         run = self.runs.get(chat)
@@ -365,8 +421,8 @@ class WebhookServer(QObject):
     def finished(self, chat: str, failed: bool = False):
         """The run's turn is over (Bridge.receive): the steps after it, then the report."""
         run = self.runs.get(chat)
-        if run is None or run.get("finishing"):
-            return
+        if run is None or run.get("finishing") or run.get("scheme"):
+            return  # a scheme's run ends when the scheme says so
         hook = next((row for row in self.rows() if row["id"] == run["hook"]), None)
         run["finishing"] = True
         if hook is None:
@@ -395,7 +451,12 @@ class WebhookServer(QObject):
         self.history[run["hook"]] = {key: value for key, value in run.items() if key not in {"event", "finishing"}}
         hook = next((row for row in self.rows() if row["id"] == run["hook"]), {})
         session = self.bridge.sessions.get(chat)
-        if hook.get("notify", True) and session is not None:
+        if run.get("scheme") and run.get("chat"):
+            # The scheme ran: it tells the channels and closes its engines by its own settings.
+            run["event"].set()
+            return
+        # The agent's run, or a scheme that never started: the webhook tells the channels.
+        if hook.get("notify", True) and (session is not None or run.get("scheme")):
             answer = self.status_of(chat, run)["answer"]
             lines = [self.settings.text("webhookDone" if status == "done" else "webhookFailed").replace("{name}", hook.get("name", "")),
                      "", answer[-1500:]]

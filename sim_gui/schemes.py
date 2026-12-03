@@ -259,6 +259,9 @@ class SchemeRunner(QObject):
 
     # A run -------------------------------------------------------------------------------------
     def start(self, scheme_id: str, task: str, origin: dict | None = None) -> dict:
+        """A run of the scheme on the task. `origin` is who started it from outside (a webhook):
+        its `title` names the run, and it hears when the run `started`, could not start (`failed`)
+        and is `done`."""
         scheme = next((row for row in self.rows() if row["id"] == scheme_id), None)
         if scheme is None:
             raise ValueError("This scheme no longer exists")
@@ -279,9 +282,10 @@ class SchemeRunner(QObject):
             self.bridge.start_probe()
             return {"waiting": True, **self.public()}
         run_id = uuid.uuid4().hex[:12]
+        title = str((origin or {}).get("title") or task.splitlines()[0])[:60]
         parent = self.bridge.store.create(project, self.settings.public())
         space = self.bridge.workspace_of(project=project)
-        parent.update(title=f"▶ {scheme['name']}: {task.splitlines()[0][:60]}", scheme_run=run_id,
+        parent.update(title=f"▶ {scheme['name']}: {title}", scheme_run=run_id,
                       workspace_id=space["id"] if space else "")
         parent["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": task, "attachments": [], "images": [],
                                    "created": time.time()})
@@ -289,8 +293,10 @@ class SchemeRunner(QObject):
         run = {"id": run_id, "scheme_id": scheme["id"], "name": scheme["name"], "scheme": deepcopy(scheme), "task": task,
                "project": project, "status": "running", "chat": parent["id"], "steps": [], "started": time.time(),
                "finished": None, "result": "", "reason": "", "chats": {}, "inputs": {}, "visits": {}, "current": None,
-               "current_block": "", "origin": origin or {}}
+               "current_block": "", "origin": origin or {}, "title": title}
         self.runs[run_id] = run
+        if callable((origin or {}).get("started")):
+            origin["started"](run)
         start = next(block for block in scheme["blocks"] if block["start"])
         self.note(run, "schemeStarted", scheme["name"])
         self.run_block(run, start, task)
@@ -305,6 +311,8 @@ class SchemeRunner(QObject):
                 self.start(scheme_id, task, origin)
             except ValueError as exc:
                 self.bridge.notify("scheme_error", str(exc))
+                if callable((origin or {}).get("failed")):
+                    origin["failed"](str(exc))
         if waiting:
             self.bridge.notify("schemes", self.public())
 
@@ -687,7 +695,7 @@ class SchemeRunner(QObject):
             from .webhooks import command, git_steps
             rows = []
             if status == "done" and after["git"] in {"commit", "push"} and (Path(run["project"]) / ".git").exists():
-                rows += git_steps(run["project"], f"{scheme['name']}: {run['task'].splitlines()[0][:60]}", after["git"] == "push")
+                rows += git_steps(run["project"], f"{scheme['name']}: {run.get('title') or run['task'].splitlines()[0][:60]}", after["git"] == "push")
             for line in after.get("commands") or [] if status == "done" else []:
                 rows.append(command(run["project"], line))
             return rows

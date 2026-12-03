@@ -45,7 +45,7 @@ The exchange stays in the planner's chat, to read later. Approvals of commands a
 to you.
 
 **Run without me** (in the scheme's settings) is for runs with nobody at the computer — at night,
-from a webhook: no question waits for you. What the block before cannot answer, the asking block
+from a [webhook](WEBHOOKS.en.md#a-scheme-instead-of-the-agent): no question waits for you. What the block before cannot answer, the asking block
 decides itself, taking the safer choice, and says in its handoff what it assumed. Approvals still
 follow the permission mode, so choose one that lets the run go on.
 

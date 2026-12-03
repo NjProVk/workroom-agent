@@ -6,6 +6,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A webhook can run a scheme instead of the agent (Settings → Webhooks → What a call runs). The
+  scheme works in its own folder with its own blocks, checks and steps after the work; the call's
+  message, files and data, with the webhook's instructions, become its task, and the status address
+  follows the scheme. For example, a parser on a server that breaks posts its log, a scheme fixes
+  it, checks it by running it, pushes the fix, puts it back on the server and tells your phone.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

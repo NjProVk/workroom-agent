@@ -774,7 +774,8 @@
         case "webhook_save":
         case "webhook_delete": {
           const view = window.__fixture.webhooks || (window.__fixture.webhooks = {
-            enabled: false, host: "127.0.0.1", port: 8787, public_url: "", running: false, error: "", base_url: "", hooks: [] });
+            enabled: false, host: "127.0.0.1", port: 8787, public_url: "", running: false, error: "", base_url: "", hooks: [],
+            schemes: [{ id: "s1", name: "Parser repair" }] });
           if (method === "webhooks_configure") {
             Object.assign(view, { enabled: args.enabled, host: args.host, port: args.port, public_url: args.public_url,
               running: args.enabled, base_url: args.enabled ? `http://${args.host}:${args.port}` : "" });

@@ -1,7 +1,8 @@
-/* Settings -> Webhooks: the agent started from outside. The server (on, the address it listens on,
-   the address others reach it at) and the webhooks: each with its folder, its instructions, its
-   permission mode and what happens when the agent is done. A webhook's token is shown once, when
-   it is made; the app keeps only its encrypted copy. */
+/* Settings -> Webhooks: the agent, or a scheme, started from outside. The server (on, the address
+   it listens on, the address others reach it at) and the webhooks: each runs the agent (its folder,
+   instructions, permission mode and what happens when it is done) or one of the schemes (which
+   brings its own folder, blocks, checks and steps after the work). A webhook's token is shown
+   once, when it is made; the app keeps only its encrypted copy. */
 window.WebhooksPage = (function webhooksPage() {
   "use strict";
   return { create(host) {
@@ -53,8 +54,10 @@ window.WebhooksPage = (function webhooksPage() {
     function hookRow(row) {
       const last = row.last ? t(row.last.status === "done" ? "webhookLastDone" : "webhookLastFailed")
         .replace("{time}", new Date(row.last.finished * 1000).toLocaleString()) : "";
+      const scheme = row.scheme ? (view.data.schemes || []).find((item) => item.id === row.scheme) : null;
+      const target = row.scheme ? (scheme ? t("webhookSchemeRow").replace("{name}", scheme.name) : t("webhookSchemeGone")) : row.project;
       return `<div class="channel-row${row.enabled ? "" : " off"}"><div class="channel-main"><strong>${escape(row.name)}</strong>` +
-        `<span class="channel-kind">${escape(row.project)}</span>` +
+        `<span class="channel-kind">${escape(target)}</span>` +
         (row.running.length ? `<span class="channel-badge two-way">${escape(t("webhookRunning"))}</span>` : "") +
         (row.url ? `<small><code>POST ${escape(row.url)}</code></small>` : `<small>${escape(t("webhooksOff"))}</small>`) +
         (last ? `<small>${escape(last)}</small>` : "") + `</div>` +
@@ -83,32 +86,37 @@ window.WebhooksPage = (function webhooksPage() {
     function editor(draft) {
       const select = (name, options, value) => `<select data-hook="${name}" id="hook-${name}">` +
         options.map(([key, label]) => `<option value="${escape(key)}"${key === value ? " selected" : ""}>${escape(label)}</option>`).join("") + `</select>`;
-      return `<div class="channel-editor">` +
+      // What a call runs: the agent with the fields marked agent-only, or a scheme, which brings its
+      // own folder, blocks, checks and steps after the work (CSS hides what does not apply).
+      const runs = [["", t("webhookRunsAgent")], ...(view.data.schemes || []).map((row) => [row.id, t("webhookRunsScheme").replace("{name}", row.name)])];
+      return `<div class="channel-editor webhook-editor">` +
         `<div class="setting-field"><label for="hook-name">${escape(t("channelName"))}</label><input id="hook-name" data-hook="name" value="${escape(draft.name)}" maxlength="60" placeholder="${escape(t("webhookNamePlaceholder"))}"></div>` +
-        `<div class="setting-field"><label for="hook-project">${escape(t("webhookFolder"))}</label><div class="webhook-folder"><input id="hook-project" data-hook="project" value="${escape(draft.project)}" spellcheck="false">` +
+        `<div class="setting-field"><label for="hook-scheme">${escape(t("webhookRuns"))}</label>${select("scheme", runs, draft.scheme || "")}</div>` +
+        `<p class="settings-description webhook-scheme-only">${escape(t("webhookSchemeHelp"))}</p>` +
+        `<div class="setting-field webhook-agent-only"><label for="hook-project">${escape(t("webhookFolder"))}</label><div class="webhook-folder"><input id="hook-project" data-hook="project" value="${escape(draft.project)}" spellcheck="false">` +
         `<button class="btn" data-action="webhook-folder">${icon("folder")}${escape(t("webhookChoose"))}</button></div><small>${escape(t("webhookFolderHelp"))}</small></div>` +
         `<div class="setting-field"><label for="hook-instructions">${escape(t("webhookInstructions"))}</label><textarea id="hook-instructions" data-hook="instructions" rows="7" spellcheck="false" placeholder="${escape(t("webhookInstructionsPlaceholder"))}">${escape(draft.instructions)}</textarea><small>${escape(t("webhookInstructionsHelp"))}</small></div>` +
-        `<div class="webhook-grid"><div class="setting-field"><label for="hook-permission_mode">${escape(t("webhookPermission"))}</label>${select("permission_mode", MODES.map((mode) => [mode, t("webhookMode_" + mode)]), draft.permission_mode)}</div>` +
+        `<div class="webhook-agent-only"><div class="webhook-grid"><div class="setting-field"><label for="hook-permission_mode">${escape(t("webhookPermission"))}</label>${select("permission_mode", MODES.map((mode) => [mode, t("webhookMode_" + mode)]), draft.permission_mode)}</div>` +
         `<div class="setting-field"><label for="hook-model">${escape(t("webhookModel"))}</label><input id="hook-model" data-hook="model" value="${escape(draft.model)}" placeholder="${escape(t("webhookModelPlaceholder"))}"></div></div>` +
         `<h4 class="settings-subheading">${icon("check")}${escape(t("webhookAfter"))}</h4>` +
         `<div class="setting-field"><label for="hook-git">${escape(t("webhookGit"))}</label>${select("git", [["none", t("webhookGit_none")], ["commit", t("webhookGit_commit")], ["push", t("webhookGit_push")]], draft.git)}</div>` +
         `<div class="setting-field"><label for="hook-after_command">${escape(t("webhookCommand"))}</label><input id="hook-after_command" data-hook="after_command" value="${escape(draft.after_command)}" spellcheck="false" placeholder="python parser.py --once"><small>${escape(t("webhookCommandHelp"))}</small></div>` +
         `<label class="channel-check"><input type="checkbox" data-hook="notify"${draft.notify ? " checked" : ""}>${escape(t("webhookNotify"))}</label>` +
-        `<label class="channel-check"><input type="checkbox" data-hook="close_engine"${draft.close_engine ? " checked" : ""}>${escape(t("webhookCloseEngine"))}</label>` +
+        `<label class="channel-check"><input type="checkbox" data-hook="close_engine"${draft.close_engine ? " checked" : ""}>${escape(t("webhookCloseEngine"))}</label></div>` +
         `<label class="channel-check"><input type="checkbox" data-hook="enabled"${draft.enabled ? " checked" : ""}>${escape(t("channelEnabled"))}</label>` +
         (draft.id ? `<label class="channel-check"><input type="checkbox" data-hook="new_token">${escape(t("webhookNewToken"))}</label>` : "") +
         `<div class="channel-actions"><button class="btn primary" data-action="webhook-save">${escape(t("webhookSave"))}</button>` +
         `<button class="btn" data-action="webhook-cancel">${escape(t("cancel"))}</button></div><div id="webhook-form-result" class="connection-result"></div></div>`;
     }
     function fresh() {
-      return { id: "", name: "", project: "", instructions: "", permission_mode: "acceptEdits", model: "", git: "none",
+      return { id: "", name: "", scheme: "", project: "", instructions: "", permission_mode: "acceptEdits", model: "", git: "none",
         after_command: "", notify: true, close_engine: true, enabled: true };
     }
     function collect() {
       const root = document.getElementById("webhooks-root");
       const value = (name) => root.querySelector(`[data-hook="${name}"]`);
       const args = { id: view.editing.id };
-      ["name", "project", "instructions", "permission_mode", "model", "git", "after_command"].forEach((name) => { args[name] = value(name).value; });
+      ["name", "scheme", "project", "instructions", "permission_mode", "model", "git", "after_command"].forEach((name) => { args[name] = value(name).value; });
       ["notify", "close_engine", "enabled", "new_token"].forEach((name) => { args[name] = !!value(name)?.checked; });
       return args;
     }
