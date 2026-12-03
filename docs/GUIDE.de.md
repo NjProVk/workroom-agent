@@ -36,7 +36,7 @@ Mit `--data-dir "D:\agent-sim-data"` wählen Sie einen eigenen Datenordner, etwa
 
 ## Pakete für Linux erstellen (Manjaro, Arch)
 
-`build.bat` (unter Linux `./build.sh`) packt die Oberfläche und die Engine `agent_sim` in `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. Das Archiv enthält nur den Quellcode. Weil Python-Wheels für das jeweilige Betriebssystem erstellt werden, richtet `install.sh` die Umgebung auf dem Linux-Rechner ein.
+`build.bat` (unter Linux `./build.sh`) packt die Oberfläche und die Engine `agent_sim` in `dist/AgentSim-<version>-linux-<date>.tar.gz`. Das Archiv enthält nur den Quellcode. Weil Python-Wheels für das jeweilige Betriebssystem erstellt werden, richtet `install.sh` die Umgebung auf dem Linux-Rechner ein.
 
 ```bat
 build.bat                 :: App ohne persönliche Daten
@@ -90,7 +90,7 @@ Nach dem Import lässt sich der Chat fortsetzen. Um Sitzungen zu aktualisieren, 
   - **Feste Werkzeugliste** (an, wirksam bei ausgeschalteten „Vollständige Werkzeugschemas“). Der Agent ruft per `tool_search` gefundene Werkzeuge über `use_tool(name, arguments)` auf. Die Werkzeugliste der Anfrage und die Namen der nachladbaren Werkzeuge im Systemprompt bleiben fest. Im Chat erscheint der eigentliche Werkzeugaufruf. Berechtigungen und Hooks verwenden den Namen des Werkzeugs.
   - **Berechtigungsmodus im Systemprompt** (aus). Wenn sich der Modus „Planung“ oder die Liste der genehmigungspflichtigen Werkzeuge ändert, erhält der Agent sie mit Ihrer Nachricht (`<permission_state>`). Auch eine Meldung über ausgeschaltete Planung für den aktuellen Durchlauf kommt damit. Früher stand das im Systemprompt, wodurch jeder Moduswechsel oder Klick auf „Planung“ ein erneutes Einlesen auslöste.
   - **Notiztitel im Systemprompt** (aus). Siehe „Notizbuch“.
-- **Chat-Cache auf dem Serverlaufwerk** (**Einstellungen → Verbindung**, aus). Nur für llama.cpp mit `--slot-save-path ПАПКА`. Bevor ein Unteragent oder ein anderer Chat den Slot belegt, speichert der Server den Chat-Cache in einer Datei (`POST /slots/<id>?action=save`, eine `agentsim-<чат>.bin` je Chat). Vor der nächsten Anfrage dieses Chats wird er geladen (`action=restore`), sodass der Server das Gespräch nicht erneut liest. Caches von Unteragenten werden nicht gespeichert. Der Mindestwert beträgt 8.000 Token und kann geändert werden. Kürzere Chats kann der Server schneller neu lesen. Die Slot-Zuordnung für alle Chats steht in `slot-cache.json` im Datenordner. Das geschieht in der gemeinsamen Warteschlange der Modellanfragen. Der Slot ist bekannt, wenn „llama.cpp-Slots“ an ist oder der Server nur einen Slot hat. Unterstützt ihn ein Server nicht, meldet die App dies und fragt nicht weiter nach. Die Dateien bleiben auf dem Server und belegen bei langen Chats Hunderte MB bis einige GB. Beim Löschen eines Chats bleibt seine Datei auf dem Server. In der Zeitleiste hat das Laden einen eigenen Balken „Chat-Cache vom Serverlaufwerk“. Der Tooltip des Cache-Symbols zeigt die geladenen Token.
+- **Chat-Cache auf dem Serverlaufwerk** (**Einstellungen → Verbindung**, aus). Nur für llama.cpp mit `--slot-save-path FOLDER`. Bevor ein Unteragent oder ein anderer Chat den Slot belegt, speichert der Server den Chat-Cache in einer Datei (`POST /slots/<id>?action=save`, eine `agentsim-<chat>.bin` je Chat). Vor der nächsten Anfrage dieses Chats wird er geladen (`action=restore`), sodass der Server das Gespräch nicht erneut liest. Caches von Unteragenten werden nicht gespeichert. Der Mindestwert beträgt 8.000 Token und kann geändert werden. Kürzere Chats kann der Server schneller neu lesen. Die Slot-Zuordnung für alle Chats steht in `slot-cache.json` im Datenordner. Das geschieht in der gemeinsamen Warteschlange der Modellanfragen. Der Slot ist bekannt, wenn „llama.cpp-Slots“ an ist oder der Server nur einen Slot hat. Unterstützt ihn ein Server nicht, meldet die App dies und fragt nicht weiter nach. Die Dateien bleiben auf dem Server und belegen bei langen Chats Hunderte MB bis einige GB. Beim Löschen eines Chats bleibt seine Datei auf dem Server. In der Zeitleiste hat das Laden einen eigenen Balken „Chat-Cache vom Serverlaufwerk“. Der Tooltip des Cache-Symbols zeigt die geladenen Token.
 - **Erneut antworten.** Die Schaltfläche bei der letzten Antwort erzeugt sie aus derselben Anfrage erneut. Die vorige Antwort bleibt als Variante erhalten (**Einstellungen → Darstellung**, „Frühere Antworten behalten“, an). Blättern Sie mit ‹ 2/3 ›. Der Chat wird mit der angezeigten Variante fortgesetzt. Der Speicher der Engine wird dafür neu aufgebaut. Dateiänderungen früherer Varianten bleiben erhalten.
 - **Aufgabenliste des Agenten.** Die einklappbare Liste über dem Eingabefeld zeigt die letzten Angaben aus `todo_write` mit einem Fortschrittsring, der aktuellen Aufgabe und Häkchen. Sie bleibt sichtbar, solange Aufgaben offen sind. Abschalten können Sie sie in denselben Einstellungen.
 - **Übersicht langer Chats.** Der Streifen rechts erscheint ab sechs Nachrichten. Er zeigt Ihre Anfragen, Fehler, Lesezeichen und Ziele sowie den sichtbaren Bereich in einem Rahmen. Klicken Sie, um zur Nachricht zu springen. Abschalten können Sie ihn dort ebenfalls.
@@ -126,7 +126,7 @@ Nach dem Import lässt sich der Chat fortsetzen. Um Sitzungen zu aktualisieren, 
 - **Suchfilter.** Unter dem Suchfeld (`Ctrl+K`) zeigt „Lesezeichen“ nur markierte Nachrichten, „Werkzeugfehler“ nur Aufrufe mit Fehlern. Auch Zeitraum (heute, 7 Tage, 30 Tage) und Projektordner sind wählbar. Filter funktionieren ohne Suchtext, etwa für alle Werkzeugfehler der letzten Woche.
 - **Durchlauflimit** (**Einstellungen → Agent**, aus). Nach einer festgelegten Zeit (30 Minuten) oder Anzahl von Werkzeugaufrufen des Hauptagenten (100) erscheint vor dem nächsten Aufruf eine Frage. Wählen Sie „Fortsetzen“, „Durchlauf stoppen“ oder „Jetzt ohne Werkzeuge antworten“. Die Optionen stehen auf der Karte und als Telegram-Schaltflächen. Eine Benachrichtigung wird ebenfalls gesendet. „Fortsetzen“ gewährt dasselbe Limit noch einmal. Ein eigener Text setzt ebenfalls fort und wird an den Agenten weitergegeben. In denselben Einstellungen legen Sie Wartezeit und Verhalten ohne Antwort fest.
 - **Schleifenerkennung** (dort, an). Beim dritten aufeinanderfolgenden Aufruf desselben Werkzeugs mit denselben Argumenten erhält der Agent einen Hinweis, anders vorzugehen. Beim fünften pausiert der Durchlauf und fragt Sie. Antworten Sie fünf Minuten lang nicht, erfährt der Agent, dass er wahrscheinlich in einer Schleife steckt. Er beendet Werkzeugaufrufe und erklärt seine Versuche und das Hindernis. Bei einem Unteragenten wird der wiederholte Aufruf direkt blockiert. Anzahl und Wartezeit sind änderbar.
-- **Ziel: `/goal условие`**. Der Agent beginnt sofort mit der Arbeit an der Bedingung und macht Durchlauf für Durchlauf weiter. Nach jedem Durchlauf prüft die App, ob das Ziel erreicht ist. Falls etwas fehlt, bekommt der Agent die Information und arbeitet selbstständig weiter. Die Nachricht ist mit „Auf das Ziel hinarbeiten“ markiert. Ein erreichtes oder unerreichbares Ziel wird aufgehoben. Der Chat zeigt den Grund und Sie erhalten eine Benachrichtigung.
+- **Ziel: `/goal condition`**. Der Agent beginnt sofort mit der Arbeit an der Bedingung und macht Durchlauf für Durchlauf weiter. Nach jedem Durchlauf prüft die App, ob das Ziel erreicht ist. Falls etwas fehlt, bekommt der Agent die Information und arbeitet selbstständig weiter. Die Nachricht ist mit „Auf das Ziel hinarbeiten“ markiert. Ein erreichtes oder unerreichbares Ziel wird aufgehoben. Der Chat zeigt den Grund und Sie erhalten eine Benachrichtigung.
   - `/goal` zeigt Bedingung, Zeit, Durchläufe, Prüfungen und das letzte Ergebnis. `/goal clear` (auch `stop`, `off`, `reset`, `none` oder `cancel`) hebt das Ziel auf. Ein neues `/goal` ersetzt das alte. Jeder Chat hat ein Ziel, das einen Neustart überdauert.
   - Der Zielbereich über dem Eingabefeld zeigt Bedingung, Status und letzte Prüfung. Klicken Sie für Einzelheiten, wählen Sie × zum Aufheben oder „Fortsetzen“ zum Aufheben der Pause.
   - Das Ziel pausiert bis zu Ihrer nächsten Nachricht, wenn ein Durchlauf stoppt oder mit Fehler abbricht, der Agent mehrere Durchläufe hintereinander (3) keine Werkzeuge aufruft, das Durchlauflimit erreicht ist (30, 0 für unbegrenzt) oder die Prüfung dreimal keine Antwort erhält. Solange Hintergrundbefehle oder Unteragenten laufen, wartet die Prüfung auf einen Durchlauf, nach dem nichts mehr läuft.
@@ -239,8 +239,8 @@ Die Oberfläche ist in 15 Sprachen verfügbar: Englisch, Russisch, Ukrainisch, P
 Übersetzungswerkzeug [scripts/locales.py](../scripts/locales.py):
 
 - `python scripts/locales.py check` prüft alle Sprachen auf die Texte aus `en.json`, dieselben Platzhalter `{...}` und die erforderlichen Pluralformen. Ein Test prüft dasselbe.
-- `python scripts/locales.py missing <папка>` legt je Sprache eine Datei mit den unübersetzten Texten auf Englisch an, damit Sie sie separat übersetzen können.
-- `python scripts/locales.py merge <папка>` fügt die Übersetzungen ein und ordnet die Schlüssel wie in `en.json`.
+- `python scripts/locales.py missing <folder>` legt je Sprache eine Datei mit den unübersetzten Texten auf Englisch an, damit Sie sie separat übersetzen können.
+- `python scripts/locales.py merge <folder>` fügt die Übersetzungen ein und ordnet die Schlüssel wie in `en.json`.
 
 Die Engine schreibt Genehmigungskarten auf Russisch. In anderen Oberflächensprachen erstellt die App die Karte aus dem Aufruf mit Werkzeug und Argumenten, dem ursprünglichen Datei-Diff und Schaltflächenhinweisen in der Oberflächensprache. Der Engine-Text ist unter „Engine-Meldung“ aufklappbar. Text von rechts nach links (Arabisch und Urdu) erscheint in Nachrichten und Eingabefeld bei jeder Sprache korrekt. Die Oberfläche selbst wird für diese Sprachen noch nicht gespiegelt.
 
@@ -263,7 +263,7 @@ Tastenkürzel ändern Sie in **Einstellungen → Tastenkürzel**. Standard:
 - ``Ctrl+` `` wechselt zur Chatkonsole und zurück, auch in einem neuen Chat.
 - `↑` / `↓` in einem leeren Eingabefeld ruft frühere Nachrichten ab.
 - `1`–`9` wählt eine Antwort auf die Agentenfrage, wenn der Cursor nicht im Eingabefeld steht.
-- `Ctrl+клик` und `Shift+клик` wählen mehrere Chats.
+- `Ctrl+click` und `Shift+click` wählen mehrere Chats.
 
 Die Aktualisierungsrate des Streams (5–60 Bilder/s) steht in **Einstellungen → Darstellung**.
 
@@ -304,7 +304,7 @@ Weitere Änderungen für die Geschwindigkeit: Spinner animieren schrittweise, de
 Die Oberfläche speichert Einstellungen getrennt von der CLI. Unter Windows öffnen Sie den Datenordner mit **Einstellungen → Über die App → Datenordner öffnen**. Standard ist Qt `AppLocalDataLocation`, normalerweise `%LOCALAPPDATA%\AgentSim\Agent Sim`.
 
 ```text
-<папка данных>/
+<data folder>/
 ├── settings.json           # Einstellungen und geschützter Schlüssel der Oberfläche
 ├── agent-sim.log           # Ausgabe beim Start ohne Konsole (voriges Protokoll: agent-sim.old.log)
 ├── agent-sim.ico           # Verknüpfungssymbol aus „Über die App“
@@ -419,7 +419,7 @@ HTML/CSS/JavaScript stellen die Oberfläche dar. Start, Agentenprozesse, Berecht
 - Stoppen eines Durchlaufs oder einzelnen Werkzeugs und Präzisieren der Aufgabe während der Arbeit.
 - Übersicht der Sitzungsänderungen mit Dateien, Zeilen, Zeichen und ausführlichem Diff. Ausgangspunkt ist der Schnappschuss vor dem ersten Durchlauf. Git / HEAD steht separat zur Verfügung.
 - Unteragenten: Aktivierung, Werkzeuge, MCP, Genehmigungsanfragen, eingeschränkte Berechtigungen und Parallelität.
-- Integrierter NewMCPBrowser, der dieselben Seiten, Tabs und Cookies wie der Agent verwendet. Aktivieren Sie MCP, wählen Sie **browser_tools_server** und klicken Sie im Tab „Browser“ auf „Browser starten“.
+- Integrierter Browser, der dieselben Seiten, Tabs und Cookies wie der Agent verwendet. Aktivieren Sie MCP, wählen Sie **browser** und klicken Sie im Tab „Browser“ auf „Browser starten“.
 - Skill-Katalog und Einstellungen für RAG, thinking, Speicher, Kontext, vision und parallele Werkzeugaufrufe.
 
 ## Prüfung
@@ -436,14 +436,14 @@ Eigene Prüfungen am echten Qt-Fenster:
 
 | Befehl | Prüft |
 | --- | --- |
-| `tests/qt_stress_runner.py --output <папка>` | Knotenstabilität bei 200 Aktualisierungen, Auswahlliste und Kontextmenü. |
-| `tests/qt_repaint_runner.py --output <папка>` | Neuzeichnen der Schalter ohne zweite Eingabe. |
-| `tests/qt_artifact_runner.py --output <папка>` | Artefakte bei schnellen Klicks: weiße Blitze auf dem echten Bildschirm und veraltete Pixel nach vollständigem Neuzeichnen. |
-| `tests/qt_perf_runner.py --output <папка>` | Bildrate, Qt-Thread-Latenz, Chatwechsel und Speicher. |
-| `tests/qt_latency_runner.py --output <папка> --size max` | Verzögerung von echtem Klick und Scrollen bis zu neuen Pixeln im Qt-Fenster. |
+| `tests/qt_stress_runner.py --output <folder>` | Knotenstabilität bei 200 Aktualisierungen, Auswahlliste und Kontextmenü. |
+| `tests/qt_repaint_runner.py --output <folder>` | Neuzeichnen der Schalter ohne zweite Eingabe. |
+| `tests/qt_artifact_runner.py --output <folder>` | Artefakte bei schnellen Klicks: weiße Blitze auf dem echten Bildschirm und veraltete Pixel nach vollständigem Neuzeichnen. |
+| `tests/qt_perf_runner.py --output <folder>` | Bildrate, Qt-Thread-Latenz, Chatwechsel und Speicher. |
+| `tests/qt_latency_runner.py --output <folder> --size max` | Verzögerung von echtem Klick und Scrollen bis zu neuen Pixeln im Qt-Fenster. |
 | `tests/qt_vram_runner.py --backend auto` | Den Verlust an Videospeicher pro Bild in Qt. |
-| `tests/browser_latency_runner.py --output <папка>` | Klicklatenz, flüssiges Scrollen und Speicher im Edge-Fenster. |
-| `tests/browser_vram_runner.py --output <папка>` | Stabilität des Edge-Videospeichers bei langem Streaming. |
+| `tests/browser_latency_runner.py --output <folder>` | Klicklatenz, flüssiges Scrollen und Speicher im Edge-Fenster. |
+| `tests/browser_vram_runner.py --output <folder>` | Stabilität des Edge-Videospeichers bei langem Streaming. |
 
 ## Einschränkungen der aktuellen Version
 

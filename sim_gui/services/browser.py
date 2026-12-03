@@ -28,44 +28,45 @@ def relay_request(runtime: Path, action="frame", arguments=None):
 BUNDLED_SERVER = Path(__file__).resolve().parents[2] / "mcp-servers" / "browser" / "server.py"
 
 
-def browser_source(value, engine: Path):
-    """The browser MCP's server.py among a launch command's arguments: the user's NewMCPBrowser in
-    the engine's folder, or the copy that comes with the app; None for anything else."""
+def browser_source(value):
+    """The browser MCP's server.py among a launch command's arguments, wherever that copy of
+    browser-mcp lies (the one that comes with the app, or the user's own): a server.py beside its
+    browser_mcp package. None for anything else."""
     path = Path(str(value))
     if path.name.lower() != "server.py":
         return None
     source = path.resolve()
-    if not source.is_file():
-        return None
-    if "NewMCPBrowser" in str(value) and source.is_relative_to(engine):
+    if source.is_file() and (source.parent / "browser_mcp" / "session.py").is_file():
         return source
-    return source if source == BUNDLED_SERVER.resolve() else None
+    return None
 
 
 def instrument_mcp(engine: Path, runtime: Path, options: dict):
-    """Wrap only the selected, recognized browser MCP stdio launch command."""
+    """For a recognized browser MCP stdio launch command: its screenshots and downloads go to the
+    session's folder (never the server's own folder, which may be read-only where the app is
+    installed), and, with the browser tab on, it runs through the view relay."""
     from agent_sim.mcp_client import client
     original = client._prepare_mcp_servers
 
     def prepare(servers):
         prepared = original(servers)
-        if not options.get("embedded_browser", True):
-            return prepared
         launcher = Path(__file__).resolve().parents[1] / "engine" / "browser_server.py"
         for name, config in prepared.items():
             arguments = list(config.get("args", []))
             if str(launcher) in arguments:
                 continue
             source_index = next((index for index, value in enumerate(arguments)
-                                 if browser_source(value, engine) is not None), None)
+                                 if browser_source(value) is not None), None)
             if source_index is None:
                 continue
-            source = browser_source(arguments[source_index], engine)
+            config["env"] = {**config.get("env", {}), "BROWSER_MCP_DATA_DIR": str(runtime / "browser-data")}
+            if not options.get("embedded_browser", True):
+                continue
+            source = browser_source(arguments[source_index])
             manifest = runtime / "browser-relay" / ("".join(c for c in name if c.isalnum() or c in "_-") + ".json")
             manifest.unlink(missing_ok=True)
             config["args"] = [*arguments[:source_index], str(launcher), "--server", str(source), *arguments[source_index + 1:]]
-            config["env"] = {**config.get("env", {}), "AGENT_SIM_GUI_BROWSER_MANIFEST": str(manifest),
-                             "BROWSER_MCP_DATA_DIR": str(runtime / "browser-data")}
+            config["env"]["AGENT_SIM_GUI_BROWSER_MANIFEST"] = str(manifest)
         return prepared
 
     client._prepare_mcp_servers = prepare

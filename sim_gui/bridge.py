@@ -1216,7 +1216,7 @@ class Bridge(QObject):
                     self.background(identifier, lambda: relay_request(runtime, args.get("action", "frame"), args.get("args", {})), browser_updated)
             elif method == "browser_start":
                 if not self.settings.values.get("use_mcp") or not self.settings.values.get("mcp_enabled"):
-                    raise ValueError("Enable MCP and select browser_tools_server in Settings")
+                    raise ValueError("Enable MCP and select browser in Settings")
                 session = self.session(args["id"]) if args.get("id") else None
                 project = session["project"] if session else self.settings.values.get("default_project", "")
                 if not project or not Path(project).is_dir():

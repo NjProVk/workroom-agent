@@ -1,4 +1,4 @@
-"""Launch the user's NewMCPBrowser server with an authenticated local view relay.
+"""Launch a browser-mcp server (the bundled copy or the user's own) with an authenticated local view relay.
 
 Runs under the browser server's original Python interpreter. The original Session
 owns the browser: GUI and MCP operate the very same pages, cookies and dialogs.

@@ -653,12 +653,6 @@ class Worker:
         # The same mechanism as /permissions add-dir; subagents inherit these roots.
         self.permission_context.additional_working_directories.extend(self.extra_folders)
         mcp_tools = None
-        if os.name != "nt" and not (os.environ.get("AGENT_SIM_CHROME_PATH") or os.environ.get("EASYBROWSER_EXECUTABLE")):
-            # The browser MCP server falls back to Chrome's Windows path; give it this machine's browser.
-            from sim_gui.services.browsers import find_browser
-            chrome = find_browser("chrome") or find_browser()
-            if chrome:
-                os.environ["AGENT_SIM_CHROME_PATH"] = chrome
         from sim_gui.engine.desktop_tools import DesktopTools
         self.desktop_tools = DesktopTools(self, engine, project, runtime, options)
         if options.get("use_mcp"):

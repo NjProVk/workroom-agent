@@ -36,7 +36,7 @@ Bạn có thể chỉ định đường dẫn khác đến bộ máy trong cài 
 
 ## Đóng gói cho Linux (Manjaro, Arch)
 
-`build.bat` (trên Linux là `./build.sh`) đóng gói giao diện và bộ máy `agent_sim` vào `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. Tệp nén chỉ chứa mã nguồn. Các gói wheel của Python phụ thuộc hệ điều hành, nên `install.sh` tạo môi trường trên máy Linux.
+`build.bat` (trên Linux là `./build.sh`) đóng gói giao diện và bộ máy `agent_sim` vào `dist/AgentSim-<version>-linux-<date>.tar.gz`. Tệp nén chỉ chứa mã nguồn. Các gói wheel của Python phụ thuộc hệ điều hành, nên `install.sh` tạo môi trường trên máy Linux.
 
 ```bat
 build.bat                 :: chương trình không kèm dữ liệu cá nhân
@@ -90,7 +90,7 @@ Bạn có thể tiếp tục cuộc trò chuyện sau khi nhập. Để cập nh
   - **Danh sách công cụ cố định** (bật, áp dụng khi “Lược đồ công cụ đầy đủ” tắt). Tác nhân gọi công cụ tìm được qua `tool_search` bằng `use_tool(name, arguments)`. Danh sách trong yêu cầu và tên công cụ tải sau trong lời nhắc hệ thống giữ nguyên. Cuộc trò chuyện hiển thị lệnh gọi công cụ gốc, còn quyền và hook áp dụng theo tên công cụ.
   - **Chế độ quyền trong lời nhắc hệ thống** (tắt). Khi đổi chế độ “Lập kế hoạch” hoặc danh sách công cụ cần phê duyệt, tác nhân nhận thông tin cùng tin nhắn của bạn (`<permission_state>`). Thông báo tắt lập kế hoạch cho lượt này cũng đi cùng tin nhắn. Trước đây các mục này nằm trong lời nhắc hệ thống, nên chuyển chế độ hay nút “Lập kế hoạch” làm máy chủ đọc lại toàn bộ.
   - **Tiêu đề ghi chú trong lời nhắc hệ thống** (tắt). Xem “Sổ ghi chú”.
-- **Bộ đệm cuộc trò chuyện trên đĩa máy chủ** (**Cài đặt → Kết nối**, tắt). Chỉ dùng với llama.cpp chạy cùng `--slot-save-path ПАПКА`. Trước khi tác nhân phụ hoặc cuộc trò chuyện khác dùng slot, bộ đệm hiện tại được lưu vào đĩa máy chủ (`POST /slots/<id>?action=save`, một tệp `agentsim-<чат>.bin` mỗi cuộc). Trước yêu cầu tiếp theo của cuộc trò chuyện, bộ đệm được nạp lại (`action=restore`) để tránh đọc lại. Không lưu bộ đệm tác nhân phụ. Chỉ lưu từ 8 000 token, có thể đổi ngưỡng. Với cuộc trò chuyện ngắn, đọc lại nhanh hơn. Ứng dụng lưu slot của mọi cuộc trò chuyện trong `slot-cache.json` ở thư mục dữ liệu. Tất cả diễn ra trong hàng đợi yêu cầu mô hình chung. Ứng dụng biết slot nếu bật “Slot llama.cpp” hoặc máy chủ chỉ có một slot. Nếu không hỗ trợ, ứng dụng thông báo và không tiếp tục hỏi máy chủ. Tệp ở trên máy chủ, có thể từ hàng trăm MB đến vài GB cho cuộc trò chuyện dài. Xóa cuộc trò chuyện không xóa tệp. Dòng thời gian có thanh “Bộ đệm cuộc trò chuyện từ đĩa máy chủ”, còn chú giải biểu tượng hiển thị số token được nạp.
+- **Bộ đệm cuộc trò chuyện trên đĩa máy chủ** (**Cài đặt → Kết nối**, tắt). Chỉ dùng với llama.cpp chạy cùng `--slot-save-path FOLDER`. Trước khi tác nhân phụ hoặc cuộc trò chuyện khác dùng slot, bộ đệm hiện tại được lưu vào đĩa máy chủ (`POST /slots/<id>?action=save`, một tệp `agentsim-<chat>.bin` mỗi cuộc). Trước yêu cầu tiếp theo của cuộc trò chuyện, bộ đệm được nạp lại (`action=restore`) để tránh đọc lại. Không lưu bộ đệm tác nhân phụ. Chỉ lưu từ 8 000 token, có thể đổi ngưỡng. Với cuộc trò chuyện ngắn, đọc lại nhanh hơn. Ứng dụng lưu slot của mọi cuộc trò chuyện trong `slot-cache.json` ở thư mục dữ liệu. Tất cả diễn ra trong hàng đợi yêu cầu mô hình chung. Ứng dụng biết slot nếu bật “Slot llama.cpp” hoặc máy chủ chỉ có một slot. Nếu không hỗ trợ, ứng dụng thông báo và không tiếp tục hỏi máy chủ. Tệp ở trên máy chủ, có thể từ hàng trăm MB đến vài GB cho cuộc trò chuyện dài. Xóa cuộc trò chuyện không xóa tệp. Dòng thời gian có thanh “Bộ đệm cuộc trò chuyện từ đĩa máy chủ”, còn chú giải biểu tượng hiển thị số token được nạp.
 - **Trả lời lại.** Nút ở câu trả lời cuối tạo lại từ cùng yêu cầu. Câu cũ giữ dưới dạng biến thể (**Cài đặt → Giao diện**, “Giữ câu trả lời trước”, bật). Dùng ‹ 2/3 › để chuyển. Cuộc trò chuyện tiếp tục từ bản đang thấy và bộ nhớ bộ máy được dựng lại theo bản đó. Thay đổi tệp của các bản cũ không được hoàn tác.
 - **Danh sách nhiệm vụ của tác nhân.** Trên ô nhập, danh sách thu gọn được cho thấy nội dung cuối tác nhân ghi qua `todo_write`, vòng tiến độ, nhiệm vụ hiện tại và dấu hoàn tất. Hiện khi còn việc chưa xong. Có thể tắt cùng chỗ.
 - **Dàn ý cuộc trò chuyện dài.** Dải bên phải xuất hiện từ sáu tin nhắn, cho thấy yêu cầu, lỗi, dấu trang, mục tiêu và khung vùng hiện trên màn hình. Nhấp để tới tin nhắn. Tắt cùng chỗ.
@@ -126,7 +126,7 @@ Bạn có thể tiếp tục cuộc trò chuyện sau khi nhập. Để cập nh
 - **Bộ lọc tìm kiếm.** Dưới ô tìm kiếm (`Ctrl+K`), “Dấu trang” chỉ giữ tin đã đánh dấu, “Lỗi công cụ” chỉ giữ lệnh gọi lỗi. Có thể lọc khoảng thời gian (hôm nay, 7 ngày, 30 ngày) và thư mục dự án. Bộ lọc dùng được không cần từ khóa, ví dụ tìm mọi lỗi công cụ tuần qua.
 - **Giới hạn lượt** (**Cài đặt → Tác nhân**, tắt). Sau thời gian (30 phút) hoặc số lệnh gọi công cụ (100) của tác nhân chính, hệ thống hỏi trước lệnh gọi tiếp. Chọn “Tiếp tục”, “Dừng lượt” hoặc “Trả lời ngay, không dùng công cụ” trên thẻ hay nút Telegram. Có thông báo đi kèm. “Tiếp tục” cấp thêm cùng lượng thời gian hoặc số lệnh gọi. Văn bản tự nhập cũng tiếp tục lượt và được gửi cho tác nhân. Cùng chỗ này có thời gian chờ và cách xử lý khi không có phản hồi.
 - **Phát hiện vòng lặp** (cùng chỗ, bật). Nếu cùng công cụ và tham số được gọi liên tiếp, lần thứ ba tác nhân nhận gợi ý đổi cách. Đến lần thứ năm, lượt tạm dừng và hỏi bạn. Nếu không có trả lời trong năm phút, tác nhân nhận thông báo có thể đang lặp. Nó dừng gọi công cụ và giải thích đã thử gì, vướng ở đâu. Với tác nhân phụ, lệnh gọi lặp bị chặn ngay. Bạn có thể đổi số lần và thời gian chờ.
-- **Mục tiêu: `/goal условие`**. Tác nhân bắt đầu làm việc theo điều kiện ngay và tiếp tục theo lượt. Sau mỗi lượt, một bước kiểm tra xem đã đạt mục tiêu chưa. Nếu còn thiếu, tác nhân được báo phần thiếu và tự tiếp tục. Tin nhắn đó mang nhãn “Hướng tới mục tiêu”. Mục tiêu đạt được hoặc không thể đạt sẽ được xóa, lý do hiện trong cuộc trò chuyện và thông báo được gửi.
+- **Mục tiêu: `/goal condition`**. Tác nhân bắt đầu làm việc theo điều kiện ngay và tiếp tục theo lượt. Sau mỗi lượt, một bước kiểm tra xem đã đạt mục tiêu chưa. Nếu còn thiếu, tác nhân được báo phần thiếu và tự tiếp tục. Tin nhắn đó mang nhãn “Hướng tới mục tiêu”. Mục tiêu đạt được hoặc không thể đạt sẽ được xóa, lý do hiện trong cuộc trò chuyện và thông báo được gửi.
   - `/goal` hiển thị điều kiện, thời gian, lượt, lượt kiểm tra và kết quả gần nhất. `/goal clear` (hoặc `stop`, `off`, `reset`, `none`, `cancel`) xóa mục tiêu. `/goal` mới thay mục tiêu cũ. Mỗi cuộc trò chuyện một mục tiêu, giữ qua lần khởi động lại.
   - Bảng mục tiêu trên ô nhập hiện điều kiện, trạng thái và kết quả kiểm tra gần nhất. Nhấp để xem chi tiết, chọn × để xóa hoặc “Tiếp tục” để bỏ tạm dừng.
   - Mục tiêu tạm dừng đến khi bạn gửi tin mới nếu lượt bị dừng hoặc lỗi, tác nhân không gọi công cụ trong vài lượt liên tiếp (3), hết giới hạn lượt (30, 0 là không giới hạn) hoặc phép kiểm tra ba lần không nhận được câu trả lời. Khi còn lệnh chạy nền hoặc tác nhân phụ, phép kiểm tra đợi lượt mà sau đó không còn gì chạy.
@@ -239,8 +239,8 @@ Giao diện đã được dịch sang 15 ngôn ngữ: tiếng Anh, tiếng Nga, 
 Công cụ hỗ trợ dịch [scripts/locales.py](../scripts/locales.py):
 
 - `python scripts/locales.py check` — kiểm tra mọi ngôn ngữ đều có đủ các chuỗi trong `en.json`, giữ đúng các biến thay thế `{...}` và đủ dạng số nhiều cần thiết (bài kiểm thử cũng kiểm tra như vậy);
-- `python scripts/locales.py missing <папка>` — xuất mỗi ngôn ngữ một tệp chứa các chuỗi chưa dịch (bằng tiếng Anh) để dịch riêng;
-- `python scripts/locales.py merge <папка>` — ghép lại các tệp đã dịch, các khóa tự sắp xếp theo thứ tự của `en.json`.
+- `python scripts/locales.py missing <folder>` — xuất mỗi ngôn ngữ một tệp chứa các chuỗi chưa dịch (bằng tiếng Anh) để dịch riêng;
+- `python scripts/locales.py merge <folder>` — ghép lại các tệp đã dịch, các khóa tự sắp xếp theo thứ tự của `en.json`.
 
 Thẻ phê duyệt do lõi tạo bằng tiếng Nga. Ở các ngôn ngữ giao diện khác, ứng dụng tự dựng thẻ từ chính lệnh gọi: công cụ và tham số, phần khác biệt của tệp giữ nguyên, gợi ý nút theo ngôn ngữ giao diện; phần văn bản của lõi nằm trong mục thu gọn “Thông báo lõi”. Văn bản viết từ phải sang trái (tiếng Ả Rập, tiếng Urdu) trong tin nhắn và ô nhập hiển thị đúng với mọi ngôn ngữ giao diện; bản thân giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược đối xứng.
 
@@ -263,7 +263,7 @@ Thẻ phê duyệt do lõi tạo bằng tiếng Nga. Ở các ngôn ngữ giao d
 - ``Ctrl+` `` — chuyển đổi giữa cuộc trò chuyện và bảng điều khiển của nó, kể cả trong cuộc trò chuyện mới.
 - `↑` / `↓` khi ô nhập trống — xem lại các tin nhắn cũ trong cuộc trò chuyện.
 - `1`–`9` — chọn phương án trả lời câu hỏi của tác nhân (khi con trỏ không ở trong ô nhập).
-- `Ctrl+клик`, `Shift+клик` trên danh sách cuộc trò chuyện — chọn nhiều cuộc cùng lúc.
+- `Ctrl+click`, `Shift+click` trên danh sách cuộc trò chuyện — chọn nhiều cuộc cùng lúc.
 
 Tần số làm mới luồng phát trực tiếp (5–60 khung hình/giây) nằm trong **Cài đặt → Giao diện**.
 
@@ -304,7 +304,7 @@ Các cải thiện tốc độ khác: biểu tượng xoay được tạo hoạt
 Cài đặt giao diện được lưu tách biệt với CLI. Trên Windows, có thể mở thư mục dữ liệu qua **Cài đặt → Giới thiệu → Mở thư mục dữ liệu**. Mặc định dùng `AppLocalDataLocation` của Qt — thường là `%LOCALAPPDATA%\AgentSim\Agent Sim`.
 
 ```text
-<папка данных>/
+<data folder>/
 ├── settings.json           # cài đặt và khóa được bảo vệ của GUI
 ├── agent-sim.log           # đầu ra của ứng dụng khi chạy không bảng điều khiển (bản trước: agent-sim.old.log)
 ├── agent-sim.ico           # biểu tượng lối tắt từ mục “Giới thiệu”
@@ -419,7 +419,7 @@ HTML/CSS/JavaScript chỉ đảm nhận vẽ giao diện. Việc khởi chạy, 
 - Dừng lượt, dừng từng công cụ riêng lẻ và làm rõ nhiệm vụ trong khi đang chạy.
 - Tóm tắt thay đổi của phiên: tệp, số dòng và ký tự, phần khác biệt chi tiết. Mốc so sánh là ảnh chụp trước lượt đầu tiên. Git / HEAD khả dụng riêng biệt.
 - Tác nhân phụ: bật/tắt, công cụ, MCP, yêu cầu phê duyệt, giới hạn quyền, chạy song song.
-- Trình duyệt tích hợp NewMCPBrowser: cùng các trang, thẻ và cookie mà tác nhân điều khiển. Bật MCP, chọn **browser_tools_server** và nhấn “Bật trình duyệt” trong thẻ “Trình duyệt”.
+- Trình duyệt tích hợp: cùng các trang, thẻ và cookie mà tác nhân điều khiển. Bật MCP, chọn **browser** và nhấn “Bật trình duyệt” trong thẻ “Trình duyệt”.
 - Danh mục kỹ năng, cài đặt RAG, suy luận, bộ nhớ, ngữ cảnh, thị giác và chạy song song công cụ.
 
 ## Kiểm thử
@@ -436,14 +436,14 @@ Các kiểm tra riêng cho cửa sổ Qt thật:
 
 | Lệnh | Nội dung kiểm tra |
 | --- | --- |
-| `tests/qt_stress_runner.py --output <папка>` | Độ ổn định của các nút qua 200 lần cập nhật, danh sách thả xuống, menu chuột phải. |
-| `tests/qt_repaint_runner.py --output <папка>` | Vẽ lại công tắc mà không cần thao tác nhập lần hai. |
-| `tests/qt_artifact_runner.py --output <папка>` | Lỗi hiển thị khi nhấp nhanh: nháy trắng trên màn hình thật và điểm ảnh cũ sau khi vẽ lại toàn bộ. |
-| `tests/qt_perf_runner.py --output <папка>` | Tốc độ khung hình, độ trễ luồng Qt, chuyển cuộc trò chuyện, bộ nhớ. |
-| `tests/qt_latency_runner.py --output <папка> --size max` | Độ trễ từ lúc nhấp chuột và cuộn thật đến khi xuất hiện điểm ảnh mới trong cửa sổ Qt. |
+| `tests/qt_stress_runner.py --output <folder>` | Độ ổn định của các nút qua 200 lần cập nhật, danh sách thả xuống, menu chuột phải. |
+| `tests/qt_repaint_runner.py --output <folder>` | Vẽ lại công tắc mà không cần thao tác nhập lần hai. |
+| `tests/qt_artifact_runner.py --output <folder>` | Lỗi hiển thị khi nhấp nhanh: nháy trắng trên màn hình thật và điểm ảnh cũ sau khi vẽ lại toàn bộ. |
+| `tests/qt_perf_runner.py --output <folder>` | Tốc độ khung hình, độ trễ luồng Qt, chuyển cuộc trò chuyện, bộ nhớ. |
+| `tests/qt_latency_runner.py --output <folder> --size max` | Độ trễ từ lúc nhấp chuột và cuộn thật đến khi xuất hiện điểm ảnh mới trong cửa sổ Qt. |
 | `tests/qt_vram_runner.py --backend auto` | Rò rỉ bộ nhớ video theo khung hình trong Qt. |
-| `tests/browser_latency_runner.py --output <папка>` | Độ trễ khi nhấp, độ mượt khi cuộn và bộ nhớ trong cửa sổ Edge. |
-| `tests/browser_vram_runner.py --output <папка>` | Độ ổn định bộ nhớ video của Edge khi phát trực tiếp kéo dài. |
+| `tests/browser_latency_runner.py --output <folder>` | Độ trễ khi nhấp, độ mượt khi cuộn và bộ nhớ trong cửa sổ Edge. |
+| `tests/browser_vram_runner.py --output <folder>` | Độ ổn định bộ nhớ video của Edge khi phát trực tiếp kéo dài. |
 
 ## Giới hạn hiện tại
 

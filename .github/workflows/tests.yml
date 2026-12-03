@@ -93,6 +93,10 @@ jobs:
             libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2
       - name: Packages
         run: python -m pip install -r requirements.txt -r requirements-engine.txt "pytest>=8" "pytest-asyncio>=0.24" playwright psutil numpy
+      - name: The browser MCP server's own packages
+        # As setup installs them: the tests of the browser that comes with the app then run here,
+        # with the runner's own Chrome.
+        run: python -m pip install --target mcp-servers/browser/packages -r mcp-servers/browser/requirements.txt
       - name: App tests
         # -v names each test as it ends: should Qt crash, the log still says where.
         run: python -m pytest tests -v --tb=short -rfE

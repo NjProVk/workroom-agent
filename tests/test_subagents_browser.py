@@ -11,6 +11,11 @@ import pytest
 from test_worker_integration import Client, api
 from sim_gui.services.settings import DEFAULT_ENGINE
 from sim_gui.services.browser import relay_request
+from sim_gui.services.mcp import bundled_servers
+
+# The browser MCP that comes with the app, once setup has installed its own packages.
+needs_browser = pytest.mark.skipif("browser" not in bundled_servers(),
+                                   reason="the browser's own packages are not installed (setup installs them)")
 
 
 @pytest.mark.parametrize("ask", [False, True])
@@ -257,12 +262,12 @@ def test_subagent_readonly_profile_cannot_be_elevated_by_gui(tmp_path,api):
         client.close()
 
 
+@needs_browser
 def test_real_mcp_browser_is_shared_with_embedded_relay(tmp_path,api):
-    source=DEFAULT_ENGINE/"mcp_tools/browser_tools/NewMCPBrowser/server.py"
-    if not source.exists():pytest.skip("NewMCPBrowser required")
     api.tool_override=("browser_navigate",{"url":f"http://127.0.0.1:{api.server_port}/page"})
-    configuration=(DEFAULT_ENGINE/"mcp_servers.json").read_bytes()
-    client=Client(tmp_path,api,mode="agent",extra_options={"use_mcp":True,"mcp_enabled":["browser_tools_server"],"embedded_browser":True})
+    engine_servers=DEFAULT_ENGINE/"mcp_servers.json"
+    configuration=engine_servers.read_bytes() if engine_servers.exists() else None
+    client=Client(tmp_path,api,mode="agent",extra_options={"use_mcp":True,"mcp_enabled":["browser"],"embedded_browser":True})
     try:
         client.send(type="send",text="Open the local browser test page")
         question=client.until("question")["payload"]
@@ -306,17 +311,17 @@ def test_real_mcp_browser_is_shared_with_embedded_relay(tmp_path,api):
         assert relay_request(client.runtime,"frame")["connected"]
     finally:
         client.close()
-    assert (DEFAULT_ENGINE/"mcp_servers.json").read_bytes()==configuration
+    # The engine's own MCP configuration is never written.
+    assert (engine_servers.read_bytes() if engine_servers.exists() else None)==configuration
 
 
+@needs_browser
 @pytest.mark.parametrize("allow_mcp", [False, True])
 def test_mcp_permission_switch_filters_real_subagent_tools(tmp_path,api,allow_mcp):
-    if not (DEFAULT_ENGINE/"mcp_tools/browser_tools/NewMCPBrowser/server.py").exists():
-        pytest.skip("NewMCPBrowser required")
     api.subagent_scenario=True
     api.child_tool=("browser_navigate",{"url":f"http://127.0.0.1:{api.server_port}/page"})
     client=Client(tmp_path,api,mode="agent",extra_options={"subagents_enabled":True,"subagents_can_ask":True,
-        "subagents_allow_mcp":allow_mcp,"subagents_allow_tools":False,"use_mcp":True,"mcp_enabled":["browser_tools_server"]})
+        "subagents_allow_mcp":allow_mcp,"subagents_allow_tools":False,"use_mcp":True,"mcp_enabled":["browser"]})
     try:
         client.send(type="send",text="Delegate a browser inspection")
         while True:

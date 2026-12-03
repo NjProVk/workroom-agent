@@ -36,7 +36,7 @@ Você pode indicar outro caminho para o motor nas configurações ou ao iniciar:
 
 ## Compilação para Linux (Manjaro, Arch)
 
-`build.bat` (`./build.sh` no Linux) empacota a interface e o motor `agent_sim` em `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. O pacote inclui apenas o código-fonte. Os pacotes wheel do Python são gerados para cada sistema, então `install.sh` cria o ambiente no Linux.
+`build.bat` (`./build.sh` no Linux) empacota a interface e o motor `agent_sim` em `dist/AgentSim-<version>-linux-<date>.tar.gz`. O pacote inclui apenas o código-fonte. Os pacotes wheel do Python são gerados para cada sistema, então `install.sh` cria o ambiente no Linux.
 
 ```bat
 build.bat                 :: aplicativo sem dados pessoais
@@ -90,7 +90,7 @@ Você pode continuar o chat após importar. Para atualizar sessões importadas c
   - **Lista fixa de ferramentas** (ativado, vale quando “Esquemas completos das ferramentas” está desativado). O agente chama as ferramentas encontradas com `tool_search` por meio de `use_tool(name, arguments)`. A lista da solicitação e os nomes das ferramentas adiadas no prompt de sistema ficam fixos. O chat mostra a chamada da própria ferramenta. Permissões e hooks usam o nome dela.
   - **Modo de permissão no prompt de sistema** (desativado). Quando o modo “Planejamento” ou a lista de ferramentas que pedem permissão muda, o agente recebe a informação com a sua mensagem (`<permission_state>`). O aviso de planejamento desligado para o turno também acompanha a mensagem. Antes isso ficava no prompt de sistema, então mudar de modo ou alternar “Planejamento” fazia o servidor reler tudo.
   - **Títulos das notas no prompt de sistema** (desativado). Veja “Bloco de notas”.
-- **Cache do chat no disco do servidor** (**Configurações → Conexão**, desativado). Só para llama.cpp iniciado com `--slot-save-path ПАПКА`. Antes de outro chat ou subagente usar o slot, o cache atual é salvo em um arquivo no servidor (`POST /slots/<id>?action=save`, um `agentsim-<чат>.bin` por chat). Ele é carregado antes da próxima solicitação (`action=restore`), assim o servidor não relê a conversa. O cache dos subagentes não é salvo. O mínimo para salvar é 8000 tokens e pode ser alterado. Uma conversa curta é mais rápida de reler. O aplicativo registra os donos dos slots em `slot-cache.json` na pasta de dados, compartilhado por todos os chats. Tudo ocorre na fila comum de solicitações ao modelo. O slot é conhecido se “Slots do llama.cpp” estiver ativado ou o servidor só tiver um slot. Se o servidor não aceitar, o aplicativo avisa e para de pedir. Os arquivos ficam no servidor e ocupam centenas de MB a vários GB em conversas longas. Apagar o chat não apaga seu arquivo. A linha do tempo mostra “Cache do chat a partir do disco do servidor”, e a dica do ícone mostra quantos tokens foram carregados.
+- **Cache do chat no disco do servidor** (**Configurações → Conexão**, desativado). Só para llama.cpp iniciado com `--slot-save-path FOLDER`. Antes de outro chat ou subagente usar o slot, o cache atual é salvo em um arquivo no servidor (`POST /slots/<id>?action=save`, um `agentsim-<chat>.bin` por chat). Ele é carregado antes da próxima solicitação (`action=restore`), assim o servidor não relê a conversa. O cache dos subagentes não é salvo. O mínimo para salvar é 8000 tokens e pode ser alterado. Uma conversa curta é mais rápida de reler. O aplicativo registra os donos dos slots em `slot-cache.json` na pasta de dados, compartilhado por todos os chats. Tudo ocorre na fila comum de solicitações ao modelo. O slot é conhecido se “Slots do llama.cpp” estiver ativado ou o servidor só tiver um slot. Se o servidor não aceitar, o aplicativo avisa e para de pedir. Os arquivos ficam no servidor e ocupam centenas de MB a vários GB em conversas longas. Apagar o chat não apaga seu arquivo. A linha do tempo mostra “Cache do chat a partir do disco do servidor”, e a dica do ícone mostra quantos tokens foram carregados.
 - **Responder novamente.** O botão na última resposta gera outra com a mesma solicitação. A anterior fica como variante (**Configurações → Aparência**, “Manter respostas anteriores”, ativado). Use ‹ 2/3 › para percorrer as variantes. O chat continua pela variante visível e reconstrói a memória do motor para ela. As edições de arquivos das variantes anteriores não são revertidas.
 - **Lista de tarefas do agente.** Acima do campo de mensagem, a lista recolhível mostra o último registro de `todo_write`, com anel de progresso, tarefa atual e marcas de conclusão. Fica visível enquanto houver trabalho pendente. Desative no mesmo lugar.
 - **Visão geral de chats longos.** A faixa à direita aparece a partir de seis mensagens. Ela reúne suas solicitações, erros, favoritos e metas, com um quadro para a parte visível. Clique para ir à mensagem. Desative no mesmo lugar.
@@ -126,7 +126,7 @@ Você pode continuar o chat após importar. Para atualizar sessões importadas c
 - **Filtros de busca.** Abaixo da busca (`Ctrl+K`), “Favoritos” mostra só mensagens marcadas e “Erros de ferramentas” só chamadas com erro. É possível filtrar por período (hoje, 7 dias, 30 dias) e pasta de projeto. Os filtros funcionam sem texto, por exemplo para ver todos os erros da semana.
 - **Limite do turno** (**Configurações → Agente**, desativado). Depois do tempo definido (30 minutos) ou do número de chamadas do agente principal (100), o aplicativo pergunta antes da próxima chamada. Escolha “Continuar”, “Parar o turno” ou “Responder agora sem ferramentas” no cartão ou pelos botões do Telegram. Também chega uma notificação. “Continuar” concede mais o mesmo tempo ou número de chamadas. Sua resposta em texto também continua o turno e é encaminhada ao agente. No mesmo lugar, ajuste a espera e o que fazer sem resposta.
 - **Detecção de loops** (no mesmo lugar, ativado). Na terceira chamada seguida da mesma ferramenta com os mesmos argumentos, o agente recebe uma sugestão para mudar de abordagem. Na quinta, o turno pausa e pergunta a você. Sem resposta em cinco minutos, o agente é avisado de que talvez esteja em loop. Ele deixa de chamar ferramentas e informa o que tentou e onde travou. Para um subagente, a chamada repetida é bloqueada diretamente. Os limites e o tempo de espera são ajustáveis.
-- **Meta: `/goal условие`**. O agente começa a trabalhar na condição de imediato e segue turno após turno. Ao fim de cada turno, uma verificação decide se a meta foi alcançada. Se faltar algo, o agente recebe essa informação e segue sozinho. A mensagem fica marcada como “Rumo à meta”. Ao alcançar a meta ou concluir que ela é inviável, a meta é removida, o chat mostra o motivo e você recebe uma notificação.
+- **Meta: `/goal condition`**. O agente começa a trabalhar na condição de imediato e segue turno após turno. Ao fim de cada turno, uma verificação decide se a meta foi alcançada. Se faltar algo, o agente recebe essa informação e segue sozinho. A mensagem fica marcada como “Rumo à meta”. Ao alcançar a meta ou concluir que ela é inviável, a meta é removida, o chat mostra o motivo e você recebe uma notificação.
   - `/goal` mostra condição, tempo, turnos, verificações e a última conclusão. `/goal clear` (também `stop`, `off`, `reset`, `none` ou `cancel`) limpa a meta. Uma nova `/goal` substitui a anterior. Há uma meta por chat, que persiste após reiniciar.
   - No painel da meta, acima do campo, você vê condição, estado e última verificação. Clique para detalhes, use × para limpar ou “Continuar” para retomar.
   - A meta pausa até sua próxima mensagem se um turno for parado ou falhar, se o agente não chamar ferramentas por vários turnos seguidos (3), se atingir o limite (30, 0 para sem limite) ou se a verificação ficar sem resposta três vezes. Com comandos em segundo plano ou subagentes em andamento, ela espera um turno após o qual nada esteja rodando.
@@ -239,8 +239,8 @@ A interface está disponível em 15 idiomas: inglês, russo, ucraniano, polonês
 Ferramenta de traduções [scripts/locales.py](../scripts/locales.py):
 
 - `python scripts/locales.py check` verifica todos os textos de `en.json`, os mesmos marcadores `{...}` e as formas de plural necessárias para cada idioma. Um teste verifica o mesmo.
-- `python scripts/locales.py missing <папка>` cria um arquivo por idioma com textos faltantes em inglês, para tradução separada.
-- `python scripts/locales.py merge <папка>` reintegra os arquivos traduzidos e ordena as chaves como em `en.json`.
+- `python scripts/locales.py missing <folder>` cria um arquivo por idioma com textos faltantes em inglês, para tradução separada.
+- `python scripts/locales.py merge <folder>` reintegra os arquivos traduzidos e ordena as chaves como em `en.json`.
 
 O motor escreve o cartão de permissão em russo. Nos outros idiomas, a interface monta o cartão com a chamada: ferramenta e argumentos, diferença original do arquivo e dicas dos botões na língua da interface. O texto do motor fica recolhido em “Mensagem do motor”. Textos da direita para a esquerda, como árabe e urdu, aparecem corretamente nas mensagens e no campo em qualquer idioma. O layout da interface ainda não é espelhado em árabe e urdu.
 
@@ -263,7 +263,7 @@ Altere os atalhos em **Configurações → Atalhos de teclado**. Por padrão:
 - ``Ctrl+` `` alterna entre chat e console, inclusive no chat novo.
 - `↑` / `↓` num campo vazio recuperam mensagens anteriores do chat.
 - `1`–`9` selecionam a resposta à pergunta do agente se o cursor estiver fora do campo.
-- `Ctrl+клик` e `Shift+клик` selecionam vários chats.
+- `Ctrl+click` e `Shift+click` selecionam vários chats.
 
 A taxa de atualização da transmissão (5–60 quadros/s) fica em **Configurações → Aparência**.
 
@@ -304,7 +304,7 @@ Outras mudanças de desempenho: o indicador anima em passos, a transmissão só 
 A interface guarda configurações separadas da CLI. No Windows, abra os dados em **Configurações → Sobre → Abrir pasta de dados**. O padrão do Qt é `AppLocalDataLocation`, geralmente `%LOCALAPPDATA%\AgentSim\Agent Sim`.
 
 ```text
-<папка данных>/
+<data folder>/
 ├── settings.json           # configurações e chave protegida da interface
 ├── agent-sim.log           # saída sem console (log anterior: agent-sim.old.log)
 ├── agent-sim.ico           # ícone do atalho criado em “Sobre”
@@ -419,7 +419,7 @@ HTML/CSS/JavaScript desenham a interface. Python implementa inicialização, pro
 - Parar um turno ou ferramenta e esclarecer a tarefa durante a execução.
 - Resumo das alterações da sessão: arquivos, linhas, caracteres e diferenças detalhadas. A referência é um instantâneo de antes do primeiro turno. Git / HEAD está disponível separadamente.
 - Subagentes: ativação, ferramentas, MCP, pedidos de permissão, restrições e paralelismo.
-- Navegador integrado NewMCPBrowser com as mesmas páginas, abas e cookies usados pelo agente. Ative MCP, selecione **browser_tools_server** e clique em “Iniciar navegador” na aba “Navegador”.
+- Navegador integrado com as mesmas páginas, abas e cookies usados pelo agente. Ative MCP, selecione **browser** e clique em “Iniciar navegador” na aba “Navegador”.
 - Catálogo de habilidades, ajustes de RAG, thinking, memória, contexto, vision e paralelismo de ferramentas.
 
 ## Verificação
@@ -436,14 +436,14 @@ Verificações da janela Qt real:
 
 | Comando | O que verifica |
 | --- | --- |
-| `tests/qt_stress_runner.py --output <папка>` | Estabilidade dos nós em 200 atualizações, lista suspensa e menu do botão direito. |
-| `tests/qt_repaint_runner.py --output <папка>` | Redesenho dos interruptores sem uma segunda entrada. |
-| `tests/qt_artifact_runner.py --output <папка>` | Artefatos de cliques rápidos: flashes brancos na tela e pixels antigos após redesenho completo. |
-| `tests/qt_perf_runner.py --output <папка>` | Taxa de quadros, atraso na thread Qt, troca de chat e memória. |
-| `tests/qt_latency_runner.py --output <папка> --size max` | Atraso do clique ou rolagem real até a exibição dos novos pixels na janela Qt. |
+| `tests/qt_stress_runner.py --output <folder>` | Estabilidade dos nós em 200 atualizações, lista suspensa e menu do botão direito. |
+| `tests/qt_repaint_runner.py --output <folder>` | Redesenho dos interruptores sem uma segunda entrada. |
+| `tests/qt_artifact_runner.py --output <folder>` | Artefatos de cliques rápidos: flashes brancos na tela e pixels antigos após redesenho completo. |
+| `tests/qt_perf_runner.py --output <folder>` | Taxa de quadros, atraso na thread Qt, troca de chat e memória. |
+| `tests/qt_latency_runner.py --output <folder> --size max` | Atraso do clique ou rolagem real até a exibição dos novos pixels na janela Qt. |
 | `tests/qt_vram_runner.py --backend auto` | Vazamento de memória de vídeo por quadro no Qt. |
-| `tests/browser_latency_runner.py --output <папка>` | Latência de clique, fluidez de rolagem e memória no Edge. |
-| `tests/browser_vram_runner.py --output <папка>` | Estabilidade da memória de vídeo no Edge durante uma transmissão longa. |
+| `tests/browser_latency_runner.py --output <folder>` | Latência de clique, fluidez de rolagem e memória no Edge. |
+| `tests/browser_vram_runner.py --output <folder>` | Estabilidade da memória de vídeo no Edge durante uma transmissão longa. |
 
 ## Limites da versão atual
 

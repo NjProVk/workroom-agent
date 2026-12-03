@@ -51,19 +51,41 @@ def test_desktop_pilot_is_offered_only_with_its_own_packages(tmp_path):
                                                            str(tmp_path / "desktop-pilot" / "src")]
 
 
-def test_the_browser_tab_takes_the_bundled_browser_and_the_users_own(tmp_path):
+def test_the_browser_tab_takes_any_copy_of_the_browser_server(tmp_path):
     from sim_gui.services import browser
-    assert browser.browser_source(str(browser.BUNDLED_SERVER), tmp_path) == browser.BUNDLED_SERVER.resolve()
-    own = tmp_path / "mcp_tools" / "NewMCPBrowser" / "server.py"
-    own.parent.mkdir(parents=True)
+    assert browser.browser_source(str(browser.BUNDLED_SERVER)) == browser.BUNDLED_SERVER.resolve()
+    # The user's own copy, whatever its folder is called: server.py beside its browser_mcp package.
+    own = tmp_path / "any name" / "server.py"
+    (own.parent / "browser_mcp").mkdir(parents=True)
+    (own.parent / "browser_mcp" / "session.py").write_text("", encoding="utf-8")
     own.write_text("", encoding="utf-8")
-    assert browser.browser_source(str(own), tmp_path) == own.resolve()
-    # Any other server.py, or the user's copy outside the engine's folder, is left as it is.
+    assert browser.browser_source(str(own)) == own.resolve()
+    # Any other server.py, and anything that is not a server.py, is left as it is.
     other = tmp_path / "elsewhere" / "server.py"
     other.parent.mkdir()
     other.write_text("", encoding="utf-8")
-    assert browser.browser_source(str(other), tmp_path) is None
-    assert browser.browser_source(str(own), tmp_path / "elsewhere") is None
+    assert browser.browser_source(str(other)) is None
+    assert browser.browser_source(str(own.parent / "browser_mcp" / "session.py")) is None
+
+
+def test_the_browser_keeps_its_files_in_the_session_folder(tmp_path, monkeypatch):
+    """Never in its own folder, which is read-only where the app is installed; the browser tab
+    only adds the view relay."""
+    from agent_sim.mcp_client import client
+    from sim_gui.services import browser
+    servers = {"browser": {"command": "py", "args": [str(browser.BUNDLED_SERVER)], "env": {"PYTHONPATH": "p"}},
+               "other": {"command": "py", "args": ["other.py"], "env": {}}}
+    runtime = tmp_path / "session"
+    for embedded in (False, True):
+        monkeypatch.setattr(client, "_prepare_mcp_servers",
+                            lambda given: {name: {**config, "env": dict(config["env"])} for name, config in given.items()})
+        browser.instrument_mcp(tmp_path, runtime, {"embedded_browser": embedded})
+        prepared = client._prepare_mcp_servers(servers)
+        assert prepared["browser"]["env"]["BROWSER_MCP_DATA_DIR"] == str(runtime / "browser-data")
+        assert prepared["browser"]["env"]["PYTHONPATH"] == "p"
+        assert prepared["other"] == servers["other"]
+        relayed = str(Path(browser.__file__).parents[1] / "engine" / "browser_server.py") in prepared["browser"]["args"]
+        assert relayed is embedded
 
 
 def test_a_configuration_of_the_same_name_replaces_the_apps_own(tmp_path):
@@ -85,12 +107,15 @@ def test_settings_list_the_apps_own_servers_switched_off(tmp_path, monkeypatch):
     assert rows["browser"]["bundled"] is True and rows["browser"]["enabled"] is False
 
 
-def run_server(config, steps):
+def run_server(config, steps, data=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    # The browser's screenshots and downloads go to the test's folder, as the app sends them to the session's.
+    env = {**config["env"], **({"BROWSER_MCP_DATA_DIR": str(data)} if data else {})}
+
     async def run():
-        params = StdioServerParameters(command=config["command"], args=config["args"], env=config["env"])
+        params = StdioServerParameters(command=config["command"], args=config["args"], env=env)
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
@@ -111,7 +136,7 @@ def test_desktop_pilot_runs_on_its_own_packages_through_the_engines_client():
 
 @pytest.mark.skipif("browser" not in mcp_service.bundled_servers(),
                     reason="the browser's own packages are not installed (setup installs them)")
-def test_the_bundled_browser_opens_a_page_through_the_engines_client():
+def test_the_bundled_browser_opens_a_page_through_the_engines_client(tmp_path):
     async def steps(session):
         names = [tool.name for tool in (await session.list_tools()).tools]
         await session.call_tool("browser_init", {"headless": True})
@@ -122,6 +147,6 @@ def test_the_bundled_browser_opens_a_page_through_the_engines_client():
             await session.call_tool("browser_close", {})
         return names, json.loads(found.content[0].text)
 
-    names, found = run_server(mcp_service.bundled_servers()["browser"], steps)
+    names, found = run_server(mcp_service.bundled_servers()["browser"], steps, data=tmp_path)
     assert {"browser_navigate", "browser_click", "browser_type"} <= set(names)
     assert found["title"] == "Bundled" and found["count"] == 1

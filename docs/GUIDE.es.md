@@ -36,7 +36,7 @@ Puedes indicar otra ruta al motor en la configuración o al iniciar:
 
 ## Compilación para Linux (Manjaro, Arch)
 
-`build.bat` (`./build.sh` en Linux) empaqueta la interfaz y el motor `agent_sim` en `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. El archivo contiene solo el código fuente. Los paquetes wheel de Python se generan para un sistema concreto, así que `install.sh` crea el entorno en Linux.
+`build.bat` (`./build.sh` en Linux) empaqueta la interfaz y el motor `agent_sim` en `dist/AgentSim-<version>-linux-<date>.tar.gz`. El archivo contiene solo el código fuente. Los paquetes wheel de Python se generan para un sistema concreto, así que `install.sh` crea el entorno en Linux.
 
 ```bat
 build.bat                 :: aplicación sin datos personales
@@ -90,7 +90,7 @@ Puedes continuar el chat tras importarlo. Para actualizar las sesiones importada
   - **Lista fija de herramientas** (activado, se aplica si «Esquemas completos de las herramientas» está desactivado). El agente llama a las herramientas encontradas con `tool_search` mediante `use_tool(name, arguments)`. La lista de herramientas de la solicitud y los nombres de las herramientas diferidas en el prompt de sistema quedan fijos. El chat muestra la llamada a la propia herramienta. Las reglas y los hooks usan su nombre.
   - **Modo de permisos en el prompt de sistema** (desactivado). Cuando cambia el modo «Planificación» o la lista de herramientas que piden permiso, el agente recibe esos datos con tu mensaje (`<permission_state>`). También recibe con el mensaje el aviso de que la planificación está desactivada para este turno. Antes eso figuraba en el prompt de sistema, así que cada cambio de modo o de «Planificación» provocaba la relectura completa.
   - **Títulos de notas en el prompt de sistema** (desactivado). Consulta «Bloc de notas».
-- **Caché del chat en el disco del servidor** (**Configuración → Conexión**, desactivado). Solo con llama.cpp iniciado con `--slot-save-path ПАПКА`. Antes de dejar el slot a otro chat o subagente, la aplicación guarda la caché del chat actual en el disco del servidor (`POST /slots/<id>?action=save`, un archivo `agentsim-<чат>.bin` por chat). Se carga antes de la siguiente solicitud de ese chat (`action=restore`), sin que el servidor relea la conversación. Las cachés de los subagentes no se guardan. El mínimo es de 8000 tokens y se puede cambiar. El servidor relee antes un chat corto. La aplicación registra qué chat ocupa cada slot en `slot-cache.json` de la carpeta de datos, común a todos los chats. Todo pasa por la cola de solicitudes al modelo. Se conoce el slot si «Slots de llama.cpp» está activado o si el servidor solo tiene uno. La aplicación avisa si un servidor no lo admite y no vuelve a pedirlo. Los archivos quedan en el servidor y ocupan cientos de MB o varios GB por conversación larga. Borrar el chat no borra su archivo. La cronología muestra la barra «Caché del chat desde el disco del servidor» y la información emergente del icono indica cuántos tokens se cargaron.
+- **Caché del chat en el disco del servidor** (**Configuración → Conexión**, desactivado). Solo con llama.cpp iniciado con `--slot-save-path FOLDER`. Antes de dejar el slot a otro chat o subagente, la aplicación guarda la caché del chat actual en el disco del servidor (`POST /slots/<id>?action=save`, un archivo `agentsim-<chat>.bin` por chat). Se carga antes de la siguiente solicitud de ese chat (`action=restore`), sin que el servidor relea la conversación. Las cachés de los subagentes no se guardan. El mínimo es de 8000 tokens y se puede cambiar. El servidor relee antes un chat corto. La aplicación registra qué chat ocupa cada slot en `slot-cache.json` de la carpeta de datos, común a todos los chats. Todo pasa por la cola de solicitudes al modelo. Se conoce el slot si «Slots de llama.cpp» está activado o si el servidor solo tiene uno. La aplicación avisa si un servidor no lo admite y no vuelve a pedirlo. Los archivos quedan en el servidor y ocupan cientos de MB o varios GB por conversación larga. Borrar el chat no borra su archivo. La cronología muestra la barra «Caché del chat desde el disco del servidor» y la información emergente del icono indica cuántos tokens se cargaron.
 - **Responder de nuevo.** El botón de la última respuesta genera otra con la misma solicitud. La anterior se guarda como variante (**Configuración → Apariencia**, «Conservar respuestas anteriores», activado). Usa ‹ 2/3 › para cambiar de variante. El chat continúa desde la que se muestra y la memoria del motor se reconstruye para ella. Las ediciones en archivos de las variantes anteriores no se revierten.
 - **Lista de tareas del agente.** La lista plegable sobre el cuadro de texto muestra lo último registrado con `todo_write`, con un anillo de progreso, la tarea actual y marcas de completado. Se ve mientras quedan tareas. Puedes desactivarla en el mismo sitio.
 - **Índice de chats largos.** La barra derecha aparece desde seis mensajes. Muestra tus solicitudes, errores, marcadores y objetivos, con un marco para la parte visible. Haz clic para saltar al mensaje. Se desactiva en el mismo sitio.
@@ -126,7 +126,7 @@ Puedes continuar el chat tras importarlo. Para actualizar las sesiones importada
 - **Filtros de búsqueda.** Bajo el buscador (`Ctrl+K`), «Marcadores» muestra solo mensajes marcados y «Errores de herramientas» solo llamadas fallidas. También puedes filtrar por periodo (hoy, 7 días, 30 días) y carpeta de proyecto. Funcionan sin texto, por ejemplo para ver los errores de la última semana.
 - **Límite del turno** (**Configuración → Agente**, desactivado). Tras el tiempo fijado (30 minutos) o el número de llamadas del agente principal (100), se pregunta antes de la siguiente llamada. Elige «Continuar», «Detener el turno» o «Responder ahora sin herramientas» en la tarjeta o mediante botones de Telegram. También se envía una notificación. «Continuar» concede otro periodo o número de llamadas igual. Escribir un texto también continúa el turno y se lo pasa al agente. Ahí se configura cuánto esperar y qué hacer sin respuesta.
 - **Detección de bucles** (en el mismo sitio, activado). En la tercera llamada seguida a la misma herramienta con los mismos argumentos, el agente recibe una sugerencia de cambiar de enfoque. En la quinta, el turno se pausa y te pregunta. Si no respondes en cinco minutos, se le indica que probablemente está en un bucle. Deja de llamar a herramientas y cuenta qué intentó y dónde se atascó. En un subagente se bloquea directamente la llamada repetida. Puedes cambiar las cifras y la espera.
-- **Objetivo: `/goal условие`**. El agente empieza en el acto y sigue turno tras turno. Una comprobación después de cada turno decide si se ha alcanzado el objetivo. Si falta algo, se indica al agente y este sigue solo. El mensaje lleva «Hacia el objetivo». Si el objetivo se logra o es imposible, se retira, el chat muestra el motivo y llega una notificación.
+- **Objetivo: `/goal condition`**. El agente empieza en el acto y sigue turno tras turno. Una comprobación después de cada turno decide si se ha alcanzado el objetivo. Si falta algo, se indica al agente y este sigue solo. El mensaje lleva «Hacia el objetivo». Si el objetivo se logra o es imposible, se retira, el chat muestra el motivo y llega una notificación.
   - `/goal` muestra la condición, el tiempo, los turnos, las comprobaciones y la última decisión. `/goal clear` (también `stop`, `off`, `reset`, `none` o `cancel`) retira el objetivo. Un nuevo `/goal` sustituye al anterior. Hay uno por chat y se conserva tras reiniciar.
   - Sobre el cuadro de texto, el panel del objetivo muestra condición, estado y última comprobación. Haz clic para ver detalles, pulsa × para retirarlo o «Continuar» para quitar la pausa.
   - El objetivo se pausa hasta tu próximo mensaje si un turno se detiene o falla, el agente pasa varios turnos seguidos sin herramientas (3), se llega al límite (30, 0 para ilimitado) o la comprobación se queda sin respuesta tres veces. Mientras corren comandos en segundo plano o subagentes, la comprobación espera un turno tras el cual ya no quede nada en ejecución.
@@ -239,8 +239,8 @@ La interfaz está traducida a 15 idiomas: inglés, ruso, ucraniano, polaco, alem
 Herramienta de traducción [scripts/locales.py](../scripts/locales.py):
 
 - `python scripts/locales.py check` comprueba que cada idioma tiene las cadenas de `en.json`, las mismas sustituciones `{...}` y las formas de plural necesarias. Una prueba hace la misma comprobación.
-- `python scripts/locales.py missing <папка>` crea un archivo por idioma con las cadenas que faltan en inglés para traducirlas por separado.
-- `python scripts/locales.py merge <папка>` reincorpora los archivos traducidos y ordena las claves como en `en.json`.
+- `python scripts/locales.py missing <folder>` crea un archivo por idioma con las cadenas que faltan en inglés para traducirlas por separado.
+- `python scripts/locales.py merge <folder>` reincorpora los archivos traducidos y ordena las claves como en `en.json`.
 
 El motor crea la tarjeta de permiso en ruso. En otros idiomas, la interfaz la compone a partir de la llamada: herramienta y argumentos, diferencias del archivo tal cual y ayudas de botones en el idioma de la interfaz. «Mensaje del motor» permite mostrar su texto. El texto de derecha a izquierda (árabe y urdu) se lee bien en los mensajes y el cuadro de texto con cualquier idioma. La interfaz aún no se invierte para esos dos idiomas.
 
@@ -263,7 +263,7 @@ Cambia los atajos en **Configuración → Atajos de teclado**. Por defecto:
 - ``Ctrl+` `` alterna entre el chat y su consola, incluso en un chat nuevo.
 - `↑` / `↓` en un cuadro vacío recuperan mensajes anteriores.
 - `1`–`9` eligen una respuesta a la pregunta del agente si el cursor está fuera del cuadro.
-- `Ctrl+клик` y `Shift+клик` permiten seleccionar varios chats.
+- `Ctrl+click` y `Shift+click` permiten seleccionar varios chats.
 
 La frecuencia de actualización del flujo (5–60 fotogramas/s) está en **Configuración → Apariencia**.
 
@@ -304,7 +304,7 @@ Otros cambios de rendimiento: los indicadores se animan por pasos, el flujo solo
 La interfaz guarda su configuración aparte de la CLI. En Windows, abre los datos con **Configuración → Acerca de → Abrir carpeta de datos**. Se usa la ruta de Qt `AppLocalDataLocation`, normalmente `%LOCALAPPDATA%\AgentSim\Agent Sim`.
 
 ```text
-<папка данных>/
+<data folder>/
 ├── settings.json           # configuración y clave protegida de la interfaz
 ├── agent-sim.log           # salida sin consola (registro anterior: agent-sim.old.log)
 ├── agent-sim.ico           # icono del acceso directo creado en «Acerca de»
@@ -419,7 +419,7 @@ HTML, CSS y JavaScript dibujan la interfaz. Python implementa el inicio, los pro
 - Detener el turno o una herramienta y aclarar la tarea mientras se ejecuta.
 - Resumen de cambios de sesión con archivos, líneas, caracteres y diferencias detalladas. El punto de partida es la instantánea anterior al primer turno. Git / HEAD está disponible aparte.
 - Subagentes: activación, herramientas, MCP, peticiones de permiso, límites y paralelismo.
-- Navegador integrado NewMCPBrowser con las mismas páginas, pestañas y cookies que controla el agente. Activa MCP, elige **browser_tools_server** y pulsa «Iniciar navegador» en «Navegador».
+- Navegador integrado con las mismas páginas, pestañas y cookies que controla el agente. Activa MCP, elige **browser** y pulsa «Iniciar navegador» en «Navegador».
 - Catálogo de habilidades y ajustes de RAG, thinking, memoria, contexto, vision y paralelismo de herramientas.
 
 ## Comprobación
@@ -436,14 +436,14 @@ Comprobaciones específicas de la ventana Qt real:
 
 | Comando | Qué comprueba |
 | --- | --- |
-| `tests/qt_stress_runner.py --output <папка>` | La estabilidad de nodos en 200 actualizaciones, el selector y el menú contextual. |
-| `tests/qt_repaint_runner.py --output <папка>` | El repintado de interruptores sin una segunda entrada. |
-| `tests/qt_artifact_runner.py --output <папка>` | Artefactos de clics rápidos: destellos blancos en pantalla y píxeles antiguos tras el repintado completo. |
-| `tests/qt_perf_runner.py --output <папка>` | Fotogramas por segundo, latencia del hilo Qt, cambio de chat y memoria. |
-| `tests/qt_latency_runner.py --output <папка> --size max` | Latencia desde un clic o desplazamiento real hasta los píxeles nuevos en Qt. |
+| `tests/qt_stress_runner.py --output <folder>` | La estabilidad de nodos en 200 actualizaciones, el selector y el menú contextual. |
+| `tests/qt_repaint_runner.py --output <folder>` | El repintado de interruptores sin una segunda entrada. |
+| `tests/qt_artifact_runner.py --output <folder>` | Artefactos de clics rápidos: destellos blancos en pantalla y píxeles antiguos tras el repintado completo. |
+| `tests/qt_perf_runner.py --output <folder>` | Fotogramas por segundo, latencia del hilo Qt, cambio de chat y memoria. |
+| `tests/qt_latency_runner.py --output <folder> --size max` | Latencia desde un clic o desplazamiento real hasta los píxeles nuevos en Qt. |
 | `tests/qt_vram_runner.py --backend auto` | La fuga de memoria de vídeo por fotograma en Qt. |
-| `tests/browser_latency_runner.py --output <папка>` | Latencia del clic, fluidez del desplazamiento y memoria en Edge. |
-| `tests/browser_vram_runner.py --output <папка>` | Estabilidad de la memoria de vídeo de Edge durante un flujo largo. |
+| `tests/browser_latency_runner.py --output <folder>` | Latencia del clic, fluidez del desplazamiento y memoria en Edge. |
+| `tests/browser_vram_runner.py --output <folder>` | Estabilidad de la memoria de vídeo de Edge durante un flujo largo. |
 
 ## Límites de la versión actual
 
