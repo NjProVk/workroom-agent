@@ -10,29 +10,23 @@ L’interface utilise directement le projet de console. Elle ne contient pas de 
 
 ## Lancement
 
-L’environnement `.venv` est déjà prêt sur cet ordinateur. Double-cliquez sur **`start.bat`**. L’application s’ouvre dans une seule fenêtre, sans console, via `pythonw.exe`. La fenêtre de `start.bat` s’affiche un instant et se ferme. Pour éviter même cela, choisissez **Paramètres → À propos → Créer le raccourci**. Les raccourcis du bureau et du menu Démarrer ouvrent directement la fenêtre de l’application. Sans console, toute la sortie va dans `agent-sim.log`, dans le dossier de données. Si le lancement échoue, la cause s’affiche dans une boîte de dialogue et dans `agent-sim-start-error.log` à côté de `main.py`. **`start-console.bat`** lance l’application avec une console, comme auparavant, pour voir la sortie immédiatement.
+Une version publiée se lance comme n’importe quelle autre application. Sous Windows, ouvrez-la depuis le menu Démarrer ou avec `Workroom Agent.exe`. Sous macOS, ouvrez-la depuis le dossier Applications. Sous Linux, lancez l’AppImage ou `./workroom-agent`. Consultez le [README](../README.md#download) pour savoir quel fichier télécharger pour votre système.
 
-Ou lancez-la depuis PowerShell dans le dossier `agent_sim_gui` :
+Si vous avez cloné le dépôt, exécutez **`setup.bat`** une seule fois (`./setup.sh` sous macOS et Linux), puis **`start.bat`** (`./start.sh`). Le moteur se trouve dans le dossier `agent_sim` du dépôt. Aucun autre téléchargement n’est nécessaire. Sous Windows, l’application s’ouvre dans une seule fenêtre, sans console, via `pythonw.exe`. La fenêtre de `start.bat` s’affiche un instant et se ferme. L’option **Paramètres → À propos → Créer le raccourci** crée des raccourcis sur le bureau et dans le menu Démarrer. Ils ouvrent directement la fenêtre de l’application. Lorsque l’application s’exécute sans console, toute sa sortie est écrite dans `agent-sim.log`, dans le dossier de données. Si le lancement échoue, la cause s’affiche dans une boîte de dialogue et dans `agent-sim-start-error.log`, à côté de `main.py`. Pour voir la sortie au fur et à mesure, lancez l’application avec **`start-console.bat`**.
+
+Vous pouvez aussi lancer l’application depuis PowerShell dans le dossier du dépôt.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Pour passer sur un autre ordinateur équipé de Python 3.11+, lancez **`setup.bat`**, puis **`start.bat`**. Le dossier `agent_sim` doit se trouver à côté. Le script d’installation crée un environnement propre à l’interface et installe les dépendances depuis `requirements.txt` et `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← moteur de console existant
-└── agent_sim_gui/      ← cette application
-```
-
-Un autre chemin vers le moteur peut être indiqué dans les paramètres ou au lancement :
+Vous pouvez choisir un autre moteur ou un autre projet au lancement.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
 ```
 
-`--data-dir "D:\agent-sim-data"` permet de choisir un autre dossier de données, par exemple pour un profil de test indépendant.
+`--data-dir "D:\agent-sim-data"` permet de choisir un dossier de données distinct, par exemple pour un profil de test indépendant.
 
 ## Première session
 

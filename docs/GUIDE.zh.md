@@ -10,29 +10,23 @@
 
 ## 启动
 
-本机已准备好 `.venv` 环境。双击 **`start.bat`** 即可通过 `pythonw.exe` 打开一个应用窗口，不显示控制台。`start.bat` 自己的窗口会闪一下就关闭。如果希望跳过这一步，请选择 **设置 → 关于 → 创建快捷方式**。桌面和“开始”菜单中的快捷方式会直接打开应用窗口。没有控制台时，所有输出都写入数据文件夹的 `agent-sim.log`。如果启动失败，原因会显示在消息框中，并写入 `main.py` 旁边的 `agent-sim-start-error.log`。使用 **`start-console.bat`** 可像以前一样带控制台启动，立即查看输出。
+发布版的启动方式与其他应用相同。在 Windows 上，从“开始”菜单启动，或运行 `Workroom Agent.exe`。在 macOS 上，从“应用程序”文件夹启动。在 Linux 上，运行 AppImage 文件或 `./workroom-agent`。请查阅 [README](../README.md#download)，了解各系统应下载哪个文件。
 
-也可以在 `agent_sim_gui` 文件夹中通过 PowerShell 启动：
+如果已克隆仓库，请先运行一次 **`setup.bat`**（macOS 和 Linux 上运行 `./setup.sh`），然后运行 **`start.bat`**（`./start.sh`）。引擎位于此仓库的 `agent_sim` 文件夹中，无需额外下载。在 Windows 上，应用通过 `pythonw.exe` 打开一个窗口，不显示控制台。`start.bat` 自己的窗口会闪一下就关闭。选择 **设置 → 关于 → 创建快捷方式** 可在桌面和“开始”菜单中创建快捷方式。这些快捷方式会直接打开应用窗口。应用不带控制台运行时，所有输出都写入数据文件夹中的 `agent-sim.log`。如果启动失败，原因会显示在消息框中，并写入 `main.py` 旁边的 `agent-sim-start-error.log`。要实时查看输出，请使用 **`start-console.bat`** 启动应用。
+
+也可以在仓库文件夹中通过 PowerShell 启动。
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-迁移到安装了 Python 3.11+ 的另一台电脑时，先运行 **`setup.bat`**，再运行 **`start.bat`**。旁边需要有 `agent_sim` 文件夹。安装脚本会创建独立的图形界面环境，并安装 `requirements.txt` 和 `requirements-engine.txt` 中列出的依赖。
-
-```text
-ai_tune/
-├── agent_sim/          ← 现有控制台引擎
-└── agent_sim_gui/      ← 本应用
-```
-
-可以在设置中或启动时指定其他引擎路径：
+启动时可以指定其他引擎或项目。
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
 ```
 
-`--data-dir "D:\agent-sim-data"` 可以指定单独的数据文件夹，例如用于独立测试配置档。
+`--data-dir "D:\agent-sim-data"` 可以指定单独的数据文件夹，例如用于独立的测试配置档。
 
 ## 第一次会话
 

@@ -10,23 +10,17 @@ The GUI uses the console project directly. It contains no copy of the agent logi
 
 ## Launch
 
-The `.venv` environment is already set up on this computer. Double-click **`start.bat`**. The app opens in a single window without a console, using `pythonw.exe`. The `start.bat` window flashes briefly and closes. To avoid even that, go to **Settings → About → Make the shortcut**. The desktop and Start menu shortcuts open the app window directly. When the app runs without a console, everything it prints goes to `agent-sim.log` in the data folder. If startup fails, the reason appears in a message box and in `agent-sim-start-error.log` next to `main.py`. To see the output as it happens, launch the app with a console using **`start-console.bat`**.
+A release build starts like any other app: from the Start menu or `Workroom Agent.exe` on Windows, from Applications on macOS, and as the AppImage or `./workroom-agent` on Linux. Which file to download for which system is in the [README](../README.md#download).
 
-Or run this from PowerShell in the `agent_sim_gui` folder:
+From a clone of the repository, run **`setup.bat`** once (`./setup.sh` on macOS and Linux), then **`start.bat`** (`./start.sh`). The engine is in this repository's `agent_sim` folder, so nothing else has to be downloaded. On Windows the app opens in a single window without a console, using `pythonw.exe`: the `start.bat` window flashes briefly and closes. **Settings → About → Make the shortcut** puts shortcuts on the desktop and in the Start menu that open the app window directly. When the app runs without a console, everything it prints goes to `agent-sim.log` in the data folder. If startup fails, the reason appears in a message box and in `agent-sim-start-error.log` next to `main.py`. To see the output as it happens, start the app with **`start-console.bat`**.
+
+Or run it from PowerShell in the repository folder:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-When moving to another computer with Python 3.11+, run **`setup.bat`**, then **`start.bat`**. The `agent_sim` folder must be alongside this one. The setup script creates a separate environment for the GUI and installs dependencies from `requirements.txt` and `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← existing console engine
-└── agent_sim_gui/      ← this app
-```
-
-You can set a different path to the engine in Settings or at launch:
+A different engine or project at launch:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"

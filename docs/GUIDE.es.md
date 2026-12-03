@@ -10,29 +10,23 @@ La interfaz utiliza el proyecto de consola directamente. No duplica la lógica d
 
 ## Inicio
 
-El entorno `.venv` ya está preparado en este equipo. Haz doble clic en **`start.bat`**. La aplicación se abre en una sola ventana sin consola mediante `pythonw.exe`. La ventana de `start.bat` aparece un instante y se cierra. Para evitar también esa ventana, elige **Configuración → Acerca de → Crear acceso directo**. Los accesos directos del escritorio y del menú Inicio abren la ventana de la aplicación directamente. Sin consola, toda la salida se escribe en `agent-sim.log`, en la carpeta de datos. Si el inicio falla, el motivo aparece en un cuadro de mensaje y en `agent-sim-start-error.log`, junto a `main.py`. **`start-console.bat`** inicia la aplicación con consola, como antes, para ver la salida al instante.
+Inicia una versión publicada como cualquier otra aplicación. En Windows, ábrela desde el menú Inicio o con `Workroom Agent.exe`. En macOS, ábrela desde la carpeta Aplicaciones. En Linux, ejecuta el AppImage o `./workroom-agent`. Consulta el [README](../README.md#download) para saber qué archivo descargar para cada sistema.
 
-También puedes iniciarla desde PowerShell en la carpeta `agent_sim_gui`:
+Si has clonado el repositorio, ejecuta **`setup.bat`** una sola vez (`./setup.sh` en macOS y Linux) y luego **`start.bat`** (`./start.sh`). El motor está en la carpeta `agent_sim` de este repositorio, así que no hace falta descargar nada más. En Windows, la aplicación se abre en una sola ventana sin consola mediante `pythonw.exe`. La ventana de `start.bat` aparece un instante y se cierra. La opción **Configuración → Acerca de → Crear acceso directo** crea accesos directos en el escritorio y en el menú Inicio que abren la ventana de la aplicación directamente. Cuando la aplicación se ejecuta sin consola, toda la salida se escribe en `agent-sim.log`, en la carpeta de datos. Si el inicio falla, el motivo aparece en un cuadro de mensaje y en `agent-sim-start-error.log`, junto a `main.py`. Para ver la salida a medida que se genera, inicia la aplicación con **`start-console.bat`**.
+
+También puedes iniciarla desde PowerShell en la carpeta del repositorio.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Para trasladarla a otro equipo con Python 3.11+, ejecuta **`setup.bat`** y luego **`start.bat`**. La carpeta `agent_sim` debe estar al lado. El script de instalación crea un entorno separado para la interfaz e instala las dependencias de `requirements.txt` y `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← motor de consola existente
-└── agent_sim_gui/      ← esta aplicación
-```
-
-Puedes indicar otra ruta al motor en la configuración o al iniciar:
+Puedes elegir otro motor u otro proyecto al iniciar la aplicación.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
 ```
 
-`--data-dir "D:\agent-sim-data"` permite elegir otra carpeta de datos, por ejemplo para un perfil de pruebas independiente.
+`--data-dir "D:\agent-sim-data"` permite elegir una carpeta de datos distinta, por ejemplo para un perfil de pruebas independiente.
 
 ## Primera sesión
 

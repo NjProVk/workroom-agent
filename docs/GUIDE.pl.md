@@ -10,29 +10,23 @@ Interfejs używa projektu konsolowego bezpośrednio. Nie zawiera kopii logiki ag
 
 ## Uruchamianie
 
-Środowisko `.venv` jest już przygotowane na tym komputerze. Kliknij dwukrotnie **`start.bat`**. Aplikacja otworzy się w jednym oknie bez konsoli przez `pythonw.exe`. Okno `start.bat` mignie i się zamknie. Aby pominąć także to okno, wybierz **Ustawienia → O aplikacji → Utwórz skrót**. Skróty na pulpicie i w menu Start otwierają okno aplikacji bezpośrednio. Bez konsoli wydruk aplikacji trafia do `agent-sim.log` w folderze danych. Jeśli aplikacja nie wystartuje, przyczyna pojawi się w oknie komunikatu i w `agent-sim-start-error.log` obok `main.py`. **`start-console.bat`** uruchamia aplikację z konsolą jak wcześniej, aby można było od razu zobaczyć dane wyjściowe.
+Wydaną wersję uruchomisz tak jak każdą inną aplikację. W Windows uruchom ją z menu Start lub za pomocą `Workroom Agent.exe`, a w macOS z folderu Aplikacje. W systemie Linux uruchom plik AppImage lub `./workroom-agent`. Informację, który plik pobrać dla swojego systemu, znajdziesz w [README](../README.md#download).
 
-Możesz też uruchomić ją z PowerShella w folderze `agent_sim_gui`:
+Jeśli masz klon repozytorium, uruchom raz **`setup.bat`** (w systemach macOS i Linux `./setup.sh`), a potem **`start.bat`** (`./start.sh`). Silnik znajduje się w folderze `agent_sim` w tym repozytorium, więc nie musisz pobierać niczego więcej. W Windows aplikacja otwiera się w jednym oknie bez konsoli przez `pythonw.exe`. Okno `start.bat` mignie i się zamknie. Opcja **Ustawienia → O aplikacji → Utwórz skrót** tworzy skróty na pulpicie i w menu Start, które otwierają okno aplikacji bezpośrednio. Gdy aplikacja działa bez konsoli, wszystkie dane wyjściowe trafiają do `agent-sim.log` w folderze danych. Jeśli aplikacja nie wystartuje, przyczyna pojawi się w oknie komunikatu i w `agent-sim-start-error.log` obok `main.py`. Aby widzieć dane wyjściowe na bieżąco, uruchom aplikację za pomocą **`start-console.bat`**.
+
+Możesz też uruchomić aplikację z PowerShella w folderze repozytorium.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Przenosząc aplikację na inny komputer z Pythonem 3.11+, uruchom **`setup.bat`**, a potem **`start.bat`**. Folder `agent_sim` musi być obok. Skrypt instalacji tworzy osobne środowisko interfejsu i instaluje zależności z `requirements.txt` oraz `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← istniejący silnik konsolowy
-└── agent_sim_gui/      ← ta aplikacja
-```
-
-Inną ścieżkę do silnika można podać w ustawieniach lub przy uruchamianiu:
+Przy uruchamianiu możesz wskazać inny silnik lub projekt.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
 ```
 
-`--data-dir "D:\agent-sim-data"` pozwala wybrać osobny folder danych, na przykład dla oddzielnego profilu testowego.
+`--data-dir "D:\agent-sim-data"` pozwala wybrać osobny folder danych, na przykład dla niezależnego profilu testowego.
 
 ## Pierwsza sesja
 

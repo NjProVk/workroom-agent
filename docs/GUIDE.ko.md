@@ -10,29 +10,23 @@ GUI는 콘솔 프로젝트를 직접 사용합니다. 에이전트 로직을 복
 
 ## 실행
 
-이 컴퓨터에는 `.venv` 환경이 준비되어 있습니다. **`start.bat`**를 두 번 클릭하면 `pythonw.exe`를 통해 콘솔 없이 앱 창 하나가 열립니다. `start.bat` 창은 잠깐 나타났다 닫힙니다. 이 창도 띄우지 않으려면 **설정 → 정보 → 바로 가기 만들기**를 선택하세요. 바탕 화면과 시작 메뉴의 바로 가기는 앱 창을 바로 엽니다. 콘솔 없이 실행하면 앱 출력은 데이터 폴더의 `agent-sim.log`에 기록됩니다. 시작에 실패하면 메시지 창과 `main.py` 옆의 `agent-sim-start-error.log`에 원인이 표시됩니다. 출력을 바로 확인하려면 **`start-console.bat`**로 이전처럼 콘솔과 함께 실행하세요.
+릴리스 빌드는 다른 앱과 같은 방식으로 실행할 수 있습니다. Windows에서는 시작 메뉴나 `Workroom Agent.exe`에서 열고, macOS에서는 응용 프로그램 폴더에서 여세요. Linux에서는 AppImage 파일이나 `./workroom-agent`를 실행하세요. 시스템별로 어떤 파일을 다운로드할지는 [README](../README.md#download)를 확인하세요.
 
-또는 `agent_sim_gui` 폴더에서 PowerShell로 실행하세요.
+저장소를 복제했다면 **`setup.bat`**를 한 번 실행한 뒤(macOS와 Linux에서는 `./setup.sh`) **`start.bat`**를 실행하세요(`./start.sh`). 엔진은 이 저장소의 `agent_sim` 폴더에 있으므로 추가로 다운로드할 필요가 없습니다. Windows에서는 `pythonw.exe`를 통해 콘솔 없이 앱 창 하나가 열립니다. `start.bat` 창은 잠깐 나타났다가 닫힙니다. **설정 → 정보 → 바로 가기 만들기**를 선택하면 바탕 화면과 시작 메뉴에 바로 가기가 생깁니다. 이 바로 가기는 앱 창을 바로 엽니다. 콘솔 없이 실행하면 앱의 모든 출력은 데이터 폴더의 `agent-sim.log`에 기록됩니다. 시작에 실패하면 메시지 창과 `main.py` 옆의 `agent-sim-start-error.log`에 원인이 표시됩니다. 출력이 나오는 즉시 확인하려면 **`start-console.bat`**로 앱을 실행하세요.
+
+또는 저장소 폴더에서 PowerShell로 실행할 수 있습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Python 3.11+가 설치된 다른 컴퓨터로 옮길 때는 **`setup.bat`**를 실행한 뒤 **`start.bat`**를 실행합니다. 바로 옆에 `agent_sim` 폴더가 있어야 합니다. 설치 스크립트는 GUI 환경을 따로 만들고 `requirements.txt`와 `requirements-engine.txt`의 의존성을 설치합니다.
-
-```text
-ai_tune/
-├── agent_sim/          ← 기존 콘솔 엔진
-└── agent_sim_gui/      ← 이 앱
-```
-
-다른 엔진 경로는 설정에서 지정하거나 시작할 때 전달할 수 있습니다.
+앱을 시작할 때 다른 엔진이나 프로젝트를 지정할 수 있습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
 ```
 
-`--data-dir "D:\agent-sim-data"`로 별도 데이터 폴더를 지정할 수 있습니다. 독립된 테스트 프로필에 사용할 수 있습니다.
+`--data-dir "D:\agent-sim-data"`로 별도 데이터 폴더를 지정할 수 있습니다. 예를 들어 독립된 테스트 프로필에 사용할 수 있습니다.
 
 ## 첫 세션
 

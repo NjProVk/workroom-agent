@@ -43,8 +43,9 @@ jobs:
         # GitHub is often short of macOS runners ("not acquired by Runner ... after multiple
         # attempts"), and a job that never starts turns the whole run red. macOS runs for a release
         # tag (release.yml calls this workflow) and when started by hand; ordinary pushes and pull
-        # requests test Windows and Linux.
-        os: ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        # requests test Windows and Linux. The engine is plain Python, so its macOS tests take an
+        # Intel runner: the Apple silicon ones, the scarcest, are left to the release's own build.
+        os: ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "windows-latest", "macos-15-intel"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

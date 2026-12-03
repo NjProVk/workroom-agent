@@ -10,29 +10,23 @@ Giao diện dùng trực tiếp dự án dòng lệnh. Ứng dụng không sao c
 
 ## Khởi chạy
 
-Môi trường `.venv` đã được chuẩn bị trên máy này. Nhấp đúp **`start.bat`**. Ứng dụng mở một cửa sổ, không có bảng điều khiển, qua `pythonw.exe`. Cửa sổ `start.bat` hiện thoáng qua rồi đóng. Để bỏ cả cửa sổ đó, chọn **Cài đặt → Giới thiệu → Tạo lối tắt**. Lối tắt trên màn hình nền và menu Start mở thẳng cửa sổ ứng dụng. Khi không có bảng điều khiển, mọi đầu ra được ghi vào `agent-sim.log` trong thư mục dữ liệu. Nếu không khởi động được, lý do xuất hiện trong hộp thoại và `agent-sim-start-error.log` cạnh `main.py`. **`start-console.bat`** mở ứng dụng cùng bảng điều khiển như trước để bạn xem đầu ra ngay.
+Bạn có thể khởi chạy bản phát hành như bất kỳ ứng dụng nào khác. Trên Windows, mở từ menu Start hoặc chạy `Workroom Agent.exe`. Trên macOS, mở từ thư mục Ứng dụng. Trên Linux, chạy tệp AppImage hoặc `./workroom-agent`. Xem [README](../README.md#download) để biết cần tải tệp nào cho từng hệ điều hành.
 
-Hoặc chạy từ PowerShell trong thư mục `agent_sim_gui`:
+Nếu đã nhân bản kho mã nguồn, hãy chạy **`setup.bat`** một lần (`./setup.sh` trên macOS và Linux), rồi chạy **`start.bat`** (`./start.sh`). Bộ máy nằm trong thư mục `agent_sim` của kho mã nguồn này, nên bạn không cần tải thêm gì. Trên Windows, ứng dụng mở một cửa sổ, không có bảng điều khiển, qua `pythonw.exe`. Cửa sổ `start.bat` hiện thoáng qua rồi đóng. Mục **Cài đặt → Giới thiệu → Tạo lối tắt** tạo lối tắt trên màn hình nền và trong menu Start. Các lối tắt này mở thẳng cửa sổ ứng dụng. Khi ứng dụng chạy không có bảng điều khiển, mọi đầu ra được ghi vào `agent-sim.log` trong thư mục dữ liệu. Nếu không khởi động được, lý do xuất hiện trong hộp thoại và trong `agent-sim-start-error.log` cạnh `main.py`. Để xem đầu ra ngay khi có, hãy khởi chạy ứng dụng bằng **`start-console.bat`**.
+
+Bạn cũng có thể chạy ứng dụng từ PowerShell trong thư mục kho mã nguồn.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Khi chuyển sang máy khác có Python 3.11+, chạy **`setup.bat`**, rồi **`start.bat`**. Thư mục `agent_sim` phải nằm cạnh đó. Tập lệnh cài đặt tạo môi trường riêng cho giao diện và cài các gói phụ thuộc từ `requirements.txt` và `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← bộ máy dòng lệnh hiện có
-└── agent_sim_gui/      ← ứng dụng này
-```
-
-Bạn có thể chỉ định đường dẫn khác đến bộ máy trong cài đặt hoặc khi khởi chạy:
+Bạn có thể chỉ định bộ máy hoặc dự án khác khi khởi chạy.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
 ```
 
-`--data-dir "D:\agent-sim-data"` chọn một thư mục dữ liệu khác, chẳng hạn để dùng một hồ sơ thử nghiệm riêng.
+`--data-dir "D:\agent-sim-data"` cho phép chọn một thư mục dữ liệu riêng, chẳng hạn cho một hồ sơ thử nghiệm độc lập.
 
 ## Phiên đầu tiên
 

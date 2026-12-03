@@ -10,23 +10,17 @@ A interface usa o projeto de console diretamente. Ela não duplica a lógica do 
 
 ## Inicialização
 
-O ambiente `.venv` já está pronto neste computador. Clique duas vezes em **`start.bat`**. O aplicativo abre em uma janela sem console por meio de `pythonw.exe`. A janela de `start.bat` aparece por um instante e fecha. Para evitar até essa janela, use **Configurações → Sobre → Criar atalho**. Os atalhos na área de trabalho e no menu Iniciar abrem a janela diretamente. Sem o console, toda a saída vai para `agent-sim.log` na pasta de dados. Se a inicialização falhar, o motivo aparece em uma caixa de mensagem e em `agent-sim-start-error.log`, ao lado de `main.py`. **`start-console.bat`** abre com console, como antes, para você ver a saída na hora.
+Abra uma versão publicada como qualquer outro aplicativo. No Windows, use o menu Iniciar ou `Workroom Agent.exe`. No macOS, abra pela pasta Aplicativos. No Linux, execute o AppImage ou `./workroom-agent`. Consulte o [README](../README.md#download) para saber qual arquivo baixar para cada sistema.
 
-Ou inicie pelo PowerShell na pasta `agent_sim_gui`:
+Se você clonou o repositório, execute **`setup.bat`** uma vez (`./setup.sh` no macOS e no Linux) e depois **`start.bat`** (`./start.sh`). O motor está na pasta `agent_sim` deste repositório, então não é preciso baixar mais nada. No Windows, o aplicativo abre em uma única janela sem console por meio de `pythonw.exe`. A janela de `start.bat` aparece por um instante e fecha. A opção **Configurações → Sobre → Criar atalho** cria atalhos na área de trabalho e no menu Iniciar que abrem a janela do aplicativo diretamente. Quando o aplicativo roda sem console, toda a saída é gravada em `agent-sim.log` na pasta de dados. Se a inicialização falhar, o motivo aparece em uma caixa de mensagem e em `agent-sim-start-error.log`, ao lado de `main.py`. Para ver a saída em tempo real, inicie o aplicativo com **`start-console.bat`**.
+
+Você também pode iniciar o aplicativo pelo PowerShell na pasta do repositório.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Ao levar o aplicativo para outro computador com Python 3.11+, execute **`setup.bat`** e depois **`start.bat`**. A pasta `agent_sim` deve estar ao lado. O script cria um ambiente separado para a interface e instala as dependências de `requirements.txt` e `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← motor de console existente
-└── agent_sim_gui/      ← este aplicativo
-```
-
-Você pode indicar outro caminho para o motor nas configurações ou ao iniciar:
+Você pode indicar outro motor ou projeto ao iniciar.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"

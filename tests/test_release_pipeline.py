@@ -82,6 +82,6 @@ def test_nothing_is_built_until_every_test_passed():
     systems = tests["jobs"]["engine"]["strategy"]["matrix"]["os"]
     assert "fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '[" in systems
     released, pushed = (json.loads(found) for found in re.findall(r"'(\[[^']*\])'", systems))
-    assert released == ["ubuntu-latest", "windows-latest", "macos-latest"]
+    assert released == ["ubuntu-latest", "windows-latest", "macos-15-intel"]
     assert pushed == ["ubuntu-latest", "windows-latest"]
     assert all("continue-on-error" not in job for job in tests["jobs"].values())

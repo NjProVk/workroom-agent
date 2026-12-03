@@ -10,23 +10,17 @@ Die Oberfläche verwendet das Konsolenprojekt direkt. Sie enthält keine Kopie d
 
 ## Starten
 
-Die Umgebung `.venv` ist auf diesem Computer bereits eingerichtet. Doppelklicken Sie auf **`start.bat`**. Die App öffnet über `pythonw.exe` ein einzelnes Fenster ohne Konsole. Das Fenster von `start.bat` erscheint kurz und schließt sich. Wenn auch dieses Fenster ausbleiben soll, wählen Sie **Einstellungen → Über die App → Verknüpfung erstellen**. Die Verknüpfungen auf dem Desktop und im Startmenü öffnen das App-Fenster direkt. Beim Start ohne Konsole schreibt die App ihre Ausgabe in `agent-sim.log` im Datenordner. Scheitert der Start, steht der Grund in einem Meldungsfenster und in `agent-sim-start-error.log` neben `main.py`. **`start-console.bat`** startet die App wie bisher mit Konsole, damit Sie die Ausgabe sofort sehen.
+Eine veröffentlichte Version starten Sie wie jede andere App. Unter Windows öffnen Sie sie über das Startmenü oder `Workroom Agent.exe`, unter macOS aus dem Ordner „Programme“. Unter Linux starten Sie das AppImage oder `./workroom-agent`. Welche Datei Sie für Ihr System herunterladen müssen, steht in der [README](../README.md#download).
 
-Alternativ starten Sie sie in PowerShell aus dem Ordner `agent_sim_gui`:
+Wenn Sie das Repository geklont haben, führen Sie einmal **`setup.bat`** aus (unter macOS und Linux `./setup.sh`), danach **`start.bat`** (`./start.sh`). Die Engine liegt im Ordner `agent_sim` dieses Repositorys. Weitere Downloads sind daher nicht nötig. Unter Windows öffnet die App über `pythonw.exe` ein einzelnes Fenster ohne Konsole. Das Fenster von `start.bat` erscheint kurz und schließt sich. Mit **Einstellungen → Über die App → Verknüpfung erstellen** legen Sie Verknüpfungen auf dem Desktop und im Startmenü an, die das App-Fenster direkt öffnen. Beim Start ohne Konsole schreibt die App ihre gesamte Ausgabe in `agent-sim.log` im Datenordner. Wenn der Start fehlschlägt, steht der Grund in einem Meldungsfenster und in `agent-sim-start-error.log` neben `main.py`. Um die Ausgabe sofort zu sehen, starten Sie die App mit **`start-console.bat`**.
+
+Alternativ starten Sie die App in PowerShell aus dem Repository-Ordner.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Wenn Sie die App auf einen anderen Computer mit Python 3.11+ übertragen, starten Sie **`setup.bat`**, dann **`start.bat`**. Der Ordner `agent_sim` muss daneben liegen. Das Installationsskript erstellt die eigene Umgebung für die Oberfläche und installiert die Abhängigkeiten aus `requirements.txt` und `requirements-engine.txt`.
-
-```text
-ai_tune/
-├── agent_sim/          ← bestehende Konsolen-Engine
-└── agent_sim_gui/      ← diese App
-```
-
-Einen anderen Pfad zur Engine geben Sie in den Einstellungen oder beim Start an:
+Sie können die App auch mit einer anderen Engine oder einem anderen Projekt starten.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --engine-path "D:\projects\agent_sim" --project "D:\work\my-project"
