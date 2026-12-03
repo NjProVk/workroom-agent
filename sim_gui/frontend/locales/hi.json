@@ -411,6 +411,7 @@
   "mcpStatus_disabled": "बंद",
   "mcpStatus_unknown": "अभी शुरू नहीं हुआ",
   "mcpOwned": "एजेंट ने बनाया",
+  "mcpBundled": "ऐप के साथ आता है",
   "mcpOwnedTitle": "इस सत्र में एजेंट के बनाए सर्वर",
   "mcpTools": "टूल",
   "mcpAllowAll": "इस सर्वर के सभी टूल बिना पूछे चलने दें",

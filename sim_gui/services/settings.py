@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from .secrets import forget_key, protect, unprotect
 from . import external_models, icons, sampling, schedules, themes
 from .skills import list_skills
-from .mcp import configured_servers, approval_rules
+from .mcp import approval_rules, bundled_servers, configured_servers
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -686,10 +686,12 @@ class Settings:
 
     def catalog(self) -> dict:
         engine = Path(self.values["engine_path"])
-        mcp = configured_servers(engine, self.values["mcp_overrides"])
+        bundled = bundled_servers()
+        mcp = configured_servers(engine, self.values["mcp_overrides"], bundled)
+        # "bundled": the app's own server, as it comes (not replaced by a configuration of the same name).
         servers = [{"name": name, "transport": conf.get("transport", "stdio"),
                     "overridden": name in self.values["mcp_overrides"],
-                    "enabled": name in self.values["mcp_enabled"]}
+                    "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf}
                    for name, conf in mcp.items() if isinstance(conf, dict)] if isinstance(mcp, dict) else []
         skills = list_skills(engine, self.directory, self.values["skills_install_target"], self.values["skills_custom_path"])
         return {"modes": self.modes(engine), "mcp": servers, "skills": skills,

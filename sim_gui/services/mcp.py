@@ -1,9 +1,14 @@
 """Desktop MCP configuration and explicit argument-scoped approval rules."""
 import ipaddress
 import json
+import os
 from pathlib import Path
 import re
+import sys
 from urllib.parse import urlsplit
+
+# The MCP servers that come with the app (scripts/vendor_mcp.py copies them in at pinned versions).
+BUNDLED = Path(__file__).resolve().parents[2] / "mcp-servers"
 
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
 ANY_TOOL = "*"
@@ -67,13 +72,35 @@ def import_servers(text):
     return result
 
 
-def configured_servers(engine, overrides):
+def bundled_servers(folder=BUNDLED, python=None):
+    """The MCP servers that come with the app, off until switched on in Settings -> MCP servers.
+    desktop-pilot needs version 2 of the MCP SDK while the engine's client needs version 1, so it
+    runs with a packages folder of its own (setup and the release builds fill it); without that
+    folder, or on macOS, it is not offered."""
+    python = python or sys.executable
+    folder = Path(folder)
+    servers = {}
+    pilot = folder / "desktop-pilot"
+    packages = pilot / "packages"
+    supported = sys.platform == "win32" or sys.platform.startswith("linux")
+    if supported and (packages / "mcp").is_dir() and (pilot / "src" / "desktop_pilot").is_dir():
+        servers["desktop-pilot"] = {"transport": "stdio", "command": python, "args": ["-m", "desktop_pilot"],
+                                    "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(pilot / "src")]),
+                                            "PYTHONNOUSERSITE": "1"}}
+    return servers
+
+
+def configured_servers(engine, overrides, bundled=None):
+    """The servers there are: the app's own first, then the engine's mcp_servers.json, then the
+    user's changes in Settings (None removes one)."""
     try:
         data = json.loads((Path(engine) / "mcp_servers.json").read_text(encoding="utf-8"))
         inherited = data.get("mcpServers", data)
     except (OSError, ValueError, AttributeError):
         inherited = {}
-    servers = {k: v for k, v in inherited.items() if isinstance(v, dict)} if isinstance(inherited, dict) else {}
+    servers = dict(bundled_servers() if bundled is None else bundled)
+    if isinstance(inherited, dict):
+        servers.update({k: v for k, v in inherited.items() if isinstance(v, dict)})
     for name, config in overrides.items():
         if config is None:
             servers.pop(name, None)

@@ -1,0 +1,5 @@
+mcp>=2.3,<3
+mss>=10.0
+pillow>=11.0
+comtypes>=1.4.8; sys_platform == 'win32'
+python-xlib>=0.33; sys_platform == 'linux'

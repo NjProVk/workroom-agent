@@ -406,6 +406,7 @@
   "mcpStatus_disabled": "Đã tắt",
   "mcpStatus_unknown": "Chưa khởi động",
   "mcpOwned": "do tác nhân tạo",
+  "mcpBundled": "đi kèm ứng dụng",
   "mcpOwnedTitle": "Máy chủ tác nhân đã tạo trong phiên này",
   "mcpTools": "Công cụ",
   "mcpAllowAll": "Cho phép mọi công cụ của máy chủ này mà không hỏi",

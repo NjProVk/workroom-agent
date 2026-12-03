@@ -431,6 +431,7 @@
   "mcpStatus_disabled": "معطّل",
   "mcpStatus_unknown": "لم يبدأ بعد",
   "mcpOwned": "أنشأه الوكيل",
+  "mcpBundled": "مضمّن في التطبيق",
   "mcpOwnedTitle": "خوادم أنشأها الوكيل في هذه الجلسة",
   "mcpTools": "الأدوات",
   "mcpAllowAll": "السماح بكل أدوات هذا الخادم دون سؤال",

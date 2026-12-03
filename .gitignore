@@ -52,3 +52,4 @@ docs/media/*-frames/
 /agent_sim/tools/md_anomaly_kit/
 /agent_sim/**/* - Copy.*
 /agent_sim/**/* - Copy (*).*
+mcp-servers/*/packages/

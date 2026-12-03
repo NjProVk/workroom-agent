@@ -411,6 +411,7 @@
   "mcpStatus_disabled": "বন্ধ",
   "mcpStatus_unknown": "এখনও চালু হয়নি",
   "mcpOwned": "এজেন্ট তৈরি করেছে",
+  "mcpBundled": "অ্যাপের সঙ্গে আসে",
   "mcpOwnedTitle": "এই সেশনে এজেন্টের তৈরি সার্ভার",
   "mcpTools": "টুল",
   "mcpAllowAll": "এই সার্ভারের সব টুল প্রশ্ন ছাড়া চালাতে দিন",

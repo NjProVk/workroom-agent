@@ -52,7 +52,7 @@ PYTHONS = {
     "macos-x64": ("x86_64-apple-darwin", "6d7ef4efa1adf65f312e6e865040ce03ef8a4bd7e1b45415193295c9ffc0dbdd"),
     "linux-x64": ("x86_64-unknown-linux-gnu", "7e1adaea26c959d13aa1120be1ae62a1ea1bb52adcb382679fffe9217e22adff"),
 }
-APP_DIRS = ("sim_gui", "themes")
+APP_DIRS = ("sim_gui", "themes", "mcp-servers")
 APP_FILES = ("main.py", "README.md", "LICENSE", "NOTICE", "requirements.txt", "requirements-engine.txt")
 SOURCE_EXTRA = ("setup.bat", "setup.sh", "start.bat", "start.sh", "start-console.bat", "start-cli.bat", "start-cli.sh",
                 "pyproject.toml")
@@ -199,6 +199,20 @@ def install_packages(python: Path, engine: Path, work: Path):
     step(f"Installing {len(lines)} requirements into the bundled Python")
     subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
                     "--no-cache-dir", "-r", str(wanted)], check=True)
+
+
+def install_mcp_packages(python: Path, app: Path):
+    """desktop-pilot, an MCP server that comes with the app, runs on packages of its own (version 2
+    of the MCP SDK; the engine's client needs version 1): see scripts/vendor_mcp.py. It runs on
+    Windows and Linux."""
+    pilot = app / "mcp-servers" / "desktop-pilot"
+    remove(pilot / "packages")  # never this computer's copy
+    if sys.platform == "darwin" or not (pilot / "requirements.txt").is_file():
+        return
+    step("Installing desktop-pilot's own packages")
+    subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                    "--no-cache-dir", "--target", str(pilot / "packages"), "-r", str(pilot / "requirements.txt")],
+                   check=True)
 
 
 # Parts of Qt the app never loads: its tools, files for building against it, and whole modules.
@@ -396,6 +410,7 @@ def full(args) -> list[Path]:
     put_engine(args.engine, root / "app" / "agent_sim")
     check_private(root, args.engine)
     install_packages(python, root / "app" / "agent_sim", stage)
+    install_mcp_packages(python, root / "app")
     site = next(runtime.rglob("site-packages"))
     step(f"Left out of Qt what the app never loads: {prune_qt(site) / 1e6:.0f} MB")
     smoke(python, root)
@@ -422,6 +437,7 @@ def source(args) -> list[Path]:
     remove(stage)
     root = stage / SLUG
     put_app(root / "app", SOURCE_EXTRA)
+    remove(root / "app" / "mcp-servers" / "desktop-pilot" / "packages")  # setup installs them
     # The app finds the engine inside its own folder, as in a checkout: app/agent_sim/.
     put_engine(args.engine, root / "app" / "agent_sim")
     check_private(root, args.engine)

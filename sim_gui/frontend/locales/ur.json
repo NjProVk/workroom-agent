@@ -411,6 +411,7 @@
   "mcpStatus_disabled": "غیر فعال",
   "mcpStatus_unknown": "ابھی شروع نہیں ہوا",
   "mcpOwned": "ایجنٹ نے بنایا",
+  "mcpBundled": "ایپ کے ساتھ آتا ہے",
   "mcpOwnedTitle": "اس سیشن میں ایجنٹ کے بنائے گئے سرورز",
   "mcpTools": "ٹولز",
   "mcpAllowAll": "اس سرور کے تمام ٹولز بغیر پوچھے چلنے دیں",

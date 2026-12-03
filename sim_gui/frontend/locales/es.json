@@ -416,6 +416,7 @@
   "mcpStatus_disabled": "Desactivado",
   "mcpStatus_unknown": "Aún sin iniciar",
   "mcpOwned": "creado por el agente",
+  "mcpBundled": "incluido en la app",
   "mcpOwnedTitle": "Servidores creados por el agente en esta sesión",
   "mcpTools": "Herramientas",
   "mcpAllowAll": "Permitir todas las herramientas de este servidor sin pedir permiso",

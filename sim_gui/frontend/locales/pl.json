@@ -421,6 +421,7 @@
   "mcpStatus_disabled": "Wyłączono",
   "mcpStatus_unknown": "Jeszcze nie uruchomiono",
   "mcpOwned": "utworzony przez agenta",
+  "mcpBundled": "w zestawie z aplikacją",
   "mcpOwnedTitle": "Serwery utworzone przez agenta w tej sesji",
   "mcpTools": "Narzędzia",
   "mcpAllowAll": "Zezwalaj na wszystkie narzędzia tego serwera bez pytania",

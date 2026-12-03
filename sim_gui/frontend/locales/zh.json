@@ -406,6 +406,7 @@
   "mcpStatus_disabled": "已禁用",
   "mcpStatus_unknown": "尚未启动",
   "mcpOwned": "由智能体创建",
+  "mcpBundled": "随应用提供",
   "mcpOwnedTitle": "智能体在本会话中创建的服务器",
   "mcpTools": "工具",
   "mcpAllowAll": "无需询问即可使用此服务器的所有工具",

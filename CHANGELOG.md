@@ -6,6 +6,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- desktop-pilot, an MCP server that lets the agent see and use the desktop (screenshots,
+  accessibility trees, mouse, keyboard and windows), comes with the app on Windows and Linux. It
+  is off until you switch it on in Settings → MCP servers.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

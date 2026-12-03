@@ -411,6 +411,7 @@
   "mcpStatus_disabled": "Disabled",
   "mcpStatus_unknown": "Not started yet",
   "mcpOwned": "created by the agent",
+  "mcpBundled": "comes with the app",
   "mcpOwnedTitle": "Servers the agent created in this session",
   "mcpTools": "Tools",
   "mcpAllowAll": "Allow every tool of this server without asking",

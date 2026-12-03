@@ -406,6 +406,7 @@
   "mcpStatus_disabled": "꺼짐",
   "mcpStatus_unknown": "아직 시작되지 않음",
   "mcpOwned": "에이전트가 생성함",
+  "mcpBundled": "앱에 포함",
   "mcpOwnedTitle": "에이전트가 이 세션에서 만든 서버",
   "mcpTools": "도구",
   "mcpAllowAll": "이 서버의 모든 도구를 묻지 않고 허용",

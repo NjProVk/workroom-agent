@@ -5,6 +5,9 @@ if not exist ".venv\Scripts\python.exe" python -m venv .venv
 if errorlevel 1 goto failure
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt -r requirements-engine.txt
 if errorlevel 1 goto failure
+rem desktop-pilot, an MCP server that comes with the app, runs on packages of its own (scripts/vendor_mcp.py).
+".venv\Scripts\python.exe" -m pip install --upgrade --target mcp-servers\desktop-pilot\packages -r mcp-servers\desktop-pilot\requirements.txt
+if errorlevel 1 echo desktop-pilot's packages were not installed; the app works without it.
 rem In a git checkout: every commit is checked for private files first (scripts/check_private.py).
 if exist ".git" git config core.hooksPath .githooks >nul 2>nul
 echo.
