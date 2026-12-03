@@ -123,7 +123,7 @@ def test_an_mcp_call_can_run_in_the_background(engine):
     assert calls == [{"query": "atlas"}]
     assert task.status == "completed" and task.process.poll() == 0
     assert Path(answer["output_file"]).read_text(encoding="utf-8") == 'found atlas {"query": "atlas"}'
-    assert engine.told == [task]
+    until(lambda: engine.told == [task])  # the engine hears of it just after the task ends
     notice = engine.tasks.notice(task)
     assert "has finished: completed" in notice and "found atlas" in notice
     assert '"status": "completed"' in engine.tasks.output(task.id)

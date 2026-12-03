@@ -334,13 +334,15 @@ def test_the_agents_question_is_answered_by_replying_in_telegram(tmp_path, monke
         assert process.written[-1] == {"type": "answer", "id": "q1", "value": "PostgreSQL"}
         assert session["messages"][-1]["blocks"][-1]["key"] == "telegramAnswered"
         assert bridge.telegram_questions == {} and bridge.replies.watching is None
-        spin_until(app, lambda: len(sent) == 2, timeout=5)
-        assert sent[1]["reply_to"] == 5 and "✅" in sent[1]["text"]
+        # Replies go out on their own thread, and a notice of the app's own may come in between:
+        # each one is looked for by what it says, not by its place in the list.
+        spin_until(app, lambda: any(row.get("reply_to") == 5 for row in sent[1:]), timeout=5)
+        assert "✅" in next(row for row in sent[1:] if row.get("reply_to") == 5)["text"]
         # Nothing asked: the phone is told so, nothing goes to the engine.
-        written = len(process.written)
+        written, count = len(process.written), len(sent)
         bridge.telegram_received({"text": "hello?", "message_id": 6, "reply_to": None})
-        spin_until(app, lambda: len(sent) == 3, timeout=5)
-        assert len(process.written) == written and "not asking anything" in sent[2]["text"]
+        spin_until(app, lambda: any("not asking anything" in row["text"] for row in sent[count:]), timeout=5)
+        assert len(process.written) == written
         # With one question waiting, a plain message answers it; /skip declines.
         session["question"] = {"id": "q2", "kind": "text", "message": "Name?"}
         bridge.telegram_questions = {80: (sid, "q2")}
