@@ -202,17 +202,18 @@ def install_packages(python: Path, engine: Path, work: Path):
 
 
 def install_mcp_packages(python: Path, app: Path):
-    """desktop-pilot, an MCP server that comes with the app, runs on packages of its own (version 2
-    of the MCP SDK; the engine's client needs version 1): see scripts/vendor_mcp.py. It runs on
-    Windows and Linux."""
-    pilot = app / "mcp-servers" / "desktop-pilot"
-    remove(pilot / "packages")  # never this computer's copy
-    if sys.platform == "darwin" or not (pilot / "requirements.txt").is_file():
-        return
-    step("Installing desktop-pilot's own packages")
-    subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
-                    "--no-cache-dir", "--target", str(pilot / "packages"), "-r", str(pilot / "requirements.txt")],
-                   check=True)
+    """The MCP servers that come with the app run on packages of their own (scripts/vendor_mcp.py):
+    browser everywhere, desktop-pilot on Windows and Linux (it needs version 2 of the MCP SDK; the
+    engine's client needs version 1)."""
+    for name in ("browser", "desktop-pilot"):
+        server = app / "mcp-servers" / name
+        remove(server / "packages")  # never this computer's copy
+        if (name == "desktop-pilot" and sys.platform == "darwin") or not (server / "requirements.txt").is_file():
+            continue
+        step(f"Installing {name}'s own packages")
+        subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                        "--no-cache-dir", "--target", str(server / "packages"), "-r", str(server / "requirements.txt")],
+                       check=True)
 
 
 # Parts of Qt the app never loads: its tools, files for building against it, and whole modules.
@@ -437,7 +438,8 @@ def source(args) -> list[Path]:
     remove(stage)
     root = stage / SLUG
     put_app(root / "app", SOURCE_EXTRA)
-    remove(root / "app" / "mcp-servers" / "desktop-pilot" / "packages")  # setup installs them
+    for name in ("browser", "desktop-pilot"):
+        remove(root / "app" / "mcp-servers" / name / "packages")  # setup installs them
     # The app finds the engine inside its own folder, as in a checkout: app/agent_sim/.
     put_engine(args.engine, root / "app" / "agent_sim")
     check_private(root, args.engine)

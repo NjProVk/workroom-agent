@@ -8,6 +8,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- A browser MCP server comes with the app. The agent drives the installed Chrome or Edge (pages,
+  forms, frames, screenshots, the network log, downloads), and the browser tab shows the same
+  pages. Fingerprint privacy is on by default. Off until you switch it on in Settings → MCP
+  servers.
 - desktop-pilot, an MCP server that lets the agent see and use the desktop (screenshots,
   accessibility trees, mouse, keyboard and windows), comes with the app on Windows and Linux. It
   is off until you switch it on in Settings → MCP servers.

@@ -74,9 +74,10 @@ def import_servers(text):
 
 def bundled_servers(folder=BUNDLED, python=None):
     """The MCP servers that come with the app, off until switched on in Settings -> MCP servers.
-    desktop-pilot needs version 2 of the MCP SDK while the engine's client needs version 1, so it
-    runs with a packages folder of its own (setup and the release builds fill it); without that
-    folder, or on macOS, it is not offered."""
+    Each runs with a packages folder of its own (setup and the release builds fill it; desktop-pilot
+    needs version 2 of the MCP SDK while the engine's client needs version 1); without that folder
+    a server is not offered. browser drives the installed Chrome or Edge and shows in the browser
+    tab; desktop-pilot runs on Windows and Linux."""
     python = python or sys.executable
     folder = Path(folder)
     servers = {}
@@ -87,6 +88,12 @@ def bundled_servers(folder=BUNDLED, python=None):
         servers["desktop-pilot"] = {"transport": "stdio", "command": python, "args": ["-m", "desktop_pilot"],
                                     "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(pilot / "src")]),
                                             "PYTHONNOUSERSITE": "1"}}
+    browser = folder / "browser"
+    packages = browser / "packages"
+    if (browser / "server.py").is_file() and (packages / "curl_cffi").is_dir():
+        servers["browser"] = {"transport": "stdio", "command": python, "args": [str(browser / "server.py")],
+                              "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(browser)]),
+                                      "PYTHONNOUSERSITE": "1"}}
     return servers
 
 

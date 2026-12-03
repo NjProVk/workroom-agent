@@ -24,8 +24,26 @@ def relay_request(runtime: Path, action="frame", arguments=None):
     return value["result"]
 
 
+# The browser MCP that comes with the app (scripts/vendor_mcp.py).
+BUNDLED_SERVER = Path(__file__).resolve().parents[2] / "mcp-servers" / "browser" / "server.py"
+
+
+def browser_source(value, engine: Path):
+    """The browser MCP's server.py among a launch command's arguments: the user's NewMCPBrowser in
+    the engine's folder, or the copy that comes with the app; None for anything else."""
+    path = Path(str(value))
+    if path.name.lower() != "server.py":
+        return None
+    source = path.resolve()
+    if not source.is_file():
+        return None
+    if "NewMCPBrowser" in str(value) and source.is_relative_to(engine):
+        return source
+    return source if source == BUNDLED_SERVER.resolve() else None
+
+
 def instrument_mcp(engine: Path, runtime: Path, options: dict):
-    """Wrap only the selected, recognized NewMCPBrowser stdio launch command."""
+    """Wrap only the selected, recognized browser MCP stdio launch command."""
     from agent_sim.mcp_client import client
     original = client._prepare_mcp_servers
 
@@ -39,12 +57,10 @@ def instrument_mcp(engine: Path, runtime: Path, options: dict):
             if str(launcher) in arguments:
                 continue
             source_index = next((index for index, value in enumerate(arguments)
-                                 if Path(str(value)).name.lower() == "server.py" and "NewMCPBrowser" in str(value)), None)
+                                 if browser_source(value, engine) is not None), None)
             if source_index is None:
                 continue
-            source = Path(arguments[source_index]).resolve()
-            if not source.is_file() or not source.is_relative_to(engine):
-                continue
+            source = browser_source(arguments[source_index], engine)
             manifest = runtime / "browser-relay" / ("".join(c for c in name if c.isalnum() or c in "_-") + ".json")
             manifest.unlink(missing_ok=True)
             config["args"] = [*arguments[:source_index], str(launcher), "--server", str(source), *arguments[source_index + 1:]]

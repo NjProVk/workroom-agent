@@ -19,12 +19,14 @@ fi
 [ -x .venv/bin/python ] || "$PYTHON" -m venv .venv
 .venv/bin/python -m pip install --upgrade pip >/dev/null
 .venv/bin/python -m pip install -r requirements.txt -r requirements-engine.txt
-# desktop-pilot (an MCP server that comes with the app, Linux only here) runs on packages of its own:
-# see scripts/vendor_mcp.py.
-if [ "$(uname)" = "Linux" ]; then
-  .venv/bin/python -m pip install --upgrade --target mcp-servers/desktop-pilot/packages \
-    -r mcp-servers/desktop-pilot/requirements.txt || echo "desktop-pilot's packages were not installed; the app works without it."
-fi
+# The MCP servers that come with the app run on packages of their own (scripts/vendor_mcp.py):
+# browser everywhere, desktop-pilot on Linux (it does not run on macOS).
+servers="browser"
+if [ "$(uname)" = "Linux" ]; then servers="browser desktop-pilot"; fi
+for server in $servers; do
+  .venv/bin/python -m pip install --upgrade --target "mcp-servers/$server/packages" \
+    -r "mcp-servers/$server/requirements.txt" || echo "$server's packages were not installed; the app works without it."
+done
 chmod +x start.sh start-cli.sh 2>/dev/null || true
 # In a git checkout: every commit is checked for private files first (scripts/check_private.py).
 if [ -d .git ]; then git config core.hooksPath .githooks 2>/dev/null || true; fi

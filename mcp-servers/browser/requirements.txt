@@ -1,0 +1,5 @@
+curl-cffi>=0.13,<0.16
+selectolax>=0.3.34,<0.5
+websockets>=15,<18
+html2text>=2024.2.26
+mcp>=1.26,<2

@@ -26,10 +26,12 @@ PINS = FOLDER / "versions.json"
 SERVERS = {
     "desktop-pilot": {"repository": "NjProVk/desktop-pilot-mcp", "tag": "v0.1.1",
                       "files": ["LICENSE", "pyproject.toml", "src/desktop_pilot"]},
+    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.1.0",
+                "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp", "easybrowser"]},
 }
 # Servers that run with packages of their own (see above): their requirements.txt comes from
 # their pyproject.toml.
-OWN_PACKAGES = {"desktop-pilot"}
+OWN_PACKAGES = {"desktop-pilot", "browser"}
 
 
 def requirements(folder: Path) -> list[str]:
@@ -74,7 +76,7 @@ def update():
                 source, destination = clone / item, target / item
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if source.is_dir():
-                    shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                    shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
                 else:
                     shutil.copy2(source, destination)
             if name in OWN_PACKAGES:
