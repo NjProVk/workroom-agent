@@ -1989,6 +1989,8 @@
   "setupReadyTitle": "一切就绪",
   "setupReadyLead": "以下是你的选择。写下第一个任务，智能体就开始工作。",
   "setupUpdates": "每天检查一次新版本（询问 GitHub，不发送你的任何信息）",
+  "setupBrowser": "让智能体使用浏览器（你的 Chrome 或 Edge）：打开网页、填写表单、截图",
+  "setupBrowserHint": "每次向模型发送的请求会多出约 5000 个 token。",
   "setupLaterHint": "这些都在设置中，设置 → 连接 可以再次打开此设置。",
   "setupDone": "就绪。写下你的第一个任务吧。",
   "setupAgain": "运行设置向导",

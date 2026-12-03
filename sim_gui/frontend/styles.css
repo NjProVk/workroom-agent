@@ -8253,8 +8253,8 @@ body.scheme-linking * {
 
 /* The first-run setup: steps on top, one page at a time, the way on at the bottom */
 .modal.setup-modal {
-  width: min(900px, 100%);
-  height: min(680px, 100%);
+  width: min(880px, 100%);
+  height: min(620px, 100%);
 }
 .setup-head {
   display: flex;
@@ -8266,9 +8266,14 @@ body.scheme-linking * {
 .setup-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-weight: 700;
   white-space: nowrap;
+}
+.setup-brand .brand-symbol svg,
+.setup-brand .brand-symbol img {
+  width: 22px;
+  height: 22px;
 }
 .setup-steps {
   display: flex;
@@ -8326,7 +8331,7 @@ body.scheme-linking * {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 22px 28px;
+  padding: 26px 32px;
 }
 .setup-body h2 {
   margin: 0 0 6px;
@@ -8336,12 +8341,14 @@ body.scheme-linking * {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 18px 0 10px;
+  min-height: 28px;
+  margin: 20px 0 10px;
   font-size: calc(14px * var(--text-scale, 1));
 }
 .setup-lead {
   margin: 0 0 8px;
   color: var(--muted);
+  line-height: 1.5;
 }
 .setup-hint {
   color: var(--muted);
@@ -8353,6 +8360,16 @@ body.scheme-linking * {
   gap: 8px;
   padding: 14px 22px;
   border-top: 1px solid var(--line);
+}
+.setup-foot .btn,
+.setup-body .btn {
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.setup-foot .btn.primary {
+  padding-inline: 20px;
 }
 .setup-languages {
   display: grid;
@@ -8518,35 +8535,151 @@ body.scheme-linking * {
   max-width: 420px;
 }
 .setup-status {
-  color: var(--warn);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--muted);
+  background: color-mix(in srgb, var(--line) 45%, transparent);
 }
-.setup-status.ok {
+.setup-status svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.setup-status.connected {
   color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
 }
+.setup-status.failed {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+/* The folder: one card in the middle, its path and the two ways to set it. */
 .setup-folder {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin: 18px 0 12px;
-  padding: 12px 14px;
+  justify-content: center;
+  gap: 14px;
+  min-height: 230px;
+  margin: 22px 0 14px;
+  padding: 28px 24px;
   border: 1px dashed var(--line);
-  border-radius: 10px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--muted);
+  text-align: center;
+}
+.setup-folder.chosen {
+  border-style: solid;
+  color: var(--ink);
+}
+.setup-folder .setup-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+.setup-folder .setup-badge svg {
+  width: 26px;
+  height: 26px;
 }
 .setup-folder code {
   overflow-wrap: anywhere;
+  font-size: calc(15px * var(--text-scale, 1));
+}
+.setup-folder .setup-row {
+  justify-content: center;
+  margin-top: 4px;
+}
+/* An icon in a soft square: the folder, the summary cards, the options. */
+.setup-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.setup-badge svg {
+  width: 18px;
+  height: 18px;
 }
 .setup-summary {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 8px 18px;
-  margin: 18px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 18px;
 }
-.setup-summary dt {
+.setup-fact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.setup-fact:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+.setup-fact > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.setup-fact small {
   color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
 }
-.setup-summary dd {
-  margin: 0;
+.setup-fact strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-weight: 600;
+}
+.setup-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.setup-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+.setup-option:has(.switch:checked) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.setup-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.setup-option-text strong {
+  font-weight: 500;
+}
+.setup-option-text small {
+  color: var(--muted);
+  font-size: calc(12.5px * var(--text-scale, 1));
 }
 .setup-again {
   display: flex;
@@ -8559,6 +8692,7 @@ body.scheme-linking * {
   border-radius: 10px;
 }
 @media (max-width: 720px) {
+  .setup-summary,
   .setup-columns,
   .setup-themes {
     grid-template-columns: 1fr;

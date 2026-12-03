@@ -11,7 +11,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A browser MCP server comes with the app. The agent drives the installed Chrome, Edge or Chromium
   (pages, forms, frames, screenshots, the network log, downloads), found on Windows, macOS and
   Linux, and the browser tab shows the same pages. Fingerprint privacy is on by default. Off until
-  you switch it on in Settings → MCP servers.
+  you tick it on the last page of the first-run setup or switch it on in Settings → MCP servers:
+  its tools add about 5,000 tokens to every request.
 
 ### Changed
 

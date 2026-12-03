@@ -2013,6 +2013,8 @@
   "setupReadyTitle": "Wszystko gotowe",
   "setupReadyLead": "Oto twój wybór. Napisz pierwsze zadanie, a agent weźmie się do pracy.",
   "setupUpdates": "Raz dziennie sprawdzaj nowe wersje (pyta GitHub, nie wysyła nic twojego)",
+  "setupBrowser": "Daj agentowi przeglądarkę, twój Chrome lub Edge: otwieranie stron, wypełnianie formularzy, zrzuty ekranu",
+  "setupBrowserHint": "Dodaje około 5000 tokenów do każdego zapytania do modelu.",
   "setupLaterHint": "Wszystko to jest w Ustawieniach, a Ustawienia → Połączenie otworzą tę konfigurację ponownie.",
   "setupDone": "Gotowe. Napisz pierwsze zadanie.",
   "setupAgain": "Uruchom konfigurację",

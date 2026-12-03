@@ -1989,6 +1989,8 @@
   "setupReadyTitle": "준비 완료",
   "setupReadyLead": "선택한 내용입니다. 첫 작업을 적으면 에이전트가 일을 시작합니다.",
   "setupUpdates": "하루에 한 번 새 버전 확인 (GitHub에 묻고, 내 정보는 보내지 않음)",
+  "setupBrowser": "에이전트에게 브라우저(사용 중인 Chrome 또는 Edge) 허용: 페이지 열기, 양식 작성, 스크린샷",
+  "setupBrowserHint": "모델에 보내는 요청마다 약 5,000 토큰이 추가됩니다.",
   "setupLaterHint": "모두 설정에 있으며, 설정 → 연결에서 이 설정을 다시 열 수 있습니다.",
   "setupDone": "준비됐습니다. 첫 작업을 적어 보세요.",
   "setupAgain": "설정 다시 하기",

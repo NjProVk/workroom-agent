@@ -84,6 +84,30 @@ def test_the_setup_saves_the_server_model_and_key(tmp_path):
         bridge.close()
 
 
+def test_the_setup_offers_the_browser_off_and_saves_the_choice(tmp_path, monkeypatch):
+    import sim_gui.bridge as bridge_module
+    app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en", "mcp_enabled": ["mine"]})
+    try:
+        # Offered only when the browser came with its packages; off on a fresh install.
+        monkeypatch.setattr(bridge_module, "bundled_servers", lambda: {})
+        assert bridge.setup_browser() == {"available": False, "enabled": False}
+        monkeypatch.setattr(bridge_module, "bundled_servers", lambda: {"browser": {}})
+        assert bridge.setup_browser() == {"available": True, "enabled": False}
+        assert DEFAULTS["use_mcp"] is False and DEFAULTS["mcp_enabled"] == []
+        # Ticked: MCP on, the browser beside the servers already chosen.
+        bridge.finish_setup({"language": "en", "browser": True})
+        values = bridge.settings.values
+        assert values["use_mcp"] is True and values["mcp_enabled"] == ["mine", "browser"]
+        assert bridge.setup_browser()["enabled"] is True
+        # Skipped (no choice sent): as it was. Unticked: the browser goes, the others stay.
+        bridge.finish_setup({"language": "en"})
+        assert bridge.settings.values["mcp_enabled"] == ["mine", "browser"]
+        bridge.finish_setup({"language": "en", "browser": False})
+        assert bridge.settings.values["mcp_enabled"] == ["mine"] and not bridge.setup_browser()["enabled"]
+    finally:
+        bridge.close()
+
+
 def test_settings_go_to_another_computer_without_secrets_or_paths(tmp_path, monkeypatch):
     from sim_gui.services.secrets import protect
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
@@ -186,11 +210,20 @@ def test_a_fresh_install_opens_the_setup_and_saves_its_choices():
             expect(wizard.locator(".setup-folder")).to_contain_text("F:/work/new-project")
             wizard.locator('[data-action="setup-next"]').click()
             expect(wizard.locator(".setup-summary")).to_contain_text("OpenRouter · qwen/qwen3-coder")
+            # A card of the summary goes back to its step.
+            wizard.locator('.setup-fact[data-step="2"]').click()
+            expect(wizard.locator(".setup-steps .current")).to_contain_text("Папка")
+            wizard.locator('[data-action="setup-next"]').click()
+            # The browser for the agent: offered, off until ticked, with what it costs.
+            choice = wizard.locator('[data-setup="browser"]')
+            expect(choice).not_to_be_checked()
+            expect(wizard.locator(".setup-check")).to_contain_text("5000")
+            choice.check()
             wizard.locator('[data-action="setup-finish"]').click()
             expect(wizard).to_have_count(0)
             finished = next(call["args"] for call in page.evaluate("window.__fixture.calls") if call["method"] == "setup_finish")
             assert finished == {"language": "ru", "theme": "dark", "update_check": True, "url": "https://openrouter.ai/api/v1",
-                                "provider": "openrouter", "model": "qwen/qwen3-coder", "key": "good-key"}
+                                "provider": "openrouter", "model": "qwen/qwen3-coder", "key": "good-key", "browser": True}
             # Settings -> About: a newer version is out; skipping it remembers which.
             page.locator('[data-action="settings"]').click()
             page.locator('[data-action="settings-tab"][data-tab="about"]').click()

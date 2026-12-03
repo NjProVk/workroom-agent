@@ -34,7 +34,7 @@ from .services import cli_import, external_models, goals, icons as icon_files, s
 from .services import stats as chat_stats_service, voice
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
-from .services.mcp import NAME, configured_servers, import_servers, server_config
+from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, server_config
 from .services.notebook import Notebook
 from .services.instructions import read_instructions, write_instructions
 
@@ -573,7 +573,21 @@ class Bridge(QObject):
                            model=str(args.get("model") or "")[:200])
         if str(args.get("key") or "").strip():
             updates["api_key"] = str(args["key"]).strip()
+        if "browser" in args:
+            # The browser MCP that comes with the app is off until chosen, here or in Settings: its
+            # tools add about 5,000 tokens to every request.
+            enabled = [name for name in self.settings.values.get("mcp_enabled", []) if name != "browser"]
+            if args["browser"]:
+                updates.update(use_mcp=True, mcp_enabled=[*enabled, "browser"])
+            else:
+                updates["mcp_enabled"] = enabled
         return self.update_configuration(updates)
+
+    def setup_browser(self):
+        """Whether the setup offers the browser (it came with its packages) and whether it is on."""
+        values = self.settings.values
+        return {"available": "browser" in bundled_servers(),
+                "enabled": bool(values.get("use_mcp")) and "browser" in values.get("mcp_enabled", [])}
 
     # Settings in one file, for another computer (Settings -> Profiles) -------------------------
     def export_settings(self):
@@ -1396,7 +1410,7 @@ class Bridge(QObject):
             # with the key typed for it (which goes no further than Python), the choices saved.
             elif method == "setup_presets":
                 self.reply(identifier, {"presets": providers.PRESETS, "has_api_key": self.settings.public().get("has_api_key"),
-                                        "host": self.settings.values.get("ollama_host", "")})
+                                        "host": self.settings.values.get("ollama_host", ""), "browser": self.setup_browser()})
             elif method == "setup_detect":
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":

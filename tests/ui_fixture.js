@@ -455,7 +455,8 @@
           break;
         }
         case "setup_presets":
-          result = { has_api_key: false, host: settings.ollama_host, presets: [
+          result = { has_api_key: false, host: settings.ollama_host,
+            browser: { available: true, enabled: Boolean(settings.use_mcp && (settings.mcp_enabled || []).includes("browser")) }, presets: [
             { id: "llamacpp", name: "llama.cpp", url: "http://127.0.0.1:8080/v1", provider: "llamacpp", local: true, site: "https://github.com/ggml-org/llama.cpp" },
             { id: "ollama", name: "Ollama", url: "http://127.0.0.1:11434/v1", provider: "ollama", local: true, site: "https://ollama.com" },
             { id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1", provider: "openrouter", keys: "https://openrouter.ai/keys" },
@@ -472,6 +473,9 @@
           Object.assign(settings, { setup_done: true, language: args.language, theme: args.theme, update_check: args.update_check });
           if (args.url) Object.assign(settings, { ollama_host: args.url, api_provider: args.provider, model: args.model });
           if (args.key) settings.has_api_key = true;
+          if ("browser" in args) Object.assign(settings, args.browser
+            ? { use_mcp: true, mcp_enabled: [...(settings.mcp_enabled || []).filter((name) => name !== "browser"), "browser"] }
+            : { mcp_enabled: (settings.mcp_enabled || []).filter((name) => name !== "browser") });
           result = settings;
           break;
         case "use_temporary":

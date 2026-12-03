@@ -1933,6 +1933,8 @@
   "setupReadyTitle": "All set",
   "setupReadyLead": "Here is what you chose. Write your first task, and the agent gets to work.",
   "setupUpdates": "Check for new versions once a day (asks GitHub, sends nothing of yours)",
+  "setupBrowser": "Let the agent use a browser, your Chrome or Edge: open pages, fill in forms, take screenshots",
+  "setupBrowserHint": "Adds about 5,000 tokens to every request to the model.",
   "setupLaterHint": "All of this lives in Settings, and Settings → Connection opens this setup again.",
   "setupDone": "Ready. Write your first task.",
   "setupAgain": "Run the setup",

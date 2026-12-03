@@ -2005,6 +2005,8 @@
   "setupReadyTitle": "Tout est prêt",
   "setupReadyLead": "Voici vos choix. Écrivez votre première tâche, et l'agent se met au travail.",
   "setupUpdates": "Chercher les nouvelles versions une fois par jour (interroge GitHub, n'envoie rien de vous)",
+  "setupBrowser": "Donner un navigateur à l’agent, votre Chrome ou Edge : ouvrir des pages, remplir des formulaires, faire des captures d’écran",
+  "setupBrowserHint": "Ajoute environ 5 000 jetons à chaque requête envoyée au modèle.",
   "setupLaterHint": "Tout cela se trouve dans les Paramètres, et Paramètres → Connexion rouvre cette configuration.",
   "setupDone": "C'est prêt. Écrivez votre première tâche.",
   "setupAgain": "Lancer la configuration",

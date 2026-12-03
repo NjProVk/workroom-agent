@@ -7,7 +7,8 @@ window.SetupWizard = (function setupWizard() {
     const { state, rpc, t, escape, icon, toast } = host;
     const STEPS = ["look", "model", "folder", "ready"];
     const view = { step: 0, presets: [], found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "",
-      status: null, busy: false, folder: "", temporary: false, updates: true, language: "", theme: "" };
+      status: null, busy: false, folder: "", temporary: false, updates: true, language: "", theme: "",
+      browser: { available: false, enabled: false } };
 
     /* The page's own language at first: the system's, when the app speaks it. */
     function systemLanguage() {
@@ -24,13 +25,17 @@ window.SetupWizard = (function setupWizard() {
     async function open(again = false) {
       Object.assign(view, { step: 0, found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "", status: null,
         busy: false, folder: state.settings.default_project || "", temporary: false, updates: state.settings.update_check !== false,
-        theme: state.settings.theme, language: again ? state.settings.language : systemLanguage() });
+        theme: state.settings.theme, language: again ? state.settings.language : systemLanguage(),
+        browser: { available: false, enabled: false } });
       if (view.language !== state.settings.language) use({ language: view.language });
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay setup-overlay"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
       draw();
       try {
-        view.presets = (await rpc("setup_presets", {})).presets || [];
+        const answer = await rpc("setup_presets", {});
+        view.presets = answer.presets || [];
+        // The browser that comes with the app: offered when its packages are there, off until chosen.
+        view.browser = { available: Boolean(answer.browser?.available), enabled: Boolean(answer.browser?.enabled) };
       } catch (error) { toast(error.message, true); }
       search();
     }
@@ -102,7 +107,7 @@ window.SetupWizard = (function setupWizard() {
       const next = step === "ready"
         ? `<button class="btn primary" data-action="setup-finish">${icon("zap")}${escape(t("setupStart"))}</button>`
         : `<button class="btn primary" data-action="setup-next"${step === "model" && view.busy ? " disabled" : ""}>${escape(t("setupNext"))}</button>`;
-      root.innerHTML = `<header class="setup-head"><div class="setup-brand">${icon("spark")}<span>Workroom Agent</span></div>` +
+      root.innerHTML = `<header class="setup-head"><div class="setup-brand"><span class="brand-symbol">${window.Icons.logo()}</span><span>Workroom Agent</span></div>` +
         `<ol class="setup-steps">${dots}</ol><button class="setup-skip" data-action="setup-skip">${escape(t("setupSkip"))}</button></header>` +
         `<div class="setup-body">${body}</div><footer class="setup-foot">${back}<span class="scheme-spacer"></span>${next}</footer>`;
       root.querySelector("[data-setup-focus]")?.focus();
@@ -143,25 +148,38 @@ window.SetupWizard = (function setupWizard() {
         `<section><h3>${icon("globe")}${escape(t("setupCloud"))}</h3><div class="setup-clouds">` +
         clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
         `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +
-        models + (view.status ? `<p class="setup-status${view.status.kind === "connected" ? " ok" : ""}" role="status">${escape(statusText())}</p>` : "");
+        models + (view.status ? `<p class="setup-status ${view.status.kind}" role="status">` +
+          `${view.status.kind === "checking" ? `<span class="setup-spinner"></span>` : icon(view.status.kind === "connected" ? "check" : "info")}` +
+          `<span>${escape(statusText())}</span></p>` : "");
     }
     function folder() {
       const where = view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder");
+      const chosen = view.temporary || view.folder;
       return `<h2 id="setup-title">${escape(t("setupFolderTitle"))}</h2><p class="setup-lead">${escape(t("setupFolderLead"))}</p>` +
-        `<div class="setup-folder">${icon("folder")}<code>${escape(where)}</code></div>` +
+        `<div class="setup-folder${chosen ? " chosen" : ""}"><span class="setup-badge">${icon("folder")}</span><code>${escape(where)}</code>` +
         `<div class="setup-row"><button class="btn primary" data-action="setup-folder">${icon("folder-plus")}${escape(t("setupChooseFolder"))}</button>` +
-        `<button class="btn" data-action="setup-temporary">${escape(t("setupTemporary"))}</button></div>` +
+        `<button class="btn" data-action="setup-temporary">${escape(t("setupTemporary"))}</button></div></div>` +
         `<p class="setup-hint">${escape(t("setupFolderHint"))}</p>`;
+    }
+    /* One switch with what it is and, under it, what it costs. */
+    function option(name, symbol, label, hint, on, extra = "") {
+      return `<label class="setup-option${extra}"><span class="setup-badge">${icon(symbol)}</span>` +
+        `<span class="setup-option-text"><strong>${escape(label)}</strong>${hint ? `<small>${escape(hint)}</small>` : ""}</span>` +
+        `<input class="switch" type="checkbox" data-setup="${name}"${on ? " checked" : ""}></label>`;
     }
     function ready() {
       const chosen = preset();
-      const rows = [[t("setupLanguage"), host.languages().find(([code]) => code === state.settings.language)?.[1] || state.settings.language],
-        [t("setupStep_model"), view.url ? `${chosen?.name || view.url} · ${view.model || t("setupModelLater")}` : t("setupModelLater")],
-        [t("setupStep_folder"), view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder")]];
+      // What was chosen, one card per step; a card goes back to its step.
+      const facts = [["look", "palette", t("setupLanguage"), host.languages().find(([code]) => code === state.settings.language)?.[1] || state.settings.language],
+        ["model", "cpu", t("setupStep_model"), view.url ? `${chosen?.name || view.url} · ${view.model || t("setupModelLater")}` : t("setupModelLater")],
+        ["folder", "folder", t("setupStep_folder"), view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder")]];
       return `<h2 id="setup-title">${escape(t("setupReadyTitle"))}</h2><p class="setup-lead">${escape(t("setupReadyLead"))}</p>` +
-        `<dl class="setup-summary">${rows.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join("")}</dl>` +
-        `<label class="channel-check"><input type="checkbox" data-setup="updates"${view.updates ? " checked" : ""}>${escape(t("setupUpdates"))}</label>` +
-        `<p class="setup-hint">${escape(t("setupLaterHint"))}</p>`;
+        `<div class="setup-summary">${facts.map(([step, symbol, label, value]) =>
+          `<button class="setup-fact" data-action="setup-go" data-step="${STEPS.indexOf(step)}"><span class="setup-badge">${icon(symbol)}</span>` +
+          `<span><small>${escape(label)}</small><strong title="${escape(value)}">${escape(value)}</strong></span></button>`).join("")}</div>` +
+        `<div class="setup-options">` + option("updates", "refresh", t("setupUpdates"), "", view.updates) +
+        (view.browser.available ? option("browser", "globe", t("setupBrowser"), t("setupBrowserHint"), view.browser.enabled, " setup-check") : "") +
+        `</div><p class="setup-hint">${escape(t("setupLaterHint"))}</p>`;
     }
 
     /* Acting ------------------------------------------------------------------------------ */
@@ -169,6 +187,8 @@ window.SetupWizard = (function setupWizard() {
       const chosen = preset();
       const args = { language: state.settings.language, theme: state.settings.theme, update_check: view.updates };
       if (!skipped && view.url) Object.assign(args, { url: view.url, provider: chosen?.provider || "auto", model: view.model, key: view.key });
+      // Skipped, the browser stays as it was (off on a fresh install).
+      if (!skipped && view.browser.available) args.browser = view.browser.enabled;
       try {
         state.settings = await rpc("setup_finish", args);
         view.key = "";
@@ -202,6 +222,7 @@ window.SetupWizard = (function setupWizard() {
           draw();
           break;
         case "setup-back": view.step = Math.max(0, view.step - 1); draw(); break;
+        case "setup-go": view.step = Math.max(0, Math.min(STEPS.length - 1, Number(data.step) || 0)); draw(); break;
         case "setup-next":
           // A cloud chosen and its key typed, but not checked: checked on the way.
           if (STEPS[view.step] === "model" && view.cloud && view.url && !view.models.length) {
@@ -229,6 +250,7 @@ window.SetupWizard = (function setupWizard() {
       const name = target.dataset.setup;
       if (!name) return;
       if (name === "updates") view.updates = target.checked;
+      else if (name === "browser") view.browser.enabled = target.checked;
       else view[name] = target.value;
       if (name === "url" || name === "key") {
         view.models = [];  // another server or key: checked anew
