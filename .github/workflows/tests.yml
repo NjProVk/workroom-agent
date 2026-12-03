@@ -1,6 +1,7 @@
 # Every push to main and every pull request, and the release workflow before it builds anything:
-# no private files, every translation complete, the engine's tests on Windows, macOS and Linux, and
-# the app's tests (Qt without a screen, the page in Chrome) on Linux and Windows.
+# no private files, every translation complete, the engine's tests on Windows and Linux (and macOS
+# for a release or a run started by hand), and the app's tests (Qt without a screen, the page in
+# Chrome) on Linux and Windows.
 name: Tests
 
 on:
@@ -39,13 +40,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # GitHub is often short of macOS runners ("not acquired by Runner ... after multiple
+        # attempts"), and a job that never starts turns the whole run red. macOS runs for a release
+        # tag (release.yml calls this workflow) and when started by hand; ordinary pushes and pull
+        # requests test Windows and Linux.
+        os: ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # GitHub's macOS runners are often short ("not acquired by Runner ... after multiple attempts").
-    # On ordinary pushes a macOS job that never gets a runner does not turn the run red; for a
-    # release tag it must pass like every other job (release.yml calls this workflow).
-    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref_type != 'tag' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

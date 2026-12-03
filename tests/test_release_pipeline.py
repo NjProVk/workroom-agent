@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 import importlib.util
+import json
+import re
 import shutil
 from pathlib import Path
 
@@ -75,7 +77,11 @@ def test_nothing_is_built_until_every_test_passed():
     tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))
     # PyYAML reads the key "on" as True.
     assert "workflow_call" in tests[True] and {"checks", "engine", "app"} <= set(tests["jobs"])
-    # A job may be let off only when GitHub has no macOS runner for an ordinary push: never for a
-    # release tag, and never the app's own tests.
-    assert tests["jobs"]["engine"]["continue-on-error"] == "${{ matrix.os == 'macos-latest' && github.ref_type != 'tag' }}"
-    assert all("continue-on-error" not in job for name, job in tests["jobs"].items() if name != "engine")
+    # macOS may be left out of an ordinary push (GitHub is often short of macOS runners), never out
+    # of a release tag or a run started by hand; and no job is ever let off failing.
+    systems = tests["jobs"]["engine"]["strategy"]["matrix"]["os"]
+    assert "fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '[" in systems
+    released, pushed = (json.loads(found) for found in re.findall(r"'(\[[^']*\])'", systems))
+    assert released == ["ubuntu-latest", "windows-latest", "macos-latest"]
+    assert pushed == ["ubuntu-latest", "windows-latest"]
+    assert all("continue-on-error" not in job for job in tests["jobs"].values())

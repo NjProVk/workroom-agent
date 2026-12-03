@@ -101,19 +101,23 @@ def test_full_interface_runs_over_the_socket(host):
     opened = []
     finished = threading.Event()
     failures = []
+    step = ["starting the browser"]
 
     def drive():
         try:
             with playwright.sync_playwright() as pw:
                 browser = launch(pw)
+                step[0] = "loading the page"
                 # Only the test's own helper needs eval; the page keeps its CSP in the application.
                 page = browser.new_context(bypass_csp=True).new_page()
                 page.goto(server.url)
                 page.wait_for_function("window.agentSimReady === true")
+                step[0] = "opening Settings"
                 page.locator('[data-action="settings"]').click()
                 page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
                 page.locator('[data-setting="interface_gpu"]').wait_for(state="attached")
                 page.locator('.modal-header [data-action="close-modal"]').click()
+                step[0] = "following a web link"
                 page.evaluate("""() => {
                   const link = document.createElement('a');
                   link.href = 'https://example.com/docs';
@@ -135,9 +139,14 @@ def test_full_interface_runs_over_the_socket(host):
     original = QDesktopServices.openUrl
     QDesktopServices.openUrl = lambda url: links.append(url.toString())
     try:
-        # Playwright runs beside the Qt loop, which answers the page.
+        # Playwright runs beside the Qt loop, which answers the page. This is the run's first browser:
+        # on a CI machine the whole test usually takes ~11 s but has taken over 40, so the wait is
+        # long, and a timeout says which step never ended.
         threading.Thread(target=drive, daemon=True).start()
-        spin_until(app, finished.is_set, timeout=40)
+        try:
+            spin_until(app, finished.is_set, timeout=150)
+        except AssertionError:
+            raise AssertionError(f"the page never finished {step[0]}") from None
     finally:
         QDesktopServices.openUrl = original
     assert not failures, failures
