@@ -101,6 +101,12 @@
     if (data.free !== null && data.free !== undefined) row("free", data.free);
     if (data.deferred?.mcp_tools) row("deferred_mcp", data.deferred.mcp_tools, "", true);
     if (data.deferred?.system_tools) row("deferred_system", data.deferred.system_tools, "", true);
+    // The last turn's tool calls and results: still in the chat to read, no longer in the context.
+    if (data.dropped) {
+      row("dropped", data.dropped, "", true);
+      root.lastChild.title = text("droppedHelp");
+      root.append(node("p", "ctx-note", text("droppedHelp")));
+    }
 
     const list = (key, rows) => {
       if (!rows?.length) return;
@@ -128,7 +134,10 @@
     list("memory_files", (data.memory || []).map((item) => ({ label: text("memory_" + item.key), tokens: item.tokens })));
 
     const foot = node("div", "ctx-foot");
-    foot.append(node("small", "", text(data.method === "exact" ? "exact" : data.exact_requested ? "noTokenizer" : "estimate")));
+    foot.append(node("small", "", text(data.method === "exact" ? "exact" : data.exact_requested ? "noTokenizer"
+      : data.method === "server" ? "server" : "estimate")));
+    if (data.server_used && data.server_used !== data.used)
+      foot.append(node("small", "", text("lastRequest").replace("{tokens}", short(data.server_used))));
     if (data.until_compact !== null && data.until_compact !== undefined)
       foot.append(node("small", "", text("untilCompact").replace("{tokens}", short(data.until_compact))));
     // Settings -> Provider: the llama.cpp KV-cache slot this chat keeps.

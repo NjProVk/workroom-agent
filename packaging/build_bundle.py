@@ -53,7 +53,7 @@ PYTHONS = {
     "linux-x64": ("x86_64-unknown-linux-gnu", "7e1adaea26c959d13aa1120be1ae62a1ea1bb52adcb382679fffe9217e22adff"),
 }
 APP_DIRS = ("sim_gui", "themes")
-APP_FILES = ("main.py", "README.md", "LICENSE", "requirements.txt", "requirements-engine.txt")
+APP_FILES = ("main.py", "README.md", "LICENSE", "NOTICE", "requirements.txt", "requirements-engine.txt")
 SOURCE_EXTRA = ("setup.bat", "setup.sh", "start.bat", "start.sh", "start-console.bat", "start-cli.bat", "start-cli.sh",
                 "pyproject.toml")
 ENGINE_DIRS = ("core", "locales", "mcp_client", "models", "rag", "tools", "ui")
@@ -268,6 +268,7 @@ def tool(name: str, *candidates: str) -> str | None:
 def windows(stage: Path, out: Path, icons: dict, made: list):
     v, root = version(), stage / SLUG
     shutil.copy2(icons["ico"], root / "icon.ico")
+    shutil.copy2(icons["png"], root / "icon.png")  # the notifications' logo (the installer's [Registry])
     compiler = tool("cl")
     if compiler:
         step("Building Workroom Agent.exe")

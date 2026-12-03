@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sys
 
 LOGO = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend" / "brand" / "logo.svg"
 
@@ -22,15 +23,19 @@ def render(size: int):
 
 
 def write(folder: Path) -> dict:
-    """icon.png (512), icon.ico (256) and, for macOS's iconutil, icon.iconset with every size it wants."""
+    """icon.png (512), icon.ico (16 to 256) and, for macOS's iconutil, icon.iconset with every size it wants."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtGui import QGuiApplication
     app = QGuiApplication.instance() or QGuiApplication([])  # noqa: F841 (painting needs one)
     folder.mkdir(parents=True, exist_ok=True)
     paths = {"png": folder / "icon.png", "ico": folder / "icon.ico", "iconset": folder / "icon.iconset"}
     render(512).save(str(paths["png"]), "PNG")
-    if not render(256).save(str(paths["ico"]), "ICO"):
-        paths.pop("ico")
+    sys.path.insert(0, str(LOGO.parents[3]))
+    try:
+        from sim_gui import brand
+        brand.write_ico(paths["ico"])  # every size from 16 to 256, so nothing is scaled up
+    finally:
+        sys.path.remove(str(LOGO.parents[3]))
     paths["iconset"].mkdir(exist_ok=True)
     for size in (16, 32, 128, 256, 512):
         render(size).save(str(paths["iconset"] / f"icon_{size}x{size}.png"), "PNG")

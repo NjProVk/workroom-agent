@@ -5,9 +5,14 @@ tools that every request carries, the system prompt, the skills catalog inside i
 "memory files" (the project's instructions and notes, the notebook). Tools whose schemas wait
 for tool_search are counted apart: they are not in the context until found.
 
-Counts are the engine's estimate, corrected by what the server reported (the same gauge as the
-context ring), or, on request, exact: the model server's own /tokenize (llama.cpp, Strata).
-The skills catalog is only measured, never read out or shown.
+Counts are the engine's estimate, sized to what the model server counted when it can be (the
+history between turns: the first request of the last turn plus its answer), or, on request,
+exact: the model server's own /tokenize (llama.cpp, Strata). The skills catalog is only
+measured, never read out or shown.
+
+Unless Settings -> Agent keeps the whole turn, a finished turn joins the history as its answer
+alone: its tool calls and their results stay in the chat to read but leave the model's context.
+They are counted apart ("dropped"), so the figures add up with what the chat shows.
 """
 from __future__ import annotations
 
@@ -70,6 +75,26 @@ def server_tokenizer(host, api_key="", timeout=30.0):
     return count
 
 
+def server_figure(worker):
+    """The history's size as the model server counted it, between turns; None while a turn runs
+    (its messages are not in the history yet) or before the first answer."""
+    if getattr(worker, "meter", None) is not None:
+        return None
+    figure = getattr(worker, "next_start", None)
+    return int(figure) if figure else None
+
+
+def dropped_text(worker) -> list[str]:
+    """The last turn's tool calls and results, which left the context when it ended."""
+    if (getattr(worker, "options", None) or {}).get("keep_turn_tools"):
+        return []
+    rows = []
+    for call in getattr(worker, "previous_tools", None) or []:
+        rows.append(json.dumps({"name": call.get("name"), "args": call.get("args") or {}}, ensure_ascii=False, default=str))
+        rows.append(str(call.get("result") or ""))
+    return [row for row in rows if row]
+
+
 def compute(worker, exact=False) -> dict:
     from agent_sim.core.config import get_settings, use_full_tool_schemas
     from agent_sim.core.summarize import GAUGE, count_tokens, message_text
@@ -129,13 +154,26 @@ def compute(worker, exact=False) -> dict:
             counter = server_tokenizer(worker.model_host, worker.api_key)
         method = "exact" if counter else "estimate"
 
-    def measure(items):
+    def counted(items):
         if counter is not None:
             return counter("\n".join(items))
         return GAUGE.scale(sum(count_tokens(text) for text in items))
 
-    parts = [{"key": key, "tokens": measure(texts[key]) + fixed[key]} for key in PARTS]
+    parts = [{"key": key, "tokens": counted(texts[key]) + fixed[key]} for key in PARTS]
     used = sum(part["tokens"] for part in parts)
+    # The estimate's tokenizer is not the model's: sized to the server's count where there is one.
+    factor = 1.0
+    real = None if counter is not None else server_figure(worker)
+    if real and used:
+        factor = min(4.0, max(0.25, real / used))
+        method = "server"
+        parts = [{"key": part["key"], "tokens": round(part["tokens"] * factor)} for part in parts]
+        used = sum(part["tokens"] for part in parts)
+
+    def measure(items):
+        """Counted, then sized like the parts."""
+        return round(counted(items) * factor)
+
     limit = int(getattr(getattr(worker, "control", None), "ctx_limit", 0) or getattr(model, "_ctx_limit", 0) or 0)
     compress = bool(getattr(settings, "context_compression_enabled", False))
     ratio = float(getattr(settings, "compact_trigger_ratio", 0.8) or 0.8)
@@ -159,6 +197,7 @@ def compute(worker, exact=False) -> dict:
         "until_compact": max(0, round(limit * ratio) - used) if compress and limit else None,
         "free": max(0, limit - used - buffer) if limit else None,
         "server_used": getattr(worker, "server_tokens", None),
+        "dropped": measure(dropped_text(worker)),
         "method": method,
         "exact_requested": bool(exact),
         "time": time.time(),

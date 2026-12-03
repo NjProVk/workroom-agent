@@ -1,0 +1,9 @@
+Workroom Agent
+Copyright 2026 NjProVk
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The interface carries local copies of Marked and DOMPurify, each under its own license
+(sim_gui/frontend/vendor/). Release builds also carry Python, Qt for Python (PySide6, LGPL-3.0)
+and the Python packages listed in requirements.txt and requirements-engine.txt, each under its own
+license.

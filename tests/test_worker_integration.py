@@ -31,7 +31,7 @@ class FixtureAPI(BaseHTTPRequestHandler):
             self.send_response(200);self.send_header("Content-Type","application/json");self.end_headers()
             self.wfile.write(json.dumps(self.server.health).encode());return
         if self.path.startswith("/page"):
-            body=b'''<!doctype html><title>MCP relay fixture</title><body style="margin:0;background:#faf9f5"><h1>Same MCP browser</h1><input style="position:absolute;left:40px;top:80px;width:250px;height:40px" oninput="document.title=this.value"><p style="margin-top:100px">Local integration page</p></body>'''
+            body=b'''<!doctype html><title>MCP relay fixture</title><body style="margin:0;background:#f7f9fb"><h1>Same MCP browser</h1><input style="position:absolute;left:40px;top:80px;width:250px;height:40px" oninput="document.title=this.value"><p style="margin-top:100px">Local integration page</p></body>'''
             self.send_response(200);self.send_header("Content-Type","text/html");self.end_headers();self.wfile.write(body);return
         if self.path.startswith("/slider"):
             # A slider that only follows a held button, as puzzle sliders do: press, move, release.

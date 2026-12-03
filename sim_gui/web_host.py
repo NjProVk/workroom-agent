@@ -277,6 +277,7 @@ class WebHost(QObject):
         bridge.page_connected = lambda: self.client is not None
         self.tray = None
         self.executable, self.extra = "", ()
+        self.brand = None  # Windows: the app's icon and id on the browser's window (win_identity.py)
 
     def send(self, channel, raw):
         if self.client is not None:
@@ -291,12 +292,25 @@ class WebHost(QObject):
         if self.client is not None:
             self.client.close()
         self.client = socket
+        # The browser puts the favicon back on the window when the page loads: the app's own
+        # icon goes on again once it has (the favicon arrives a moment after the page).
+        self.brand_soon()
         # A message goes out whole: cut into the default 512 KB frames, the start-up message (every
         # language) can split a letter between frames, which a strict client takes for broken UTF-8.
         socket.setOutgoingFrameSize(64 * 1024 * 1024)
         self.idle.stop()
         socket.textMessageReceived.connect(self.bridge.request)
         socket.disconnected.connect(lambda: self.lost(socket))
+
+    def brand_soon(self):
+        """After a page load or a new favicon, once the browser has put its own icon back."""
+        if self.brand is not None:
+            for delay in (300, 1500, 5000):
+                QTimer.singleShot(delay, self.brand_window)
+
+    def brand_window(self):
+        if self.brand is not None and self.browser is not None and self.browser.poll() is None:
+            self.brand.apply(self.browser.pid)
 
     def lost(self, socket):
         if self.closing:
@@ -317,7 +331,7 @@ class WebHost(QObject):
         if not self.bridge.settings.values.get("tray_notifications", True):
             return
         self.told_tray = True
-        self.tray.icon.showMessage("Workroom Agent", self.tray.text("trayStillRunning"))
+        self.tray.message("Workroom Agent", self.tray.text("trayStillRunning"))
 
     def show_window(self):
         """The window in front; opened again when it was closed (the app stayed in the tray)."""
@@ -357,28 +371,12 @@ class WebHost(QObject):
 
 def focus_window(pid: int, title: str) -> bool:
     """Bring the browser's app window to the front (restored if minimized). Windows only."""
-    if os.name != "nt":
+    from .win_identity import find_window
+    found = find_window(pid, title)
+    if found is None:
         return False
     user32 = ctypes.windll.user32
-    found = []
-    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-
-    def visit(handle, _parameter):
-        owner = ctypes.c_ulong()
-        user32.GetWindowThreadProcessId(ctypes.c_void_p(handle), ctypes.pointer(owner))
-        if user32.IsWindowVisible(ctypes.c_void_p(handle)) or user32.IsIconic(ctypes.c_void_p(handle)):
-            length = user32.GetWindowTextLengthW(ctypes.c_void_p(handle))
-            buffer = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(ctypes.c_void_p(handle), buffer, length + 1)
-            if owner.value == pid and title in buffer.value:
-                found.append(handle)
-                return False
-        return True
-
-    user32.EnumWindows(callback_type(visit), None)
-    if not found:
-        return False
-    handle = ctypes.c_void_p(found[0])
+    handle = ctypes.c_void_p(found)
     if user32.IsIconic(handle):
         user32.ShowWindow(handle, 9)  # SW_RESTORE
     # Windows refuses focus to a background process unless its input is attached.
@@ -441,11 +439,20 @@ def run(settings, bridge, frontend, icon, executable):
     QApplication.instance().setWindowIcon(icon_now)
     host = WebHost(bridge, frontend, icon_now, resolved_theme(settings), settings.directory)
     host.tray = Tray(bridge, host.show_window, QApplication.instance().quit, lambda: host.client is not None, icon)
+    host.brand = windows_brand(settings.directory, icon_now)
+    # The page's notifications go out through the tray, as the app's own.
+    bridge.notifier = host.tray.notify
 
     def logo_changed(raw):
-        # The page's favicon follows the user's logo.
+        # The page's favicon, and on Windows the window's icon, follow the user's logo.
         if '"type": "settings"' in raw[:40]:
-            host.favicon["png"] = icon_png(host.tray.current_icon())
+            current = host.tray.current_icon()
+            png = icon_png(current)
+            if png != host.favicon["png"]:
+                host.favicon["png"] = png
+                if host.brand is not None:
+                    write_brand_files(settings.directory, current)
+                    host.brand_soon()  # the page fetches the new favicon too
 
     bridge.changed.connect(logo_changed)
     server = single_instance(settings.directory, host.show_window)
@@ -456,6 +463,30 @@ def run(settings, bridge, frontend, icon, executable):
     bridge.close()
     host.close()
     return code
+
+
+def write_brand_files(directory: Path, icon: QIcon):
+    """window-icon.ico (every size) for the window and its pinned button, notify-icon.png for
+    the notifications' header."""
+    from . import brand
+    brand.write_ico(directory / "window-icon.ico", icon)
+    icon.pixmap(256, 256).save(str(directory / "notify-icon.png"), "PNG")
+
+
+def windows_brand(directory: Path, icon: QIcon):
+    """Windows: the app's id for this process, its name and logo for notifications, and what
+    puts the app's icon on the browser's window. None elsewhere, or when Windows refuses."""
+    from . import win_identity
+    if not win_identity.available():
+        return None
+    try:
+        write_brand_files(directory, icon)
+        win_identity.register_app_id(directory / "notify-icon.png")
+        from .services.shortcut import ROOT, pythonw
+        command = f'"{pythonw()}" "{ROOT / "main.py"}"'
+    except Exception:
+        return None
+    return win_identity.WindowBrand(directory / "window-icon.ico", command)
 
 
 def resolved_theme(settings):

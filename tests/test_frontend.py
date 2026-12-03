@@ -1308,7 +1308,7 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     # The documentation goes to the clipboard, ready for another AI.
     page.locator('[data-action="theme-docs-copy"]').click()
     docs = page.evaluate("window.__fixture.calls.filter(call => call.method === 'copy').at(-1).args.text")
-    assert "agent-sim-theme" in docs and "| `accent` |" in docs and "#be6848" in docs and "```json" in docs
+    assert "agent-sim-theme" in docs and "| `accent` |" in docs and "#0b7f74" in docs and "```json" in docs
     # Its answer, pasted whole, with prose around the JSON.
     answer = ('Вот тема:\n```json\n{"format": "agent-sim-theme", "version": 1, "name": "Ночной синий", "base": "dark", '
               '"colors": {"bg": "#0f1722", "card": "#162231", "accent": "#5aa9ff"}, '
@@ -1321,7 +1321,7 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"
     assert "JetBrains Mono" in page.evaluate(css, "--font-code")
     # Untouched keys come from the dark base.
-    assert page.evaluate(css, "--ink") == "#e8e5dc"
+    assert page.evaluate(css, "--ink") == "#e2e8f0"
     page.screenshot(path=str(ARTIFACTS / "custom-theme.png"))
     page.locator('[data-action="save-settings"]').click()
     saved = page.evaluate("window.__fixture.settings")
@@ -1330,13 +1330,22 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
     page.locator('[data-setting="theme"]').select_option("light")
-    assert page.evaluate(css, "--bg") == "#faf9f5" and page.evaluate(css, "--accent") == "#be6848"
+    assert page.evaluate(css, "--bg") == "#f7f9fb" and page.evaluate(css, "--accent") == "#0b7f74"
     page.locator('[data-setting="theme"]').select_option("dark")
-    assert page.evaluate(css, "--bg") == "#262624" and page.evaluate(css, "--accent") == "#d78e6a"
+    assert page.evaluate(css, "--bg") == "#0f1521" and page.evaluate(css, "--accent") == "#34d399"
     # A bad answer says what is wrong instead of breaking anything.
     page.locator('#theme-paste').fill("это не json")
     page.locator('[data-action="theme-import"]').click()
     expect(page.locator('.theme-row')).to_have_count(1)
+    # Deleting asks first: Cancel keeps the theme, the second time it goes.
+    page.locator('.theme-row [data-action="theme-delete"]').click()
+    expect(page.locator('.settings-confirm')).to_contain_text('Ночной синий')
+    page.locator('.settings-confirm [data-action="settings-keep"]').click()
+    expect(page.locator('.settings-confirm')).to_have_count(0)
+    expect(page.locator('.theme-row')).to_have_count(1)
+    page.locator('.theme-row [data-action="theme-delete"]').click()
+    page.locator('.settings-confirm [data-action="theme-delete-confirm"]').click()
+    expect(page.locator('.theme-row')).to_have_count(0)
 
 
 def test_theme_blocks_change_one_part_and_inherit_the_rest(page):

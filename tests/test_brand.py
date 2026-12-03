@@ -39,6 +39,19 @@ def test_the_app_icon_is_drawn_from_the_svg_at_every_size():
     assert {16, 32, 48, 256} <= {size.width() for size in app_icon().availableSizes()}
 
 
+def test_the_ico_carries_every_size_so_windows_never_scales_one_up(tmp_path):
+    qt()
+    import struct
+    from PySide6.QtGui import QIcon
+    from sim_gui import brand
+    path = brand.write_ico(tmp_path / "app.ico")
+    data = path.read_bytes()
+    assert struct.unpack("<HHH", data[:6]) == (0, 1, len(brand.ICO_SIZES))
+    assert sorted(size.width() for size in QIcon(str(path)).availableSizes()) == sorted(brand.ICO_SIZES)
+    # The user's own logo as well (a QIcon).
+    assert struct.unpack("<HHH", brand.ico_bytes(brand.icon())[:6])[2] == len(brand.ICO_SIZES)
+
+
 def test_the_release_icons_come_from_the_same_svg(tmp_path):
     qt()
     sys.path.insert(0, str(ROOT / "packaging"))

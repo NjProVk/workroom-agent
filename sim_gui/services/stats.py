@@ -30,7 +30,9 @@ def cache_of(usage):
     return 0, 0
 
 
-def compute(sessions, days=30, today=None, top=10):
+def compute(sessions, days=30, today=None, top=10, day=None):
+    """day: one day of the period (YYYY-MM-DD): the totals, models, longest turns and chats
+    count that day only; the bars still show every day."""
     days = max(1, min(366, int(days or 30)))
     local = (today or datetime.now().astimezone()).astimezone()
     start = (local - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -55,8 +57,15 @@ def compute(sessions, days=30, today=None, top=10):
             cached, fresh = cache_of(usage)
             lost = int(((usage.get("cache") or {}).get("lost")) or 0)
             model = str(message.get("model") or fallback_model or "—")
-            day = by_day.get(moment.astimezone().date().isoformat())
-            for row in [total, day]:
+            key = moment.astimezone().date().isoformat()
+            if day and key != day:
+                bar = by_day.get(key)
+                if bar is not None:  # the bars show the whole period
+                    for name, amount in (("turns", 1), ("read", read), ("written", written), ("seconds", seconds),
+                                         ("cached", cached), ("fresh", fresh)):
+                        bar[name] += amount
+                continue
+            for row in [total, by_day.get(key)]:
                 if row is None:
                     continue
                 row["turns"] += 1
@@ -91,6 +100,7 @@ def compute(sessions, days=30, today=None, top=10):
         row["speed"] = round(row["written"] / row["seconds"], 1) if row["seconds"] else 0
     longest = sorted(turns, key=lambda row: row["seconds"], reverse=True)[:top]
     heaviest = sorted(by_chat.values(), key=lambda row: row["read"] + row["written"], reverse=True)[:top]
-    return {"days": days, "from": keys[0], "to": keys[-1], "total": total, "by_day": list(by_day.values()),
+    return {"days": days, "from": keys[0], "to": keys[-1], "day": day if day in by_day else None,
+            "total": total, "by_day": list(by_day.values()),
             "by_model": sorted(by_model.values(), key=lambda row: row["read"] + row["written"], reverse=True),
             "longest": longest, "chats": heaviest}

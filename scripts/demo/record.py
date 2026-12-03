@@ -46,6 +46,11 @@ import style  # noqa: E402
 scenes.SCENES.update(scenes_more.MORE)
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
+PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {
+  const style = document.createElement("style");
+  style.textContent = "#setting-engine_path, #setting-python_path { color: transparent !important; }";
+  document.head.append(style);
+});"""
 MODEL = "coder-30b-q4_k_m"
 
 
@@ -304,6 +309,9 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
                     browser = pw.chromium.launch(headless=True)
                 context = browser.new_context(viewport=VIEW, device_scale_factor=1, bypass_csp=True)
                 context.add_init_script(path=str(Path(__file__).with_name("cursor.js")))
+                # Settings -> General shows the engine's folder, a path on this computer: the
+                # recording draws those fields' text transparent (their values stay as they are).
+                context.add_init_script(script=PRIVATE_FIELDS)
                 page = context.new_page()
                 page.goto(host.url)
                 page.wait_for_function("window.agentSimReady === true")
@@ -364,7 +372,11 @@ class Stage:
         box = None
         for _ in range(30):  # a page that draws itself again may replace the element in between
             locator.wait_for(state="visible", timeout=90_000)
-            locator.scroll_into_view_if_needed()
+            try:
+                locator.scroll_into_view_if_needed(timeout=5_000)
+            except Exception:  # replaced while scrolling: look it up again
+                self.page.wait_for_timeout(100)
+                continue
             box = locator.bounding_box()
             if box:
                 break

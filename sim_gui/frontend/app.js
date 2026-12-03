@@ -418,6 +418,15 @@
     planning.title = t(plans ? "planningOnHelp" : "planningOffHelp");
     planning.setAttribute("aria-pressed", String(plans));
     setMarkup(planning, `${icon("plan")}<span>${escape(t(plans ? "planningOn" : "planningOff"))}</span>`);
+    // Deep research (Settings -> Agent), at hand: the agent searches and reads the web in several
+    // steps before it answers. A new engine takes it from the next message.
+    const research = $("#research-button");
+    const researching = !!state.settings.deep_research;
+    research.hidden = planning.hidden;
+    research.classList.toggle("on", researching);
+    research.title = t(researching ? "researchOnHelp" : "researchOffHelp");
+    research.setAttribute("aria-pressed", String(researching));
+    setMarkup(research, `${icon("globe")}<span>${escape(t("researchShort"))}</span>`);
     setMarkup(
       $("#model-button"),
       `<span>${escape(basename(state.model) || t("model"))}</span>${icon("chevron-down")}`,
@@ -2348,7 +2357,7 @@
     "desktop-notify-test", "make-shortcut",
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
-    "stats-days", "stats-refresh", "stats-metric", "stats-open"]);
+    "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day"]);
   let pressedOn = null;
   document.addEventListener("pointerdown", (event) => { pressedOn = event.target; }, true);
   // "Reset" keeps the focus where it is: leaving a field applies it (a new text size moves the
@@ -3148,7 +3157,20 @@
         if (theme && await rpc("save_text_file", { name: slug(theme.name) + ".json", text: Themes.exported(theme), kind: "json" }))
           toast(t("themeFileSaved"));
         break;
-      case "theme-delete":
+      case "theme-delete": {
+        // Asked first, over the settings window: a theme made by hand is easy to lose.
+        const dialog = $(".settings-modal");
+        if (!theme || !dialog || dialog.querySelector(".settings-confirm")) break;
+        dialog.insertAdjacentHTML("beforeend",
+          `<div class="settings-confirm" role="alertdialog" aria-modal="true" aria-labelledby="settings-confirm-title"><div class="settings-confirm-box">` +
+          `<h3 id="settings-confirm-title">${escape(t("themeDeleteTitle").replace("{name}", theme.name || ""))}</h3><p>${escape(t("themeDeleteText"))}</p>` +
+          `<div class="settings-confirm-actions"><button class="btn" data-action="settings-keep">${escape(t("cancel"))}</button>` +
+          `<button class="btn danger" data-action="theme-delete-confirm" data-id="${escape(id)}">${escape(t("themeDelete"))}</button></div></div></div>`);
+        dialog.querySelector('[data-action="settings-keep"]').focus();
+        break;
+      }
+      case "theme-delete-confirm":
+        $(".settings-confirm")?.remove();
         draft.custom_themes = (draft.custom_themes || []).filter((row) => row.id !== id);
         if (draft.theme === "custom:" + id) draft.theme = theme?.base || "light";
         previewTheme();
@@ -4499,6 +4521,11 @@
           state.settings = await rpc("save_settings", { planning_enabled: state.settings.planning_enabled === false });
           renderComposer();
           break;
+        case "toggle-research":
+          state.settings = await rpc("save_settings", { deep_research: !state.settings.deep_research });
+          renderComposer();
+          toast(t(state.settings.deep_research ? "researchTurnedOn" : "researchTurnedOff"));
+          break;
         case "toggle-change-card":
           state.settings = await rpc("save_settings", { change_card: state.settings.change_card === false });
           renderChangeCard();
@@ -4590,16 +4617,10 @@
         }
         case "desktop-notify-test": {
           const target = $("#desktop-notify-result");
-          if (!("Notification" in window)) {
-            target.textContent = t("desktopUnsupported");
-            target.className = "connection-result fail";
-            break;
-          }
-          const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
           captureSettings();
           const previous = state.settings;
           state.settings = { ...state.settings, desktop_notification_sound: !!state.settingsDraft.desktop_notification_sound };
-          const shown = permission === "granted" && desktopNotify({ kind: "test", id: "", title: "", detail: t("desktopTestBody") }, true);
+          const shown = await desktopNotify({ kind: "test", id: "", title: "", detail: t("desktopTestBody") }, true);
           state.settings = previous;
           target.textContent = t(shown ? "desktopTestShown" : "desktopBlocked");
           target.className = "connection-result " + (shown ? "ok" : "fail");
@@ -4626,6 +4647,7 @@
         case "theme-copy":
         case "theme-save":
         case "theme-delete":
+        case "theme-delete-confirm":
         case "theme-keys":
         case "theme-preview-copy":
           await themeAction(action, button.dataset.id);
@@ -5068,22 +5090,23 @@
       renderAgentTray();  // the tabs above the chat: their sides and pins
       queueRender();  // what the chat shows around its messages (cache, variants, task list, outline)
     } else if (event.type === "terminal") terminalPage.receive(event.payload);
-    else if (event.type === "attention") desktopNotify(event.payload);
+    else if (event.type === "attention") desktopNotify(event.payload).catch(() => {});
     else if (event.type === "schedules") schedulePage.update(event.payload);
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
     else if (event.type === "update") setup.showUpdate(event.payload);
     else if (event.type === "scheme_error") toast(event.payload, true);
   }
 
-  /* Windows notifications (Settings -> Notifications) while the window is not in front: a turn
-     that ended, a question or an approval. Clicking one brings the chat up. */
+  /* Desktop notifications (Settings -> Notifications) while the window is not in front: a turn
+     that ended, a question or an approval. The app shows them itself (its tray), with its own
+     name and logo, and a click opens the app on that chat; the browser's own notification is
+     only the fallback where the app has no tray. */
   const windowInFront = () => document.visibilityState === "visible" && document.hasFocus();
-  function desktopNotify(event, test = false) {
+  async function desktopNotify(event, test = false) {
     const settings = state.settings;
     if (!test && (!settings.desktop_notifications || windowInFront())) return false;
     if (!test && event.kind === "finished" && !settings.desktop_notify_finished) return false;
     if (!test && event.kind !== "finished" && !settings.desktop_notify_waiting) return false;
-    if (!("Notification" in window) || Notification.permission !== "granted") return false;
     const chat = event.title || t("untitled");
     const title = test ? t("desktopTestTitle")
       : event.kind === "finished" ? t(event.failed ? "desktopStopped" : "desktopFinished").replace("{title}", chat)
@@ -5092,10 +5115,14 @@
     if (event.subagent) lines.push(t("notifySubagent") + ": " + event.subagent);
     if (event.detail) lines.push(event.detail);
     if (event.elapsed) lines.push(t("desktopTook").replace("{time}", duration(event.elapsed)));
+    const body = lines.join("\n").slice(0, 400) || (test ? t("desktopTestBody") : "");
+    const result = await rpc("desktop_notify", { title, body, id: event.id || "" }).catch(() => null);
+    if (result?.shown) return true;
+    if (!("Notification" in window)) return false;
+    if (Notification.permission !== "granted" && (!test || await Notification.requestPermission() !== "granted")) return false;
     try {
       const shown = new Notification(title, {
-        body: lines.join("\n").slice(0, 400) || (test ? t("desktopTestBody") : ""),
-        icon: "favicon.png", tag: "agent-sim-" + (event.id || "test"), renotify: true,
+        body, icon: "favicon.png", tag: "agent-sim-" + (event.id || "test"), renotify: true,
         silent: !settings.desktop_notification_sound, requireInteraction: !test && event.kind !== "finished",
       });
       shown.onclick = () => {

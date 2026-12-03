@@ -347,9 +347,10 @@ def test_the_agents_message_and_a_finished_turn_reach_the_channels(tmp_path, ser
         bridge.receive(sid, {"type": "content", "payload": "All 12 tests pass."})
         bridge.receive(sid, {"type": "turn_finished"})
         spin_until(app, lambda: len([row for row in server.seen if row["path"] == "/hook"]) >= 2, timeout=10)
-        hooks = [body(row) for row in server.seen if row["path"] == "/hook"]
-        assert hooks[0]["event"] == "agent" and hooks[0]["text"] == "Deployed."
-        assert hooks[1]["event"] == "finished" and "All 12 tests pass." in hooks[1]["text"]
+        # Each post goes out on its own thread: they may arrive in either order.
+        hooks = {hook["event"]: hook for hook in (body(row) for row in server.seen if row["path"] == "/hook")}
+        assert hooks["agent"]["text"] == "Deployed."
+        assert "All 12 tests pass." in hooks["finished"]["text"]
     finally:
         bridge.close()
 
@@ -420,5 +421,23 @@ def test_an_approval_card_is_the_engines_own_in_the_interface_language(tmp_path)
         lines = sent[0].text.splitlines()
         assert "Change a file (diff)" in lines and "Tool: edit_file" in lines
         assert {"--- a/x.py", "+++ b/x.py", "+fixed"} <= set(lines) and "Change the file: x.py" not in lines
+    finally:
+        bridge.close()
+
+
+def test_the_pages_desktop_notifications_go_out_as_the_apps_own(tmp_path):
+    """Settings -> Notifications: the app shows them (its tray, with its name and logo), not the
+    browser; without a tray the page falls back to the browser's own."""
+    app, bridge, session = bridge_with_chat(tmp_path, {"language": "en"})
+    responses, shown = [], []
+    bridge.response.connect(lambda raw: responses.append(json.loads(raw)))
+    try:
+        request = {"method": "desktop_notify", "args": {"title": "Finished: Parser", "body": "All tests pass.", "id": session["id"]}}
+        bridge.request(json.dumps({"id": "n0", **request}))
+        assert responses[-1]["result"] == {"shown": False}
+        bridge.notifier = lambda title, body, chat: shown.append((title, body, chat)) or True
+        bridge.request(json.dumps({"id": "n1", **request}))
+        assert responses[-1]["result"] == {"shown": True}
+        assert shown == [("Finished: Parser", "All tests pass.", session["id"])]
     finally:
         bridge.close()

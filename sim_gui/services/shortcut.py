@@ -49,12 +49,11 @@ def pythonw() -> Path:
 
 
 def save_icon(icon, path: Path) -> Path:
-    """The app's icon as a .ico file for the shortcut."""
-    from PySide6.QtCore import QSize
-    pixmap = icon.pixmap(QSize(256, 256))
-    if pixmap.isNull() or not pixmap.toImage().save(str(path), "ICO"):
+    """The app's icon as a .ico file for the shortcut, with every size Windows picks from."""
+    from sim_gui import brand
+    if icon is None or icon.isNull():
         raise ValueError("Could not save the icon for the shortcut")
-    return path
+    return brand.write_ico(path, icon)
 
 
 MAC_LAUNCHER = """#!/bin/sh
@@ -108,4 +107,8 @@ def make(icon_file: Path, folders: list[Path] | None = None) -> list[str]:
     paths = [line.strip() for line in result.stdout.splitlines() if line.strip().lower().endswith(".lnk")]
     if result.returncode or not paths:
         raise ValueError("Could not make the shortcut: " + (result.stderr.strip().splitlines() or ["PowerShell failed"])[-1])
+    # The app's id on each: notifications then carry the shortcut's name, "Workroom Agent".
+    from sim_gui.win_identity import stamp_shortcut
+    for path in paths:
+        stamp_shortcut(Path(path))
     return paths

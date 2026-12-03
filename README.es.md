@@ -11,11 +11,12 @@ ejecuta comandos y mantiene el prompt en la caché de llama.cpp para que las con
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
+[![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
 ![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
 ![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
 ![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
-![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-c46c4b)
+![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-0b7f74)
 ![Languages](https://img.shields.io/badge/interface-15%20languages-6b46c1)
 
 [English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
@@ -363,4 +364,4 @@ Encontrarás una guía detallada de cada parte de la aplicación en [docs/GUIDE.
 
 ## Licencia
 
-Aún está por decidir. Se añadirá antes de la primera versión pública.
+[Licencia Apache 2.0](LICENSE). Úsalo, modifícalo y compártelo, también en trabajos comerciales; conserva los avisos de copyright y de licencia.

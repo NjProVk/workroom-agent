@@ -36,18 +36,18 @@ def font(size: int, bold=True):
 
 
 def backdrop() -> Image.Image:
-    """A deep diagonal gradient with a warm glow behind the window."""
+    """A deep diagonal gradient in the logo's colours behind the window."""
     width, height = CANVAS
-    top, bottom = (24, 21, 46), (58, 30, 26)
+    top, bottom = (13, 20, 38), (7, 30, 36)  # the logo's navy, into a deep teal
     gradient = Image.new("RGB", (1, 256))
     for y in range(256):
         mix = y / 255
         gradient.putpixel((0, y), tuple(int(a + (b - a) * mix) for a, b in zip(top, bottom)))
     image = gradient.resize((width * 2, height * 2)).rotate(-28, resample=Image.BICUBIC).crop(
         (width // 2, height // 2, width // 2 + width, height // 2 + height))
-    # Two soft lights: violet from the top left, the brand's terracotta from the bottom right.
-    for colour, box, strength in (((110, 72, 210), (-0.25, -0.35, 0.55, 0.65), 0.75),
-                                  ((214, 112, 70), (0.45, 0.35, 1.25, 1.35), 0.8)):
+    # Two soft lights, the logo's two ribbons: sky from the top left, emerald from the bottom right.
+    for colour, box, strength in (((56, 189, 248), (-0.25, -0.35, 0.55, 0.65), 0.42),
+                                  ((52, 211, 153), (0.45, 0.35, 1.25, 1.35), 0.45)):
         glow = Image.new("L", CANVAS, 0)
         ImageDraw.Draw(glow).ellipse(tuple(int(value * (width if index % 2 == 0 else height)) for index, value in enumerate(box)),
                                      fill=255)
@@ -134,7 +134,7 @@ def draw_caption(image: Image.Image, text: str, alpha: float, origin):
     y = origin[1] + WINDOW[1] - height - 28 + int((1 - alpha) * 12)
     draw.rounded_rectangle((x, y, x + width, y + height), height // 2, fill=(14, 14, 18, int(225 * alpha)),
                            outline=(255, 255, 255, int(40 * alpha)))
-    draw.ellipse((x + 20, y + height // 2 - 5, x + 30, y + height // 2 + 5), fill=(196, 108, 75, int(255 * alpha)))
+    draw.ellipse((x + 20, y + height // 2 - 5, x + 30, y + height // 2 + 5), fill=(52, 211, 153, int(255 * alpha)))
     draw.text((x + 40, y + height / 2 - 1), text, font=face, fill=(255, 255, 255, int(255 * alpha)), anchor="lm")
     return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
 

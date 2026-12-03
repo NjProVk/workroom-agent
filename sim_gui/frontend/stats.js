@@ -5,7 +5,8 @@ window.StatsPage = (function statsPage() {
   "use strict";
   return { create(host) {
     const { state, rpc, t, escape, icon, formatNumber, openTurn } = host;
-    const view = { days: 30, metric: "tokens", data: null, loading: false, error: "" };
+    // day: the bar picked with a click; the cards below then count that day only.
+    const view = { days: 30, metric: "tokens", data: null, loading: false, error: "", day: "" };
     const METRICS = ["tokens", "seconds", "turns", "cache"];
 
     const short = (value) => {
@@ -42,7 +43,8 @@ window.StatsPage = (function statsPage() {
       view.error = "";
       draw();
       try {
-        view.data = await rpc("chat_stats", { days: view.days });
+        view.data = await rpc("chat_stats", { days: view.days, day: view.day || undefined });
+        view.day = view.data.day || "";
       } catch (error) {
         view.error = error.message;
       }
@@ -51,7 +53,41 @@ window.StatsPage = (function statsPage() {
     }
     function draw() {
       const root = document.getElementById("stats-root");
-      if (root) root.innerHTML = body();
+      if (!root) return;
+      root.innerHTML = body();
+      const chartBox = root.querySelector(".stats-chart-box");
+      if (chartBox) hover(chartBox);
+    }
+
+    /* A card over the bar under the pointer, with every figure of that day. */
+    function hover(box) {
+      const tip = box.querySelector(".stats-tip");
+      const hide = () => { tip.hidden = true; };
+      box.addEventListener("pointerleave", hide);
+      // Enter or Space on a bar picks it, as a click does.
+      box.addEventListener("keydown", (event) => {
+        if ((event.key === "Enter" || event.key === " ") && event.target.closest?.(".stats-bar")) {
+          event.preventDefault();
+          event.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        }
+      });
+      box.addEventListener("pointermove", (event) => {
+        const bar = event.target.closest?.(".stats-bar");
+        const day = bar && view.data?.by_day[Number(bar.dataset.index)];
+        if (!day) return hide();
+        const cache = share(day.cached, day.fresh);
+        const rows = [[t("statsRead"), formatNumber(day.read)], [t("statsWritten"), formatNumber(day.written)],
+          [t("statsTurns"), formatNumber(day.turns)], [t("statsTime"), time(day.seconds)],
+          [t("statsCache"), cache === null ? "—" : cache + "%"]];
+        tip.innerHTML = `<strong>${escape(dayLabel(day.day, true))}</strong>` +
+          rows.map(([label, value]) => `<span><em>${escape(label)}</em><b>${escape(value)}</b></span>`).join("") +
+          `<small>${escape(t(view.day === day.day ? "statsDayAgain" : "statsDayClick"))}</small>`;
+        tip.hidden = false;
+        const area = box.getBoundingClientRect(), place = bar.getBoundingClientRect();
+        const left = Math.min(Math.max(place.left + place.width / 2 - area.left - tip.offsetWidth / 2, 0), area.width - tip.offsetWidth);
+        tip.style.left = left + "px";
+        tip.style.top = Math.max(0, place.top - area.top - tip.offsetHeight - 6) + "px";
+      });
     }
 
     function body() {
@@ -62,7 +98,7 @@ window.StatsPage = (function statsPage() {
       if (view.error) return head + `<div class="stats-empty">${escape(view.error)}</div>`;
       if (!view.data) return head + `<div class="stats-empty">${escape(t("loading"))}</div>`;
       const data = view.data, total = data.total;
-      if (!total.turns) return head + `<div class="stats-empty">${icon("activity")}<p>${escape(t("statsEmpty"))}</p></div>`;
+      if (!total.turns && !view.day) return head + `<div class="stats-empty">${icon("activity")}<p>${escape(t("statsEmpty"))}</p></div>`;
       const cache = share(total.cached, total.fresh);
       const tiles = [
         ["statsTurns", formatNumber(total.turns), t("statsChats").replace("{count}", formatNumber(total.chats))],
@@ -71,7 +107,10 @@ window.StatsPage = (function statsPage() {
         ["statsTime", time(total.seconds), total.turns ? t("statsPerTurn").replace("{time}", time(total.seconds / total.turns)) : ""],
         ["statsCache", cache === null ? "—" : cache + "%", cache === null ? t("statsCacheNone") : t("statsLost").replace("{lost}", short(total.lost))],
       ];
-      return head +
+      // A picked day: the cards count it alone, and say so.
+      const picked = view.day ? `<div class="stats-picked">${icon("clock")}<span>${escape(t("statsDayOnly").replace("{day}", dayLabel(view.day, true)))}</span>` +
+        `<button class="btn small" data-action="stats-day" data-day="">${escape(t("statsDayAll"))}</button></div>` : "";
+      return head + picked +
         `<div class="stats-tiles">${tiles.map(([label, value, note]) =>
           `<div class="stats-tile"><span>${escape(t(label))}</span><strong>${escape(value)}</strong><small>${escape(note)}</small></div>`).join("")}</div>` +
         chart(data) + models(data) + longest(data) + chats(data);
@@ -91,9 +130,9 @@ window.StatsPage = (function statsPage() {
       days.forEach((day, index) => {
         const x = 36 + index * bar + gap / 2, w = Math.max(1, bar - gap);
         const full = value(day), tall = (full / (view.metric === "cache" ? 100 : top)) * (base - 12);
-        const tip = `${dayLabel(day.day, true)}\n` + (view.metric === "tokens"
-          ? `${t("statsRead")}: ${formatNumber(day.read)}\n${t("statsWritten")}: ${formatNumber(day.written)}`
-          : view.metric === "seconds" ? time(day.seconds) : view.metric === "turns" ? `${t("statsTurns")}: ${day.turns}`
+        const label = `${dayLabel(day.day, true)}: ` + (view.metric === "tokens"
+          ? `${t("statsRead")} ${formatNumber(day.read)}, ${t("statsWritten")} ${formatNumber(day.written)}`
+          : view.metric === "seconds" ? time(day.seconds) : view.metric === "turns" ? `${t("statsTurns")} ${day.turns}`
           : (share(day.cached, day.fresh) === null ? t("statsCacheNone") : `${share(day.cached, day.fresh)}%`));
         let body = "";
         if (view.metric === "tokens" && full) {
@@ -101,7 +140,9 @@ window.StatsPage = (function statsPage() {
           body = `<rect class="bar-a" x="${x}" y="${base - tall}" width="${w}" height="${Math.max(0, tall - written)}" rx="2"/>` +
             `<rect class="bar-b" x="${x}" y="${base - written}" width="${w}" height="${written}" rx="1"/>`;
         } else if (full) body = `<rect class="bar-a" x="${x}" y="${base - tall}" width="${w}" height="${tall}" rx="2"/>`;
-        marks += `<g class="stats-bar"><title>${escape(tip)}</title><rect class="bar-hit" x="${x - gap / 2}" y="8" width="${bar}" height="${base - 8}"/>${body}</g>`;
+        const picked = view.day === day.day ? " picked" : view.day ? " dimmed" : "";
+        marks += `<g class="stats-bar${picked}" data-index="${index}" data-action="stats-day" data-day="${escape(day.day)}" role="button" tabindex="0" aria-label="${escape(label)}">` +
+          `<rect class="bar-hit" x="${x - gap / 2}" y="8" width="${bar}" height="${base - 8}"/>${body}</g>`;
       });
       const step = Math.ceil(days.length / 8);
       const labels = days.map((day, index) => index % step ? "" :
@@ -110,13 +151,13 @@ window.StatsPage = (function statsPage() {
       const legend = view.metric === "tokens"
         ? `<div class="stats-legend"><span><i class="bar-a"></i>${escape(t("statsRead"))}</span><span><i class="bar-b"></i>${escape(t("statsWritten"))}</span></div>` : "";
       return `<section class="stats-card"><header><h4>${escape(t("statsByDay"))}</h4><div class="segmented small">${tabs}</div></header>` +
-        `<svg class="stats-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("statsByDay"))}">` +
+        `<div class="stats-chart-box"><div class="stats-tip" hidden></div><svg class="stats-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("statsByDay"))}">` +
         `<line class="grid" x1="36" x2="${width - 4}" y1="${base - (base - 12)}" y2="${base - (base - 12)}"/>` +
         `<line class="grid" x1="36" x2="${width - 4}" y1="${base - (base - 12) / 2}" y2="${base - (base - 12) / 2}"/>` +
         `<line class="axis" x1="36" x2="${width - 4}" y1="${base}" y2="${base}"/>` +
         `<text class="tick" x="32" y="${base - (base - 12) + 4}" text-anchor="end">${escape(axis[0])}</text>` +
         `<text class="tick" x="32" y="${base - (base - 12) / 2 + 4}" text-anchor="end">${escape(axis[1])}</text>` +
-        marks + `<g class="labels">${labels}</g></svg>${legend}</section>`;
+        marks + `<g class="labels">${labels}</g></svg></div>${legend}</section>`;
     }
 
     function models(data) {
@@ -159,6 +200,11 @@ window.StatsPage = (function statsPage() {
         view.days = Number(data.days) || 30;
         await load();
       } else if (action === "stats-refresh") await load();
+      else if (action === "stats-day") {
+        // The same bar again, or "All days": back to the whole period.
+        view.day = data.day && data.day !== view.day ? data.day : "";
+        await load();
+      }
       else if (action === "stats-metric") {
         view.metric = METRICS.includes(data.metric) ? data.metric : "tokens";
         draw();
@@ -168,6 +214,7 @@ window.StatsPage = (function statsPage() {
     }
     function reset() {
       view.data = null;
+      view.day = "";
     }
     return { page, handle, reset };
   } };

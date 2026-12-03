@@ -269,6 +269,12 @@ def test_statistics_count_turns_by_day_and_model():
     assert models["coder"]["turns"] == 2 and models["big"]["seconds"] == 300.0
     assert models["coder"]["speed"] == round(1000 / 150, 1)
     assert result["longest"][0]["message"] == "b1" and result["chats"][0]["id"] == "a"
+    # A bar picked: the cards count that day alone, the bars still show the whole period.
+    picked = stats.compute(sessions, days=7, today=now, day=(now - timedelta(days=1)).date().isoformat())
+    assert picked["day"] == "2026-11-25" and picked["total"]["turns"] == 1 and picked["total"]["chats"] == 1
+    assert [row["model"] for row in picked["by_model"]] == ["big"] and picked["chats"][0]["id"] == "b"
+    assert [row["turns"] for row in picked["by_day"]] == [row["turns"] for row in result["by_day"]]
+    assert stats.compute(sessions, days=7, today=now, day="1999-01-01")["day"] is None
 
 
 def test_the_bridge_gives_statistics_unless_switched_off(tmp_path):

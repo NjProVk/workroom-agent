@@ -10,24 +10,30 @@ import subprocess
 import sys
 
 REPOSITORY = "NjProVk/workroom-agent"
-DESCRIPTION = ("Desktop workspace for AI coding agents on your own GPU: llama.cpp, Strata, Ollama or any "
-               "OpenAI-compatible model. Approvals, diffs and undo, MCP tools, subagents, 15 languages.")
-# GitHub allows 20 topics: lowercase, digits and dashes.
-TOPICS = ["ai-agent", "coding-agent", "ai-coding-assistant", "agentic-ai", "llm", "local-llm", "llama-cpp", "ollama",
-          "openai-compatible", "mcp", "model-context-protocol", "langchain", "langgraph", "desktop-app", "pyside6",
-          "python", "self-hosted", "privacy", "developer-tools", "gpu"]
+DESCRIPTION = ("Desktop AI coding agent that runs models on your own GPU with llama.cpp, Ollama, Strata or any "
+               "OpenAI-compatible server, or connect OpenRouter. Reads and edits your code with per-action approvals, "
+               "diffs and undo. MCP tools, subagents, SKILL.md skills, phone notifications. Windows, macOS, Linux.")
+# GitHub allows 20 topics: lowercase, digits and dashes. Chosen from GitHub's topic pages (2026-12-02):
+# a few large ones that search matches, and smaller ones where a new repository is seen on the first page.
+TOPICS = ["coding-agent", "ai-agents", "ai-coding-agent", "local-llm", "llm", "coding-agents", "ai-coding",
+          "ai-coding-assistant", "ollama", "mcp", "model-context-protocol", "llama-cpp", "agent-harness", "agent-skills",
+          "skills", "desktop-app", "local-first", "self-hosted", "developer-tools", "ai-agent"]
+# Earlier topics that bring the wrong readers or none (frameworks, languages, words nobody searches by).
+REMOVED = ["gpu", "privacy", "openai-compatible", "langchain", "langgraph", "python", "pyside6", "agentic-ai"]
 
 
 def commands() -> list[list[str]]:
     edit = ["gh", "repo", "edit", REPOSITORY, "--description", DESCRIPTION, "--enable-issues", "--enable-wiki=false"]
     for topic in TOPICS:
         edit += ["--add-topic", topic]
+    for topic in REMOVED:
+        edit += ["--remove-topic", topic]
     reports = ["gh", "api", "--method", "PUT", f"repos/{REPOSITORY}/private-vulnerability-reporting"]
     return [edit, reports]
 
 
 def main(argv: list[str]) -> int:
-    assert len(TOPICS) <= 20 and len(DESCRIPTION) <= 350
+    assert len(TOPICS) <= 20 and len(DESCRIPTION) <= 350 and not set(TOPICS) & set(REMOVED)
     edit, reports = commands()
     for command in (edit, reports):
         print(" ".join(command))

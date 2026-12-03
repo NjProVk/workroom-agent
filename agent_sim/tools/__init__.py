@@ -15,6 +15,7 @@ from .file_tools import (list_directory, read_file, write_file, create_directory
                          multi_edit, apply_patch, file_diff, delete_file)
 from .console_tools import run_command, command_needs_human
 from .todo_tools import todo_write, todo_list
+from .ask_user_tool import ask_user_tool
 from agent_sim.core.background_tasks import task_output, task_stop, task_wait
 from agent_sim.core.tool_meta import register_tools
 
@@ -119,6 +120,8 @@ def get_agent_tools(include_rag: bool = False, rag_manager=None,
         tools.extend(SSH_TOOLS)
     tools.extend(TODO_TOOLS)
     tools.extend(TASK_TOOLS)
+    # The agent asks the user when it must not guess (the host shows the question).
+    tools.append(ask_user_tool)
 
     try:
         from agent_sim.core.plan_mode import get_plan_tools
@@ -158,7 +161,7 @@ __all__ = [
     "ssh_connect", "ssh_run_command", "ssh_disconnect", "ssh_status",
     "ssh_upload_file", "ssh_download_file", "SSH_AVAILABLE",
     # todo / background
-    "todo_write", "todo_list", "task_output", "task_wait", "task_stop",
+    "todo_write", "todo_list", "task_output", "task_wait", "task_stop", "ask_user_tool",
     # groups & helpers
     "FILE_TOOLS", "CONSOLE_TOOLS", "SSH_TOOLS", "TODO_TOOLS", "TASK_TOOLS",
     "PLANNING_READ_TOOL_NAMES", "get_planning_tools", "get_network_tools",

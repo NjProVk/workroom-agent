@@ -53,7 +53,7 @@ class Window(QMainWindow):
         self.page = LocalPage(self.profile, self.view)
         theme = settings.values.get("theme", "light")
         dark = theme == "dark" or theme == "system" and self.palette().window().color().lightness() < 128
-        self.page.setBackgroundColor(QColor("#262624" if dark else "#faf9f5"))
+        self.page.setBackgroundColor(QColor("#0f1521" if dark else "#f7f9fb"))
         # Apply the saved palette before the first page paint, including dark startup.
         initial = QWebEngineScript()
         initial.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)

@@ -111,6 +111,8 @@ class MCPManager:
         from agent_sim.mcp_client.allow_list import register_mcp_tool
         with self._snapshot_lock:
             for tool in raw:
+                if tool.name == "ask_user":
+                    continue  # the engine asks the user itself (tools/ask_user_tool.py)
                 key = (server, tool.name)
                 if key not in self._names:
                     exposed = tool.name

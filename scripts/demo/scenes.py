@@ -356,7 +356,8 @@ class Console(Scene):
 
 class Languages(Scene):
     """Every language of the interface in a row, quickly: the same start page, fifteen times."""
-    order = ["en", "ru", "uk", "pl", "de", "fr", "es", "pt", "zh", "ko", "vi", "hi", "bn", "ar", "ur", "en"]
+    # English (the source) first, then by code, as everywhere: no language comes second.
+    order = ["en", "ar", "bn", "de", "es", "fr", "hi", "ko", "pl", "pt", "ru", "uk", "ur", "vi", "zh", "en"]
 
     def run(self, stage):
         page = stage.page

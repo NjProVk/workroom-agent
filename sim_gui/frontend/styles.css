@@ -7,25 +7,25 @@
   src: local("Georgia");
 }
 :root {
-  --bg: #faf9f5;
-  --sidebar: #f0efea;
-  --panel: #fdfcf9;
-  --card: #fffefa;
-  --ink: #302e2b;
-  --muted: #85827b;
-  --subtle: #aaa69d;
-  --line: #e5e2d9;
-  --hover: #e8e6de;
-  --accent: #be6848;
-  --accent-hover: #ab573a;
-  --accent-soft: #f5e9e0;
-  --green: #648166;
-  --code: #f0eee7;
+  --bg: #f7f9fb;
+  --sidebar: #eef2f6;
+  --panel: #fbfcfd;
+  --card: #ffffff;
+  --ink: #1e293b;
+  --muted: #64748b;
+  --subtle: #94a3b8;
+  --line: #e2e8f0;
+  --hover: #e7ecf2;
+  --accent: #0b7f74;
+  --accent-hover: #096a61;
+  --accent-soft: #dcf3ee;
+  --green: #3c8a5a;
+  --code: #f1f5f9;
   --shadow: 0 10px 45px #2b241916;
   --font-size: 15px;
   --details-width: 366px;
   --danger: #b74d45;
-  --on-accent: #fff9ef;
+  --on-accent: #ffffff;
   --focus-ring: var(--accent);
   --warn: #c8553d;
   --font-ui: SimUI, "Segoe UI", sans-serif;
@@ -34,20 +34,21 @@
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #262624;
-  --sidebar: #20201e;
-  --panel: #2b2b28;
-  --card: #30302c;
-  --ink: #e8e5dc;
-  --muted: #a6a39a;
-  --subtle: #75736c;
-  --line: #414139;
-  --hover: #363630;
-  --accent: #d78e6a;
-  --accent-hover: #e6a180;
-  --accent-soft: #47372b;
-  --green: #9bb59a;
-  --code: #20201e;
+  --bg: #0f1521;
+  --sidebar: #0b1019;
+  --panel: #131b29;
+  --card: #172131;
+  --ink: #e2e8f0;
+  --muted: #94a3b8;
+  --subtle: #64748b;
+  --line: #263247;
+  --hover: #1d2838;
+  --accent: #34d399;
+  --accent-hover: #6ee7b7;
+  --accent-soft: #133b35;
+  --on-accent: #052e25;
+  --green: #7cc99a;
+  --code: #0b1019;
   --shadow: 0 10px 45px #0004;
   color-scheme: dark;
 }
@@ -768,14 +769,14 @@ code {
   background: var(--bg);
 }
 .composer {
-  border: 1px solid var(--composer-border, #d7d3c8);
+  border: 1px solid var(--composer-border, #d5dde7);
   background: var(--composer-bg, var(--card));
   border-radius: 16px;
   box-shadow: 0 3px 12px #30261906;
   position: relative;
 }
 .composer:focus-within {
-  border-color: var(--composer-border-focus, #aaa18e);
+  border-color: var(--composer-border-focus, #94a3b8);
   box-shadow:
     0 0 0 2px #c2804a08,
     0 4px 17px #30261908;
@@ -991,7 +992,7 @@ code {
   justify-content: space-between;
   margin-top: auto;
   padding: 8px 9px;
-  border: 1px solid var(--composer-border-focus, #aaa18e);
+  border: 1px solid var(--composer-border-focus, #94a3b8);
   border-radius: 10px;
   background: var(--composer-bg, var(--card));
   color: var(--composer-placeholder, var(--subtle));
@@ -2489,6 +2490,23 @@ summary::-webkit-details-marker {
   color: var(--ink);
   font-size: calc(12px * var(--text-scale, 1));
   min-width: 0;
+}
+.setting-field textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.55;
+  resize: vertical;
+}
+.setting-field textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .setting-field small {
   font-size: calc(10px * var(--text-scale, 1));
@@ -4369,6 +4387,17 @@ textarea.tall {
 }
 .planning-button.off span {
   text-decoration: line-through;
+}
+/* Deep research beside it: lit while on. */
+.research-button[hidden] {
+  display: none;
+}
+.research-button.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.research-button.on:hover {
+  color: var(--accent-hover);
 }
 .stat-context small {
   display: block;
@@ -7234,8 +7263,81 @@ button.armed {
 .stats-chart .bar-hit {
   fill: transparent;
 }
-.stats-chart .stats-bar:hover .bar-hit {
+.stats-chart .stats-bar {
+  cursor: pointer;
+  outline: none;
+}
+.stats-chart .stats-bar:hover .bar-hit,
+.stats-chart .stats-bar:focus-visible .bar-hit {
   fill: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.stats-chart .stats-bar.picked .bar-hit {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.stats-chart .stats-bar.dimmed rect:not(.bar-hit) {
+  opacity: 0.45;
+}
+/* The card over the bar under the pointer. */
+.stats-chart-box {
+  position: relative;
+}
+.stats-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 170px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: calc(11px * var(--text-scale, 1));
+  pointer-events: none;
+  display: grid;
+  gap: 3px;
+}
+.stats-tip[hidden] {
+  display: none;
+}
+.stats-tip strong {
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.stats-tip span {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.stats-tip em {
+  font-style: normal;
+  color: var(--muted);
+}
+.stats-tip b {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.stats-tip small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+/* "Only 2 December", over the cards, while a day is picked. */
+.stats-picked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.stats-picked svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.stats-picked span {
+  flex: 1;
 }
 .stats-legend {
   display: flex;
@@ -8305,7 +8407,7 @@ body.scheme-linking * {
   border: 1px solid var(--line);
 }
 .setup-swatch.light {
-  background: linear-gradient(135deg, #f6f4ee 60%, #e8e6de 60%);
+  background: linear-gradient(135deg, #f6f4ee 60%, #e7ecf2 60%);
 }
 .setup-swatch.dark {
   background: linear-gradient(135deg, #1d1d1a 60%, #2a2a26 60%);

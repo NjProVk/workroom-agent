@@ -26,7 +26,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from sim_gui.app import configure_renderer
 
 COUNTERS = r"""(Get-Counter '\GPU Process Memory(*)\Dedicated Usage').CounterSamples | ForEach-Object { $_.InstanceName + '=' + [long]$_.CookedValue }"""
-PAGE = """<!doctype html><body style="margin:0;background:#262624;color:#eee;font:20px sans-serif"><div id=b></div><script>
+PAGE = """<!doctype html><body style="margin:0;background:#0f1521;color:#eee;font:20px sans-serif"><div id=b></div><script>
 window.frames_drawn=0;function step(){document.getElementById('b').textContent='frame '+(++window.frames_drawn);requestAnimationFrame(step)}
 requestAnimationFrame(step)</script>"""
 

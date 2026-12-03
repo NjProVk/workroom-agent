@@ -261,6 +261,8 @@ class Bridge(QObject):
         self.tasks = set()
         self.configuration_revision = 0
         self.dialog_owner = None
+        # Shows a notification as the app's own (the tray's notify); None: the page shows it.
+        self.notifier = None
         self.incremental = False
         self.visible = None
         self.published = {}
@@ -1453,6 +1455,11 @@ class Bridge(QObject):
             elif method == "window_focus":
                 self.window_focused = bool(args.get("focused"))
                 self.reply(identifier, True)
+            elif method == "desktop_notify":
+                # Settings -> Notifications: shown by the app (its tray), not by the browser.
+                shown = bool(self.notifier and self.notifier(str(args.get("title") or "Workroom Agent"),
+                                                             str(args.get("body") or ""), str(args.get("id") or "")))
+                self.reply(identifier, {"shown": shown})
             elif method == "window_state":
                 # Where the interface window is and how large: it opens the same way next time.
                 from .web_host import save_window_state
@@ -3241,7 +3248,8 @@ class Bridge(QObject):
         """Settings -> Statistics: tokens, time and the server's cache over every chat."""
         if not self.settings.values.get("stats_page", True):
             raise ValueError("Statistics are switched off in Settings")
-        return chat_stats_service.compute(list(self.sessions.values()), int(args.get("days") or 30))
+        return chat_stats_service.compute(list(self.sessions.values()), int(args.get("days") or 30),
+                                          day=str(args.get("day") or "")[:10] or None)
 
     def close(self):
         self.flush_timer.stop()

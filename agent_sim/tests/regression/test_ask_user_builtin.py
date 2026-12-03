@@ -1,0 +1,40 @@
+"""ask_user is the engine's own tool: always offered, answered by the host, never loaded twice."""
+from langchain_core.tools import StructuredTool
+
+from agent_sim.core import confirmation
+from agent_sim.tools import get_agent_tools
+from agent_sim.tools.ask_user_tool import ask_user_tool
+
+
+def test_ask_user_is_built_in_and_the_host_answers_it(monkeypatch):
+    assert [tool.name for tool in get_agent_tools()].count("ask_user") == 1
+    asked = {}
+
+    def answer(message, options=None):
+        asked.update(message=message, options=options)
+        return "Keep it"
+
+    monkeypatch.setattr(confirmation, "ask_text", answer)
+    result = ask_user_tool.invoke({"question": "Delete the old config?", "reason": "It may conflict.",
+                                   "options": ["Delete it", "Keep it"]})
+    assert result == "User replied: Keep it"
+    assert asked == {"message": "It may conflict.\n\nDelete the old config?", "options": ["Delete it", "Keep it"]}
+    # No answer, or the host answering for an absent user, goes back as an event the model accepts.
+    monkeypatch.setattr(confirmation, "ask_text", lambda message, options=None: "")
+    assert ask_user_tool.invoke({"question": "Which one?"}).startswith("SYSTEM EVENT: The user refused")
+    monkeypatch.setattr(confirmation, "ask_text", lambda message, options=None: "SYSTEM EVENT: no answer in time")
+    assert ask_user_tool.invoke({"question": "Which one?"}) == "SYSTEM EVENT: no answer in time"
+
+
+def test_an_mcp_servers_ask_user_is_left_out():
+    from agent_sim.mcp_client.manager import MCPManager
+
+    def tool(name):
+        return StructuredTool.from_function(func=lambda question="": "", name=name, description=name)
+
+    manager = MCPManager({"asker": {}}, False, client_factory=lambda config: None)
+    try:
+        manager._publish("asker", [tool("ask_user"), tool("lookup")])
+        assert "ask_user" not in manager._wrapped and "lookup" in manager._wrapped
+    finally:
+        manager.close()

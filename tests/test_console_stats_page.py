@@ -348,3 +348,36 @@ def test_a_chat_cache_loaded_back_shows_on_the_answer(page):  # noqa: F811
                rows: [{ cached: 41000, fresh: 1200, lost: 0, prompt: 42200, cause: '', restored: 40990 }] } }; }""")
     chip = page.locator('.message.assistant .cache-chip').first
     assert "загружен с диска сервера: 40 990" in chip.get_attribute("title").replace("\u00a0", " ")
+
+
+def test_a_bar_shows_its_day_and_a_click_counts_that_day_alone(page):  # noqa: F811
+    page.evaluate("(stats) => { window.__fixture.stats = stats; }", STATS)
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="statistics"]').click()
+    root = page.locator('#stats-root')
+    bar = root.locator('.stats-chart .stats-bar').nth(2)  # 3 November: one turn
+    bar.hover()
+    tip = root.locator('.stats-tip')
+    expect(tip).to_be_visible()
+    expect(tip.locator('span')).to_have_count(5)  # read, written, turns, time, cache
+    # The click asks for that day; the app answers with the day it counted.
+    page.evaluate("(stats) => { window.__fixture.stats = {...stats, day: '2026-11-03'}; }", STATS)
+    bar.click()
+    assert wait_call(page, "chat_stats", lambda args: args.get("day") == "2026-11-03")["day"] == "2026-11-03"
+    expect(root.locator('.stats-picked')).to_be_visible()
+    expect(root.locator('.stats-chart .stats-bar.picked')).to_have_count(1)
+    # "All days" goes back to the whole period.
+    page.evaluate("(stats) => { window.__fixture.stats = stats; }", STATS)
+    root.locator('.stats-picked [data-action="stats-day"]').click()
+    expect(root.locator('.stats-picked')).to_have_count(0)
+
+
+def test_deep_research_is_switched_beside_the_prompt(page):  # noqa: F811
+    setting(page, mode="agent", deep_research=False)
+    button = page.locator('#research-button')
+    expect(button).to_be_visible()
+    expect(button).to_have_attribute('aria-pressed', 'false')
+    button.click()
+    assert wait_call(page, "save_settings", lambda args: "deep_research" in args)["deep_research"] is True
+    expect(button).to_have_attribute('aria-pressed', 'true')
+    expect(button).to_have_class(re.compile(r"\bon\b"))

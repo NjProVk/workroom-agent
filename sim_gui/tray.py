@@ -4,7 +4,8 @@ A click shows the window; the menu has a new chat, Settings, what the agents are
 user's own items (a prompt for a new chat, a scheduled task, a link, a folder, a Settings page,
 a chat) and Quit. With "keep running" on, closing the window leaves the app here: agents and
 scheduled tasks go on, the window opens again from the icon, and what needs the user (a finished
-turn, a question) appears as a tray notification.
+turn, a question) appears as a tray notification. The window's own notifications come from here
+too (notify), never from the browser: they carry the app's name, and a click opens the app.
 """
 from __future__ import annotations
 
@@ -47,7 +48,9 @@ class Tray(QObject):
         self.icon.setContextMenu(self.menu)
         self.menu.aboutToShow.connect(self.build)
         self.icon.activated.connect(self.activated)
-        self.icon.messageClicked.connect(self.show_window)
+        self.icon.messageClicked.connect(self.message_clicked)
+        # The chat the last notification was about: a click on it opens that chat.
+        self.last_chat = ""
         bridge.changed.connect(self.changed)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tooltip)
@@ -71,6 +74,31 @@ class Tray(QObject):
         visible = bool(self.settings.values.get("tray_enabled", True)) and QSystemTrayIcon.isSystemTrayAvailable()
         self.icon.setVisible(visible)
         self.tooltip()
+
+    def message(self, title, text):
+        """A short note from the tray (not about a chat)."""
+        self.last_chat = ""
+        self.icon.showMessage(title, text, self.current_icon())
+
+    def notify(self, title, text, chat="") -> bool:
+        """A notification from the app itself, not from the browser that draws its window: it
+        carries the app's name and logo, and a click brings the app's window up on that chat.
+        With the tray icon switched off, the icon shows for the notification only."""
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
+        if not self.icon.isVisible():
+            self.icon.setVisible(True)
+            QTimer.singleShot(20000, self.apply)  # back as Settings -> Tray has it
+        self.last_chat = str(chat or "")
+        self.icon.showMessage(str(title)[:200], str(text or "")[:400], self.current_icon(), 10000)
+        return True
+
+    def message_clicked(self):
+        chat, self.last_chat = self.last_chat, ""
+        if chat:
+            self.page({"action": "chat", "id": chat})
+        else:
+            self.show_window()
 
     def keeps_running(self) -> bool:
         """Closing the window leaves the app in the tray."""
@@ -124,17 +152,17 @@ class Tray(QObject):
             if Path(value).is_dir():
                 QDesktopServices.openUrl(QUrl.fromLocalFile(value))
             else:
-                self.icon.showMessage("Workroom Agent", self.text("trayNoFolder").format(path=value))
+                self.message("Workroom Agent", self.text("trayNoFolder").format(path=value))
         elif action == "task":
             row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == value), None)
             if row is None:
-                self.icon.showMessage("Workroom Agent", self.text("trayNoTask"))
+                self.message("Workroom Agent", self.text("trayNoTask"))
                 return
             try:
                 self.bridge.start_schedule(row, manual=True)
-                self.icon.showMessage("Workroom Agent", self.text("scheduleStarted").replace("{name}", row["name"]))
+                self.message("Workroom Agent", self.text("scheduleStarted").replace("{name}", row["name"]))
             except Exception as exc:
-                self.icon.showMessage("Workroom Agent", str(exc))
+                self.message("Workroom Agent", str(exc))
 
     def quit(self):
         counts = self.bridge.activity_counts()
@@ -159,5 +187,5 @@ class Tray(QObject):
             if kind != "finished" and not values.get("desktop_notify_waiting", True):
                 return
             title = self.text({"finished": "desktopFinished", "approval": "desktopApproval"}.get(kind, "desktopQuestion"))
-            self.icon.showMessage(title.replace("{title}", payload.get("title") or self.text("untitled")),
-                                  str(payload.get("detail") or "")[:300])
+            self.notify(title.replace("{title}", payload.get("title") or self.text("untitled")),
+                        str(payload.get("detail") or "")[:300], payload.get("id") or "")

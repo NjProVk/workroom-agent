@@ -133,6 +133,11 @@ def main():
     QApplication.setOrganizationName("AgentSim")
     QApplication.setApplicationName("Agent Sim")
     QApplication.setApplicationDisplayName("Workroom Agent")
+    if not args.server:
+        # Windows: the taskbar and notifications know the app by its own id (win_identity.py);
+        # it has to be set before the first window or tray icon.
+        from .win_identity import use_app_id
+        use_app_id()
     app = QApplication(sys.argv[:1])
     app.setWindowIcon(app_icon())
     directory = args.data_dir or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))

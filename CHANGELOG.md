@@ -6,10 +6,16 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-01
+## [0.4.0] - 2026-12-03
 
 ### Added
 
+- **Apache License 2.0.** Use it, change it and share it, also in commercial work.
+- **The agent can always ask you.** `ask_user` is part of the engine now; no MCP server is needed
+  for questions with one-tap answers.
+- **Deep research at hand**: a switch beside "Plan" under the prompt, no trip to Settings.
+- **Statistics you can point at.** A card over each day's bar with all its figures; a click shows
+  that day alone in the cards below.
 - **A new logo**: two crossing ribbons, on the app's icon, the installers, the window and the README.
   On the welcome screen it moves, and stands still when the system asks for less motion.
 - **One download per system.** Windows installer and portable zip, macOS disk images for Apple
@@ -37,6 +43,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Changed
 
+- **Notifications come from the app itself**, with its name and logo, and a click opens the app on
+  that chat. They were the browser's, and a click opened a browser page.
+- **The built-in light and dark themes take the logo's colours**: slate and navy with its
+  teal-green.
+- **"Context breakdown" adds up with the model server's count**, and shows apart what the last turn's
+  tool calls and results took: they stay in the chat to read but leave the context when the turn
+  ends (unless "Do not shrink the context between messages" is on).
+- Deleting a theme asks first.
 - The engine lives in this repository (`agent_sim/`); one checkout runs the app, the console and
   the tests.
 - The engine speaks the interface's language: approval cards, questions and notices arrive
@@ -50,6 +64,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- The taskbar icon on Windows is sharp (it was the page's 16-pixel favicon, blown up), and a pinned
+  button starts Workroom Agent rather than the browser.
+- The two text boxes of "Stop thinking" in Settings have the app's style.
 - The chat no longer follows the mouse pointer after its scrollbar is released over an extension's
   block or the browser tab.
 - Text typed while a chat is still opening is kept, not replaced by the chat's saved draft.
