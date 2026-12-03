@@ -1442,6 +1442,8 @@
   const scroller = $("#conversation-scroll");
   const atEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
   function toEnd() {
+    // An empty chat shows the welcome from its top (the logo first), however short the window.
+    if (!$("#welcome").classList.contains("hidden")) return;
     if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1)
       scroller.scrollTop = scroller.scrollHeight;
   }

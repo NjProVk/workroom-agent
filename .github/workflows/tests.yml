@@ -1,13 +1,16 @@
 # Every push to main and every pull request, and the release workflow before it builds anything:
 # no private files, every translation complete, the engine's tests on Windows and Linux (and macOS
 # for a release or a run started by hand), and the app's tests (Qt without a screen, the page in
-# Chrome) on Linux and Windows.
+# Chrome) on Linux and Windows. A push or pull request that only changes documentation (Markdown,
+# docs/ with its pictures, the issue forms) runs nothing; a release always runs everything.
 name: Tests
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "LICENSE", "NOTICE"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "LICENSE", "NOTICE"]
   workflow_dispatch:
   workflow_call:
 

@@ -1854,3 +1854,13 @@ def test_a_scrollbar_drag_keeps_frames_from_taking_the_release(page):
       frame.remove();
       return { during, after, onText }; }""")
     assert state == {"during": [True, "none"], "after": [False, "auto"], "onText": False}
+
+
+def test_an_empty_chat_shows_the_welcome_from_its_top_in_a_short_window(page):
+    """The chat keeps its end in view; the welcome, with no messages yet, starts at its logo."""
+    page.set_viewport_size({"width": 1440, "height": 700})
+    page.wait_for_timeout(300)
+    scroll = page.evaluate("document.getElementById('conversation-scroll').scrollTop")
+    logo = page.locator(".welcome-logo").bounding_box()
+    top = page.locator("#conversation-scroll").bounding_box()["y"]
+    assert scroll == 0 and logo["y"] >= top
