@@ -34,20 +34,6 @@ Un autre chemin vers le moteur peut être indiqué dans les paramètres ou au la
 
 `--data-dir "D:\agent-sim-data"` permet de choisir un autre dossier de données, par exemple pour un profil de test indépendant.
 
-## Création du paquet pour Linux (Manjaro, Arch)
-
-`build.bat` (`./build.sh` sous Linux) regroupe l’interface et le moteur `agent_sim` dans `dist/AgentSim-<version>-linux-<date>.tar.gz`. L’archive contient uniquement les sources. Les paquets wheel Python sont propres à chaque système, donc `install.sh` crée l’environnement sur la machine Linux.
-
-```bat
-build.bat                 :: application sans données personnelles
-build.bat --with-data     :: inclut aussi chats, carnet et paramètres (sans clé API ni chemins Windows)
-build.bat --with-rag-db   :: inclut aussi la base RAG chroma_db
-```
-
-Sous Linux, exécutez `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`, puis choisissez « Workroom Agent » dans le menu des applications ou lancez `./start.sh`. Voir `packaging/linux/README-LINUX.md`, inclus dans l’archive sous le nom `README-LINUX.md`.
-
-L’archive exclut les environnements et caches, les sessions de la console (`.agent_sim`), les journaux et dossiers de test, les clés de `config.ini`, les versions de Chromium pour Windows et les fichiers `.exe`/`.dll`, les archives et les fichiers de plus de 50 Mo. `BUILD-REPORT.txt` détaille ces exclusions. Les chemins absolus de `mcp_servers.json` sont remplacés par des marqueurs. `install.sh` substitue le dossier correspondant sur la nouvelle machine.
-
 ## Première session
 
 1. Dans **Paramètres → Connexion**, vérifiez le point de terminaison et l’« Identifiant du modèle ». Au premier lancement, l’interface les lit dans `agent_sim/config.ini` et `AGENT_SIM_*`.

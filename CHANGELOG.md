@@ -17,6 +17,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - The browser tab works with any copy of browser-mcp, whatever its folder is called, and the guide
   and Settings call the browser server by its name in Settings, `browser`.
+
+### Removed
+
+- The separate Linux transfer archive (`build.bat`, `packaging/linux`): every release has Linux
+  builds, an AppImage and a folder with `install-desktop-entry.sh` for the applications menu.
 - desktop-pilot, an MCP server that lets the agent see and use the desktop (screenshots,
   accessibility trees, mouse, keyboard and windows), comes with the app on Windows and Linux. It
   is off until you switch it on in Settings → MCP servers.

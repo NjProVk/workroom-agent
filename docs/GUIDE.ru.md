@@ -34,20 +34,6 @@ ai_tune/
 
 `--data-dir "D:\agent-sim-data"` позволяет выбрать отдельную папку данных, например для независимого тестового профиля.
 
-## Сборка для Linux (Manjaro, Arch)
-
-`build.bat` (на Linux `./build.sh`) упаковывает интерфейс и движок `agent_sim` в `dist/AgentSim-<версия>-linux-<дата>.tar.gz`. В архиве только исходники: колёса Python собираются под конкретную ОС, поэтому окружение создаёт `install.sh` уже на Linux.
-
-```bat
-build.bat                 :: программа без личных данных
-build.bat --with-data     :: плюс чаты, записная книжка и настройки (без ключа API и путей Windows)
-build.bat --with-rag-db   :: плюс база RAG chroma_db
-```
-
-На Linux: `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`, затем «Workroom Agent» в меню приложений или `./start.sh`. Подробности в `packaging/linux/README-LINUX.md` (попадает в архив как `README-LINUX.md`).
-
-В архив не попадают: окружения и кэши, сессии консольной версии (`.agent_sim`), логи и тестовые папки, ключи из `config.ini`, сборки Chromium для Windows и `.exe`/`.dll`, архивы и файлы больше 50 МБ. Что именно осталось за бортом, видно в `BUILD-REPORT.txt` внутри архива. Абсолютные пути в `mcp_servers.json` заменяются метками, а `install.sh` подставляет вместо них папку на новой машине.
-
 ## Первый сеанс
 
 1. В **Настройки → Подключение** проверь endpoint и ID модели. При первом запуске GUI подхватывает их из `agent_sim/config.ini` и `AGENT_SIM_*`.

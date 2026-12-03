@@ -28,7 +28,7 @@ def is_engine(path: Path) -> bool:
 
 def built_in_engine() -> Path:
     """agent_sim/ of this repository or build; the sibling folder where only that one exists
-    (an install laid out as before, such as packaging/build_release.py's Linux archive)."""
+    (an install laid out as before, with agent_sim/ beside agent_sim_gui/)."""
     if not is_engine(DEFAULT_ENGINE) and is_engine(OLD_ENGINE):
         return OLD_ENGINE
     return DEFAULT_ENGINE

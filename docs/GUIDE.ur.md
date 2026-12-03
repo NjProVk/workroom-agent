@@ -34,20 +34,6 @@ ai_tune/
 
 `--data-dir "D:\agent-sim-data"` الگ ڈیٹا فولڈر منتخب کرنے کی سہولت دیتا ہے، مثلاً کسی آزاد ٹیسٹ پروفائل کے لیے۔
 
-## Linux کے لیے بلڈ (Manjaro، Arch)
-
-`build.bat` (Linux پر `./build.sh`) انٹرفیس اور `agent_sim` انجن کو `dist/AgentSim-<version>-linux-<date>.tar.gz` میں پیک کرتا ہے۔ آرکائیو میں صرف سورس کوڈ ہوتا ہے: Python وہیلز مخصوص OS کے لیے بنتے ہیں، اس لیے ماحول Linux پر `install.sh` خود بناتا ہے۔
-
-```bat
-build.bat                 :: ذاتی ڈیٹا کے بغیر پروگرام
-build.bat --with-data     :: مزید چیٹس، نوٹ بک اور ترتیبات (API کلید اور Windows کے راستوں کے بغیر)
-build.bat --with-rag-db   :: مزید RAG ڈیٹابیس chroma_db
-```
-
-Linux پر: `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`، پھر ایپس مینو میں «Workroom Agent» یا `./start.sh`۔ تفصیلات `packaging/linux/README-LINUX.md` میں ہیں (آرکائیو میں `README-LINUX.md` کے نام سے شامل ہوتی ہے)۔
-
-آرکائیو میں یہ شامل نہیں ہوتے: ماحول اور کیش، کنسول ورژن کے سیشنز (`.agent_sim`)، لاگز اور ٹیسٹ فولڈرز، `config.ini` کی کلیدیں، Windows کے لیے Chromium بلڈز اور `.exe`/`.dll`، آرکائیوز اور 50 MB سے بڑی فائلیں۔ کیا چیز باہر رکھی گئی ہے یہ آرکائیو کے اندر `BUILD-REPORT.txt` میں نظر آتا ہے۔ `mcp_servers.json` میں مطلق راستے نشانات سے بدل دیے جاتے ہیں، اور `install.sh` نئی مشین پر ان کی جگہ فولڈر لگا دیتا ہے۔
-
 ## پہلا سیشن
 
 1. **ترتیبات → کنکشن** میں endpoint اور ماڈل ID چیک کریں۔ پہلی بار چلانے پر GUI انہیں `agent_sim/config.ini` اور `AGENT_SIM_*` سے اٹھا لیتا ہے۔

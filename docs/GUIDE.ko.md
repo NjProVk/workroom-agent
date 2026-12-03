@@ -34,20 +34,6 @@ ai_tune/
 
 `--data-dir "D:\agent-sim-data"`로 별도 데이터 폴더를 지정할 수 있습니다. 독립된 테스트 프로필에 사용할 수 있습니다.
 
-## Linux용 빌드 (Manjaro, Arch)
-
-`build.bat`(Linux에서는 `./build.sh`)는 인터페이스와 `agent_sim` 엔진을 `dist/AgentSim-<version>-linux-<date>.tar.gz`로 묶습니다. 압축 파일에는 소스만 들어 있습니다. Python wheel은 운영체제에 맞춰 빌드되므로 Linux에서 `install.sh`가 환경을 만듭니다.
-
-```bat
-build.bat                 :: 개인 데이터 없이 앱만 포함
-build.bat --with-data     :: 채팅, 노트북, 설정도 포함(API 키와 Windows 경로는 제외)
-build.bat --with-rag-db   :: RAG 데이터베이스 chroma_db도 포함
-```
-
-Linux에서 `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`를 실행한 뒤 앱 메뉴에서 “Workroom Agent”를 열거나 `./start.sh`를 실행합니다. 자세한 내용은 `packaging/linux/README-LINUX.md`에 있습니다. 압축 파일에서는 `README-LINUX.md`로 들어갑니다.
-
-환경과 캐시, 콘솔 세션(`.agent_sim`), 로그와 테스트 폴더, `config.ini`의 키, Windows용 Chromium 빌드와 `.exe`/`.dll` 파일, 압축 파일과 50 MB를 넘는 파일은 포함하지 않습니다. 압축 파일 안의 `BUILD-REPORT.txt`에 자세한 제외 내역이 있습니다. `mcp_servers.json`의 절대 경로는 표시자로 바뀌며 `install.sh`가 새 컴퓨터의 폴더를 넣습니다.
-
 ## 첫 세션
 
 1. **설정 → 연결**에서 엔드포인트와 “모델 ID”를 확인하세요. 처음 실행할 때 GUI는 `agent_sim/config.ini`와 `AGENT_SIM_*`에서 읽습니다.

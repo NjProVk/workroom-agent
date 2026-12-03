@@ -34,20 +34,6 @@ ai_tune/
 
 يتيح لك `--data-dir "D:\agent-sim-data"` اختيار مجلد بيانات منفصل، مثلًا لملف تعريفي تجريبي مستقل.
 
-## البناء لنظام Linux (Manjaro, Arch)
-
-يقوم `build.bat` (وعلى Linux `./build.sh`) بحزم الواجهة ومحرّك `agent_sim` في `dist/AgentSim-<version>-linux-<date>.tar.gz`. يحتوي الأرشيف على الملفات المصدرية فقط: تُبنى حزم Python لكل نظام تشغيل على حدة، لذا ينشئ `install.sh` البيئة على Linux.
-
-```bat
-build.bat                 :: البرنامج من دون بيانات شخصية
-build.bat --with-data     :: بالإضافة إلى المحادثات ودفتر الملاحظات والإعدادات (من دون مفتاح API ومسارات Windows)
-build.bat --with-rag-db   :: بالإضافة إلى قاعدة بيانات RAG chroma_db
-```
-
-على Linux: نفّذ `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`، ثم اختر «Workroom Agent» من قائمة التطبيقات أو شغّل `./start.sh`. التفاصيل في `packaging/linux/README-LINUX.md` (ويُدرج في الأرشيف باسم `README-LINUX.md`).
-
-لا يشمل الأرشيف: البيئات وذاكرات التخزين المؤقت، وجلسات النسخة الطرفية (`.agent_sim`)، والسجلات ومجلدات الاختبار، والمفاتيح من `config.ini`، وبنى Chromium لنظام Windows وملفات `.exe`/`.dll`، والأرشيفات، والملفات التي يتجاوز حجمها 50 ميجابايت. يظهر ما تم استبعاده بالضبط في `BUILD-REPORT.txt` داخل الأرشيف. تُستبدل المسارات المطلقة في `mcp_servers.json` بعلامات، ويضع `install.sh` مكانها المجلد على الجهاز الجديد.
-
 ## الجلسة الأولى
 
 1. في **الإعدادات → الاتصال**، تحقّق من نقطة النهاية (endpoint) ومعرّف النموذج. عند التشغيل الأول، تقرؤهما الواجهة الرسومية من `agent_sim/config.ini` و`AGENT_SIM_*`.

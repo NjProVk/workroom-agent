@@ -41,7 +41,7 @@ def test_saved_paths_lead_to_the_built_in_engine_unless_they_name_another(tmp_pa
 
 
 def test_an_install_laid_out_as_before_keeps_its_sibling_engine(tmp_path, monkeypatch):
-    # packaging/build_release.py's Linux archive still puts agent_sim/ beside agent_sim_gui/.
+    # Installs made before the engine moved into this repository keep agent_sim/ beside agent_sim_gui/.
     monkeypatch.setattr(settings_module, "DEFAULT_ENGINE", tmp_path / "agent_sim_gui" / "agent_sim")
     sibling = engine_at(tmp_path / "agent_sim")
     monkeypatch.setattr(settings_module, "OLD_ENGINE", sibling)

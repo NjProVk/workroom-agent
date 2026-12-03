@@ -34,20 +34,6 @@ ai_tune/
 
 `--data-dir "D:\agent-sim-data"` দিয়ে একটি আলাদা ডেটার ফোল্ডার বেছে নেওয়া যায়, যেমন একটি স্বতন্ত্র পরীক্ষার প্রোফাইলের জন্য।
 
-## Linux-এর জন্য বিল্ড (Manjaro, Arch)
-
-`build.bat` (Linux-এ `./build.sh`) ইন্টারফেস এবং `agent_sim` ইঞ্জিনকে `dist/AgentSim-<version>-linux-<date>.tar.gz` আর্কাইভে প্যাক করে। আর্কাইভে কেবল সোর্স ফাইল থাকে: Python হুইলগুলো নির্দিষ্ট OS-এর জন্য তৈরি হয় বলে Linux-এ `install.sh` এনভায়রনমেন্ট তৈরি করে দেয়।
-
-```bat
-build.bat                 :: ব্যক্তিগত ডেটা ছাড়া অ্যাপ
-build.bat --with-data     :: চ্যাট, নোটবুক ও সেটিংসসহ (API কী ও Windows-এর পথ ছাড়া)
-build.bat --with-rag-db   :: chroma_db RAG ডেটাবেসসহ
-```
-
-Linux-এ: `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh` চালান, তারপর অ্যাপ্লিকেশন মেনু থেকে “Workroom Agent” বেছে নিন বা `./start.sh` চালান। বিস্তারিত রয়েছে `packaging/linux/README-LINUX.md` ফাইলে (আর্কাইভে এটি `README-LINUX.md` নামে থাকে)।
-
-আর্কাইভে যা বাদ পড়ে: এনভায়রনমেন্ট ও ক্যাশ, কনসোল সংস্করণের সেশন (`.agent_sim`), লগ ও টেস্ট ফোল্ডার, `config.ini`-এর কী, Chromium-এর Windows বিল্ড ও `.exe`/`.dll` ফাইল, আর্কাইভ এবং 50 MB-এর বেশি আকারের ফাইল। ঠিক কী কী বাদ পড়েছে তা আর্কাইভের ভেতরের `BUILD-REPORT.txt` ফাইলে দেখা যায়। `mcp_servers.json`-এর পূর্ণ পথগুলো মার্কার দিয়ে প্রতিস্থাপন করা হয় এবং নতুন মেশিনে `install.sh` সেগুলোর জায়গায় সংশ্লিষ্ট ফোল্ডারটি বসিয়ে দেয়।
-
 ## প্রথম সেশন
 
 1. **সেটিংস → সংযোগ**-এ গিয়ে endpoint ও মডেলের আইডি যাচাই করুন। প্রথমবার চালু হওয়ার সময় GUI সেগুলো `agent_sim/config.ini` এবং `AGENT_SIM_*` থেকে নিয়ে নেয়।

@@ -34,20 +34,6 @@ Inną ścieżkę do silnika można podać w ustawieniach lub przy uruchamianiu:
 
 `--data-dir "D:\agent-sim-data"` pozwala wybrać osobny folder danych, na przykład dla oddzielnego profilu testowego.
 
-## Budowanie dla Linuxa (Manjaro, Arch)
-
-`build.bat` (`./build.sh` na Linuxie) pakuje interfejs i silnik `agent_sim` do `dist/AgentSim-<version>-linux-<date>.tar.gz`. Archiwum zawiera tylko źródła. Pakiety wheel Pythona powstają dla konkretnego systemu, więc środowisko buduje `install.sh` już na Linuxie.
-
-```bat
-build.bat                 :: aplikacja bez danych osobistych
-build.bat --with-data     :: także czaty, notatnik i ustawienia (bez klucza API i ścieżek Windows)
-build.bat --with-rag-db   :: także baza RAG chroma_db
-```
-
-Na Linuxie uruchom `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`, a potem wybierz „Workroom Agent” w menu aplikacji lub uruchom `./start.sh`. Szczegóły są w `packaging/linux/README-LINUX.md`, dołączonym do archiwum jako `README-LINUX.md`.
-
-Archiwum pomija środowiska i pamięci podręczne, sesje z konsoli (`.agent_sim`), logi i foldery testowe, klucze z `config.ini`, pakiety Chromium dla Windows i pliki `.exe`/`.dll`, archiwa oraz pliki większe niż 50 MB. Pełną listę wykluczeń zawiera `BUILD-REPORT.txt` w archiwum. Ścieżki bezwzględne w `mcp_servers.json` zastępują znaczniki, za które `install.sh` podstawia folder na nowym komputerze.
-
 ## Pierwsza sesja
 
 1. W **Ustawienia → Połączenie** sprawdź adres końcowy i „Identyfikator modelu”. Przy pierwszym starcie interfejs odczytuje je z `agent_sim/config.ini` i `AGENT_SIM_*`.

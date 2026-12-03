@@ -34,20 +34,6 @@ ai_tune/
 
 `--data-dir "D:\agent-sim-data"` 可以指定单独的数据文件夹，例如用于独立测试配置档。
 
-## 构建 Linux 软件包（Manjaro、Arch）
-
-`build.bat`（Linux 上是 `./build.sh`）会把界面和 `agent_sim` 引擎打包为 `dist/AgentSim-<version>-linux-<date>.tar.gz`。压缩包只包含源代码。Python wheel 针对特定操作系统构建，所以由 `install.sh` 在 Linux 上创建环境。
-
-```bat
-build.bat                 :: 不含个人数据的程序
-build.bat --with-data     :: 还包括聊天、笔记本和设置（不含 API 密钥和 Windows 路径）
-build.bat --with-rag-db   :: 还包括 RAG 数据库 chroma_db
-```
-
-在 Linux 上运行 `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`，然后从应用菜单打开“Workroom Agent”或运行 `./start.sh`。详情见 `packaging/linux/README-LINUX.md`，它在压缩包中的名称是 `README-LINUX.md`。
-
-压缩包不包含环境和缓存、控制台会话（`.agent_sim`）、日志和测试文件夹、`config.ini` 中的密钥、Windows 版 Chromium 和 `.exe`/`.dll` 文件、压缩包以及超过 50 MB 的文件。具体排除项见包内 `BUILD-REPORT.txt`。`mcp_servers.json` 中的绝对路径会替换成标记，`install.sh` 会在新电脑上将标记换成实际文件夹。
-
 ## 第一次会话
 
 1. 在 **设置 → 连接** 中检查端点和“模型 ID”。首次启动时，图形界面会从 `agent_sim/config.ini` 和 `AGENT_SIM_*` 中读取它们。

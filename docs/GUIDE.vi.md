@@ -34,20 +34,6 @@ Bạn có thể chỉ định đường dẫn khác đến bộ máy trong cài 
 
 `--data-dir "D:\agent-sim-data"` chọn một thư mục dữ liệu khác, chẳng hạn để dùng một hồ sơ thử nghiệm riêng.
 
-## Đóng gói cho Linux (Manjaro, Arch)
-
-`build.bat` (trên Linux là `./build.sh`) đóng gói giao diện và bộ máy `agent_sim` vào `dist/AgentSim-<version>-linux-<date>.tar.gz`. Tệp nén chỉ chứa mã nguồn. Các gói wheel của Python phụ thuộc hệ điều hành, nên `install.sh` tạo môi trường trên máy Linux.
-
-```bat
-build.bat                 :: chương trình không kèm dữ liệu cá nhân
-build.bat --with-data     :: kèm theo cuộc trò chuyện, sổ ghi chú và cài đặt (không gồm khóa API và đường dẫn Windows)
-build.bat --with-rag-db   :: kèm theo cơ sở dữ liệu RAG chroma_db
-```
-
-Trên Linux, chạy `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`, rồi mở “Workroom Agent” trong menu ứng dụng hoặc chạy `./start.sh`. Xem `packaging/linux/README-LINUX.md`, được đóng gói với tên `README-LINUX.md`.
-
-Gói nén không chứa môi trường và bộ đệm, phiên dòng lệnh (`.agent_sim`), nhật ký và thư mục kiểm thử, khóa trong `config.ini`, bản dựng Chromium cho Windows và tệp `.exe`/`.dll`, các tệp nén hoặc tệp lớn hơn 50 MB. Xem mục bị loại trong `BUILD-REPORT.txt` bên trong gói. Đường dẫn tuyệt đối trong `mcp_servers.json` được thay bằng dấu mốc, sau đó `install.sh` điền thư mục trên máy mới.
-
 ## Phiên đầu tiên
 
 1. Trong **Cài đặt → Kết nối**, kiểm tra địa chỉ điểm cuối và ID mô hình. Lần chạy đầu tiên, giao diện đọc hai giá trị từ `agent_sim/config.ini` và `AGENT_SIM_*`.

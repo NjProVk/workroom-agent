@@ -97,7 +97,7 @@ def make_mac_app(icon, folder: Path | None = None) -> list[str]:
 def make(icon_file: Path, folders: list[Path] | None = None) -> list[str]:
     """Write the shortcut; returns where it was put."""
     if os.name != "nt":
-        raise ValueError("Shortcuts are made on Windows and macOS; on Linux install.sh adds the menu entry")
+        raise ValueError("Shortcuts are made on Windows and macOS; on Linux the release's install-desktop-entry.sh adds the menu entry")
     environment = {**os.environ, "AGENT_SIM_LINK_NAME": NAME, "AGENT_SIM_LINK_TARGET": str(pythonw()),
                    "AGENT_SIM_LINK_ARGUMENTS": f'"{ROOT / "main.py"}"', "AGENT_SIM_LINK_DIRECTORY": str(ROOT),
                    "AGENT_SIM_LINK_ICON": str(icon_file), "AGENT_SIM_LINK_FOLDERS": "\n".join(map(str, folders or []))}

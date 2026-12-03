@@ -22,8 +22,6 @@ def test_every_logo_file_is_an_svg_and_the_readmes_show_the_moving_one():
     for name in ("logo.svg", "logo-animated.svg", "mark.svg", "mark-animated.svg"):
         root = ElementTree.parse(BRAND / name).getroot()
         assert root.tag.endswith("svg") and root.get("viewBox") == "0 0 128 128", name
-    # Linux's desktop entry and the app share the still logo.
-    assert (ROOT / "packaging" / "linux" / "agent-sim.svg").read_bytes() == (BRAND / "logo.svg").read_bytes()
     for readme in ROOT.glob("README*.md"):
         assert 'src="sim_gui/frontend/brand/logo-animated.svg"' in readme.read_text(encoding="utf-8"), readme.name
 

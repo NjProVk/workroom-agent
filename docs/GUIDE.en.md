@@ -34,20 +34,6 @@ You can set a different path to the engine in Settings or at launch:
 
 `--data-dir "D:\agent-sim-data"` lets you choose a separate data folder, for example for an independent test profile.
 
-## Building for Linux (Manjaro, Arch)
-
-`build.bat` (`./build.sh` on Linux) packages the interface and the `agent_sim` engine into `dist/AgentSim-<version>-linux-<date>.tar.gz`. The archive contains source files only. Python wheels are built for a specific OS, so `install.sh` sets up the environment on Linux.
-
-```bat
-build.bat                 :: app without personal data
-build.bat --with-data     :: also include chats, the notebook, and settings (without the API key or Windows paths)
-build.bat --with-rag-db   :: also include the chroma_db RAG database
-```
-
-On Linux, run `tar -xzf AgentSim-*.tar.gz && cd AgentSim && ./install.sh`. Then choose “Workroom Agent” in the applications menu or run `./start.sh`. See `packaging/linux/README-LINUX.md`, included in the archive as `README-LINUX.md`, for details.
-
-The archive excludes environments and caches, console sessions (`.agent_sim`), logs and test folders, keys from `config.ini`, Windows builds of Chromium and `.exe`/`.dll` files, archives, and files over 50 MB. `BUILD-REPORT.txt` inside the archive lists the exclusions. Absolute paths in `mcp_servers.json` are replaced with markers, and `install.sh` substitutes the folder on the new machine.
-
 ## First session
 
 1. In **Settings → Connection**, check the endpoint and Model ID. On first launch, the GUI reads them from `agent_sim/config.ini` and `AGENT_SIM_*`.
