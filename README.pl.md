@@ -6,8 +6,8 @@
 
 **Aplikacja komputerowa dla agentów AI działających na Twoim GPU.**
 
-Twój model, Twoje pliki i Twój komputer. Agent czyta kod, edytuje go za Twoją zgodą,<br>
-wykonuje polecenia i utrzymuje prompt w pamięci podręcznej llama.cpp, by nawet długi czat działał szybko.
+Agent do pracy z kodem na lokalnych modelach: czyta Twój kod, edytuje go za Twoją zgodą i wykonuje polecenia.<br>
+Utrzymuje pamięć podręczną promptów llama.cpp, dzięki czemu nawet długi czat działa szybko.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
@@ -21,7 +21,7 @@ wykonuje polecenia i utrzymuje prompt w pamięci podręcznej llama.cpp, by nawet
 
 [English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · **Polski** · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-[Pobierz](#download) · [Dlaczego](#why-workroom-agent) · [Zobacz w akcji](#see-it-work) · [Wszystkie funkcje](#all-features) · [FAQ](#faq)
+[Pobierz](#download) · [Co potrafi](#what-it-does) · [Zobacz w akcji](#see-it-work) · [Wszystkie funkcje](#all-features) · [FAQ](#faq)
 
 </div>
 
@@ -31,59 +31,17 @@ wykonuje polecenia i utrzymuje prompt w pamięci podręcznej llama.cpp, by nawet
 
 <sub>Jedna wiadomość: plan na podstawie rzeczywistego kodu, lista zadań, edycja z autoryzacją na całą sesję, podgląd każdego polecenia przed uruchomieniem, zaliczone testy i osobna karta dla każdej zmiany. Nagranie pochodzi z aplikacji. Tylko odpowiedzi modelu są przygotowane z góry, żeby film był krótki ([scripts/demo](scripts/demo)).</sub>
 
-## Dlaczego Workroom Agent
+<a name="what-it-does"></a>
+## Co potrafi
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **Lokalnie.** Czaty, ustawienia i klucze API są zapisywane na Twoim dysku. Aplikacja łączy się tylko z wybranym przez Ciebie serwerem modelu (llama.cpp, Ollama, Strata lub dowolne API zgodne z OpenAI) i z usługami, które sam włączysz, na przykład z powiadomieniami.
+- **Szybko na jednym GPU.** Agenci często zmuszają llama.cpp do ponownego czytania całej rozmowy. Workroom Agent utrzymuje ten sam początek promptu w kolejnych zapytaniach: etap planowania go współdzieli, a lista narzędzi się nie zmienia. Serwer korzysta z pamięci podręcznej, a każda odpowiedź pokazuje, ile tokenów z niej pochodziło.
+- **Zgody i cofanie.** Edycje i polecenia mogą czekać na Twoją zgodę. Możesz przeglądać zmiany fragment po fragmencie, cofnąć całą turę (razem z tym, co zmieniły jej polecenia) i ustawić reguły dla każdego narzędzia: zezwalaj, pytaj lub odmawiaj.
+- **Do dopasowania.** Motywy, ikony, rozszerzenia z własnymi kartami i panelami oraz hooki przed wywołaniami narzędzi i po nich. Interfejs jest dostępny w 15 językach.
+- **Powiadomienia.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost lub webhook. Na prośby o zgodę i pytania możesz odpowiedzieć z ntfy, Matrix, Zulip, Telegrama albo z własnego serwera. Nowa usługa to jeden plik w Pythonie.
+- **Automatyzacja.** Webhooki uruchamiają agenta z CI, crona lub dowolnego skryptu. Schematy łączą kilku agentów w jeden przepływ, na przykład programistę i recenzenta na innym modelu. `--server` uruchamia wszystko bez okna.
 
-### 🏠 Dane zostają na Twoim komputerze
-
-Czaty, ustawienia, klucze i kod zostają na Twoim dysku. Aplikacja łączy się z serwerem modelu wskazanym przez **Ciebie**: llama.cpp na Twoim GPU, Ollama lub dowolnym API zgodnym z OpenAI. Z innymi usługami łączy się dopiero po ich włączeniu, na przykład z powiadomieniami Telegram albo własnym serwerem rozpoznawania mowy.
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ Obsługa jednego GPU
-
-Osobny prompt do planowania, zmienna lista narzędzi lub tryb zapisany w prompcie systemowym mogą sprawić, że llama.cpp przeczyta całą rozmowę od nowa. Tutaj żądanie planowania ma wspólny początek z żądaniem wykonania, lista narzędzi jest stała, a tryb jest przesyłany z Twoją wiadomością. Dzięki temu serwer znajduje prompt w pamięci podręcznej. **Każda odpowiedź pokazuje, ile odczytano z pamięci podręcznej oraz dlaczego część jej zawartości została utracona.**
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🛡️ Ty decydujesz
-
-Każda edycja i każde polecenie mogą czekać na Twoją zgodę tuż nad polem wiadomości. Sprawdzaj zmiany fragmentami, **cofaj całe tury**, łącznie ze zmianami dokonanymi przez polecenia konsoli, i ustawiaj reguły: zawsze zezwalaj, zawsze pytaj lub nigdy nie zezwalaj.
-
-</td>
-<td valign="top">
-
-### 🎨 Dostosuj do siebie
-
-Motywy, które możesz tworzyć samodzielnie lub zlecić AI, własne ikony, logo i animacje namysłu, rozszerzenia dodające karty i panele, hooki przed wywołaniami narzędzi i po nich oraz interfejs w **15 językach**.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 📱 Odpowiadaj z telefonu
-
-Odbieraj powiadomienia przez Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, pocztę elektroniczną, Lark, Feishu, Mattermost lub własny webhook. Zezwalaj, odmawiaj lub odpowiadaj na pytanie agenta bezpośrednio w ntfy, Matrix, Zulip, Telegramie lub na własnym serwerze. Do obsługi innej usługi wystarczy jeden plik w Pythonie.
-
-</td>
-<td valign="top">
-
-### 🔁 Automatyzacja
-
-**Webhooki** uruchamiają agenta z zewnątrz. Skraper, który uległ awarii, wysyła dziennik, a agent naprawia kod i wypycha zmiany. **Schematy** łączą bloki agentów z własnymi promptami i narzędziami w zespół, który planuje, wykonuje i sprawdza pracę, aż spełni kryteria ukończenia. `--server` uruchamia całość bez okna.
-
-</td>
-</tr>
-</table>
-
+<a name="see-it-work"></a>
 ## Zobacz w akcji
 
 ### Gotowość w pół minuty
@@ -151,6 +109,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![Interfejs kolejno we wszystkich piętnastu językach](docs/media/languages.gif)
 
+<a name="download"></a>
 ## Pobierz
 
 Gotowe pakiety są na **[stronie wydań](https://github.com/NjProVk/workroom-agent/releases/latest)**. Zawierają Pythona i wszystkie składniki potrzebne aplikacji.
@@ -220,6 +179,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 
 </details>
 
+<a name="all-features"></a>
 ## Wszystkie funkcje
 
 <details>
@@ -291,6 +251,7 @@ Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieni
 
 </details>
 
+<a name="faq"></a>
 ## FAQ
 
 **Jakie modele działają?** Dowolne za API zgodnym z OpenAI. Aplikacja jest dostosowana do `llama-server` z llama.cpp i obsługuje jego pamięć promptu, sloty i liczniki tokenów. Ollama, OpenRouter i inne zgodne serwery też działają. Najlepiej sprawdzają się modele, które dobrze wywołują narzędzia, ponieważ agent za ich pomocą edytuje pliki i wykonuje polecenia.

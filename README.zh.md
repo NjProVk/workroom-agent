@@ -6,8 +6,8 @@
 
 **在你自己的 GPU 上运行 AI 智能体的桌面应用。**
 
-使用你自己的模型、文件和电脑。智能体会读取代码，在获得你批准后修改代码，<br>
-执行命令，并让 llama.cpp 的提示词缓存保持可用，使长对话也能快速响应。
+面向本地模型的编程智能体：读取你的代码，经你批准后修改，并执行命令。<br>
+它让 llama.cpp 的提示词缓存保持可用，长对话也能快速响应。
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
@@ -21,7 +21,7 @@
 
 [English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · **中文**
 
-[下载](#download) · [为什么使用](#why-workroom-agent) · [功能演示](#see-it-work) · [全部功能](#all-features) · [常见问题](#faq)
+[下载](#download) · [功能概览](#what-it-does) · [功能演示](#see-it-work) · [全部功能](#all-features) · [常见问题](#faq)
 
 </div>
 
@@ -31,59 +31,17 @@
 
 <sub>一条消息就能看到基于实际代码制订的计划和任务清单、在本次会话获批的编辑、运行前展示的每条命令、通过的测试，以及各自在单独标签页中的每项更改。视频录自应用本身，只有模型回复是预先编排的，以控制视频长度（[scripts/demo](scripts/demo)）。</sub>
 
-## 为什么使用 Workroom Agent
+<a name="what-it-does"></a>
+## 功能概览
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **本地运行。** 聊天、设置和 API 密钥都保存在你的磁盘上。应用只连接你选择的模型服务器（llama.cpp、Ollama、Strata 或任何兼容 OpenAI 的 API），以及你自己开启的服务，例如通知。
+- **单张 GPU 也够快。** 智能体常常让 llama.cpp 重新读取整段对话。Workroom Agent 让每次请求的提示词开头保持一致：规划步骤共用这个开头，工具列表也不变。服务器可以复用缓存，每条回答都会显示有多少 token 来自缓存。
+- **审批与撤销。** 编辑和命令可以先等你批准。你可以逐块查看改动，撤销整轮操作（包括其命令所做的更改），并为每个工具设置规则：允许、询问或拒绝。
+- **可自定义。** 主题、图标、带独立标签页和面板的扩展，以及工具调用前后的钩子。界面已翻译成 15 种语言。
+- **通知。** Telegram、ntfy、Matrix、Zulip、Slack、Discord、Gotify、Pushover、电子邮件、Lark、飞书、Mattermost 或 Webhook。审批和问题可以在 ntfy、Matrix、Zulip、Telegram 或你自己的服务器上直接回复。新增一个服务只需一个 Python 文件。
+- **自动化。** Webhook 可以从 CI、cron 或任何脚本启动智能体。流程图把多个智能体连成一个流程，例如一个开发者和一个使用其他模型的审阅者。`--server` 可在无窗口模式下运行全部功能。
 
-### 🏠 数据留在你的电脑上
-
-聊天、设置、密钥和代码都保存在你的磁盘上。应用只连接**你**指定的模型服务器，可以是你 GPU 上的 llama.cpp、Ollama 或任何兼容 OpenAI 的 API。只有在你启用相应功能时，它才会连接其他服务，例如 Telegram 通知或你自己的语音服务器。
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ 为单 GPU 设计
-
-独立的规划提示词、不断变化的工具列表，或写进系统提示词的模式，都容易让 llama.cpp 重新读取整段对话。这里的规划请求和工作请求共用前缀，工具保持不变，模式随你的消息一起发送，因此服务器能在缓存中找到提示词。**每条回复都会显示缓存命中量，以及丢失缓存的原因。**
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🛡️ 由你掌控
-
-每次编辑和每条命令都可以在输入框正上方等待你的批准。你可以逐段查看更改，**撤销整个回合**（包括控制台命令造成的更改），并设置总是允许、总是询问或禁止的规则。
-
-</td>
-<td valign="top">
-
-### 🎨 按自己的习惯定制
-
-你可以自己制作主题，也可以请 AI 生成。应用支持自定义图标、徽标和思考动画，支持为标签页和面板添加扩展，还能在工具调用前后运行钩子。界面提供 **15 种语言**。
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 📱 在手机上回复
-
-可通过 Telegram、ntfy、Matrix、Zulip、Slack、Discord、Gotify、Pushover、电子邮件、Lark、Feishu、Mattermost 或自定义 webhook 接收通知。你可以直接从 ntfy、Matrix、Zulip、Telegram 或自己的服务器批准、拒绝操作或回答智能体的问题。接入其他服务只需一个 Python 文件。
-
-</td>
-<td valign="top">
-
-### 🔁 自动执行任务
-
-**Webhooks** 可以从外部启动智能体。例如，抓取脚本出错后发送日志，智能体修复代码并推送更改。**流程图**将各有提示词和工具的智能体模块串联成团队，依次规划、执行和审核，直到结果符合完成条件。使用 `--server` 可在无窗口模式下运行。
-
-</td>
-</tr>
-</table>
-
+<a name="see-it-work"></a>
 ## 功能演示
 
 ### 半分钟即可开始
@@ -151,6 +109,7 @@ English、العربية、বাংলা、Deutsch、Español、Français、�
 
 ![依次展示全部十五种界面语言](docs/media/languages.gif)
 
+<a name="download"></a>
 ## 下载
 
 可直接运行的构建包在 **[发布页面](https://github.com/NjProVk/workroom-agent/releases/latest)**，内含 Python 和应用运行所需的所有组件。
@@ -220,6 +179,7 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 
 </details>
 
+<a name="all-features"></a>
 ## 全部功能
 
 <details>
@@ -291,6 +251,7 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 
 </details>
 
+<a name="faq"></a>
 ## FAQ
 
 **支持哪些模型？** 任何通过兼容 OpenAI 的 API 提供的模型。应用针对 llama.cpp 的 `llama-server` 优化，支持其提示词缓存、槽位及 token 计数。Ollama、OpenRouter 和其他兼容服务器也可以使用。擅长工具调用的模型效果更好，因为智能体通过工具编辑文件和执行命令。

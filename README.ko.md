@@ -6,8 +6,8 @@
 
 **내 GPU에서 AI 에이전트를 실행하는 데스크톱 앱입니다.**
 
-내 모델, 내 파일, 내 컴퓨터를 사용합니다. 에이전트가 코드를 읽고 승인을 받아 수정하며,<br>
-명령을 실행하고 llama.cpp의 프롬프트 캐시를 유지해 긴 채팅에서도 빠르게 응답합니다.
+로컬 모델을 위한 코딩 에이전트입니다. 코드를 읽고, 승인을 받아 수정하고, 명령을 실행합니다.<br>
+llama.cpp의 프롬프트 캐시를 유지해 긴 채팅도 빠르게 응답합니다.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
@@ -21,7 +21,7 @@
 
 [English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · **한국어** · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-[다운로드](#download) · [사용 이유](#why-workroom-agent) · [사용 예시](#see-it-work) · [전체 기능](#all-features) · [FAQ](#faq)
+[다운로드](#download) · [주요 기능](#what-it-does) · [사용 예시](#see-it-work) · [전체 기능](#all-features) · [FAQ](#faq)
 
 </div>
 
@@ -31,59 +31,17 @@
 
 <sub>메시지 하나로 실제 코드에 기반한 계획과 작업 목록, 세션 동안 승인된 수정, 실행 전에 표시되는 각 명령, 통과한 테스트, 변경 사항별 탭을 볼 수 있습니다. 앱 자체에서 녹화했으며, 영상 길이를 줄이기 위해 모델 답변만 미리 작성했습니다([scripts/demo](scripts/demo)).</sub>
 
-## Workroom Agent를 사용하는 이유
+<a name="what-it-does"></a>
+## 주요 기능
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **로컬.** 채팅, 설정, API 키는 내 디스크에 저장됩니다. 앱은 직접 고른 모델 서버(llama.cpp, Ollama, Strata 또는 OpenAI 호환 API)와 직접 켠 서비스(예: 알림)에만 연결합니다.
+- **GPU 한 장으로도 빠르게.** 에이전트는 llama.cpp가 대화 전체를 다시 읽게 만드는 경우가 많습니다. Workroom Agent는 요청마다 프롬프트 앞부분을 똑같이 유지합니다. 계획 단계도 같은 앞부분을 쓰고, 도구 목록도 바뀌지 않습니다. 서버는 캐시를 재사용하고, 각 답변에 캐시에서 온 토큰 수가 표시됩니다.
+- **승인과 되돌리기.** 편집과 명령은 승인을 기다리게 할 수 있습니다. 변경 사항을 조각별로 검토하고, 턴 전체를 되돌리고(명령이 바꾼 내용 포함), 도구마다 허용·확인·거부 규칙을 정할 수 있습니다.
+- **원하는 대로.** 테마, 아이콘, 자체 탭과 패널을 갖춘 확장 기능, 도구 호출 전후의 훅을 지원합니다. 인터페이스는 15개 언어로 번역되어 있습니다.
+- **알림.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, 이메일, Lark, Feishu, Mattermost 또는 웹훅. 승인과 질문에는 ntfy, Matrix, Zulip, Telegram 또는 직접 운영하는 서버에서 답할 수 있습니다. 새 서비스는 Python 파일 하나로 추가됩니다.
+- **자동화.** 웹훅으로 CI, cron 또는 아무 스크립트에서나 에이전트를 시작합니다. 워크플로는 여러 에이전트를 하나의 흐름으로 묶습니다. 예를 들어 개발자와 다른 모델을 쓰는 리뷰어입니다. `--server`는 창 없이 모두 실행합니다.
 
-### 🏠 데이터는 내 컴퓨터에 남습니다
-
-채팅, 설정, 키, 코드는 디스크에 저장됩니다. 앱은 **직접** 지정한 모델 서버에 연결합니다. 내 GPU에서 실행하는 llama.cpp, Ollama 또는 OpenAI 호환 API를 사용할 수 있습니다. Telegram 알림이나 개인 음성 인식 서버 같은 다른 서비스는 직접 켠 경우에만 연결합니다.
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ GPU 한 대에 맞춘 설계
-
-별도 계획 프롬프트나 바뀌는 도구 목록, 시스템 프롬프트에 들어간 모드 때문에 llama.cpp가 전체 대화를 다시 읽는 일이 생깁니다. 이 앱에서는 계획과 실행 요청의 앞부분이 같고, 도구 목록이 고정되며, 모드는 메시지와 함께 전달됩니다. 따라서 서버가 캐시에서 프롬프트를 찾을 수 있습니다. **각 답변에는 캐시에서 읽은 양과 캐시가 손실된 이유가 표시됩니다.**
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🛡️ 작업을 직접 제어합니다
-
-수정이나 명령마다 입력창 바로 위에서 승인을 기다리게 할 수 있습니다. 변경을 구간별로 확인하고 콘솔 명령이 만든 변경까지 **한 턴 전체를 되돌리세요**. 항상 허용, 항상 확인, 항상 거부 규칙을 정할 수 있습니다.
-
-</td>
-<td valign="top">
-
-### 🎨 원하는 모습으로 바꿉니다
-
-테마를 직접 만들거나 AI에게 맡길 수 있습니다. 아이콘과 로고, 생각 중 애니메이션을 바꾸고, 탭이나 패널을 추가하는 확장 기능과 도구 호출 전후에 실행하는 훅을 사용할 수 있습니다. 인터페이스는 **15개 언어**를 지원합니다.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 📱 휴대폰에서 답합니다
-
-Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, 이메일, Lark, Feishu, Mattermost 또는 사용자 웹훅으로 알림을 받습니다. ntfy, Matrix, Zulip, Telegram이나 개인 서버에서 바로 작업을 승인하거나 거부하고 에이전트 질문에 답할 수 있습니다. 다른 서비스를 추가하는 데는 Python 파일 하나면 됩니다.
-
-</td>
-<td valign="top">
-
-### 🔁 작업을 자동화합니다
-
-**웹훅**으로 외부에서 에이전트를 시작할 수 있습니다. 예를 들어 스크레이퍼가 오류 로그를 보내면 에이전트가 코드를 고치고 변경 사항을 푸시합니다. **워크플로**는 각자 프롬프트와 도구가 있는 에이전트 블록을 연결합니다. 이 팀은 완료 조건을 충족할 때까지 계획하고 구현하고 검토합니다. `--server`로 창 없이 실행할 수 있습니다.
-
-</td>
-</tr>
-</table>
-
+<a name="see-it-work"></a>
 ## 사용 예시
 
 ### 30초 만에 준비
@@ -151,6 +109,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![15개 언어로 차례로 바뀌는 인터페이스](docs/media/languages.gif)
 
+<a name="download"></a>
 ## 다운로드
 
 바로 실행할 수 있는 빌드는 **[릴리스 페이지](https://github.com/NjProVk/workroom-agent/releases/latest)**에 있습니다. Python과 앱에 필요한 구성 요소가 포함되어 있습니다.
@@ -220,6 +179,7 @@ macOS와 Linux 빌드에서는 실행기에 `--cli`를 붙입니다(`./workroom-
 
 </details>
 
+<a name="all-features"></a>
 ## 전체 기능
 
 <details>
@@ -291,6 +251,7 @@ macOS와 Linux 빌드에서는 실행기에 `--cli`를 붙입니다(`./workroom-
 
 </details>
 
+<a name="faq"></a>
 ## FAQ
 
 **어떤 모델을 사용할 수 있나요?** OpenAI 호환 API를 제공하는 모델이면 됩니다. 앱은 llama.cpp의 `llama-server`에 맞춰져 있으며 프롬프트 캐시, 슬롯, 토큰 계산을 지원합니다. Ollama, OpenRouter와 다른 호환 서버도 동작합니다. 에이전트가 도구로 파일을 편집하고 명령을 실행하므로 도구 호출을 잘하는 모델이 적합합니다.

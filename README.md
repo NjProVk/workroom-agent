@@ -6,8 +6,8 @@
 
 **A desktop workroom for AI agents that run on your own GPU.**
 
-Your model, your files, your machine — and an agent that reads the code, edits it with your approval,<br>
-runs the commands and keeps llama.cpp's prompt cache warm, so a long chat stays fast.
+A coding agent for local models: it reads your code, edits it with your approval and runs commands.<br>
+It keeps llama.cpp's prompt cache warm, so long chats stay fast.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
@@ -21,7 +21,7 @@ runs the commands and keeps llama.cpp's prompt cache warm, so a long chat stays 
 
 **English** · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-[Download](#download) · [Why](#why-workroom-agent) · [See it work](#see-it-work) · [All features](#all-features) · [FAQ](#faq)
+[Download](#download) · [What it does](#what-it-does) · [See it work](#see-it-work) · [All features](#all-features) · [FAQ](#faq)
 
 </div>
 
@@ -33,71 +33,14 @@ runs the commands and keeps llama.cpp's prompt cache warm, so a long chat stays 
 shown before it runs, the tests passing, and every change in a tab of its own. Recorded from the app itself; only the model's replies are scripted, to keep
 the clip short ([scripts/demo](scripts/demo)).</sub>
 
-## Why Workroom Agent
+## What it does
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 🏠 Nothing leaves your computer
-
-Chats, settings, keys and code stay on your disk. The app talks to the model server **you** point it at
-— llama.cpp on your GPU, Ollama, or any OpenAI-compatible API — and to nothing else unless you switch
-it on (Telegram notifications, your own speech server).
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ Built for one GPU
-
-An agent easily makes llama.cpp read the whole conversation again: a planner with its own prompt, a
-tool list that changes, a mode written into the system prompt. Here the planning request shares the
-working request's prefix, the tools never change, and the mode travels with your message — so the
-server finds the prompt in its cache. **Every answer shows how much came from the
-cache, and why anything was lost.**
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🛡️ You stay in charge
-
-Each edit and command can wait for your OK, right above the message field. Review changes hunk by
-hunk, **undo a whole turn** — including what console commands changed — and set rules: always allow,
-always ask, never.
-
-</td>
-<td valign="top">
-
-### 🎨 Yours to shape
-
-Themes (or let an AI write one for you), your own icons, logo and "thinking" animations, extensions
-that add tabs and panels, hooks before and after tool calls, and an interface in **15 languages**.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 📱 Answer from your phone
-
-Notifications through Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail,
-Lark, Feishu, Mattermost or your own webhook — and approve, deny or answer the agent's question
-right from ntfy, Matrix, Zulip, Telegram or your server. Any other service is one Python file.
-
-</td>
-<td valign="top">
-
-### 🔁 Automate it
-
-**Webhooks** start the agent from outside — a broken scraper posts its log, the agent fixes it and
-pushes. **Schemes** chain agent blocks with their own prompts and tools into a team that plans,
-builds and reviews until the result counts as done. `--server` runs it all without a window.
-
-</td>
-</tr>
-</table>
+- **Local.** Chats, settings and API keys are stored on your disk. The app connects only to the model server you choose (llama.cpp, Ollama, Strata or any OpenAI-compatible API) and to services you turn on yourself, such as notifications.
+- **Fast on one GPU.** Agents often make llama.cpp read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, and the tool list does not change. The server reuses its cache, and each answer shows how many tokens came from it.
+- **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
+- **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
+- **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost or a webhook. Approvals and questions can be answered from ntfy, Matrix, Zulip, Telegram or your own server. Adding another service takes one Python file.
+- **Automation.** Webhooks start the agent from CI, cron or any script. Schemes connect several agents into one workflow, for example a developer and a reviewer on another model. `--server` runs everything without a window.
 
 ## See it work
 

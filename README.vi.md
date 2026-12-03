@@ -6,8 +6,8 @@
 
 **Ứng dụng máy tính cho các tác nhân AI chạy trên GPU của bạn.**
 
-Mô hình, tệp và máy tính của bạn. Tác nhân đọc mã, chỉnh sửa khi được bạn cho phép,<br>
-chạy lệnh và giữ prompt trong bộ nhớ đệm của llama.cpp để cuộc trò chuyện dài vẫn phản hồi nhanh.
+Tác nhân lập trình cho mô hình cục bộ: đọc mã của bạn, chỉnh sửa khi được bạn cho phép và chạy lệnh.<br>
+Nó giữ bộ nhớ đệm prompt của llama.cpp luôn sẵn sàng, nên cuộc trò chuyện dài vẫn phản hồi nhanh.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
@@ -21,7 +21,7 @@ chạy lệnh và giữ prompt trong bộ nhớ đệm của llama.cpp để cu�
 
 [English](README.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [हिन्दी](README.hi.md) · [한국어](README.ko.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · **Tiếng Việt** · [中文](README.zh.md)
 
-[Tải xuống](#download) · [Vì sao](#why-workroom-agent) · [Xem cách hoạt động](#see-it-work) · [Tất cả tính năng](#all-features) · [FAQ](#faq)
+[Tải xuống](#download) · [Làm được gì](#what-it-does) · [Xem cách hoạt động](#see-it-work) · [Tất cả tính năng](#all-features) · [FAQ](#faq)
 
 </div>
 
@@ -31,59 +31,17 @@ chạy lệnh và giữ prompt trong bộ nhớ đệm của llama.cpp để cu�
 
 <sub>Một tin nhắn: kế hoạch dựa trên mã thật, danh sách việc cần làm, một chỉnh sửa được phép trong phiên, từng lệnh hiện ra trước khi chạy, kiểm thử đạt và mỗi thay đổi nằm trong một tab riêng. Video được ghi từ chính ứng dụng. Chỉ phần trả lời của mô hình được soạn sẵn để video ngắn hơn ([scripts/demo](scripts/demo)).</sub>
 
-## Vì sao dùng Workroom Agent
+<a name="what-it-does"></a>
+## Làm được gì
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **Cục bộ.** Cuộc trò chuyện, cài đặt và khóa API được lưu trên ổ đĩa của bạn. Ứng dụng chỉ kết nối tới máy chủ mô hình bạn chọn (llama.cpp, Ollama, Strata hoặc bất kỳ API tương thích OpenAI nào) và các dịch vụ bạn tự bật, như thông báo.
+- **Nhanh trên một GPU.** Các tác nhân thường khiến llama.cpp đọc lại toàn bộ cuộc trò chuyện. Workroom Agent giữ phần đầu prompt giống nhau giữa các yêu cầu: bước lập kế hoạch dùng chung phần đó và danh sách công cụ không đổi. Máy chủ dùng lại bộ nhớ đệm, và mỗi câu trả lời cho biết bao nhiêu token lấy từ đó.
+- **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi) và đặt quy tắc cho từng công cụ: cho phép, hỏi hoặc từ chối.
+- **Tùy biến.** Giao diện màu, biểu tượng, tiện ích mở rộng có thẻ và bảng riêng, cùng hook trước và sau khi gọi công cụ. Giao diện được dịch sang 15 ngôn ngữ.
+- **Thông báo.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook. Bạn có thể trả lời phê duyệt và câu hỏi từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của riêng bạn. Thêm một dịch vụ mới chỉ cần một tệp Python.
+- **Tự động hóa.** Webhook khởi động tác nhân từ CI, cron hay bất kỳ script nào. Sơ đồ nối nhiều tác nhân thành một quy trình, ví dụ một lập trình viên và một người duyệt chạy trên mô hình khác. `--server` chạy mọi thứ mà không cần cửa sổ.
 
-### 🏠 Dữ liệu ở lại trên máy bạn
-
-Cuộc trò chuyện, cài đặt, khóa và mã nằm trên ổ đĩa của bạn. Ứng dụng kết nối với máy chủ mô hình do **bạn** chỉ định, chẳng hạn llama.cpp trên GPU của bạn, Ollama hoặc API tương thích OpenAI. Các dịch vụ khác, như thông báo Telegram và máy chủ nhận dạng giọng nói của bạn, chỉ được dùng khi bạn bật.
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ Thiết kế cho một GPU
-
-Prompt lập kế hoạch riêng, danh sách công cụ thay đổi hoặc chế độ viết trong prompt hệ thống đều có thể khiến llama.cpp đọc lại cả cuộc trò chuyện. Ở đây, yêu cầu lập kế hoạch và yêu cầu làm việc có cùng phần đầu, danh sách công cụ giữ nguyên và chế độ đi kèm tin nhắn của bạn. Vì thế máy chủ tìm được prompt trong bộ nhớ đệm. **Mỗi câu trả lời cho biết phần nào lấy từ bộ nhớ đệm và vì sao có phần bị mất.**
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🛡️ Bạn quyết định
-
-Mỗi chỉnh sửa và lệnh có thể chờ bạn cấp quyền ngay phía trên ô soạn tin. Xem thay đổi từng phần, **hoàn tác cả một lượt**, kể cả các thay đổi do lệnh trong bảng điều khiển gây ra, và đặt quy tắc luôn cho phép, luôn hỏi hoặc luôn từ chối.
-
-</td>
-<td valign="top">
-
-### 🎨 Tùy chỉnh theo ý bạn
-
-Tạo giao diện chủ đề hoặc nhờ AI viết, dùng biểu tượng, logo và ảnh động suy luận của riêng bạn, thêm tab và bảng bằng tiện ích mở rộng, chạy hook trước và sau lệnh gọi công cụ. Giao diện hỗ trợ **15 ngôn ngữ**.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 📱 Trả lời từ điện thoại
-
-Nhận thông báo qua Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook riêng. Bạn có thể cho phép, từ chối hoặc trả lời câu hỏi của tác nhân ngay từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của mình. Thêm dịch vụ khác chỉ cần một tệp Python.
-
-</td>
-<td valign="top">
-
-### 🔁 Tự động hóa công việc
-
-**Webhook** khởi chạy tác nhân từ bên ngoài. Ví dụ, một trình thu thập dữ liệu bị lỗi gửi nhật ký để tác nhân sửa và đẩy thay đổi lên kho. **Sơ đồ** nối các khối tác nhân có prompt và công cụ riêng thành một nhóm lập kế hoạch, thực hiện và kiểm tra tới khi đạt tiêu chí hoàn tất. `--server` chạy mọi thứ mà không mở cửa sổ.
-
-</td>
-</tr>
-</table>
-
+<a name="see-it-work"></a>
 ## Xem cách hoạt động
 
 ### Sẵn sàng sau nửa phút
@@ -151,6 +109,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![Giao diện lần lượt hiển thị bằng cả mười lăm ngôn ngữ](docs/media/languages.gif)
 
+<a name="download"></a>
 ## Tải xuống
 
 Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com/NjProVk/workroom-agent/releases/latest)**. Chúng có sẵn Python và mọi thành phần ứng dụng cần.
@@ -220,6 +179,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 
 </details>
 
+<a name="all-features"></a>
 ## Tất cả tính năng
 
 <details>
@@ -291,6 +251,7 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 
 </details>
 
+<a name="faq"></a>
 ## FAQ
 
 **Mô hình nào dùng được?** Bất kỳ mô hình nào có API tương thích OpenAI. Ứng dụng được tối ưu cho `llama-server` của llama.cpp và hỗ trợ bộ nhớ đệm prompt, slot và số đếm token của nó. Ollama, OpenRouter và các máy chủ tương thích khác cũng hoạt động. Mô hình gọi công cụ tốt cho kết quả tốt hơn vì tác nhân chỉnh sửa tệp và chạy lệnh qua công cụ.
