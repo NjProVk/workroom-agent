@@ -250,6 +250,8 @@
   "timeout": "Hết thời gian",
   "embeddedBrowser": "Trình duyệt MCP nhúng",
   "embeddedBrowserHelp": "Hiện tiến trình máy chủ MCP trình duyệt và các thẻ trong giao diện. Áp dụng khi tiến trình phiên khởi động lần tới.",
+  "browserPrivacy": "Bảo vệ dấu vân tay trình duyệt",
+  "browserPrivacyHelp": "Trang web thấy một hồ sơ trình duyệt nhất quán (user agent, ngôn ngữ, múi giờ, CPU, bộ nhớ, WebGL) thay vì giá trị thật của máy này. Bật theo mặc định; chỉ tắt khi một trang web không hoạt động với nó. Áp dụng khi tiến trình phiên khởi động lần tới.",
   "workspaceManage": "Không gian làm việc",
   "workspaceNew": "Không gian làm việc mới",
   "workspaceName": "Tên",

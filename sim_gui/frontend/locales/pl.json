@@ -253,6 +253,8 @@
   "timeout": "Przekroczono limit czasu",
   "embeddedBrowser": "Wbudowana przeglądarka MCP",
   "embeddedBrowserHelp": "Pokazuj proces serwera MCP przeglądarki i jego karty w interfejsie. Obowiązuje od kolejnego uruchomienia procesu sesji.",
+  "browserPrivacy": "Ochrona odcisku przeglądarki",
+  "browserPrivacyHelp": "Strony widzą jeden spójny profil przeglądarki (user agent, języki, strefa czasowa, procesor, pamięć, WebGL) zamiast wartości tego komputera. Domyślnie włączona; wyłącz ją tylko wtedy, gdy jakaś strona z nią nie działa. Obowiązuje od kolejnego uruchomienia procesu sesji.",
   "workspaceManage": "Obszary robocze",
   "workspaceNew": "Nowy obszar roboczy",
   "workspaceName": "Nazwa",

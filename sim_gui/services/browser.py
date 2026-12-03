@@ -44,7 +44,8 @@ def browser_source(value):
 def instrument_mcp(engine: Path, runtime: Path, options: dict):
     """For a recognized browser MCP stdio launch command: its screenshots and downloads go to the
     session's folder (never the server's own folder, which may be read-only where the app is
-    installed), and, with the browser tab on, it runs through the view relay."""
+    installed), its fingerprint protection follows Settings, and, with the browser tab on, it runs
+    through the view relay."""
     from agent_sim.mcp_client import client
     original = client._prepare_mcp_servers
 
@@ -59,7 +60,9 @@ def instrument_mcp(engine: Path, runtime: Path, options: dict):
                                  if browser_source(value) is not None), None)
             if source_index is None:
                 continue
-            config["env"] = {**config.get("env", {}), "BROWSER_MCP_DATA_DIR": str(runtime / "browser-data")}
+            # Fingerprint protection: on unless switched off in Settings -> Browser.
+            config["env"] = {**config.get("env", {}), "BROWSER_MCP_DATA_DIR": str(runtime / "browser-data"),
+                             "BROWSER_MCP_PRIVACY": "standard" if options.get("browser_privacy", True) else "off"}
             if not options.get("embedded_browser", True):
                 continue
             source = browser_source(arguments[source_index])

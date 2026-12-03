@@ -250,6 +250,8 @@
   "timeout": "시간 초과",
   "embeddedBrowser": "내장 MCP 브라우저",
   "embeddedBrowserHelp": "GUI에 브라우저 MCP 서버의 실제 프로세스와 탭을 표시합니다. 다음 세션 프로세스 시작 때 적용됩니다.",
+  "browserPrivacy": "지문 보호",
+  "browserPrivacyHelp": "웹페이지는 이 컴퓨터의 실제 값 대신 일관된 브라우저 프로필(사용자 에이전트, 언어, 시간대, CPU, 메모리, WebGL)을 봅니다. 기본으로 켜져 있으며, 어떤 사이트가 이 때문에 동작하지 않을 때만 끄세요. 다음 세션 프로세스 시작 때 적용됩니다.",
   "workspaceManage": "작업 공간 목록",
   "workspaceNew": "새 작업 공간",
   "workspaceName": "이름",

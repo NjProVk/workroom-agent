@@ -251,6 +251,8 @@
   "timeout": "Zeitlimit erreicht",
   "embeddedBrowser": "Integrierter MCP-Browser",
   "embeddedBrowserHelp": "Prozess und Tabs des Browser-MCP-Servers in der GUI anzeigen. Wirksam beim nächsten Start des Sitzungsprozesses.",
+  "browserPrivacy": "Fingerabdruck-Schutz",
+  "browserPrivacyHelp": "Seiten sehen ein einheitliches Browserprofil (User-Agent, Sprachen, Zeitzone, CPU, Arbeitsspeicher, WebGL) statt der Werte dieses Computers. Standardmäßig an; schalte ihn nur aus, wenn eine Seite damit nicht funktioniert. Wirksam beim nächsten Start des Sitzungsprozesses.",
   "workspaceManage": "Arbeitsbereiche",
   "workspaceNew": "Neuer Arbeitsbereich",
   "workspaceName": "Name",

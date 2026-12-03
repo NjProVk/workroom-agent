@@ -252,6 +252,8 @@
   "timeout": "Tempo esgotado",
   "embeddedBrowser": "Navegador MCP integrado",
   "embeddedBrowserHelp": "Exibe o processo do servidor MCP do navegador e suas abas na interface. Entra em vigor na próxima inicialização do processo da sessão.",
+  "browserPrivacy": "Proteção da impressão digital",
+  "browserPrivacyHelp": "As páginas veem um perfil de navegador consistente (user agent, idiomas, fuso horário, CPU, memória, WebGL) em vez dos valores deste computador. Ativada por padrão; desative só se algum site não funcionar com ela. Entra em vigor na próxima inicialização do processo da sessão.",
   "workspaceManage": "Espaços de trabalho",
   "workspaceNew": "Novo espaço de trabalho",
   "workspaceName": "Nome",

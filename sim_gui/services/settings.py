@@ -53,7 +53,7 @@ DEFAULTS = {
     "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",
     "model_context_tokens": 200000, "max_tool_concurrency": 10,
-    "embedded_browser": True, "interface_gpu": True, "composer_markdown": False,
+    "embedded_browser": True, "browser_privacy": True, "interface_gpu": True, "composer_markdown": False,
     # A command the agent left running in the background ends after its answer: start the next turn with it.
     "background_auto_continue": True,
     # The user's own themes over the built-in light and dark ones (Settings -> Appearance).

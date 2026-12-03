@@ -88,6 +88,19 @@ def test_the_browser_keeps_its_files_in_the_session_folder(tmp_path, monkeypatch
         assert relayed is embedded
 
 
+def test_fingerprint_protection_is_on_unless_switched_off_in_settings(tmp_path, monkeypatch):
+    from agent_sim.mcp_client import client
+    from sim_gui.services import browser
+    from sim_gui.services.settings import DEFAULTS
+    assert DEFAULTS["browser_privacy"] is True
+    servers = {"browser": {"command": "py", "args": [str(browser.BUNDLED_SERVER)], "env": {}}}
+    for options, expected in (({}, "standard"), ({"browser_privacy": True}, "standard"), ({"browser_privacy": False}, "off")):
+        monkeypatch.setattr(client, "_prepare_mcp_servers",
+                            lambda given: {name: {**config, "env": dict(config["env"])} for name, config in given.items()})
+        browser.instrument_mcp(tmp_path, tmp_path / "session", {"embedded_browser": False, **options})
+        assert client._prepare_mcp_servers(servers)["browser"]["env"]["BROWSER_MCP_PRIVACY"] == expected
+
+
 def test_a_configuration_of_the_same_name_replaces_the_apps_own(tmp_path):
     bundled = {"desktop-pilot": {"transport": "stdio", "command": "py", "args": ["-m", "desktop_pilot"], "env": {}}}
     assert mcp_service.configured_servers(tmp_path, {}, bundled) == bundled

@@ -251,6 +251,8 @@
   "timeout": "Timed out",
   "embeddedBrowser": "Embedded MCP browser",
   "embeddedBrowserHelp": "Show the browser MCP server's real process and tabs inside the GUI. Applies on the next session process start.",
+  "browserPrivacy": "Fingerprint protection",
+  "browserPrivacyHelp": "Pages see one consistent browser profile (user agent, languages, time zone, CPU, memory, WebGL) instead of this computer's own values. On by default; switch it off only when a site does not work with it. Applies on the next session process start.",
   "workspaceManage": "Workspaces",
   "workspaceNew": "New workspace",
   "workspaceName": "Name",

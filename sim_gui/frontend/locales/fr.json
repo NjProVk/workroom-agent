@@ -252,6 +252,8 @@
   "timeout": "Délai dépassé",
   "embeddedBrowser": "Navigateur MCP intégré",
   "embeddedBrowserHelp": "Affiche le processus du serveur MCP du navigateur et ses onglets dans l’interface. S’applique au prochain démarrage du processus de session.",
+  "browserPrivacy": "Protection de l’empreinte",
+  "browserPrivacyHelp": "Les pages voient un profil de navigateur cohérent (agent utilisateur, langues, fuseau horaire, processeur, mémoire, WebGL) au lieu des valeurs de cet ordinateur. Activée par défaut ; désactivez-la seulement si un site ne fonctionne pas avec elle. S’applique au prochain démarrage du processus de session.",
   "workspaceManage": "Espaces de travail",
   "workspaceNew": "Nouvel espace de travail",
   "workspaceName": "Nom",

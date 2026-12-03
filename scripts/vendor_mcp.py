@@ -26,7 +26,7 @@ PINS = FOLDER / "versions.json"
 SERVERS = {
     "desktop-pilot": {"repository": "NjProVk/desktop-pilot-mcp", "tag": "v0.1.1",
                       "files": ["LICENSE", "pyproject.toml", "src/desktop_pilot"]},
-    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.1.2",
+    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.1.3",
                 "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp", "easybrowser"]},
 }
 # Servers that run with packages of their own (see above): their requirements.txt comes from

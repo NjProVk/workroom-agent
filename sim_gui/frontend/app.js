@@ -3592,6 +3592,7 @@
         html +=
           `<p class="settings-description">${escape(t("sameMcpBrowser"))}</p>` +
           toggle("embedded_browser", "embeddedBrowser", "embeddedBrowserHelp") +
+          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp") +
           `<div class="notice-block">${escape(t("enableBrowserMcp"))}</div><button class="btn" data-action="settings-tab" data-tab="mcp">${escape(t("mcp"))}</button>`;
         break;
       case "permissions":
