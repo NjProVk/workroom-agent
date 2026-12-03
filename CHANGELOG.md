@@ -10,68 +10,65 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
-- **Apache License 2.0.** Use it, change it and share it, also in commercial work.
-- **The agent can always ask you.** `ask_user` is part of the engine now; no MCP server is needed
-  for questions with one-tap answers.
-- **Deep research at hand**: a switch beside "Plan" under the prompt, no trip to Settings.
-- **Statistics you can point at.** A card over each day's bar with all its figures; a click shows
-  that day alone in the cards below.
-- **A new logo**: two crossing ribbons, on the app's icon, the installers, the window and the README.
-  On the welcome screen it moves, and stands still when the system asks for less motion.
-- **One download per system.** Windows installer and portable zip, macOS disk images for Apple
-  silicon and Intel, Linux AppImage and tar.gz — each with its own Python inside, so nothing else
-  needs installing. A light source archive for those who run it on their own Python.
-- **First-run setup.** Pick the language, find a model server on this computer or a cloud provider,
-  choose a project folder and start the first task.
-- **Notification channels.** ntfy, Gotify, Pushover, Slack, Discord, Mattermost, e-mail, Lark,
-  Feishu, Matrix, Zulip and a generic webhook. Two-way channels answer approvals and the agent's
-  questions from your phone. Your own channel is one Python file.
-- **Webhooks.** Outside services start the agent with a call; `main.py --server` runs without a
+- Release builds for Windows (installer and portable zip), macOS (Apple silicon and Intel) and
+  Linux (AppImage and tar.gz). Each one includes Python, so nothing else has to be installed. A
+  source archive is available for running on your own Python.
+- First-run setup: language, model server (found on this computer or a cloud provider), project
+  folder and a first task.
+- Notification channels: ntfy, Gotify, Pushover, Slack, Discord, Mattermost, e-mail, Lark, Feishu,
+  Matrix, Zulip and a generic webhook. Two-way channels can answer approvals and the agent's
+  questions. A new channel is one Python file.
+- Webhooks that start the agent from other services. `main.py --server` runs the app without a
   window.
-- **Schemes.** Several agents in one flow — a reviewer on its own model, conditions in plain words,
-  a run sent back for another pass.
-- **Console mode.** `main.py --cli` (and `start-cli`, `workroom-cli.cmd` in the Windows builds) runs
-  the engine in a terminal, without the window.
-- **Fifteen languages** across the interface, the engine's messages and approvals, the built-in
-  extensions, the README and the user guide: English, العربية, বাংলা, Deutsch, Español,
-  Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt, 中文.
-- **Translations for extensions.** An extension ships `locales/<language>.json` and reads its words
-  with `Workroom.t(key)`.
-- **Update check** against GitHub Releases, and **settings export and import** without secrets.
-- Five more themes: Polar Pulse, Signal Orange, Graphite & Ultraviolet, Night Edition, Quiet
+- Schemes: several agents in one workflow, each block with its own model, prompt and tools, and
+  conditions between blocks.
+- Console mode: `main.py --cli` (`start-cli`, or `workroom-cli.cmd` in the Windows builds) runs the
+  engine in a terminal.
+- Interface, engine messages, built-in extensions, README and user guide in 15 languages: English,
+  العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська,
+  اردو, Tiếng Việt, 中文.
+- Extensions can ship their own translations (`locales/<language>.json`, read with
+  `Workroom.t(key)`).
+- `ask_user` is now built into the engine, so the agent can ask questions (with one-tap answers)
+  without a separate MCP server.
+- A deep research switch next to "Plan" under the prompt.
+- Statistics: hovering over a day's bar shows its numbers, and clicking it limits the cards below
+  to that day.
+- Update check against GitHub Releases, and settings export and import (secrets are left out).
+- New logo, used for the app icon, the installers, the window and the README. The welcome screen
+  shows an animated version unless the system asks for reduced motion.
+- Five more themes: Polar Pulse, Signal Orange, Graphite & Ultraviolet, Night Edition and Quiet
   Graphite.
+- Apache License 2.0.
 
 ### Changed
 
-- **Notifications come from the app itself**, with its name and logo, and a click opens the app on
-  that chat. They were the browser's, and a click opened a browser page.
-- **The built-in light and dark themes take the logo's colours**: slate and navy with its
-  teal-green.
-- **"Context breakdown" adds up with the model server's count**, and shows apart what the last turn's
-  tool calls and results took: they stay in the chat to read but leave the context when the turn
-  ends (unless "Do not shrink the context between messages" is on).
-- Deleting a theme asks first.
-- The engine lives in this repository (`agent_sim/`); one checkout runs the app, the console and
-  the tests.
-- The engine speaks the interface's language: approval cards, questions and notices arrive
-  translated, on every channel.
-- English is the language when nothing else is chosen; the setup picks the system's language.
+- Desktop notifications are shown by the app itself, with its name and icon. Clicking one opens
+  the chat in the app. Before, they came from the browser, and a click opened a browser page.
+- The built-in light and dark themes use the colours of the new logo.
+- "Context breakdown" now matches the model server's token count. It also shows how much the last
+  turn's tool calls and results took: they stay visible in the chat but are removed from the
+  context when the turn ends, unless "Do not shrink the context between messages" is on.
+- Deleting a theme asks for confirmation.
+- The engine is now part of this repository (`agent_sim/`).
+- Approval cards, questions and notices from the engine use the interface language.
+- English is the default language; the first-run setup picks the system language.
 - Voice input detects the spoken language by default.
-- Guides written for another AI (extensions, channels, webhooks, schemes, themes) are English in
-  every interface language.
-- Engine: LangChain 1.5; the server's real context size is read from llama.cpp; sampling settings
-  come from the app's settings.
+- Guides meant for other AI tools (extensions, channels, webhooks, schemes, themes) are in English
+  only.
+- Engine: LangChain 1.5. The context size is read from llama.cpp, and sampling settings come from
+  the app's settings.
 
 ### Fixed
 
-- The taskbar icon on Windows is sharp (it was the page's 16-pixel favicon, blown up), and a pinned
-  button starts Workroom Agent rather than the browser.
-- The two text boxes of "Stop thinking" in Settings have the app's style.
-- The chat no longer follows the mouse pointer after its scrollbar is released over an extension's
-  block or the browser tab.
-- Text typed while a chat is still opening is kept, not replaced by the chat's saved draft.
-- "Accept edits" mode now really approves file edits without asking.
-- Stopping a command waits for all its child processes.
+- The taskbar icon on Windows was blurry: it was the page's 16-pixel favicon scaled up. A pinned
+  taskbar button now starts Workroom Agent instead of the browser.
+- The two text boxes in Settings → "Stop thinking" were unstyled.
+- After dragging the chat's scrollbar and releasing it over an extension block or the browser tab,
+  the chat kept scrolling with the mouse.
+- Text typed while a chat was still loading was replaced by the chat's saved draft.
+- "Accept edits" mode still asked before file edits.
+- Stopping a command did not wait for its child processes.
 
 ## [0.3.0] - 2026-11-27
 
