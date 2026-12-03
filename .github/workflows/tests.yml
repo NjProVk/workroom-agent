@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: No private files or keys in the repository
@@ -42,9 +42,13 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    # GitHub's macOS runners are often short ("not acquired by Runner ... after multiple attempts").
+    # On ordinary pushes a macOS job that never gets a runner does not turn the run red; for a
+    # release tag it must pass like every other job (release.yml calls this workflow).
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.ref_type != 'tag' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -71,8 +75,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -93,7 +97,7 @@ jobs:
         run: python -m pytest tests -v --tb=short -rfE
       - name: Screenshots of the page tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: page-screenshots-${{ matrix.os }}
           path: .test-artifacts/

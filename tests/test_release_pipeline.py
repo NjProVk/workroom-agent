@@ -75,3 +75,7 @@ def test_nothing_is_built_until_every_test_passed():
     tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))
     # PyYAML reads the key "on" as True.
     assert "workflow_call" in tests[True] and {"checks", "engine", "app"} <= set(tests["jobs"])
+    # A job may be let off only when GitHub has no macOS runner for an ordinary push: never for a
+    # release tag, and never the app's own tests.
+    assert tests["jobs"]["engine"]["continue-on-error"] == "${{ matrix.os == 'macos-latest' && github.ref_type != 'tag' }}"
+    assert all("continue-on-error" not in job for name, job in tests["jobs"].items() if name != "engine")

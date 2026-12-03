@@ -34,8 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: The tag matches sim_gui/version.py and CHANGELOG.md
@@ -70,9 +70,9 @@ jobs:
       APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
       - name: The app and the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Python for the build script
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Qt to draw the icon
@@ -100,7 +100,7 @@ jobs:
         if: runner.os == 'Linux'
         run: python packaging/build_bundle.py source --out dist
       - name: Keep the files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: files-${{ matrix.os }}
           path: dist/WorkroomAgent-*
@@ -116,11 +116,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
