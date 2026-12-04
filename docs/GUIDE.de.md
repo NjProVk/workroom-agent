@@ -223,7 +223,7 @@ Die Oberfläche ist in 15 Sprachen verfügbar: Englisch, Russisch, Ukrainisch, P
 - `python scripts/locales.py missing <folder>` legt je Sprache eine Datei mit den unübersetzten Texten auf Englisch an, damit Sie sie separat übersetzen können.
 - `python scripts/locales.py merge <folder>` fügt die Übersetzungen ein und ordnet die Schlüssel wie in `en.json`.
 
-Die Engine schreibt Genehmigungskarten auf Russisch. In anderen Oberflächensprachen erstellt die App die Karte aus dem Aufruf mit Werkzeug und Argumenten, dem ursprünglichen Datei-Diff und Schaltflächenhinweisen in der Oberflächensprache. Der Engine-Text ist unter „Engine-Meldung“ aufklappbar. Text von rechts nach links (Arabisch und Urdu) erscheint in Nachrichten und Eingabefeld bei jeder Sprache korrekt. Die Oberfläche selbst wird für diese Sprachen noch nicht gespiegelt.
+Genehmigungskarten und andere Texte der Engine (Fragen, Hinweise und Konsolenausgaben) erscheinen in der Oberflächensprache. Die Karte zeigt die Angaben zum Aufruf, also das Werkzeug, seine Argumente und den Datei-Diff. Die Angaben der Engine zur Tastenbelegung erscheinen als Hinweise an den Schaltflächen. Text von rechts nach links (Arabisch und Urdu) erscheint in Nachrichten und Eingabefeld bei jeder Sprache korrekt. Die Oberfläche selbst wird für diese Sprachen noch nicht gespiegelt.
 
 Tastenkürzel ändern Sie in **Einstellungen → Tastenkürzel**. Standard:
 

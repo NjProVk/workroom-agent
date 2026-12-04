@@ -223,7 +223,7 @@ Narzędzie tłumaczeń [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` tworzy jeden plik na język z nieprzetłumaczonymi ciągami po angielsku, do osobnego przetłumaczenia.
 - `python scripts/locales.py merge <folder>` włącza przetłumaczone pliki z powrotem w kolejności kluczy z `en.json`.
 
-Silnik przygotowuje karty zgody po rosyjsku. W innych językach interfejs tworzy kartę z wywołania: narzędzie i argumenty, różnice pliku w oryginale i podpowiedzi przycisków w języku interfejsu. Tekst silnika jest pod „Komunikat silnika”. Tekst od prawej do lewej (arabski i urdu) wyświetla się poprawnie w wiadomościach i polu wpisywania w każdym języku interfejsu. Sam układ nie jest jeszcze odwrócony dla arabskiego i urdu.
+Karty zgody oraz pozostałe teksty silnika (pytania, komunikaty i tekst w konsoli) są w języku interfejsu. Karta pokazuje szczegóły wywołania, czyli narzędzie, jego argumenty i różnice w pliku. Objaśnienia klawiszy z silnika są wyświetlane jako podpowiedzi na przyciskach. Tekst od prawej do lewej (arabski i urdu) wyświetla się poprawnie w wiadomościach i polu wpisywania w każdym języku interfejsu. Sam układ nie jest jeszcze odwrócony dla arabskiego i urdu.
 
 Skróty zmienisz w **Ustawienia → Skróty klawiszowe**. Domyślnie:
 

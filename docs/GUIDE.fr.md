@@ -223,7 +223,7 @@ Outil de traduction [scripts/locales.py](../scripts/locales.py) :
 - `python scripts/locales.py missing <folder>` produit un fichier par langue contenant en anglais les chaînes à traduire séparément.
 - `python scripts/locales.py merge <folder>` réintègre les fichiers traduits et remet les clés dans l’ordre de `en.json`.
 
-Le moteur rédige la carte d’autorisation en russe. Dans les autres langues, la carte est construite à partir de l’appel : l’outil et ses arguments, le diff du fichier tel quel et les indications de boutons dans la langue de l’interface. Le texte du moteur est replié sous « Message du moteur ». Le texte de droite à gauche (arabe et ourdou) est lisible dans les messages et la saisie quelle que soit la langue. L’interface elle-même n’est pas encore inversée pour ces deux langues.
+Les cartes d’autorisation et les autres textes du moteur (questions, notifications et texte de la console) sont dans la langue de l’interface. La carte affiche les détails de l’appel, avec l’outil, ses arguments et le diff du fichier. Les indications du moteur sur les touches servent d’aide sur les boutons. Le texte de droite à gauche (arabe et ourdou) est lisible dans les messages et la saisie quelle que soit la langue. L’interface elle-même n’est pas encore inversée pour ces deux langues.
 
 Modifiez les combinaisons dans **Paramètres → Raccourcis clavier**. Par défaut :
 

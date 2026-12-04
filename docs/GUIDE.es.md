@@ -223,7 +223,7 @@ Herramienta de traducción [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` crea un archivo por idioma con las cadenas que faltan en inglés para traducirlas por separado.
 - `python scripts/locales.py merge <folder>` reincorpora los archivos traducidos y ordena las claves como en `en.json`.
 
-El motor crea la tarjeta de permiso en ruso. En otros idiomas, la interfaz la compone a partir de la llamada: herramienta y argumentos, diferencias del archivo tal cual y ayudas de botones en el idioma de la interfaz. «Mensaje del motor» permite mostrar su texto. El texto de derecha a izquierda (árabe y urdu) se lee bien en los mensajes y el cuadro de texto con cualquier idioma. La interfaz aún no se invierte para esos dos idiomas.
+Las tarjetas de permiso y los demás textos del motor (preguntas, avisos y mensajes de consola) aparecen en el idioma de la interfaz. La tarjeta muestra los datos de la llamada, con la herramienta, sus argumentos y las diferencias del archivo. Las indicaciones del motor sobre las teclas se muestran como ayudas en los botones. El texto de derecha a izquierda (árabe y urdu) se lee bien en los mensajes y el cuadro de texto con cualquier idioma. La interfaz aún no se invierte para esos dos idiomas.
 
 Cambia los atajos en **Configuración → Atajos de teclado**. Por defecto:
 

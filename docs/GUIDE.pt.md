@@ -223,7 +223,7 @@ Ferramenta de traduções [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` cria um arquivo por idioma com textos faltantes em inglês, para tradução separada.
 - `python scripts/locales.py merge <folder>` reintegra os arquivos traduzidos e ordena as chaves como em `en.json`.
 
-O motor escreve o cartão de permissão em russo. Nos outros idiomas, a interface monta o cartão com a chamada: ferramenta e argumentos, diferença original do arquivo e dicas dos botões na língua da interface. O texto do motor fica recolhido em “Mensagem do motor”. Textos da direita para a esquerda, como árabe e urdu, aparecem corretamente nas mensagens e no campo em qualquer idioma. O layout da interface ainda não é espelhado em árabe e urdu.
+Os cartões de permissão e os demais textos do motor (perguntas, avisos e texto do console) aparecem na língua da interface. O cartão mostra os detalhes da chamada, incluindo a ferramenta, seus argumentos e as diferenças no arquivo. As indicações de teclas do motor aparecem como dicas nos botões. Textos da direita para a esquerda, como árabe e urdu, aparecem corretamente nas mensagens e no campo em qualquer idioma. O layout da interface ainda não é espelhado em árabe e urdu.
 
 Altere os atalhos em **Configurações → Atalhos de teclado**. Por padrão:
 

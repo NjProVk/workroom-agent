@@ -223,7 +223,7 @@ Công cụ hỗ trợ dịch [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` — xuất mỗi ngôn ngữ một tệp chứa các chuỗi chưa dịch (bằng tiếng Anh) để dịch riêng;
 - `python scripts/locales.py merge <folder>` — ghép lại các tệp đã dịch, các khóa tự sắp xếp theo thứ tự của `en.json`.
 
-Thẻ phê duyệt do lõi tạo bằng tiếng Nga. Ở các ngôn ngữ giao diện khác, ứng dụng tự dựng thẻ từ chính lệnh gọi: công cụ và tham số, phần khác biệt của tệp giữ nguyên, gợi ý nút theo ngôn ngữ giao diện; phần văn bản của lõi nằm trong mục thu gọn “Thông báo lõi”. Văn bản viết từ phải sang trái (tiếng Ả Rập, tiếng Urdu) trong tin nhắn và ô nhập hiển thị đúng với mọi ngôn ngữ giao diện; bản thân giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược đối xứng.
+Thẻ phê duyệt và các nội dung khác do lõi tạo (câu hỏi, thông báo và nội dung bảng điều khiển) dùng ngôn ngữ giao diện. Thẻ hiển thị thông tin của lệnh gọi, gồm công cụ, tham số của công cụ và phần khác biệt của tệp. Chú giải phím của lõi được hiển thị dưới dạng gợi ý trên các nút. Văn bản viết từ phải sang trái (tiếng Ả Rập, tiếng Urdu) trong tin nhắn và ô nhập hiển thị đúng với mọi ngôn ngữ giao diện; bản thân giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược đối xứng.
 
 Đổi phím tắt trong **Cài đặt → Phím tắt**. Mặc định:
 
