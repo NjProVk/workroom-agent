@@ -371,14 +371,15 @@ def test_a_scheme_is_started_by_a_webhook_made_in_its_own_panel():
             page.locator('[data-action="scheme-save"]').click()
             hooks.locator('[data-action="scheme-hook-add"]').click()
             # One click: the server on, a webhook for this scheme with a name the server takes.
+            expect(hooks.locator(".scheme-hook code")).to_have_text("POST http://127.0.0.1:8787/hooks/h1")
             assert calls("webhooks_configure")[-1]["enabled"] is True
             made = calls("webhook_save")[-1]
             assert made["scheme"] and made["project"] == "" and NAME.fullmatch(made["name"])
-            expect(hooks.locator(".scheme-hook code")).to_have_text("POST http://127.0.0.1:8787/hooks/h1")
             expect(hooks.locator(".scheme-token")).to_contain_text("tok-h1")
             expect(hooks.locator(".notice-block")).to_contain_text("Без меня")  # calls come when nobody is there
             expect(page.locator('#scheme-canvas .scheme-block:not(.scheme-finish)').first.locator(".scheme-hook-chip")).to_be_visible()
             hooks.locator('[data-action="scheme-hook-copy-python"]').click()
+            page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'copy')")
             example = calls("copy")[-1]["text"]
             assert "urllib.request" in example and "http://127.0.0.1:8787/hooks/h1" in example and "Bearer tok-h1" in example
             compile(example, "example", "exec")  # the example runs as it is

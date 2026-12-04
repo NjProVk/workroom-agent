@@ -1,6 +1,7 @@
 """Exercise the bundled UI in Chromium with a test-only RPC fixture."""
 from pathlib import Path
 import json
+import os
 import re
 
 import pytest
@@ -31,6 +32,10 @@ def open_page(pw, bypass_csp=True):
     context.add_init_script("window.__fixtureTranslations = " + json.dumps(translations))
     context.add_init_script(path=Path(__file__).with_name("ui_fixture.js"))
     page = context.new_page()
+    # UI_SLOW=6: the page's processor six times slower, as on a busy CI runner, to find waits
+    # that hold only on a fast machine.
+    if os.environ.get("UI_SLOW"):
+        context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": float(os.environ["UI_SLOW"])})
     page.goto((ROOT / "sim_gui" / "frontend" / "index.html").as_uri())
     page.wait_for_function("window.agentSimReady === true")
     return browser, page
@@ -1944,9 +1949,9 @@ def test_a_window_resizes_from_any_edge_or_corner(page, scale):
     smaller = dialog.bounding_box()
     assert abs(smaller["width"] - (after["width"] - 40)) < 3 and abs(smaller["height"] - (after["height"] - 60)) < 3
     # Remembered as the window's own size, in the page's pixels.
-    page.wait_for_timeout(700)
-    sizes = [call["args"]["value"] for call in page.evaluate("window.__fixture.calls") if call["method"] == "layout" and call["args"]["key"] == "settings"]
-    assert sizes and abs(sizes[-1]["width"] * scale / 100 - smaller["width"]) < 3
+    page.wait_for_function("([wide, scale]) => window.__fixture.calls.some((call) => call.method === 'layout' && "
+                           "call.args.key === 'settings' && Math.abs(call.args.value.width * scale / 100 - wide) < 3)",
+                           arg=[smaller["width"], scale])
     # Maximized, it has no edges to take.
     page.locator("#settings-maximize").click()
     expect(dialog.locator(":scope > .frame-handle.w")).to_be_hidden()
@@ -1978,8 +1983,10 @@ def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
     # A scheme's block follows the pointer.
     page.locator('[data-action="schemes-open"]').click()
     block = page.locator("#scheme-canvas .scheme-block:not(.scheme-finish)").first
+    expect(block).to_be_visible()
     start = block.bounding_box()
     drag(page, block.locator(".scheme-block-head"), 60, 40)
+    expect(block).to_be_visible()  # drawn again once let go
     moved = block.bounding_box()
     assert abs(moved["x"] - start["x"] - 60) < 4 and abs(moved["y"] - start["y"] - 40) < 4
 

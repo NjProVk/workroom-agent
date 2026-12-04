@@ -125,7 +125,7 @@ def test_every_switch_and_number_in_settings_is_saved():
                     field.dispatch_event("change")
                     expected[key] = value
             page.locator('[data-action="save-settings"]').click()
-            page.wait_for_timeout(300)
+            page.wait_for_function("!document.querySelector('.settings-modal')")  # saved and closed
             saved = page.evaluate("window.__fixture.settings")
             lost = {key: (value, saved.get(key)) for key, value in expected.items() if saved.get(key) != value}
             assert len(expected) > 40 and lost == {}
