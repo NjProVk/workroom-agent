@@ -348,8 +348,17 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     os.symlink("/Applications", stage / "dmg" / "Applications")
     image = out / f"{SLUG}-{v}-{where}.dmg"
     step(f"Building {image.name}")
-    subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(stage / "dmg"), "-ov", "-format", "UDZO",
-                    str(image)], check=True)
+    # hdiutil sometimes finds the folder still held by the system (Spotlight, a scan) and stops
+    # with "Resource busy"; a little later the same command goes through.
+    for attempt in range(5):
+        done = subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(stage / "dmg"), "-ov", "-format", "UDZO",
+                               str(image)], capture_output=True, text=True)
+        if done.returncode == 0:
+            break
+        print(done.stdout + done.stderr, flush=True)
+        if attempt == 4 or "busy" not in (done.stdout + done.stderr).lower():
+            raise subprocess.CalledProcessError(done.returncode, done.args, done.stdout, done.stderr)
+        time.sleep(10 * (attempt + 1))
     made.append(image)
 
 
