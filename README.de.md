@@ -268,7 +268,6 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 
 ## Bekannte Einschränkungen
 
-- Die Engine formuliert Genehmigungsanfragen auf Russisch. Für andere Sprachen baut die App die Karte aus dem Aufruf selbst auf. Der Text der Engine ist per Klick erreichbar.
 - Die Oberfläche wird für Arabisch und Urdu noch nicht gespiegelt. Nachrichtentext läuft von rechts nach links.
 - Das Speichern des Chat-Caches erfordert llama.cpp mit `--slot-save-path`. Bei langen Gesprächen belegen die Dateien mehrere hundert MB bis mehrere GB.
 - Dateiansichten und Diffs sind schreibgeschützt. Änderungen nimmt der Agent vor.

@@ -223,7 +223,7 @@ Translation tool [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` writes one file per language with its untranslated strings in English so you can translate them separately.
 - `python scripts/locales.py merge <folder>` merges the translated files back in `en.json` key order.
 
-The engine writes approval cards in Russian. For other interface languages, the app builds the card from the call itself, with the tool and its arguments, the original file diff, and button hints in the interface language. The engine's text is under a “Core message” disclosure. Right-to-left text (Arabic and Urdu) reads correctly in messages and the composer regardless of the interface language. The interface layout itself is not yet mirrored for Arabic or Urdu.
+Approval cards, like the engine's other texts (questions, notices, the console), are in the interface language. A card shows the facts of the call: the tool, its arguments, and the file diff. The engine's key legend becomes tips on the buttons. Right-to-left text (Arabic and Urdu) reads correctly in messages and the composer regardless of the interface language. The interface layout itself is not yet mirrored for Arabic or Urdu.
 
 Change shortcuts in **Settings → Keyboard shortcuts**. Defaults:
 

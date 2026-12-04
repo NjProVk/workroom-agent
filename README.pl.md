@@ -268,7 +268,6 @@ Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieni
 
 ## Znane ograniczenia
 
-- Silnik generuje prośby o zgodę po rosyjsku. W innych językach aplikacja tworzy kartę z samego wywołania, a tekst silnika można otworzyć jednym kliknięciem.
 - Układ interfejsu nie jest jeszcze odwrócony dla arabskiego i urdu. Tekst wiadomości czyta się od prawej do lewej.
 - Zapisywanie pamięci podręcznej czatu na dysk wymaga uruchomienia llama.cpp z `--slot-save-path`. Długie rozmowy zajmują od setek MB do kilku GB.
 - Pliki i różnice są tylko do odczytu. Edytuje je agent.

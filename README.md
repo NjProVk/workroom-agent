@@ -336,8 +336,6 @@ Settings → Notifications, approvals and the agent's questions arrive there and
 
 ## Known limits
 
-- The engine writes its approval messages in Russian; in other languages the app builds the approval card
-  from the call itself and keeps the engine's text one click away.
 - The layout is not mirrored for Arabic and Urdu yet (text in messages reads right to left).
 - Saving a chat's cache to disk needs llama.cpp started with `--slot-save-path`; the files are large
   (hundreds of MB to a few GB for a long conversation).

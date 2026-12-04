@@ -268,7 +268,6 @@ Puedes desactivar en Configuración cada función que cambie el comportamiento d
 
 ## Limitaciones conocidas
 
-- El motor escribe en ruso sus solicitudes de permiso. En otros idiomas, la aplicación crea la tarjeta a partir de la llamada. El texto del motor se puede consultar con un clic.
 - La interfaz aún no se invierte para árabe y urdu. El texto de los mensajes se lee de derecha a izquierda.
 - Guardar la caché de un chat en disco requiere iniciar llama.cpp con `--slot-save-path`. En conversaciones largas, los archivos ocupan de cientos de MB a varios GB.
 - Las vistas de archivos y de diferencias son de solo lectura. El agente se encarga de las ediciones.
