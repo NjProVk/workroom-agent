@@ -417,6 +417,12 @@ def test_a_scheme_is_drawn_linked_and_run_from_its_canvas():
             blocks.nth(1).locator(".scheme-block-head").click()
             inspector.locator('[data-scheme-field="block.tools"]').select_option("chosen")
             inspector.locator('[data-scheme-tool="read_file"]').check()
+            # The list keeps its rows when the panel is short and scrolls: it is never squeezed flat.
+            page.set_viewport_size({"width": 1280, "height": 560})
+            listed = inspector.locator(".scheme-tool-list").first
+            expect(listed.locator("label")).to_have_count(2)
+            assert listed.bounding_box()["height"] >= listed.locator("label").first.bounding_box()["height"] * 2
+            page.set_viewport_size({"width": 1440, "height": 940})
             # Its advanced settings: folded until wanted, then the block's own model and the rest.
             advanced = inspector.locator(".scheme-advanced")
             expect(advanced).not_to_have_attribute("open", "")
@@ -599,9 +605,12 @@ def test_a_blocks_question_goes_to_the_block_before_it_then_to_the_user(tmp_path
         coder = run["chats"]["code"]
         # The coder asks: the planner answers in its own chat, and the answer goes back to the coder.
         bridge.receive(coder, {"type": "question", "payload": {"id": "q1", "kind": "text", "message": "Which file holds render()?"}})
+        first = bridge.processes[planner].outbox[0]["system_prompt"]
         sent = bridge.processes[planner].outbox[-1]["text"]
         assert 'the block "Coder" you handed your work to asks you' in sent and "Which file holds render()?" in sent and not asked
-        turn(bridge, planner, "csv2md/table.py holds render().")
+        # The planner answers with the system prompt of its own turn: the model server's cache holds.
+        assert bridge.processes[planner].outbox[-1]["system_prompt"] == first
+        turn(bridge, planner, 'csv2md/table.py holds render().\n<handoff>{"confident": true, "output": "table.py"}</handoff>')
         assert {"type": "answer", "id": "q1", "value": "csv2md/table.py holds render()."} in written
         assert run["current_block"] == "Coder" and run["status"] == "running"  # the answer did not move the scheme on
         # What the planner does not know comes to the user.

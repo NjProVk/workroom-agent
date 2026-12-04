@@ -1,5 +1,6 @@
 """More of the demo's scenes: the first-run setup, a scheme of agents run from its canvas, a
-webhook task whose push is approved from a phone (ntfy), and a webhook that runs a scheme.
+webhook task whose push is approved from a phone (ntfy), a webhook that runs a scheme, and a
+scheme whose blocks each get only some tools (the researcher has the internet, the coder does not).
 record.py runs them with the others."""
 from __future__ import annotations
 
@@ -282,7 +283,7 @@ PHONE = r"""(posts) => {
       #demo-phone .note{background:#1c1c22;border-radius:16px;padding:11px 13px}
       #demo-phone .note.new{animation:demo-in .35s ease}
       #demo-phone .note b{display:block;font-size:13px;margin-bottom:3px}
-      #demo-phone .note p{margin:0;color:#c9c9d1;font-size:12.5px;white-space:pre-wrap;max-height:110px;overflow:hidden}
+      #demo-phone .note p{margin:0;color:#c9c9d1;font-size:12.5px;white-space:pre-wrap;max-height:380px;overflow:hidden}
       #demo-phone .acts{display:flex;gap:8px;margin-top:9px}
       #demo-phone .acts button{flex:1;border:0;border-radius:10px;padding:8px;font:inherit;font-weight:600;background:#2c2c35;color:#fff}
       #demo-phone .acts button:first-child{background:#c46c4b}
@@ -467,14 +468,15 @@ print("parser.py is on the server again")
 
 SERVER = r"""(lines) => {
   let box = document.getElementById('demo-server');
+  if (lines === null) { box?.remove(); return; }
   if (!box) {
     box = document.createElement('div');
     box.id = 'demo-server';
     const style = document.createElement('style');
-    style.textContent = `#demo-server{position:fixed;left:26px;bottom:104px;width:500px;z-index:9999;border-radius:12px;background:#0c0c0f;
-      border:1px solid #2d2d35;box-shadow:0 24px 60px #000a;font:12.5px/1.6 "Cascadia Code",Consolas,monospace;color:#d4d4d8;overflow:hidden}
-      #demo-server .head{padding:8px 12px;background:#18181d;color:#9a9aa6;font:600 12px "Segoe UI",system-ui,sans-serif}
-      #demo-server pre{margin:0;padding:10px 12px;white-space:pre-wrap}
+    style.textContent = `#demo-server{position:fixed;left:290px;bottom:128px;width:640px;z-index:9999;pointer-events:none;border-radius:14px;background:#0c0c0f;
+      border:1px solid #2d2d35;box-shadow:0 24px 60px #000c;font:15px/1.6 "Cascadia Code",Consolas,monospace;color:#d4d4d8;overflow:hidden}
+      #demo-server .head{padding:10px 14px;background:#18181d;color:#b4b4bf;font:600 14px "Segoe UI",system-ui,sans-serif}
+      #demo-server pre{margin:0;padding:12px 14px;white-space:pre-wrap}
       #demo-server .bad{color:#f87171}#demo-server .ok{color:#34d399}#demo-server .dim{color:#8b8b96}
       #demo-server.new{animation:demo-up .35s ease}@keyframes demo-up{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}`;
     document.head.append(style);
@@ -492,6 +494,7 @@ class OnCall(Scene):
     puts the parser back on the server and tells the phone. The server's terminal and the phone are
     drawn over the clip; what they show happened (the parser's own output, what ntfy received)."""
     settings = {"planning_enabled": False, "plan_read": False}
+    gif = {"width": 1200, "fps": 8}
     message = "parser.py crashed on the server"
 
     def make_projects(self, base: Path):
@@ -563,70 +566,335 @@ class OnCall(Scene):
                     handoff(confident=True, output="parse_date() reads the ISO dates the feed sends now.")}
         if block == "Reviewer":
             if "review" not in seen:
-                return step("review", "read_file", {"path": "parser.py"}, thinking="Is the fix the cause, and small?")
+                return {**step("review", "read_file", {"path": "parser.py"}, thinking="Is the fix the cause, and small?"), "wait": 5.0}
             return {"thinking": "One line, and it is the cause.", "text": "The fix is the cause and it is one line." +
                     handoff(done=True, output="Fixed: the feed's dates are ISO now and the parser reads them.")}
         return super().answer(messages, request)
 
     def draw(self, stage, lines):
-        stage.page.evaluate(SERVER, [[kind, html.escape(text)] for kind, text in lines])
+        stage.page.evaluate(SERVER, None if lines is None else [[kind, html.escape(text)] for kind, text in lines])
+
+    def open_schemes(self, stage):
+        page = stage.page
+        stage.click('[data-action="schemes-open"]')
+        canvas = page.locator("#scheme-canvas")
+        stage.wait(canvas.locator(".scheme-finish"))
+        return canvas
+
+    def chain(self, stage, canvas):
+        """The camera on the three cards, near enough to read them."""
+        stage.focus(canvas.locator('.scheme-block[data-block="reviewer"]'), zoom=1.55)
 
     def run(self, stage):
+        # The camera goes from one thing to the next without pulling back in between: each move
+        # repaints the whole picture, so fewer moves keep the GIF small.
         page = stage.page
         stage.record()
-        stage.caption("A webhook can run a whole scheme")
+        # What is set up beforehand: the scheme, block by block, and the webhook that runs it.
+        canvas = self.open_schemes(stage)
+        stage.caption("A scheme for the night: two agents, then the Finish card")
+        self.chain(stage, canvas)
+        stage.pause(2600)
+        stage.click(canvas.locator('.scheme-block[data-block="fixer"] .scheme-block-head'))
+        prompt = page.locator('[data-scheme-field="block.prompt"]')
+        stage.caption("Fixer: finds the cause in the log and fixes the code")
+        stage.focus(prompt, zoom=1.9)
+        stage.pause(2300)
+        stage.click(canvas.locator('.scheme-block[data-block="reviewer"] .scheme-block-head'))
+        stage.caption("Reviewer, the main block: checks the fix, read-only tools")
+        stage.pause(2300)
+        stage.click(canvas.locator(".scheme-finish .scheme-block-head"))
+        checks = page.locator('[data-scheme-field="checks.commands"]')
+        checks.scroll_into_view_if_needed()
+        stage.caption("Done only when the parser runs: else back to the fixer")
+        stage.focus(checks, zoom=1.9)
+        stage.pause(2500)
+        after = page.locator('[data-scheme-field="after.commands"]')
+        after.scroll_into_view_if_needed()
+        stage.caption("Then: push, put it back on the server, tell your phone")
+        stage.focus(after, zoom=1.7)
+        stage.pause(2500)
+        page.keyboard.press("Escape")
+        page.locator(".modal").wait_for(state="detached")
         stage.click('[data-action="settings"]')
         stage.click('[data-action="settings-tab"][data-tab="webhooks"]')
         row = page.locator("#settings-main .channel-row", has_text="Parser on the server")
         row.scroll_into_view_if_needed()
-        stage.pause(700)
+        stage.caption("The parser's webhook runs this scheme")
         stage.focus(row, zoom=1.9)
-        stage.pause(2600)
-        stage.focus(None)
+        stage.pause(2400)
         page.keyboard.press("Escape")
         page.locator(".modal").wait_for(state="detached")
-        # The scheme: two blocks, then what the Finish card does.
-        stage.caption("Fix, review, run the parser, push, deploy, tell you")
-        stage.click('[data-action="schemes-open"]')
-        canvas = page.locator("#scheme-canvas")
-        stage.wait(canvas.locator(".scheme-finish"))
-        stage.pause(900)
-        stage.click(canvas.locator(".scheme-finish .scheme-block-head"))
-        stage.focus("#scheme-inspector", zoom=1.55)
-        stage.pause(2400)
+        # Night: the parser crashes and its error handler posts the log.
         stage.focus(None)
-        corner = canvas.bounding_box()
-        page.mouse.move(corner["x"] + 60, corner["y"] + 50, steps=12)
-        page.mouse.click(corner["x"] + 60, corner["y"] + 50)
-        # Night: the parser on the server crashes and its error handler posts the log.
         PhoneOnly.draw(stage, self.ntfy.posts)
         self.draw(stage, [("dim", "$ python parser.py"), ("bad", self.error)])
         stage.caption("3 a.m.: the parser on your server crashes")
-        stage.pause(1800)
+        stage.pause(2200)
         body = json.dumps({"message": self.message, "files": [{"name": "parser.log", "content": self.log}]}).encode()
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}/hooks/{self.hook}", data=body, method="POST",
                                          headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
         urllib.request.urlopen(request, timeout=10).read()
-        self.draw(stage, [("dim", "$ python parser.py"), ("bad", self.error), ("dim", "→ webhook “Parser on the server”: parser.log sent")])
+        self.draw(stage, [("dim", "$ python parser.py"), ("bad", self.error),
+                          ("dim", "→ POST /hooks/… parser.log   (the webhook “Parser on the server”)")])
         stage.caption("…and its error handler posts the log to the webhook")
+        stage.pause(2000)
+        # The run, watched on the canvas.
+        canvas = self.open_schemes(stage)
+        self.draw(stage, None)  # the server's terminal comes back with the fixed parser's output
         stage.wait(canvas.locator(".scheme-block.running"), timeout=120_000)
         PhoneOnly.draw(stage, self.ntfy.posts)
-        stage.caption("The fixer reads the log and fixes the code")
-        stage.wait(canvas.locator(".scheme-block.main.running"), timeout=120_000)
-        stage.caption("The main block reviews the fix")
+        stage.caption("The scheme starts: the fixer reads the log")
+        self.chain(stage, canvas)
+        stage.pause(1800)
+        stage.wait(canvas.locator('.scheme-block[data-block="fixer"].sure'), timeout=120_000)
+        # What the fixer changed: its chat, and the file's diff.
+        page.evaluate("() => document.getElementById('demo-phone')?.remove()")
+        stage.click(canvas.locator('.scheme-block[data-block="fixer"] .scheme-open'))
+        handed = page.locator("#messages blockquote", has_text="ISO dates").last
+        stage.wait(handed)
+        stage.caption("The fixer's chat: the log read, the code fixed, the work handed on")
+        stage.focus(handed, zoom=1.6)
+        stage.pause(2600)
+        stage.click('[data-action="view-session-changes"]')
+        stage.click(page.locator('[data-action="open-session-diff"]', has_text="parser.py"))
+        line = page.locator("text=fromisoformat").first
+        stage.wait(line, timeout=30_000)
+        stage.caption("The cause: the feed sends ISO dates now. One line fixed")
+        stage.focus(line, zoom=1.7)
+        stage.pause(3000)
+        # Back to the canvas: the reviewer, then the check and what comes after.
+        canvas = self.open_schemes(stage)
+        PhoneOnly.draw(stage, self.ntfy.posts)
+        stage.caption("The reviewer checks the fix")
+        self.chain(stage, canvas)
+        stage.pause(2000)
         stage.wait(canvas.locator(".scheme-block.main.sure"), timeout=120_000)
         stage.caption("The parser runs as the check; then push and deploy")
         deadline = time.time() + 90
         while time.time() < deadline and not any("Fix the parser" in str(post.get("title", "")) for post in self.ntfy.posts):
             stage.pause(300)
-        # The server runs the parser the scheme put back.
         rows = subprocess.run([sys.executable, "parser.py"], cwd=self.server, capture_output=True, text=True).stdout.splitlines()
         self.draw(stage, [("dim", "deploy.py: parser.py is on the server again"), ("dim", "$ python parser.py"),
                           *[("ok", row) for row in rows[:3]], ("dim", f"… {len(rows)} rows")])
+        stage.caption("Back on the server: the parser reads the feed again")
+        stage.focus("#demo-server", zoom=1.45)
+        stage.pause(2600)
         PhoneOnly.draw(stage, self.ntfy.posts)
-        stage.caption("Fixed, checked, back on the server — and your phone knows")
+        stage.caption("Your phone: what broke, the check, the push, the deploy")
+        stage.focus("#demo-phone", zoom=1.7)
         page.mouse.move(*VIEW_PARK, steps=8)
-        stage.pause(3400)
+        stage.pause(3800)
+        stage.stop()
+
+
+# ---------------------------------------------------------------- what each block may use
+
+FORECAST_OLD = '''API = "https://api.weather.example/v1/forecast"
+
+
+def forecast(city):
+    query = urllib.parse.urlencode({"city": city, "units": "metric"})
+    with urllib.request.urlopen(f"{API}?{query}") as answer:
+        data = json.load(answer)
+    return f"{city}: {data['temp']}°C, {data['summary']}"'''
+FORECAST_NEW = FORECAST_OLD.replace("/v1/", "/v2/").replace('"metric"', '"si"').replace("data['temp']", "data['temperature_c']")
+FORECAST = f'''"""Today's forecast for a city, from the weather service."""
+import json
+import sys
+import urllib.parse
+import urllib.request
+
+{FORECAST_OLD}
+
+
+if __name__ == "__main__":
+    print(forecast(sys.argv[1] if len(sys.argv) > 1 else "Lisbon"))
+'''
+DOCS = """<!doctype html><html><head><title>Weather service · Forecast API v2</title></head><body><main>
+<h1>Forecast API v2</h1>
+<p>v1 stops answering on 2026-12-11. Move to v2 before then.</p>
+<h2>Request</h2><pre>GET https://api.weather.example/v2/forecast?city=Lisbon&amp;units=si</pre>
+<p><code>units</code>: <code>si</code> (was <code>metric</code> in v1) or <code>us</code>.</p>
+<h2 id="response">Response</h2><pre>{"temperature_c": 17.5, "summary": "Light rain"}</pre>
+<p><code>temperature_c</code> replaces v1's <code>temp</code>. <code>summary</code> is unchanged.</p>
+<h2>Privacy</h2><p>Only the city is sent. Requests are not logged or stored.</p>
+</main></body></html>"""
+
+
+class Docs(BaseHTTPRequestHandler):
+    """The weather service's documentation, served on this computer for the clip."""
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        body = DOCS.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Access(Scene):
+    """Each block gets only what it needs: the researcher has the internet (the network MCP, only its
+    http_request), the coder has no MCP and a few tools of its own, and asks the researcher what it
+    cannot look up. The network server is the real one that comes with the app; the docs it reads
+    are a page served on this computer."""
+    gif = {"width": 1200, "fps": 8}
+    task = "Move forecast.py to the weather service's API v2: v1 stops on Friday."
+    question = "Does v2 still return `summary`, or was it renamed like `temp`?"
+
+    def extra_settings(self):
+        return {"planning_enabled": False, "plan_read": False, "use_mcp": True, "mcp_enabled": ["network"],
+                # The researcher reads web pages without a question each time; nothing else is allowed.
+                "mcp_approvals": [{"server": "network", "tool": "http_request"}]}
+
+    def make_projects(self, base: Path):
+        project = base / "weather-cli"
+        project.mkdir(parents=True, exist_ok=True)
+        (project / "forecast.py").write_text(FORECAST, encoding="utf-8")
+        self.project = project
+        return [("weather-cli", project)] + other_projects(base)
+
+    def prepare(self, settings, url, base):
+        self.docs = ThreadingHTTPServer(("127.0.0.1", 0), Docs)
+        threading.Thread(target=self.docs.serve_forever, daemon=True).start()
+        self.docs_url = f"http://127.0.0.1:{self.docs.server_port}/docs/forecast/v2"
+
+    def ready(self, bridge):
+        # The block editor lists an MCP server's tools as the app has seen them: ask the network
+        # server that comes with the app for its own list, as a first chat would.
+        import asyncio
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+        from sim_gui.services.mcp import bundled_servers
+
+        config = bundled_servers()["network"]
+
+        async def tools():
+            params = StdioServerParameters(command=config["command"], args=config["args"], env=config["env"])
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    return [{"name": tool.name, "description": tool.description or ""} for tool in (await session.list_tools()).tools]
+
+        bridge.tool_cache.setdefault("mcp", {})["network"] = {"status": "ready", "error": "", "tools": asyncio.run(tools())}
+        names = [row["name"] for row in bridge.tool_cache["mcp"]["network"]["tools"]]
+        bridge.schemes.save({
+            "name": "API upgrade", "project": str(self.project), "permission_mode": "acceptEdits",
+            "done_when": "forecast.py uses API v2 as its docs say, and nothing else leaves the project.",
+            "blocks": [{"id": "researcher", "name": "Researcher", "start": True, "tools": "read", "x": 40, "y": 80, "mcp": True,
+                        "prompt": "You have the internet. Read the service's current docs, check what data leaves the "
+                                  "project and whether that is safe, and answer the coder's questions.",
+                        "advanced": {"mcp_servers": ["network"],
+                                     "mcp_tools_off": [f"network/{name}" for name in names if name != "http_request"]}},
+                       {"id": "coder", "name": "Coder", "tools": "chosen", "x": 330, "y": 80, "mcp": False,
+                        "tool_list": ["read_file", "edit_file", "grep_search", "ask_previous_block"],
+                        "prompt": "Change the code. You have no internet: ask the researcher for docs and data."},
+                       {"id": "reviewer", "name": "Reviewer", "main": True, "tools": "read", "x": 620, "y": 80,
+                        "prompt": "Check the change against what the researcher found."}],
+            "links": [{"from": "researcher", "to": "coder", "kind": "always"}, {"from": "coder", "to": "reviewer", "kind": "always"}],
+            "after": {"notify": False, "git": "none", "commands": []}})
+
+    def answer(self, messages, request):
+        if not request.get("tools"):
+            return {"text": "forecast.py: API v2", "wait": 0.05}
+        block, seen = block_of(messages), calls_made(messages)
+        if block == "Researcher":
+            if "you handed your work to asks you]" in last_user(messages):
+                if "docs-again" not in seen:
+                    return {**step("docs-again", "http_request", {"method": "GET", "url": self.docs_url + "#response"},
+                                   thinking="The response fields, in the docs themselves."), "wait": 2.5}
+                return {"thinking": "The docs say summary is unchanged.",
+                        "text": "`summary` stays as it was: only `temp` became `temperature_c` (docs, Response).", "wait": 3.0}
+            if "docs" not in seen:
+                return step("docs", "http_request", {"method": "GET", "url": self.docs_url},
+                            thinking="The service's current docs first.")
+            return {"thinking": "v2: new path, units=si, temperature_c. Only the city leaves the project.",
+                    "text": "API v2: `/v2/forecast`, `units=si`, and `temp` is `temperature_c`. Only the city is sent, "
+                            "and the service keeps no logs: safe." +
+                    handoff(confident=True, output="API v2: GET /v2/forecast?city=…&units=si; temp is temperature_c now. "
+                                                   "Only the city leaves the project; the service logs nothing.")}
+        if block == "Coder":
+            moves = [step("read", "read_file", {"path": "forecast.py"}, thinking="Where the v1 call is."),
+                     step("ask", "ask_previous_block", {"question": self.question},
+                          thinking="The handoff names temp only, and I have no internet to check the rest."),
+                     step("edit", "edit_file", {"path": "forecast.py", "old_string": FORECAST_OLD, "new_string": FORECAST_NEW},
+                          thinking="The path, units=si and temperature_c; summary stays.")]
+            for move in moves:
+                if move["tool"]["id"] not in seen:
+                    return move
+            return {"text": "forecast.py calls API v2 now." +
+                    handoff(confident=True, output="forecast.py: /v2/forecast, units=si, temperature_c; summary unchanged.")}
+        if block == "Reviewer":
+            if "review" not in seen:
+                return {**step("review", "read_file", {"path": "forecast.py"}, thinking="Against the researcher's findings."), "wait": 1.5}
+            return {"thinking": "It matches the docs the researcher read.", "text": "It matches the v2 docs." +
+                    handoff(done=True, output="forecast.py is on API v2, as its docs say.")}
+        return super().answer(messages, request)
+
+    def run(self, stage):
+        page = stage.page
+        # Before the clip: the app learns its built-in tools once (Settings -> Built-in tools), as the
+        # block editor asks, so a block can choose among them.
+        page.locator('[data-action="settings"]').click()
+        page.locator('[data-action="settings-tab"][data-tab="builtins"]').click()
+        page.locator("#settings-main .catalog-list", has_text="read_file").wait_for(timeout=120_000)
+        page.keyboard.press("Escape")
+        page.locator(".modal").wait_for(state="detached")
+        stage.record()
+        stage.click('[data-action="schemes-open"]')
+        canvas = page.locator("#scheme-canvas")
+        stage.wait(canvas.locator(".scheme-finish"))
+        coder = canvas.locator('.scheme-block[data-block="coder"]')
+        stage.caption("Three agents, each with only what it needs")
+        stage.focus(coder, zoom=1.5)
+        stage.pause(2600)
+        # The researcher: the internet, and of the network server's tools only http_request.
+        stage.click(canvas.locator('.scheme-block[data-block="researcher"] .scheme-block-head'))
+        mcp = page.locator("#scheme-inspector .scheme-mcp").first
+        mcp.scroll_into_view_if_needed()
+        stage.caption("Researcher: the internet — the network MCP, only its http_request")
+        stage.focus(mcp, zoom=1.9)
+        stage.pause(3000)
+        # The coder: no MCP, a few tools of its own.
+        stage.click(canvas.locator('.scheme-block[data-block="coder"] .scheme-block-head'))
+        chosen = page.locator("#scheme-inspector .scheme-tool-list").first
+        chosen.scroll_into_view_if_needed()
+        stage.caption("Coder: no internet, no MCP — files and a question to the researcher")
+        stage.focus(chosen, zoom=1.7)
+        stage.pause(3000)
+        stage.focus(coder, zoom=1.5)
+        corner = canvas.bounding_box()
+        page.mouse.move(corner["x"] + 60, corner["y"] + 50, steps=12)
+        page.mouse.click(corner["x"] + 60, corner["y"] + 50)
+        stage.caption("Run it")
+        stage.click("#scheme-task")
+        stage.type(self.task, delay=22)
+        stage.click('[data-action="scheme-run"]')
+        stage.wait(canvas.locator('.scheme-block[data-block="researcher"].sure'), timeout=120_000)
+        stage.caption("The researcher reads the current docs online and hands on")
+        stage.pause(1400)
+        stage.wait(page.locator("#scheme-runs small", has_text="Coder → Researcher"), timeout=120_000)
+        stage.caption("The coder has no internet: it asks the researcher")
+        stage.pause(2600)
+        stage.wait(".scheme-run.done", timeout=120_000)
+        stage.caption("The researcher looks it up and answers; the coder finishes")
+        stage.pause(2200)
+        # The researcher's chat: the pages it read, and its answer to the coder.
+        stage.click(canvas.locator('.scheme-block[data-block="researcher"] .scheme-open'))
+        answered = page.locator("#messages p", has_text="stays as it was").last
+        stage.wait(answered)
+        stage.caption("The researcher's answer to the coder, from the docs it read")
+        stage.focus(answered, zoom=1.9)
+        stage.pause(3000)
+        stage.click('[data-action="schemes-open"]')
+        stage.wait(canvas.locator(".scheme-finish"))
+        stage.caption("Done: the coder never had the internet")
+        stage.focus(coder, zoom=1.5)
+        page.mouse.move(*VIEW_PARK, steps=8)
+        stage.pause(2800)
         stage.stop()
 
 
@@ -637,4 +905,4 @@ class PhoneOnly:
         stage.page.evaluate(PHONE, posts)
 
 
-MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation, "oncall": OnCall}
+MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation, "oncall": OnCall, "access": Access}

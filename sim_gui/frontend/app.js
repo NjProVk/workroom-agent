@@ -550,7 +550,18 @@
   function safeMarkdown(text, transient = false) {
     if (!window.marked || !window.DOMPurify)
       return `<p>${escape(text).replace(/\n/g, "<br>")}</p>`;
-    const source = String(text || "");
+    // A scheme block ends its answer with a handoff for the app (<handoff>{json}</handoff>): the
+    // chat shows what it passed on, as a quote, not the JSON.
+    const source = String(text || "").replace(/<handoff>\s*([\s\S]*?)\s*<\/handoff>/gi, (whole, raw) => {
+      try {
+        const data = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+        const said = String(data.feedback || data.output || "").trim();
+        const mark = data.back_to ? `↩ ${data.back_to}: ` : "↪ ";
+        return said ? `\n\n> ${mark}${said.replace(/\n/g, "\n> ")}\n` : "";
+      } catch {
+        return whole;
+      }
+    });
     const links = state.settings.clickable_paths !== false;
     const key = (links ? "1" : "0") + source;
     const cached = markdownCache.get(key);

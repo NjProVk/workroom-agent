@@ -460,7 +460,7 @@ class WebhookServer(QObject):
             answer = self.status_of(chat, run)["answer"]
             lines = [self.settings.text("webhookDone" if status == "done" else "webhookFailed").replace("{name}", hook.get("name", "")),
                      "", answer[-1500:]]
-            lines += [f"{'✓' if row['ok'] else '✗'} {row['step']}: {row['output'][-300:]}" for row in steps]
+            lines += [step_line(row) for row in steps]
             self.bridge.channels.notify("webhook", f"Workroom Agent · {hook.get('name', '')}", "\n".join(lines).strip(),
                                         session, "normal" if status == "done" else "high")
         if hook.get("close_engine", True) and session is not None and session.get("status") == "idle":
@@ -497,9 +497,25 @@ def git_steps(folder: str, message: str, push: bool) -> list[dict]:
     else:
         steps.append({"step": "git commit", "ok": True, "output": "nothing to commit"})
     if push:
-        ok, output = run_shell(folder, ["git", "push"])
+        line = ["git", "push"]
+        # A branch never pushed has no upstream: it goes to origin (or the only remote there is)
+        # under its own name, and tracks it from then on.
+        tracked, _ = run_shell(folder, ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+        if not tracked:
+            _, remotes = run_shell(folder, ["git", "remote"])
+            names = remotes.split()
+            remote = "origin" if "origin" in names else names[0] if len(names) == 1 else ""
+            if remote:
+                line = ["git", "push", "--set-upstream", remote, "HEAD"]
+        ok, output = run_shell(folder, line)
         steps.append({"step": "git push", "ok": ok, "output": output})
     return steps
+
+
+def step_line(row: dict) -> str:
+    """One step of the steps after a run, for a notification: its mark, its name, its output."""
+    output = str(row.get("output") or "").strip()
+    return f"{'✓' if row['ok'] else '✗'} {row['step']}" + (f": {output[-300:]}" if output else "")
 
 
 def command(folder: str, line: str) -> dict:

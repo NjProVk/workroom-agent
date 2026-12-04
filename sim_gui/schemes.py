@@ -415,6 +415,11 @@ class SchemeRunner(QObject):
                       '"keep" to continue that block\'s own conversation or "fresh" to start it over.']
         return "\n".join(lines) + "]"
 
+    def system(self, run: dict, block: dict) -> str:
+        """A block's system prompt: its own words, then the scheme's rules. The same for its every
+        turn, answers to another block's question included, so the model server keeps its cache."""
+        return (block["prompt"].strip() + "\n\n" if block["prompt"].strip() else "") + self.rules(run, block)
+
     def run_block(self, run: dict, block: dict, incoming: str, feedback: str = "", fresh: bool = False, sender: str = ""):
         scheme = run["scheme"]
         if len(run["steps"]) >= scheme["max_steps"]:
@@ -447,7 +452,7 @@ class SchemeRunner(QObject):
         if feedback:
             source = "the checks" if checks else "the main block"
             parts.append(f"<feedback from={json.dumps(source)}>\n{feedback[:20000]}\n</feedback>")
-        system = (block["prompt"].strip() + "\n\n" if block["prompt"].strip() else "") + self.rules(run, block)
+        system = self.system(run, block)
         run["current"] = {"block": block["id"], "chat": chat}
         run["current_block"] = block["name"]
         run["steps"].append({"block": block["id"], "name": block["name"], "chat": chat, "started": time.time(),
@@ -495,7 +500,7 @@ class SchemeRunner(QObject):
             "If you do not know, or only the user can decide, reply with exactly: ASK_USER"])
         self.note(run, "schemeAskedBlock", f'{block["name"]} → {sender["name"]}')
         try:
-            self.bridge.send_message({"id": target, "text": text, "system_prompt": sender["prompt"],
+            self.bridge.send_message({"id": target, "text": text, "system_prompt": self.system(run, sender),
                                       "scheduled": "scheme " + run["scheme"]["name"], "model": sender["model"] or None,
                                       "permission_mode": sender["permission_mode"] or run["scheme"]["permission_mode"]})
         except Exception:
@@ -523,7 +528,8 @@ class SchemeRunner(QObject):
         process = self.bridge.processes.get(info["chat"])
         if not info.get("tool") and question.get("id") != info["question"]:
             return  # answered in the meantime
-        answer = "" if failed else self.answer_of(chat).strip()
+        # Its rules end every answer with a handoff: the one who asked gets the answer without it.
+        answer = "" if failed else HANDOFF.sub("", self.answer_of(chat)).strip()
         if not answer or "ASK_USER" in answer:
             alone = self.alone(info["chat"])
             if alone:
@@ -709,7 +715,8 @@ class SchemeRunner(QObject):
             rows = (run.get("checks") or []) + rows
             if after.get("notify", True):
                 lines = [f"{heading}: {scheme['name']}" + (f" — {reason}" if reason else ""), "", (result or "")[-1500:]]
-                lines += [f"{'✓' if row['ok'] else '✗'} {row['step']}: {row['output'][-300:]}" for row in rows]
+                from .webhooks import step_line
+                lines += [step_line(row) for row in rows]
                 self.bridge.channels.notify("workflow", f"Workroom Agent · {scheme['name']}", "\n".join(lines).strip(),
                                             parent, "normal" if status == "done" else "high")
             origin = run.get("origin") or {}

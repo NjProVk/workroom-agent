@@ -251,3 +251,30 @@ def test_the_webhooks_page_shows_a_new_token_once():
             assert page.evaluate("window.uiErrors") == []
         finally:
             browser.close()
+
+
+def test_a_branch_never_pushed_is_pushed_and_tracked(tmp_path):
+    # The push after a run works on a fresh branch too: it goes to origin and tracks it.
+    from sim_gui.webhooks import git_steps, step_line
+
+    def git(folder, *args):
+        return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+    remote, project = tmp_path / "remote.git", tmp_path / "project"
+    subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+    project.mkdir()
+    git(project, "init", "-q", "-b", "main")
+    (project / "a.txt").write_text("one\n", encoding="utf-8")
+    git(project, "add", ".")
+    git(project, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "First")
+    git(project, "remote", "add", "origin", str(remote))
+    (project / "a.txt").write_text("two\n", encoding="utf-8")
+    subprocess.run(["git", "config", "user.name", "T"], cwd=project, check=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=project, check=True)
+    steps = git_steps(str(project), "Second", push=True)
+    assert [row["step"] for row in steps] == ["git add", "git commit", "git push"] and all(row["ok"] for row in steps), steps
+    assert git(remote, "log", "--format=%s", "main") == "Second\nFirst"
+    assert git(project, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}") == "origin/main"
+    # A step without output reads without a dangling colon.
+    assert step_line({"step": "git add", "ok": True, "output": ""}) == "✓ git add"
+    assert step_line({"step": "git push", "ok": False, "output": "no remote"}) == "✗ git push: no remote"

@@ -8051,6 +8051,10 @@ body.scheme-linking * {
   flex-direction: column;
   gap: 8px;
 }
+/* The panel scrolls; nothing in it shrinks (a list that scrolls itself would be squeezed flat). */
+.scheme-inspector > * {
+  flex-shrink: 0;
+}
 .scheme-inspector h3 {
   margin: 0;
 }

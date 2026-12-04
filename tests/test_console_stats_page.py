@@ -180,6 +180,19 @@ def test_selected_text_is_asked_about_as_a_quote(page):  # noqa: F811
     expect(page.locator('.quote-ask')).to_be_hidden()
 
 
+def test_a_scheme_blocks_handoff_shows_as_what_it_passed_on(page):  # noqa: F811
+    # The block's chat shows what it handed on, not the JSON the app reads.
+    open_chat(page)
+    change(page, """(s) => { s.messages.push({ id: 'handoff', role: 'assistant', complete: true, blocks: [{ type: 'content',
+      text: 'Fixed the date parsing.\\n<handoff>{"confident": true, "output": "parse_date() reads ISO dates now."}</handoff>' }] },
+      { id: 'back', role: 'assistant', complete: true, blocks: [{ type: 'content',
+      text: 'Not yet.\\n<handoff>{"done": false, "back_to": "Coder", "feedback": "Add a test."}</handoff>' }] }); }""")
+    handed = page.locator('.message[data-message="handoff"]')
+    expect(handed.locator("blockquote")).to_have_text("↪ parse_date() reads ISO dates now.")
+    expect(handed).not_to_contain_text('"confident"')
+    expect(page.locator('.message[data-message="back"] blockquote')).to_have_text("↩ Coder: Add a test.")
+
+
 def test_file_paths_in_answers_open_the_file_or_its_changes(page):  # noqa: F811
     open_chat(page)
     change(page, """(s) => { s.changes = { count: 0, files: [] }; s.messages.push({ id: 'paths', role: 'assistant', complete: true, blocks: [{ type: 'content',

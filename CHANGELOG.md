@@ -36,6 +36,13 @@ All notable changes to Workroom Agent are listed here. The format follows
 ### Fixed
 
 - An open schemes window shows a run that a webhook started at once, without being opened again.
+- A block that answers another block's question keeps its own system prompt: it knows its place in
+  the scheme, and the model server keeps its cache instead of reading the conversation again.
+- A scheme block's chat shows what the block handed on, as a quote, instead of the handoff's JSON.
+- The push after a webhook or scheme run works on a branch that was never pushed: it goes to origin
+  and tracks it.
+- The list of chosen tools in a scheme block's settings is no longer squeezed flat when the panel is
+  short.
 
 ## [0.4.0] - 2026-12-03
 

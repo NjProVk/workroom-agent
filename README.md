@@ -92,6 +92,19 @@ choose, with its output), and what happens then: notify, commit, push, deploy.
 
 ![A scheme: a link's condition in your own words, the reviewer on its own model, a run sent back once and done](docs/media/schemes.gif)
 
+### Each agent gets only what it needs
+
+In a scheme, every block has its own tools, MCP servers, model and permissions. Here the researcher
+has the internet — the network server, and of its tools only `http_request` — and reads the
+service's current docs; the coder has no internet and no MCP, only the file tools it was given.
+When it needs something from the web, it asks the researcher, who looks it up and answers. In the
+same way, the one block that may send data out can be the one that checks it is safe to send.
+
+![A researcher with the internet and a coder without: the coder asks, the researcher reads the current docs and answers](docs/media/access.gif)
+
+<sub>The docs page is served on this computer for the clip; the request to it goes through the
+network server that comes with the app.</sub>
+
 ### Webhooks: the agent on call
 
 A webhook has its own address and token, a folder, and instructions. Post a message and files to
