@@ -173,6 +173,7 @@ O alfinete coloca a aba atual do painel ao lado do chat. Você pode fixar vária
 
 **Configurações → Servidores MCP:**
 
+- O aplicativo vem com três servidores. O **network** dá ao agente acesso à internet por meio de `http_request` (páginas em texto sem elementos desnecessários, JSON, redirecionamentos, proxies e sessões com cookies), `dns_lookup` e `check_internet`. Ele fica ativado após a configuração da primeira execução, a menos que você o desmarque durante a configuração. O **browser** controla seu Chrome ou Edge, e você pode acompanhar a atividade no painel à direita. O **desktop-pilot** vê e usa a área de trabalho no Windows e no Linux. Esses dois servidores ficam desativados até você selecioná-los.
 - Adicione servidores pelo formulário ou cole JSON com `mcpServers`. Você pode alterar, remover e restaurar.
 - Veja status, erro e ferramentas de cada servidor. A reinicialização vale para a sessão atual. Sem sessão, o servidor é verificado em segundo plano.
 - Marque “Sem confirmação” para uma ferramenta ou permita o servidor inteiro. Se permitir o servidor, desmarque uma ferramenta para ela continuar perguntando.

@@ -173,6 +173,7 @@ Przycisk pinezki przenosi bieżącą kartę panelu obok czatu. Można przypiąć
 
 **Ustawienia → Serwery MCP:**
 
+- Do aplikacji dołączone są trzy serwery. **network** daje agentowi dostęp do internetu za pomocą `http_request` (strony jako oczyszczony tekst, JSON, przekierowania, serwery proxy i sesje z plikami cookie), `dns_lookup` i `check_internet`. Po konfiguracji przy pierwszym uruchomieniu serwer jest włączony, chyba że odznaczysz go podczas konfiguracji. **browser** steruje Twoją przeglądarką Chrome lub Edge. Możesz obserwować jego pracę w prawym panelu. **desktop-pilot** widzi i obsługuje pulpit w systemach Windows i Linux. Oba te serwery pozostają wyłączone, dopóki ich nie wybierzesz.
 - Dodaj serwer z formularza lub wklejając JSON z kluczem `mcpServers`. Możesz edytować, usuwać i przywracać serwery.
 - Sprawdź stan, błąd i narzędzia każdego serwera. Restart dotyczy bieżącej sesji, a przy jej braku serwer jest sprawdzany w tle.
 - „Bez pytania” dla pojedynczego narzędzia lub zezwolenie na cały serwer. Przy zezwoleniu na serwer można odznaczyć określone narzędzie, aby nadal pytało.

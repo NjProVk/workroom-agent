@@ -102,8 +102,32 @@ def main() -> int:
     if cli.returncode != 0 or b"--context-compression" not in cli.stdout:
         print("Smoke test failed: main.py --cli --help", cli.stderr.decode("utf-8", "replace")[-2000:], file=sys.stderr)
         return 1
-    print("Smoke test passed: the engine answered through the app, and its console starts")
+    problem = bundled_servers_problem(args.timeout)
+    if problem:
+        print("Smoke test failed:", problem, file=sys.stderr)
+        return 1
+    print("Smoke test passed: the engine answered through the app, its console starts, and the MCP servers "
+          "that come with it are there")
     return 0
+
+
+def bundled_servers_problem(timeout: float) -> str:
+    """The MCP servers that come with the app are in the build with their own packages: network (the
+    agent's internet) and the browser everywhere, desktop-pilot on Windows and Linux. The network
+    server's code loads on those packages, so a release never ships without the internet."""
+    import subprocess
+    from sim_gui.services.mcp import bundled_servers
+    servers = bundled_servers()
+    wanted = {"network", "browser"} | ({"desktop-pilot"} if sys.platform != "darwin" else set())
+    if wanted - set(servers):
+        return f"the build lacks MCP servers that come with the app: {sorted(wanted - set(servers))}"
+    network = servers["network"]
+    probe = subprocess.run([network["command"], "-c", "import runpy, sys; runpy.run_path(sys.argv[1], run_name='probe')",
+                            network["args"][0]], capture_output=True, timeout=timeout,
+                           env={**os.environ, **network["env"], "PYTHONIOENCODING": "utf-8"})
+    if probe.returncode != 0:
+        return "the network server does not load: " + probe.stderr.decode("utf-8", "replace")[-2000:]
+    return ""
 
 
 if __name__ == "__main__":

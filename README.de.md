@@ -208,7 +208,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Nachrichten, die Sie während der Arbeit senden, warten auf den aktuellen Schritt. Mit **Jetzt senden** gehen sie sofort an den Agenten.
 - „Nachdenken stoppen“ für ein Modell, das zu lange nachdenkt. Danach arbeitet es auf Grundlage seiner bisherigen Erkenntnisse weiter.
 - Skills: `/skill-name task` startet einen installierten Skill mit Ihrer Nachricht. `/skills` listet die verfügbaren Skills.
-- MCP-Server, darunter ein vom Agenten gesteuerter Browser, den Sie beobachten und übernehmen können.
+- MCP-Server mit Internetzugriff (Webseiten als bereinigter Text, APIs und DNS) und einem vom Agenten gesteuerten Browser, den Sie beobachten und übernehmen können.
 - Hooks führen Ihre Skripte vor oder nach Werkzeugaufrufen aus, um den Aufruf zu prüfen oder abzulehnen, Argumente zu ändern oder einen Linter zu starten.
 - Beim Rückgängigmachen einer Runde werden vom Agenten geschriebene und durch seine Konsolenbefehle veränderte Dateien wiederhergestellt. Ein verstecktes Git-Repository pro Chat speichert die Kopien. Das `.git` Ihres Projekts bleibt unberührt.
 - Ein Notizbuch, das der Agent chatübergreifend führt, und Projektanweisungen in `AGENTS.md`.

@@ -208,7 +208,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Tin nhắn gửi trong khi tác nhân làm việc chờ bước hiện tại kết thúc. Chọn **Gửi ngay** để chuyển tin nhắn tức thì.
 - “Dừng suy luận” khi mô hình suy luận quá lâu. Sau đó mô hình làm tiếp dựa trên những gì đã tìm được.
 - Kỹ năng: `/skill-name task` chạy kỹ năng đã cài cùng tin nhắn của bạn, `/skills` liệt kê kỹ năng.
-- Máy chủ MCP, bao gồm trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
+- Máy chủ MCP, bao gồm quyền truy cập Internet (trang web dưới dạng văn bản đã lọc bỏ phần thừa, API và DNS) và trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
 - Hook chạy tập lệnh của bạn trước hoặc sau lệnh gọi công cụ để kiểm tra, từ chối, đổi tham số hoặc chạy trình kiểm tra mã.
 - Hoàn tác lượt khôi phục tệp do tác nhân ghi và tệp do lệnh của nó thay đổi. Một kho Git ẩn cho mỗi cuộc trò chuyện giữ các bản sao. `.git` của dự án được giữ nguyên.
 - Sổ tay của tác nhân dùng chung cho mọi cuộc trò chuyện và chỉ dẫn dự án trong `AGENTS.md`.

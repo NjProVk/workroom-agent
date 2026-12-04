@@ -173,6 +173,7 @@ L’épingle place l’onglet actuel du panneau à côté du chat. Vous pouvez e
 
 **Paramètres → Serveurs MCP :**
 
+- L’application est livrée avec trois serveurs. **network** donne à l’agent accès à Internet via `http_request` (pages sous forme de texte épuré, JSON, redirections, proxys et sessions avec cookies), `dns_lookup` et `check_internet`. Il est activé après la configuration du premier lancement, sauf si vous le décochez à ce moment-là. **browser** pilote votre navigateur Chrome ou Edge. Vous pouvez observer son activité dans le panneau de droite. **desktop-pilot** voit le bureau et interagit avec lui sur Windows et Linux. Ces deux serveurs restent désactivés jusqu’à ce que vous les sélectionniez.
 - Ajoutez un serveur par formulaire ou collez du JSON avec la clé `mcpServers`. Modifiez, supprimez ou restaurez des serveurs.
 - Consultez l’état, l’erreur et les outils d’un serveur. Le redémarrage s’applique à la session active. Sans session, le serveur est vérifié en arrière-plan.
 - Cochez « Sans confirmation » pour un outil ou autorisez tout le serveur. Même dans ce cas, vous pouvez décocher un outil afin qu’il continue de demander.

@@ -173,6 +173,7 @@ Nút ghim đưa thẻ hiện tại ra cạnh cuộc trò chuyện. Ghim được
 
 **Cài đặt → Máy chủ MCP:**
 
+- Ứng dụng đi kèm ba máy chủ. **network** cho tác nhân truy cập Internet qua `http_request` (nội dung trang dưới dạng văn bản đã lọc bỏ phần thừa, JSON, chuyển hướng, proxy và phiên dùng cookie), `dns_lookup` và `check_internet`. Máy chủ này được bật sau khi hoàn tất thiết lập ở lần chạy đầu tiên, trừ khi bạn bỏ chọn nó trong phần thiết lập. **browser** điều khiển Chrome hoặc Edge của bạn. Bạn có thể theo dõi hoạt động của trình duyệt ở bảng bên phải. **desktop-pilot** có thể quan sát và thao tác trên màn hình nền của Windows và Linux. Hai máy chủ này chỉ được bật khi bạn chọn chúng.
 - Thêm máy chủ bằng biểu mẫu hoặc dán JSON có khóa `mcpServers`. Có thể chỉnh sửa, xóa và khôi phục máy chủ.
 - Xem trạng thái, lỗi và công cụ của mỗi máy chủ. Khởi động lại áp dụng cho phiên hiện tại. Nếu không có phiên, máy chủ được kiểm tra trong nền.
 - Chọn “Không hỏi” cho một công cụ hoặc cho phép toàn bộ máy chủ. Nếu đã cho phép máy chủ, có thể bỏ chọn một công cụ để nó vẫn hỏi.

@@ -208,7 +208,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Los mensajes que envías mientras trabaja el agente esperan a que termine su paso actual. Con **Enviar ahora** llegan enseguida.
 - «Detener razonamiento» si un modelo tarda demasiado en razonar. A continuación actúa con lo que ya ha averiguado.
 - Habilidades: `/skill-name task` ejecuta una habilidad instalada con tu mensaje y `/skills` muestra la lista.
-- Servidores MCP, incluido un navegador que maneja el agente y que tú puedes observar y controlar.
+- Servidores MCP, incluido el acceso a Internet (páginas web como texto limpio, API y DNS) y un navegador que maneja el agente. Puedes observarlo y tomar el control.
 - Los hooks ejecutan tus scripts antes o después de las llamadas a herramientas para comprobarlas, rechazarlas, modificar sus argumentos o ejecutar un linter.
 - Deshacer un turno recupera los archivos que escribió el agente y los que cambiaron sus comandos. Un repositorio Git oculto por chat guarda las copias. El `.git` de tu proyecto queda intacto.
 - Un cuaderno común para todos los chats e instrucciones del proyecto en `AGENTS.md`.

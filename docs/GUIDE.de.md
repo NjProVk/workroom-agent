@@ -173,6 +173,7 @@ Die Stecknadel setzt den aktuellen Tab neben den Chat. Mehrere Tabs sind möglic
 
 **Einstellungen → MCP-Server:**
 
+- Die App bringt drei Server mit. **network** gibt dem Agenten Internetzugriff über `http_request` (Webseiten als bereinigter Text, JSON, Weiterleitungen, Proxys und Sitzungen mit Cookies), `dns_lookup` und `check_internet`. Der Server ist nach der Einrichtung beim ersten Start aktiv, sofern Sie dort das Häkchen nicht entfernen. **browser** steuert Ihren Chrome oder Edge. Im rechten Bereich können Sie dabei zusehen. **desktop-pilot** sieht und bedient den Desktop unter Windows und Linux. Diese beiden Server bleiben deaktiviert, bis Sie sie auswählen.
 - Fügen Sie Server mit dem Formular oder durch Einfügen von JSON mit `mcpServers` hinzu. Sie können Server bearbeiten, löschen und wiederherstellen.
 - Prüfen Sie Status, Fehler und Werkzeuge je Server. Ein Neustart betrifft die aktuelle Sitzung. Ohne Sitzung wird der Server im Hintergrund geprüft.
 - Aktivieren Sie „Ohne Rückfrage“ für ein Werkzeug oder erlauben Sie den gesamten Server. Bei Erlaubnis für den ganzen Server können Sie das Kästchen eines Werkzeugs deaktivieren, damit es weiter nachfragt.

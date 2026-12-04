@@ -208,7 +208,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Les messages envoyés pendant que l’agent travaille attendent la fin de l’étape en cours. **Envoyer maintenant** les transmet aussitôt.
 - « Arrêter la réflexion » interrompt un modèle qui raisonne trop longtemps. Il agit ensuite à partir de ce qu’il a déjà trouvé.
 - Compétences : `/skill-name task` lance une compétence installée avec votre message et `/skills` affiche la liste.
-- Serveurs MCP, dont un navigateur que l’agent pilote, que vous pouvez observer et reprendre en main.
+- Serveurs MCP avec accès à Internet (pages web sous forme de texte épuré, API et DNS) et un navigateur que l’agent pilote, que vous pouvez observer et reprendre en main.
 - Les hooks déclenchent vos scripts avant ou après les appels d’outils pour vérifier ou refuser un appel, modifier les arguments ou lancer un linter.
 - L’annulation d’un tour rétablit les fichiers écrits par l’agent et ceux modifiés par ses commandes. Un dépôt Git caché par discussion conserve les copies. Le `.git` de votre projet est préservé.
 - Un carnet tenu par l’agent pour toutes les discussions et des consignes de projet dans `AGENTS.md`.

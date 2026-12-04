@@ -173,6 +173,7 @@ La chincheta coloca la pestaña actual del panel junto al chat. Puedes fijar var
 
 **Configuración → Servidores MCP:**
 
+- La aplicación incluye tres servidores. **network** da al agente acceso a Internet mediante `http_request` (páginas como texto limpio, JSON, redirecciones, proxies y sesiones con cookies), `dns_lookup` y `check_internet`. Queda activado tras la configuración del primer inicio, salvo que lo desmarques durante ese proceso. **browser** maneja tu Chrome o Edge. Puedes ver cómo lo maneja en el panel derecho. **desktop-pilot** ve y maneja el escritorio en Windows y Linux. Estos dos servidores siguen desactivados hasta que los selecciones.
 - Añade un servidor con el formulario o pegando JSON con la clave `mcpServers`. Puedes editar, eliminar o restaurar servidores.
 - Consulta el estado, el error y las herramientas de cada servidor. El reinicio se aplica a la sesión actual. Si no hay sesión, se comprueba en segundo plano.
 - Marca «Sin confirmación» para una herramienta o permite todo el servidor. Si permites el servidor entero, puedes desmarcar una herramienta para que siga preguntando.

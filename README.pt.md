@@ -208,7 +208,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Mensagens enviadas enquanto o agente trabalha esperam o passo atual terminar. **Enviar agora** envia de imediato.
 - «Parar raciocínio» para um modelo que está demorando muito para raciocinar. Depois ele age com base no que já descobriu.
 - Habilidades: `/skill-name task` executa uma habilidade instalada com sua mensagem e `/skills` mostra a lista.
-- Servidores MCP, incluindo um navegador que o agente controla e que você pode acompanhar ou assumir.
+- Servidores MCP com acesso à internet (páginas da web em texto sem elementos desnecessários, APIs e DNS) e um navegador que o agente controla. Você pode acompanhar a atividade do navegador e assumir o controle.
 - Hooks executam seus scripts antes ou depois das chamadas de ferramentas para verificar ou recusar chamadas, alterar argumentos ou rodar um linter.
 - Desfazer um turno restaura os arquivos gravados pelo agente e os alterados por seus comandos. Um repositório Git oculto de cada chat guarda as cópias. O `.git` do seu projeto fica intacto.
 - Um caderno do agente compartilhado entre todos os chats e instruções de projeto em `AGENTS.md`.
