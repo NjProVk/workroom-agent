@@ -285,6 +285,68 @@ def test_checks_send_failed_work_back_and_then_the_commands_run(tmp_path, no_eng
         bridge.close()
 
 
+def test_the_schemes_window_keeps_changes_not_saved():
+    """A click beside the window or a key for another window never closes it; closing it with
+    changes not saved asks first: keep editing, close without saving, or save and close."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            modal, ask = page.locator(".schemes-modal"), page.locator(".schemes-modal .settings-confirm")
+            # A template nobody touched is nothing to lose: the window closes at once.
+            page.locator('[data-action="schemes-open"]').click()
+            expect(modal).to_be_visible()
+            page.locator('.schemes-modal [data-action="close-modal"]').click()
+            expect(modal).to_have_count(0)
+
+            page.locator('[data-action="schemes-open"]').click()
+            name = page.locator('#scheme-inspector [data-scheme-field="name"]')
+            name.fill("Night shift")
+            # The backdrop, and the keys that open search, the palette, Settings and the shortcuts.
+            page.mouse.click(5, 5)
+            for key in ["Control+K", "Control+Shift+P", "Control+Comma", "F1"]:
+                page.keyboard.press(key)
+            expect(modal).to_be_visible()
+            expect(page.locator(".search-modal, .palette-modal, .settings-modal, .shortcut-sheet")).to_have_count(0)
+            # The close button asks; keeping on leaves the change where it was.
+            blocks = page.locator("#scheme-canvas .scheme-block:not(.scheme-finish)")
+            count = blocks.count()
+            blocks.first.locator(".scheme-block-head").click()
+            page.locator('.schemes-modal [data-action="close-modal"]').click()
+            expect(ask).to_be_visible()
+            page.keyboard.press("Delete")  # the question is open: the chosen block stays
+            ask.locator('[data-action="scheme-close-keep"]').click()
+            expect(ask).to_have_count(0)
+            expect(blocks).to_have_count(count)
+            page.locator("#scheme-canvas").click(position={"x": 8, "y": 8})
+            expect(name).to_have_value("Night shift")
+            # Escape asks too, and Escape again goes back to editing.
+            page.keyboard.press("Escape")
+            expect(ask).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(ask).to_have_count(0)
+            expect(modal).to_be_visible()
+            # Save and close: the scheme is there when the window opens again.
+            page.locator('.schemes-modal [data-action="close-modal"]').click()
+            ask.locator('[data-action="scheme-close-save"]').click()
+            expect(modal).to_have_count(0)
+            page.locator('[data-action="schemes-open"]').click()
+            expect(page.locator('#scheme-inspector [data-scheme-field="name"]')).to_have_value("Night shift")
+            # Close without saving: the change is gone.
+            page.locator('#scheme-inspector [data-scheme-field="name"]').fill("Day shift")
+            page.locator('.schemes-modal [data-action="close-modal"]').click()
+            ask.locator('[data-action="scheme-close-discard"]').click()
+            expect(modal).to_have_count(0)
+            page.locator('[data-action="schemes-open"]').click()
+            expect(page.locator('#scheme-inspector [data-scheme-field="name"]')).to_have_value("Night shift")
+            assert page.evaluate("window.uiErrors") == []
+        finally:
+            browser.close()
+
+
 def test_the_schemes_window_resizes_and_its_canvas_zooms():
     playwright = pytest.importorskip("playwright.sync_api")
     from playwright.sync_api import expect

@@ -1878,3 +1878,35 @@ def test_an_empty_chat_shows_the_welcome_from_its_top_in_a_short_window(page):
     logo = page.locator(".welcome-logo").bounding_box()
     top = page.locator("#conversation-scroll").bounding_box()["y"]
     assert scroll == 0 and logo["y"] >= top
+
+
+def test_no_field_in_settings_keeps_the_browsers_own_look(page):
+    """Every text field, number field and check box in Settings (with a hook, a webhook and a
+    channel open for editing) wears the app's look, never the browser's grey box and blue tick."""
+    plain = """(where) => {
+      // The browser's own look: a field in a shadow root, where none of the page's rules reach.
+      const probe = (type) => { const host = document.createElement('div'); document.body.append(host);
+        const node = document.createElement('input'); node.type = type; host.attachShadow({ mode: 'open' }).append(node);
+        const style = getComputedStyle(node); const row = [style.backgroundColor, style.borderTopStyle, style.accentColor]; host.remove(); return row; };
+      const bare = { text: probe('text'), number: probe('number'), checkbox: probe('checkbox') };
+      return [...document.querySelectorAll('#settings-main input')].filter((node) => node.getClientRects().length).flatMap((node) => {
+        const kind = node.type === 'checkbox' ? 'checkbox' : ['text', 'number', 'search', 'url', ''].includes(node.type) ? (node.type === 'number' ? 'number' : 'text') : null;
+        if (!kind) return [];
+        const style = getComputedStyle(node);
+        const same = kind === 'checkbox' ? style.appearance !== 'none' && style.accentColor === bare.checkbox[2]
+          : style.backgroundColor === bare[kind][0] && style.borderTopStyle === bare[kind][1];
+        return same ? [where + ': ' + (node.id || node.parentElement.className) + ' ' + kind] : [];
+      }); }"""
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    page.locator('[data-setting="theme"]').select_option("dark")
+    bare = []
+    for tab in page.eval_on_selector_all('#settings-nav-tabs [data-action="settings-tab"]', "nodes => nodes.map(n => n.dataset.tab)"):
+        page.locator(f'#settings-nav-tabs [data-action="settings-tab"][data-tab="{tab}"]').click()
+        for action in ["hook-add", "webhook-add", "channel-add"]:
+            button = page.locator(f'#settings-main [data-action="{action}"]')
+            if button.count():
+                button.first.click()
+        page.wait_for_timeout(150)
+        bare += page.evaluate(plain, tab)
+    assert bare == []

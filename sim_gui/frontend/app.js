@@ -2391,6 +2391,7 @@
   }
 
   function requestCloseModal() {
+    if (schemesPage.holdsClose()) return;  // a scheme with changes not saved: asked first
     if (!settingsChanged()) {
       closeModal();
       return;
@@ -3936,8 +3937,10 @@
     if (!button) {
       if (!event.target.closest("#popover")) closePopover();
       // Only a click that began on the backdrop closes: a press inside the dialog (selecting text,
-      // dragging its corner) that ends outside it does not.
-      if (event.target.classList.contains("modal-overlay") && pressedOn === event.target) requestCloseModal();
+      // dragging its corner) that ends outside it does not. A window of work (the schemes) never
+      // closes from its backdrop: a click beside it is too easy to make.
+      if (event.target.classList.contains("modal-overlay") && pressedOn === event.target &&
+          event.target.dataset.backdrop !== "keep") requestCloseModal();
       return;
     }
     const action = button.dataset.action;
@@ -4916,14 +4919,16 @@
     }
     const command = controls.shortcut(event);
     if (event.target.closest("[data-shortcut]")) return;
+    // The schemes window is a place of work: a key that opens another window leaves it open.
+    const free = (open) => () => { if (!$(".schemes-modal")) open(); };
     const handlers = {
-      search: searchModal,
+      search: free(searchModal),
       new: () => { if (!$("#modal-root").children.length) startChat().catch((error) => toast(error.message, true)); },
       sidebar: () => document.body.classList.toggle("sidebar-hidden"),
-      settings: settingsModal,
+      settings: free(settingsModal),
       details: toggleDetails,
-      palette: () => commandPalette(),
-      help: () => shortcutSheet(),
+      palette: free(() => commandPalette()),
+      help: free(() => shortcutSheet()),
       terminal: () => { if (!$("#modal-root").children.length) toggleTerminal(); },
       stop: () => {
         if (cancelPendingSend()) return;

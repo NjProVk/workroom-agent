@@ -14,6 +14,7 @@ window.SchemesPage = (function schemesPage() {
     // chosen. On the document, since a click on the canvas leaves the focus on the page itself.
     document.addEventListener("keydown", (event) => {
       if (!document.querySelector(".schemes-modal")) return;
+      if (document.querySelector(".schemes-modal .settings-confirm")) return;  // the question about closing
       if (event.key === "Escape" && closeMenu()) { event.stopPropagation(); event.preventDefault(); return; }
       // Ctrl/⌘ with + - 0 zooms the scheme, not the whole page.
       if ((event.ctrlKey || event.metaKey) && !event.altKey && ["=", "+", "-", "_", "0"].includes(event.key)) {
@@ -67,12 +68,13 @@ window.SchemesPage = (function schemesPage() {
       view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : template("template");
       view.selected = { kind: "scheme" };
       view.dirty = !view.data.schemes.length;
+      view.edited = false;  // a template not touched yet is nothing to lose
       // The window as large as it was left (its corner resizes it), and the block panel as wide.
       const layout = state.layout?.schemes || {};
       const size = layout.width && layout.height ? ` style="width:${layout.width}px;height:${layout.height}px"` : "";
       const panel = Math.max(PANEL.min, Math.min(PANEL.max, layout.inspector || PANEL.width));
       document.getElementById("modal-root").innerHTML =
-        `<div class="modal-overlay"><section class="modal schemes-modal${layout.maximized ? " maximized" : ""}"${size} role="dialog" aria-modal="true" aria-label="${escape(t("schemes"))}">` +
+        `<div class="modal-overlay" data-backdrop="keep"><section class="modal schemes-modal${layout.maximized ? " maximized" : ""}"${size} role="dialog" aria-modal="true" aria-label="${escape(t("schemes"))}">` +
         `<header class="modal-header schemes-head"></header><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" id="scheme-canvas">` +
         `<div class="scheme-stage" id="scheme-stage"><svg class="scheme-links" id="scheme-links"></svg><div id="scheme-blocks"></div></div>` +
         `<div class="scheme-zoom" role="group" aria-label="${escape(t("schemeZoomHint"))}" title="${escape(t("schemeZoomHint"))}">` +
@@ -487,7 +489,7 @@ window.SchemesPage = (function schemesPage() {
 
     /* Editing ---------------------------------------------------------------------------------- */
     function touched() {
-      view.dirty = true;
+      view.dirty = view.edited = true;
       const save = document.querySelector('[data-action="scheme-save"]');
       if (save) save.textContent = t("schemeSave") + " •";
     }
@@ -789,7 +791,7 @@ window.SchemesPage = (function schemesPage() {
       const row = view.data.schemes.find((item) => item.id === id);
       if (row) view.scheme = copy((row));
       view.selected = { kind: "scheme" };
-      view.dirty = false;
+      view.dirty = view.edited = false;
       draw();
       fit();  // another scheme: all of it in view
     }
@@ -806,6 +808,7 @@ window.SchemesPage = (function schemesPage() {
           view.scheme = template(data.kind);
           view.selected = { kind: "scheme" };
           view.dirty = true;
+          view.edited = false;
           draw();
           fit();
           return true;
@@ -872,7 +875,7 @@ window.SchemesPage = (function schemesPage() {
             const result = await rpc("scheme_save", view.scheme);
             view.data = result;
             view.scheme = copy((result.schemes.find((row) => row.id === result.id)));
-            view.dirty = false;
+            view.dirty = view.edited = false;
             toast(t("schemeSaved"));
             draw();
           } catch (error) {
@@ -884,6 +887,7 @@ window.SchemesPage = (function schemesPage() {
           view.data = await rpc("scheme_delete", { id: view.scheme.id });
           view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : template("template");
           view.dirty = !view.data.schemes.length;
+          view.edited = false;
           draw();
           return true;
         case "scheme-run": {
@@ -893,7 +897,7 @@ window.SchemesPage = (function schemesPage() {
             const result = await rpc("scheme_save", view.scheme).catch((error) => { toast(error.message, true); return null; });
             if (!result) return true;
             view.scheme = copy((result.schemes.find((row) => row.id === result.id)));
-            view.dirty = false;
+            view.dirty = view.edited = false;
           }
           try {
             view.data = await rpc("scheme_run", { id: view.scheme.id, task });
@@ -913,13 +917,51 @@ window.SchemesPage = (function schemesPage() {
           draw();
           return true;
         case "scheme-open-chat":
+          if (holdsClose(() => openChat(data.chat))) return true;
           closeModal();
           await openChat(data.chat);
           return true;
+        case "scheme-close-keep":
+          view.afterClose = null;
+          document.querySelector(".schemes-modal .settings-confirm")?.remove();
+          return true;
+        case "scheme-close-discard":
+        case "scheme-close-save": {
+          if (action === "scheme-close-save") {
+            const result = await rpc("scheme_save", view.scheme).catch((error) => { toast(error.message, true); return null; });
+            document.querySelector(".schemes-modal .settings-confirm")?.remove();
+            if (!result) return true;  // not saved (a check failed): the window stays, with the changes
+            view.data = result;
+            toast(t("schemeSaved"));
+          }
+          const then = view.afterClose;
+          view.afterClose = null;
+          view.dirty = view.edited = false;
+          closeModal();
+          if (then) await then();
+          return true;
+        }
         default:
           return false;
       }
     }
-    return { open, handle, update };
+    /* Closing with changes not saved asks first, as Settings does: keep editing, close without
+       saving, or save and close; `then` runs once the window is closed. True when it asked. */
+    function holdsClose(then = null) {
+      const dialog = document.querySelector(".schemes-modal");
+      if (!dialog || !view.edited) return false;
+      view.afterClose = then;
+      if (!dialog.querySelector(".settings-confirm")) {
+        dialog.insertAdjacentHTML("beforeend",
+          `<div class="settings-confirm" role="alertdialog" aria-modal="true" aria-labelledby="scheme-confirm-title"><div class="settings-confirm-box">` +
+          `<h3 id="scheme-confirm-title">${escape(t("settingsUnsavedTitle"))}</h3><p>${escape(t("schemeDiscard"))}</p>` +
+          `<div class="settings-confirm-actions"><button class="btn" data-action="scheme-close-keep">${escape(t("settingsKeepEditing"))}</button>` +
+          `<button class="btn danger" data-action="scheme-close-discard">${escape(t("settingsDiscard"))}</button>` +
+          `<button class="btn primary" data-action="scheme-close-save">${escape(t("settingsSaveClose"))}</button></div></div></div>`);
+      }
+      dialog.querySelector('[data-action="scheme-close-keep"]').focus();
+      return true;
+    }
+    return { open, handle, update, holdsClose };
   } };
 })();

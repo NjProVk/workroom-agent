@@ -77,6 +77,11 @@ textarea,
 select {
   font: inherit;
 }
+/* Check boxes and radio buttons wear the app's colour wherever they are (a switch draws its own). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
 button {
   color: inherit;
   background: none;
@@ -2481,7 +2486,9 @@ summary::-webkit-details-marker {
   margin-bottom: 7px;
 }
 .setting-field input:not([type="checkbox"]),
-.setting-field select {
+.setting-field select,
+.hook-timeout input,
+.skill-github input {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -6808,7 +6815,9 @@ button.armed {
   margin-left: auto;
 }
 .hook-timeout input {
-  width: 64px;
+  width: 80px;
+  margin-left: 6px;
+  padding: 7px 10px;
 }
 .hook-help {
   margin-top: 12px;
@@ -8213,8 +8222,15 @@ body.scheme-linking * {
   margin-inline-start: 22px;
   max-height: 150px;
 }
+/* The panel's switches and hints the size of its fields and their help, as in Settings. */
+.scheme-inspector .channel-check {
+  font-size: calc(12px * var(--text-scale, 1));
+}
 .scheme-hint {
+  display: block;
   color: var(--muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.65;
 }
 
 /* The schemes canvas's right-click menu */
