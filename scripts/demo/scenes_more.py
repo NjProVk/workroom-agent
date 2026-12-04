@@ -1,10 +1,13 @@
-"""More of the demo's scenes: the first-run setup, a scheme of agents run from its canvas, and a
-webhook task whose push is approved from a phone (ntfy). record.py runs them with the others."""
+"""More of the demo's scenes: the first-run setup, a scheme of agents run from its canvas, a
+webhook task whose push is approved from a phone (ntfy), and a webhook that runs a scheme.
+record.py runs them with the others."""
 from __future__ import annotations
 
+import html
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -423,4 +426,215 @@ class socket_free:
         self.sock.close()
 
 
-MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation}
+# ---------------------------------------------------------------- a webhook that runs a scheme
+
+PARSER_OLD = 'published = datetime.strptime(raw, "%d.%m.%Y")'
+PARSER = f'''"""Read the shop's price feed and print it as rows."""
+import json
+import sys
+from datetime import datetime
+
+
+def parse_date(raw):
+    {PARSER_OLD}
+    return published.date().isoformat()
+
+
+def main():
+    with open("feed.json", encoding="utf-8") as feed:
+        rows = [(row["name"], parse_date(row["date"]), row["price"]) for row in json.load(feed)]
+    if "--check" in sys.argv:
+        print(f"{{len(rows)}} rows parsed")
+        return
+    for name, date, price in rows:
+        print(f"{{date}}  {{name:<14}} {{price:>8.2f}}")
+
+
+if __name__ == "__main__":
+    main()
+'''
+PARSER_NEW = 'published = datetime.fromisoformat(raw[:10])  # the feed sends 2026-12-04T03:00:00Z now'
+FEED = [{"name": name, "date": "2026-12-04T03:00:00Z", "price": price} for name, price in (
+    ("Flat white", 3.6), ("Croissant", 2.1), ("Espresso", 2.4), ("Cheesecake", 4.9), ("Bagel", 2.8), ("Green tea", 2.2),
+    ("Muffin", 2.5), ("Latte", 3.9), ("Brownie", 3.1), ("Cappuccino", 3.7), ("Lemonade", 3.3), ("Toast", 2.6))]
+DEPLOY = '''"""Put the parser back on the server."""
+import shutil
+from pathlib import Path
+
+shutil.copy2("parser.py", Path(__file__).resolve().parent.parent / "server" / "parser.py")
+print("parser.py is on the server again")
+'''
+
+SERVER = r"""(lines) => {
+  let box = document.getElementById('demo-server');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'demo-server';
+    const style = document.createElement('style');
+    style.textContent = `#demo-server{position:fixed;left:26px;bottom:104px;width:500px;z-index:9999;border-radius:12px;background:#0c0c0f;
+      border:1px solid #2d2d35;box-shadow:0 24px 60px #000a;font:12.5px/1.6 "Cascadia Code",Consolas,monospace;color:#d4d4d8;overflow:hidden}
+      #demo-server .head{padding:8px 12px;background:#18181d;color:#9a9aa6;font:600 12px "Segoe UI",system-ui,sans-serif}
+      #demo-server pre{margin:0;padding:10px 12px;white-space:pre-wrap}
+      #demo-server .bad{color:#f87171}#demo-server .ok{color:#34d399}#demo-server .dim{color:#8b8b96}
+      #demo-server.new{animation:demo-up .35s ease}@keyframes demo-up{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}`;
+    document.head.append(style);
+    document.body.append(box);
+    box.classList.add('new');
+  }
+  box.innerHTML = '<div class="head">your server · price-parser</div><pre>' +
+    lines.map(([kind, text]) => `<span class="${kind}">${text}</span>`).join('\n') + '</pre>';
+}"""
+
+
+class OnCall(Scene):
+    """A webhook runs a scheme: the parser on a server crashes and posts its log; the scheme's fixer
+    mends it, its main block reviews the fix, the parser runs as the check, and the scheme pushes,
+    puts the parser back on the server and tells the phone. The server's terminal and the phone are
+    drawn over the clip; what they show happened (the parser's own output, what ntfy received)."""
+    settings = {"planning_enabled": False, "plan_read": False}
+    message = "parser.py crashed on the server"
+
+    def make_projects(self, base: Path):
+        project = base / "price-parser"
+        project.mkdir(parents=True, exist_ok=True)
+        (project / "parser.py").write_text(PARSER, encoding="utf-8")
+        (project / "feed.json").write_text(json.dumps(FEED, indent=1), encoding="utf-8")
+        (project / "deploy.py").write_text(DEPLOY, encoding="utf-8")
+        remote = base / "remote.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        git(project, "init", "-q", "-b", "main")
+        git(project, "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "add", ".")
+        git(project, "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "commit", "-q", "-m", "Parser")
+        git(project, "remote", "add", "origin", str(remote))
+        git(project, "push", "-q", "origin", "main")
+        # The server: the same parser and the feed whose dates it cannot read any more.
+        self.server = base / "server"
+        self.server.mkdir()
+        for name in ("parser.py", "feed.json"):
+            (self.server / name).write_bytes((project / name).read_bytes())
+        self.project = project
+        return [("price-parser", project)] + other_projects(base)
+
+    def prepare(self, settings, url, base):
+        self.ntfy = ThreadingHTTPServer(("127.0.0.1", 0), Ntfy)
+        self.ntfy.posts, self.ntfy.replies, self.ntfy.asked = [], [], 0
+        threading.Thread(target=self.ntfy.serve_forever, daemon=True).start()
+
+    def ready(self, bridge):
+        bridge.channels.save({"kind": "ntfy", "name": "Phone", "events": ["webhook", "workflow"],
+                              "config": {"server": f"http://127.0.0.1:{self.ntfy.server_port}", "topic": "workroom-demo",
+                                         "answers": False, "priority": "normal"}})
+        scheme = bridge.schemes.save({
+            "name": "Fix the parser", "project": str(self.project), "unattended": True, "permission_mode": "acceptEdits",
+            "done_when": "The parser reads the feed again and the fix is the cause, not a workaround.",
+            "blocks": [{"id": "fixer", "name": "Fixer", "start": True, "tools": "all", "x": 40, "y": 80,
+                        "prompt": "Find the cause in the log that came with the call and fix the parser."},
+                       {"id": "reviewer", "name": "Reviewer", "main": True, "tools": "read", "x": 330, "y": 80,
+                        "prompt": "Check the fix: is it the cause, and is it small?"}],
+            "links": [{"from": "fixer", "to": "reviewer", "kind": "always"}],
+            "checks": {"commands": ["python parser.py --check"], "on_fail": "fixer"},
+            "after": {"notify": True, "git": "push", "commands": ["python deploy.py"]}})
+        with socket_free() as port:
+            pass
+        bridge.webhooks.configure({"enabled": True, "host": "127.0.0.1", "port": port})
+        made = bridge.webhooks.save({"name": "Parser on the server", "scheme": scheme["id"], "notify": True,
+                                     "instructions": "The parser on the server crashed; its log is attached."})
+        self.hook, self.token, self.port = made["id"], made["token"], port
+        # The crash as the server's own parser prints it.
+        crash = subprocess.run([sys.executable, "parser.py"], cwd=self.server, capture_output=True, text=True)
+        self.log = crash.stderr
+        self.error = crash.stderr.strip().splitlines()[-1]
+
+    def answer(self, messages, request):
+        if not request.get("tools"):
+            return {"text": "Parser fix", "wait": 0.05}
+        block, seen = block_of(messages), calls_made(messages)
+        if block == "Fixer":
+            log = re.search(r"([^\s`'\"]*incoming[^\s`'\"]*parser\.log)", json.dumps(messages))
+            moves = [step("read-log", "read_file", {"path": log.group(1).replace("\\\\", "/") if log else ".workroom/incoming/parser.log"},
+                          thinking="What failed on the server?"),
+                     step("read-parser", "read_file", {"path": "parser.py"}, thinking="parse_date() expects 04.12.2026."),
+                     step("fix", "edit_file", {"path": "parser.py", "old_string": PARSER_OLD, "new_string": PARSER_NEW},
+                          thinking="The feed sends ISO dates now; read them.")]
+            for move in moves:
+                if move["tool"]["id"] not in seen:
+                    return move
+            return {"text": "The feed sends ISO dates now; `parse_date()` reads them." +
+                    handoff(confident=True, output="parse_date() reads the ISO dates the feed sends now.")}
+        if block == "Reviewer":
+            if "review" not in seen:
+                return step("review", "read_file", {"path": "parser.py"}, thinking="Is the fix the cause, and small?")
+            return {"thinking": "One line, and it is the cause.", "text": "The fix is the cause and it is one line." +
+                    handoff(done=True, output="Fixed: the feed's dates are ISO now and the parser reads them.")}
+        return super().answer(messages, request)
+
+    def draw(self, stage, lines):
+        stage.page.evaluate(SERVER, [[kind, html.escape(text)] for kind, text in lines])
+
+    def run(self, stage):
+        page = stage.page
+        stage.record()
+        stage.caption("A webhook can run a whole scheme")
+        stage.click('[data-action="settings"]')
+        stage.click('[data-action="settings-tab"][data-tab="webhooks"]')
+        row = page.locator("#settings-main .channel-row", has_text="Parser on the server")
+        row.scroll_into_view_if_needed()
+        stage.pause(700)
+        stage.focus(row, zoom=1.9)
+        stage.pause(2600)
+        stage.focus(None)
+        page.keyboard.press("Escape")
+        page.locator(".modal").wait_for(state="detached")
+        # The scheme: two blocks, then what the Finish card does.
+        stage.caption("Fix, review, run the parser, push, deploy, tell you")
+        stage.click('[data-action="schemes-open"]')
+        canvas = page.locator("#scheme-canvas")
+        stage.wait(canvas.locator(".scheme-finish"))
+        stage.pause(900)
+        stage.click(canvas.locator(".scheme-finish .scheme-block-head"))
+        stage.focus("#scheme-inspector", zoom=1.55)
+        stage.pause(2400)
+        stage.focus(None)
+        corner = canvas.bounding_box()
+        page.mouse.move(corner["x"] + 60, corner["y"] + 50, steps=12)
+        page.mouse.click(corner["x"] + 60, corner["y"] + 50)
+        # Night: the parser on the server crashes and its error handler posts the log.
+        PhoneOnly.draw(stage, self.ntfy.posts)
+        self.draw(stage, [("dim", "$ python parser.py"), ("bad", self.error)])
+        stage.caption("3 a.m.: the parser on your server crashes")
+        stage.pause(1800)
+        body = json.dumps({"message": self.message, "files": [{"name": "parser.log", "content": self.log}]}).encode()
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}/hooks/{self.hook}", data=body, method="POST",
+                                         headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+        urllib.request.urlopen(request, timeout=10).read()
+        self.draw(stage, [("dim", "$ python parser.py"), ("bad", self.error), ("dim", "→ webhook “Parser on the server”: parser.log sent")])
+        stage.caption("…and its error handler posts the log to the webhook")
+        stage.wait(canvas.locator(".scheme-block.running"), timeout=120_000)
+        PhoneOnly.draw(stage, self.ntfy.posts)
+        stage.caption("The fixer reads the log and fixes the code")
+        stage.wait(canvas.locator(".scheme-block.main.running"), timeout=120_000)
+        stage.caption("The main block reviews the fix")
+        stage.wait(canvas.locator(".scheme-block.main.sure"), timeout=120_000)
+        stage.caption("The parser runs as the check; then push and deploy")
+        deadline = time.time() + 90
+        while time.time() < deadline and not any("Fix the parser" in str(post.get("title", "")) for post in self.ntfy.posts):
+            stage.pause(300)
+        # The server runs the parser the scheme put back.
+        rows = subprocess.run([sys.executable, "parser.py"], cwd=self.server, capture_output=True, text=True).stdout.splitlines()
+        self.draw(stage, [("dim", "deploy.py: parser.py is on the server again"), ("dim", "$ python parser.py"),
+                          *[("ok", row) for row in rows[:3]], ("dim", f"… {len(rows)} rows")])
+        PhoneOnly.draw(stage, self.ntfy.posts)
+        stage.caption("Fixed, checked, back on the server — and your phone knows")
+        page.mouse.move(*VIEW_PARK, steps=8)
+        stage.pause(3400)
+        stage.stop()
+
+
+class PhoneOnly:
+    """The phone of the ntfy scenes, drawn with what ntfy received so far."""
+    @staticmethod
+    def draw(stage, posts):
+        stage.page.evaluate(PHONE, posts)
+
+
+MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation, "oncall": OnCall}

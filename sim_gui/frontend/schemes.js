@@ -186,6 +186,15 @@ window.SchemesPage = (function schemesPage() {
       }, 1500);
     }
 
+    /* A run started elsewhere (a webhook, a schedule): the open window shows it at once, and its
+       polling follows it from there. */
+    function update(data) {
+      if (!document.querySelector(".schemes-modal") || !view.data || !data) return;
+      view.data = data;
+      drawBlocks();
+      drawRuns();
+    }
+
     /* Drawing ----------------------------------------------------------------------------- */
     function draw() {
       drawHead();
@@ -911,6 +920,6 @@ window.SchemesPage = (function schemesPage() {
           return false;
       }
     }
-    return { open, handle };
+    return { open, handle, update };
   } };
 })();

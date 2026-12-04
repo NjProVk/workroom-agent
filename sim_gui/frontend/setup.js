@@ -145,7 +145,7 @@ window.SetupWizard = (function setupWizard() {
         `<div class="setup-columns"><section><h3>${icon("monitor")}${escape(t("setupLocal"))}` +
         `<button class="icon-button small" data-action="setup-search" title="${escape(t("setupSearchAgain"))}" aria-label="${escape(t("setupSearchAgain"))}">${icon("refresh")}</button></h3>` +
         found + `<p class="setup-hint">${escape(t("setupLocalHint"))} ` + local.map((row) =>
-          `<button class="setup-link" data-action="setup-link" data-url="${escape(row.site)}">${escape(row.name)}</button>`).join(" · ") + `</p></section>` +
+          row.site ? `<button class="setup-link" data-action="setup-link" data-url="${escape(row.site)}">${escape(row.name)}</button>` : escape(row.name)).join(" · ") + `</p></section>` +
         `<section><h3>${icon("globe")}${escape(t("setupCloud"))}</h3><div class="setup-clouds">` +
         clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
         `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +

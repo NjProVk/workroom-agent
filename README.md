@@ -9,6 +9,9 @@
 A coding agent for local models: it reads your code, edits it with your approval and runs commands.<br>
 It keeps llama.cpp's prompt cache warm, so long chats stay fast.
 
+**Ready presets:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — or any OpenAI-compatible address.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -40,15 +43,15 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 - **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost or a webhook. Approvals and questions can be answered from ntfy, Matrix, Zulip, Telegram or your own server. Adding another service takes one Python file.
-- **Automation.** Webhooks start the agent from CI, cron or any script. Schemes connect several agents into one workflow, for example a developer and a reviewer on another model. `--server` runs everything without a window.
+- **Automation.** Webhooks start the agent from CI, cron or any script. Schemes connect several agents into one workflow, for example a developer and a reviewer on another model. A webhook can run a whole scheme: a server's error report becomes a fix that is reviewed, checked, pushed and deployed while you sleep. `--server` runs everything without a window.
 
 ## See it work
 
 ### Ready in half a minute
 
-The first run asks three things: the language and the look, the model — it finds llama.cpp, Ollama,
-LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenRouter, OpenAI, DeepSeek, Groq,
-Mistral and more) with your key, which it checks before saving — and the folder to work in.
+The first run asks three things: the language and the look, the model — it finds llama.cpp, Strata,
+Ollama, LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenRouter, OpenAI, DeepSeek,
+Groq, Mistral and more) with your key, which it checks before saving — and the folder to work in.
 
 ![The first run: language, the model server found on this computer, the folder, the first task](docs/media/setup.gif)
 
@@ -100,6 +103,20 @@ channels. On a server, `main.py --server` runs without a window. ([docs/WEBHOOKS
 
 <sub>The phone is drawn over the clip; what it shows is what the app sent to a local ntfy server, and its
 buttons answer through it, as ntfy's app does.</sub>
+
+### A server that fixes itself: a webhook runs a scheme
+
+A webhook can start a scheme instead of one agent. The parser on your server breaks at 3 a.m., and its
+error handler posts the log to the webhook. The scheme takes it from there, in its own folder: the
+fixer finds the cause in the log and fixes the code, the main block reviews the fix, and the parser
+runs as the check — a failure goes back to the fixer with its output. Then the scheme pushes the fix,
+puts the parser back on the server and tells your phone what broke and what it did. Nobody has to be
+awake. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![The parser on a server crashes and posts its log; a scheme fixes it, reviews it, runs it, pushes, deploys and tells the phone](docs/media/oncall.gif)
+
+<sub>The server's terminal and the phone are drawn over the clip; what they show happened: the
+parser's own output before and after the fix, and what the app sent to a local ntfy server.</sub>
 
 ### Changed your mind? Take the whole turn back
 

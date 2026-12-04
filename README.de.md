@@ -46,7 +46,7 @@ Er hält den Prompt-Cache von llama.cpp warm, damit auch lange Chats schnell ble
 
 ### In einer halben Minute startklar
 
-Beim ersten Start wählen Sie Sprache und Aussehen, das Modell und den Arbeitsordner. Die App erkennt llama.cpp, Ollama, LM Studio, vLLM oder Jan auf Ihrem Rechner. Sie kann sich auch mit einem Cloud-Dienst wie OpenRouter, OpenAI, DeepSeek, Groq oder Mistral verbinden und prüft Ihren Schlüssel vor dem Speichern.
+Beim ersten Start wählen Sie Sprache und Aussehen, das Modell und den Arbeitsordner. Die App erkennt llama.cpp, Strata, Ollama, LM Studio, vLLM oder Jan auf Ihrem Rechner. Sie kann sich auch mit einem Cloud-Dienst wie OpenRouter, OpenAI, DeepSeek, Groq oder Mistral verbinden und prüft Ihren Schlüssel vor dem Speichern.
 
 ![Erster Start: Sprache, erkannter Modellserver auf diesem Rechner, Ordner und erste Aufgabe](docs/media/setup.gif)
 

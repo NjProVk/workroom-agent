@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 PRESETS = [
     {"id": "llamacpp", "name": "llama.cpp", "url": "http://127.0.0.1:8080/v1", "provider": "llamacpp", "local": True,
      "site": "https://github.com/ggml-org/llama.cpp"},
+    # Strata answers on llama.cpp's address: its /health tells the two apart (detect_local).
+    {"id": "strata", "name": "Strata", "url": "http://127.0.0.1:8080/v1", "provider": "strata", "local": True},
     {"id": "ollama", "name": "Ollama", "url": "http://127.0.0.1:11434/v1", "provider": "ollama", "local": True,
      "site": "https://ollama.com"},
     {"id": "lmstudio", "name": "LM Studio", "url": "http://127.0.0.1:1234/v1", "provider": "auto", "local": True,
@@ -68,9 +70,34 @@ def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
     return {"ok": True, "models": models}
 
 
+def detect_provider(url: str, timeout: float = 1.5) -> str:
+    """"strata" when the server's /health names Strata (it shares llama.cpp's address and /v1
+    path, so the address cannot tell them apart), else "". The engine asks the same way."""
+    root = str(url or "").strip().rstrip("/")
+    root = root[:-3] if root.endswith("/v1") else root
+    try:
+        request = urllib.request.Request(root + "/health", headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
+            data = json.loads(answer.read(100_000))
+    except (OSError, ValueError):
+        return ""
+    return "strata" if isinstance(data, dict) and str(data.get("service", "")).lower() == "strata" else ""
+
+
 def detect_local(timeout: float = 1.5) -> list[dict]:
-    """The local servers that answer on their usual ports, with their models, all asked at once."""
+    """The local servers that answer on their usual ports, with their models, all asked at once.
+    Where two presets share an address (llama.cpp and Strata), the server's /health says which."""
     local = [row for row in PRESETS if row.get("local")]
-    with ThreadPoolExecutor(max_workers=len(local)) as pool:
-        answers = list(pool.map(lambda row: list_models(row["url"], timeout=timeout), local))
-    return [{**row, "models": answer["models"]} for row, answer in zip(local, answers) if answer["ok"]]
+    urls = list(dict.fromkeys(row["url"] for row in local))
+    with ThreadPoolExecutor(max_workers=len(urls)) as pool:
+        answers = dict(zip(urls, pool.map(lambda url: list_models(url, timeout=timeout), urls)))
+        shared = [url for url in urls if answers[url]["ok"] and sum(row["url"] == url for row in local) > 1]
+        strata = dict(zip(shared, pool.map(lambda url: detect_provider(url, timeout=timeout) == "strata", shared)))
+    found = []
+    for row in local:
+        if not answers[row["url"]]["ok"]:
+            continue
+        if row["url"] in strata and (row["provider"] == "strata") != strata[row["url"]]:
+            continue
+        found.append({**row, "models": answers[row["url"]]["models"]})
+    return found

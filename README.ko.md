@@ -46,7 +46,7 @@ llama.cpp의 프롬프트 캐시를 유지해 긴 채팅도 빠르게 응답합�
 
 ### 30초 만에 준비
 
-처음 시작할 때 언어와 모양, 모델, 작업 폴더를 선택합니다. 앱은 컴퓨터에서 실행 중인 llama.cpp, Ollama, LM Studio, vLLM 또는 Jan을 찾아줍니다. OpenRouter, OpenAI, DeepSeek, Groq, Mistral 등의 클라우드 서비스도 사용할 수 있으며, 키는 확인 후 저장합니다.
+처음 시작할 때 언어와 모양, 모델, 작업 폴더를 선택합니다. 앱은 컴퓨터에서 실행 중인 llama.cpp, Strata, Ollama, LM Studio, vLLM 또는 Jan을 찾아줍니다. OpenRouter, OpenAI, DeepSeek, Groq, Mistral 등의 클라우드 서비스도 사용할 수 있으며, 키는 확인 후 저장합니다.
 
 ![첫 실행에서 언어를 고르고, 컴퓨터의 모델 서버를 찾고, 폴더를 선택해 첫 작업을 시작하는 모습](docs/media/setup.gif)
 

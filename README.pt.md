@@ -46,7 +46,7 @@ Mantém o cache de prompts do llama.cpp aquecido, para que até um chat longo co
 
 ### Pronto em meio minuto
 
-Na primeira execução, escolha idioma e aparência, modelo e pasta de trabalho. O aplicativo detecta llama.cpp, Ollama, LM Studio, vLLM ou Jan rodando no seu computador. Ele também aceita serviços na nuvem, como OpenRouter, OpenAI, DeepSeek, Groq e Mistral, com sua chave, que é validada antes de ser salva.
+Na primeira execução, escolha idioma e aparência, modelo e pasta de trabalho. O aplicativo detecta llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan rodando no seu computador. Ele também aceita serviços na nuvem, como OpenRouter, OpenAI, DeepSeek, Groq e Mistral, com sua chave, que é validada antes de ser salva.
 
 ![Primeira execução: idioma, servidor de modelos encontrado no computador, pasta e primeira tarefa](docs/media/setup.gif)
 

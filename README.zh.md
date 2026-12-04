@@ -46,7 +46,7 @@
 
 ### 半分钟即可开始
 
-首次运行会要求你选择语言和外观、模型以及工作文件夹。应用会查找电脑上正在运行的 llama.cpp、Ollama、LM Studio、vLLM 或 Jan，也可以使用 OpenRouter、OpenAI、DeepSeek、Groq、Mistral 等云服务。使用云服务时，应用会先验证你的密钥，再保存它。
+首次运行会要求你选择语言和外观、模型以及工作文件夹。应用会查找电脑上正在运行的 llama.cpp、Strata、Ollama、LM Studio、vLLM 或 Jan，也可以使用 OpenRouter、OpenAI、DeepSeek、Groq、Mistral 等云服务。使用云服务时，应用会先验证你的密钥，再保存它。
 
 ![首次运行：选择语言、识别本机模型服务器、选择文件夹并开始第一个任务](docs/media/setup.gif)
 

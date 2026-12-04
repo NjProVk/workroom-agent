@@ -46,7 +46,7 @@ Mantiene caliente la caché de prompts de llama.cpp, así que las conversaciones
 
 ### Listo en medio minuto
 
-En el primer inicio eliges el idioma y el aspecto, el modelo y la carpeta de trabajo. La aplicación detecta llama.cpp, Ollama, LM Studio, vLLM o Jan en tu equipo. También se conecta a servicios en la nube como OpenRouter, OpenAI, DeepSeek, Groq o Mistral con tu clave, que comprueba antes de guardarla.
+En el primer inicio eliges el idioma y el aspecto, el modelo y la carpeta de trabajo. La aplicación detecta llama.cpp, Strata, Ollama, LM Studio, vLLM o Jan en tu equipo. También se conecta a servicios en la nube como OpenRouter, OpenAI, DeepSeek, Groq o Mistral con tu clave, que comprueba antes de guardarla.
 
 ![Primer inicio: idioma, servidor de modelos detectado en este equipo, carpeta y primera tarea](docs/media/setup.gif)
 

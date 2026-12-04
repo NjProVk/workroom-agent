@@ -301,7 +301,10 @@ class SchemeRunner(QObject):
         self.note(run, "schemeStarted", scheme["name"])
         self.run_block(run, start, task)
         self.bridge.mark(parent, True)
-        return {"run": run_id, "chat": parent["id"], **self.public()}
+        # An open schemes window shows a run started anywhere (a webhook, a schedule) at once.
+        public = self.public()
+        self.bridge.notify("schemes", public)
+        return {"run": run_id, "chat": parent["id"], **public}
 
     def tools_known(self):
         """The engine's tool list came in: the runs that waited for it start."""

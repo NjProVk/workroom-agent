@@ -46,7 +46,7 @@ Il garde le cache de prompt de llama.cpp chaud, pour que les longues discussions
 
 ### Prêt en une demi-minute
 
-Au premier lancement, choisissez la langue et l’apparence, le modèle et le dossier de travail. L’application détecte llama.cpp, Ollama, LM Studio, vLLM ou Jan sur votre ordinateur. Elle peut aussi utiliser un service dans le cloud (OpenRouter, OpenAI, DeepSeek, Groq, Mistral et d’autres) avec votre clé, qu’elle vérifie avant de l’enregistrer.
+Au premier lancement, choisissez la langue et l’apparence, le modèle et le dossier de travail. L’application détecte llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan sur votre ordinateur. Elle peut aussi utiliser un service dans le cloud (OpenRouter, OpenAI, DeepSeek, Groq, Mistral et d’autres) avec votre clé, qu’elle vérifie avant de l’enregistrer.
 
 ![Premier lancement : langue, serveur de modèle détecté sur cet ordinateur, dossier et première tâche](docs/media/setup.gif)
 

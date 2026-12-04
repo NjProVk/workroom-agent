@@ -478,6 +478,37 @@ def test_a_scheme_is_drawn_linked_and_run_from_its_canvas():
             browser.close()
 
 
+def test_a_run_started_elsewhere_shows_in_the_open_window():
+    # A webhook or a schedule starts the scheme while its window is open: the run shows at once.
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            page.locator('[data-action="schemes-open"]').click()
+            page.locator('[data-action="scheme-save"]').click()
+            canvas = page.locator("#scheme-canvas")
+            expect(page.locator("#scheme-runs .scheme-run")).to_have_count(0)
+            page.evaluate("""() => {
+              const view = window.__fixture.schemes, scheme = view.schemes[0], block = scheme.blocks[0];
+              view.runs.push({ id: "r-hook", scheme_id: scheme.id, name: scheme.name, task: "The parser crashed on the server",
+                status: "running", chat: "fixture-session", current_block: block.name, started: 1, finished: null, result: "",
+                reason: "", steps: [{ block: block.id, name: block.name, chat: "fixture-session", status: "running",
+                confident: null, route: "", summary: "" }] });
+              window.__fixture.send("schemes", JSON.parse(JSON.stringify(view)));
+            }""")
+            expect(canvas.locator(".scheme-block.running")).to_have_count(1)
+            expect(page.locator("#scheme-runs .scheme-run.running")).to_contain_text("The parser crashed on the server")
+            # With the window closed, the event changes nothing.
+            page.keyboard.press("Escape")
+            page.evaluate("window.__fixture.send('schemes', JSON.parse(JSON.stringify(window.__fixture.schemes)))")
+            assert page.evaluate("window.uiErrors") == []
+        finally:
+            browser.close()
+
+
 def test_only_the_main_blocks_done_finishes_the_scheme(tmp_path, no_engine):
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
     try:

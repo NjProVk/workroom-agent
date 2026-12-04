@@ -12,6 +12,8 @@ import pytest
 
 from sim_gui.services import providers, settings_transfer, updates
 from sim_gui.services.settings import DEFAULTS
+
+DEFAULT_PRESETS = list(providers.PRESETS)
 from test_qt_bridge import bridge_with_chat
 
 
@@ -61,6 +63,40 @@ def test_local_servers_are_found_on_their_ports(model_server, monkeypatch):
         {"id": "cloud", "name": "Cloud", "url": "https://example.invalid/v1", "provider": "auto", "keys": "https://x"}])
     found = providers.detect_local(timeout=1)
     assert [row["id"] for row in found] == ["here"] and found[0]["models"] == ["llama-3.3", "qwen3-coder"]
+
+
+def test_strata_and_llama_cpp_on_one_address_are_told_apart(model_server, monkeypatch):
+    # Both answer on :8080/v1; Strata's /health names it, llama.cpp's does not.
+    url = f"http://127.0.0.1:{model_server.server_port}/v1"
+    monkeypatch.setattr(providers, "PRESETS", [
+        {"id": "llamacpp", "name": "llama.cpp", "url": url, "provider": "llamacpp", "local": True},
+        {"id": "strata", "name": "Strata", "url": url, "provider": "strata", "local": True}])
+    asked = []
+    monkeypatch.setattr(providers, "detect_provider", lambda address, timeout=2.0: asked.append(address) or "strata")
+    assert [row["id"] for row in providers.detect_local(timeout=1)] == ["strata"] and asked == [url]
+    monkeypatch.setattr(providers, "detect_provider", lambda address, timeout=2.0: "")
+    assert [row["id"] for row in providers.detect_local(timeout=1)] == ["llamacpp"]
+    assert any(row["id"] == "strata" and row["provider"] == "strata" for row in DEFAULT_PRESETS)
+    # The question itself: /health with {"service": "strata"} (llama.cpp's says {"status": "ok"}).
+    monkeypatch.undo()
+    assert providers.detect_provider(url, timeout=1) == ""  # this server has no /health
+    assert providers.detect_provider("http://127.0.0.1:9/v1", timeout=1) == ""
+
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"service": "Strata", "status": "ok"} if self.path == "/health" else {}).encode()
+            self.send_response(200 if self.path == "/health" else 404)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    strata = ThreadingHTTPServer(("127.0.0.1", 0), Health)
+    threading.Thread(target=strata.serve_forever, daemon=True).start()
+    try:
+        assert providers.detect_provider(f"http://127.0.0.1:{strata.server_port}/v1", timeout=1) == "strata"
+    finally:
+        strata.shutdown()
 
 
 def test_the_setup_saves_the_server_model_and_key(tmp_path):

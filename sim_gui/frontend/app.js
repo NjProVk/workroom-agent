@@ -5098,6 +5098,7 @@
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
     else if (event.type === "update") setup.showUpdate(event.payload);
     else if (event.type === "scheme_error") toast(event.payload, true);
+    else if (event.type === "schemes") schemesPage.update(event.payload);
   }
 
   /* Desktop notifications (Settings -> Notifications) while the window is not in front: a turn

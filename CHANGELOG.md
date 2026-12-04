@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Added
 
 - A webhook can run a scheme instead of the agent (Settings → Webhooks → What a call runs). The
@@ -18,6 +20,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   sessions; `dns_lookup`; `check_internet`). Cloud metadata addresses are always blocked. It is on
   after the first-run setup unless unticked there, and in Settings → MCP servers; its tools add
   about 2,000 tokens to every request.
+- Strata among the first-run setup's servers. It answers on llama.cpp's address; the setup tells
+  the two apart by the server's `/health` and picks Strata's own settings.
 
 ### Changed
 
@@ -28,6 +32,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - The engine's old wrappers over an outside network server (`agent_sim/tools/internet.py`), which
   worked only where that server's code sat beside the engine.
+
+### Fixed
+
+- An open schemes window shows a run that a webhook started at once, without being opened again.
 
 ## [0.4.0] - 2026-12-03
 
@@ -116,6 +124,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/NjProVk/workroom-agent/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/NjProVk/workroom-agent/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NjProVk/workroom-agent/releases/tag/v0.3.0
