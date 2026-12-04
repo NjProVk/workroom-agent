@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-04
+
 ### Added
 
 - Interface scale (Settings → Appearance): everything larger or smaller, from 70 % to 200 %, as a
@@ -159,7 +161,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/NjProVk/workroom-agent/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/NjProVk/workroom-agent/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/NjProVk/workroom-agent/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NjProVk/workroom-agent/releases/tag/v0.3.0
