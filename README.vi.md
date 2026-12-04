@@ -9,6 +9,9 @@
 Tác nhân lập trình cho mô hình cục bộ: đọc mã của bạn, chỉnh sửa khi được bạn cho phép và chạy lệnh.<br>
 Nó giữ bộ nhớ đệm prompt của llama.cpp luôn sẵn sàng, nên cuộc trò chuyện dài vẫn phản hồi nhanh.
 
+**Cấu hình có sẵn:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ OpenAI-compatible nào.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ Nó giữ bộ nhớ đệm prompt của llama.cpp luôn sẵn sàng, nên cuộ
 - **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi) và đặt quy tắc cho từng công cụ: cho phép, hỏi hoặc từ chối.
 - **Tùy biến.** Giao diện màu, biểu tượng, tiện ích mở rộng có thẻ và bảng riêng, cùng hook trước và sau khi gọi công cụ. Giao diện được dịch sang 15 ngôn ngữ.
 - **Thông báo.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook. Bạn có thể trả lời phê duyệt và câu hỏi từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của riêng bạn. Thêm một dịch vụ mới chỉ cần một tệp Python.
-- **Tự động hóa.** Webhook khởi động tác nhân từ CI, cron hay bất kỳ script nào. Sơ đồ nối nhiều tác nhân thành một quy trình, ví dụ một lập trình viên và một người duyệt chạy trên mô hình khác. `--server` chạy mọi thứ mà không cần cửa sổ.
+- **Tự động hóa.** Webhook khởi động tác nhân từ CI, cron hay bất kỳ script nào. Sơ đồ nối nhiều tác nhân thành một quy trình, ví dụ một lập trình viên và một người duyệt chạy trên mô hình khác. Webhook có thể chạy cả một sơ đồ để biến báo cáo lỗi của máy chủ thành bản sửa được duyệt, kiểm tra, đẩy lên kho mã và triển khai trong lúc bạn ngủ. `--server` chạy mọi thứ mà không cần cửa sổ.
 
 <a name="see-it-work"></a>
 ## Xem cách hoạt động
@@ -78,6 +81,14 @@ Mỗi webhook có địa chỉ, mã thông báo, thư mục và chỉ dẫn riê
 ![Tác vụ chạy ban đêm thất bại và gọi webhook. Tác nhân sửa mã và hỏi qua ntfy trên điện thoại trước khi chỉnh sửa và đẩy thay đổi](docs/media/automation.gif)
 
 <sub>Hình điện thoại được chèn lên video. Nó hiển thị nội dung ứng dụng đã gửi đến máy chủ ntfy cục bộ. Các nút trả lời thông qua máy chủ đó, giống như trong ứng dụng ntfy.</sub>
+
+### Máy chủ tự sửa lỗi: webhook chạy một sơ đồ
+
+Webhook có thể khởi động một sơ đồ thay cho một tác nhân đơn lẻ. Lúc 3 giờ sáng, bộ phân tích cú pháp trên máy chủ của bạn gặp lỗi và trình xử lý lỗi gửi nhật ký đến webhook. Sơ đồ tiếp nhận công việc trong thư mục riêng. Tác nhân phụ trách sửa lỗi tìm nguyên nhân trong nhật ký và sửa mã. Khối chính duyệt bản sửa, sau đó bộ phân tích cú pháp được chạy để kiểm tra. Nếu kiểm tra thất bại, công việc được chuyển lại cho tác nhân phụ trách sửa lỗi cùng với đầu ra của lần chạy. Sau đó sơ đồ đẩy bản sửa lên kho mã, triển khai lại bộ phân tích cú pháp trên máy chủ và báo qua điện thoại của bạn lỗi gì đã xảy ra và sơ đồ đã xử lý ra sao. Không ai phải thức. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![Bộ phân tích cú pháp trên máy chủ gặp lỗi và gửi nhật ký. Sơ đồ sửa mã, duyệt bản sửa, chạy bộ phân tích cú pháp, đẩy thay đổi lên kho mã, triển khai và báo qua điện thoại](docs/media/oncall.gif)
+
+<sub>Hình thiết bị đầu cuối của máy chủ và hình điện thoại được chèn lên video. Chúng hiển thị đầu ra thực tế của bộ phân tích cú pháp trước và sau khi sửa, cùng nội dung ứng dụng đã gửi đến máy chủ ntfy cục bộ.</sub>
 
 ### Đổi ý? Hoàn tác toàn bộ lượt
 

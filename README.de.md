@@ -9,6 +9,9 @@
 Ein Coding-Agent für lokale Modelle: Er liest Ihren Code, ändert ihn mit Ihrer Genehmigung und führt Befehle aus.<br>
 Er hält den Prompt-Cache von llama.cpp warm, damit auch lange Chats schnell bleiben.
 
+**Fertige Voreinstellungen:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compatible Adresse.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ Er hält den Prompt-Cache von llama.cpp warm, damit auch lange Chats schnell ble
 - **Genehmigungen und Rückgängig.** Änderungen und Befehle können auf Ihre Genehmigung warten. Sie können Änderungen Abschnitt für Abschnitt prüfen, einen ganzen Zug rückgängig machen (samt dem, was seine Befehle geändert haben) und je Werkzeug Regeln festlegen: erlauben, fragen oder verbieten.
 - **Anpassbar.** Designs, Symbole, Erweiterungen mit eigenen Tabs und Panels sowie Hooks vor und nach Werkzeugaufrufen. Die Oberfläche gibt es in 15 Sprachen.
 - **Benachrichtigungen.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, E-Mail, Lark, Feishu, Mattermost oder ein Webhook. Genehmigungen und Fragen lassen sich aus ntfy, Matrix, Zulip, Telegram oder von Ihrem eigenen Server beantworten. Ein weiterer Dienst ist eine Python-Datei.
-- **Automatisierung.** Webhooks starten den Agenten aus CI, cron oder jedem Skript. Abläufe verbinden mehrere Agenten zu einem Workflow, zum Beispiel einen Entwickler und einen Prüfer auf einem anderen Modell. `--server` führt alles ohne Fenster aus.
+- **Automatisierung.** Webhooks starten den Agenten aus CI, cron oder jedem Skript. Abläufe verbinden mehrere Agenten zu einem Workflow, zum Beispiel einen Entwickler und einen Prüfer auf einem anderen Modell. Ein Webhook kann einen ganzen Ablauf starten, der aus einer Fehlermeldung des Servers eine Korrektur macht, sie prüfen lässt, testet, pusht und bereitstellt, während Sie schlafen. `--server` führt alles ohne Fenster aus.
 
 <a name="see-it-work"></a>
 ## In Aktion
@@ -78,6 +81,14 @@ Ein Webhook hat eine eigene Adresse und ein Token, einen Ordner und Anweisungen.
 ![Ein fehlgeschlagener Nachtlauf ruft den Webhook auf. Der Agent behebt den Fehler und fragt vor Änderung und Push über ntfy auf dem Handy nach](docs/media/automation.gif)
 
 <sub>Das Handy wurde in den Clip eingeblendet. Es zeigt, was die App an einen lokalen ntfy-Server gesendet hat. Die Schaltflächen antworten über denselben Server, wie in der ntfy-App.</sub>
+
+### Ein Server, der sich selbst repariert: Ein Webhook startet einen Ablauf
+
+Ein Webhook kann statt eines einzelnen Agenten einen Ablauf starten. Um 3 Uhr morgens fällt der Parser auf Ihrem Server aus, und seine Fehlerbehandlung sendet das Protokoll an den Webhook. Der Ablauf übernimmt die Arbeit in seinem eigenen Ordner. Der Agent für die Korrektur findet die Ursache im Protokoll und korrigiert den Code. Der Hauptblock prüft die Korrektur, anschließend läuft der Parser zur Kontrolle. Schlägt die Kontrolle fehl, geht die Aufgabe mit der Ausgabe zurück an den Agenten für die Korrektur. Danach pusht der Ablauf die Korrektur, stellt den Parser wieder auf dem Server bereit und meldet Ihrem Handy, was ausgefallen ist und was er unternommen hat. Dafür muss niemand wach sein. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![Ein Parser auf einem Server fällt aus und sendet sein Protokoll. Ein Ablauf korrigiert den Code, prüft die Korrektur, führt den Parser aus, pusht und stellt die Änderung bereit und benachrichtigt das Handy](docs/media/oncall.gif)
+
+<sub>Das Serverterminal und das Handy wurden in den Clip eingeblendet. Zu sehen sind die tatsächliche Ausgabe des Parsers vor und nach der Korrektur sowie das, was die App an einen lokalen ntfy-Server gesendet hat.</sub>
 
 ### Anders entschieden? Die ganze Runde rückgängig machen
 

@@ -9,6 +9,9 @@
 Un agent de code pour modèles locaux : il lit votre code, le modifie avec votre autorisation et exécute les commandes.<br>
 Il garde le cache de prompt de llama.cpp chaud, pour que les longues discussions restent rapides.
 
+**Préréglages prêts à l’emploi :** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatible.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ Il garde le cache de prompt de llama.cpp chaud, pour que les longues discussions
 - **Validations et annulation.** Les modifications et les commandes peuvent attendre votre accord. Vous pouvez relire les changements bloc par bloc, annuler un tour entier (y compris ce que ses commandes ont modifié) et fixer des règles par outil : autoriser, demander ou refuser.
 - **Personnalisable.** Thèmes, icônes, extensions avec leurs propres onglets et panneaux, et hooks avant et après les appels d’outils. L’interface est traduite en 15 langues.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost ou un webhook. Vous pouvez répondre aux validations et aux questions depuis ntfy, Matrix, Zulip, Telegram ou votre propre serveur. Ajouter un service tient en un fichier Python.
-- **Automatisation.** Les webhooks lancent l’agent depuis une CI, cron ou n’importe quel script. Les schémas relient plusieurs agents en un seul flux, par exemple un développeur et un relecteur sur un autre modèle. `--server` fait tout tourner sans fenêtre.
+- **Automatisation.** Les webhooks lancent l’agent depuis une CI, cron ou n’importe quel script. Les schémas relient plusieurs agents en un seul flux, par exemple un développeur et un relecteur sur un autre modèle. Un webhook peut lancer un schéma complet qui transforme le rapport d’erreur d’un serveur en une correction relue, vérifiée, poussée et déployée pendant que vous dormez. `--server` fait tout tourner sans fenêtre.
 
 <a name="see-it-work"></a>
 ## Voir en action
@@ -78,6 +81,14 @@ Un webhook a sa propre adresse, son jeton, son dossier et ses consignes. Envoyez
 ![Un traitement nocturne en échec appelle le webhook. L’agent corrige le code et demande l’autorisation sur votre téléphone via ntfy avant de modifier et de pousser](docs/media/automation.gif)
 
 <sub>Le téléphone est ajouté sur la vidéo. Il affiche ce que l’application a envoyé à un serveur ntfy local. Les boutons répondent par ce même serveur, comme dans l’application ntfy.</sub>
+
+### Un serveur qui se répare tout seul : un webhook lance un schéma
+
+Un webhook peut lancer un schéma au lieu d’un seul agent. À 3 heures du matin, le parseur de votre serveur tombe en panne et son gestionnaire d’erreurs envoie le journal au webhook. Le schéma prend le relais dans son propre dossier. L’agent chargé de la correction trouve la cause dans le journal et corrige le code. Le bloc principal relit la correction, puis le parseur est lancé pour la vérifier. Si la vérification échoue, la tâche est renvoyée à l’agent chargé de la correction avec la sortie du parseur. Ensuite, le schéma pousse la correction, redéploie le parseur sur le serveur et vous indique sur votre téléphone ce qui a échoué et ce qu’il a fait. Personne n’a besoin de rester éveillé. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![Le parseur d’un serveur tombe en panne et envoie son journal. Un schéma le corrige, relit la correction, lance le parseur, pousse et déploie les changements et envoie une notification sur le téléphone](docs/media/oncall.gif)
+
+<sub>Le terminal du serveur et le téléphone sont incrustés dans la vidéo. Ils montrent la sortie réelle du parseur avant et après la correction, ainsi que ce que l’application a envoyé à un serveur ntfy local.</sub>
 
 ### Vous avez changé d’avis ? Annulez tout le tour
 

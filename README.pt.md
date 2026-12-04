@@ -9,6 +9,9 @@
 Um agente de programação para modelos locais: lê seu código, edita com sua permissão e executa comandos.<br>
 Mantém o cache de prompts do llama.cpp aquecido, para que até um chat longo continue rápido.
 
+**Predefinições prontas para usar:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-compatible.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ Mantém o cache de prompts do llama.cpp aquecido, para que até um chat longo co
 - **Aprovações e desfazer.** Edições e comandos podem esperar sua aprovação. Você pode revisar as mudanças trecho por trecho, desfazer um turno inteiro (inclusive o que os comandos dele mudaram) e definir regras por ferramenta: permitir, perguntar ou negar.
 - **Personalizável.** Temas, ícones, extensões com abas e painéis próprios e hooks antes e depois das chamadas de ferramentas. A interface está traduzida para 15 idiomas.
 - **Notificações.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost ou um webhook. Aprovações e perguntas podem ser respondidas pelo ntfy, Matrix, Zulip, Telegram ou pelo seu próprio servidor. Um novo serviço é um arquivo Python.
-- **Automação.** Webhooks iniciam o agente a partir de CI, cron ou qualquer script. Esquemas ligam vários agentes num só fluxo, por exemplo um desenvolvedor e um revisor em outro modelo. `--server` roda tudo sem janela.
+- **Automação.** Webhooks iniciam o agente a partir de CI, cron ou qualquer script. Esquemas ligam vários agentes num só fluxo, por exemplo um desenvolvedor e um revisor em outro modelo. Um webhook pode rodar um esquema inteiro que transforma o relatório de erro de um servidor em uma correção revisada, testada, enviada e implantada enquanto você dorme. `--server` roda tudo sem janela.
 
 <a name="see-it-work"></a>
 ## Veja em ação
@@ -78,6 +81,14 @@ Cada webhook tem seu endereço e token, uma pasta e instruções. Envie uma mens
 ![Uma tarefa noturna falha e chama o webhook. O agente corrige o código e pede permissão pelo ntfy antes de editar e enviar as alterações](docs/media/automation.gif)
 
 <sub>O celular foi sobreposto ao vídeo. Ele mostra o que o aplicativo enviou a um servidor ntfy local, e os botões respondem por esse mesmo servidor, como no app do ntfy.</sub>
+
+### Um servidor que se conserta sozinho: um webhook roda um esquema
+
+Um webhook pode iniciar um esquema no lugar de um único agente. Às 3 da manhã, o parser no seu servidor para de funcionar e o tratamento de erros envia o log ao webhook. O esquema assume a tarefa na própria pasta. O agente encarregado da correção encontra a causa no log e corrige o código. O bloco principal revisa a correção, e o parser é executado para testá-la. Se o teste falhar, a tarefa volta para o agente encarregado da correção com a saída do parser. Depois, o esquema envia a correção ao repositório, implanta o parser de novo no servidor e avisa no seu celular o que falhou e o que foi feito. Ninguém precisa ficar acordado. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![O parser de um servidor falha e envia seu log. Um esquema corrige o código, revisa a correção, roda o parser, envia e implanta as alterações e avisa no celular](docs/media/oncall.gif)
+
+<sub>O terminal do servidor e o celular foram sobrepostos ao vídeo. Eles mostram a saída real do parser antes e depois da correção e o que o aplicativo enviou a um servidor ntfy local.</sub>
 
 ### Mudou de ideia? Desfaça o turno inteiro
 

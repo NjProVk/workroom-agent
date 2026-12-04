@@ -9,6 +9,9 @@
 面向本地模型的编程智能体：读取你的代码，经你批准后修改，并执行命令。<br>
 它让 llama.cpp 的提示词缓存保持可用，长对话也能快速响应。
 
+**即用预设：** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — 或任意 OpenAI-compatible 地址。
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@
 - **审批与撤销。** 编辑和命令可以先等你批准。你可以逐块查看改动，撤销整轮操作（包括其命令所做的更改），并为每个工具设置规则：允许、询问或拒绝。
 - **可自定义。** 主题、图标、带独立标签页和面板的扩展，以及工具调用前后的钩子。界面已翻译成 15 种语言。
 - **通知。** Telegram、ntfy、Matrix、Zulip、Slack、Discord、Gotify、Pushover、电子邮件、Lark、飞书、Mattermost 或 Webhook。审批和问题可以在 ntfy、Matrix、Zulip、Telegram 或你自己的服务器上直接回复。新增一个服务只需一个 Python 文件。
-- **自动化。** Webhook 可以从 CI、cron 或任何脚本启动智能体。流程图把多个智能体连成一个流程，例如一个开发者和一个使用其他模型的审阅者。`--server` 可在无窗口模式下运行全部功能。
+- **自动化。** Webhook 可以从 CI、cron 或任何脚本启动智能体。流程图把多个智能体连成一个流程，例如一个开发者和一个使用其他模型的审阅者。Webhook 可以运行整个流程图，把服务器的错误报告变成修复，并在你睡觉时完成审查、验证、推送和部署。`--server` 可在无窗口模式下运行全部功能。
 
 <a name="see-it-work"></a>
 ## 功能演示
@@ -78,6 +81,14 @@
 ![夜间任务失败后调用 webhook。智能体修复代码，并在编辑和推送前通过手机上的 ntfy 请求批准](docs/media/automation.gif)
 
 <sub>手机画面叠加在视频上。画面显示应用实际发送到本地 ntfy 服务器的内容，按钮也通过该服务器发送回复，和 ntfy 应用中的行为相同。</sub>
+
+### 服务器自行修复：Webhook 运行流程图
+
+Webhook 可以启动流程图来代替单个智能体。凌晨 3 点，你的服务器上的解析器出故障，错误处理程序把日志发给 webhook。接下来，流程图在自己的文件夹中处理。负责修复的智能体从日志中找出原因并修正代码。主模块审查修复，然后运行解析器进行验证。验证失败时，任务会连同运行输出退回给负责修复的智能体。随后，流程图推送修复，将解析器重新部署到服务器，并向你的手机发送通知，说明哪里出了故障以及采取了什么措施。无需有人守着。 ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![服务器上的解析器崩溃并发送日志。流程图修复代码、审查修复、运行解析器、推送并部署变更，然后向手机发送通知](docs/media/oncall.gif)
+
+<sub>服务器终端和手机画面叠加在视频上。它们显示的是解析器修复前后的实际输出，以及应用实际发送到本地 ntfy 服务器的内容。</sub>
 
 ### 改主意了？撤销整个回合
 

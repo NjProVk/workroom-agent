@@ -9,6 +9,9 @@
 Agent do pracy z kodem na lokalnych modelach: czyta Twój kod, edytuje go za Twoją zgodą i wykonuje polecenia.<br>
 Utrzymuje pamięć podręczną promptów llama.cpp, dzięki czemu nawet długi czat działa szybko.
 
+**Gotowe ustawienia:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatible.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ Utrzymuje pamięć podręczną promptów llama.cpp, dzięki czemu nawet długi c
 - **Zgody i cofanie.** Edycje i polecenia mogą czekać na Twoją zgodę. Możesz przeglądać zmiany fragment po fragmencie, cofnąć całą turę (razem z tym, co zmieniły jej polecenia) i ustawić reguły dla każdego narzędzia: zezwalaj, pytaj lub odmawiaj.
 - **Do dopasowania.** Motywy, ikony, rozszerzenia z własnymi kartami i panelami oraz hooki przed wywołaniami narzędzi i po nich. Interfejs jest dostępny w 15 językach.
 - **Powiadomienia.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost lub webhook. Na prośby o zgodę i pytania możesz odpowiedzieć z ntfy, Matrix, Zulip, Telegrama albo z własnego serwera. Nowa usługa to jeden plik w Pythonie.
-- **Automatyzacja.** Webhooki uruchamiają agenta z CI, crona lub dowolnego skryptu. Schematy łączą kilku agentów w jeden przepływ, na przykład programistę i recenzenta na innym modelu. `--server` uruchamia wszystko bez okna.
+- **Automatyzacja.** Webhooki uruchamiają agenta z CI, crona lub dowolnego skryptu. Schematy łączą kilku agentów w jeden przepływ, na przykład programistę i recenzenta na innym modelu. Webhook może uruchomić cały schemat, w którym zgłoszenie błędu serwera prowadzi do poprawki, a ta zostaje zrecenzowana, sprawdzona, wypchnięta i wdrożona, kiedy śpisz. `--server` uruchamia wszystko bez okna.
 
 <a name="see-it-work"></a>
 ## Zobacz w akcji
@@ -78,6 +81,14 @@ Webhook ma własny adres i token, folder oraz instrukcje. Wyślij na jego adres 
 ![Nieudane nocne zadanie wywołuje webhook, agent naprawia kod, a przed edycją i wypchnięciem zmian pyta na telefonie przez ntfy](docs/media/automation.gif)
 
 <sub>Telefon jest nałożony na nagranie. Pokazuje dane wysłane przez aplikację na lokalny serwer ntfy. Odpowiedzi z przycisków przechodzą przez ten sam serwer, tak jak w aplikacji ntfy.</sub>
+
+### Serwer, który sam się naprawia: webhook uruchamia schemat
+
+Webhook może uruchomić schemat zamiast pojedynczego agenta. O 3 nad ranem parser na Twoim serwerze przestaje działać, a procedura obsługi błędów wysyła jego log do webhooka. Schemat przejmuje zadanie i pracuje we własnym folderze. Agent odpowiedzialny za poprawkę znajduje przyczynę w logu i naprawia kod. Główny blok sprawdza poprawkę, a uruchomienie parsera służy za test. Jeśli test się nie powiedzie, zadanie wraca do agenta odpowiedzialnego za poprawkę wraz z danymi wyjściowymi parsera. Następnie schemat wypycha poprawkę, ponownie wdraża parser na serwerze i powiadamia Cię na telefonie, co się zepsuło i jakie działania podjął. Nikt nie musi czuwać. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![Parser na serwerze przestaje działać i wysyła swój log. Schemat naprawia kod, sprawdza poprawkę, uruchamia parser, wypycha i wdraża zmiany oraz wysyła powiadomienie na telefon](docs/media/oncall.gif)
+
+<sub>Terminal serwera i telefon nałożono na nagranie. Widać na nich rzeczywiste dane wyjściowe parsera przed poprawką i po niej oraz to, co aplikacja wysłała na lokalny serwer ntfy.</sub>
 
 ### Zmiana zdania? Cofnij całą turę
 

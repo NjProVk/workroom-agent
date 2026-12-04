@@ -9,6 +9,9 @@
 로컬 모델을 위한 코딩 에이전트입니다. 코드를 읽고, 승인을 받아 수정하고, 명령을 실행합니다.<br>
 llama.cpp의 프롬프트 캐시를 유지해 긴 채팅도 빠르게 응답합니다.
 
+**바로 쓸 수 있는 프리셋:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — 또는 원하는 OpenAI-compatible 주소.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ llama.cpp의 프롬프트 캐시를 유지해 긴 채팅도 빠르게 응답합�
 - **승인과 되돌리기.** 편집과 명령은 승인을 기다리게 할 수 있습니다. 변경 사항을 조각별로 검토하고, 턴 전체를 되돌리고(명령이 바꾼 내용 포함), 도구마다 허용·확인·거부 규칙을 정할 수 있습니다.
 - **원하는 대로.** 테마, 아이콘, 자체 탭과 패널을 갖춘 확장 기능, 도구 호출 전후의 훅을 지원합니다. 인터페이스는 15개 언어로 번역되어 있습니다.
 - **알림.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, 이메일, Lark, Feishu, Mattermost 또는 웹훅. 승인과 질문에는 ntfy, Matrix, Zulip, Telegram 또는 직접 운영하는 서버에서 답할 수 있습니다. 새 서비스는 Python 파일 하나로 추가됩니다.
-- **자동화.** 웹훅으로 CI, cron 또는 아무 스크립트에서나 에이전트를 시작합니다. 워크플로는 여러 에이전트를 하나의 흐름으로 묶습니다. 예를 들어 개발자와 다른 모델을 쓰는 리뷰어입니다. `--server`는 창 없이 모두 실행합니다.
+- **자동화.** 웹훅으로 CI, cron 또는 아무 스크립트에서나 에이전트를 시작합니다. 워크플로는 여러 에이전트를 하나의 흐름으로 묶습니다. 예를 들어 개발자와 다른 모델을 쓰는 리뷰어입니다. 웹훅은 전체 워크플로를 실행할 수 있어, 잠든 사이에도 서버의 오류 보고서를 바탕으로 코드를 수정하고, 수정 사항을 검토·검증한 뒤 푸시하고 배포할 수 있습니다. `--server`는 창 없이 모두 실행합니다.
 
 <a name="see-it-work"></a>
 ## 사용 예시
@@ -78,6 +81,14 @@ llama.cpp의 프롬프트 캐시를 유지해 긴 채팅도 빠르게 응답합�
 ![야간 작업이 실패해 웹훅을 호출하면 에이전트가 코드를 고치고 수정 및 푸시 전에 ntfy로 승인을 요청합니다](docs/media/automation.gif)
 
 <sub>휴대폰 화면은 영상 위에 덧붙였습니다. 앱이 로컬 ntfy 서버에 보낸 메시지를 보여 주며, 버튼은 ntfy 앱과 마찬가지로 이 서버를 통해 응답합니다.</sub>
+
+### 스스로 문제를 고치는 서버: 웹훅이 워크플로를 실행
+
+웹훅은 에이전트 하나 대신 워크플로를 시작할 수 있습니다. 새벽 3시에 서버의 파서에 문제가 생기면 오류 처리기가 로그를 웹훅으로 보냅니다. 그다음부터는 워크플로가 자체 폴더에서 작업을 맡습니다. 수정 담당 에이전트가 로그에서 원인을 찾아 코드를 고칩니다. 주 블록이 수정 사항을 검토하고, 파서를 실행해 수정 결과를 확인합니다. 확인에 실패하면 파서의 출력과 함께 작업이 수정 담당 에이전트에게 돌아갑니다. 이후 워크플로는 수정 사항을 푸시하고 파서를 서버에 다시 배포한 뒤, 무엇이 고장 났고 어떤 조치를 했는지 휴대폰으로 알려 줍니다. 아무도 깨어 있을 필요가 없습니다. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![서버에서 파서가 중단되어 로그를 보냅니다. 워크플로가 코드를 수정하고 검토한 뒤 파서를 실행하며, 변경 사항을 푸시하고 배포한 다음 휴대폰에 알립니다](docs/media/oncall.gif)
+
+<sub>서버 터미널과 휴대폰 화면은 영상 위에 덧붙였습니다. 화면에는 수정 전후 파서의 실제 출력과 앱이 로컬 ntfy 서버에 보낸 내용이 표시됩니다.</sub>
 
 ### 마음이 바뀌었다면 턴 전체를 되돌리세요
 

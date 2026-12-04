@@ -9,6 +9,9 @@
 Un agente de programación para modelos locales: lee tu código, lo edita con tu permiso y ejecuta comandos.<br>
 Mantiene caliente la caché de prompts de llama.cpp, así que las conversaciones largas siguen siendo rápidas.
 
+**Ajustes predefinidos listos para usar:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+Mistral · Together AI · Fireworks · xAI — o cualquier dirección OpenAI-compatible.
+
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
@@ -39,7 +42,7 @@ Mantiene caliente la caché de prompts de llama.cpp, así que las conversaciones
 - **Aprobaciones y deshacer.** Las ediciones y los comandos pueden esperar tu aprobación. Puedes revisar los cambios fragmento a fragmento, deshacer un turno entero (incluido lo que cambiaron sus comandos) y fijar reglas por herramienta: permitir, preguntar o denegar.
 - **Personalizable.** Temas, iconos, extensiones con sus propias pestañas y paneles, y hooks antes y después de las llamadas a herramientas. La interfaz está traducida a 15 idiomas.
 - **Notificaciones.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, correo, Lark, Feishu, Mattermost o un webhook. Puedes responder aprobaciones y preguntas desde ntfy, Matrix, Zulip, Telegram o tu propio servidor. Añadir otro servicio lleva un archivo de Python.
-- **Automatización.** Los webhooks inician el agente desde CI, cron o cualquier script. Los esquemas unen varios agentes en un mismo flujo, por ejemplo un desarrollador y un revisor con otro modelo. `--server` lo ejecuta todo sin ventana.
+- **Automatización.** Los webhooks inician el agente desde CI, cron o cualquier script. Los esquemas unen varios agentes en un mismo flujo, por ejemplo un desarrollador y un revisor con otro modelo. Un webhook puede ejecutar un esquema completo que convierte el informe de error de un servidor en una corrección que se revisa, se comprueba, se sube y se despliega mientras duermes. `--server` lo ejecuta todo sin ventana.
 
 <a name="see-it-work"></a>
 ## Ver en acción
@@ -78,6 +81,14 @@ Un webhook tiene su dirección y token, una carpeta e instrucciones. Envía un m
 ![Una tarea nocturna falla y llama al webhook. El agente corrige el código y consulta por ntfy antes de editar y subir los cambios](docs/media/automation.gif)
 
 <sub>El teléfono se ha añadido sobre el vídeo. Muestra lo que envió la aplicación a un servidor ntfy local. Sus botones responden a través de ese servidor, como en la aplicación de ntfy.</sub>
+
+### Un servidor que se repara solo: un webhook ejecuta un esquema
+
+Un webhook puede iniciar un esquema en lugar de un solo agente. A las 3 de la madrugada falla el analizador de tu servidor y su controlador de errores envía el registro al webhook. El esquema se encarga del resto en su propia carpeta. El agente encargado de la corrección encuentra la causa en el registro y corrige el código. El bloque principal revisa la corrección y se ejecuta el analizador para comprobarla. Si la comprobación falla, la tarea vuelve al agente encargado de corregirla junto con la salida de la ejecución. Después, el esquema sube la corrección, vuelve a desplegar el analizador en el servidor y te avisa en el móvil de qué falló y qué hizo. Nadie tiene que estar despierto. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
+
+![El analizador de un servidor falla y envía su registro. Un esquema lo corrige, revisa la corrección, ejecuta el analizador, sube y despliega los cambios y avisa en el móvil](docs/media/oncall.gif)
+
+<sub>El terminal del servidor y el móvil se han superpuesto al vídeo. Muestran la salida real del analizador antes y después de la corrección y lo que envió la aplicación a un servidor ntfy local.</sub>
 
 ### ¿Cambiaste de idea? Deshaz todo el turno
 
