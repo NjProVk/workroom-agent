@@ -51,7 +51,7 @@ Only the theme JSON, with nothing around it. Example:
 - `base`: `"light"` or `"dark"`, the built-in theme underneath. System parts (scrollbars, form fields) follow it too, so use `"dark"` for dark colours and `"light"` for light ones.
 - `colors`: the general colours (table below). Values are CSS colours: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()` or a colour name. Any key may be left out.
 - `fonts`: an object with the keys `ui`, `serif`, `code`: comma-separated font families as in CSS `font-family`. Only fonts installed on the computer; end with a generic family (`sans-serif`, `serif`, `monospace`).
-- `font_size`: optional, the base text size from 12 to 20 (normally 15).
+- `font_size`: optional, the text size the theme suggests, from 10 to 24 (normally 15): choosing the theme puts it in Settings → Appearance → Text size, where the user can change it.
 - `chat`, `composer`, `tool-call`, `sidebar`, `code-block`, `diff`, `panel`: optional blocks for single parts of the screen. A key left out takes the colour under "when left out".
 
 ## Screen map

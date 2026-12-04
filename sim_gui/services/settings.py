@@ -46,7 +46,7 @@ def saved_engine(saved: str) -> Path:
     return path
 DEFAULTS = {
     "engine_path": str(DEFAULT_ENGINE), "python_path": "", "theme": "light", "language": "en",
-    "font_size": 15, "default_project": "", "mode": "agent", "permission_mode": "default",
+    "font_size": 15, "ui_scale": 100, "default_project": "", "mode": "agent", "permission_mode": "default",
     "use_rag": False, "use_mcp": False, "mcp_enabled": [], "tools_memory": False,
     "persistent_memory": True, "deep_research": False, "use_think": False,
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
@@ -507,7 +507,7 @@ class Settings:
         }.items():
             if candidate[key] not in choices:
                 raise ValueError(f"Invalid {key}")
-        for key, low, high in [("font_size", 12, 20), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
+        for key, low, high in [("font_size", 10, 24), ("ui_scale", 70, 200), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
                                 ("model_silence_timeout", 0, 3600), ("compact_trigger_percent", 50, 95),
                                 ("subagents_max_turns", 0, 1000000), ("subagents_timeout", 0, 604800),
                                 ("trash_days", 1, 365), ("backup_keep", 0, 90), ("ask_user_timeout", 0, 86400),

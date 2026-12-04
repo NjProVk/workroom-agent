@@ -1663,8 +1663,10 @@ def test_the_context_is_shown_by_its_parts(page):
     assert order[:3] == ["activity-main", "ext-host builtin", "activity-rest"]
 
 
-def preload(page, rows=None, layout=None, examples=()):
-    """What an earlier run left for the app (extensions, window sizes), set before it starts."""
+def preload(page, rows=None, layout=None, examples=(), settings=None):
+    """What an earlier run left for the app (extensions, window sizes, settings), set before it starts."""
+    if settings is not None:
+        page.evaluate("(values) => sessionStorage.setItem('fixtureSettings', JSON.stringify(values))", settings)
     if rows is not None:
         page.evaluate("(view) => sessionStorage.setItem('fixtureExtensions', JSON.stringify(view))",
                       {"extensions": rows, "examples": list(examples), "folder": "F:/x"})
@@ -1910,3 +1912,73 @@ def test_no_field_in_settings_keeps_the_browsers_own_look(page):
         page.wait_for_timeout(150)
         bare += page.evaluate(plain, tab)
     assert bare == []
+
+
+def drag(page, locator, dx, dy):
+    """A press on the middle of an element, moved by (dx, dy) screen pixels, let go."""
+    box = locator.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx / 2, y + dy / 2)
+    page.mouse.move(x + dx, y + dy)
+    page.mouse.up()
+
+
+@pytest.mark.parametrize("scale", [100, 150])
+def test_a_window_resizes_from_any_edge_or_corner(page, scale):
+    """Not only the bottom-right corner: any edge or corner, for either hand; the window stays
+    centred, so the edge taken stays under the pointer, at any interface scale."""
+    preload(page, settings={"ui_scale": scale})
+    page.locator('[data-action="settings"]').click()
+    dialog = page.locator(".settings-modal")
+    expect(dialog.locator(":scope > .frame-handle")).to_have_count(8)
+    before = dialog.bounding_box()
+    drag(page, dialog.locator(".frame-handle.w"), 50, 0)  # the left edge, inwards
+    after = dialog.bounding_box()
+    assert abs(after["x"] - (before["x"] + 50)) < 3 and abs(after["width"] - (before["width"] - 100)) < 3
+    drag(page, dialog.locator(".frame-handle.e"), 30, 0)  # the right edge, outwards again
+    after = dialog.bounding_box()
+    assert abs(after["width"] - (before["width"] - 40)) < 3
+    drag(page, dialog.locator(".frame-handle.nw"), 20, 30)  # the top-left corner, inwards
+    smaller = dialog.bounding_box()
+    assert abs(smaller["width"] - (after["width"] - 40)) < 3 and abs(smaller["height"] - (after["height"] - 60)) < 3
+    # Remembered as the window's own size, in the page's pixels.
+    page.wait_for_timeout(700)
+    sizes = [call["args"]["value"] for call in page.evaluate("window.__fixture.calls") if call["method"] == "layout" and call["args"]["key"] == "settings"]
+    assert sizes and abs(sizes[-1]["width"] * scale / 100 - smaller["width"]) < 3
+    # Maximized, it has no edges to take.
+    page.locator("#settings-maximize").click()
+    expect(dialog.locator(":scope > .frame-handle.w")).to_be_hidden()
+
+
+def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
+    """The whole interface at 150 %: it still fills the window exactly, and what opens at a
+    control (a list, a menu) or follows the pointer (a scheme's block) is where it should be."""
+    preload(page, settings={"ui_scale": 150})
+    assert page.evaluate("document.documentElement.style.zoom") == "1.5"
+    shell = page.locator(".app-shell").bounding_box()
+    assert abs(shell["height"] - 940) < 2 and abs(shell["width"] - 1440) < 2
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
+    # The permission menu opens at its button.
+    button = page.locator('[data-action="permission-menu"]')
+    button.click()
+    anchor, menu = button.bounding_box(), page.locator("#popover").bounding_box()
+    assert abs(menu["x"] - anchor["x"]) < 20 and (abs(menu["y"] + menu["height"] - anchor["y"]) < 20 or abs(menu["y"] - anchor["y"] - anchor["height"]) < 20)
+    page.keyboard.press("Escape")
+    # A list in Settings opens right under its field.
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    trigger = page.locator('.settings-main .inline-select').first
+    trigger.locator("button").first.click()
+    field, listed = trigger.bounding_box(), page.locator(".inline-select-menu").bounding_box()
+    assert abs(listed["x"] - field["x"]) < 2 and abs(listed["y"] - (field["y"] + field["height"] + 6)) < 3
+    page.keyboard.press("Escape")
+    page.locator('[data-action="settings-discard"]').first.click()
+    # A scheme's block follows the pointer.
+    page.locator('[data-action="schemes-open"]').click()
+    block = page.locator("#scheme-canvas .scheme-block:not(.scheme-finish)").first
+    start = block.bounding_box()
+    drag(page, block.locator(".scheme-block-head"), 60, 40)
+    moved = block.bounding_box()
+    assert abs(moved["x"] - start["x"] - 60) < 4 and abs(moved["y"] - start["y"] - 40) < 4

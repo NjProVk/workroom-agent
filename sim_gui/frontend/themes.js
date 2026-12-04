@@ -253,13 +253,13 @@ window.Themes = (() => {
     }
     const root = document.documentElement;
     const attribute = (text) => String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-    const box = node.getBoundingClientRect();
-    const width = Math.ceil(box.width), height = Math.ceil(box.height);
+    // The preview's own size (not the screen's, which the interface's scale enlarges).
+    const width = Math.ceil(node.offsetWidth), height = Math.ceil(node.offsetHeight);
     const clone = node.cloneNode(true);
     clone.style.margin = "0";
     const markup = new XMLSerializer().serializeToString(clone);
     const style = new XMLSerializer().serializeToString(Object.assign(document.createElement("style"), { textContent: rules.join("\n") }));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" data-theme="${attribute(root.dataset.theme || "light")}" lang="${attribute(root.lang)}" xml:lang="${attribute(root.lang)}" class="${attribute(root.className)}" style="${attribute(root.getAttribute("style") || "")}"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px">${style}${markup}</div></foreignObject></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" data-theme="${attribute(root.dataset.theme || "light")}" lang="${attribute(root.lang)}" xml:lang="${attribute(root.lang)}" class="${attribute(root.className)}" style="${attribute((root.getAttribute("style") || "").replace(/(^|;)\s*zoom\s*:[^;]*/g, "$1"))}"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px">${style}${markup}</div></foreignObject></svg>`;
     const image = new Image();
     image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     await image.decode();
@@ -334,7 +334,7 @@ ${json(EXAMPLE)}
 - \`base\`: \`"light"\` or \`"dark"\`, the built-in theme underneath. System parts (scrollbars, form fields) follow it too, so use \`"dark"\` for dark colours and \`"light"\` for light ones.
 - \`colors\`: the general colours (table below). Values are CSS colours: \`#rgb\`, \`#rrggbb\`, \`#rrggbbaa\`, \`rgb()\`, \`rgba()\`, \`hsl()\`, \`hsla()\` or a colour name. Any key may be left out.
 - \`fonts\`: an object with the keys \`ui\`, \`serif\`, \`code\`: comma-separated font families as in CSS \`font-family\`. Only fonts installed on the computer; end with a generic family (\`sans-serif\`, \`serif\`, \`monospace\`).
-- \`font_size\`: optional, the base text size from 12 to 20 (normally 15).
+- \`font_size\`: optional, the text size the theme suggests, from 10 to 24 (normally 15): choosing the theme puts it in Settings → Appearance → Text size, where the user can change it.
 - \`chat\`, \`composer\`, \`tool-call\`, \`sidebar\`, \`code-block\`, \`diff\`, \`panel\`: optional blocks for single parts of the screen. A key left out takes the colour under "when left out".
 
 ## Screen map

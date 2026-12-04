@@ -12,16 +12,20 @@
     pointer.innerHTML = ARROW;
     Object.assign(pointer.style, {
       position: "fixed", left: "0", top: "0", zIndex: "2147483647", pointerEvents: "none",
-      transform: "translate(-60px, -60px)", filter: "drop-shadow(0 1px 2px rgba(0,0,0,.45))",
+      transform: "translate(-60px, -60px)", transformOrigin: "0 0", filter: "drop-shadow(0 1px 2px rgba(0,0,0,.45))",
     });
+    // The app's interface scale zooms the page, and this pointer with it: placed and sized back
+    // in screen pixels, it stays on the real one at any scale.
+    const zoom = () => parseFloat(document.documentElement.style.zoom) || 1;
     document.documentElement.append(pointer);
     addEventListener("mousemove", (event) => {
-      pointer.style.transform = `translate(${event.clientX - 2}px, ${event.clientY - 2}px)`;
+      const z = zoom();
+      pointer.style.transform = `translate(${(event.clientX - 2) / z}px, ${(event.clientY - 2) / z}px) scale(${1 / z})`;
     }, true);
     addEventListener("mousedown", (event) => {
       const ring = document.createElement("div");
       Object.assign(ring.style, {
-        position: "fixed", left: `${event.clientX - 16}px`, top: `${event.clientY - 16}px`, width: "32px",
+        position: "fixed", left: `${(event.clientX - 16 * zoom()) / zoom()}px`, top: `${(event.clientY - 16 * zoom()) / zoom()}px`, width: "32px",
         height: "32px", borderRadius: "50%", border: "2px solid #7aa2ff", background: "rgba(122,162,255,.22)",
         zIndex: "2147483646", pointerEvents: "none", transition: "transform .45s ease-out, opacity .45s ease-out",
       });

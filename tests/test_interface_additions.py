@@ -27,7 +27,7 @@ def test_settings_find_a_setting_mark_changes_and_put_defaults_back(page):  # no
     expect(page.locator('.setting-flash')).to_contain_text('Разрешать действия из Telegram')
     # A setting that differs from its default says so and can be put back.
     page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
-    mark = page.locator('#setting-font_size').locator('xpath=..').locator('.setting-changed')
+    mark = page.locator('.size-field', has=page.locator('#setting-font_size')).locator('.setting-changed')
     expect(mark).to_be_hidden()
     page.locator('#setting-font_size').fill('18')
     expect(mark).to_be_visible()

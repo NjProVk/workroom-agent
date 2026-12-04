@@ -96,8 +96,8 @@ def check_theme(raw, identifier=None):
             theme[block] = part
     if raw.get("font_size") not in (None, ""):
         size = raw["font_size"]
-        if isinstance(size, bool) or not isinstance(size, (int, float)) or not 12 <= size <= 20:
-            raise ValueError("font_size must be a number from 12 to 20")
+        if isinstance(size, bool) or not isinstance(size, (int, float)) or not 10 <= size <= 24:
+            raise ValueError("font_size must be a number from 10 to 24")
         theme["font_size"] = int(size)
     if not re.fullmatch(r"[a-z0-9-]{3,40}", theme["id"]):
         raise ValueError("Invalid theme id")

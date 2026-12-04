@@ -83,10 +83,10 @@ window.StatsPage = (function statsPage() {
           rows.map(([label, value]) => `<span><em>${escape(label)}</em><b>${escape(value)}</b></span>`).join("") +
           `<small>${escape(t(view.day === day.day ? "statsDayAgain" : "statsDayClick"))}</small>`;
         tip.hidden = false;
-        const area = box.getBoundingClientRect(), place = bar.getBoundingClientRect();
-        const left = Math.min(Math.max(place.left + place.width / 2 - area.left - tip.offsetWidth / 2, 0), area.width - tip.offsetWidth);
+        const area = box.getBoundingClientRect(), place = bar.getBoundingClientRect(), page = UiZoom.page;
+        const left = Math.min(Math.max(page(place.left + place.width / 2 - area.left) - tip.offsetWidth / 2, 0), page(area.width) - tip.offsetWidth);
         tip.style.left = left + "px";
-        tip.style.top = Math.max(0, place.top - area.top - tip.offsetHeight - 6) + "px";
+        tip.style.top = Math.max(0, page(place.top - area.top) - tip.offsetHeight - 6) + "px";
       });
     }
 

@@ -86,6 +86,7 @@ window.SchemesPage = (function schemesPage() {
         `aria-valuemin="${PANEL.min}" aria-valuemax="${PANEL.max}" aria-label="${escape(t("schemeResizePanel"))}" title="${escape(t("schemeResizePanel"))}"></div>` +
         `<aside class="scheme-inspector" id="scheme-inspector"></aside></div><footer class="scheme-runs" id="scheme-runs"></footer></section></div>`;
       view.hookToken = null;  // a token is shown once, right after its webhook is made
+      WindowFrame.attach(document.querySelector(".schemes-modal"));
       wire();
       windowSize();
       draw();
@@ -137,7 +138,7 @@ window.SchemesPage = (function schemesPage() {
       // By how far the pointer went, so the panel does not jump to the pointer when grabbed.
       const start = { x: event.clientX, width: currentPanel(), sign: rtl() ? 1 : -1 };
       document.body.classList.add("scheme-resizing");
-      follow(event, (move) => panelWidth(start.width + start.sign * (move.clientX - start.x), false), () => {
+      follow(event, (move) => panelWidth(start.width + start.sign * UiZoom.page(move.clientX - start.x), false), () => {
         document.body.classList.remove("scheme-resizing");
         panelWidth(currentPanel());
       });
@@ -157,8 +158,8 @@ window.SchemesPage = (function schemesPage() {
     function zoomTo(next, at) {
       const canvas = document.getElementById("scheme-canvas");
       if (!canvas) return;
-      const box = canvas.getBoundingClientRect();
-      const x = at ? at.x - box.left : box.width / 2, y = at ? at.y - box.top : box.height / 2;
+      const box = canvas.getBoundingClientRect(), page = UiZoom.page;  // screen pixels -> the page's
+      const x = page(at ? at.x - box.left : box.width / 2), y = page(at ? at.y - box.top : box.height / 2);
       const zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, next));
       // The point under the pointer stays where it is.
       view.pan = { x: x - (x - view.pan.x) * zoom / view.zoom, y: y - (y - view.pan.y) * zoom / view.zoom };
@@ -651,7 +652,7 @@ window.SchemesPage = (function schemesPage() {
     function point(event) {
       // A point on the scheme itself, whatever its zoom and position.
       const box = document.getElementById("scheme-canvas").getBoundingClientRect();
-      return { x: (event.clientX - box.left - view.pan.x) / view.zoom, y: (event.clientY - box.top - view.pan.y) / view.zoom };
+      return { x: (UiZoom.page(event.clientX - box.left) - view.pan.x) / view.zoom, y: (UiZoom.page(event.clientY - box.top) - view.pan.y) / view.zoom };
     }
     function wire() {
       const canvas = document.getElementById("scheme-canvas");
@@ -756,8 +757,8 @@ window.SchemesPage = (function schemesPage() {
       node.className = "scheme-menu";
       node.setAttribute("role", "menu");
       node.innerHTML = rows.join("");
-      node.style.left = `${event.clientX - box.left}px`;
-      node.style.top = `${event.clientY - box.top}px`;
+      node.style.left = `${UiZoom.page(event.clientX - box.left)}px`;
+      node.style.top = `${UiZoom.page(event.clientY - box.top)}px`;
       document.querySelector(".schemes-modal").append(node);
       node.querySelector("button")?.focus();
     }
@@ -810,8 +811,8 @@ window.SchemesPage = (function schemesPage() {
       const start = { x: event.clientX, y: event.clientY, bx: block.x, by: block.y };
       let moved = false;
       follow(event, (move) => {
-        block.x = Math.round(start.bx + (move.clientX - start.x) / view.zoom);
-        block.y = Math.round(start.by + (move.clientY - start.y) / view.zoom);
+        block.x = Math.round(start.bx + UiZoom.page(move.clientX - start.x) / view.zoom);
+        block.y = Math.round(start.by + UiZoom.page(move.clientY - start.y) / view.zoom);
         moved = true;
         const node = document.querySelector(`[data-block="${CSS.escape(id)}"]`);
         if (node) { node.style.left = block.x + "px"; node.style.top = block.y + "px"; }
@@ -821,7 +822,7 @@ window.SchemesPage = (function schemesPage() {
     function panDrag(event) {
       const start = { x: event.clientX, y: event.clientY, px: view.pan.x, py: view.pan.y };
       follow(event, (move) => {
-        view.pan = { x: start.px + move.clientX - start.x, y: start.py + move.clientY - start.y };
+        view.pan = { x: start.px + UiZoom.page(move.clientX - start.x), y: start.py + UiZoom.page(move.clientY - start.y) };
         placeStage();
       });
     }
@@ -888,7 +889,7 @@ window.SchemesPage = (function schemesPage() {
         case "scheme-add-block": {
           // In the middle of what shows, at any zoom.
           const box = document.getElementById("scheme-canvas").getBoundingClientRect();
-          addBlock((box.width / 2 - view.pan.x) / view.zoom - W / 2, (box.height / 2 - view.pan.y) / view.zoom - H / 2);
+          addBlock((UiZoom.page(box.width) / 2 - view.pan.x) / view.zoom - W / 2, (UiZoom.page(box.height) / 2 - view.pan.y) / view.zoom - H / 2);
           return true;
         }
         case "scheme-zoom-in":

@@ -105,10 +105,11 @@ def test_the_setup_saves_the_server_model_and_key(tmp_path):
         assert DEFAULTS["setup_done"] is False and DEFAULTS["update_check"] is True
         options = bridge.worker_options()
         assert not {"setup_done", "update_check", "update_skipped", "update_checked"} & set(options)
-        result = bridge.finish_setup({"language": "de", "theme": "dark", "url": "https://openrouter.ai/api/v1",
+        result = bridge.finish_setup({"language": "de", "theme": "dark", "url": "https://openrouter.ai/api/v1", "ui_scale": 150, "font_size": 18,
                                       "provider": "openrouter", "model": "qwen/qwen3-coder", "key": "sk-or-test", "update_check": False})
         values = bridge.settings.values
         assert values["setup_done"] and values["language"] == "de" and values["theme"] == "dark"
+        assert values["ui_scale"] == 150 and values["font_size"] == 18  # tried on in the first step
         assert values["ollama_host"] == "https://openrouter.ai/api/v1" and values["api_provider"] == "openrouter"
         assert values["model"] == "qwen/qwen3-coder" and values["update_check"] is False
         assert bridge.settings.api_key() == "sk-or-test" and "sk-or-test" not in json.dumps(result)
@@ -248,6 +249,17 @@ def test_a_fresh_install_opens_the_setup_and_saves_its_choices():
             wizard.locator('[data-action="setup-language"][data-code="ru"]').click()
             expect(wizard).to_contain_text("Добро пожаловать в Workroom Agent")
             wizard.locator('[data-action="setup-theme"][data-theme="dark"]').click()
+            # The interface's scale and its text size, tried on: the window changes at once.
+            for _ in range(2):
+                wizard.locator('[data-action="setup-size"][data-key="ui_scale"][data-step="10"]').click()
+            assert page.evaluate("document.documentElement.style.zoom") == "1.2"
+            # Drawn again at each press, the step stays where it was: the sizes are still in view.
+            sizes, body = wizard.locator(".setup-size").bounding_box(), wizard.locator(".setup-body").bounding_box()
+            assert body["y"] <= sizes["y"] and sizes["y"] + sizes["height"] <= body["y"] + body["height"] + 1
+            expect(wizard.locator('[data-setup-value="ui_scale"]')).to_have_text("120%")
+            wizard.locator('[data-setup="font_size"]').fill("18")
+            wizard.locator('[data-setup="font_size"]').dispatch_event("change")
+            assert page.evaluate("getComputedStyle(document.body).fontSize") == "18px"
             wizard.locator('[data-action="setup-next"]').click()
             # The local server found is chosen with its models.
             expect(wizard.locator(".setup-server.chosen")).to_contain_text("Ollama")
@@ -281,7 +293,8 @@ def test_a_fresh_install_opens_the_setup_and_saves_its_choices():
             wizard.locator('[data-action="setup-finish"]').click()
             expect(wizard).to_have_count(0)
             finished = next(call["args"] for call in page.evaluate("window.__fixture.calls") if call["method"] == "setup_finish")
-            assert finished == {"language": "ru", "theme": "dark", "update_check": True, "url": "https://openrouter.ai/api/v1",
+            assert finished == {"language": "ru", "theme": "dark", "update_check": True, "ui_scale": 120, "font_size": 18,
+                                "url": "https://openrouter.ai/api/v1",
                                 "provider": "openrouter", "model": "qwen/qwen3-coder", "key": "good-key", "network": True,
                                 "browser": True}
             # Settings -> About: a newer version is out; skipping it remembers which.

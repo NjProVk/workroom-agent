@@ -414,7 +414,7 @@ def test_the_schemes_window_resizes_and_its_canvas_zooms():
             preload(page, layout={"schemes": {"width": 1100, "height": 700, "maximized": False, "inspector": 420}})
             page.locator('[data-action="schemes-open"]').click()
             modal = page.locator(".schemes-modal")
-            assert modal.evaluate("node => getComputedStyle(node).resize") == "both"
+            expect(modal.locator(":scope > .frame-handle")).to_have_count(8)  # any edge or corner resizes it
             assert round(modal.bounding_box()["width"]) == 1100
             inspector = page.locator("#scheme-inspector")
             assert round(inspector.bounding_box()["width"]) == 420

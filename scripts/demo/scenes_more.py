@@ -24,8 +24,8 @@ MODEL = "coder-30b-q4_k_m"
 # ---------------------------------------------------------------- the first run
 
 class Setup(Scene):
-    """A fresh install: the language and the look, the model server it finds on this computer, the
-    folder, and the first task, all in half a minute."""
+    """A fresh install: the language, the look and the size, the model server it finds on this
+    computer, the folder, and the first task, all in half a minute."""
     theme = "dark"
     prompt = "What does this project do?"
     plan_text = {"text": "<plan>\n1. Look at the files, then answer in a few lines.\n</plan>"}
@@ -57,6 +57,18 @@ class Setup(Scene):
         stage.click('[data-action="setup-theme"][data-theme="light"]', steps=12)
         stage.pause(700)
         stage.click('[data-action="setup-theme"][data-theme="dark"]', steps=10)
+        stage.pause(500)
+        # The size, tried on: the whole window grows at once, then back to as it was.
+        stage.caption("As large as is comfortable to read")
+        larger = '[data-action="setup-size"][data-key="ui_scale"][data-step="10"]'
+        smaller = '[data-action="setup-size"][data-key="ui_scale"][data-step="-10"]'
+        for _ in range(3):
+            stage.click(larger, steps=10, before=60)
+            stage.pause(450)
+        stage.pause(1100)
+        for _ in range(3):
+            stage.click(smaller, steps=8, before=60)
+            stage.pause(300)
         stage.pause(500)
         stage.click('[data-action="setup-next"]')
         stage.wait(".setup-server.chosen")

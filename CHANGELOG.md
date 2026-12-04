@@ -6,6 +6,31 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Interface scale (Settings → Appearance): everything larger or smaller, from 70 % to 200 %, as a
+  browser's zoom does. The first-run setup's first step tries the scale and the text size on, with
+  a sample of how a chat reads.
+- A scheme's panel says how the scheme starts (by hand, or from another program by webhook) and
+  makes the webhook for it in one click, switching the webhook server on, with its address, its
+  token and a ready Python and curl example. It also says what the Finish card will do, one click
+  from it. The start block shows when a webhook starts the scheme.
+- The Settings and Schemes windows resize from any edge or corner, not only the bottom-right one.
+
+### Changed
+
+- Text size goes from 10 to 24 (was 12 to 20).
+- A click beside the Schemes window, or a key for another window, no longer closes it; closing it
+  with changes not saved asks first (keep editing, close without saving, save and close).
+
+### Fixed
+
+- Text size did nothing while a theme of your own was on: the theme's own size won.
+- The console's time limit for the agent's commands stayed at 600 seconds whatever was set.
+- Some fields kept the browser's own look (the hook's time limit, the skill address, check boxes
+  in channels, webhooks and schemes), and the scheme panel's switches were larger than its fields.
+- The skill address and the skill search ran together on the Skills page.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

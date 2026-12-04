@@ -258,9 +258,10 @@
             sessions.length = 0;
           }
           // A test may set what an earlier run left behind, before the page loads.
+          Object.assign(settings, JSON.parse(sessionStorage.getItem("fixtureSettings") || "{}"));
           result = { settings, sessions, version: "0.3.0", layout: JSON.parse(sessionStorage.getItem("fixtureLayout") || "{}"),
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
-            defaults: { theme: "light", font_size: 15, use_think: false, render_fps: 30, send_delay_ms: 1000,
+            defaults: { theme: "light", font_size: 15, ui_scale: 100, use_think: false, render_fps: 30, send_delay_ms: 1000,
               show_message_time: true, composer_history: true, desktop_notifications: true, telegram_answers: true,
               model_context_tokens: 200000, ollama_host: "" } };
           break;

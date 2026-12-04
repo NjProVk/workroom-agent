@@ -167,9 +167,11 @@ code {
   height: 1px;
   overflow: hidden;
 }
+/* The interface's scale (Settings → Appearance) zooms the whole page, and a zoomed page's vh and
+   vw are the window's, in its own larger pixels: each is divided by the scale (--ui-zoom). */
 .app-shell {
   display: flex;
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
 }
 .icon-button {
   width: 32px;
@@ -482,7 +484,7 @@ code {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px clamp(15px, 5vw, 70px);
+  padding: 20px clamp(15px, calc(5vw / var(--ui-zoom, 1)), 70px);
 }
 .conversation.agent-surface > :not(#agent-tab-content) {
   display: none;
@@ -646,7 +648,7 @@ code {
   min-height: 0;
 }
 .welcome {
-  margin: clamp(45px, 13vh, 133px) auto 0;
+  margin: clamp(45px, calc(13vh / var(--ui-zoom, 1)), 133px) auto 0;
   text-align: center;
   max-width: 640px;
   padding: 0 20px;
@@ -1904,7 +1906,7 @@ summary::-webkit-details-marker {
 .details {
   width: var(--details-width);
   min-width: 290px;
-  max-width: 60vw;
+  max-width: calc(60vw / var(--ui-zoom, 1));
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -2331,9 +2333,9 @@ summary::-webkit-details-marker {
   background: var(--hover);
 }
 .compact-modal {
-  width: min(660px, 92vw);
+  width: min(660px, calc(92vw / var(--ui-zoom, 1)));
   height: auto;
-  max-height: 85vh;
+  max-height: calc(85vh / var(--ui-zoom, 1));
 }
 .compact-modal-body {
   overflow: auto;
@@ -2485,7 +2487,7 @@ summary::-webkit-details-marker {
   font-weight: 550;
   margin-bottom: 7px;
 }
-.setting-field input:not([type="checkbox"]),
+.setting-field input:not([type="checkbox"], [type="range"]),
 .setting-field select,
 .hook-timeout input,
 .skill-github input {
@@ -3617,7 +3619,7 @@ body.scrollbar-drag iframe {
 
 /* Pinned panels ------------------------------------------------------------ */
 .pinned-column {
-  flex: 0 0 clamp(236px, 19vw, 300px);
+  flex: 0 0 clamp(236px, calc(19vw / var(--ui-zoom, 1)), 300px);
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -3857,11 +3859,11 @@ button.stat-changes:hover {
 
 /* Dialogs ------------------------------------------------------------------ */
 .modal.compact-modal {
-  width: min(600px, 92vw);
+  width: min(600px, calc(92vw / var(--ui-zoom, 1)));
   height: auto;
 }
 .modal.compact-modal.wide-modal {
-  width: min(780px, 92vw);
+  width: min(780px, calc(92vw / var(--ui-zoom, 1)));
 }
 .compact-modal-body {
   display: grid;
@@ -3942,7 +3944,7 @@ textarea.tall {
 .note-list {
   display: grid;
   gap: 3px;
-  max-height: 52vh;
+  max-height: calc(52vh / var(--ui-zoom, 1));
   overflow: auto;
 }
 .import-row {
@@ -4354,7 +4356,7 @@ textarea.tall {
   overflow-wrap: anywhere;
 }
 .mcp-tool-rows {
-  max-height: min(60vh, 520px);
+  max-height: min(calc(60vh / var(--ui-zoom, 1)), 520px);
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 4px;
@@ -4604,6 +4606,9 @@ body.dropping .composer {
   margin: 18px 0 0;
   font-size: calc(11.5px * var(--text-scale, 1));
   font-weight: 550;
+}
+.skill-search {
+  margin-top: 8px;
 }
 .skill-report code {
   overflow-wrap: anywhere;
@@ -4950,7 +4955,7 @@ body.dropping .composer {
   width: 380px;
 }
 .prompt-menu {
-  max-height: min(68vh, 560px);
+  max-height: min(calc(68vh / var(--ui-zoom, 1)), 560px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -5538,9 +5543,8 @@ body.dropping .composer {
   height: 20px;
 }
 
-/* Settings: resizable by its corner, maximizable, its pages in groups. */
+/* Settings: resizable from any edge or corner (frame.js), maximizable, its pages in groups. */
 .modal.settings-modal {
-  resize: both;
   min-width: min(620px, 100%);
   min-height: min(420px, 100%);
 }
@@ -6445,7 +6449,7 @@ svg.custom-icon {
   color: var(--muted);
 }
 .goal-modal {
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(calc(100vw / var(--ui-zoom, 1)) - 32px));
   height: auto;
 }
 .goal-body {
@@ -6560,7 +6564,7 @@ svg.custom-icon {
 .hunk-list {
   display: grid;
   gap: 8px;
-  max-height: min(52vh, 560px);
+  max-height: min(calc(52vh / var(--ui-zoom, 1)), 560px);
   overflow: auto;
   margin: 0 14px 10px;
 }
@@ -6836,7 +6840,7 @@ button.armed {
   display: flex;
   flex-direction: column;
   min-width: 320px;
-  max-width: 60vw;
+  max-width: calc(60vw / var(--ui-zoom, 1));
   border-left: 1px solid var(--line);
   background: var(--chat-bg, var(--bg));
 }
@@ -7763,8 +7767,8 @@ a.path-link:hover {
 
 /* Schemes: the canvas of blocks and links */
 .schemes-modal {
-  width: min(1500px, calc(100vw - 32px));
-  height: min(920px, calc(100vh - 32px));
+  width: min(1500px, calc(calc(100vw / var(--ui-zoom, 1)) - 32px));
+  height: min(920px, calc(calc(100vh / var(--ui-zoom, 1)) - 32px));
   max-width: none;
   display: flex;
   flex-direction: column;
@@ -7788,11 +7792,10 @@ a.path-link:hover {
   flex: 1;
 }
 .scheme-task {
-  width: min(360px, 30vw);
+  width: min(360px, calc(30vw / var(--ui-zoom, 1)));
 }
-/* Resizable by its corner, maximizable; the block panel's width follows its divider. */
+/* Resizable from any edge or corner (frame.js), maximizable; the block panel's width follows its divider. */
 .modal.schemes-modal {
-  resize: both;
   min-width: min(720px, 100%);
   min-height: min(460px, 100%);
 }
@@ -8356,6 +8359,91 @@ body.scheme-linking * {
   position: relative;
 }
 
+/* A window's edges and corners take the pointer and resize it (frame.js). The handles reach a
+   little past the window (its clip margin), so they hardly cover a scroll bar at its edge. */
+.modal.framed {
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.frame-handle {
+  position: absolute;
+  z-index: 40;
+  touch-action: none;
+}
+.frame-handle.n, .frame-handle.s { left: 14px; right: 14px; height: 9px; cursor: ns-resize; }
+.frame-handle.e, .frame-handle.w { top: 14px; bottom: 14px; width: 9px; cursor: ew-resize; }
+.frame-handle.n { top: -6px; }
+.frame-handle.s { bottom: -6px; }
+.frame-handle.e { right: -6px; }
+.frame-handle.w { left: -6px; }
+.frame-handle.ne, .frame-handle.nw, .frame-handle.se, .frame-handle.sw { width: 20px; height: 20px; }
+.frame-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.frame-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.frame-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.frame-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+/* Both lower corners show the grip, for either hand. */
+.frame-handle.se::after, .frame-handle.sw::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  width: 8px;
+  height: 8px;
+  border-bottom: 2px solid var(--subtle, var(--line));
+  opacity: 0.8;
+}
+.frame-handle.se::after { right: 9px; border-right: 2px solid var(--subtle, var(--line)); border-bottom-right-radius: 3px; }
+.frame-handle.sw::after { left: 9px; border-left: 2px solid var(--subtle, var(--line)); border-bottom-left-radius: 3px; }
+.modal.maximized > .frame-handle {
+  display: none;
+}
+body.frame-resizing {
+  user-select: none;
+}
+body.frame-resizing * {
+  cursor: inherit !important;
+}
+body[data-frame-edge="n"], body[data-frame-edge="s"] { cursor: ns-resize; }
+body[data-frame-edge="e"], body[data-frame-edge="w"] { cursor: ew-resize; }
+body[data-frame-edge="ne"], body[data-frame-edge="sw"] { cursor: nesw-resize; }
+body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
+
+/* How large the interface and its text are (Settings → Appearance, the setup's first step). */
+.size-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.size-control .param-range {
+  flex: 1;
+}
+.size-control output {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.setup-size {
+  display: grid;
+  gap: 10px;
+}
+.setup-size-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.setup-sample {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.setup-sample p {
+  margin: 4px 0 0;
+  line-height: 1.6;
+}
+
 /* The first-run setup: steps on top, one page at a time, the way on at the bottom */
 .modal.setup-modal {
   width: min(880px, 100%);
@@ -8815,7 +8903,7 @@ body.scheme-linking * {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: min(560px, calc(100vw - 36px));
+  max-width: min(560px, calc(calc(100vw / var(--ui-zoom, 1)) - 36px));
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;

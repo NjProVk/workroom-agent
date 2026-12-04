@@ -195,6 +195,41 @@ class Task(QRunnable):
             self.signals.done.emit(None, str(exc))
 
 
+# Settings the app keeps for itself (the page, the trash, notifications, schemes...): never sent to
+# an engine, so changing one never restarts it. An engine reads every other setting from its
+# options (tests/test_settings_reach.py checks that no setting the engine reads is in here).
+PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "render_fps",
+    "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
+    "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
+    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes",
+    # The app's own business: the trash, copies, question timer and the Telegram details.
+    "trash_days", "backup_keep", "ask_user_timeout", "notifications_enabled", "telegram_chat_id",
+    "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
+    "extensions_enabled", "builtin_extensions_off", "telegram_approvals", "desktop_notifications", "desktop_notify_finished",
+    "desktop_notify_waiting", "desktop_notification_sound", "show_message_time", "composer_history",
+    # Slots ride on each message, so switching them needs no new engine.
+    "llama_slots", "mark_unread", "show_message_tokens", "schedules_enabled", "schedules", *GUARD_KEYS,
+    "show_draft_marks", "auto_retry_enabled", "auto_retry_attempts", "auto_retry_delay", "fallback_model",
+    "tray_enabled", "tray_close_to_tray", "tray_notifications", "tray_items", "custom_icons", "app_logo",
+    "setup_done", "update_check", "update_skipped", "update_checked",
+    "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
+    # Sent with each message, or the app's own: none of them needs a new engine.
+    "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
+    "goal_judge", "goal_max_turns", "goal_stall_turns",
+    "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width",
+    "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
+    # The page's own: quoting, links, keys, tab order, statistics, voice input; and the
+    # console, which the app runs (the engine knows whether its tools are there, and how long a
+    # command may run: terminal_timeout is the engine's too).
+    "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
+    "voice_enabled", "voice_url", "voice_api", "voice_language", "voice_model", "voice_auto_send",
+    "terminal_shell", "terminal_share", "terminal_share_chars", "terminal_tab_side",
+    "anim_thinking", "anim_tool", "anim_size",
+    # Notification channels, webhooks and schemes are the app's: their secrets never reach an engine.
+    "notify_channels", "protected_channel_secrets", "webhooks_enabled", "webhooks_host", "webhooks_port",
+    "webhooks_public_url", "webhook_hooks", "protected_hook_tokens", "schemes"})
+
+
 class Bridge(QObject):
     response = Signal(str)
     changed = Signal(str)
@@ -440,36 +475,7 @@ class Bridge(QObject):
         return round(1000 / max(5, min(60, int(self.settings.values["render_fps"]))))
 
     def worker_options(self):
-        ui = {"protected_key", "theme", "font_size", "render_fps",
-              "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
-              "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
-              "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes",
-              # The app's own business: the trash, copies, question timer and the Telegram details.
-              "trash_days", "backup_keep", "ask_user_timeout", "notifications_enabled", "telegram_chat_id",
-              "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
-              "extensions_enabled", "builtin_extensions_off", "telegram_approvals", "desktop_notifications", "desktop_notify_finished",
-              "desktop_notify_waiting", "desktop_notification_sound", "show_message_time", "composer_history",
-              # Slots ride on each message, so switching them needs no new engine.
-              "llama_slots", "mark_unread", "show_message_tokens", "schedules_enabled", "schedules", *GUARD_KEYS,
-              "show_draft_marks", "auto_retry_enabled", "auto_retry_attempts", "auto_retry_delay", "fallback_model",
-              "tray_enabled", "tray_close_to_tray", "tray_notifications", "tray_items", "custom_icons", "app_logo",
-              "setup_done", "update_check", "update_skipped", "update_checked",
-              "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
-              # Sent with each message, or the app's own: none of them needs a new engine.
-              "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
-              "goal_judge", "goal_max_turns", "goal_stall_turns",
-              "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width",
-              "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
-              # The page's own: quoting, links, keys, tab order, statistics, voice input; and the
-              # console, which the app runs (the engine only knows whether its tools are there).
-              "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
-              "voice_enabled", "voice_url", "voice_api", "voice_language", "voice_model", "voice_auto_send",
-              "terminal_shell", "terminal_share", "terminal_share_chars", "terminal_timeout", "terminal_tab_side",
-              "anim_thinking", "anim_tool", "anim_size",
-              # Notification channels, webhooks and schemes are the app's: their secrets never reach an engine.
-              "notify_channels", "protected_channel_secrets", "webhooks_enabled", "webhooks_host", "webhooks_port",
-              "webhooks_public_url", "webhook_hooks", "protected_hook_tokens", "schemes"}
-        options = {key: value for key, value in self.settings.values.items() if key not in ui}
+        options = {key: value for key, value in self.settings.values.items() if key not in PAGE_ONLY}
         # The turn's timeline is kept while its tab (a built-in extension) is on.
         options["turn_timeline"] = "turn-timeline" not in (self.settings.values.get("builtin_extensions_off") or [])
         # The engine only learns whether it may offer send_notification; the app sends the messages.
@@ -566,6 +572,10 @@ class Bridge(QObject):
                 updates[key] = str(args[key])
         if "update_check" in args:
             updates["update_check"] = bool(args["update_check"])
+        # How large the interface and its text are, tried on in the first step.
+        for key in ("ui_scale", "font_size"):
+            if args.get(key) is not None:
+                updates[key] = int(args[key])
         url = str(args.get("url") or "").strip()
         if url:
             provider = str(args.get("provider") or "auto")

@@ -104,6 +104,9 @@ window.SetupWizard = (function setupWizard() {
       const dots = STEPS.map((name, index) => `<li class="${index === view.step ? "current" : index < view.step ? "done" : ""}">` +
         `<span>${index < view.step ? icon("check") : index + 1}</span>${escape(t("setupStep_" + name))}</li>`).join("");
       const body = { look, model, folder, ready }[step]();
+      // The same step drawn again (a choice made) stays where it was scrolled to.
+      const kept = root.dataset.step === step ? root.querySelector(".setup-body")?.scrollTop || 0 : 0;
+      root.dataset.step = step;
       const back = view.step ? `<button class="btn" data-action="setup-back">${escape(t("setupBack"))}</button>` : "";
       const next = step === "ready"
         ? `<button class="btn primary" data-action="setup-finish">${icon("zap")}${escape(t("setupStart"))}</button>`
@@ -111,6 +114,7 @@ window.SetupWizard = (function setupWizard() {
       root.innerHTML = `<header class="setup-head"><div class="setup-brand"><span class="brand-symbol">${window.Icons.logo()}</span><span>Workroom Agent</span></div>` +
         `<ol class="setup-steps">${dots}</ol><button class="setup-skip" data-action="setup-skip">${escape(t("setupSkip"))}</button></header>` +
         `<div class="setup-body">${body}</div><footer class="setup-foot">${back}<span class="scheme-spacer"></span>${next}</footer>`;
+      root.querySelector(".setup-body").scrollTop = kept;
       root.querySelector("[data-setup-focus]")?.focus();
     }
     function look() {
@@ -121,7 +125,22 @@ window.SetupWizard = (function setupWizard() {
         `<span class="setup-swatch ${name}"></span>${icon(ic)}${escape(t("setupTheme_" + name))}</button>`).join("");
       return `<h2 id="setup-title">${escape(t("setupWelcome"))}</h2><p class="setup-lead">${escape(t("setupWelcomeLead"))}</p>` +
         `<h3>${escape(t("setupLanguage"))}</h3><div class="setup-languages">${languages}</div>` +
-        `<h3>${escape(t("setupLook"))}</h3><div class="setup-themes">${themes}</div>`;
+        `<h3>${escape(t("setupLook"))}</h3><div class="setup-themes">${themes}</div>` +
+        `<h3>${escape(t("setupSize"))}</h3><p class="setup-lead">${escape(t("setupSizeLead"))}</p>` +
+        `<div class="setup-size">${sizeRow("ui_scale", "uiScale")}${sizeRow("font_size", "fontSize")}` +
+        `<div class="setup-sample"><strong>${escape(t("setupSampleTitle"))}</strong><p>${escape(t("setupSample"))}</p></div></div>`;
+    }
+    /* The interface's scale and its text size, tried on here: the window itself changes as they
+       move (applied when the slider is let go, or at once with − and +). */
+    const SIZES = { ui_scale: { low: 70, high: 200, step: 10, unit: "%", normal: 100 }, font_size: { low: 10, high: 24, step: 1, unit: "", normal: 15 } };
+    function sizeRow(key, label) {
+      const size = SIZES[key], value = Number(state.settings[key]) || size.normal;
+      const fill = `--fill:${Math.round((100 * (value - size.low)) / (size.high - size.low))}%`;
+      return `<div class="setup-size-row"><span>${escape(t(label))}</span><div class="size-control">` +
+        `<button class="icon-button small" data-action="setup-size" data-key="${key}" data-step="${-size.step}" aria-label="−">${icon("minus")}</button>` +
+        `<input type="range" class="param-range" data-setup="${key}" min="${size.low}" max="${size.high}" step="${size.step}" value="${value}" style="${fill}" aria-label="${escape(t(label))}">` +
+        `<button class="icon-button small" data-action="setup-size" data-key="${key}" data-step="${size.step}" aria-label="+">${icon("plus")}</button>` +
+        `<output data-setup-value="${key}">${value}${size.unit}</output></div></div>`;
     }
     function model() {
       const found = view.found === null
@@ -187,7 +206,8 @@ window.SetupWizard = (function setupWizard() {
     /* Acting ------------------------------------------------------------------------------ */
     async function finish(skipped) {
       const chosen = preset();
-      const args = { language: state.settings.language, theme: state.settings.theme, update_check: view.updates };
+      const args = { language: state.settings.language, theme: state.settings.theme, update_check: view.updates,
+        ui_scale: Number(state.settings.ui_scale) || 100, font_size: Number(state.settings.font_size) || 15 };
       if (!skipped && view.url) Object.assign(args, { url: view.url, provider: chosen?.provider || "auto", model: view.model, key: view.key });
       // Skipped, the browser stays as it was (off on a fresh install), and so does the network once
       // set up; a fresh install skipped gets it as shown (on unless unticked).
@@ -209,6 +229,15 @@ window.SetupWizard = (function setupWizard() {
         case "setup-open": host.closeModal(); await open(true); break;
         case "setup-language": use({ language: data.code }); draw(); break;
         case "setup-theme": use({ theme: data.theme }); draw(); break;
+        case "setup-size": {
+          const size = SIZES[data.key];
+          const value = Math.min(size.high, Math.max(size.low, (Number(state.settings[data.key]) || size.normal) + Number(data.step)));
+          use({ [data.key]: value });
+          draw();
+          // The window's scale changed under it: the sizes stay in view.
+          document.querySelector(".setup-size")?.scrollIntoView({ block: "nearest" });
+          break;
+        }
         case "setup-search": await search(); break;
         case "setup-server": choose(data.id); draw(); break;
         case "setup-cloud": cloud(data.id); draw(); break;
@@ -250,9 +279,17 @@ window.SetupWizard = (function setupWizard() {
       }
       return true;
     }
-    function input(target) {
+    function input(target, kind = "input") {
       const name = target.dataset.setup;
       if (!name) return;
+      if (SIZES[name]) {
+        const size = SIZES[name], value = Number(target.value);
+        target.style.setProperty("--fill", `${Math.round((100 * (value - size.low)) / (size.high - size.low))}%`);
+        const shown = document.querySelector(`[data-setup-value="${name}"]`);
+        if (shown) shown.textContent = value + size.unit;
+        if (kind === "change") use({ [name]: value });  // let go: the window takes it
+        return;
+      }
       if (name === "updates") view.updates = target.checked;
       else if (name === "browser" || name === "network") view[name].enabled = target.checked;
       else view[name] = target.value;

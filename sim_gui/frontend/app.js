@@ -178,9 +178,30 @@
         : settings.theme;
     document.documentElement.dataset.theme = theme || "light";
     document.documentElement.lang = settings.language || "en";
-    const size = own?.font_size || settings.font_size || 15;
+    // Settings → Appearance decides the text size; a theme's own size only fills that field when
+    // the theme is chosen (themeChosen), so the user's choice is never overruled by a theme.
+    const size = Number(settings.font_size) || 15;
     document.documentElement.style.setProperty("--font-size", size + "px");
     document.documentElement.style.setProperty("--text-scale", size / 15);
+    // The interface's scale: everything larger or smaller, as the browser's own zoom does. Code
+    // that places things by the pointer reads it through UiZoom (frame.js); vh and vw in the
+    // styles are divided by --ui-zoom.
+    const scale = Math.max(0.7, Math.min(2, (Number(settings.ui_scale) || 100) / 100));
+    document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
+    document.documentElement.style.setProperty("--ui-zoom", String(scale));
+  }
+
+  /* A theme chosen: a theme of the user's own may suggest a text size of its own (15, the
+     template's, is no suggestion), which goes into the Text size field, where it can be changed
+     like any other. */
+  function themeChosen(draft, value) {
+    draft.theme = value;
+    const own = String(value).startsWith("custom:") && (draft.custom_themes || []).find((row) => "custom:" + row.id === value);
+    if (own?.font_size && Number(own.font_size) !== 15) {
+      draft.font_size = own.font_size;
+      const field = $("#setting-font_size");
+      if (field) field.value = own.font_size;
+    }
   }
 
   function translateStatic() {
@@ -1889,14 +1910,16 @@
     const target = $("#popover");
     target.innerHTML = html;
     target.classList.remove("hidden");
-    const box = point ? { left: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
+    const screen = point ? { left: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
+    // In the page's pixels, whatever the interface's scale (UiZoom).
+    const box = { left: UiZoom.page(screen.left), top: UiZoom.page(screen.top), bottom: UiZoom.page(screen.bottom) };
     target.style.left =
       Math.min(
-        window.innerWidth - target.offsetWidth - 16,
+        UiZoom.page(window.innerWidth) - target.offsetWidth - 16,
         Math.max(10, box.left),
       ) + "px";
     target.style.top =
-      (box.top > window.innerHeight / 2
+      (box.top > UiZoom.page(window.innerHeight) / 2
         ? Math.max(12, box.top - target.offsetHeight - 9)
         : box.bottom + 9) + "px";
   }
@@ -2766,7 +2789,7 @@
     const key = input?.dataset?.setting;
     const mark = key && input.closest(".setting-field, .setting-toggle")?.querySelector(".setting-changed");
     if (!mark) return;
-    mark.hidden = sameAsDefault(key, input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value);
+    mark.hidden = sameAsDefault(key, input.type === "checkbox" ? input.checked : ["number", "range"].includes(input.type) ? Number(input.value) : input.value);
   }
   function field(key, label, help = "", options = null, type = "text") {
     const value = state.settingsDraft[key] ?? "";
@@ -2774,6 +2797,34 @@
       ? `<select data-setting="${key}" id="setting-${key}">${options.map(([val, text]) => `<option value="${escape(val)}" ${String(value) === String(val) ? "selected" : ""}>${escape(text)}</option>`).join("")}</select>`
       : `<input id="setting-${key}" data-setting="${key}" type="${type}" value="${escape(value)}" autocomplete="off" spellcheck="false">`;
     return `<div class="setting-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>${input}${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
+  }
+  /* How large the interface or its text is: a slider with − and + beside it and the value. It
+     applies when the slider is let go or a button pressed (the window itself changes size, which
+     under a dragged slider would shake it). */
+  function sizeField(key, label, help, low, high, step, unit, normal) {
+    const value = Number(state.settingsDraft[key]) || Number(state.defaults?.[key]) || normal;
+    return `<div class="setting-field size-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>` +
+      `<div class="size-control"><button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${-step}" aria-label="−">${icon("minus")}</button>` +
+      `<input type="range" class="param-range" id="setting-${key}" data-setting="${key}" min="${low}" max="${high}" step="${step}" value="${value}" style="${rangeFill(value, low, high)}">` +
+      `<button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${step}" aria-label="+">${icon("plus")}</button>` +
+      `<output for="setting-${key}" data-size-value="${key}">${value}${unit === "%" ? "%" : ""}</output></div>` +
+      `${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
+  }
+  /* A size slider's value and fill as it moves; sizeStep(): − or + beside it, applied at once. */
+  function sizeShown(range) {
+    range.style.cssText = rangeFill(Number(range.value), Number(range.min), Number(range.max));
+    const shown = $(`[data-size-value="${range.dataset.setting}"]`);
+    if (shown) shown.textContent = range.value + (range.dataset.setting === "ui_scale" ? "%" : "");
+  }
+  function sizeStep(key, step) {
+    const range = $(`#setting-${key}`);
+    if (!range || !state.settingsDraft) return;
+    range.value = String(Math.min(Number(range.max), Math.max(Number(range.min), Number(range.value) + step)));
+    sizeShown(range);
+    state.settingsDraft[key] = Number(range.value);
+    state.settingsTouched = true;
+    refreshChanged(range);
+    applyTheme(state.settingsDraft);
   }
   function textArea(key, label, help = "", rows = 4) {
     const value = state.settingsDraft[key] ?? "";
@@ -2928,7 +2979,7 @@
       state.settingsDraft[input.dataset.setting] =
         input.type === "checkbox"
           ? input.checked
-          : input.type === "number"
+          : input.type === "number" || input.type === "range"
             ? Number(input.value)
             : input.value;
     });
@@ -2991,6 +3042,7 @@
     const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs"></div></nav><div class="settings-main" id="settings-main"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
+    WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
     try {
@@ -3135,7 +3187,7 @@
         // does not know are left out with a hint; a bad value refuses the theme.
         const { theme: checked, warnings } = await rpc("theme_check", { theme: parsed });
         draft.custom_themes = [...(draft.custom_themes || []), checked];
-        draft.theme = "custom:" + checked.id;
+        themeChosen(draft, "custom:" + checked.id);
         previewTheme();
         const notes = (warnings || []).map((line) => {
           const match = String(line).match(/^(.+?): unknown key, left out(?: \(did you mean (.+)\?\))?$/);
@@ -3158,7 +3210,7 @@
         break;
       }
       case "theme-use":
-        draft.theme = "custom:" + id;
+        themeChosen(draft, "custom:" + id);
         previewTheme();
         break;
       case "theme-copy":
@@ -3405,7 +3457,8 @@
           field("language", "language", "", [
             ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || lang]),
           ]) +
-          field("font_size", "fontSize", "", null, "number") +
+          sizeField("ui_scale", "uiScale", "uiScaleHelp", 70, 200, 10, "%", 100) +
+          sizeField("font_size", "fontSize", "fontSizeHelp", 10, 24, 1, "px", 15) +
           field("render_fps", "renderFps", "renderFpsHelp", null, "number") +
           toggle("composer_markdown", "composerMarkdown", "composerMarkdownHelp") +
           toggle("show_message_time", "showMessageTime", "showMessageTimeHelp") +
@@ -3709,7 +3762,9 @@
           `<div class="skill-github"><input id="skill-url" placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
           `<button class="btn" data-action="skill-install" data-kind="github">${icon("globe")}${escape(t("skillFromGithub"))}</button></div>` +
           `<div id="skill-report" class="skill-report" hidden></div>` +
-          `<input class="search-input" id="skill-search" placeholder="${escape(t("searchSkills"))}"><div id="skills-list" class="catalog-list"></div>`;
+          // What is installed, under its own heading: the search is not mistaken for the address above.
+          `<h4 class="skill-heading">${escape(t("skillsInstalled"))}</h4>` +
+          `<input class="search-input skill-search" id="skill-search" placeholder="${escape(t("searchSkills"))}"><div id="skills-list" class="catalog-list"></div>`;
         break;
       case "about":
         html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail">Desktop ${escape(state.version || "")} · Python 3 · PySide6 / Qt</div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
@@ -4601,6 +4656,9 @@
         case "settings-discard":
           closeModal();
           break;
+        case "size-step":
+          sizeStep(button.dataset.key, Number(button.dataset.step));
+          break;
         case "settings-keep":
           $(".settings-confirm")?.remove();
           $("#settings-main")?.focus();
@@ -4628,7 +4686,7 @@
           const main = $("#settings-main"), top = main.scrollTop;
           renderSettings();
           main.scrollTop = top;
-          if (["theme", "font_size"].includes(key)) applyTheme(state.settingsDraft);
+          if (["theme", "font_size", "ui_scale"].includes(key)) applyTheme(state.settingsDraft);
           toast(t("settingResetDone"));
           break;
         }
@@ -4791,6 +4849,7 @@
       state.settingsTouched = true;
       refreshChanged(target);
     }
+    if (target.closest?.(".size-control")) sizeShown(target);  // applied when let go (change)
     if (target.dataset?.paramRange) {
       const [, min, max] = SAMPLING_SPECS[target.dataset.paramRange];
       target.style.cssText = rangeFill(Number(target.value), min, max);
@@ -4821,7 +4880,7 @@
   });
   document.addEventListener("change", (event) => {
     if (event.target.dataset?.setup) {
-      setup.input(event.target);
+      setup.input(event.target, "change");
       return;
     }
     if (event.target.dataset?.animSlot) {
@@ -4863,7 +4922,8 @@
     }
     if (event.target.dataset.setting && state.settingsDraft) {
       captureSettings();
-      if (["theme", "font_size"].includes(event.target.dataset.setting))
+      if (event.target.dataset.setting === "theme") themeChosen(state.settingsDraft, event.target.value);
+      if (["theme", "font_size", "ui_scale"].includes(event.target.dataset.setting))
         applyTheme(state.settingsDraft);
     }
     controls.changed(event);
@@ -4989,7 +5049,7 @@
         "--details-width",
         Math.max(
           290,
-          Math.min(window.innerWidth * 0.55, width + start - e.clientX),
+          Math.min(UiZoom.page(window.innerWidth) * 0.55, width + UiZoom.page(start - e.clientX)),
         ) + "px",
       );
     const stop = () => {

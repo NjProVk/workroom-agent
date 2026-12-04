@@ -70,8 +70,8 @@ window.BrowserPanel = {
       const box = viewport.getBoundingClientRect();
       const dot = document.createElement("span");
       dot.className = "browser-click" + (failed ? " failed" : "");
-      dot.style.left = event.clientX - box.left + viewport.scrollLeft + "px";
-      dot.style.top = event.clientY - box.top + viewport.scrollTop + "px";
+      dot.style.left = UiZoom.page(event.clientX - box.left) + viewport.scrollLeft + "px";
+      dot.style.top = UiZoom.page(event.clientY - box.top) + viewport.scrollTop + "px";
       viewport.append(dot);
       setTimeout(() => dot.remove(), 650);
     }
@@ -103,8 +103,8 @@ window.BrowserPanel = {
         viewport.append(dot);
       }
       const box = viewport.getBoundingClientRect();
-      dot.style.left = event.clientX - box.left + viewport.scrollLeft + "px";
-      dot.style.top = event.clientY - box.top + viewport.scrollTop + "px";
+      dot.style.left = UiZoom.page(event.clientX - box.left) + viewport.scrollLeft + "px";
+      dot.style.top = UiZoom.page(event.clientY - box.top) + viewport.scrollTop + "px";
     }
     function sendMoves(gesture) {
       // One batch on its way at a time; positions gathered meanwhile go together next.

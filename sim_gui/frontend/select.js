@@ -41,11 +41,14 @@ window.InlineSelect = (() => {
       return button;
     });
     document.body.append(menu);
-    const rect = trigger.getBoundingClientRect();
-    const below = innerHeight - rect.bottom - 8;
+    // In the page's pixels, whatever the interface's scale (UiZoom).
+    const screen = trigger.getBoundingClientRect(), page = window.UiZoom.page;
+    const rect = { top: page(screen.top), bottom: page(screen.bottom), left: page(screen.left), width: page(screen.width) };
+    const wide = page(innerWidth), high = page(innerHeight);
+    const below = high - rect.bottom - 8;
     const up = below < 180 && rect.top > below;
-    menu.style.width = Math.max(100, Math.min(rect.width, innerWidth - 16)) + "px";
-    menu.style.left = Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.width = Math.max(100, Math.min(rect.width, wide - 16)) + "px";
+    menu.style.left = Math.max(8, Math.min(rect.left, wide - menu.offsetWidth - 8)) + "px";
     menu.style.maxHeight = Math.min(300, Math.max(65, up ? rect.top - 8 : below)) + "px";
     menu.style.top = (up ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4) + "px";
     trigger.setAttribute("aria-expanded", "true");

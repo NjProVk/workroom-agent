@@ -91,9 +91,11 @@ window.ChatAids = (function chatAids() {
       quoteButton.innerHTML = `${icon("quote")}<span>${escape(t("quoteAsk"))}</span>`;
       quoteButton.hidden = false;
       const width = quoteButton.offsetWidth || 150, height = quoteButton.offsetHeight || 30;
-      const top = found.rect.top - height - 8 > 8 ? found.rect.top - height - 8 : found.rect.bottom + 8;
+      // In the page's pixels, whatever the interface's scale (UiZoom).
+      const page = window.UiZoom.page, rect = { top: page(found.rect.top), bottom: page(found.rect.bottom), left: page(found.rect.left), width: page(found.rect.width) };
+      const top = rect.top - height - 8 > 8 ? rect.top - height - 8 : rect.bottom + 8;
       quoteButton.style.top = Math.round(top) + "px";
-      quoteButton.style.left = Math.round(Math.max(8, Math.min(innerWidth - width - 8, found.rect.left + found.rect.width / 2 - width / 2))) + "px";
+      quoteButton.style.left = Math.round(Math.max(8, Math.min(page(innerWidth) - width - 8, rect.left + rect.width / 2 - width / 2))) + "px";
     }
     function quote() {
       const found = selectedQuote();
