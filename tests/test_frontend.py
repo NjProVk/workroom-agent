@@ -1982,3 +1982,23 @@ def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
     drag(page, block.locator(".scheme-block-head"), 60, 40)
     moved = block.bounding_box()
     assert abs(moved["x"] - start["x"] - 60) < 4 and abs(moved["y"] - start["y"] - 40) < 4
+
+
+def test_the_chat_header_keeps_its_buttons_together_at_the_right(page):
+    """The bookmark button sits beside the menu at the right, not in the middle of the header, and
+    stays there when the changes button comes and goes with a turn's files."""
+    page.locator(".session-row, [data-action='open-session']").first.click()
+    header = page.locator("#session-topline")
+    expect(header).to_be_visible()
+
+    def places():
+        top, mark = header.bounding_box(), header.locator('[data-action="bookmarks-open"]').bounding_box()
+        menu = header.locator('[data-action="session-menu"]').bounding_box()
+        return top, mark, menu
+
+    top, mark, menu = places()
+    assert menu["x"] + menu["width"] > top["x"] + top["width"] - 60  # the menu at the right edge
+    assert 0 <= menu["x"] - (mark["x"] + mark["width"]) < 12  # the bookmark right beside it
+    page.evaluate("document.getElementById('show-change-card').hidden = false")
+    _top, mark_after, menu_after = places()
+    assert abs(menu_after["x"] - menu["x"]) < 1 and abs(mark_after["x"] - mark["x"]) < 1

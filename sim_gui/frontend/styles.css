@@ -1500,8 +1500,14 @@ code {
   padding: 22px 32px 15px;
   border-bottom: 1px solid var(--line);
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 4px;
+}
+/* The title takes the room; the buttons stay together at the right, however many show (the
+   changes button comes and goes with a turn's files). */
+.session-topline > div:first-child {
+  flex: 1;
+  min-width: 0;
 }
 .session-topline h1 {
   font-size: calc(14px * var(--text-scale, 1));

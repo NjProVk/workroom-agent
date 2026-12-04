@@ -32,6 +32,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Some fields kept the browser's own look (the hook's time limit, the skill address, check boxes
   in channels, webhooks and schemes), and the scheme panel's switches were larger than its fields.
 - The skill address and the skill search ran together on the Skills page.
+- The chat's bookmark button sat in the middle of its header, and the header's buttons moved when
+  the changes button came and went.
 
 ## [0.5.0] - 2026-12-04
 
