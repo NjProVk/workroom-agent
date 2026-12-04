@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import threading
 import time
 import weakref
@@ -264,29 +265,79 @@ def fingerprint(value):
     return hashlib.sha1(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
-def cache_cause(body):
-    """Why this request may not find the server's cache, compared with the same agent's last one:
-    "first" (a new engine or chat), "model", "tools", "system" (the system prompt), "history" (an
-    earlier message changed: compaction, an edit), "slot", or "" when nothing before the new part
+THINK = re.compile(r"<think>.*?</think>\s*", re.S | re.I)
+
+
+def without_reasoning(row):
+    """A message as a finished turn keeps it: an answer without its reasoning."""
+    if not isinstance(row, dict) or row.get("role") != "assistant":
+        return row
+    row = {key: value for key, value in row.items() if key not in {"reasoning_content", "reasoning", "thinking"}}
+    content = row.get("content")
+    row["content"] = (THINK.sub("", content).strip() if isinstance(content, str) else content) or ""
+    return row
+
+
+def size(value):
+    """About the tokens a part of a request takes: four characters each."""
+    return len(json.dumps(value, ensure_ascii=False, default=str)) // 4
+
+
+def cache_facts(body):
+    """Why this request may not find the server's cache, compared with the same agent's last one
+    ("cause"), and about how many of its tokens are the same as there ("kept"), which the server
+    should still have. The causes: "first" (a new engine or chat), "model", "tools", "system" (the
+    system prompt), "slot", "turn" (the last turn's tool calls and results gave way to its answer
+    when it ended), "reasoning" (the last turn's reasoning was left out when it ended), "history"
+    (an earlier message changed: compaction, an edit), or "" when nothing before the new part
     changed (then a large re-read means the server lost the cache: another chat, a subagent or a
     restart took its place)."""
     if not isinstance(body, dict):
-        return ""
+        return {"cause": "", "kept": 0}
     messages = list(body.get("messages") or [])
     system = [row for row in messages[:1] if isinstance(row, dict) and row.get("role") == "system"]
     rest = messages[len(system):]
     now = {"model": body.get("model"), "tools": fingerprint(body.get("tools") or []),
            "system": fingerprint(system), "slot": body.get("id_slot"),
-           "messages": [fingerprint(row) for row in rest]}
+           "messages": [fingerprint(row) for row in rest],
+           "plain": [fingerprint(without_reasoning(row)) for row in rest],
+           "shape": [(row.get("role"), bool(row.get("tool_calls"))) if isinstance(row, dict) else (None, False)
+                     for row in rest]}
     key = agent_key() or "main"
     before = CACHE_SEEN.get(key)
     CACHE_SEEN[key] = now
     if before is None:
-        return "first"
+        return {"cause": "first", "kept": 0}
     for name in ("model", "tools", "system", "slot"):
         if before[name] != now[name]:
-            return name
-    return "" if now["messages"][:len(before["messages"])] == before["messages"] else "history"
+            return {"cause": name, "kept": 0}
+    old = before["messages"]
+    same = next((index for index, (a, b) in enumerate(zip(old, now["messages"])) if a != b), min(len(old), len(rest)))
+    kept = size(body.get("tools") or []) + size(system) + sum(size(row) for row in rest[:same])
+    if same == len(old):
+        return {"cause": "", "kept": kept}
+    # The last request was the turn's last step: its tool calls and results from here on. The
+    # turn ended with an answer, and only that answer stays in its place.
+    tail = before["shape"][same:]
+    if tail[0] == ("assistant", True) and all(role in {"assistant", "tool"} for role, _calls in tail) \
+            and same < len(rest) and now["shape"][same] == ("assistant", False):
+        return {"cause": "turn", "kept": kept}
+    if now["plain"][:len(old)] == before["plain"]:
+        return {"cause": "reasoning", "kept": kept}
+    return {"cause": "history", "kept": kept}
+
+
+def cache_cause(body):
+    """Why this request may not find the server's cache (see cache_facts)."""
+    return cache_facts(body)["cause"]
+
+
+def settled_cause(cause, kept, cached):
+    """The cause once the server's figure is in: when it found less than half of what stayed the
+    same in its cache, it lost the cache (""), whatever else changed."""
+    if cached is None or not kept:
+        return cause
+    return "" if cached < kept / 2 else cause
 
 
 class Timeline:
@@ -314,6 +365,9 @@ class UsageReport:
         self.listener = None
 
     def report(self, url, usage, meta=None):
+        if usage and isinstance(meta, dict) and "cause" in meta:
+            # The server's figure is in: the answer and the turn's timeline give the settled cause.
+            meta["cause"] = settled_cause(meta["cause"], meta.get("kept"), usage.get("cached"))
         if usage and self.listener is not None:
             try:
                 self.listener(str(url), {**usage, **{key: value for key, value in (meta or {}).items()
@@ -616,7 +670,7 @@ def patch(httpx, gate):
         """Whose call this is and why its cache may be gone; the goal check is the app's own."""
         if GOAL_CHECK.get():
             return {"agent": agent_key(), "check": True}
-        return {"agent": agent_key(), "cause": cache_cause(body)}
+        return {"agent": agent_key(), **cache_facts(body)}
 
     def send(self, request, *args, **kwargs):
         if not generation(request) or not is_main(request) or side_request():

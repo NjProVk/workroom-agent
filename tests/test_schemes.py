@@ -10,8 +10,10 @@ import pytest
 
 from sim_gui.engine.process import AgentProcess
 from sim_gui.schemes import clean_scheme, parse_handoff
+from sim_gui.services.settings import DEFAULT_ENGINE
 from test_channels import body, server  # noqa: F401 (fixture)
 from test_qt_bridge import bridge_with_chat, spin_until
+from test_worker_integration import api  # noqa: F401 (fixture: a scripted model server)
 
 TOOLS = [{"name": "read_file", "read_only": True}, {"name": "grep_search", "read_only": True},
          {"name": "write_file", "destructive": True}, {"name": "run_command", "destructive": True}]
@@ -652,6 +654,60 @@ def test_ask_previous_block_answers_the_tool_or_sends_it_to_the_user(tmp_path, n
         reviewer = run["chats"]["review"]
         bridge.receive(reviewer, {"type": "scheme_ask", "payload": {"id": "t3", "question": "Is a test needed?"}})
         assert {"type": "answer", "id": "t3", "value": {"ask_user": True}} in written  # its questions go to the user
+    finally:
+        bridge.close()
+
+
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
+@pytest.mark.parametrize("slots,cause", [("own", "turn"), ("shared", "")])
+def test_a_blocks_answer_to_a_question_says_why_the_server_read_anew(tmp_path, api, slots, cause):  # noqa: F811
+    """The block asked answers in its own chat, after a turn with a tool call. Only that turn's answer
+    stays in its history, so the new request no longer has the tool call: its answer says so. With
+    one slot for every chat, the asking block's turn took the server's cache meanwhile: it says that."""
+    held = {}
+
+    def usage(request):
+        # A llama.cpp server holds the prompt before: this chat's (a slot of its own) or any chat's.
+        messages = request["messages"]
+        parts = [json.dumps(part, sort_keys=True, ensure_ascii=False)
+                 for part in [messages[0], request.get("tools") or [], *messages[1:]]]
+        key = parts[0] if slots == "own" else "one"
+        cached = 0
+        for old, new in zip(held.get(key, []), parts):
+            if old != new:
+                break
+            cached += len(new) // 4
+        held[key] = parts
+        total = sum(len(part) // 4 for part in parts)
+        return {"prompt_tokens": total, "completion_tokens": 10,
+                "prompt_tokens_details": {"cached_tokens": min(cached, total - 1)}}
+
+    def moves(messages):
+        last = max(index for index, message in enumerate(messages) if message.get("role") == "user")
+        if any(message.get("role") == "tool" for message in messages[last:]) or "asks you]" in str(messages[last].get("content")):
+            return None  # the answer
+        if 'block "Researcher"' in str(messages[0].get("content")):
+            return "read_file", {"path": "notes.txt"}
+        return "ask_previous_block", {"question": "Which file holds the notes?"}
+
+    api.usage, api.main_script = usage, moves
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "notes.txt").write_text("The notes.\n", encoding="utf-8")
+    app, bridge, _session = bridge_with_chat(tmp_path, {
+        "language": "en", "mode": "agent", "model": "desktop-fixture", "planning_enabled": False,
+        "ollama_host": f"http://127.0.0.1:{api.server_port}/v1", "api_provider": "llamacpp"})
+    try:
+        saved = bridge.schemes.save({"name": "Notes", "project": str(project), "permission_mode": "bypassPermissions",
+                                     "blocks": [{"id": "research", "name": "Researcher", "start": True, "prompt": "You research."},
+                                                {"id": "code", "name": "Coder", "prompt": "You write code."}],
+                                     "links": [{"from": "research", "to": "code", "kind": "always"}]})
+        run = bridge.schemes.runs[bridge.schemes.start(saved["id"], "Read the notes")["run"]]
+        spin_until(app, lambda: run["status"] != "running", timeout=120)
+        researcher = bridge.sessions[run["chats"]["research"]]
+        answers = [message for message in researcher["messages"] if message["role"] == "assistant"]
+        assert len(answers) == 2  # its own turn, then its answer to the coder
+        assert answers[-1]["usage"]["cache"]["cause"] == cause
     finally:
         bridge.close()
 

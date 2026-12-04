@@ -1527,6 +1527,8 @@
   "cacheCause_tools": "đã đổi bộ công cụ",
   "cacheCause_system": "đã đổi lời nhắc hệ thống",
   "cacheCause_history": "lịch sử đổi do cô đọng hoặc sửa tin",
+  "cacheCause_turn": "lệnh gọi công cụ và kết quả của lượt trước đã rời lịch sử khi lượt kết thúc (xem “Giữ ngữ cảnh giữa các tin” trong Cài đặt → Tác nhân)",
+  "cacheCause_reasoning": "phần suy luận của lượt trước đã rời lịch sử khi lượt kết thúc",
   "cacheCause_slot": "đã đổi slot máy chủ",
   "cacheCause_evicted": "mất bộ đệm do cuộc trò chuyện khác, tác nhân phụ hoặc khởi động lại",
   "cacheSettingsTitle": "Bộ đệm máy chủ",

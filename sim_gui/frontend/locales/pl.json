@@ -1551,6 +1551,8 @@
   "cacheCause_tools": "zmieniono zestaw narzędzi",
   "cacheCause_system": "zmieniono prompt systemowy",
   "cacheCause_history": "zmieniono historię: kompresja lub edycja",
+  "cacheCause_turn": "wywołania narzędzi i ich wyniki z ostatniej tury wypadły z historii po jej końcu (zob. „Zachowuj kontekst między wiadomościami” w Ustawienia → Agent)",
+  "cacheCause_reasoning": "rozumowanie z ostatniej tury wypadło z historii po jej końcu",
   "cacheCause_slot": "zmieniono slot serwera",
   "cacheCause_evicted": "utrata pamięci przez inny czat, podagenta lub restart",
   "cacheSettingsTitle": "Pamięć podręczna serwera",

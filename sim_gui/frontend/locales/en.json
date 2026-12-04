@@ -1471,6 +1471,8 @@
   "cacheCause_tools": "the set of tools changed",
   "cacheCause_system": "the system prompt changed",
   "cacheCause_history": "the history changed: compaction or an edited message",
+  "cacheCause_turn": "the last turn's tool calls and results left the history as it ended (see “Do not shrink the context between messages” in Settings → Agent)",
+  "cacheCause_reasoning": "the last turn's reasoning left the history as it ended",
   "cacheCause_slot": "the server slot changed",
   "cacheCause_evicted": "the server lost the cache: another chat, a subagent or a restart took it",
   "cacheSettingsTitle": "Server cache",

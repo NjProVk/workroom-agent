@@ -1543,6 +1543,8 @@
   "cacheCause_tools": "o conjunto de ferramentas mudou",
   "cacheCause_system": "o prompt de sistema mudou",
   "cacheCause_history": "o histórico mudou: compactação ou mensagem editada",
+  "cacheCause_turn": "as chamadas de ferramentas e seus resultados do último turno saíram do histórico ao terminar (veja “Não reduzir o contexto entre mensagens” em Configurações → Agente)",
+  "cacheCause_reasoning": "o raciocínio do último turno saiu do histórico ao terminar",
   "cacheCause_slot": "o slot do servidor mudou",
   "cacheCause_evicted": "o servidor perdeu o cache devido a outro chat, subagente ou reinicialização",
   "cacheSettingsTitle": "Cache do servidor",

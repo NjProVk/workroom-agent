@@ -1527,6 +1527,8 @@
   "cacheCause_tools": "도구 목록이 바뀜",
   "cacheCause_system": "시스템 프롬프트가 바뀜",
   "cacheCause_history": "기록이 바뀜: 압축 또는 메시지 편집",
+  "cacheCause_turn": "지난 턴이 끝날 때 도구 호출과 결과가 기록에서 빠짐 (설정 → 에이전트의 「메시지 사이에 컨텍스트 유지」 참고)",
+  "cacheCause_reasoning": "지난 턴이 끝날 때 추론이 기록에서 빠짐",
   "cacheCause_slot": "서버 슬롯이 바뀜",
   "cacheCause_evicted": "캐시 손실: 다른 채팅, 하위 에이전트 또는 재시작",
   "cacheSettingsTitle": "서버 캐시",

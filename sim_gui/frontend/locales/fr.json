@@ -1543,6 +1543,8 @@
   "cacheCause_tools": "les outils ont changé",
   "cacheCause_system": "l’invite système a changé",
   "cacheCause_history": "l’historique a changé : réduction ou message modifié",
+  "cacheCause_turn": "les appels d’outils et leurs résultats du dernier tour ont quitté l’historique à sa fin (voir « Conserver le contexte entre les messages » dans Paramètres → Agent)",
+  "cacheCause_reasoning": "le raisonnement du dernier tour a quitté l’historique à sa fin",
   "cacheCause_slot": "l’emplacement serveur a changé",
   "cacheCause_evicted": "le serveur a perdu le cache à cause d’un autre chat, d’un sous-agent ou d’un redémarrage",
   "cacheSettingsTitle": "Cache du serveur",

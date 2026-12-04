@@ -46,6 +46,32 @@ def test_what_made_the_server_read_anew_is_named():
                                    "messages": [{"role": "system", "content": "New rules."}, *edited["messages"][1:]]}) == "system"
 
 
+def test_a_turn_shortened_as_it_ended_is_named_and_a_lost_cache_comes_first():
+    model_gate.CACHE_SEEN.clear()
+    system, ask = {"role": "system", "content": "You are an agent."}, {"role": "user", "content": "Read notes.txt"}
+    call = {"role": "assistant", "content": "<think>Where is it?</think>\n", "reasoning_content": "Where is it?",
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}]}
+    result = {"role": "tool", "tool_call_id": "c1", "content": "MARKER"}
+    body = {"model": "m", "tools": [{"name": "read_file"}], "messages": [system, ask]}
+    model_gate.cache_cause(body)
+    assert model_gate.cache_cause({**body, "messages": [system, ask, call, result]}) == ""  # the turn's next step
+    # The next turn: only the answer stands for the last one, its tool call and result are gone.
+    answer, again = {"role": "assistant", "content": "It says MARKER."}, {"role": "user", "content": "Is that all?"}
+    facts = model_gate.cache_facts({**body, "messages": [system, ask, answer, again]})
+    assert facts["cause"] == "turn" and facts["kept"] > 0
+    # The turn kept whole: only its reasoning is gone.
+    model_gate.cache_cause({**body, "messages": [system, ask, call, result]})
+    plain = {"role": "assistant", "content": None, "tool_calls": call["tool_calls"]}
+    assert model_gate.cache_cause({**body, "messages": [system, ask, plain, result, answer, again]}) == "reasoning"
+    # An earlier message edited is still that.
+    model_gate.cache_cause({**body, "messages": [system, ask, call, result]})
+    assert model_gate.cache_cause({**body, "messages": [system, {"role": "user", "content": "Read it"}, answer, again]}) == "history"
+    # The server kept less than half of what was still the same: it lost the cache, whatever else changed.
+    assert model_gate.settled_cause("turn", 4000, 3900) == "turn"
+    assert model_gate.settled_cause("turn", 4000, 0) == "" and model_gate.settled_cause("history", 4000, 120) == ""
+    assert model_gate.settled_cause("system", 0, 0) == "system" and model_gate.settled_cause("turn", 4000, None) == "turn"
+
+
 @ENGINE
 def test_each_answer_says_how_much_came_from_the_cache_and_the_turn_has_a_timeline(tmp_path, api):  # noqa: F811
     api.usage = {"prompt_tokens": 1500, "completion_tokens": 20, "prompt_tokens_details": {"cached_tokens": 1200}}

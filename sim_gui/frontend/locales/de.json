@@ -1535,6 +1535,8 @@
   "cacheCause_tools": "Werkzeugliste geändert",
   "cacheCause_system": "Systemprompt geändert",
   "cacheCause_history": "Verlauf geändert: Komprimierung oder bearbeitete Nachricht",
+  "cacheCause_turn": "Werkzeugaufrufe und Ergebnisse der letzten Runde sind an ihrem Ende aus dem Verlauf gefallen (siehe „Kontext zwischen Nachrichten beibehalten“ unter Einstellungen → Agent)",
+  "cacheCause_reasoning": "die Schlussfolgerung der letzten Runde ist an ihrem Ende aus dem Verlauf gefallen",
   "cacheCause_slot": "Serverslot geändert",
   "cacheCause_evicted": "Cache verloren durch anderen Chat, Unteragenten oder Neustart",
   "cacheSettingsTitle": "Servercache",

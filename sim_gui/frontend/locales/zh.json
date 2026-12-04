@@ -1527,6 +1527,8 @@
   "cacheCause_tools": "工具集已更改",
   "cacheCause_system": "系统提示词已更改",
   "cacheCause_history": "历史已更改：压缩或编辑了消息",
+  "cacheCause_turn": "上一轮结束时，其工具调用和结果已移出历史（见 设置 → 智能体 中的“在消息之间保留完整上下文”）",
+  "cacheCause_reasoning": "上一轮结束时，其推理已移出历史",
   "cacheCause_slot": "服务器槽位已更改",
   "cacheCause_evicted": "缓存丢失：其他聊天、子智能体或重启占用了它",
   "cacheSettingsTitle": "服务器缓存",

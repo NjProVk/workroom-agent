@@ -211,7 +211,9 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
                     time.sleep(6)
                 chunk["choices"][0].update(delta={}, finish_reason=finish)
                 if getattr(self.server, "usage", None):
-                    chunk["usage"] = self.server.usage
+                    # A callable counts like a server with a cache: from the request itself.
+                    usage = self.server.usage
+                    chunk["usage"] = usage(request) if callable(usage) else usage
                 self.wfile.write(("data: " + json.dumps(chunk) + "\n\ndata: [DONE]\n\n").encode())
             else:
                 self.wfile.write(json.dumps({"id": "fixture", "object": "chat.completion", "created": 1,
