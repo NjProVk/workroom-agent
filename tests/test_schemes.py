@@ -496,7 +496,11 @@ def test_a_run_started_elsewhere_shows_in_the_open_window():
         browser, page = open_page(pw)
         try:
             page.locator('[data-action="schemes-open"]').click()
-            page.locator('[data-action="scheme-save"]').click()
+            save = page.locator('[data-action="scheme-save"]')
+            expect(save).to_contain_text("•")  # the template, not saved yet
+            save.click()
+            # Saved: the window edits the scheme under its saved id, which the run will name.
+            expect(save).not_to_contain_text("•")
             canvas = page.locator("#scheme-canvas")
             expect(page.locator("#scheme-runs .scheme-run")).to_have_count(0)
             page.evaluate("""() => {
