@@ -6,7 +6,7 @@ import re
 import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
-from playwright.sync_api import expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / ".test-artifacts" / "ui"
@@ -1621,6 +1621,20 @@ def builtin(name):
             "code": (folder / "block.js").read_text(encoding="utf-8"), "css": (folder / "block.css").read_text(encoding="utf-8")}
 
 
+def click_until_called(page, button, called, attempts=3):
+    """Click until the page makes the call. A click in an extension's frame was once lost on a busy
+    CI runner (never here, on Windows or Linux); these actions are safe to repeat, so the click is
+    tried again before the test gives up."""
+    for attempt in range(attempts):
+        button.click()
+        try:
+            page.wait_for_function(called, timeout=10_000)
+            return
+        except PlaywrightTimeout:
+            if attempt == attempts - 1:
+                raise
+
+
 def test_the_context_is_shown_by_its_parts(page):
     # A built-in extension: in its own sandboxed frame, right under the figures of Statistics.
     preload(page, [builtin("context-breakdown")])
@@ -1638,12 +1652,12 @@ def test_the_context_is_shown_by_its_parts(page):
     expect(frame.locator('.ctx-list')).to_contain_text('run_command')
     frame.locator('.ctx-toggle[data-part="memory_files"]').click()
     expect(frame.locator('.ctx-list').last).to_contain_text('Записная книжка')
-    frame.locator('[data-action="context_exact"]').click()
-    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'context_breakdown' && call.args.exact)")
+    click_until_called(page, frame.locator('[data-action="context_exact"]'),
+                       "window.__fixture.calls.some((call) => call.method === 'context_breakdown' && call.args.exact)")
     calls = [call for call in page.evaluate("window.__fixture.calls") if call["method"] == "context_breakdown"]
     assert calls[-1]["args"] == {"id": "fixture-session", "exact": True}
-    frame.locator('[data-action="compact"]').click()
-    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'send' && call.args.text === '/compact')")
+    click_until_called(page, frame.locator('[data-action="compact"]'),
+                       "window.__fixture.calls.some((call) => call.method === 'send' && call.args.text === '/compact')")
     # The panel's figures come first, then the app's own block, then the rest.
     order = page.evaluate("[...document.querySelector('#details-content').children].map((node) => node.className)")
     assert order[:3] == ["activity-main", "ext-host builtin", "activity-rest"]
