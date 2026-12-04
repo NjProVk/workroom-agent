@@ -347,6 +347,55 @@ def test_the_schemes_window_keeps_changes_not_saved():
             browser.close()
 
 
+def test_a_scheme_is_started_by_a_webhook_made_in_its_own_panel():
+    """The scheme's panel says how it starts and makes the webhook for it: the server is switched
+    on with it, its address and token come with a ready example, and the start block shows it.
+    What the Finish card does is told there too, one click from the card itself."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from sim_gui.webhooks import NAME
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            calls = lambda method: [call["args"] for call in page.evaluate("window.__fixture.calls") if call["method"] == method]  # noqa: E731
+            page.locator('[data-action="schemes-open"]').click()
+            hooks = page.locator("#scheme-hooks")
+            # A webhook starts a saved scheme: until then the panel says so.
+            expect(hooks.locator(".notice-block")).to_be_visible()
+            expect(hooks.locator('[data-action="scheme-hook-add"]')).to_have_count(0)
+            summary = page.locator("#scheme-inspector .scheme-summary")
+            expect(summary).to_contain_text("уведомить")
+            page.locator('#scheme-inspector [data-scheme-field="name"]').fill("Парсер → сервер")
+            page.locator('[data-action="scheme-save"]').click()
+            hooks.locator('[data-action="scheme-hook-add"]').click()
+            # One click: the server on, a webhook for this scheme with a name the server takes.
+            assert calls("webhooks_configure")[-1]["enabled"] is True
+            made = calls("webhook_save")[-1]
+            assert made["scheme"] and made["project"] == "" and NAME.fullmatch(made["name"])
+            expect(hooks.locator(".scheme-hook code")).to_have_text("POST http://127.0.0.1:8787/hooks/h1")
+            expect(hooks.locator(".scheme-token")).to_contain_text("tok-h1")
+            expect(hooks.locator(".notice-block")).to_contain_text("Без меня")  # calls come when nobody is there
+            expect(page.locator('#scheme-canvas .scheme-block:not(.scheme-finish)').first.locator(".scheme-hook-chip")).to_be_visible()
+            hooks.locator('[data-action="scheme-hook-copy-python"]').click()
+            example = calls("copy")[-1]["text"]
+            assert "urllib.request" in example and "http://127.0.0.1:8787/hooks/h1" in example and "Bearer tok-h1" in example
+            compile(example, "example", "exec")  # the example runs as it is
+            # The Finish card, from the panel.
+            page.locator('[data-action="scheme-show-finish"]').click()
+            expect(page.locator("#scheme-inspector .scheme-finish-title")).to_be_visible()
+            expect(page.locator("#scheme-canvas .scheme-finish.selected")).to_have_count(1)
+            # Every webhook, in Settings: the window closes (nothing unsaved) and Settings opens there.
+            page.locator("#scheme-canvas").click(position={"x": 8, "y": 8})
+            page.locator('[data-action="scheme-hook-settings"]').click()
+            expect(page.locator(".schemes-modal")).to_have_count(0)
+            expect(page.locator("#webhooks-root")).to_contain_text("POST http://127.0.0.1:8787/hooks/h1")
+            assert page.evaluate("window.uiErrors") == []
+        finally:
+            browser.close()
+
+
 def test_the_schemes_window_resizes_and_its_canvas_zooms():
     playwright = pytest.importorskip("playwright.sync_api")
     from playwright.sync_api import expect

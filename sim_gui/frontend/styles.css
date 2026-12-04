@@ -8222,6 +8222,85 @@ body.scheme-linking * {
   margin-inline-start: 22px;
   max-height: 150px;
 }
+/* The scheme's panel: how it starts (by hand, by webhook), what the Finish card will do. */
+.scheme-inspector .settings-subheading {
+  margin: 10px 0 0;
+}
+.scheme-start {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.scheme-start .notice-block {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.55;
+}
+.scheme-start .channel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.scheme-hook {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.scheme-hook > span {
+  font-weight: 600;
+}
+.scheme-hook code {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.scheme-hook .icon-button {
+  margin-left: auto;
+}
+.scheme-hook.off {
+  opacity: 0.55;
+}
+.scheme-token {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.scheme-token .webhook-code {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre;
+  word-break: normal;
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.scheme-summary {
+  display: grid;
+  gap: 4px;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+.scheme-summary span {
+  color: var(--muted);
+  margin-right: 6px;
+}
+.scheme-summary span::after {
+  content: ":";
+}
+.scheme-summary code {
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.scheme-chips .scheme-hook-chip {
+  color: var(--accent);
+}
 /* The panel's switches and hints the size of its fields and their help, as in Settings. */
 .scheme-inspector .channel-check {
   font-size: calc(12px * var(--text-scale, 1));

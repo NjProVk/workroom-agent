@@ -5,7 +5,7 @@
 window.SchemesPage = (function schemesPage() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, openChat, closeModal } = host;
+    const { state, rpc, t, escape, icon, toast, openChat, openSettings, closeModal } = host;
     const view = { data: null, scheme: null, selected: { kind: "scheme" }, pan: { x: 40, y: 40 }, zoom: 1, dirty: false, timer: null };
     const W = 210, H = 96;
     const ZOOM = { min: 0.2, max: 2 }, PANEL = { width: 340, min: 260, max: 900 };
@@ -85,11 +85,13 @@ window.SchemesPage = (function schemesPage() {
         `<div class="scheme-splitter" id="scheme-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-valuenow="${panel}" ` +
         `aria-valuemin="${PANEL.min}" aria-valuemax="${PANEL.max}" aria-label="${escape(t("schemeResizePanel"))}" title="${escape(t("schemeResizePanel"))}"></div>` +
         `<aside class="scheme-inspector" id="scheme-inspector"></aside></div><footer class="scheme-runs" id="scheme-runs"></footer></section></div>`;
+      view.hookToken = null;  // a token is shown once, right after its webhook is made
       wire();
       windowSize();
       draw();
       fit();
       poll();
+      loadHooks();
     }
 
     /* The window: its corner resizes it, the button or a double-click on its head maximizes it;
@@ -242,6 +244,9 @@ window.SchemesPage = (function schemesPage() {
       if (!stage) return;
       placeStage();
       const run = runOf();
+      // The start block says when a webhook starts the scheme from outside.
+      const hooked = !!view.scheme.id && (view.hooks?.hooks || []).some((row) => row.scheme === view.scheme.id && row.enabled);
+      const webhook = hooked ? `<span class="scheme-hook-chip">${icon("link")}${escape(t("schemeChipWebhook"))}</span>` : "";
       const blocks = view.scheme.blocks.map((block) => {
         const state = blockState(block, run);
         const tools = t("schemeTools_" + block.tools) + (block.tools === "chosen" ? ` (${block.tool_list.length})` : "");
@@ -251,7 +256,7 @@ window.SchemesPage = (function schemesPage() {
           `<div class="scheme-block-head" data-drag="${escape(block.id)}">${block.start ? `<span class="scheme-tag start">${escape(t("schemeStart"))}</span>` : ""}` +
           `${block.main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong></div>` +
           `<p>${escape(block.prompt.split("\n")[0] || t("schemeNoPrompt"))}</p>` +
-          `<div class="scheme-chips"><span>${icon("terminal")}${escape(tools)}</span>${block.mcp ? `<span>${icon("plug")}MCP</span>` : ""}` +
+          `<div class="scheme-chips">${block.start ? webhook : ""}<span>${icon("terminal")}${escape(tools)}</span>${block.mcp ? `<span>${icon("plug")}MCP</span>` : ""}` +
           `${block.subagents ? `<span>${icon("agents")}${escape(t("schemeSubagents"))}</span>` : ""}` +
           // Its own model, or settings of its own, in sight on the canvas.
           `${customized(block) ? `<span>${icon("settings")}${escape((view.data.profiles || []).find((row) => row.id === block.advanced.profile)?.name || t("schemeChipAdvanced"))}</span>` : ""}` +
@@ -333,16 +338,84 @@ window.SchemesPage = (function schemesPage() {
       if (selected.kind === "finish") { root.innerHTML = finishForm(view.scheme); return; }
       root.innerHTML = schemeForm(view.scheme);
     }
+    /* The scheme's own panel says, in order, what it is, how it starts (by hand, or from another
+       program through a webhook made right here), what happens when the work is done (set up in
+       the Finish card), and its limits: all of a scheme's life is found where the scheme is. */
     function schemeForm(scheme) {
       return `<h3>${escape(t("schemeSettings"))}</h3>` +
         field(t("channelName"), `<input data-scheme-field="name" value="${escape(scheme.name)}" maxlength="60">`) +
         field(t("webhookFolder"), `<div class="webhook-folder"><input data-scheme-field="project" value="${escape(scheme.project)}" spellcheck="false"><button class="btn" data-action="scheme-folder">${icon("folder")}</button></div>`) +
-        field(t("schemeMaxSteps"), `<input type="number" min="1" max="100" data-scheme-field="max_steps" value="${escape(scheme.max_steps)}">`, t("schemeMaxStepsHelp")) +
-        field(t("webhookPermission"), select("permission_mode", modes(), scheme.permission_mode)) +
+        `<h4 class="settings-subheading">${icon("zap")}${escape(t("schemeStarts"))}</h4>` +
+        `<section class="scheme-start"><strong>${escape(t("schemeStartManual"))}</strong><small class="scheme-hint">${escape(t("schemeStartManualHelp"))}</small></section>` +
+        `<section class="scheme-start" id="scheme-hooks">${hooksPart(scheme)}</section>` +
         check("unattended", t("schemeUnattended"), scheme.unattended) +
         `<small class="scheme-hint">${escape(t("schemeUnattendedHelp"))}</small>` +
+        `<h4 class="settings-subheading">${icon("check")}${escape(t("schemeWhenDone"))}</h4>` +
+        finishSummary(scheme) +
+        `<button class="btn" data-action="scheme-show-finish">${icon("check")}${escape(t("schemeOpenFinish"))}</button>` +
+        `<h4 class="settings-subheading">${icon("settings")}${escape(t("schemeLimits"))}</h4>` +
+        field(t("schemeMaxSteps"), `<input type="number" min="1" max="100" data-scheme-field="max_steps" value="${escape(scheme.max_steps)}">`, t("schemeMaxStepsHelp")) +
+        field(t("webhookPermission"), select("permission_mode", modes(), scheme.permission_mode)) +
         (scheme.id ? `<button class="btn danger" data-action="scheme-delete">${icon("trash")}${escape(t("schemeDelete"))}</button>` : "") +
         `<p class="settings-description">${escape(t("schemeHelp"))}</p>`;
+    }
+    /* What the Finish card will do, in words, so the panel tells it without opening the card. */
+    function finishSummary(scheme) {
+      const none = escape(t("schemeSummaryNone"));
+      const code = (rows) => rows.map((row) => `<code>${escape(row)}</code>`).join(" ");
+      const then = [scheme.after.git !== "none" && escape(t("webhookGit_" + scheme.after.git)),
+        scheme.after.commands.length && code(scheme.after.commands), scheme.after.notify && escape(t("schemeChipNotify"))].filter(Boolean);
+      const row = (label, value) => `<div><span>${escape(label)}</span>${value}</div>`;
+      return `<div class="scheme-summary">` +
+        row(t("schemeSummaryDone"), scheme.done_when ? escape(scheme.done_when) : none) +
+        row(t("schemeCardChecks"), scheme.checks.commands.length ? code(scheme.checks.commands) : none) +
+        row(t("schemeThen"), then.length ? then.join(" · ") : none) + `</div>`;
+    }
+    /* Webhooks that run this scheme: their addresses, a new one in one click (the webhook server is
+       switched on with it), and how to call it, shown once with its token. */
+    const NOT_IN_NAME = /[^\p{L}\p{M}\p{N}_ .,()'&+/-]+/gu;  // what a webhook's name cannot hold
+    const curlExample = (url, token) => `curl -X POST "${url}" -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" ` +
+      `-d '{"message": "The parser broke", "files": [{"name": "run.log", "content": "..."}]}'`;
+    const pythonExample = (url, token) => [
+      "import json, urllib.request", "",
+      'log = open("run.log", encoding="utf-8").read()[-50000:]',
+      'body = json.dumps({"message": "The parser broke", "files": [{"name": "run.log", "content": log}]}).encode()',
+      `request = urllib.request.Request("${url}", data=body, method="POST",`,
+      `    headers={"Authorization": "Bearer ${token}", "Content-Type": "application/json"})`,
+      "urllib.request.urlopen(request, timeout=10)"].join("\n");
+    function hookUrl(id) {
+      const data = view.hooks || {};
+      return (data.hooks || []).find((row) => row.id === id)?.url || `${data.base_url || "http://127.0.0.1:" + (data.port || 8787)}/hooks/${id}`;
+    }
+    function hooksPart(scheme) {
+      const head = `<strong>${escape(t("schemeStartWebhook"))}</strong><small class="scheme-hint">${escape(t("schemeStartWebhookHelp"))}</small>`;
+      if (!scheme.id) return head + `<p class="notice-block">${escape(t("schemeSaveFirst"))}</p>`;
+      const data = view.hooks;
+      if (!data) return head;
+      const mine = data.hooks.filter((row) => row.scheme === scheme.id);
+      const rows = mine.map((row) => `<div class="scheme-hook${row.enabled ? "" : " off"}"><span>${escape(row.name)}</span>` +
+        (row.url ? `<button class="icon-button small" data-action="scheme-hook-copy" data-url="${escape(row.url)}" ` +
+          `title="${escape(t("webhookCopyUrl"))}" aria-label="${escape(t("webhookCopyUrl"))}">${icon("copy")}</button><code>POST ${escape(row.url)}</code>` : "") + `</div>`).join("");
+      const off = mine.length && !data.running
+        ? `<p class="notice-block">${escape(data.error || t("schemeHooksOff"))}</p><button class="btn" data-action="scheme-hooks-on">${escape(t("schemeHooksOn"))}</button>` : "";
+      const waits = mine.length && !scheme.unattended ? `<p class="notice-block">${escape(t("schemeHookUnattended"))}</p>` : "";
+      const token = view.hookToken && mine.some((row) => row.id === view.hookToken.id)
+        ? `<div class="scheme-token"><strong>${escape(t("webhookTokenTitle"))}</strong><small class="scheme-hint">${escape(t("webhookTokenHelp"))}</small>` +
+          `<pre class="webhook-code">${escape(view.hookToken.value)}</pre>` +
+          `<pre class="webhook-code">${escape(pythonExample(hookUrl(view.hookToken.id), view.hookToken.value))}</pre>` +
+          `<div class="channel-actions"><button class="btn" data-action="scheme-hook-copy-token">${icon("copy")}${escape(t("webhookCopyToken"))}</button>` +
+          `<button class="btn" data-action="scheme-hook-copy-python">${icon("copy")}${escape(t("schemeCopyPython"))}</button>` +
+          `<button class="btn" data-action="scheme-hook-copy-curl">${icon("copy")}${escape(t("webhookCopyExample"))}</button>` +
+          `<button class="btn" data-action="scheme-hook-token-hide">${escape(t("close"))}</button></div></div>` : "";
+      return head + rows + off + waits + token +
+        `<div class="channel-actions"><button class="btn" data-action="scheme-hook-add">${icon("plus")}${escape(t("schemeHookAdd"))}</button>` +
+        `<button class="btn" data-action="scheme-hook-settings">${icon("settings")}${escape(t("schemeHookSettings"))}</button></div>`;
+    }
+    async function loadHooks() {
+      view.hooks = await rpc("webhooks", {}).catch(() => null);
+      const part = document.getElementById("scheme-hooks");
+      if (part && view.scheme) part.innerHTML = hooksPart(view.scheme);
+      drawBlocks();  // the start block shows that a webhook starts the scheme
     }
     function finishForm(scheme) {
       const lines = (rows) => escape(rows.join("\n"));
@@ -920,6 +993,59 @@ window.SchemesPage = (function schemesPage() {
           if (holdsClose(() => openChat(data.chat))) return true;
           closeModal();
           await openChat(data.chat);
+          return true;
+        case "scheme-show-finish":
+          view.selected = { kind: "finish" };
+          drawBlocks();
+          drawInspector();
+          return true;
+        case "scheme-hook-add":
+        case "scheme-hooks-on": {
+          if (!view.scheme.id) return true;
+          try {
+            // A webhook is useless while its server is off: switched on with it, as it was set.
+            let hooks = view.hooks || await rpc("webhooks", {});
+            if (!hooks.enabled || !hooks.running)
+              hooks = await rpc("webhooks_configure", { enabled: true, host: hooks.host || "127.0.0.1", port: hooks.port || 8787, public_url: hooks.public_url || "" });
+            view.hooks = hooks;
+            if (action === "scheme-hook-add") {
+              const name = view.scheme.name.replace(NOT_IN_NAME, " ").replace(/\s+/g, " ").trim().slice(0, 60) || t("schemeSettings");
+              const result = await rpc("webhook_save", { id: "", name, scheme: view.scheme.id, project: "", instructions: "", permission_mode: "acceptEdits",
+                model: "", git: "none", after_command: "", notify: true, close_engine: true, enabled: true });
+              view.hooks = result;
+              view.hookToken = result.token ? { id: result.id, value: result.token } : null;
+            }
+          } catch (error) {
+            toast(error.message, true);
+          }
+          drawInspector();
+          drawBlocks();
+          return true;
+        }
+        case "scheme-hook-copy":
+          await rpc("copy", { text: data.url });
+          toast(t("copied"));
+          return true;
+        case "scheme-hook-copy-token":
+        case "scheme-hook-copy-python":
+        case "scheme-hook-copy-curl": {
+          const token = view.hookToken;
+          if (!token) return true;
+          const url = hookUrl(token.id);
+          await rpc("copy", { text: action === "scheme-hook-copy-token" ? token.value
+            : action === "scheme-hook-copy-python" ? pythonExample(url, token.value) : curlExample(url, token.value) });
+          toast(t("copied"));
+          return true;
+        }
+        case "scheme-hook-token-hide":
+          view.hookToken = null;
+          drawInspector();
+          return true;
+        case "scheme-hook-settings":
+          // All the webhooks, the server's address and each webhook's own instructions.
+          if (holdsClose(() => openSettings("webhooks"))) return true;
+          closeModal();
+          await openSettings("webhooks");
           return true;
         case "scheme-close-keep":
           view.afterClose = null;

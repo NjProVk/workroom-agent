@@ -819,7 +819,7 @@
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast });
   const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, closeModal: () => closeModal(),
-    openChat: (chat) => selectSession(chat) });
+    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab) });
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
   const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, languages: languageList, closeModal: () => closeModal(),
     applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), rerender: () => { renderConversation(); renderPinned(true); } });
