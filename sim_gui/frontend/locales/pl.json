@@ -2023,6 +2023,8 @@
   "setupUpdates": "Raz dziennie sprawdzaj nowe wersje (pyta GitHub, nie wysyła nic twojego)",
   "setupBrowser": "Daj agentowi przeglądarkę, twój Chrome lub Edge: otwieranie stron, wypełnianie formularzy, zrzuty ekranu",
   "setupBrowserHint": "Dodaje około 5000 tokenów do każdego zapytania do modelu.",
+  "setupNetwork": "Daj agentowi internet: otwieranie stron i API jako czysty tekst, sprawdzanie DNS i połączenia",
+  "setupNetworkHint": "Dodaje około 2000 tokenów do każdego zapytania do modelu.",
   "setupLaterHint": "Wszystko to jest w Ustawieniach, a Ustawienia → Połączenie otworzą tę konfigurację ponownie.",
   "setupDone": "Gotowe. Napisz pierwsze zadanie.",
   "setupAgain": "Uruchom konfigurację",

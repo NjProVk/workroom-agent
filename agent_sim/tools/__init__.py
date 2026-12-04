@@ -70,20 +70,6 @@ def get_planning_tools():
     ])
 
 
-def get_network_tools() -> List[Any]:
-    """Old wrappers over an MCP network server, imported lazily: the server may not be there.
-
-    When an MCP server registers the network tools already, do not add them here again
-    (include_network is False by default).
-    """
-    try:
-        from .internet import http_request, dns_lookup, check_internet
-        return [http_request, dns_lookup, check_internet]
-    except Exception as exc:
-        log.warning("Network tools are unavailable: %s", exc)
-        return []
-
-
 def _dedupe(tools: Sequence[Any]) -> List[Any]:
     """Drop None and repeated names, keeping the order (the first one wins)."""
     seen = set()
@@ -104,13 +90,11 @@ def _dedupe(tools: Sequence[Any]) -> List[Any]:
 
 
 def get_agent_tools(include_rag: bool = False, rag_manager=None,
-                    include_ssh: bool = True, include_network: bool = False,
+                    include_ssh: bool = True,
                     extra_tools: Optional[Sequence[Any]] = None):
     """Return list of LangChain tools for the agent.
 
     include_ssh: the SSH tools (off by themselves when paramiko is not installed).
-    include_network: the old network wrappers; leave False when an MCP server registers
-        them, or the model sees two tools with one name.
     extra_tools: any other tools (plugins, the project's own).
     """
     tools: List[Any] = []
@@ -128,9 +112,6 @@ def get_agent_tools(include_rag: bool = False, rag_manager=None,
         tools.extend(get_plan_tools())
     except Exception as exc:
         log.warning("Plan-mode tools are unavailable: %s", exc)
-
-    if include_network:
-        tools.extend(get_network_tools())
 
     if include_rag and rag_manager is not None:
         try:
@@ -164,6 +145,6 @@ __all__ = [
     "todo_write", "todo_list", "task_output", "task_wait", "task_stop", "ask_user_tool",
     # groups & helpers
     "FILE_TOOLS", "CONSOLE_TOOLS", "SSH_TOOLS", "TODO_TOOLS", "TASK_TOOLS",
-    "PLANNING_READ_TOOL_NAMES", "get_planning_tools", "get_network_tools",
+    "PLANNING_READ_TOOL_NAMES", "get_planning_tools",
     "get_agent_tools", "get_tool_names",
 ]

@@ -573,21 +573,27 @@ class Bridge(QObject):
                            model=str(args.get("model") or "")[:200])
         if str(args.get("key") or "").strip():
             updates["api_key"] = str(args["key"]).strip()
-        if "browser" in args:
-            # The browser MCP that comes with the app is off until chosen, here or in Settings: its
-            # tools add about 5,000 tokens to every request.
-            enabled = [name for name in self.settings.values.get("mcp_enabled", []) if name != "browser"]
-            if args["browser"]:
-                updates.update(use_mcp=True, mcp_enabled=[*enabled, "browser"])
+        # The MCP servers that come with the app, chosen here or in Settings: network (the internet)
+        # is on unless unticked; the browser is off until ticked, as its tools add about 5,000
+        # tokens to every request.
+        for server in ("network", "browser"):
+            if server not in args:
+                continue
+            enabled = [name for name in updates.get("mcp_enabled", self.settings.values.get("mcp_enabled", []))
+                       if name != server]
+            if args[server]:
+                updates.update(use_mcp=True, mcp_enabled=[*enabled, server])
             else:
                 updates["mcp_enabled"] = enabled
         return self.update_configuration(updates)
 
-    def setup_browser(self):
-        """Whether the setup offers the browser (it came with its packages) and whether it is on."""
+    def setup_server(self, server):
+        """Whether the setup offers a server that comes with the app (it came with its packages)
+        and whether it is on. The network is on at first: an agent without the internet guesses."""
         values = self.settings.values
-        return {"available": "browser" in bundled_servers(),
-                "enabled": bool(values.get("use_mcp")) and "browser" in values.get("mcp_enabled", [])}
+        chosen = bool(values.get("use_mcp")) and server in values.get("mcp_enabled", [])
+        return {"available": server in bundled_servers(),
+                "enabled": chosen or (server == "network" and not values.get("setup_done"))}
 
     # Settings in one file, for another computer (Settings -> Profiles) -------------------------
     def export_settings(self):
@@ -1410,7 +1416,8 @@ class Bridge(QObject):
             # with the key typed for it (which goes no further than Python), the choices saved.
             elif method == "setup_presets":
                 self.reply(identifier, {"presets": providers.PRESETS, "has_api_key": self.settings.public().get("has_api_key"),
-                                        "host": self.settings.values.get("ollama_host", ""), "browser": self.setup_browser()})
+                                        "host": self.settings.values.get("ollama_host", ""),
+                                        "network": self.setup_server("network"), "browser": self.setup_server("browser")})
             elif method == "setup_detect":
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":

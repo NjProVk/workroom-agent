@@ -27,12 +27,12 @@ Plan your exact entry points into the web.
   - Google Format: `https://www.google.com/search?sca_esv=1&hl=en&ie=UTF-8&q=...` using the user-agent `Nokia6230i` or `Nokia6280` or `NokiaN72`
 * **Targeted Dorks:** Plan highly specific queries using operators.
   - Examples: `site:bloomberg.com "target name"`, `filetype:pdf "Q3 Earnings"`, `intitle:"controversy" + "Company Name"`.
-* Document the exact 3 or more initial URLs you will call using `http_request`.
+* Document the exact 3 or more initial URLs you will open with your web tool (`http_request`, or the browser tools).
 
 ### [5] DIRECTED ACYCLIC GRAPH (DAG) FOR RECURSIVE FORAGING
 Map the multi-hop dependency tree.
 * **Hop 1 (Discovery):** Execute the initial search engine queries to gather a pool of valid, real URLs.
-* **Hop 2 (Extraction):** Select the 3-5 most promising URLs from Hop 1 and execute `http_request` to read their full body content.
+* **Hop 2 (Extraction):** Select the 3-5 most promising URLs from Hop 1 and open them with your web tool to read their full body content.
 * **Hop 3 (Pivoting):** Based on the text extracted in Hop 2, define the criteria for creating *new* search queries (e.g., "If Article A mentions a lawsuit, I will extract the case number and initiate a new search for that specific case number").
 
 ### [6] SOURCE CREDIBILITY & CROSS-VERIFICATION

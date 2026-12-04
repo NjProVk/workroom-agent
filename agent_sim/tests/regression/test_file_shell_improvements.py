@@ -175,18 +175,6 @@ def test_background_stop_targets_owned_process_and_timeout_is_validated(project)
     assert "unknown background task" in jobs.task_output.invoke({"task_id": "invalid"})
 
 
-def test_network_facade_uses_live_mcp_implementation_and_preserves_proxy_schema():
-    # The network tools are an MCP server of the owner's own (agent_sim/mcp_tools, not in the repository).
-    server = pytest.importorskip("agent_sim.mcp_tools.network.server")
-    from agent_sim.tools import internet
-
-    assert internet.http_request.func is server.http_request
-    assert internet.dns_lookup.func is server.dns_lookup
-    assert internet.check_internet.func is server.check_internet
-    assert "proxy" in internet.http_request.args
-    assert "Invalid URL" in internet.http_request.invoke({"method": "GET", "url": "invalid"})
-
-
 def test_archive_is_excluded_from_search(project):
     archive = project / "_archive"
     archive.mkdir()

@@ -8,7 +8,7 @@ window.SetupWizard = (function setupWizard() {
     const STEPS = ["look", "model", "folder", "ready"];
     const view = { step: 0, presets: [], found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "",
       status: null, busy: false, folder: "", temporary: false, updates: true, language: "", theme: "",
-      browser: { available: false, enabled: false } };
+      network: { available: false, enabled: false }, browser: { available: false, enabled: false } };
 
     /* The page's own language at first: the system's, when the app speaks it. */
     function systemLanguage() {
@@ -26,7 +26,7 @@ window.SetupWizard = (function setupWizard() {
       Object.assign(view, { step: 0, found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "", status: null,
         busy: false, folder: state.settings.default_project || "", temporary: false, updates: state.settings.update_check !== false,
         theme: state.settings.theme, language: again ? state.settings.language : systemLanguage(),
-        browser: { available: false, enabled: false } });
+        network: { available: false, enabled: false }, browser: { available: false, enabled: false } });
       if (view.language !== state.settings.language) use({ language: view.language });
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay setup-overlay"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
@@ -34,8 +34,9 @@ window.SetupWizard = (function setupWizard() {
       try {
         const answer = await rpc("setup_presets", {});
         view.presets = answer.presets || [];
-        // The browser that comes with the app: offered when its packages are there, off until chosen.
-        view.browser = { available: Boolean(answer.browser?.available), enabled: Boolean(answer.browser?.enabled) };
+        // The servers that come with the app, offered when their packages are there: the network
+        // (the internet for the agent) on at first, the browser off until chosen.
+        for (const name of ["network", "browser"]) view[name] = { available: Boolean(answer[name]?.available), enabled: Boolean(answer[name]?.enabled) };
       } catch (error) { toast(error.message, true); }
       search();
     }
@@ -178,6 +179,7 @@ window.SetupWizard = (function setupWizard() {
           `<button class="setup-fact" data-action="setup-go" data-step="${STEPS.indexOf(step)}"><span class="setup-badge">${icon(symbol)}</span>` +
           `<span><small>${escape(label)}</small><strong title="${escape(value)}">${escape(value)}</strong></span></button>`).join("")}</div>` +
         `<div class="setup-options">` + option("updates", "refresh", t("setupUpdates"), "", view.updates) +
+        (view.network.available ? option("network", "link", t("setupNetwork"), t("setupNetworkHint"), view.network.enabled, " setup-network") : "") +
         (view.browser.available ? option("browser", "globe", t("setupBrowser"), t("setupBrowserHint"), view.browser.enabled, " setup-check") : "") +
         `</div><p class="setup-hint">${escape(t("setupLaterHint"))}</p>`;
     }
@@ -187,7 +189,9 @@ window.SetupWizard = (function setupWizard() {
       const chosen = preset();
       const args = { language: state.settings.language, theme: state.settings.theme, update_check: view.updates };
       if (!skipped && view.url) Object.assign(args, { url: view.url, provider: chosen?.provider || "auto", model: view.model, key: view.key });
-      // Skipped, the browser stays as it was (off on a fresh install).
+      // Skipped, the browser stays as it was (off on a fresh install), and so does the network once
+      // set up; a fresh install skipped gets it as shown (on unless unticked).
+      if (view.network.available && (!skipped || !state.settings.setup_done)) args.network = view.network.enabled;
       if (!skipped && view.browser.available) args.browser = view.browser.enabled;
       try {
         state.settings = await rpc("setup_finish", args);
@@ -250,7 +254,7 @@ window.SetupWizard = (function setupWizard() {
       const name = target.dataset.setup;
       if (!name) return;
       if (name === "updates") view.updates = target.checked;
-      else if (name === "browser") view.browser.enabled = target.checked;
+      else if (name === "browser" || name === "network") view[name].enabled = target.checked;
       else view[name] = target.value;
       if (name === "url" || name === "key") {
         view.models = [];  // another server or key: checked anew

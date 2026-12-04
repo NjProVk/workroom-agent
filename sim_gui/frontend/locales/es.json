@@ -2015,6 +2015,8 @@
   "setupUpdates": "Buscar versiones nuevas una vez al día (consulta GitHub, no envía nada tuyo)",
   "setupBrowser": "Dar al agente un navegador, tu Chrome o Edge: abrir páginas, rellenar formularios, hacer capturas de pantalla",
   "setupBrowserHint": "Añade unos 5000 tokens a cada solicitud al modelo.",
+  "setupNetwork": "Dar internet al agente: abrir páginas web y API como texto limpio, consultar DNS, comprobar la conexión",
+  "setupNetworkHint": "Añade unos 2000 tokens a cada solicitud al modelo.",
   "setupLaterHint": "Todo esto está en Configuración, y Configuración → Conexión abre de nuevo esta configuración.",
   "setupDone": "Listo. Escribe tu primera tarea.",
   "setupAgain": "Abrir la configuración inicial",

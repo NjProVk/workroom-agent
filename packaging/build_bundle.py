@@ -203,9 +203,9 @@ def install_packages(python: Path, engine: Path, work: Path):
 
 def install_mcp_packages(python: Path, app: Path):
     """The MCP servers that come with the app run on packages of their own (scripts/vendor_mcp.py):
-    browser everywhere, desktop-pilot on Windows and Linux (it needs version 2 of the MCP SDK; the
-    engine's client needs version 1)."""
-    for name in ("browser", "desktop-pilot"):
+    network and browser everywhere, desktop-pilot on Windows and Linux (it needs version 2 of the MCP
+    SDK; the engine's client needs version 1)."""
+    for name in ("network", "browser", "desktop-pilot"):
         server = app / "mcp-servers" / name
         remove(server / "packages")  # never this computer's copy
         if (name == "desktop-pilot" and sys.platform == "darwin") or not (server / "requirements.txt").is_file():
@@ -438,7 +438,7 @@ def source(args) -> list[Path]:
     remove(stage)
     root = stage / SLUG
     put_app(root / "app", SOURCE_EXTRA)
-    for name in ("browser", "desktop-pilot"):
+    for name in ("network", "browser", "desktop-pilot"):
         remove(root / "app" / "mcp-servers" / name / "packages")  # setup installs them
     # The app finds the engine inside its own folder, as in a checkout: app/agent_sim/.
     put_engine(args.engine, root / "app" / "agent_sim")

@@ -2007,6 +2007,8 @@
   "setupUpdates": "Einmal am Tag nach neuen Versionen suchen (fragt GitHub, sendet nichts von dir)",
   "setupBrowser": "Dem Agenten einen Browser geben, dein Chrome oder Edge: Seiten öffnen, Formulare ausfüllen, Screenshots machen",
   "setupBrowserHint": "Fügt jeder Anfrage an das Modell etwa 5.000 Tokens hinzu.",
+  "setupNetwork": "Dem Agenten das Internet geben: Webseiten und APIs als sauberen Text öffnen, DNS abfragen, die Verbindung prüfen",
+  "setupNetworkHint": "Fügt jeder Anfrage an das Modell etwa 2.000 Tokens hinzu.",
   "setupLaterHint": "All das findest du in den Einstellungen, und Einstellungen → Verbindung öffnet diese Einrichtung erneut.",
   "setupDone": "Fertig. Schreib deine erste Aufgabe.",
   "setupAgain": "Einrichtung starten",

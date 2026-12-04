@@ -252,7 +252,8 @@ replaces the app's folder.
 - Messages sent while the agent works wait for its current step — or go in at once with **Send now**.
 - "Stop thinking" for a model that reasons too long; it then acts on what it has worked out.
 - Skills: `/skill-name task` runs an installed skill with your message; `/skills` lists them.
-- MCP servers, including a browser the agent drives, which you can watch and take over.
+- MCP servers, including internet access (web pages as clean text, APIs, DNS) and a browser the
+  agent drives, which you can watch and take over.
 - Hooks: your scripts before or after tool calls — check, refuse, change arguments, run a linter.
 - Undo a turn: files the agent wrote and files its console commands changed (a hidden Git repository
   per chat keeps the copies; your project's own `.git` is never touched).

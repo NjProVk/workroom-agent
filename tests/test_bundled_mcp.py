@@ -1,12 +1,15 @@
-"""The MCP servers that come with the app (browser, desktop-pilot): pinned copies in mcp-servers/,
-offered in Settings (off until switched on) when their own packages are there, and started the way
-the engine starts any MCP server."""
+"""The MCP servers that come with the app: network (kept in this repository), browser and
+desktop-pilot (pinned copies of their own repositories), all in mcp-servers/; offered in Settings
+when their own packages are there, and started the way the engine starts any MCP server."""
 from __future__ import annotations
 
 import asyncio
 import json
 from pathlib import Path
+import re
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -23,6 +26,25 @@ def test_the_copies_match_their_pinned_versions():
     assert vendor_mcp.problems() == []
     pins = json.loads((ROOT / "mcp-servers" / "versions.json").read_text(encoding="utf-8"))
     assert set(pins) == {"desktop-pilot", "browser"} and all(len(pin["commit"]) == 40 for pin in pins.values())
+
+
+def test_the_network_is_offered_only_with_its_own_packages(tmp_path):
+    (tmp_path / "network").mkdir()
+    (tmp_path / "network" / "server.py").write_text("", encoding="utf-8")
+    (tmp_path / "network" / "packages" / "curl_cffi").mkdir(parents=True)
+    assert mcp_service.bundled_servers(tmp_path, python="py") == {}
+    (tmp_path / "network" / "packages" / "bs4").mkdir()
+    network = mcp_service.bundled_servers(tmp_path, python="py")["network"]
+    assert network["command"] == "py" and network["args"] == [str(tmp_path / "network" / "server.py")]
+    assert network["env"] == {"PYTHONPATH": str(tmp_path / "network" / "packages"), "PYTHONNOUSERSITE": "1"}
+
+
+def test_the_network_server_stands_on_its_own():
+    # It runs on its own packages, never the engine's code, and speaks English like the rest.
+    source = (ROOT / "mcp-servers" / "network" / "server.py").read_text(encoding="utf-8")
+    assert "agent_sim" not in source and not re.search("[Ѐ-ӿ]", source)
+    wanted = (ROOT / "mcp-servers" / "network" / "requirements.txt").read_text(encoding="utf-8")
+    assert all(name in wanted for name in ("curl-cffi", "beautifulsoup4", "html2text", "mcp>=1"))
 
 
 def test_the_browser_is_offered_only_with_its_own_packages(tmp_path):
@@ -163,3 +185,59 @@ def test_the_bundled_browser_opens_a_page_through_the_engines_client(tmp_path):
     names, found = run_server(mcp_service.bundled_servers()["browser"], steps, data=tmp_path)
     assert {"browser_navigate", "browser_click", "browser_type"} <= set(names)
     assert found["title"] == "Bundled" and found["count"] == 1
+
+
+class Site(BaseHTTPRequestHandler):
+    """A page, an API and a redirect, on this computer."""
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        if self.path == "/old":
+            self.send_response(302)
+            self.send_header("Location", "/page")
+            self.end_headers()
+            return
+        if self.path.startswith("/api"):
+            body, kind = b'{"tables": ["T3", "T7"], "free": true}', "application/json"
+        else:
+            body = (b"<html><head><title>Harbor Cafe</title><script>var hidden = 1;</script></head>"
+                    b"<body><nav>menu</nav><main><h1>Book a table</h1><p>Open from 9 to 23.</p></main></body></html>")
+            kind = "text/html; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.mark.skipif("network" not in mcp_service.bundled_servers(),
+                    reason="the network server's own packages are not installed (setup installs them)")
+def test_the_bundled_network_reads_pages_and_apis_through_the_engines_client():
+    site = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{site.server_port}"
+
+    async def steps(session):
+        names = [tool.name for tool in (await session.list_tools()).tools]
+        replies = {}
+        for key, args in (("page", {"method": "GET", "url": f"{base}/old"}),
+                          ("api", {"method": "GET", "url": f"{base}/api/tables"}),
+                          ("metadata", {"method": "GET", "url": "http://169.254.169.254/latest/meta-data/"})):
+            replies[key] = (await session.call_tool("http_request", args)).content[0].text
+        return names, replies
+
+    try:
+        names, replies = run_server(mcp_service.bundled_servers()["network"], steps)
+    finally:
+        site.shutdown()
+    assert {"http_request", "dns_lookup", "check_internet", "http_session_clear"} <= set(names)
+    assert "http_download" not in names  # it writes to disk: only when turned on
+    # A page arrives as clean text, after its redirect, without its scripts and menus.
+    page = replies["page"]
+    assert page.startswith("HTTP 200 OK") and "Redirects: 302 -> " in page and "Title: Harbor Cafe" in page
+    assert "Book a table" in page and "Open from 9 to 23." in page and "hidden" not in page and "menu" not in page
+    assert '"tables": [' in replies["api"] and '"free": true' in replies["api"]
+    # Cloud metadata addresses are never fetched.
+    assert replies["metadata"].startswith("Error: blocked URL")

@@ -13,6 +13,21 @@ All notable changes to Workroom Agent are listed here. The format follows
   message, files and data, with the webhook's instructions, become its task, and the status address
   follows the scheme. For example, a parser on a server that breaks posts its log, a scheme fixes
   it, checks it by running it, pushes the fix, puts it back on the server and tells your phone.
+- Internet access for the agent comes with the app: the `network` MCP server (`http_request` turns
+  pages into clean text and pretty-prints JSON, with redirects, retries, proxies and cookie
+  sessions; `dns_lookup`; `check_internet`). Cloud metadata addresses are always blocked. It is on
+  after the first-run setup unless unticked there, and in Settings → MCP servers; its tools add
+  about 2,000 tokens to every request.
+
+### Changed
+
+- The prompts no longer take one tool for granted: deep research opens pages with whichever web
+  tool the agent has (`http_request` or the browser) and says so when it has none.
+
+### Removed
+
+- The engine's old wrappers over an outside network server (`agent_sim/tools/internet.py`), which
+  worked only where that server's code sat beside the engine.
 
 ## [0.4.0] - 2026-12-03
 

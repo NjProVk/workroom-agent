@@ -173,6 +173,7 @@ The pin button moves the current panel tab beside the chat. You can pin multiple
 
 **Settings → MCP servers:**
 
+- Three servers come with the app. **network** gives the agent the internet: `http_request` (pages as clean text, JSON, redirects, proxies, cookie sessions), `dns_lookup`, and `check_internet`. It is on after the first-run setup unless you untick it there. **browser** drives your Chrome or Edge, which you can watch in the right panel, and **desktop-pilot** sees and uses the desktop on Windows and Linux. Both are off until you select them.
 - Add a server through the form or paste JSON with the `mcpServers` key. Edit, delete, or restore servers.
 - See each server's status, error, and tools. Restart applies to the current session, or checks the server in the background when there is no session.
 - Select “No prompt” for a single tool or allow the entire server. If you allow the server, you can clear the checkbox for a particular tool so it still asks.

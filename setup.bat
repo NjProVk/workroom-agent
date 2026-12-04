@@ -6,7 +6,7 @@ if errorlevel 1 goto failure
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt -r requirements-engine.txt
 if errorlevel 1 goto failure
 rem The MCP servers that come with the app run on packages of their own (scripts/vendor_mcp.py).
-for %%s in (browser desktop-pilot) do (
+for %%s in (network browser desktop-pilot) do (
   ".venv\Scripts\python.exe" -m pip install --upgrade --target mcp-servers\%%s\packages -r mcp-servers\%%s\requirements.txt
   if errorlevel 1 echo %%s's packages were not installed; the app works without it.
 )

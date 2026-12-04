@@ -4,7 +4,9 @@
     python scripts/vendor_mcp.py --update    fetch each pinned tag and copy its files in
 
 A server is developed in its own repository; mcp-servers/<name>/ holds only what the app runs. To
-move a server to a new version: change its tag below, run --update, run the tests, commit.
+move a server to a new version: change its tag below, run --update, run the tests, commit. The one
+exception is mcp-servers/network (the agent's internet access): it is kept in this repository, is
+not pinned here, and its requirements.txt is edited by hand.
 
 desktop-pilot needs version 2 of the MCP SDK while the engine's MCP client needs version 1, so it
 runs with packages of its own: mcp-servers/desktop-pilot/packages, installed by setup.bat/setup.sh

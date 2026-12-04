@@ -3,6 +3,7 @@ the sibling folder means it, --cli starts its console without Qt, and private fi
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -95,3 +96,25 @@ def test_gitignore_keeps_everything_but_the_engine_code_out():
     for path in ("agent_sim/core/stream.py", "agent_sim/main.py", "agent_sim/tools/file_tools.py",
                  "agent_sim/models/agent/system.md", "agent_sim/config.ini.example"):
         assert not ignored(path), path
+
+
+def test_no_code_in_the_repository_imports_the_private_folders():
+    # agent_sim/mcp_tools and agent_sim/skills are the owner's own and never in a clone: code that
+    # imports them works on one computer only.
+    private = re.compile(r"agent_sim\.(mcp_tools|skills)\b")
+    relative = re.compile(r"^\s*from\s+(\.+)([\w.]*)\s+import")
+
+    def imported(name, line):
+        # A relative import names a module from the file's own package: resolve it to the full name.
+        match = relative.match(line)
+        if not match:
+            return line
+        package = name.split("/")[:-1]
+        package = package[:len(package) - len(match.group(1)) + 1]
+        return ".".join(package + [match.group(2)])
+
+    files = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    found = [f"{name}:{number}" for name in files if (ROOT / name).is_file()
+             for number, line in enumerate((ROOT / name).read_text(encoding="utf-8", errors="replace").splitlines(), 1)
+             if private.search(imported(name, line))]
+    assert not found, found

@@ -1999,6 +1999,8 @@
   "setupUpdates": "Kiểm tra phiên bản mới mỗi ngày một lần (hỏi GitHub, không gửi gì của bạn)",
   "setupBrowser": "Cho tác nhân dùng trình duyệt, Chrome hoặc Edge của bạn: mở trang, điền biểu mẫu, chụp màn hình",
   "setupBrowserHint": "Thêm khoảng 5.000 token vào mỗi yêu cầu gửi tới mô hình.",
+  "setupNetwork": "Cho tác tử truy cập internet: mở trang web và API dưới dạng văn bản sạch, tra cứu DNS, kiểm tra kết nối",
+  "setupNetworkHint": "Thêm khoảng 2.000 token vào mỗi yêu cầu gửi tới mô hình.",
   "setupLaterHint": "Tất cả nằm trong Cài đặt, và Cài đặt → Kết nối sẽ mở lại phần thiết lập này.",
   "setupDone": "Xong. Hãy viết nhiệm vụ đầu tiên.",
   "setupAgain": "Chạy thiết lập",

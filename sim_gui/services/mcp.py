@@ -76,11 +76,17 @@ def bundled_servers(folder=BUNDLED, python=None):
     """The MCP servers that come with the app, off until switched on in Settings -> MCP servers.
     Each runs with a packages folder of its own (setup and the release builds fill it; desktop-pilot
     needs version 2 of the MCP SDK while the engine's client needs version 1); without that folder
-    a server is not offered. browser drives the installed Chrome or Edge and shows in the browser
-    tab; desktop-pilot runs on Windows and Linux."""
+    a server is not offered. network gives the agent the internet (HTTP, DNS, a connection check);
+    browser drives the installed Chrome or Edge and shows in the browser tab; desktop-pilot runs
+    on Windows and Linux."""
     python = python or sys.executable
     folder = Path(folder)
     servers = {}
+    network = folder / "network"
+    packages = network / "packages"
+    if (network / "server.py").is_file() and (packages / "curl_cffi").is_dir() and (packages / "bs4").is_dir():
+        servers["network"] = {"transport": "stdio", "command": python, "args": [str(network / "server.py")],
+                              "env": {"PYTHONPATH": str(packages), "PYTHONNOUSERSITE": "1"}}
     pilot = folder / "desktop-pilot"
     packages = pilot / "packages"
     supported = sys.platform == "win32" or sys.platform.startswith("linux")
