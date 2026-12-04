@@ -74,6 +74,14 @@ Vẽ các khối để lập kế hoạch, viết mã và kiểm tra. Mỗi kh�
 
 ![Sơ đồ có điều kiện liên kết viết bằng lời của bạn, khối kiểm tra dùng mô hình riêng và lần chạy hoàn tất sau một lần gửi lại](docs/media/schemes.gif)
 
+### Mỗi tác nhân chỉ có quyền và công cụ cần thiết
+
+Trong một sơ đồ, mỗi khối có công cụ, máy chủ MCP, mô hình và quyền riêng. Ở đây, tác nhân nghiên cứu có thể truy cập Internet qua máy chủ network. Trong số các công cụ của máy chủ đó, tác nhân chỉ được dùng `http_request` để đọc tài liệu hiện hành của dịch vụ. Tác nhân viết mã không có quyền truy cập Internet hay MCP, chỉ có các công cụ xử lý tệp được cấp. Khi cần thông tin từ web, tác nhân viết mã hỏi tác nhân nghiên cứu, rồi tác nhân nghiên cứu tra cứu và trả lời. Tương tự, bạn có thể chỉ cấp quyền gửi dữ liệu ra ngoài cho khối có nhiệm vụ kiểm tra xem việc gửi có an toàn hay không.
+
+![Tác nhân nghiên cứu có Internet, tác nhân viết mã thì không. Tác nhân viết mã đặt câu hỏi, tác nhân nghiên cứu đọc tài liệu hiện hành và trả lời](docs/media/access.gif)
+
+<sub>Trang tài liệu trong video được phục vụ từ máy tính này. Yêu cầu lấy trang đi qua máy chủ network đi kèm ứng dụng.</sub>
+
 ### Webhook: gọi tác nhân khi cần
 
 Mỗi webhook có địa chỉ, mã thông báo, thư mục và chỉ dẫn riêng. Gửi tin nhắn và tệp qua `curl`, CI hoặc trình xử lý lỗi của tập lệnh để tác nhân bắt đầu làm việc. Sau khi hoàn tất, ứng dụng có thể tạo commit và đẩy thay đổi, chạy lệnh và báo qua điện thoại. Yêu cầu cấp quyền khi chạy được gửi đến các kênh hai chiều. Trên máy chủ, `main.py --server` chạy mà không mở cửa sổ. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))

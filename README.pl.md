@@ -74,6 +74,14 @@ Rysuj bloki planowania, pisania kodu i sprawdzania. Każdy może mieć własny p
 
 ![Schemat: warunek połączenia zapisany własnymi słowami, sprawdzanie na osobnym modelu i przebieg ukończony po jednej poprawce](docs/media/schemes.gif)
 
+### Każdy agent dostaje tylko to, czego potrzebuje
+
+W schemacie każdy blok ma własne narzędzia, serwery MCP, model i uprawnienia. W tym przykładzie agent wyszukujący informacje ma dostęp do internetu przez serwer network. Z narzędzi tego serwera ma dostęp tylko do `http_request`. Za jego pomocą czyta aktualną dokumentację usługi. Agent piszący kod nie ma dostępu do internetu ani do MCP. Korzysta wyłącznie z przydzielonych narzędzi do pracy z plikami. Gdy potrzebuje czegoś z sieci, pyta agenta wyszukującego informacje, który znajduje odpowiedź i ją przekazuje. W ten sam sposób możesz zezwolić na wysyłanie danych na zewnątrz tylko blokowi, który sprawdza, czy można je bezpiecznie wysłać.
+
+![Agent wyszukujący informacje ma dostęp do internetu, a agent piszący kod go nie ma. Ten drugi pyta, a pierwszy czyta aktualną dokumentację i odpowiada](docs/media/access.gif)
+
+<sub>Na potrzeby nagrania strona z dokumentacją jest udostępniana z tego komputera. Żądanie pobrania strony przechodzi przez serwer network dołączony do aplikacji.</sub>
+
 ### Webhooki: agent na wezwanie
 
 Webhook ma własny adres i token, folder oraz instrukcje. Wyślij na jego adres wiadomość i pliki przez `curl`, CI lub procedurę obsługi błędów skryptu, a agent zacznie pracę. Po zakończeniu aplikacja może utworzyć commit i wypchnąć zmiany, wykonać polecenie i powiadomić Cię na telefonie. Prośby o zgodę w trakcie pracy trafiają do kanałów dwukierunkowych. Na serwerze `main.py --server` działa bez okna. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))

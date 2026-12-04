@@ -74,6 +74,14 @@ Dessinez des blocs pour la planification, le code ou la vérification. Chacun a 
 
 ![Un schéma avec une condition écrite dans vos mots, un bloc de vérification sur son propre modèle et une exécution terminée après un retour](docs/media/schemes.gif)
 
+### Chaque agent dispose uniquement de ce dont il a besoin
+
+Dans un schéma, chaque bloc a ses propres outils, serveurs MCP, modèle et autorisations. Ici, l’agent de recherche accède à Internet via le serveur network. Il a accès à un seul outil de ce serveur, `http_request`, qui lui permet de lire la documentation à jour du service. L’agent de programmation n’a accès ni à Internet ni à MCP. Il peut uniquement utiliser les outils de gestion des fichiers qui lui ont été attribués. S’il a besoin d’une information sur le Web, il la demande à l’agent de recherche, qui la trouve et lui répond. De la même manière, vous pouvez réserver l’autorisation d’envoyer des données à l’extérieur au bloc qui vérifie que cet envoi est sûr.
+
+![L’agent de recherche a accès à Internet et l’agent de programmation n’en a pas. L’agent de programmation pose une question, puis l’agent de recherche lit la documentation à jour et lui répond](docs/media/access.gif)
+
+<sub>Pour la vidéo, la page de documentation est hébergée sur cet ordinateur. La requête passe par le serveur network fourni avec l’application.</sub>
+
 ### Webhooks : l’agent à la demande
 
 Un webhook a sa propre adresse, son jeton, son dossier et ses consignes. Envoyez-lui un message et des fichiers via `curl`, la CI ou un gestionnaire d’erreurs de script, et l’agent se met au travail. Une fois la tâche terminée, l’application peut créer un commit et pousser les changements, lancer une commande et vous prévenir sur votre téléphone. Les demandes d’autorisation en cours d’exécution arrivent sur vos canaux bidirectionnels. Sur un serveur, `main.py --server` fonctionne sans fenêtre. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))

@@ -74,6 +74,14 @@ Desenhe blocos de planejamento, programação e revisão, cada um com seu prompt
 
 ![Um esquema com uma condição escrita com suas palavras, um revisor em seu próprio modelo e uma execução concluída depois de uma revisão](docs/media/schemes.gif)
 
+### Cada agente recebe só o que precisa
+
+Em um esquema, cada bloco tem suas próprias ferramentas, servidores MCP, modelo e permissões. Neste exemplo, o agente de pesquisa tem acesso à internet pelo servidor network. Nesse servidor, ele tem acesso apenas à ferramenta `http_request`. Com ela, lê a documentação atualizada do serviço. O agente de programação não tem acesso à internet nem a MCP. Ele só usa as ferramentas de arquivo que recebeu. Quando precisa de alguma informação da web, ele pede ao agente de pesquisa, que procura a informação e responde. Da mesma forma, você pode dar permissão para enviar dados para fora somente ao bloco que verifica se o envio é seguro.
+
+![O agente de pesquisa tem acesso à internet e o de programação não tem. O agente de programação pergunta, e o agente de pesquisa lê a documentação atualizada e responde](docs/media/access.gif)
+
+<sub>Para o vídeo, a página da documentação é servida neste computador. A solicitação passa pelo servidor network que vem com o aplicativo.</sub>
+
 ### Webhooks: chame o agente quando precisar
 
 Cada webhook tem seu endereço e token, uma pasta e instruções. Envie uma mensagem e arquivos pelo `curl`, pela CI ou pelo tratamento de erros de um script, e o agente começa a trabalhar. Depois a aplicação pode criar um commit e enviar as alterações, rodar um comando e avisar no celular. Os pedidos de permissão durante a execução chegam aos canais de mão dupla. Num servidor, `main.py --server` roda sem janela. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))

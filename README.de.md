@@ -74,6 +74,14 @@ Zeichnen Sie Blöcke für Planung, Programmierung und Prüfung. Jeder Block hat 
 
 ![Ein Ablauf mit einer Bedingung in eigenen Worten, einer Prüfung auf einem eigenen Modell und einem Durchlauf, der nach einer Nachbesserung fertig ist](docs/media/schemes.gif)
 
+### Jeder Agent erhält nur, was er braucht
+
+In einem Ablauf hat jeder Block eigene Werkzeuge, MCP-Server, ein eigenes Modell und eigene Berechtigungen. In diesem Beispiel hat der Recherche-Agent über den Server network Zugriff auf das Internet. Von den Werkzeugen des Servers steht ihm nur `http_request` zur Verfügung. Damit liest er die aktuelle Dokumentation des Dienstes. Der Programmier-Agent hat keinen Zugriff auf das Internet oder auf MCP. Ihm stehen nur die ihm zugewiesenen Dateiwerkzeuge zur Verfügung. Braucht er etwas aus dem Web, fragt er den Recherche-Agenten. Dieser sucht die Information und antwortet. Ebenso können Sie das Senden von Daten nach außen auf den Block beschränken, der prüft, ob das Senden sicher ist.
+
+![Der Recherche-Agent hat Internetzugriff, der Programmier-Agent nicht. Der Programmier-Agent fragt, der Recherche-Agent liest die aktuelle Dokumentation und antwortet](docs/media/access.gif)
+
+<sub>Für den Clip wird die Dokumentationsseite auf diesem Computer bereitgestellt. Die Anfrage läuft über den Server network, der mit der App geliefert wird.</sub>
+
 ### Webhooks: Den Agenten auf Abruf starten
 
 Ein Webhook hat eine eigene Adresse und ein Token, einen Ordner und Anweisungen. Senden Sie ihm eine Nachricht und Dateien mit `curl`, aus der CI oder aus der Fehlerbehandlung eines Skripts. Der Agent beginnt dann mit der Arbeit. Danach kann die App committen und pushen, einen Befehl ausführen und Ihr Handy benachrichtigen. Genehmigungsanfragen während des Laufs erreichen Ihre Kanäle mit Antwortfunktion. Auf einem Server läuft `main.py --server` ohne Fenster. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
