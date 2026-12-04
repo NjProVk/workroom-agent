@@ -37,7 +37,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - An open schemes window shows a run that a webhook started at once, without being opened again.
 - A block that answers another block's question keeps its own system prompt: it knows its place in
-  the scheme, and the model server keeps its cache instead of reading the conversation again.
+  the scheme, and the model server can reuse the start of the conversation.
+- The cache badge names the real reason a request was read again: the last turn's tool calls left
+  the history (as Settings → Agent describes), its reasoning was dropped, or the server gave its
+  cache to another chat, instead of "compaction or an edited message".
 - A scheme block's chat shows what the block handed on, as a quote, instead of the handoff's JSON.
 - The push after a webhook or scheme run works on a branch that was never pushed: it goes to origin
   and tracks it.
