@@ -6,6 +6,19 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- In Settings a field, a button or a note right under a switch sat on the switch's line (the update
+  check, the console's fields, the time limit of other models, the compaction threshold and more).
+- The switches under the prompt (research, the chosen prompt and the others) ran under the model and
+  the send button in a narrow window, at a large interface scale or with large text; they now go on
+  to the next line.
+- At a large interface scale the layout for a narrow window did not apply, and the right panel went
+  past the window's edge. Where the chat and the panel do not fit side by side, the panel now opens
+  over the chat.
+- A long folder name in the top bar ran under the tabs in a narrow window; it is cut short, and in a
+  very narrow window only the folder's icon stays.
+
 ## [0.5.2] - 2026-12-05
 
 ### Added

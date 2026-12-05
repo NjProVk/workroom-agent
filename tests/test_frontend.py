@@ -2012,3 +2012,67 @@ def test_the_chat_header_keeps_its_buttons_together_at_the_right(page):
     page.evaluate("document.getElementById('show-change-card').hidden = false")
     _top, mark_after, menu_after = places()
     assert abs(menu_after["x"] - menu["x"]) < 1 and abs(mark_after["x"] - mark["x"]) < 1
+
+
+def probe_layout(page):
+    """`window.layoutProbe` (tests/layout_probe.js): rows pressed against a line, controls over each other."""
+    page.add_script_tag(path=str(Path(__file__).with_name("layout_probe.js")))
+
+
+@pytest.mark.parametrize("scale,font", [(100, 15), (150, 20)])
+def test_nothing_in_settings_presses_against_a_line(page, scale, font):
+    """A field, a button or a note under a switch's row keeps clear of the row's line on every page of
+    Settings (with a hook, a webhook and a channel open for editing), at any scale and text size."""
+    preload(page, settings={"ui_scale": scale, "font_size": font})
+    probe_layout(page)
+    page.locator('[data-action="settings"]').click()
+    cramped = []
+    for tab in page.eval_on_selector_all('#settings-nav-tabs [data-action="settings-tab"]', "nodes => nodes.map(n => n.dataset.tab)"):
+        page.locator(f'#settings-nav-tabs [data-action="settings-tab"][data-tab="{tab}"]').click()
+        for action in ["hook-add", "webhook-add", "channel-add"]:
+            button = page.locator(f'#settings-main [data-action="{action}"]')
+            if button.count():
+                button.first.click()
+        page.wait_for_timeout(150)
+        cramped += [f"{tab}: {row}" for row in page.evaluate("layoutProbe.cramped(document.getElementById('settings-main'))")]
+    assert cramped == []
+
+
+@pytest.mark.parametrize("width,scale,font", [(1440, 100, 15), (1200, 150, 15), (1000, 125, 18), (820, 100, 20)])
+def test_the_composers_switches_never_run_under_its_buttons(page, width, scale, font):
+    """Every switch shown and a long prompt's name, in a narrow window, at a large scale or with large
+    text: the switches go on to the next line, none runs under the model or the send button, and these
+    keep together at the bottom right."""
+    preload(page, settings={"ui_scale": scale, "font_size": font, "deep_research": True, "active_system_prompt": "role-concise"})
+    page.set_viewport_size({"width": width, "height": 900})
+    page.locator(".session-row, [data-action='open-session']").first.click()
+    expect(page.locator("#research-button")).to_be_visible()
+    expect(page.locator("#prompt-button")).to_have_class(re.compile(r"\bactive\b"))
+    probe_layout(page)
+    assert page.evaluate("layoutProbe.overlaps(document.querySelector('#composer .composer-controls'), 'button, .control-divider')") == []
+    controls, model, send = (page.locator(selector).bounding_box() for selector in ["#composer .composer-controls", "#model-button", "#send-button"])
+    zoom = scale / 100  # screen pixels to the page's
+    assert (controls["x"] + controls["width"] - (send["x"] + send["width"])) / zoom < 20  # at the right
+    assert (controls["y"] + controls["height"] - (send["y"] + send["height"])) / zoom < 16  # on the last line
+    assert abs(model["y"] + model["height"] / 2 - (send["y"] + send["height"] / 2)) / zoom < 3  # together
+
+
+@pytest.mark.parametrize("width,height,scale", [(1366, 768, 150), (1280, 720, 200)])
+def test_the_right_panel_stays_in_the_window_at_a_large_scale(page, width, height, scale):
+    """The narrow layout counts the interface's scale in: at 150 % on a 1366-pixel screen the chat and
+    the right panel fit side by side; narrower still, the panel opens over the chat, never past the
+    window's edge. The top bar's buttons stay clear of its tabs with a long folder name."""
+    preload(page, settings={"ui_scale": scale})
+    page.set_viewport_size({"width": width, "height": height})
+    page.locator(".session-row, [data-action='open-session']").first.click()
+    page.locator('.topbar [data-action="toggle-details"]').click()
+    details = page.locator("#details")
+    expect(details).to_be_visible()
+    box = details.bounding_box()
+    assert box["x"] + box["width"] <= width + 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    over = page.evaluate("getComputedStyle(document.getElementById('details')).position") == "absolute"
+    assert over == (width * 100 / scale <= 900)
+    page.evaluate("document.getElementById('header-project').textContent = 'chat-20261202-164512-a-long-folder-name'")
+    probe_layout(page)
+    assert page.evaluate("layoutProbe.overlaps(document.querySelector('.topbar'), '.surface-tabs > *, .topbar-actions > *')") == []

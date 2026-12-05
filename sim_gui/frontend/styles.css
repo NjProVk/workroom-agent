@@ -70,6 +70,9 @@ body {
   color: var(--ink);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  /* The window as the page sees it at the interface's scale: a narrow or short layout below goes
+     by `@container app`, which counts the scale in; `@media` would see only the screen's pixels. */
+  container: app / size;
 }
 button,
 input,
@@ -456,6 +459,7 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   border-bottom: 1px solid var(--line);
   padding: 0 26px;
   background: var(--bg);
@@ -487,6 +491,7 @@ code {
 
 .surface-tabs {
   min-width: 0;
+  overflow: hidden;
 }
 #agent-tabs {
   display: flex;
@@ -615,10 +620,13 @@ code {
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+/* The buttons at the right keep their size; a long project name is cut short at a share of the
+   window, and in a very narrow window the tabs at the left give way, never running under them. */
 .topbar-actions {
   display: flex;
   gap: 17px;
   align-items: center;
+  flex-shrink: 0;
 }
 .topbar-project {
   display: flex;
@@ -626,6 +634,24 @@ code {
   align-items: center;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
+}
+#header-project {
+  max-width: 18cqw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Narrower still: the folder's icon stays (it opens the folder), its name gives the tabs room. */
+@container app (max-width: 760px) {
+  #header-project,
+  .topbar-project > :last-child {
+    display: none;
+  }
+}
+@container app (max-width: 640px) {
+  .local-badge {
+    display: none;
+  }
 }
 .topbar-project svg {
   width: 14px;
@@ -1336,21 +1362,27 @@ code {
 .prompt-mirror .md-url {
   text-decoration: underline;
 }
+/* When the switches on the left do not fit beside the model and the send button (a narrow window,
+   large text, a long prompt name, a longer language), they go on to the next line across the
+   whole width instead of running under the buttons on the right, which keep together at the end
+   of the last line. */
 .composer-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   padding: 5px 12px 12px;
-  gap: 5px;
+  gap: 3px 7px;
 }
-.composer-left,
+.composer-left {
+  display: contents;
+}
+.composer-left > button {
+  min-width: 0;
+}
 .composer-right {
   display: flex;
   align-items: center;
   gap: 7px;
-  min-width: 0;
-}
-.composer-right {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -2575,6 +2607,12 @@ summary::-webkit-details-marker {
   border-bottom: 1px solid var(--line);
   padding: 14px 0;
 }
+/* A row drawn with a line under it, followed by something else (a field, a button, a note), leaves
+   room under its line: the next row of its own kind brings its own. */
+.setting-toggle:has(+ :not(.setting-toggle, [hidden], template)),
+.anim-row:has(+ :not(.anim-row, [hidden], template)) {
+  margin-bottom: 16px;
+}
 .setting-toggle strong {
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 500;
@@ -2825,7 +2863,7 @@ summary::-webkit-details-marker {
     opacity: 1;
   }
 }
-@media (max-width: 1200px) {
+@container app (max-width: 1200px) {
   .sidebar {
     width: 225px;
     min-width: 225px;
@@ -2877,9 +2915,6 @@ summary::-webkit-details-marker {
   .details-open .welcome {
     margin-top: 45px;
   }
-  .details-open .composer-controls {
-    flex-wrap: wrap;
-  }
   .details-open .model-button {
     max-width: 120px;
   }
@@ -2887,7 +2922,30 @@ summary::-webkit-details-marker {
     max-width: 80px;
   }
 }
-@media (max-height: 800px) {
+/* Too narrow for the chat and the right panel side by side (a small window, or a large interface
+   scale): the panel opens over the chat's right side instead of pushing itself past the window's
+   edge. */
+@container app (max-width: 900px) {
+  .workspace-body {
+    position: relative;
+    isolation: isolate;
+  }
+  .details {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    width: min(340px, 92%);
+    min-width: 0;
+    max-width: none;
+    box-shadow: -14px 0 32px rgba(15, 23, 42, 0.18);
+  }
+  .resize-handle {
+    display: none;
+  }
+}
+@container app (max-height: 800px) {
   .welcome {
     margin-top: 55px;
   }
@@ -3458,7 +3516,7 @@ body.scrollbar-drag iframe {
   color: var(--ink);
   border-radius: 6px;
 }
-@media (max-width: 1200px) {
+@container app (max-width: 1200px) {
   .change-card {
     width: calc(100% - 46px);
     padding: 13px;
@@ -4881,7 +4939,7 @@ body.dropping .composer {
 .param-advanced small.error {
   color: var(--danger);
 }
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   .param-row {
     grid-template-columns: minmax(0, 1fr) 32px;
   }
@@ -7220,7 +7278,7 @@ button.armed {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .stats-tiles {
     grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   }
@@ -8148,7 +8206,7 @@ body.scheme-linking * {
 .scheme-run small {
   color: var(--muted);
 }
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .schemes-body {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr 45%;
@@ -8915,7 +8973,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-@media (max-width: 720px) {
+@container app (max-width: 720px) {
   .setup-summary,
   .setup-columns,
   .setup-themes {
