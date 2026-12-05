@@ -42,6 +42,8 @@ Um espaço tem nome, uma ou mais pastas e seus próprios chats. A barra lateral 
 
 A primeira pasta é a principal, onde começam os chats novos. Escolha outra pasta abaixo do campo de mensagem. O agente acessa todas as pastas do espaço. Elas entram como diretórios de trabalho do motor e são listadas no contexto. Excluir o espaço deixa os chats e pastas no disco. Chats sem espaço ficam em “Sessões recentes”. Mova um chat pelo menu dele.
 
+Em um projeto git, novos chats podem trabalhar em uma branch própria (**Configurações → Agente → Onde os novos chats de um projeto git trabalham**). Você pode usar uma branch por chat ou uma branch compartilhada para os chats de um espaço de trabalho. A branch fica em uma pasta separada (um git worktree na pasta de dados do aplicativo). Assim, os chats paralelos ficam separados e a cópia de trabalho do projeto fica como você a deixou. A pasta deixa de fora os arquivos ignorados pelo git, como dependências e `.env`. O cabeçalho do chat mostra a branch. Pelo menu do chat, você pode mesclá-la ao projeto ou excluí-la junto com a pasta. Se houver um conflito de mesclagem, o projeto fica como estava. Esquemas e webhooks têm o mesmo controle para cada execução.
+
 ## Importar sessões do console
 
 **Importar sessão** abre uma lista pesquisável de sessões da versão de console. Não é preciso procurar os arquivos à parte. **Escolher arquivo…** aceita `conversation.json`, `history.jsonl`, um dump `/dump` ou uma exportação do Desktop.
@@ -428,7 +430,7 @@ Verificações da janela Qt real:
 
 ## Limites da versão atual
 
-Visualizações de arquivo e diferenças são de leitura. O agente edita. Execução na nuvem, criação de PR e worktrees automáticas não foram implementadas. O layout para árabe e urdu ainda não é espelhado, mas as mensagens são lidas corretamente.
+Visualizações de arquivo e diferenças são de leitura. O agente edita. Execução na nuvem e criação de PR não foram implementadas. O layout para árabe e urdu ainda não é espelhado, mas as mensagens são lidas corretamente.
 
 O suporte a um modelo, base RAG ou servidor MCP depende da configuração do motor e da disponibilidade dos serviços.
 

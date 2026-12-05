@@ -42,6 +42,8 @@ Obszar roboczy ma nazwę, jeden lub kilka folderów oraz własne czaty. Pasek bo
 
 Pierwszy folder jest główny i w nim zaczyna się nowy czat. Inny folder wybierz pod polem wiadomości. Agent ma dostęp do wszystkich folderów obszaru. Silnik dodaje je jako foldery robocze i wymienia w kontekście. Usunięcie obszaru pozostawia jego czaty i foldery na dysku. Czaty bez obszaru są w „Ostatnich sesjach”. Aby przenieść czat, użyj jego menu.
 
+W projekcie git nowe czaty mogą pracować na własnej gałęzi (**Ustawienia → Agent → Gdzie pracują nowe czaty w projekcie git**). Możesz wybrać osobną gałąź dla każdego czatu lub wspólną gałąź dla czatów jednego obszaru roboczego. Gałąź ma osobny folder (git worktree w folderze danych aplikacji), więc równoległe czaty nie mieszają swoich zmian, a kopia robocza projektu pozostaje taka, jaką ją zostawiłeś. W tym folderze nie ma plików ignorowanych przez git, takich jak zależności i `.env`. Nagłówek czatu pokazuje gałąź, a z menu czatu możesz scalić ją z projektem lub usunąć wraz z folderem. Jeśli dojdzie do konfliktu scalania, projekt pozostaje w poprzednim stanie. Schematy i webhooki mają ten sam przełącznik dla każdego przebiegu.
+
 ## Importowanie sesji z konsoli
 
 **Importuj sesję** pokazuje sesje wersji konsolowej z wyszukiwaniem. Nie trzeba odnajdywać ich ręcznie. **Wybierz plik…** przyjmuje `conversation.json`, `history.jsonl`, zrzut `/dump` i eksport z aplikacji Desktop.
@@ -428,7 +430,7 @@ Osobne sprawdzenia rzeczywistego okna Qt:
 
 ## Ograniczenia obecnej wersji
 
-Widoki plików i różnic są do odczytu. Edycje wykonuje agent. Nie wdrożono uruchamiania w chmurze, tworzenia PR ani automatycznych worktree. Układ arabski i urdu nie jest odwrócony od prawej do lewej, choć wiadomości czyta się prawidłowo.
+Widoki plików i różnic są do odczytu. Edycje wykonuje agent. Nie wdrożono uruchamiania w chmurze ani tworzenia PR. Układ arabski i urdu nie jest odwrócony od prawej do lewej, choć wiadomości czyta się prawidłowo.
 
 Obsługa modelu, bazy RAG i poszczególnych serwerów MCP zależy od konfiguracji silnika i dostępności usług.
 

@@ -42,6 +42,8 @@ Ein Arbeitsbereich hat einen Namen, einen oder mehrere Ordner und eigene Chats. 
 
 Der erste Ordner ist der Hauptordner. Neue Chats beginnen dort. Einen anderen Ordner wählen Sie unter dem Eingabefeld. Der Agent kann auf alle Ordner des Arbeitsbereichs zugreifen. Sie werden der Engine als Arbeitsverzeichnisse hinzugefügt und im Kontext aufgeführt. Das Löschen des Arbeitsbereichs lässt Chats und Ordner auf dem Laufwerk. Chats ohne Arbeitsbereich stehen unter „Letzte Sitzungen“. Verschieben Sie einen Chat über sein Menü.
 
+Neue Chats in einem git-Projekt können auf einem eigenen Branch arbeiten (**Einstellungen → Agent → Arbeitsort für neue Chats in einem git-Projekt**). Du kannst einen eigenen Branch pro Chat oder einen gemeinsamen Branch für die Chats eines Arbeitsbereichs wählen. Der Branch liegt in einem separaten Ordner (ein git worktree im Datenordner der App). So bleiben parallele Chats voneinander getrennt und die Arbeitskopie des Projekts bleibt so, wie du sie hinterlassen hast. Von git ignorierte Dateien wie Abhängigkeiten und `.env` fehlen in diesem Ordner. In der Kopfzeile des Chats steht der Branch. Über das Chatmenü kannst du ihn ins Projekt mergen oder mit seinem Ordner löschen. Bei einem Merge-Konflikt bleibt das Projekt unverändert. Für Abläufe und Webhooks gibt es denselben Schalter pro Lauf.
+
 ## Sitzungen aus der Konsole importieren
 
 **Sitzung importieren** zeigt eine durchsuchbare Liste der Konsolensitzungen, sodass Sie die Dateien nicht selbst suchen müssen. **Datei auswählen…** nimmt `conversation.json`, `history.jsonl`, einen `/dump`-Dump oder einen Desktop-Export entgegen.
@@ -428,7 +430,7 @@ Eigene Prüfungen am echten Qt-Fenster:
 
 ## Einschränkungen der aktuellen Version
 
-Dateiansichten und Diffs sind schreibgeschützt. Bearbeiten übernimmt der Agent. Cloud-Ausführung, PR-Erstellung und automatische Worktrees fehlen. Das Layout ist für Arabisch und Urdu noch nicht gespiegelt, der Nachrichtentext wird korrekt gelesen.
+Dateiansichten und Diffs sind schreibgeschützt. Bearbeiten übernimmt der Agent. Cloud-Ausführung und PR-Erstellung fehlen. Das Layout ist für Arabisch und Urdu noch nicht gespiegelt, der Nachrichtentext wird korrekt gelesen.
 
 Die Unterstützung von Modellen, RAG-Datenbanken und MCP-Servern hängt von der Engine-Konfiguration und der Verfügbarkeit der Dienste ab.
 

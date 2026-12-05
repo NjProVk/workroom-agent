@@ -42,6 +42,8 @@ Một không gian có tên, một hoặc nhiều thư mục và các cuộc trò
 
 Thư mục đầu tiên là thư mục chính, nơi cuộc trò chuyện mới bắt đầu. Chọn thư mục khác dưới ô nhập. Tác nhân truy cập được mọi thư mục của không gian. Chúng được thêm vào thư mục làm việc của bộ máy và liệt kê trong ngữ cảnh. Khi xóa không gian, các cuộc trò chuyện và thư mục vẫn còn trên đĩa. Cuộc trò chuyện không thuộc không gian nào nằm trong “Phiên gần đây”. Dùng menu của cuộc trò chuyện để di chuyển.
 
+Trong dự án git, các cuộc trò chuyện mới có thể làm việc trên nhánh riêng (**Cài đặt → Tác nhân → Nơi cuộc trò chuyện mới làm việc trong dự án git**). Bạn có thể chọn một nhánh riêng cho mỗi cuộc trò chuyện hoặc một nhánh chung cho các cuộc trò chuyện trong cùng không gian làm việc. Nhánh nằm trong một thư mục riêng (một git worktree trong thư mục dữ liệu của ứng dụng), nên các cuộc trò chuyện chạy song song không lẫn công việc với nhau và bản sao làm việc của dự án giữ nguyên như lúc bạn để lại. Thư mục này không có các tệp bị git bỏ qua, chẳng hạn các phụ thuộc và `.env`. Tiêu đề cuộc trò chuyện hiển thị nhánh. Trong menu của cuộc trò chuyện, bạn có thể hợp nhất nhánh vào dự án hoặc xóa cả nhánh và thư mục của nó. Nếu xảy ra xung đột khi hợp nhất, dự án vẫn giữ nguyên trạng thái trước đó. Sơ đồ và webhook có cùng công tắc này cho từng lần chạy.
+
 ## Nhập phiên từ bảng điều khiển
 
 **Nhập phiên** mở danh sách phiên dòng lệnh có tìm kiếm. Bạn không cần tự tìm tệp. **Chọn tệp…** nhận `conversation.json`, `history.jsonl`, bản kết xuất `/dump` và bản xuất từ Desktop.
@@ -428,7 +430,7 @@ Các kiểm tra riêng cho cửa sổ Qt thật:
 
 ## Giới hạn hiện tại
 
-Phần xem tệp và phần khác biệt chỉ để đọc; tác nhân là người chỉnh sửa. Chạy trên đám mây, tạo PR và worktree tự động chưa được triển khai. Giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược từ phải sang trái (văn bản tin nhắn vẫn đọc bình thường).
+Phần xem tệp và phần khác biệt chỉ để đọc; tác nhân là người chỉnh sửa. Chạy trên đám mây và tạo PR chưa được triển khai. Giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược từ phải sang trái (văn bản tin nhắn vẫn đọc bình thường).
 
 Việc hỗ trợ từng mô hình cụ thể, cơ sở dữ liệu RAG và các máy chủ MCP riêng lẻ phụ thuộc vào bộ máy đã cấu hình và tính sẵn sàng của các dịch vụ tương ứng.
 

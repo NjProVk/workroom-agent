@@ -42,6 +42,8 @@ Un espace a un nom, un ou plusieurs dossiers et ses propres chats. La barre lat�
 
 Le premier dossier est le dossier principal, où commencent les nouveaux chats. Choisissez un autre dossier sous la zone de saisie. L’agent a accès à tous les dossiers de l’espace. Ils sont ajoutés aux répertoires de travail du moteur et répertoriés dans le contexte. Supprimer l’espace laisse ses chats et dossiers sur le disque. Les chats sans espace figurent dans « Sessions récentes ». Déplacez un chat depuis son menu.
 
+Dans un projet git, les nouvelles discussions peuvent travailler sur leur propre branche (**Paramètres → Agent → Où travaillent les nouvelles discussions d’un projet git**). Tu peux choisir une branche par discussion ou une branche commune aux discussions d’un espace de travail. La branche se trouve dans un dossier à part (un git worktree dans le dossier de données de l’application). Les discussions en parallèle restent ainsi séparées et la copie de travail du projet reste telle que tu l’as laissée. Les fichiers ignorés par git, comme les dépendances et `.env`, sont absents de ce dossier. L’en-tête de la discussion affiche la branche. Son menu permet de fusionner la branche dans le projet ou de la supprimer avec son dossier. En cas de conflit de fusion, le projet reste tel quel. Les schémas et les webhooks disposent du même interrupteur pour chaque exécution.
+
 ## Importer les sessions de la console
 
 **Importer une session** affiche les sessions de la console avec un champ de recherche. Vous n’avez pas à les localiser vous-même. **Choisir un fichier…** accepte `conversation.json`, `history.jsonl`, un dump `/dump` et un export Desktop.
@@ -428,7 +430,7 @@ Vérifications propres à la fenêtre Qt réelle :
 
 ## Limites de la version actuelle
 
-Les vues de fichiers et les diffs sont en lecture seule. L’agent effectue les modifications. L’exécution cloud, la création de PR et les worktrees automatiques ne sont pas implémentés. L’interface n’est pas encore inversée de droite à gauche pour l’arabe et l’ourdou, mais le texte des messages est lisible.
+Les vues de fichiers et les diffs sont en lecture seule. L’agent effectue les modifications. L’exécution cloud et la création de PR ne sont pas implémentées. L’interface n’est pas encore inversée de droite à gauche pour l’arabe et l’ourdou, mais le texte des messages est lisible.
 
 La prise en charge d’un modèle, d’une base RAG et des serveurs MCP dépend des réglages du moteur et de la disponibilité des services concernés.
 

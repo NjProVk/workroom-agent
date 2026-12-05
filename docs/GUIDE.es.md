@@ -42,6 +42,8 @@ Un espacio de trabajo tiene nombre, una o más carpetas y sus propios chats. En 
 
 La primera carpeta es la principal. Los chats nuevos empiezan allí. Elige otra debajo del cuadro de texto. El agente puede acceder a todas las carpetas del espacio. Se añaden como directorios de trabajo del motor y se incluyen en el contexto. Al eliminar un espacio, sus chats y carpetas quedan en el disco. Los chats sin espacio aparecen en «Sesiones recientes». Puedes mover un chat desde su menú.
 
+Los chats nuevos de un proyecto git pueden trabajar en su propia rama (**Configuración → Agente → Dónde trabajan los chats nuevos en un proyecto git**). Puedes usar una rama por chat o una rama compartida para los chats de un espacio de trabajo. La rama está en una carpeta separada (un git worktree en la carpeta de datos de la aplicación), así que los chats simultáneos no se mezclan y la copia de trabajo del proyecto queda tal como la dejaste. Esa carpeta no contiene los archivos que git ignora, como las dependencias y `.env`. La cabecera del chat muestra la rama. Desde el menú del chat puedes fusionarla con el proyecto o eliminarla junto con su carpeta. Si hay un conflicto al fusionar, el proyecto queda como estaba. Los esquemas y los webhooks tienen el mismo interruptor para cada ejecución.
+
 ## Importar sesiones de la consola
 
 **Importar sesión** muestra las sesiones de la versión de consola con un buscador, sin tener que encontrar los archivos por separado. **Elegir archivo…** acepta `conversation.json`, `history.jsonl`, un volcado `/dump` o una exportación de Desktop.
@@ -428,7 +430,7 @@ Comprobaciones específicas de la ventana Qt real:
 
 ## Límites de la versión actual
 
-Las vistas de archivos y diferencias permiten leer. El agente se encarga de la edición. La ejecución en la nube, la creación de PR y los worktrees automáticos no están implementados. La interfaz aún no se invierte para árabe y urdu, aunque los mensajes se leen correctamente.
+Las vistas de archivos y diferencias permiten leer. El agente se encarga de la edición. La ejecución en la nube y la creación de PR no están implementadas. La interfaz aún no se invierte para árabe y urdu, aunque los mensajes se leen correctamente.
 
 La compatibilidad de un modelo, base RAG o servidor MCP depende de la configuración del motor y la disponibilidad del servicio.
 
