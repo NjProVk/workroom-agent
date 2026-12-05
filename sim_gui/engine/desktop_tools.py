@@ -38,7 +38,7 @@ How to use it:
 - Never store passwords, tokens or other secrets.
 """
 NOTIFICATION_PROMPT = """## Notifications to the user's phone
-The user is often away from the computer. send_notification puts a message on their phone (their Telegram bot).
+The user is often away from the computer. send_notification puts a message on their phone (their Telegram bot or the notification channels they set up).
 - Before you call a tool that needs the user's approval, first call send_notification: say what you are about to do and that it waits for their approval. Then call that tool right away. {asking}
 - Before ask_user, notify the same way, with the question in one line, so they know to come back.
 - When a long task has finished or failed and the user should look at it, notify once.
@@ -47,7 +47,7 @@ The user is often away from the computer. send_notification puts a message on th
 
 
 def send_notification_doc():
-    return """Send a short message to the user's phone through their Telegram bot.
+    return """Send a short message to the user's phone: their Telegram bot and the notification channels they set up.
 Use it right BEFORE a tool call that needs the user's approval and before ask_user, so the user,
 who may be away from the computer, knows the agent is waiting for them; then make that call.
 Also use it once when a long task has finished or failed. Not for routine progress, never with secrets.
@@ -55,7 +55,7 @@ text: the message, at most 4096 characters; lead with what you need from the use
 format: "text" (plain, the default), "markdown" (Telegram Markdown: *bold*, _italic_, `code`,
 ```code block```, [link](https://example.com)) or "html" (<b>, <i>, <u>, <s>, <code>, <pre>,
 <a href="...">, <blockquote>; write &lt; &gt; &amp; for <, >, & in plain text). If Telegram cannot
-parse the formatting, the text is sent as plain text and you are told so.
+parse the formatting, the text is sent as plain text and you are told so; other channels show the text as it is.
 silent: true delivers the message without a sound."""
 
 

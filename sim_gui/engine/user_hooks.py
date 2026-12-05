@@ -58,7 +58,8 @@ class UserHooks:
 
     def run(self, row, payload):
         """(exit code, stdout, stderr); None for the code when it could not run or took too long."""
-        environment = {**os.environ, "AGENT_SIM_EVENT": payload["event"], "AGENT_SIM_TOOL": payload["tool"],
+        from agent_sim.tools.console_tools import without_secrets
+        environment = {**without_secrets(os.environ), "AGENT_SIM_EVENT": payload["event"], "AGENT_SIM_TOOL": payload["tool"],
                        "AGENT_SIM_PROJECT": self.project}
         try:
             done = subprocess.run(row["command"], shell=True, cwd=self.project if os.path.isdir(self.project) else None,

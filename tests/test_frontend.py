@@ -1965,6 +1965,9 @@ def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
     shell = page.locator(".app-shell").bounding_box()
     assert abs(shell["height"] - 940) < 2 and abs(shell["width"] - 1440) < 2
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
+    # The chats stay in sight: the links under them turn into icons, named in their tooltips.
+    assert page.locator("#sessions").bounding_box()["height"] > 200
+    expect(page.locator('.sidebar-link[data-action="settings"]')).to_have_attribute("title", "Настройки")
     # The permission menu opens at its button.
     button = page.locator('[data-action="permission-menu"]')
     button.click()

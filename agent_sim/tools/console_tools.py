@@ -1021,8 +1021,18 @@ def _hint(text: str, returncode: Optional[int]) -> Optional[str]:
 # ======================================================================================
 # THE CHILD'S ENVIRONMENT: as non-interactive as possible, and UTF-8
 # ======================================================================================
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
+
+
+def without_secrets(environment) -> Dict[str, str]:
+    """The environment without the engine's own credentials (AGENT_SIM_API_KEY and the like):
+    a command the agent runs never needs them, and printing the environment would show them."""
+    return {name: value for name, value in environment.items()
+            if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
+
+
 def _build_env(extra: Optional[Dict[str, str]]) -> Dict[str, str]:
-    env = os.environ.copy()
+    env = without_secrets(os.environ)
     env.update({
         "PYTHONUNBUFFERED": "1",
         "PYTHONIOENCODING": "utf-8",

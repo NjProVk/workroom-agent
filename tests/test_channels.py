@@ -205,9 +205,11 @@ def listen_once(channel, server_queue, wanted=1, timeout=10):
 
 
 def test_answers_come_back_from_ntfy_matrix_and_zulip(server):
-    server.ntfy = [[{"event": "open"}, {"event": "message", "id": "m1", "message": "ab12:y"}]]
+    # A button publishes key:token:value; a bare key:value (guessable) is not an answer.
+    server.ntfy = [[{"event": "open"}, {"event": "message", "id": "m1", "message": "ab12:y"},
+                    {"event": "message", "id": "m2", "message": "ab12:Tk-9_x:y"}]]
     ntfy = services.NtfyChannel({"server": server.url, "topic": "agent-x"}, {})
-    assert [(row.key, row.value) for row in listen_once(ntfy, server.ntfy)] == [("ab12", "y")]
+    assert [(row.key, row.token, row.value) for row in listen_once(ntfy, server.ntfy)] == [("ab12", "Tk-9_x", "y")]
     assert "/agent-x-answers/json" in server.seen[-1]["path"]
 
     server.matrix = [[
@@ -296,16 +298,19 @@ def test_an_approval_is_answered_from_ntfy_once(tmp_path, server):
         spin_until(app, lambda: any(body(row).get("actions") for row in server.seen if row["method"] == "POST"), timeout=10)
         card = next(body(row) for row in server.seen if row["method"] == "POST" and body(row).get("actions"))
         assert [action["label"] for action in card["actions"]] == ["✅ Approve", "❌ Deny"]
-        key = card["actions"][0]["body"].split(":")[0]
+        key, token, _value = card["actions"][0]["body"].split(":", 2)
         assert card["actions"][0]["url"].endswith("/agent-x-answers") and "pytest -q" in card["message"]
         channel_id = bridge.settings.values["notify_channels"][0]["id"]
-        bridge.channels.received.emit((channel_id, Reply(key=key, value="maybe")))  # not one of its answers
-        assert not [row for row in process.written if row.get("type") == "answer"]
+        bridge.channels.received.emit((channel_id, Reply(key=key, token=token, value="maybe")))  # not one of its answers
+        # The key alone, or with a wrong token, approves nothing: it could be guessed.
         bridge.channels.received.emit((channel_id, Reply(key=key, value="y")))
+        bridge.channels.received.emit((channel_id, Reply(key=key, token="guess", value="y")))
+        assert not [row for row in process.written if row.get("type") == "answer"]
+        bridge.channels.received.emit((channel_id, Reply(key=key, token=token, value="y")))
         assert [row for row in process.written if row.get("type") == "answer"] == [{"type": "answer", "id": "q1", "value": "y"}]
         assert session["messages"][-1]["blocks"][-1]["key"] == "channelApprovedNotice"
         # A second press, once the card is answered, is never applied.
-        bridge.channels.received.emit((channel_id, Reply(key=key, value="n")))
+        bridge.channels.received.emit((channel_id, Reply(key=key, token=token, value="n")))
         assert len([row for row in process.written if row.get("type") == "answer"]) == 1
         assert not bridge.channels.cards and not bridge.channels.listeners
     finally:
@@ -441,3 +446,14 @@ def test_the_pages_desktop_notifications_go_out_as_the_apps_own(tmp_path):
         assert shown == [("Finished: Parser", "All tests pass.", session["id"])]
     finally:
         bridge.close()
+
+
+def test_ntfy_takes_answers_only_when_switched_on_and_on_ntfy_sh_only_with_a_token():
+    """On the public ntfy.sh anyone who knows a topic can publish to it: approvals from there need an
+    access token. The answers switch is the channel's own say."""
+    def channel(secret=None, **config):
+        return services.NtfyChannel({"topic": "agent-x", "answers": True, **config}, {"token": secret} if secret else {})
+    assert not channel(server="https://ntfy.sh").can_answer()
+    assert channel("tk_1", server="https://ntfy.sh").can_answer()
+    assert channel(server="https://push.example.org").can_answer()  # a server of one's own
+    assert not channel(server="https://push.example.org", answers=False).can_answer()

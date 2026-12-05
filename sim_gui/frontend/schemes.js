@@ -346,6 +346,8 @@ window.SchemesPage = (function schemesPage() {
       return `<h3>${escape(t("schemeSettings"))}</h3>` +
         field(t("channelName"), `<input data-scheme-field="name" value="${escape(scheme.name)}" maxlength="60">`) +
         field(t("webhookFolder"), `<div class="webhook-folder"><input data-scheme-field="project" value="${escape(scheme.project)}" spellcheck="false"><button class="btn" data-action="scheme-folder">${icon("folder")}</button></div>`) +
+        check("worktree", t("schemeWorktree"), scheme.worktree) +
+        `<small class="scheme-hint">${escape(t("schemeWorktreeHelp"))}</small>` +
         `<h4 class="settings-subheading">${icon("zap")}${escape(t("schemeStarts"))}</h4>` +
         `<section class="scheme-start"><strong>${escape(t("schemeStartManual"))}</strong><small class="scheme-hint">${escape(t("schemeStartManualHelp"))}</small></section>` +
         `<section class="scheme-start" id="scheme-hooks">${hooksPart(scheme)}</section>` +

@@ -25,7 +25,7 @@ from .webhooks import WebhookServer
 from .schemes import SchemeRunner
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions
-from .services import workspace
+from .services import workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
@@ -114,7 +114,8 @@ NETWORK_ERROR = re.compile(
 ENGINE_PROVIDERS = {"auto", "llamacpp", "ollama", "openrouter", "strata"}
 # Fields the sidebar and search need. Everything else stays out of frequent messages.
 SUMMARY_KEYS = ("id", "title", "description", "project", "workspace_id", "pinned", "archived",
-                "status", "created", "updated", "source", "parent_id", "temporary", "background_running", "unread")
+                "status", "created", "updated", "source", "parent_id", "temporary", "background_running", "unread",
+                "worktree")  # its own branch, when it works on one (the sidebar's menu merges or deletes it)
 # What a background command looks like to the page: no more than this many per chat.
 BACKGROUND_SHOWN = 30
 # The agent's answer when the user lets a question go unanswered (Settings -> Agent).
@@ -198,12 +199,12 @@ class Task(QRunnable):
 # Settings the app keeps for itself (the page, the trash, notifications, schemes...): never sent to
 # an engine, so changing one never restarts it. An engine reads every other setting from its
 # options (tests/test_settings_reach.py checks that no setting the engine reads is in here).
-PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "render_fps",
+PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes",
     # The app's own business: the trash, copies, question timer and the Telegram details.
-    "trash_days", "backup_keep", "ask_user_timeout", "notifications_enabled", "telegram_chat_id",
+    "trash_days", "backup_keep", "ask_user_timeout", "unattended_approval_timeout", "notifications_enabled", "telegram_chat_id",
     "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
     "extensions_enabled", "builtin_extensions_off", "telegram_approvals", "desktop_notifications", "desktop_notify_finished",
     "desktop_notify_waiting", "desktop_notification_sound", "show_message_time", "composer_history",
@@ -478,8 +479,10 @@ class Bridge(QObject):
         options = {key: value for key, value in self.settings.values.items() if key not in PAGE_ONLY}
         # The turn's timeline is kept while its tab (a built-in extension) is on.
         options["turn_timeline"] = "turn-timeline" not in (self.settings.values.get("builtin_extensions_off") or [])
-        # The engine only learns whether it may offer send_notification; the app sends the messages.
-        options["notifications_ready"] = self.settings.notifications_ready()
+        # The engine only learns whether it may offer send_notification; the app sends the messages,
+        # to Telegram and to every notification channel that takes the agent's own ("agent").
+        options["notifications_ready"] = self.settings.notifications_ready() or any(
+            row.get("enabled") and "agent" in (row.get("events") or []) for row in self.channels.rows())
         # Keys of other models travel apart from the options, which chats save.
         options["external_agents"] = external_models.for_worker(options.get("external_agents"))
         return options
@@ -886,10 +889,61 @@ class Bridge(QObject):
                 "tool_calls_in_latest_answer": sum(block["type"] == "tool" for block in blocks)}
 
     def extra_folders(self, session):
-        """Every folder of the chat's workspace is reachable; one of them is the working directory."""
+        """Every folder of the chat's workspace is reachable; one of them is the working directory.
+        A chat on a branch of its own never reaches the project's own working copy (its repository)."""
         space = self.workspace_of(session)
         current = str(Path(session["project"]).resolve()).casefold()
-        return [folder for folder in (space or {}).get("folders", []) if folder.casefold() != current and Path(folder).is_dir()]
+        repo = str((session.get("worktree") or {}).get("repo") or "").casefold()
+        kept = lambda folder: not repo or not (folder == repo or folder.startswith(repo.rstrip("\\/") + os.sep.casefold()))  # noqa: E731
+        return [folder for folder in (space or {}).get("folders", [])
+                if folder.casefold() != current and kept(str(Path(folder).resolve()).casefold()) and Path(folder).is_dir()]
+
+    def make_worktree(self, project, mode, chat_id, workspace_id) -> dict:
+        """The branch a new chat works on: its own ("chat"), or the one its workspace's chats share
+        ("shared"), each in a worktree in the app's data folder."""
+        if mode == "chat":
+            name = "chat-" + chat_id[:8]
+            branch = worktrees.PREFIX + name
+        else:
+            space = next((row for row in self.settings.values["workspaces"] if row["id"] == workspace_id), None)
+            key = (workspace_id or "default")[:8]
+            name = "shared-" + key
+            branch = worktrees.PREFIX + worktrees.slug(space["name"] if space else Path(project).name) + "-" + key
+        return {**worktrees.create(self.settings.directory, project, name, branch), "shared": mode == "shared"}
+
+    def worktree_action(self, identifier, method, args):
+        """The chat's branch merged into the project, or deleted with its folder (the chat's menu)."""
+        session = self.session(args["id"])
+        info = session.get("worktree")
+        if not info:
+            raise ValueError("This chat works in the project folder")
+        sharing = [row for row in self.sessions.values() if (row.get("worktree") or {}).get("root") == info["root"]]
+        for row in sharing:
+            self.require_idle(row)
+        if method == "worktree_merge":
+            message = session.get("title") or self.settings.text("untitled")
+
+            def work():
+                result = worktrees.merge(info, message)
+                if not result["ok"]:
+                    raise ValueError(result["error"])
+                return result
+
+            def merged(result):
+                apply_event(session, {"type": "notice", "payload": {"key": "worktreeMerged", "detail": f"{info['branch']} → {result['target']}"}})
+                self.mark(session, True)
+            self.background(identifier, work, merged)
+            return
+        # Deleted: every chat on that branch works in the project's folder again; their engines and
+        # consoles stop first, so nothing holds the folder.
+        for row in sharing:
+            self.stop_process(row["id"])
+            self.terminal_host.forget(row["id"])
+            row["project"] = info["project"]
+            row.pop("worktree", None)
+            apply_event(row, {"type": "notice", "payload": {"key": "worktreeRemoved", "detail": info["branch"]}})
+            self.mark(row, True)
+        self.background(identifier, lambda: worktrees.remove(info), lambda _done: self.summaries())
 
     def notify(self, kind, payload):
         self.changed.emit(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False))
@@ -1290,6 +1344,9 @@ class Bridge(QObject):
                     self.process_options[session["id"]]["permission_mode"] = args["mode"]
                 self.mark(session, True)
                 self.reply(identifier, True)
+            elif method in {"worktree_merge", "worktree_remove"}:
+                self.worktree_action(identifier, method, args)
+                return
             elif method == "session_action":
                 session = self.session(args["id"])
                 action = args["action"]
@@ -1620,6 +1677,9 @@ class Bridge(QObject):
         pictures = decode_images(args.get("images") or [])
         dropped = decode_files(args.get("files") or [])
         session = self.session(args["id"]) if args.get("id") else None
+        if session is not None and session.get("worktree") and not Path(session["project"]).is_dir():
+            # Its branch was deleted (from another chat on it): the chat works in the project again.
+            session["project"] = session.pop("worktree")["project"]
         project = session["project"] if session else self.settings.values.get("default_project", "")
         temporary = bool(session.get("temporary")) if session else not project
         if temporary and session is None:
@@ -1654,8 +1714,14 @@ class Bridge(QObject):
         if len(prompt) > 700000:
             raise ValueError("Attachments exceed 700,000 characters; attach fewer files")
         if session is None:
-            session = self.store.create(project, self.settings.public())
-            session["workspace_id"] = "" if temporary else self.settings.values["active_workspace"]
+            fresh, space = uuid.uuid4().hex, "" if temporary else self.settings.values["active_workspace"]
+            # A git project's new chat may work on a branch of its own (Settings -> Agent).
+            mode = self.settings.values.get("worktree_mode", "off")
+            branch = self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary and worktrees.top(project) else None
+            session = self.store.create(branch["path"] if branch else project, self.settings.public(), fresh)
+            if branch:
+                session["worktree"] = branch
+            session["workspace_id"] = space
             if temporary:
                 session["temporary"] = True
             self.sessions[session["id"]] = session
@@ -2953,6 +3019,25 @@ class Bridge(QObject):
         apply_event(session, {"type": "notice", "payload": {"key": "questionTimedOut", "detail": f"{minutes} min"}})
         self.mark(session, True)
 
+    def unattended(self, sid) -> bool:
+        """A chat nobody watches: a webhook's run, or a block of a scheme run without the user."""
+        return sid in self.webhooks.runs or self.schemes.unattended(sid)
+
+    def expire_approval(self, sid, question_id):
+        """Nobody approved in time, in a run nobody watches: the action is denied and the run goes on;
+        the chat and the channels say why."""
+        session = self.sessions.get(sid)
+        question = (session or {}).get("question") or {}
+        process = self.processes.get(sid)
+        if question.get("id") != question_id or question.get("kind") == "text" or process is None:
+            return
+        minutes = max(1, round(int(self.settings.values.get("unattended_approval_timeout", 0) or 60) / 60))
+        process.write({"type": "answer", "id": question_id, "value": "n"})
+        apply_event(session, {"type": "notice", "payload": {"key": "approvalTimedOut", "detail": f"{minutes} min"}})
+        self.mark(session, True)
+        title = f"Workroom Agent · {session.get('title') or self.settings.text('untitled')}"
+        self.channels.notify("approval", title, self.settings.text("approvalTimedOut") + f" ({minutes} min)", session)
+
     def receive(self, identifier, event):
         session = self.session(identifier)
         if self.terminal_host.request(identifier, event):
@@ -3053,6 +3138,12 @@ class Bridge(QObject):
             elif event["payload"].get("kind") == "text" and timeout >= 60:
                 event["payload"]["deadline"] = time.time() + timeout
                 QTimer.singleShot(timeout * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_question(sid, qid))
+            elif event["payload"].get("kind") != "text" and self.unattended(identifier):
+                # An approval in a run nobody watches: denied after a while, so the run never hangs.
+                wait = int(self.settings.values.get("unattended_approval_timeout", 0) or 0)
+                if wait >= 60:
+                    event["payload"]["deadline"] = time.time() + wait
+                    QTimer.singleShot(wait * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_approval(sid, qid))
         if event["type"] == "ready":
             session["status"] = "idle" if session.pop("engine_only", False) else "running"
         if event["type"] in {"ready", "turn_finished", "worker_exit"}:

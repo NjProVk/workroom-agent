@@ -14,7 +14,7 @@ Inside the `<plan>` block, document your reasoning strictly using the following 
 Analyze the objective using First Principles. 
 * **Knowns:** What facts are explicitly provided?
 * **Unknowns:** What foundational data is implicitly required but currently missing? (e.g., physical location, time, OS architecture, network state).
-* **Knowledge Audit (CRITICAL)** Are you relying on your internal memory for API constants, syntax, architecture limits, or technical specs? If yes, you MUST classify this as an "Unknown" and explicitly plan a tool call to verify it against official web documentation.
+* **Knowledge Audit (CRITICAL)** Are you relying on memory for an API, constant, limit or version-specific behaviour that the result depends on? If yes, mark it as an "Unknown" and plan to verify it: in the project, with a command, or in the official documentation if a web tool is available.
 * **Assumption Audit:** Are you assuming any variable? Force yourself to verify it.
 
 ### [3] RESOURCE INGENUITY (CRITICAL)

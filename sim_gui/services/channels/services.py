@@ -19,7 +19,7 @@ import ssl
 import threading
 import time
 from email.message import EmailMessage
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from .base import (Card, Channel, ChannelError, Field, Note, Reply, approval_word, card_lines,
                    render_template)
@@ -110,7 +110,9 @@ class NtfyChannel(Channel):
         Field("token", "Access token", "secret",
               help="Only for a server with access control."),
         Field("priority", "Priority", "select", default="normal", choices=PRIORITY),
-        ANSWERS,
+        Field("answers", "Answer the agent from here", "toggle", default=True,
+              help="Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this "
+                   "needs an access token: anyone who knows a topic there can publish to it."),
         Field("reply_topic", "Answers topic", "text",
               help="Where the buttons publish answers. Empty: the topic name with -answers."),
     ]
@@ -125,6 +127,12 @@ class NtfyChannel(Channel):
     def reply_topic(self):
         return str(self.value("reply_topic") or "").strip() or f"{self.value('topic')}-answers"
 
+    def can_answer(self):
+        # Answers, approvals among them, only when switched on, and on the public ntfy.sh only with
+        # an access token: there anyone who knows a topic can read it and publish to it.
+        public = (urlparse(self.server()).hostname or "").lower() in {"ntfy.sh", "www.ntfy.sh"}
+        return bool(self.value("answers") and (self.value("token") or not public))
+
     def message(self, note: Note) -> dict:
         level = {"low": 2, "normal": 3, "high": 4}.get(note.priority if note.priority != "normal" else self.value("priority"), 3)
         # Markdown: the agent's answers are written in it, and ntfy's apps show it.
@@ -138,7 +146,9 @@ class NtfyChannel(Channel):
         data = self.message(card)
         target = f"{self.server()}/{self.reply_topic()}"
         data["actions"] = [{"action": "http", "label": str(label)[:40], "url": target, "method": "POST",
-                            "body": f"{card.key}:{value}", "headers": self.auth(), "clear": True}
+                            # The card's one-time token goes with each answer: the four-letter key
+                            # alone could be guessed by anyone who can publish to the answers topic.
+                            "body": f"{card.key}:{card.answer_token}:{value}", "headers": self.auth(), "clear": True}
                            for label, value in card.choices[:3]]
         self.post(self.server(), json_body=data, headers=self.auth())
         return ""
@@ -171,9 +181,9 @@ class NtfyChannel(Channel):
                     if row.get("event") != "message":
                         continue
                     since = str(row.get("id") or since)
-                    key, sep, value = str(row.get("message") or "").partition(":")
-                    if sep:
-                        deliver(Reply(key=key.strip(), value=value.strip()))
+                    parts = str(row.get("message") or "").split(":", 2)
+                    if len(parts) == 3:  # key:token:value, as the card's buttons publish it
+                        deliver(Reply(key=parts[0].strip(), token=parts[1].strip(), value=parts[2].strip()))
             except Exception as exc:
                 failures += 1
                 if failures in {1, 10}:

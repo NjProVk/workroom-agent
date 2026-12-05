@@ -237,7 +237,8 @@ def api():
 
 
 class Client:
-    def __init__(self, tmp_path, api, mode="chat", runtime=None, permission="default", extra_options=None, secrets=None):
+    def __init__(self, tmp_path, api, mode="chat", runtime=None, permission="default", extra_options=None, secrets=None,
+                 api_key="", extra_env=None):
         tmp_path.mkdir(parents=True, exist_ok=True)
         self.runtime = runtime or tmp_path / "runtime"
         self.project = tmp_path / "project"
@@ -246,7 +247,7 @@ class Client:
         self.seen = []
         self.stderr = []
         env = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_SIM_")}
-        env.update(PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", AGENT_SIM_GUI_TRACE="1")
+        env.update(PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", AGENT_SIM_GUI_TRACE="1", **(extra_env or {}))
         self.process = subprocess.Popen([worker_python({}), "-u", "-m", "sim_gui.engine.worker"], cwd=ROOT,
             env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 
@@ -266,7 +267,7 @@ class Client:
             "skills_enabled": False, "persistent_memory": False, "plan_read": False, "permission_mode": permission}
         options.update(extra_options or {})
         self.send(type="init", options=options, project=str(self.project), runtime_directory=str(self.runtime),
-                  secrets=secrets or {})
+                  secrets=secrets or {}, **({"api_key": api_key} if api_key else {}))
         try:
             self.until("ready")
         except Exception:
@@ -760,6 +761,33 @@ def test_a_background_command_tells_the_agent_when_it_ends(tmp_path, api):
         done = client.until("background_done", timeout=30)["payload"]
         assert "has finished: completed" in done["text"] and "build finished" in done["text"]
         assert client.until("background_state", timeout=10)["payload"]["running"] == 0
+    finally:
+        client.close()
+
+
+# Every variable of the command's environment, one per line.
+PRINT_ENV = "Get-ChildItem Env: | ForEach-Object { $_.Name + '=' + $_.Value }" if os.name == "nt" else "env"
+
+
+def test_the_agents_commands_never_see_the_api_key(tmp_path, api):
+    """The key reaches the model, never the environment of the agent's commands: the app's key and
+    one the user put in the environment themselves alike."""
+    def main(messages):
+        if not any(message.get("role") == "tool" for message in messages):
+            return "run_command", {"cmd_command": PRINT_ENV}
+        return None
+    api.main_script = main
+    # Strata: a server that takes the key (llama.cpp gets a stand-in one).
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions", api_key="sk-app-secret",
+                    extra_env={"AGENT_SIM_API_KEY": "sk-env-secret"}, extra_options={"api_provider": "strata"})
+    try:
+        client.send(type="send", text="Print the environment")
+        client.until("turn_finished", timeout=60)
+        printed = next(event["payload"]["content"] for event in client.seen
+                       if event["type"] == "tool_result" and event["payload"].get("name") == "run_command")
+        assert "PATH" in printed.upper()  # the environment was printed
+        assert "sk-app-secret" not in printed and "sk-env-secret" not in printed and "AGENT_SIM_API_KEY" not in printed
+        assert "Bearer sk-app-secret" in api.auth  # and the model got it
     finally:
         client.close()
 

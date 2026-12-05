@@ -46,7 +46,7 @@ def saved_engine(saved: str) -> Path:
     return path
 DEFAULTS = {
     "engine_path": str(DEFAULT_ENGINE), "python_path": "", "theme": "light", "language": "en",
-    "font_size": 15, "ui_scale": 100, "default_project": "", "mode": "agent", "permission_mode": "default",
+    "font_size": 15, "ui_scale": 100, "worktree_mode": "off", "default_project": "", "mode": "agent", "permission_mode": "default",
     "use_rag": False, "use_mcp": False, "mcp_enabled": [], "tools_memory": False,
     "persistent_memory": True, "deep_research": False, "use_think": False,
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
@@ -92,6 +92,9 @@ DEFAULTS = {
     # A question from the agent (ask_user) left unanswered this many seconds is dropped and the
     # agent goes on by itself; 0 waits for the user. At least a minute when on.
     "ask_user_timeout": 600,
+    # An approval in a run nobody watches (a webhook's, a scheme's run without you) is denied after
+    # this many seconds; 0 waits for the answer.
+    "unattended_approval_timeout": 1800,
     # The send_notification tool: messages to the user's Telegram bot. The bot's token is kept
     # like the API key (protected_telegram_token), never in the page or the chats.
     "notifications_enabled": False, "telegram_chat_id": "",
@@ -496,6 +499,7 @@ class Settings:
             "theme": {"light", "dark", "system", *("custom:" + row["id"] for row in candidate["custom_themes"])},
             "language": set(self.translations()),
             "permission_mode": {"default", "acceptEdits", "plan", "bypassPermissions"},
+            "worktree_mode": {"off", "chat", "shared"},
             "api_provider": {"auto", "llamacpp", "ollama", "openrouter", "strata"},
             "reasoning_effort": {"low", "medium", "high"}, "external_access_mode": {"ask", "allow", "deny"},
             "skills_install_target": {"test", "user", "engine", "custom"},
@@ -510,7 +514,7 @@ class Settings:
         for key, low, high in [("font_size", 10, 24), ("ui_scale", 70, 200), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
                                 ("model_silence_timeout", 0, 3600), ("compact_trigger_percent", 50, 95),
                                 ("subagents_max_turns", 0, 1000000), ("subagents_timeout", 0, 604800),
-                                ("trash_days", 1, 365), ("backup_keep", 0, 90), ("ask_user_timeout", 0, 86400),
+                                ("trash_days", 1, 365), ("backup_keep", 0, 90), ("ask_user_timeout", 0, 86400), ("unattended_approval_timeout", 0, 86400),
                                 ("turn_limit_minutes", 1, 1440), ("turn_limit_calls", 5, 10000), ("turn_limit_timeout", 30, 86400),
                                 ("loop_guard_warn", 2, 50), ("loop_guard_ask", 3, 100), ("loop_guard_timeout", 30, 86400),
                                 ("auto_retry_attempts", 0, 10), ("auto_retry_delay", 2, 600),

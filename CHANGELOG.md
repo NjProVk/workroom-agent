@@ -6,6 +6,41 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Branches of their own (Settings → Agent → Where new chats in a git project work): each new chat
+  on its own branch, or a workspace's chats on one shared branch, in a separate folder (a git
+  worktree in the app's data folder). Parallel chats never mix and the project's working copy
+  stays as you left it. The chat's header shows the branch; its menu merges it into the project
+  (a conflict is taken back) or deletes it with its folder. Schemes and webhooks have the same
+  switch for each run, and their Git step then commits and pushes that branch.
+- An approval nobody answers in a run nobody watches (a webhook's, a scheme's without you or from
+  a webhook) is denied after a time set in Settings → Agent (30 minutes unless changed), so the run
+  goes on instead of hanging; the chat and the notification channels say so.
+
+### Changed
+
+- The agent's prompts match the engine: tools are called natively (no XML in text), independent
+  calls may go together, the agent finds out what it can before asking and asks when the choice is
+  yours, and it verifies what the result depends on instead of always looking things up online.
+- The sidebar keeps its chats in sight in a short window or at a large interface scale: the links
+  below them turn into a row of icons.
+
+### Fixed
+
+- The cloud API key could be read by the agent's commands and hooks from their environment.
+- The Git step after a webhook or a scheme committed and pushed everything changed in the folder,
+  your own uncommitted work and files never meant for git too; it now commits only what the run
+  changed and says what it left out.
+- A scheme read "false" or "no" written as a string in a block's handoff as yes.
+- A webhook call with `"wait": true` and a timeout that is not a number started the run and then
+  dropped the connection; it is now refused before anything starts.
+- Approvals through ntfy: each button carries its card's one-time token, a guessed card key
+  approves nothing, the channel's answers switch is respected, and on ntfy.sh answers need an
+  access token.
+- The agent's notification tool was offered only with Telegram set up, not with a notification
+  channel that takes the agent's messages.
+
 ## [0.5.1] - 2026-12-04
 
 ### Added

@@ -446,6 +446,13 @@ def test_the_agents_notification_is_sent_by_the_app(tmp_path, monkeypatch):
         bridge.receive(sid, {"type": "notify_send", "payload": {"id": "n1", "text": "hi", "format": "html"}})
         assert process.written[-1] == {"type": "answer", "id": "n1",
                                        "value": {"ok": False, "error": "Notifications are turned off in Settings -> Notifications."}}
+        # Without Telegram, a channel that takes the agent's own messages is enough for the tool.
+        assert bridge.worker_options()["notifications_ready"] is False
+        bridge.settings.values["notify_channels"] = [{"id": "c1", "kind": "ntfy", "enabled": True, "events": ["agent"]}]
+        assert bridge.worker_options()["notifications_ready"] is True
+        bridge.settings.values["notify_channels"] = [{"id": "c1", "kind": "ntfy", "enabled": False, "events": ["agent"]}]
+        assert bridge.worker_options()["notifications_ready"] is False
+        bridge.settings.values["notify_channels"] = []
         bridge.settings.save({"notifications_enabled": True, "telegram_token": "123456789:" + "C" * 35, "telegram_chat_id": "42"})
         options = bridge.worker_options()
         assert options["notifications_ready"] is True and "telegram_chat_id" not in options and "protected_telegram_token" not in options

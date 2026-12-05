@@ -174,6 +174,10 @@ def test_the_server_is_off_by_default_and_refuses_what_it_does_not_know(tmp_path
         assert call(app, base + "/health")[1]["ok"]
         assert call(app, base + "/hooks/nothing", {"message": "x"}, token="t")[0] == 404
         assert call(app, base + "/answer", {"token": "unknown", "value": "y"})[0] == 409
+        # A wait it cannot read is refused before anything starts (a caller retrying would start twice).
+        made = bridge.webhooks.save({"name": "Waits", "project": str(tmp_path)})
+        status, answer = call(app, f"{base}/hooks/{made['id']}", {"message": "hi", "wait": True, "timeout": "10m"}, token=made["token"])
+        assert status == 400 and "timeout" in answer["error"] and not bridge.webhooks.runs
         bridge.webhooks.configure({"enabled": False, "port": port})
         assert bridge.webhooks.httpd is None
     finally:
@@ -278,3 +282,67 @@ def test_a_branch_never_pushed_is_pushed_and_tracked(tmp_path):
     # A step without output reads without a dangling colon.
     assert step_line({"step": "git add", "ok": True, "output": ""}) == "✓ git add"
     assert step_line({"step": "git push", "ok": False, "output": "no remote"}) == "✗ git push: no remote"
+
+
+def test_the_git_step_commits_only_what_the_run_changed(tmp_path):
+    """The user's own uncommitted work and files never meant for git stay out of the run's commit;
+    a file the user and the run both changed stays out too, and the step says so."""
+    from sim_gui.webhooks import changed_files, git_steps
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.email", "t@example.com")
+    git(tmp_path, "config", "user.name", "T")
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("one\n", encoding="utf-8")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "start")
+    # Before the run: the user's work in b.txt, a secret never meant for git.
+    (tmp_path / "b.txt").write_text("the user's\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("TOKEN=x\n", encoding="utf-8")
+    before = changed_files(str(tmp_path))
+    assert set(before) == {"b.txt", ".env"}
+    # The run: a.txt changed, c.txt new, and b.txt changed again.
+    (tmp_path / "a.txt").write_text("two\n", encoding="utf-8")
+    (tmp_path / "c.txt").write_text("new\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("the user's and the run's\n", encoding="utf-8")
+    steps = git_steps(str(tmp_path), "Run: fix", False, before)
+    assert all(step["ok"] for step in steps)
+    committed = git(tmp_path, "show", "--name-only", "--format=", "HEAD").split()
+    assert sorted(committed) == ["a.txt", "c.txt"]
+    assert "b.txt" in steps[-1]["output"]
+    left = git(tmp_path, "status", "--porcelain").splitlines()
+    assert " M b.txt" in left and "?? .env" in left
+    # Nothing new of the run's: nothing to commit, fine.
+    assert git_steps(str(tmp_path), "Run: again", False, changed_files(str(tmp_path)))[-1]["output"] == "nothing to commit"
+
+
+def test_an_approval_nobody_answers_in_an_unattended_run_is_denied(tmp_path):
+    """In a run nobody watches (a webhook's, a scheme's without the user) an approval is denied after
+    a while, so the run never hangs; in the user's own chats it waits for them."""
+    app, bridge, session = bridge_with_chat(tmp_path)
+    sid = session["id"]
+    bridge.processes[sid] = process = FakeProcess()
+    try:
+        question = {"id": "q1", "kind": "tool_confirm", "message": "run_command", "view": {"title": "Run a command", "rows": []}}
+        bridge.receive(sid, {"type": "question", "payload": dict(question)})
+        assert "deadline" not in session["question"]  # the user's own chat: it waits for them
+        bridge.webhooks.runs[sid] = {"hook": "h1", "status": "running", "started": 0, "event": threading.Event(),
+                                     "first": "x", "chat_id": sid}
+        bridge.receive(sid, {"type": "question", "payload": {**question, "id": "q2"}})
+        assert session["question"]["deadline"] > 0
+        bridge.expire_approval(sid, "q2")
+        assert process.written[-1] == {"type": "answer", "id": "q2", "value": "n"}
+        assert session["messages"][-1]["blocks"][-1]["key"] == "approvalTimedOut"
+        # Set to wait: no deadline, even unattended.
+        bridge.settings.save({"unattended_approval_timeout": 0})
+        bridge.receive(sid, {"type": "question", "payload": {**question, "id": "q3"}})
+        assert "deadline" not in session["question"]
+        # A scheme's block is unattended when the scheme runs without the user or a webhook started it.
+        bridge.schemes.runs["r1"] = {"scheme": {"unattended": False}, "origin": {"hook": "h1"}}
+        bridge.schemes.by_chat["block-chat"] = "r1"
+        assert bridge.unattended("block-chat")
+        bridge.schemes.runs["r1"] = {"scheme": {"unattended": False}, "origin": {}}
+        assert not bridge.unattended("block-chat")
+    finally:
+        bridge.webhooks.runs.pop(sid, None)
+        bridge.schemes.runs.pop("r1", None)
+        bridge.close()

@@ -594,10 +594,13 @@ class Worker:
             value = options.get(key)
             if value is not None and value != "":
                 os.environ["AGENT_SIM_" + key.upper()] = str(value).lower() if isinstance(value, bool) else str(value)
-        if command.get("api_key"):
-            os.environ["AGENT_SIM_API_KEY"] = command["api_key"]
+        # The key goes into the engine's settings only, never into this process's environment: the
+        # agent's commands, hooks and consoles copy the environment, and one `echo` would show it.
+        # A key the user put in the environment themselves is taken out of it the same way.
+        own_key = os.environ.pop("AGENT_SIM_API_KEY", "")
         from agent_sim.core.config import get_settings
         settings = get_settings()
+        settings.api_key = command.get("api_key") or own_key or settings.api_key
         settings.files_base_path = str(project)
         for key in ENGINE_KEYS:
             value = options.get(key)
@@ -617,7 +620,7 @@ class Worker:
                 if options.get("single_model_stream", True) else None)
         THINKING.on_cut = lambda owner=None: (emit("thinking_stopped") if owner is None else
                                               emit("subagent_event", {"id": owner, "event": {"type": "thinking_stopped"}}))
-        self.model_host, self.api_key = settings.ollama_host, command.get("api_key", "")
+        self.model_host, self.api_key = settings.ollama_host, settings.api_key
         set_main_host(self.model_host)
         USAGE.listener = lambda _url, usage: self.on_usage(usage)
         if options.get("turn_timeline", True):

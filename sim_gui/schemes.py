@@ -169,6 +169,8 @@ def clean_scheme(raw: dict) -> dict:
         # Runs with nobody at the computer (at night, from a webhook): no question waits for the user;
         # what the block before cannot answer, the asking block decides itself.
         "unattended": bool(raw.get("unattended")),
+        # Each run on a branch of its own (a git worktree): the user's working copy is never touched.
+        "worktree": bool(raw.get("worktree")),
         # Commands run when the scheme calls the task done; all must succeed, or the work goes back.
         "checks": {"commands": lines(checks.get("commands")), "on_fail": on_fail},
         # Then: tell the channels, Git, commands (an older scheme had one "command").
@@ -176,6 +178,16 @@ def clean_scheme(raw: dict) -> dict:
                   "commands": lines(after.get("commands") if "commands" in after else after.get("command"))},
         "finish": {"x": float(finish.get("x") or 0), "y": float(finish.get("y") or 0)},
         "blocks": blocks, "links": links, "updated": time.time()}
+
+
+def yes(value) -> bool:
+    """A handoff's yes: true, or a word for it ("true", "yes", 1). Small models write booleans as
+    strings, and "false" or "no" as a string is no yes; anything unclear is no."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value == 1
+    return isinstance(value, str) and value.strip().lower() in {"true", "yes", "y", "1", "да"}
 
 
 def parse_handoff(text: str) -> dict:
@@ -190,7 +202,9 @@ def parse_handoff(text: str) -> dict:
             if isinstance(data, dict):
                 data.setdefault("output", body)
                 data["output"] = str(data.get("output") or body)
-                data["confident"] = bool(data.get("confident", data.get("done", False)))
+                if "done" in data:
+                    data["done"] = yes(data["done"])
+                data["confident"] = yes(data["confident"] if "confident" in data else data.get("done"))
                 return data
         except ValueError:
             pass
@@ -283,8 +297,17 @@ class SchemeRunner(QObject):
             return {"waiting": True, **self.public()}
         run_id = uuid.uuid4().hex[:12]
         title = str((origin or {}).get("title") or task.splitlines()[0])[:60]
-        parent = self.bridge.store.create(project, self.settings.public())
         space = self.bridge.workspace_of(project=project)
+        branch = None
+        if scheme.get("worktree"):
+            from .services import worktrees
+            if worktrees.top(project):
+                branch = worktrees.create(self.settings.directory, project, f"scheme-{run_id[:8]}",
+                                          f"{worktrees.PREFIX}{worktrees.slug(scheme['name'])}-{run_id[:6]}")
+                project = branch["path"]
+        parent = self.bridge.store.create(project, self.settings.public())
+        if branch:
+            parent["worktree"] = branch  # its chat's menu merges the branch or deletes it
         parent.update(title=f"▶ {scheme['name']}: {title}", scheme_run=run_id,
                       workspace_id=space["id"] if space else "")
         parent["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": task, "attachments": [], "images": [],
@@ -294,6 +317,9 @@ class SchemeRunner(QObject):
                "project": project, "status": "running", "chat": parent["id"], "steps": [], "started": time.time(),
                "finished": None, "result": "", "reason": "", "chats": {}, "inputs": {}, "visits": {}, "current": None,
                "current_block": "", "origin": origin or {}, "title": title}
+        if scheme["after"].get("git") in {"commit", "push"}:
+            from .webhooks import changed_files
+            run["git_before"] = changed_files(project)  # already changed: the Git step leaves it out
         self.runs[run_id] = run
         if callable((origin or {}).get("started")):
             origin["started"](run)
@@ -508,6 +534,11 @@ class SchemeRunner(QObject):
             return False
         return True
 
+    def unattended(self, chat: str) -> bool:
+        """A block's chat in a run nobody watches: one without the user, or one a webhook started."""
+        run = self.runs.get(self.by_chat.get(chat, ""))
+        return bool(run and (run["scheme"].get("unattended") or (run.get("origin") or {}).get("hook")))
+
     def alone(self, chat: str) -> str:
         """A run with nobody to ask: the answer that tells the asking block to decide itself, or "" when
         the user is there to be asked."""
@@ -704,7 +735,8 @@ class SchemeRunner(QObject):
             from .webhooks import command, git_steps
             rows = []
             if status == "done" and after["git"] in {"commit", "push"} and (Path(run["project"]) / ".git").exists():
-                rows += git_steps(run["project"], f"{scheme['name']}: {run.get('title') or run['task'].splitlines()[0][:60]}", after["git"] == "push")
+                rows += git_steps(run["project"], f"{scheme['name']}: {run.get('title') or run['task'].splitlines()[0][:60]}",
+                                  after["git"] == "push", run.get("git_before"))
             for line in after.get("commands") or [] if status == "done" else []:
                 rows.append(command(run["project"], line))
             return rows

@@ -297,7 +297,32 @@ code {
 .sessions {
   flex: 1;
   overflow-y: auto;
-  min-height: 0;
+  min-height: 140px;  /* a few chats in sight at any interface scale */
+}
+/* A sidebar short for the interface's scale (or a small window): the links below the chats turn
+   into a row of icons, named in their tooltips, and the whole sidebar scrolls if still needed. */
+.sidebar {
+  container: sidebar / size;
+  overflow-y: auto;
+}
+@container sidebar (max-height: 760px) {
+  .sidebar-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding-top: 8px;
+  }
+  .sidebar-bottom .sidebar-link {
+    width: auto;
+    padding: 9px;
+  }
+  .sidebar-bottom .sidebar-link > span + span,
+  .sidebar-bottom .sidebar-link kbd {
+    display: none;
+  }
+  .sidebar-bottom .profile {
+    flex-basis: 100%;
+  }
 }
 .session-row {
   padding: 10px 10px;

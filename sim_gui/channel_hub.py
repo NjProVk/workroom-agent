@@ -324,6 +324,9 @@ class ChannelHub(QObject):
         self.cards = {key: entry for key, entry in self.cards.items() if self.bridge.question_open(entry["sid"], entry["qid"])}
         entry, words = self.card_for(identifier, reply)
         text = self.settings.text
+        # A pressed button answers only with its card's own token: a guessed key is ignored, unsaid.
+        if reply.key and entry is not None and not secrets.compare_digest(entry["card"].answer_token, reply.token or ""):
+            return
         if entry is None:
             if self.cards:
                 waiting = [entry for entry in self.cards.values() if identifier in entry["sent"]]

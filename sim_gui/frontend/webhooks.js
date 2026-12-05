@@ -102,7 +102,8 @@ window.WebhooksPage = (function webhooksPage() {
         `<div class="setting-field"><label for="hook-git">${escape(t("webhookGit"))}</label>${select("git", [["none", t("webhookGit_none")], ["commit", t("webhookGit_commit")], ["push", t("webhookGit_push")]], draft.git)}</div>` +
         `<div class="setting-field"><label for="hook-after_command">${escape(t("webhookCommand"))}</label><input id="hook-after_command" data-hook="after_command" value="${escape(draft.after_command)}" spellcheck="false" placeholder="python parser.py --once"><small>${escape(t("webhookCommandHelp"))}</small></div>` +
         `<label class="channel-check"><input type="checkbox" data-hook="notify"${draft.notify ? " checked" : ""}>${escape(t("webhookNotify"))}</label>` +
-        `<label class="channel-check"><input type="checkbox" data-hook="close_engine"${draft.close_engine ? " checked" : ""}>${escape(t("webhookCloseEngine"))}</label></div>` +
+        `<label class="channel-check"><input type="checkbox" data-hook="close_engine"${draft.close_engine ? " checked" : ""}>${escape(t("webhookCloseEngine"))}</label>` +
+        `<label class="channel-check"><input type="checkbox" data-hook="worktree"${draft.worktree ? " checked" : ""}>${escape(t("webhookWorktree"))}</label></div>` +
         `<label class="channel-check"><input type="checkbox" data-hook="enabled"${draft.enabled ? " checked" : ""}>${escape(t("channelEnabled"))}</label>` +
         (draft.id ? `<label class="channel-check"><input type="checkbox" data-hook="new_token">${escape(t("webhookNewToken"))}</label>` : "") +
         `<div class="channel-actions"><button class="btn primary" data-action="webhook-save">${escape(t("webhookSave"))}</button>` +
@@ -110,14 +111,14 @@ window.WebhooksPage = (function webhooksPage() {
     }
     function fresh() {
       return { id: "", name: "", scheme: "", project: "", instructions: "", permission_mode: "acceptEdits", model: "", git: "none",
-        after_command: "", notify: true, close_engine: true, enabled: true };
+        after_command: "", notify: true, close_engine: true, enabled: true, worktree: false };
     }
     function collect() {
       const root = document.getElementById("webhooks-root");
       const value = (name) => root.querySelector(`[data-hook="${name}"]`);
       const args = { id: view.editing.id };
       ["name", "scheme", "project", "instructions", "permission_mode", "model", "git", "after_command"].forEach((name) => { args[name] = value(name).value; });
-      ["notify", "close_engine", "enabled", "new_token"].forEach((name) => { args[name] = !!value(name)?.checked; });
+      ["notify", "close_engine", "enabled", "new_token", "worktree"].forEach((name) => { args[name] = !!value(name)?.checked; });
       return args;
     }
 

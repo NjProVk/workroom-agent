@@ -16,7 +16,9 @@ request that touches chats is handed to the window's thread and answered from th
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -94,9 +96,17 @@ def handler_for(server: "WebhookServer"):
             except (ValueError, UnicodeDecodeError) as exc:
                 return self.reply(400, {"ok": False, "error": str(exc)})
             if len(parts) == 2 and parts[0] == "hooks":
+                # How long to wait is checked before anything starts: a refused call never leaves a
+                # run behind that the caller, retrying, would start twice.
+                wait = 0
+                if data.get("wait"):
+                    try:
+                        wait = min(3600, max(5, int(float(data.get("timeout") or 600))))
+                    except (TypeError, ValueError):
+                        return self.reply(400, {"ok": False, "error": "timeout: a number of seconds, such as 600"})
                 status, body = server.call("run", {"hook": parts[1], "token": self.token(parse_qs(url.query)), "data": data})
-                if status == 202 and data.get("wait"):
-                    body = server.wait(body["chat_id"], min(3600, max(5, int(data.get("timeout") or 600))))
+                if status == 202 and wait:
+                    body = server.wait(body["chat_id"], wait)
                     status = 200
                 return self.reply(status, body)
             if parts == ["answer"]:
@@ -227,6 +237,7 @@ class WebhookServer(QObject):
                "instructions": str(args.get("instructions") or "")[:20000],
                "permission_mode": mode, "model": str(args.get("model") or "")[:200], "git": git,
                "after_command": str(args.get("after_command") or "")[:2000], "notify": bool(args.get("notify", True)),
+               "worktree": bool(args.get("worktree")),
                "close_engine": bool(args.get("close_engine", True))}
         token = ""
         stored = dict(self.settings.values.get("protected_hook_tokens") or {})
@@ -313,13 +324,27 @@ class WebhookServer(QObject):
         project = Path(hook["project"])
         if not project.is_dir():
             raise ValueError("The webhook's folder is gone: " + hook["project"])
+        own = str(project)
+        branch = None
+        if hook.get("worktree"):
+            # Each call on a branch of its own: what arrived and the agent's work stay in its worktree.
+            from .services import worktrees
+            if worktrees.top(own):
+                key = secrets.token_hex(4)
+                branch = worktrees.create(self.settings.directory, own, f"hook-{key}",
+                                          f"{worktrees.PREFIX}{worktrees.slug(hook['name'])}-{key}")
+                project = Path(branch["path"])
         parts, first = self.incoming(hook, data, project, "This chat was started by")
         session = self.bridge.store.create(str(project), self.settings.public())
-        space = self.bridge.workspace_of(project=str(project))
+        if branch:
+            session["worktree"] = branch
+        space = self.bridge.workspace_of(project=own)
         session.update(title=f"⚡ {hook['name']}: {first}", workspace_id=space["id"] if space else "")
         self.bridge.sessions[session["id"]] = session
         self.runs[session["id"]] = {"hook": hook["id"], "status": "running", "started": time.time(),
-                                    "event": threading.Event(), "first": first, "chat_id": session["id"]}
+                                    "event": threading.Event(), "first": first, "chat_id": session["id"], "project": str(project),
+                                    # What was already changed: the Git step afterwards leaves it out.
+                                    "git_before": changed_files(str(project)) if hook.get("git") in {"commit", "push"} else None}
         self.bridge.send_message({"id": session["id"], "text": "\n\n".join(parts), "scheduled": "webhook " + hook["name"],
                                   "permission_mode": hook["permission_mode"], "model": hook.get("model") or None})
         self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
@@ -355,7 +380,7 @@ class WebhookServer(QObject):
             self.close_run(key, "done" if ok else "failed", steps)
         try:
             self.bridge.schemes.start(scheme["id"], "\n\n".join(parts),
-                                      {"title": first, "started": started, "failed": failed, "done": done})
+                                      {"title": first, "started": started, "failed": failed, "done": done, "hook": hook["id"]})
         except Exception:
             self.runs.pop(key, None)
             raise
@@ -428,12 +453,12 @@ class WebhookServer(QObject):
         if hook is None:
             self.close_run(chat, "failed" if failed else "done", [])
             return
-        project = hook["project"]
+        project = run.get("project") or hook["project"]  # its own branch's folder, when it has one
 
         def after():
             steps = []
             if not failed and hook.get("git") in {"commit", "push"} and (Path(project) / ".git").exists():
-                steps += git_steps(project, f"{hook['name']}: {run['first']}", hook["git"] == "push")
+                steps += git_steps(project, f"{hook['name']}: {run['first']}", hook["git"] == "push", run.get("git_before"))
             if hook.get("after_command") and not failed:
                 steps.append(command(project, hook["after_command"]))
             return steps
@@ -473,29 +498,74 @@ class WebhookServer(QObject):
             run["event"].set()
 
 
-def run_shell(folder: str, line: list | str, timeout: int = 600) -> tuple[bool, str]:
+# Nobody watches a run's steps: git never stops to ask for a password or open a sign-in window.
+QUIET_GIT = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_EDITOR": "true"}
+
+
+def run_shell(folder: str, line: list | str, timeout: int = 600, given: str | None = None) -> tuple[bool, str]:
     try:
         result = subprocess.run(line, cwd=folder, shell=isinstance(line, str), capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", timeout=timeout)
+                                encoding="utf-8", errors="replace", timeout=timeout, input=given,
+                                env={**os.environ, **QUIET_GIT})
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"{type(exc).__name__}: {exc}"
     return result.returncode == 0, ((result.stdout or "") + (result.stderr or "")).strip()[-4000:]
 
 
-def git_steps(folder: str, message: str, push: bool) -> list[dict]:
-    """Everything the run changed in one commit (nothing to commit is fine), then the push."""
+def changed_files(folder: str) -> dict[str, str] | None:
+    """The files git sees changed in the folder (untracked ones too), each with a fingerprint of
+    its content ("-" when deleted); None when the folder is no git repository."""
+    try:
+        result = subprocess.run(["git", "status", "--porcelain", "-z", "--untracked-files=all"], cwd=folder,
+                                capture_output=True, timeout=60, env={**os.environ, **QUIET_GIT})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    paths, rows = [], result.stdout.decode("utf-8", "replace").split("\0")
+    index = 0
+    while index < len(rows):
+        row = rows[index]
+        index += 1
+        if len(row) < 4:
+            continue
+        paths.append(row[3:])
+        if row[0] in "RC" and index < len(rows):  # a rename: the old path comes next
+            paths.append(rows[index])
+            index += 1
+    found = {}
+    for path in paths:
+        target = Path(folder) / path
+        try:
+            found[path] = hashlib.sha1(target.read_bytes()).hexdigest() if target.is_file() else "-"
+        except OSError:
+            found[path] = "?"
+    return found
+
+
+def git_steps(folder: str, message: str, push: bool, before: dict | None = None) -> list[dict]:
+    """What the run changed, in one commit, then the push. Only the run's own files go in: before
+    (changed_files() as the run started) names what was already changed then (the user's own work,
+    files never meant for git), which stays out; a file changed before and by the run stays out
+    too, and the step says so. Nothing of the run's to commit is fine."""
     steps = []
-    ok, output = run_shell(folder, ["git", "status", "--porcelain"])
-    if not ok:
-        return [{"step": "git status", "ok": False, "output": output}]
-    if output.strip():
-        for name, line in (("git add", ["git", "add", "-A"]), ("git commit", ["git", "commit", "-m", message])):
-            ok, output = run_shell(folder, line)
-            steps.append({"step": name, "ok": ok, "output": output})
+    now = changed_files(folder)
+    if now is None:
+        return [{"step": "git status", "ok": False, "output": "Not a git repository, or git did not answer"}]
+    before = before or {}
+    mine = sorted(path for path in now if path not in before)
+    left = sorted(path for path in now if path in before and before[path] != now[path])
+    note = ("Left out, changed before the run too: " + ", ".join(left[:20]) + (" …" if len(left) > 20 else "")) if left else ""
+    if mine:
+        listed = "\0".join(mine) + "\0"
+        for name, line in (("git add", ["git", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"]),
+                           ("git commit", ["git", "commit", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"])):
+            ok, output = run_shell(folder, line, given=listed)
+            steps.append({"step": name, "ok": ok, "output": "\n".join(part for part in (output, note if name == "git commit" else "") if part)})
             if not ok:
                 return steps
     else:
-        steps.append({"step": "git commit", "ok": True, "output": "nothing to commit"})
+        steps.append({"step": "git commit", "ok": True, "output": "\n".join(part for part in ("nothing to commit", note) if part)})
     if push:
         line = ["git", "push"]
         # A branch never pushed has no upstream: it goes to origin (or the only remote there is)

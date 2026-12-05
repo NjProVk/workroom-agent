@@ -42,6 +42,8 @@ A workspace has a name, one or more folders, and its own chats. Workspaces appea
 
 The first folder is the main folder and is where new chats start. To use a different folder, select it below the composer. The agent has access to every folder in the workspace. They are added to the engine's working directories and listed in the context. Deleting a workspace leaves its chats and folders on disk. Chats without a workspace appear under “Recent sessions.” To move a chat, use its menu.
 
+In a git project, new chats can work on a branch of their own (**Settings → Agent → Where new chats in a git project work**): each chat on its own branch, or a workspace's chats on one shared branch. The branch lives in a separate folder (a git worktree in the app's data folder), so parallel chats never mix and the project's own working copy stays as you left it; files git ignores (dependencies, `.env`) are not in it. The chat's header shows the branch, and its menu merges the branch into the project (a conflict leaves the project as it was) or deletes it with its folder. Schemes and webhooks have the same switch for each run.
+
 ## Importing sessions from the console
 
 **Import session** lists searchable console sessions, so you can find them from the app. **Choose file…** accepts `conversation.json`, `history.jsonl`, a `/dump` dump, and a Desktop export.
@@ -428,7 +430,7 @@ Separate checks for the real Qt window:
 
 ## Current limitations
 
-File views and diffs are read-only. The agent edits files. Cloud execution, PR creation, and automatic worktrees are not implemented. The Arabic and Urdu interfaces are not yet mirrored right to left, though messages read correctly.
+File views and diffs are read-only. The agent edits files. Cloud execution and PR creation are not implemented. The Arabic and Urdu interfaces are not yet mirrored right to left, though messages read correctly.
 
 Support for a given model, RAG database, or MCP server depends on the engine configuration and whether the corresponding services are available.
 

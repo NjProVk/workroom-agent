@@ -101,10 +101,12 @@ class Card(Note):
 
 @dataclass
 class Reply:
-    """What came back from the person: a pressed button (key + value), or words (text), with the
-    channel's reference of the message it replies to (ref) when the channel knows it."""
+    """What came back from the person: a pressed button (key + value, and the card's one-time
+    token when the button carries it), or words (text), with the channel's reference of the
+    message it replies to (ref) when the channel knows it."""
     key: str = ""
     value: str = ""
+    token: str = ""
     text: str = ""
     ref: str = ""
     sender: str = ""

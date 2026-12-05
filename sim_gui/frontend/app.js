@@ -1272,7 +1272,8 @@
     if (session) {
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-subtitle").textContent =
-        [basename(session.project), dateLabel(session.created), session.description].filter(Boolean).join(" · ");
+        [basename(session.project), session.worktree ? "⎇ " + session.worktree.branch : "", dateLabel(session.created),
+          session.description].filter(Boolean).join(" · ");
       transcript.update($("#messages"), session.messages, {
         id: session.id,
         name: "Workroom Agent",
@@ -2006,6 +2007,7 @@
       `<button class="menu-item" data-action="session-move" data-id="${escape(session.id)}" data-workspace="${escape(space.id)}">${icon("folder")}<span>${escape(space.name)}</span></button>`);
     if (session.workspace_id) moves.push(`<button class="menu-item" data-action="session-move" data-id="${escape(session.id)}" data-workspace="">${icon("close")}<span>${escape(t("removeFromWorkspace"))}</span></button>`);
     menu.push(["session-choose", "check", t(state.selected.has(session.id) ? "bulkUnchoose" : "bulkChoose")]);
+    if (session.worktree) menu.push(["worktree-merge", "diff", t("worktreeMerge")], ["worktree-remove", "trash", t("worktreeRemove")]);
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
       menu.splice(1, 0, ["split-open", "panel-right", t("splitOpen")]);
     popover(anchor, menu.map(([action, ic, label]) =>
@@ -3529,7 +3531,11 @@
         break;
       case "agent":
         html +=
-          `<p class="settings-description">${escape(t("nextTurn"))}</p><div class="field-pair">` +
+          `<p class="settings-description">${escape(t("nextTurn"))}</p>` +
+          // Where a git project's new chats work: its folder, a branch of their own, or one their workspace shares.
+          field("worktree_mode", "worktreeMode", "worktreeModeHelp", [
+            ["off", t("worktreeOff")], ["chat", t("worktreeChat")], ["shared", t("worktreeShared")]]) +
+          `<div class="field-pair">` +
           field("model_context_tokens", "contextLimit", "contextLimitHelp", null, "number") +
           field("max_tool_concurrency", "concurrency", "", null, "number") +
           `</div>` +
@@ -3558,6 +3564,13 @@
             // A value set elsewhere (settings.json) is shown as it is.
             ...((current) => current > 0 && ![60, 120, 300, 600, 900, 1800, 3600, 7200].includes(current)
               ? [[current, t("askUserAfter").replace("{minutes}", Math.round(current / 60))]] : [])(Number(draft.ask_user_timeout) || 0),
+          ]) +
+          // An approval in a run nobody watches (a webhook's, a scheme's without you) is not waited for forever.
+          field("unattended_approval_timeout", "unattendedApproval", "unattendedApprovalHelp", [
+            [0, t("askUserWait")],
+            ...[5, 10, 15, 30, 60, 120, 240].map((minutes) => [minutes * 60, t("approvalDenyAfter").replace("{minutes}", minutes)]),
+            ...((current) => current > 0 && ![300, 600, 900, 1800, 3600, 7200, 14400].includes(current)
+              ? [[current, t("approvalDenyAfter").replace("{minutes}", Math.round(current / 60))]] : [])(Number(draft.unattended_approval_timeout) || 0),
           ]) +
           // How long one turn may go before the user is asked, and the guard against loops.
           `<h4 class="settings-subheading">${icon("clock")}${escape(t("turnLimitTitle"))}</h4>` +
@@ -4228,6 +4241,19 @@
           closePopover();
           chooseSession(button.dataset.id, false);
           break;
+        case "worktree-merge":
+        case "worktree-remove": {
+          // The chat's own branch: merged into the project, or deleted with its folder.
+          closePopover();
+          const chat = state.sessions.find((row) => row.id === button.dataset.id) || state.current;
+          const branch = chat?.worktree?.branch || state.current?.worktree?.branch || "";
+          if (action === "worktree-remove" && !confirm(t("worktreeRemoveConfirm").replace("{branch}", branch))) break;
+          const result = await rpc(action === "worktree-merge" ? "worktree_merge" : "worktree_remove", { id: button.dataset.id });
+          if (Array.isArray(result)) state.sessions = result;
+          toast(action === "worktree-merge" ? t("worktreeMergedToast").replace("{branch}", branch).replace("{target}", result?.target || "") : t("worktreeRemovedToast"));
+          renderSidebar();
+          break;
+        }
         case "bulk-action":
           await bulkAction(button.dataset.bulk);
           break;

@@ -72,6 +72,13 @@ def test_a_handoff_is_read_even_when_the_model_wraps_it():
     loose = parse_handoff("I could not finish: the API is down.")
     assert loose == {"confident": False, "output": "I could not finish: the API is down.", "unreadable": True}
     assert parse_handoff('<handoff>{"done": true}</handoff>Final text') == {"done": True, "confident": True, "output": "Final text"}
+    # Booleans written as words, as small models do: "false" and "no" are no, never yes.
+    for word in ('"false"', '"no"', '"False"', '0', '"maybe"', 'null'):
+        said = parse_handoff('<handoff>{"done": %s, "confident": %s, "output": "x"}</handoff>' % (word, word))
+        assert said["done"] is False and said["confident"] is False, word
+    for word in ('"true"', '"yes"', '"TRUE"', '1'):
+        said = parse_handoff('<handoff>{"done": %s, "output": "x"}</handoff>' % word)
+        assert said["done"] is True and said["confident"] is True, word
 
 
 def test_a_scheme_runs_its_chain_and_the_main_block_sends_work_back(tmp_path, no_engine, server):  # noqa: F811
