@@ -15,6 +15,13 @@ def git(folder, *args):
     return subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, check=True).stdout
 
 
+def branch_gone(folder, name):
+    """For a wait while the app deletes a branch in the background: on Windows a `git branch` run at
+    that moment can fail (exit 128) on a file being replaced, which only means "not yet"."""
+    listed = subprocess.run(["git", "branch"], cwd=folder, capture_output=True, text=True)
+    return listed.returncode == 0 and name not in listed.stdout
+
+
 @pytest.fixture
 def repo(tmp_path):
     project = tmp_path / "shop"
@@ -104,7 +111,7 @@ def test_new_chats_work_on_branches_of_their_own_and_go_back_when_deleted(repo, 
         root = first["worktree"]["root"]
         first["status"] = "idle"
         bridge.worktree_action("x", "worktree_remove", {"id": first["id"]})
-        spin_until(app, lambda: "workroom/chat-" + first["id"][:8] not in git(repo, "branch"), timeout=20)
+        spin_until(app, lambda: branch_gone(repo, "workroom/chat-" + first["id"][:8]), timeout=20)
         assert not Path(root).exists()
         assert first["project"] == str(repo.resolve()) and "worktree" not in first
         assert first["messages"][-1]["blocks"][-1]["key"] == "worktreeRemoved"
