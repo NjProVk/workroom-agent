@@ -166,6 +166,9 @@ Args:
   timeout: Seconds to wait in the foreground. Small (10-20) for a quick "does it start?" probe.
       Values above the max are clamped. Anything that may need more than about a minute: background=True.
   cwd: Optional project-relative working directory; it must already exist (missing dir = error).
+  description: Optional, 3-8 words in the user's language saying what the command is for ("Dev server
+      for the site", "Run all the tests"). The user sees it beside the command (the chat, the list of
+      background commands, the approval card); the command itself is always shown too.
   background: Start the command and return a task_id at once; its output goes to a session-local file.
       For servers/watchers and anything that may take over a minute (see the top). No time limit unless
       timeout is given (at most a day). task_wait(task_id) gives its result like a normal call.
@@ -233,6 +236,9 @@ def _build_args():
             f"Seconds to wait in the foreground (default {default_s:g}, max {max_s:g}). For anything that may "
             "need more than about a minute, use background=True instead of a large timeout."))),
         cwd=(Optional[str], Field(None, description="Project-relative working directory; it must already exist.")),
+        description=(Optional[str], Field(None, description=(
+            "3-8 words in the user's language: what the command is for, e.g. \"Dev server for the site\". "
+            "Shown to the user beside the command; most useful for background and long commands."))),
         background=(bool, Field(False, description=(
             "true: start the command and get a task_id at once, without waiting. Use it for servers and "
             "watchers (they never exit) and for installs, builds, test suites or downloads that may take "
@@ -1122,15 +1128,27 @@ def _short(path: Path, base: Path) -> str:
 # ======================================================================================
 # THE TOOL
 # ======================================================================================
+def _shown_command_args(ctx: dict) -> dict:
+    """The approval says the time limit the command will really have, not "None": the default for
+    a foreground command, a day for one in the background, unless the agent gave its own."""
+    if ctx.get("timeout") is None:
+        background = ctx.get("background") or ctx.get("run_in_background") or ctx.get("wait_for")
+        ctx["timeout"] = BACKGROUND_MAX_SECONDS if background else _num("command_default_timeout_ms") / 1000
+    if isinstance(ctx["timeout"], (int, float)):
+        ctx["timeout"] = f"{ctx['timeout']:g}"
+    return ctx
+
+
 @tool(description=DYNAMIC_DOC, args_schema=RUN_COMMAND_ARGS)
 @require_confirmation(
     "tool.runCommand",
     title="tool.runCommandTitle",
     deny_result="The user declined running this command.",
     skip_if=skip_cmd_confirmation,
+    shown=_shown_command_args,
 )
 def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional[str] = None,
-                background: bool = False, run_in_background: bool = False,
+                description: Optional[str] = None, background: bool = False, run_in_background: bool = False,
                 env: Optional[Dict[str, str]] = None, merge_stderr: Optional[bool] = None,
                 wait_for: Optional[str] = None, wait_timeout: Optional[float] = None) -> str:
     proc: Optional[subprocess.Popen] = None
@@ -1221,7 +1239,8 @@ def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional
             bg_kwargs = dict(popen_kwargs)
             bg_kwargs["stderr"] = subprocess.PIPE      # that module expects stderr apart
             bg_kwargs.update(text=True, encoding="utf-8", errors="replace")
-            started_task = background_tasks.start(args, bg_kwargs, timeout, label=cmd_command)
+            started_task = background_tasks.start(args, bg_kwargs, timeout, label=cmd_command,
+                                                  description=str(description or "").strip())
             if not wait_for or started_task.startswith("Error"):
                 return started_task
             import json

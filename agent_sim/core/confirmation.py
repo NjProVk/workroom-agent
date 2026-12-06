@@ -236,6 +236,7 @@ def require_confirmation(
     deny_result: str = DENIED,
     skip_if: Callable[[dict[str, Any]], bool] | None = None,
     tool: str | None = None,
+    shown: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     Decorator: y/n/a/r before the function runs; 'a' answers are kept in memory only.
@@ -246,6 +247,8 @@ def require_confirmation(
         title: The question's title: a translation key or text.
         deny_result: What the model reads when the user refuses (n): English.
         skip_if: True for the bound arguments skips the question (the write-allow list, say).
+        shown: The arguments as the user should read them in the message (a default the call will
+            really get instead of an empty value); the call itself keeps its own.
         tool: The tool this confirms, when the decorated function is a helper of it
             (edit_file confirms through _edit_confirmed): permission rules, modes such as
             acceptEdits, and the runtime's grant for the call all name the tool.
@@ -312,7 +315,13 @@ def require_confirmation(
                 return s[:320] + "\n" + t("confirm.truncated", total=len(s))
 
             msg = text_of(message) or t("confirm.runTool", name=tool_name)
-            for k, v in ctx.items():
+            told = ctx
+            if shown is not None:
+                try:
+                    told = shown(dict(ctx))
+                except Exception:
+                    told = ctx
+            for k, v in told.items():
                 msg = msg.replace("{" + k + "}", _fmt(v))
 
             options = {"session_scope": t("confirm.scopeCall")} if destructive else {}

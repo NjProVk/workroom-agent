@@ -851,7 +851,7 @@ class Worker:
         for task in list(background_tasks.tasks.values()):
             if task.done.is_set():
                 ended.setdefault(task.id, wall)
-            rows.append({"id": task.id, "label": task.label, "status": task.status,
+            rows.append({"id": task.id, "label": task.label, "description": getattr(task, "description", ""), "status": task.status,
                          "started": round(wall - (clock - task.started), 1), "ended": ended.get(task.id),
                          "exit_code": task.process.poll(), "output": str(task.output)})
         return rows

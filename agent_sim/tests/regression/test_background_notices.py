@@ -55,7 +55,40 @@ def test_a_background_command_has_no_foreground_time_limit(monkeypatch):
     from agent_sim.ui import prompt_bridge
     monkeypatch.setattr(prompt_bridge, "request", lambda *a, **k: (True, "y"))
     captured = {}
-    monkeypatch.setattr(background_tasks, "start", lambda command, kwargs, timeout, label="": captured.update(
-        timeout=timeout, label=label) or '{"task_id": "x"}')
+    monkeypatch.setattr(background_tasks, "start", lambda command, kwargs, timeout, label="", description="": captured.update(
+        timeout=timeout, label=label, description=description) or '{"task_id": "x"}')
     console_tools.run_command.invoke({"cmd_command": "echo hi", "background": True})
     assert captured["timeout"] == console_tools.BACKGROUND_MAX_SECONDS and captured["label"] == "echo hi"
+    assert captured["description"] == ""
+
+
+def test_a_background_command_keeps_what_the_agent_said_it_is_for():
+    """The agent's few words for the user ("Dev server for the site") stay with the task beside its
+    command, on one line and short, for the app's list of background commands."""
+    manager = BackgroundTaskManager()
+    code = "print('ready')"
+    manager.start([sys.executable, "-c", code], {"stdin": subprocess.DEVNULL}, 30, label="python -c ...",
+                  description="  Dev server\n for the site " + "x" * 200)
+    task = next(iter(manager.tasks.values()))
+    assert task.label == "python -c ..." and task.description.startswith("Dev server for the site x")
+    assert len(task.description) == 120
+    assert task.done.wait(10)
+    # The tool takes it as an argument: the schema offers it, beside the command.
+    from agent_sim.tools import console_tools
+    fields = console_tools.RUN_COMMAND_ARGS.model_fields
+    assert "description" in fields and "user's language" in fields["description"].description
+
+
+def test_the_approval_says_the_time_limit_the_command_really_gets(monkeypatch):
+    """Without a timeout from the agent, the card read "(timeout None s)": now it says the default
+    for a foreground command and a day for one in the background."""
+    from agent_sim.tools import console_tools
+    from agent_sim.ui import prompt_bridge
+    asked = []
+    monkeypatch.setattr(prompt_bridge, "request", lambda *a, **k: (asked.append(" ".join(map(str, a)) + str(k)), (False, "n"))[1])
+    console_tools.run_command.invoke({"cmd_command": "echo hi", "background": True})
+    console_tools.run_command.invoke({"cmd_command": "echo there"})
+    console_tools.run_command.invoke({"cmd_command": "echo given", "timeout": 42})
+    assert len(asked) == 3 and not any("None" in text for text in asked)
+    assert str(console_tools.BACKGROUND_MAX_SECONDS) in asked[0]
+    assert f"{console_tools._num('command_default_timeout_ms') / 1000:g}" in asked[1] and "42" in asked[2]

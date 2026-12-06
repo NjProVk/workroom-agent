@@ -59,6 +59,12 @@ Chaque discussion a son propre shell (PowerShell sous Windows, bash sous Linux),
 
 ![Vous lancez une commande et l’agent poursuit dans la même console](docs/media/console.gif)
 
+### L’agent dessine ce que les mots ne peuvent pas dire
+
+Demandez des options et l’agent les dessine directement dans sa réponse, aux couleurs de votre thème. Il peut dessiner une maquette, un schéma ou un petit graphique, ou placer des variantes côte à côte. Un bouton dans le visuel insère votre choix dans la zone de saisie pour que vous puissiez l’envoyer. Le visuel s’exécute dans un environnement isolé, sans accès à l’application ni à Internet. Son code est accessible en un clic.
+
+![Deux mises en page d’un tableau dans la réponse. Un clic sur l’une d’elles insère le choix dans la zone de saisie](docs/media/visuals.gif)
+
 ### Un onglet par sous-agent
 
 Confiez des parties d’une tâche à des sous-agents. Chacun a sa propre discussion dans son propre onglet. Vous pouvez le regarder lire et raisonner pendant que l’agent principal attend, ou le laisser travailler en arrière-plan. L’agent principal rassemble les résultats. Si les slots de llama.cpp sont activés, le sous-agent prend un slot libre ou le cache de la discussion est enregistré entre-temps sur le disque du serveur. La discussion n’a ainsi pas besoin d’être relue ensuite.
@@ -209,6 +215,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Deux chats côte à côte, un sommaire des longues discussions, des signets et une recherche avec filtres dans toutes les discussions.
 - Modification, suppression ou renvoi d’un message. Création d’une branche de discussion depuis n’importe quel message. Régénération d’une réponse en conservant les variantes précédentes.
 - « Poser une question à ce sujet » : sélectionnez du texte dans une réponse pour le citer dans votre prochain message.
+- Visuels dans les réponses, avec des maquettes, des schémas et de petits graphiques aux couleurs de votre thème, et des boutons qui insèrent une réponse dans la zone de saisie.
 - Les chemins de fichiers dans les réponses sont cliquables. Ils ouvrent le fichier à la ligne voulue ou affichent ses modifications.
 - Images et fichiers par glisser-déposer ou collage.
 - Importation de sessions depuis la console du moteur et exportation d’une discussion en Markdown ou en HTML.
@@ -220,6 +227,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 <summary><b>L’agent au travail</b></summary>
 
 - Modes d’autorisation (demander avant de modifier, accepter les modifications, planifier uniquement ou accès complet) et règles pour autoriser, demander ou refuser.
+- Quelques mots de l’agent sur le but de chaque commande, affichés au-dessus de la commande dans la discussion, la liste des commandes en arrière-plan et la carte d’autorisation.
 - Étape de planification avant chaque tour, qui peut lire le projet et être activée ou désactivée pour chaque message.
 - Liste des tâches de l’agent mise à jour en direct au-dessus de la zone de saisie.
 - `/goal <condition>` fait travailler la discussion tour après tour jusqu’à ce qu’une vérification confirme que la condition est remplie.

@@ -59,6 +59,12 @@ Jeder Chat hat eine eigene Shell (PowerShell unter Windows, bash unter Linux), a
 
 ![Sie führen einen Befehl aus, und der Agent arbeitet in derselben Konsole weiter](docs/media/console.gif)
 
+### Der Agent zeichnet, was Worte nicht ausdrücken können
+
+Bitten Sie um Optionen, zeichnet der Agent sie direkt in seiner Antwort in den Farben Ihres Designs. Er zeigt etwa einen Entwurf, Varianten nebeneinander, ein Schaubild oder ein kleines Diagramm. Eine Schaltfläche in der Darstellung fügt Ihre Auswahl ins Eingabefeld ein, damit Sie sie absenden können. Die Darstellung läuft in einer Sandbox ohne Zugriff auf die App oder das Internet. Den Code können Sie mit einem Klick anzeigen.
+
+![Zwei Tabellenlayouts in der Antwort. Ein Klick auf eines fügt die Auswahl ins Eingabefeld ein](docs/media/visuals.gif)
+
 ### Jeder Unteragent hat einen eigenen Tab
 
 Verteilen Sie Teile einer Aufgabe an Unteragenten. Jeder hat seinen eigenen Chat in einem eigenen Tab. Beobachten Sie, wie er liest und nachdenkt, während der Hauptagent wartet, oder lassen Sie ihn im Hintergrund arbeiten. Der Hauptagent sammelt die Ergebnisse. Sind Slots in llama.cpp aktiviert, nimmt der Unteragent einen freien Slot oder der Chat-Cache wird vorübergehend auf dem Serverlaufwerk gespeichert. Danach muss der Chat nicht erneut eingelesen werden.
@@ -209,6 +215,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Zwei Chats nebeneinander, eine Übersicht für lange Chats, Lesezeichen und eine Suche mit Filtern über alle Chats.
 - Nachrichten bearbeiten, löschen oder erneut senden. Von jeder Nachricht einen neuen Chat abzweigen. Antworten neu erstellen und frühere Varianten behalten.
 - „Dazu fragen“: Markieren Sie Text in einer Antwort, um ihn in Ihrer nächsten Nachricht zu zitieren.
+- Visualisierungen in Antworten mit Entwürfen, Schaubildern und kleinen Diagrammen in den Farben Ihres Designs und mit Schaltflächen, die eine Antwort ins Eingabefeld einfügen.
 - Dateipfade in Antworten sind anklickbar. Sie öffnen die Zeile in der Datei oder ihre Änderungen.
 - Bilder und Dateien per Drag-and-drop oder Einfügen anhängen.
 - Sitzungen aus der Engine-Konsole importieren. Chats als Markdown oder HTML exportieren.
@@ -220,6 +227,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 <summary><b>Der Agent bei der Arbeit</b></summary>
 
 - Berechtigungsmodi (vor Änderungen nachfragen, Änderungen annehmen, nur planen oder Vollzugriff) und Regeln zum Erlauben, Nachfragen und Verweigern.
+- Eine kurze Beschreibung des Agenten zum Zweck jedes Befehls, die im Chat, in der Liste der Hintergrundbefehle und auf der Freigabekarte über dem Befehl steht.
 - Ein Planungsschritt vor jeder Runde, der das Projekt lesen darf und pro Nachricht ein- oder ausgeschaltet werden kann.
 - Aktuelle Aufgabenliste des Agenten direkt über dem Eingabefeld.
 - `/goal <condition>` lässt den Chat Runde für Runde weiterarbeiten, bis eine Prüfung bestätigt, dass die Bedingung erfüllt ist.

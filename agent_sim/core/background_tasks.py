@@ -26,6 +26,8 @@ class BackgroundTask:
     error: str = ""
     done: threading.Event = field(default_factory=threading.Event)
     label: str = ""
+    # What the command is for, in the agent's words, for the user ("Dev server for the site").
+    description: str = ""
     # The agent already has the result (task_wait, or task_output after it ended): no notice.
     delivered: bool = False
     waiting: int = 0
@@ -58,7 +60,7 @@ class BackgroundTaskManager:
                 + ("Last output:\n" + tail + "\n" if tail else "No output.\n")
                 + f"Full output: task_output(\"{task.id}\") or the file {task.output}]")
 
-    def start(self, command, kwargs: dict, timeout: float, label: str = "") -> str:
+    def start(self, command, kwargs: dict, timeout: float, label: str = "", description: str = "") -> str:
         from agent_sim.core.tool_results import get_session_dir
 
         with self._lock:
@@ -74,7 +76,8 @@ class BackgroundTaskManager:
             with output_path.open("wb") as destination:
                 options["stdout"] = destination
                 process = subprocess.Popen(command, **options)
-            task = BackgroundTask(identifier, process, output_path, timeout, label=str(label or "")[:500])
+            task = BackgroundTask(identifier, process, output_path, timeout, label=str(label or "")[:500],
+                                  description=" ".join(str(description or "").split())[:120])
             self.tasks[identifier] = task
             threading.Thread(target=self._monitor, args=(task,), daemon=True,
                              name="agent-sim-task-" + identifier).start()

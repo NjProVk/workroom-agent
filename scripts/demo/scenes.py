@@ -227,9 +227,10 @@ class Hero(Scene):
         step("edit-tests", "edit_file", {"path": "tests/test_table.py", "old_string": TESTS_OLD, "new_string": TESTS_NEW},
              thinking="A test for the rule and for a padded number."),
         step("todo-2", "todo_write", todos("completed", "completed", "in_progress")),
-        step("run-tests", "run_command", {"cmd_command": "python -m unittest -v"},
+        step("run-tests", "run_command", {"cmd_command": "python -m unittest -v", "description": "Run all the tests"},
              thinking="Run the whole suite."),
-        step("run-cli", "run_command", {"cmd_command": "python -m csv2md.cli examples/prices.csv --align lr"},
+        step("run-cli", "run_command", {"cmd_command": "python -m csv2md.cli examples/prices.csv --align lr",
+                                        "description": "Try it on the example file"},
              thinking="All four pass. One real run to see the output."),
         step("todo-3", "todo_write", todos("completed", "completed", "completed")),
     ]
@@ -268,8 +269,8 @@ class Hero(Scene):
         # Open the list of calls to watch the next edits go through without asking.
         stage.pause(400)
         stage.click(page.locator(".tool-sequence > summary").last, before=120)
-        # The commands ask each time, and the card says which command.
-        stage.caption("Commands too: you see each one before it runs")
+        # The commands ask each time: the card says what the command is for, and shows it whole.
+        stage.caption("Commands too: what it is for, and the command itself")
         for wait in (1800, 1200):
             approve = stage.wait('#question [data-action="answer"][data-value="y"]')
             stage.focus("#question", zoom=1.5)
@@ -631,7 +632,80 @@ class Customize(Scene):
         stage.stop()
 
 
+TABLE_CELL = 'style="padding:4px 0"'
+VISUAL_TABLES = f"""```visual
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+  <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)">
+    <div style="color:var(--muted);font-size:12px;margin-bottom:10px"><i data-icon="files"></i> Variant 1: as it is now</div>
+    <table style="width:100%;border-collapse:collapse;font-family:var(--font-code);font-size:12px">
+      <tr style="border-bottom:1px solid var(--line)"><td {TABLE_CELL}>item</td><td>price</td></tr>
+      <tr><td {TABLE_CELL}>espresso</td><td>2.80</td></tr>
+      <tr><td {TABLE_CELL}>flat white</td><td>3.60</td></tr>
+      <tr><td {TABLE_CELL}>croissant</td><td>2.10</td></tr>
+    </table>
+  </div>
+  <div style="border:2px solid var(--accent);border-radius:12px;padding:14px;background:var(--card)">
+    <div style="color:var(--muted);font-size:12px;margin-bottom:10px"><i data-icon="chart"></i> Variant 2: prices aligned, a total</div>
+    <table style="width:100%;border-collapse:collapse;font-family:var(--font-code);font-size:12px">
+      <tr style="border-bottom:1px solid var(--line)"><td {TABLE_CELL}>item</td><td style="text-align:right">price</td></tr>
+      <tr><td {TABLE_CELL}>espresso</td><td style="text-align:right">2.80</td></tr>
+      <tr><td {TABLE_CELL}>flat white</td><td style="text-align:right">3.60</td></tr>
+      <tr><td {TABLE_CELL}>croissant</td><td style="text-align:right">2.10</td></tr>
+      <tr style="border-top:1px solid var(--line);color:var(--accent);font-weight:600"><td {TABLE_CELL}>total</td><td style="text-align:right">8.50</td></tr>
+    </table>
+  </div>
+</div>
+<div style="display:flex;gap:8px;margin-top:12px">
+  <button id="pick-1" onclick="sendPrompt('Keep variant 1 for the README.')">Variant 1 ↗</button>
+  <button id="pick-2" onclick="sendPrompt('Use variant 2: right-aligned prices and a total row.')">Variant 2 ↗</button>
+</div>
+```"""
+
+
+class Visuals(Scene):
+    """Options asked for are drawn right in the answer, in the theme's colours; a click on one puts
+    the choice into the message box, for the user to send."""
+    prompt = "Show me two ways the price table in the README could look."
+    settings = {"planning_enabled": False, "plan_read": False}
+    side = "csv2md: two table layouts"
+    steps = [step("guide", "visual_guide", {},
+                  thinking="Two layouts are easier to compare when seen side by side. I'll draw them.")]
+    final = {"thinking": "Two small tables side by side, a button for each.",
+             "text": "Two ways to show it:\n\n" + VISUAL_TABLES + "\n\nThe second right-aligns the prices "
+                     "(`--align lr`) and adds a total row. Pick one and I'll make it so."}
+
+    def make_projects(self, base: Path):
+        return [("csv2md", csv2md(base / "csv2md", done=True))] + other_projects(base)
+
+    def run(self, stage):
+        page = stage.page
+        stage.record()
+        stage.caption("Ask for options: the agent draws them")
+        stage.pause(600)
+        stage.click("#prompt")
+        stage.type(self.prompt, delay=26)
+        stage.pause(300)
+        page.keyboard.press("Enter")
+        visual = page.locator('.code-copy-wrap[data-preview="visual"]').last
+        pick = page.frame_locator('.code-copy-wrap[data-preview="visual"] iframe').last.locator("#pick-2")
+        pick.wait_for(state="visible", timeout=90_000)
+        stage.pause(400)
+        stage.caption("Right in the answer, in your theme's colours")
+        stage.focus(visual, zoom=1.35)
+        stage.pause(2800)
+        stage.focus(None)
+        stage.caption("A click puts your choice in the message box")
+        stage.click(pick)
+        stage.pause(500)
+        stage.focus("#composer", zoom=1.4)
+        stage.pause(2400)
+        stage.focus(None)
+        page.mouse.move(*VIEW_PARK, steps=10)
+        stage.pause(900)
+        stage.stop()
+
+
 VIEW_PARK = (1400, 770)  # where the pointer rests: the lower right corner of the 1440x810 page
 
 SCENES = {"hero": Hero, "console": Console, "agents": Agents, "undo": Undo, "customize": Customize,
-          "languages": Languages}
+          "languages": Languages, "visuals": Visuals}

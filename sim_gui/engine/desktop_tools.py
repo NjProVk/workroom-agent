@@ -84,6 +84,8 @@ class DesktopTools:
             "terminal_read": {"read_only": True},
             # A scheme block asking the block before it: a question, like ask_parent_agent; no approval.
             "ask_previous_block": {"read_only": True},
+            # Only returns the rules for drawing a visual in the answer.
+            "visual_guide": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -440,6 +442,11 @@ class DesktopTools:
             self.notifications_ready = True
             additions.append(StructuredTool.from_function(send_notification, name="send_notification",
                                                           description=send_notification_doc()))
+        # Visuals in the answer (Settings -> Agent): a short description in every request, the rules
+        # only when the agent is about to draw.
+        if self.options.get("visuals", True):
+            from sim_gui.engine.visual_guide import VISUAL_TOOL_DOC, visual_guide
+            additions.append(StructuredTool.from_function(visual_guide, name="visual_guide", description=VISUAL_TOOL_DOC))
         if self.options.get("use_mcp"):
             additions.append(StructuredTool.from_function(coroutine=self.change_owned, name="session_mcp",
                              description="Add or update a session MCP using a local Python script or private-IP HTTP endpoint. Actions: add, restart, disable, remove. Only session-owned servers can be changed."))

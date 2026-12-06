@@ -713,7 +713,11 @@
       const facts = [t("backgroundStatus_" + task.status) || task.status, duration(spent)];
       if (!running && task.exit_code !== null && task.exit_code !== undefined) facts.push(`${t("backgroundExitCode")} ${task.exit_code}`);
       const open = backgroundOpen.has(task.id);
-      return `<div class="background-row ${escape(task.status)}" data-task="${escape(task.id)}"><div class="background-head"><span class="background-dot"></span><code title="${escape(task.label)}">${escape(task.label || task.id)}</code><small>${escape(facts.join(" · "))}</small>` +
+      // What the agent said the command is for, above the command itself.
+      const what = task.description
+        ? `<span class="background-what"><strong>${escape(task.description)}</strong><code title="${escape(task.label)}">${escape(task.label || task.id)}</code></span>`
+        : `<code title="${escape(task.label)}">${escape(task.label || task.id)}</code>`;
+      return `<div class="background-row ${escape(task.status)}" data-task="${escape(task.id)}"><div class="background-head"><span class="background-dot"></span>${what}<small>${escape(facts.join(" · "))}</small>` +
         `<button class="btn small" data-action="background-output" data-task="${escape(task.id)}">${escape(t(open ? "backgroundHideOutput" : "backgroundOutput"))}</button>` +
         (running ? `<button class="btn small danger" data-action="background-stop" data-task="${escape(task.id)}">${icon("stop")}${escape(t("backgroundStop"))}</button>` : "") +
         `</div>${open ? `<pre class="background-output" data-output="${escape(task.id)}">${escape(body.querySelector(`[data-output="${CSS.escape(task.id)}"]`)?.textContent || "…")}</pre>` : ""}</div>`;
@@ -786,6 +790,14 @@
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : ""),
     defer: () => { renderDeferred = true; },
     error: (exc) => toast(exc.message || String(exc), true),
+    // A button in the agent's visual (sendPrompt): the text goes into the message box, after what
+    // is typed there already; the user sends it.
+    fillPrompt: (text) => {
+      const typed = $("#prompt").value.replace(/\s+$/, "");
+      setPrompt(typed ? `${typed}\n\n${text}` : text);
+      saveDraft();
+      renderComposer();
+    },
   });
   const setMarkup = Transcript.markup;
   const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup });
@@ -1340,6 +1352,9 @@
       ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
         view.notes.map((note) => `<p>${escape(note)}</p>`).join("")
       : escape(question.message);
+    // What the agent says the command is for: a line above the command, which stays the main thing.
+    const purpose = !isText ? Transcript.commandPurpose(question.call) : "";
+    const said = purpose ? `<p class="question-purpose">${icon("chat")}<span>${escape(t("commandPurpose").replace("{text}", purpose))}</span></p>` : "";
     // Why the main agent passed a subagent's question or approval on to the user.
     const note = question.note ? `<p class="question-note">${icon("agents")} ${escape(t("parentLeftToYou"))}: ${escape(question.note)}</p>` : "";
     const deadline = question.deadline ? `<p class="question-deadline">${icon("clock")}<span></span></p>` : "";
@@ -1348,7 +1363,7 @@
       ? `<div class="question-options" role="group" aria-label="${escape(t("questionOptions"))}">${question.options.map((option, index) =>
         `<button class="btn question-option" data-action="answer" data-value="option" data-index="${index}"><kbd>${index + 1}</kbd><span>${escape(option)}</span></button>`).join("")}</div>`
       : "";
-    target.innerHTML = `<div class="question-header">${icon(isText ? "chat" : "shield")}${escape(view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t("answer"))}</button><button class="btn" data-action="answer" data-value="">${escape(t("cancel"))}</button>` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    target.innerHTML = `<div class="question-header">${icon(isText ? "chat" : "shield")}${escape(view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t("answer"))}</button><button class="btn" data-action="answer" data-value="">${escape(t("cancel"))}</button>` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
   }
 
@@ -3652,6 +3667,7 @@
           ) +
           toggle("use_rag", "rag", "ragHelp") +
           toggle("deep_research", "research", "researchHelp") +
+          toggle("visuals", "visualsUse", "visualsHelp") +
           toggle("vision_enabled", "vision", "visionHelp");
         break;
       case "subagents":

@@ -6,6 +6,23 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Visuals in answers (Settings → Agent, on): the agent can draw a mockup, a diagram, options side
+  by side or a small chart right in its answer, in your theme's colours and with the app's icons.
+  Buttons in a visual put a reply into the message box, after what you have typed; you send it. A
+  visual runs in a sandbox that reaches neither the app nor the internet, and its code is one click
+  away. Every request carries about 130 tokens for it; the rules for drawing come only when the
+  agent draws.
+- The agent can say in a few words what a console command is for ("Dev server for the site"). Those
+  words head the command in the chat and in the list of background commands, and are a line above
+  it on the approval card; the command itself is always shown too.
+
+### Fixed
+
+- A command's approval card read "timeout None s" when the agent gave no time limit; it now says the
+  limit the command really gets.
+
 ## [0.5.4] - 2026-12-06
 
 ### Changed

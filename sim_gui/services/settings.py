@@ -48,7 +48,7 @@ DEFAULTS = {
     "engine_path": str(DEFAULT_ENGINE), "python_path": "", "theme": "light", "language": "en",
     "font_size": 15, "ui_scale": 100, "worktree_mode": "off", "default_project": "", "mode": "agent", "permission_mode": "default",
     "use_rag": False, "use_mcp": False, "mcp_enabled": [], "tools_memory": False,
-    "persistent_memory": True, "deep_research": False, "use_think": False,
+    "persistent_memory": True, "deep_research": False, "visuals": True, "use_think": False,
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
     "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",

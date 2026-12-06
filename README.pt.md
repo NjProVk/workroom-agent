@@ -59,6 +59,12 @@ Cada chat tem seu próprio shell (PowerShell no Windows, bash no Linux), até um
 
 ![Você executa um comando e o agente continua no mesmo console](docs/media/console.gif)
 
+### O agente desenha o que as palavras não conseguem dizer
+
+Peça opções e o agente as desenha na própria resposta, com as cores do seu tema. Ele pode desenhar um mockup, um diagrama ou um gráfico pequeno, ou mostrar variantes lado a lado. Um botão no desenho coloca sua escolha no campo de mensagem para você enviar. O desenho roda em um ambiente isolado, sem acesso ao aplicativo nem à internet. Você pode ver o código com um clique.
+
+![Duas disposições de uma tabela desenhadas na resposta. Um clique em uma delas coloca a escolha no campo de mensagem](docs/media/visuals.gif)
+
 ### Cada subagente em sua própria aba
 
 Delegue partes da tarefa a subagentes. Cada um tem uma conversa em sua própria aba. Você pode acompanhar a leitura e o raciocínio enquanto o agente principal espera ou deixá-lo trabalhar em segundo plano. O agente principal reúne os resultados. Com os slots do llama.cpp ativados, o subagente usa um slot livre ou o cache do chat fica salvo no disco do servidor enquanto isso. Assim o chat não precisa ser lido de novo depois.
@@ -209,6 +215,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Dois chats lado a lado, um índice para chats longos, marcadores e busca com filtros em todos os chats.
 - Edite, exclua ou reenvie uma mensagem. Abra uma ramificação a partir de qualquer mensagem. Gere uma resposta novamente e preserve as anteriores como variantes.
 - «Perguntar sobre isto»: selecione um trecho da resposta para citá-lo em sua próxima mensagem.
+- Elementos visuais nas respostas, com mockups, diagramas e gráficos pequenos nas cores do seu tema e botões que inserem uma resposta no campo de mensagem.
 - Caminhos de arquivos em respostas são links. Eles abrem o arquivo na linha certa ou mostram suas alterações.
 - Arraste ou cole imagens e arquivos.
 - Importe sessões do console do motor e exporte chats em Markdown ou HTML.
@@ -220,6 +227,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 <summary><b>O agente em ação</b></summary>
 
 - Modos de permissão (perguntar antes de alterar, aceitar edições, apenas planejar ou acesso total) e regras para permitir, perguntar ou negar.
+- Uma breve explicação do agente sobre a finalidade de cada comando, exibida acima do comando no chat, na lista de comandos em segundo plano e no cartão de permissão.
 - Uma etapa de planejamento antes de cada turno que pode ler o projeto. Você pode ativá-la ou desativá-la a cada mensagem.
 - Lista de tarefas do agente atualizada em tempo real acima do campo de mensagem.
 - `/goal <condition>` mantém o chat trabalhando turno após turno até uma verificação confirmar que a condição foi atendida.

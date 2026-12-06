@@ -63,6 +63,15 @@ in the same shell, and you watch them land.
 
 ![You run a command, the agent goes on from it in the same console](docs/media/console.gif)
 
+### It draws what words cannot say
+
+Ask for options and the agent draws them right in its answer: a mockup, variants side by side, a
+diagram or a small chart, in your theme's colours. A button in the drawing puts your choice into the
+message box, for you to send. The drawing runs in a sandbox that reaches neither the app nor the
+internet, and its code is one click away.
+
+![Two layouts of a table drawn in the answer; a click on one puts the choice in the message box](docs/media/visuals.gif)
+
 ### Subagents, each in a tab of its own
 
 Hand parts of a task to subagents. Each one gets its own conversation in its own tab — watch it read
@@ -264,6 +273,8 @@ replaces the app's folder.
 - Edit, delete or resend a message; branch a new chat from any message; write an answer again and keep
   the earlier ones as variants.
 - "Ask about this": select text in an answer to quote it in your next message.
+- Visuals in answers: mockups, diagrams and small charts drawn in your theme, with buttons that put
+  a reply into the message box.
 - File paths in answers are links: they open the file at the line, or its changes.
 - Images and files by drag and drop or paste.
 - Import sessions from the engine's command line; export a chat as Markdown or HTML.
@@ -275,6 +286,8 @@ replaces the app's folder.
 <summary><b>The agent at work</b></summary>
 
 - Permission modes (ask before changes, accept edits, plan only, full access) and allow / ask / deny rules.
+- A few words from the agent on what each command is for, above the command in the chat, the list of
+  background commands and the approval card.
 - A planning step before each turn that may read the project, switchable per message.
 - The agent's task list, live, above the message field.
 - `/goal <condition>` — the chat keeps working turn after turn until a check says the condition is met.

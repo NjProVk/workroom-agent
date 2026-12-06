@@ -1788,6 +1788,16 @@ summary::-webkit-details-marker {
   flex: 1;
   font-size: calc(10px * var(--text-scale, 1));
 }
+/* A command named by what the agent said it is for: words, not code, and room left for the command. */
+.tool-name.tool-purpose {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
+}
 .tool-state {
   margin-left: auto;
   font-size: calc(9px * var(--text-scale, 1));
@@ -3365,6 +3375,21 @@ body.scrollbar-drag iframe {
   font-size: 12px;
   color: var(--muted);
 }
+/* What the agent says a command is for: a quiet line above the command it is asked to run. */
+.question-purpose {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 15px 0;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.question-purpose svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
 .subagent-messages {
   padding: 19px 15px;
 }
@@ -4478,6 +4503,48 @@ textarea.tall {
   border-radius: 9px;
   background: #fff;
 }
+/* The agent's visual: drawn on the chat itself in the theme's colours, with its code and copy
+   buttons shown on hover. */
+.code-copy-wrap[data-preview="visual"] .code-render {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  margin: 8px 0 12px;
+}
+.code-copy-wrap[data-preview="visual"]:has(.code-render) > button {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.code-copy-wrap[data-preview="visual"]:hover > button,
+.code-copy-wrap[data-preview="visual"] > button:focus-visible {
+  opacity: 1;
+}
+.visual-drawing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  animation: visual-drawing 1.6s ease-in-out infinite;
+}
+.visual-drawing svg {
+  width: 15px;
+  height: 15px;
+}
+@keyframes visual-drawing {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visual-drawing {
+    animation: none;
+  }
+}
 
 /* Mode, beside the permission mode: planning, deep research and the system prompt in one menu.
    The badge counts what differs from the usual. */
@@ -5386,6 +5453,24 @@ body.dropping .composer {
 .background-head small {
   color: var(--muted);
   white-space: nowrap;
+}
+/* What the agent said the command is for, with the command under it. */
+.background-what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.background-what strong {
+  font-weight: 600;
+  font-size: calc(12px * var(--text-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.background-what code {
+  color: var(--muted);
 }
 .background-dot {
   flex: none;

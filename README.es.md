@@ -59,6 +59,12 @@ Cada chat tiene su propio shell (PowerShell en Windows, bash en Linux), incluso 
 
 ![Ejecutas un comando y el agente continúa en la misma consola](docs/media/console.gif)
 
+### El agente dibuja lo que no se puede decir con palabras
+
+Pide opciones y el agente las dibuja en su respuesta con los colores de tu tema. Puede dibujar una maqueta, un diagrama o un gráfico pequeño, o mostrar variantes una al lado de otra. Un botón en el dibujo coloca tu elección en el cuadro de texto para que la envíes. El dibujo se ejecuta en un entorno aislado sin acceso a la aplicación ni a Internet. Puedes ver su código con un clic.
+
+![Dos diseños de una tabla dibujados en la respuesta. Al pulsar uno, la elección se inserta en el cuadro de texto](docs/media/visuals.gif)
+
 ### Cada subagente en su propia pestaña
 
 Delega partes de una tarea en subagentes. Cada uno tiene su propia conversación en una pestaña. Puedes ver cómo lee y razona mientras espera el agente principal, o dejarlo trabajar en segundo plano. El agente principal reúne los resultados. Con los slots de llama.cpp activados, el subagente toma uno libre o se guarda temporalmente la caché del chat en el disco del servidor. Así no hace falta volver a leer el chat después.
@@ -209,6 +215,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Dos chats en paralelo, un índice para los chats largos, marcadores y búsqueda con filtros en todos los chats.
 - Edita, elimina o vuelve a enviar un mensaje. Abre una rama de chat a partir de cualquier mensaje. Genera otra respuesta conservando las anteriores como variantes.
 - «Preguntar sobre esto»: selecciona texto de una respuesta para citarlo en tu siguiente mensaje.
+- Elementos visuales en las respuestas, con maquetas, diagramas y gráficos pequeños en los colores de tu tema y botones que insertan una respuesta en el cuadro de texto.
 - Las rutas de archivos en respuestas son enlaces. Abren el archivo en la línea indicada o muestran sus cambios.
 - Arrastra o pega imágenes y archivos.
 - Importa sesiones de la consola del motor y exporta chats en Markdown o HTML.
@@ -220,6 +227,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 <summary><b>El agente en acción</b></summary>
 
 - Modos de permisos (preguntar antes de cambiar, aceptar ediciones, solo planificar o acceso completo) y reglas para permitir, preguntar o denegar.
+- Una breve explicación del agente sobre la finalidad de cada comando, encima del comando en el chat, en la lista de comandos en segundo plano y en la tarjeta de permiso.
 - Un paso de planificación antes de cada turno que puede leer el proyecto. Puedes activarlo o desactivarlo para cada mensaje.
 - Lista de tareas del agente actualizada en directo sobre el cuadro de texto.
 - `/goal <condition>` mantiene al chat trabajando turno tras turno hasta que una comprobación confirma que se cumple la condición.

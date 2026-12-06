@@ -22,6 +22,12 @@ window.Transcript = (() => {
     if (/search|grep|find/i.test(name)) return "search";
     return "files";
   }
+  /* What a console command is for, in the agent's words (run_command's description): shown beside
+     the command, never instead of it. Other tools' own "description" arguments mean other things. */
+  function commandPurpose(call) {
+    if (call?.name !== "run_command") return "";
+    return String(call.args?.description || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  }
   function build(tag, className, html = "") {
     const node = document.createElement(tag);
     node.className = className;
@@ -83,11 +89,44 @@ window.Transcript = (() => {
   const SVG_PAGE = "<!doctype html><html><head><meta charset='utf-8'><style>html,body{margin:0}body{padding:10px;display:flex;" +
     "justify-content:center;align-items:center}svg{max-width:100%;height:auto;max-height:640px}</style></head><body>";
   const shownRenders = new Set();
+  // A visual (```visual) is drawn unless its code was asked for.
+  const codeShown = new Set();
   const frameSources = new WeakMap();
+  let fillPrompt = null;
+
+  /* A visual from the agent (a mockup, a diagram, a small chart): an HTML fragment drawn in the
+     chat in the app's own colours, so it follows the theme, with the app's icons (data-icon) and
+     sendPrompt(text), which puts the text into the message box for the user to send. */
+  const VISUAL_VARS = ["--bg", "--sidebar", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--hover",
+    "--accent", "--accent-hover", "--accent-soft", "--on-accent", "--green", "--danger", "--warn", "--code",
+    "--font-ui", "--font-serif", "--font-code", "--text-scale"];
+  const VISUAL_STYLE = "html,body{margin:0;background:transparent}*{box-sizing:border-box}" +
+    "body{padding:2px;font-family:var(--font-ui);font-size:calc(13px * var(--text-scale,1));line-height:1.55;color:var(--ink)}" +
+    "h1,h2,h3,h4{font-weight:600;line-height:1.3;margin:0 0 .5em}p{margin:0 0 .6em}" +
+    "button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}" +
+    "button:hover{background:var(--hover)}" +
+    "input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}" +
+    "input[type=range]{accent-color:var(--accent);padding:0;border:0;background:transparent}" +
+    "a{color:var(--accent)}code{font-family:var(--font-code);font-size:.92em}" +
+    "[data-icon]{display:inline-flex;align-items:center;vertical-align:-.15em}[data-icon] svg{width:1.1em;height:1.1em;stroke-width:1.8}";
+  const VISUAL_HEAD = "<script>window.sendPrompt=(text)=>parent.postMessage({visualPrompt:String(text).slice(0,4000)},'*');<\/script>";
+
+  function visualPage(code, icon, after = "") {
+    const root = getComputedStyle(document.documentElement);
+    const theme = VISUAL_VARS.map((name) => `${name}:${root.getPropertyValue(name).trim() || "initial"}`).join(";");
+    const icons = {};
+    for (const [, name] of code.matchAll(/data-icon=["']?([\w-]+)/g)) icons[name] = icon(name);
+    const hydrate = "<script>(()=>{const icons=" + JSON.stringify(icons).replace(/</g, "\\u003c") + ";" +
+      "const fill=(root)=>root.querySelectorAll('[data-icon]').forEach((node)=>{const svg=icons[node.dataset.icon];if(svg&&!node.firstElementChild)node.innerHTML=svg;});" +
+      "fill(document);new MutationObserver(()=>fill(document)).observe(document.body,{childList:true,subtree:true});})()<\/script>";
+    return `<!doctype html><html><head><meta charset='utf-8'><style>:root{${theme};color-scheme:${root.colorScheme || "normal"}}` +
+      `${VISUAL_STYLE}</style>${VISUAL_HEAD}</head><body>${code}${hydrate}${after}</body></html>`;
+  }
 
   function previewKind(code) {
     const language = (/language-([\w-]+)/.exec(code.className) || [])[1]?.toLowerCase() || "";
     const start = code.textContent.trimStart().slice(0, 120).toLowerCase();
+    if (language === "visual") return "visual";
     if (language === "svg" || (["xml", "html", ""].includes(language) && start.startsWith("<svg"))) return "svg";
     if (["html", "htm", "xhtml"].includes(language) || (!language && /^<(!doctype html|html)/.test(start))) return "html";
     return "";
@@ -98,36 +137,60 @@ window.Transcript = (() => {
     if (!frame) return;
     if (event.data?.previewReady) frame.contentWindow.postMessage({ preview: frameSources.get(frame) || "" }, "*");
     else if (typeof event.data?.previewHeight === "number")
-      frame.style.height = Math.min(900, Math.max(60, Math.round(event.data.previewHeight))) + "px";
+      frame.style.height = Math.min(900, Math.max(40, Math.round(event.data.previewHeight))) + "px";
+    // Only a visual, and only right after a click in it (the frame then holds the focus): a
+    // drawing cannot fill the message box on its own while it loads.
+    else if (typeof event.data?.visualPrompt === "string" && frame.closest('[data-preview="visual"]') &&
+             document.activeElement === frame && fillPrompt)
+      fillPrompt(event.data.visualPrompt.slice(0, 4000));
   });
 
   function create(options) {
     const { icon, escape, t, markdown, rpc, error } = options;
+    if (options.fillPrompt) fillPrompt = options.fillPrompt;
+
+    function frameSource(kind, text) {
+      if (kind === "visual") return visualPage(text, icon, REPORT_HEIGHT);
+      return (kind === "svg" ? SVG_PAGE + text + "</body></html>" : text) + REPORT_HEIGHT;
+    }
 
     function setRender(wrap, shown) {
       const pre = wrap.querySelector("pre");
       const text = pre.textContent;
       const button = wrap.querySelector(".code-preview");
       let frame = wrap.querySelector("iframe.code-render");
+      wrap.querySelector(".visual-drawing")?.remove();
       if (shown && !frame) {
         frame = document.createElement("iframe");
         frame.className = "code-render";
         frame.setAttribute("sandbox", "allow-scripts");
         frame.setAttribute("referrerpolicy", "no-referrer");
         frame.title = t("renderedCode");
-        frameSources.set(frame, (wrap.dataset.preview === "svg" ? SVG_PAGE + text + "</body></html>" : text) + REPORT_HEIGHT);
-        frame.src = "preview.html";
+        frameSources.set(frame, frameSource(wrap.dataset.preview, text));
+        // A visual may load and send nothing (visual.html); code the user opens may (preview.html).
+        frame.src = wrap.dataset.preview === "visual" ? "visual.html" : "preview.html";
         pre.after(frame);
       } else if (!shown && frame) frame.remove();
       pre.hidden = shown;
-      shownRenders[shown ? "add" : "delete"](text);
+      if (wrap.dataset.preview === "visual") codeShown[shown ? "delete" : "add"](text);
+      else shownRenders[shown ? "add" : "delete"](text);
+      button.hidden = false;
       button.innerHTML = icon(shown ? "code" : "eye");
       button.title = t(shown ? "showCode" : "showRender");
       button.setAttribute("aria-label", button.title);
       button.classList.toggle("active", shown);
     }
 
-    function enhanceCode(root) {
+    /* A visual still being written: no frame yet (it would be drawn again at every word), only
+       a note that it is coming. */
+    function setDrawing(wrap) {
+      wrap.querySelector("pre").hidden = true;
+      wrap.querySelector(".code-preview").hidden = true;
+      if (!wrap.querySelector(".visual-drawing"))
+        wrap.append(build("div", "visual-drawing", `${icon("chart")}<span>${escape(t("visualDrawing"))}</span>`));
+    }
+
+    function enhanceCode(root, open = false) {
       for (const pre of root.querySelectorAll("pre")) {
         if (pre.parentNode.classList?.contains("code-copy-wrap") || !pre.querySelector("code")) continue;
         const wrap = build("div", "code-copy-wrap");
@@ -145,13 +208,14 @@ window.Transcript = (() => {
         toggle.type = "button";
         toggle.dataset.action = "preview-code";
         wrap.append(toggle);
-        setRender(wrap, shownRenders.has(pre.textContent));
+        if (kind === "visual" && open) setDrawing(wrap);
+        else setRender(wrap, kind === "visual" ? !codeShown.has(pre.textContent) : shownRenders.has(pre.textContent));
       }
     }
 
-    function appendHtml(node, html) {
+    function appendHtml(node, html, open = false) {
       const content = fragment(html);
-      enhanceCode(content);
+      enhanceCode(content, open);
       const nodes = [...content.childNodes];
       node.append(content);
       return nodes;
@@ -173,7 +237,8 @@ window.Transcript = (() => {
         stream.stable = boundary;
       }
       const rest = text.slice(stream.stable);
-      if (rest.trim()) stream.tail = appendHtml(node, markdown(rest, true));
+      // The tail may end inside a visual still being written: it is drawn once it is complete.
+      if (rest.trim()) stream.tail = appendHtml(node, markdown(rest, true), true);
       stream.text = text;
     }
 
@@ -374,9 +439,15 @@ window.Transcript = (() => {
               : block.state === "interrupted"
                 ? "interrupted"
                 : "done";
+        // A command the agent said a few words about ("Dev server for the site"): those words
+        // name the row, the command stays beside them.
+        const purpose = commandPurpose(block);
+        const name = purpose
+          ? `<span class="tool-name tool-purpose" title="${escape(toolTitle(block.name))}">${escape(purpose)}</span>`
+          : `<span class="tool-name">${escape(toolTitle(block.name))}</span>`;
         markup(
           view.summary,
-          `${icon(toolIcon(block.name))}<span class="tool-name">${escape(toolTitle(block.name))}</span><span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span><span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
+          `${icon(toolIcon(block.name))}${name}<span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span><span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
         );
         if (node.open) toolBody(view);
       } else if (block.type === "thinking") {
@@ -711,5 +782,5 @@ window.Transcript = (() => {
     }
     return { update, toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
   }
-  return { create, toolIcon, markup, reconcile, stableBoundary };
+  return { create, toolIcon, commandPurpose, markup, reconcile, stableBoundary };
 })();

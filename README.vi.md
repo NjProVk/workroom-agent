@@ -59,6 +59,12 @@ Mỗi cuộc trò chuyện có shell riêng (PowerShell trên Windows, bash trê
 
 ![Bạn chạy một lệnh rồi tác nhân tiếp tục trong cùng bảng điều khiển](docs/media/console.gif)
 
+### Tác nhân vẽ những điều không thể diễn đạt bằng lời
+
+Hãy yêu cầu các lựa chọn, tác nhân sẽ vẽ ngay trong câu trả lời bằng màu của giao diện bạn đang dùng. Tác nhân có thể vẽ bản mẫu, sơ đồ hoặc biểu đồ nhỏ, hay đặt các phương án cạnh nhau. Một nút trong hình chèn lựa chọn của bạn vào ô nhập tin nhắn để bạn gửi. Hình chạy trong môi trường cách ly, không thể truy cập ứng dụng hay Internet. Bạn có thể xem mã bằng một cú nhấp.
+
+![Hai bố cục của một bảng được vẽ trong câu trả lời. Nhấp vào một bố cục sẽ đưa lựa chọn đó vào ô nhập tin nhắn](docs/media/visuals.gif)
+
 ### Mỗi tác nhân phụ có một tab riêng
 
 Giao từng phần của tác vụ cho các tác nhân phụ. Mỗi tác nhân phụ có một cuộc trò chuyện trong tab riêng. Bạn có thể xem tác nhân phụ đọc và suy luận trong lúc tác nhân chính chờ, hoặc để nó chạy nền. Tác nhân chính tập hợp kết quả. Khi bật các slot của llama.cpp, tác nhân phụ dùng một slot trống hoặc bộ nhớ đệm của cuộc trò chuyện được lưu tạm trên ổ đĩa máy chủ để không phải đọc lại sau đó.
@@ -209,6 +215,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Hai cuộc trò chuyện cạnh nhau, mục lục cho cuộc trò chuyện dài, dấu trang và tìm kiếm qua mọi cuộc trò chuyện với bộ lọc.
 - Chỉnh sửa, xóa hoặc gửi lại tin nhắn. Tách một cuộc trò chuyện mới từ bất kỳ tin nhắn nào. Tạo lại câu trả lời và giữ các bản trước.
 - “Hỏi về nội dung này”: chọn văn bản trong câu trả lời để trích dẫn trong tin nhắn tiếp theo.
+- Nội dung trực quan trong câu trả lời gồm bản mẫu, sơ đồ và biểu đồ nhỏ theo màu giao diện của bạn, với các nút chèn câu trả lời vào ô nhập tin nhắn.
 - Đường dẫn trong câu trả lời là liên kết. Nhấp để mở tệp tại dòng cần xem hoặc xem các thay đổi.
 - Kéo thả hoặc dán hình ảnh và tệp.
 - Nhập phiên từ dòng lệnh của bộ máy, xuất cuộc trò chuyện dưới dạng Markdown hoặc HTML.
@@ -220,6 +227,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 <summary><b>Tác nhân làm việc</b></summary>
 
 - Các chế độ cấp quyền (hỏi trước khi thay đổi, chấp nhận chỉnh sửa, chỉ lập kế hoạch hoặc toàn quyền) và quy tắc cho phép, hỏi và từ chối.
+- Mô tả ngắn của tác nhân về mục đích của từng lệnh, hiển thị phía trên lệnh trong cuộc trò chuyện, danh sách lệnh chạy nền và thẻ phê duyệt.
 - Bước lập kế hoạch trước mỗi lượt có thể đọc dự án và có thể bật tắt theo từng tin nhắn.
 - Danh sách việc cần làm của tác nhân cập nhật trực tiếp phía trên ô soạn tin.
 - `/goal <condition>` duy trì công việc qua từng lượt cho tới khi kiểm tra xác nhận điều kiện đã đạt.

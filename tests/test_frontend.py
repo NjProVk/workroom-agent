@@ -2100,3 +2100,129 @@ def test_the_right_panel_stays_in_the_window_at_a_large_scale(page, width, heigh
     page.evaluate("document.getElementById('header-project').textContent = 'chat-20261202-164512-a-long-folder-name'")
     probe_layout(page)
     assert page.evaluate("layoutProbe.overlaps(document.querySelector('.topbar'), '.surface-tabs > *, .topbar-actions > *')") == []
+
+
+VISUAL = """```visual
+<div style="border:2px solid var(--accent);border-radius:12px;padding:12px;background:var(--card)">
+  <span id="accent" style="color:var(--accent)"><i data-icon="sliders"></i> Mode</span>
+</div>
+<button id="pick" onclick="sendPrompt('Build variant 2')">Variant 2</button>
+<script>sendPrompt('on its own');</script>
+```"""
+
+
+def test_the_agents_visual_is_drawn_in_the_theme_and_its_button_fills_the_prompt(page):
+    """A ```visual block is drawn at once in a sandbox, in the theme's colours and with the app's
+    icons; its button puts the text after the draft in the message box (never on its own), and its
+    code is one click away. While it is still being written, only a note shows."""
+    page.locator('[data-action="session"]').click()
+    # Still being written: no frame yet.
+    page.evaluate("""(text) => {
+      const message = window.__fixture.session.messages.at(-1);
+      message.complete = false;
+      message.blocks = [{type: 'content', text: 'Two layouts:\\n\\n' + text.split('\\n').slice(0, 3).join('\\n')}];
+      window.__fixture.session.status = 'running';
+      window.__fixture.emit();
+    }""", VISUAL)
+    expect(page.locator('.visual-drawing')).to_be_visible()
+    expect(page.locator('.code-copy-wrap[data-preview="visual"] iframe')).to_have_count(0)
+    # Written: drawn.
+    page.evaluate("""(text) => {
+      const message = window.__fixture.session.messages.at(-1);
+      message.complete = true;
+      message.blocks = [{type: 'content', text: 'Two layouts:\\n\\n' + text + '\\n\\nWhich one?'}];
+      window.__fixture.session.status = 'idle';
+      window.__fixture.emit();
+    }""", VISUAL)
+    wrap = page.locator('.code-copy-wrap[data-preview="visual"]')
+    expect(wrap.locator('pre')).to_be_hidden()
+    expect(page.locator('.visual-drawing')).to_have_count(0)
+    assert wrap.locator('iframe').get_attribute('sandbox') == 'allow-scripts'
+    # Nothing from outside: its page loads and sends nothing.
+    assert wrap.locator('iframe').get_attribute('src') == 'visual.html'
+    policy = (ROOT / "sim_gui/frontend/visual.html").read_text(encoding="utf-8")
+    assert "default-src 'none'" in policy and "https:" not in policy and "connect-src" not in policy
+    frame = page.frame_locator('.code-copy-wrap[data-preview="visual"] iframe')
+    expect(frame.locator('#accent [data-icon] svg')).to_have_count(1)
+    accent = page.evaluate("""() => { const probe = document.createElement('span'); probe.style.color = 'var(--accent)';
+      document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }""")
+    assert frame.locator('#accent').evaluate("node => getComputedStyle(node).color") == accent
+    # The script's own call while loading changes nothing; a click adds to the draft.
+    prompt = page.locator('#prompt')
+    prompt.fill('My notes')
+    frame.locator('#pick').click()
+    expect(prompt).to_have_value('My notes\n\nBuild variant 2')
+    # Its code, and back.
+    wrap.hover()
+    wrap.locator('[data-action="preview-code"]').click()
+    expect(wrap.locator('pre')).to_be_visible()
+    expect(wrap.locator('iframe')).to_have_count(0)
+    wrap.locator('[data-action="preview-code"]').click()
+    expect(wrap.locator('iframe')).to_have_count(1)
+
+
+def test_the_visual_guides_examples_draw_with_all_their_icons(page):
+    """The model learns from the guide's examples: each of them is drawn, every icon in it found."""
+    from sim_gui.engine.visual_guide import VISUAL_GUIDE
+    examples = re.findall(r"```visual\n(.*?)```", VISUAL_GUIDE, re.S)[1:]  # the first is only the form
+    assert len(examples) >= 2
+    page.locator('[data-action="session"]').click()
+    page.evaluate("(text) => { const m = window.__fixture.session.messages.at(-1); m.blocks = [{type: 'content', text}];"
+                  " window.__fixture.emit(); }", "\n\n".join("```visual\n" + body + "```" for body in examples))
+    expect(page.locator('.code-copy-wrap[data-preview="visual"] iframe')).to_have_count(len(examples))
+    for index, body in enumerate(examples):
+        frame = page.frame_locator('.code-copy-wrap[data-preview="visual"] iframe').nth(index)
+        expect(frame.locator("[data-icon] svg")).to_have_count(body.count("data-icon="))
+
+
+def test_a_command_shows_what_the_agent_said_it_is_for(page):
+    """run_command's description: it names the row in the chat, heads the command in the list of
+    background commands, and is a quiet line above the command on the approval card, where the
+    command stays the main thing. A command without one looks as before."""
+    page.locator('[data-action="session"]').click()
+    page.evaluate("""() => {
+      const s = window.__fixture.session, m = s.messages.at(-1), now = Date.now() / 1000;
+      m.blocks.push({type: 'tool', id: 't-dev', name: 'run_command', state: 'running',
+        args: {cmd_command: 'npm run dev -- --port 5173', description: 'Dev server for the site', background: true}});
+      m.blocks.push({type: 'tool', id: 't-git', name: 'run_command', state: 'done', args: {cmd_command: 'git status'}});
+      s.background_tasks = [
+        {id: 'b1', label: 'npm run dev -- --port 5173', description: 'Dev server for the site', status: 'running',
+         started: now - 60, ended: null, exit_code: null, output: ''},
+        {id: 'b2', label: 'python -m http.server', description: '', status: 'completed', started: now - 9, ended: now - 3,
+         exit_code: 0, output: ''}];
+      s.status = 'waiting';
+      s.question = {id: 'q-rm', kind: 'tool_confirm', message: 'raw',
+        call: {name: 'run_command', args: {cmd_command: 'rm -rf dist build', description: 'Remove the old builds'}},
+        view: {title: 'Run in the console', rows: [['Command', 'rm -rf dist build']], notes: [], options: {}}};
+      window.__fixture.emit();
+    }""")
+    # The finished answer's work is folded twice (the work, then its run of calls): unfold both.
+    expect(page.locator("#question .question-purpose")).to_be_visible()
+    for selector in [".work-group:not([open]) > .work-summary", "details.tool-sequence:not([open]) > summary"]:
+        for _ in range(8):  # one at a time: each opened one leaves the list
+            folded = page.locator(selector + ":visible")
+            if not folded.count():
+                break
+            folded.first.click()
+    row = page.locator(".tool-block summary").filter(has_text="npm run dev")
+    expect(row.locator(".tool-purpose")).to_have_text("Dev server for the site")
+    expect(row.locator(".tool-description")).to_have_text("npm run dev -- --port 5173")
+    plain = page.locator(".tool-block summary").filter(has_text="git status")
+    expect(plain.locator(".tool-purpose")).to_have_count(0)
+    expect(plain.locator(".tool-name")).to_have_text("run_command")
+    card = page.locator("#question")
+    expect(card.locator(".question-purpose")).to_have_text("Агент пишет: «Remove the old builds»")
+    expect(card.locator(".question-facts")).to_contain_text("rm -rf dist build")
+    page.locator("#background-chip").click()
+    described = page.locator(".background-row[data-task='b1'] .background-what")
+    expect(described.locator("strong")).to_have_text("Dev server for the site")
+    expect(described.locator("code")).to_have_text("npm run dev -- --port 5173")
+    expect(page.locator(".background-row[data-task='b2'] .background-what")).to_have_count(0)
+    expect(page.locator(".background-row[data-task='b2'] code")).to_have_text("python -m http.server")
+
+
+def test_the_visual_guide_names_only_icons_the_app_has():
+    from sim_gui.engine.visual_guide import VISUAL_GUIDE, VISUAL_ICONS
+    names = set(re.findall(r'^\s{4}"?([a-z][\w-]*)"?:', (ROOT / "sim_gui/frontend/icons.js").read_text(encoding="utf-8"), re.M))
+    assert set(VISUAL_ICONS) <= names
+    assert ", ".join(VISUAL_ICONS) in VISUAL_GUIDE

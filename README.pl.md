@@ -59,6 +59,12 @@ Każdy czat ma własną powłokę (PowerShell w Windows, bash w Linuxie), nawet 
 
 ![Uruchamiasz polecenie, a agent kontynuuje w tej samej konsoli](docs/media/console.gif)
 
+### Agent rysuje to, czego nie da się wyrazić słowami
+
+Poproś o opcje, a agent narysuje je bezpośrednio w odpowiedzi, w kolorach Twojego motywu. Może narysować makietę, diagram lub mały wykres albo pokazać warianty obok siebie. Przycisk na rysunku wstawia wybraną opcję do pola wiadomości, aby można ją było wysłać. Rysunek działa w piaskownicy bez dostępu do aplikacji ani internetu. Kod można wyświetlić jednym kliknięciem.
+
+![Dwa układy tabeli narysowane w odpowiedzi. Kliknięcie jednego wstawia wybór do pola wiadomości](docs/media/visuals.gif)
+
 ### Każdy podagent we własnej karcie
 
 Przekazuj części zadania podagentom. Każdy ma własną rozmowę we własnej karcie. Możesz śledzić, jak czyta i analizuje, gdy główny agent czeka, albo pozwolić mu działać w tle. Główny agent zbiera wyniki. Gdy w llama.cpp są włączone sloty, podagent zajmuje wolny slot lub pamięć podręczna czatu zostaje na ten czas zapisana na dysku serwera. Dzięki temu nie trzeba ponownie przetwarzać czatu.
@@ -209,6 +215,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Dwa czaty obok siebie, spis treści długiego czatu, zakładki i wyszukiwanie we wszystkich czatach z filtrami.
 - Edycja, usuwanie i ponowne wysyłanie wiadomości. Rozgałęzianie czatu od dowolnej wiadomości. Ponowne generowanie odpowiedzi z zachowaniem wcześniejszych wariantów.
 - „Zapytaj o to”: zaznacz fragment odpowiedzi, aby zacytować go w następnej wiadomości.
+- Wizualizacje w odpowiedziach, w tym makiety, diagramy i małe wykresy w kolorach Twojego motywu, z przyciskami wstawiającymi odpowiedź do pola wiadomości.
 - Ścieżki w odpowiedziach są linkami. Otwierają plik w odpowiednim wierszu lub widok zmian.
 - Przeciąganie i wklejanie obrazów oraz plików.
 - Import sesji z terminala silnika i eksport czatu w Markdown lub HTML.
@@ -220,6 +227,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 <summary><b>Praca agenta</b></summary>
 
 - Tryby uprawnień: pytanie przed zmianami, akceptowanie edycji, tylko planowanie lub pełny dostęp. Reguły zezwalania, pytania i odmawiania.
+- Krótki opis celu każdego polecenia napisany przez agenta, widoczny nad poleceniem w czacie, na liście poleceń w tle i na karcie zgody.
 - Etap planowania przed każdą turą, w którym agent może czytać projekt. Można włączać go dla poszczególnych wiadomości.
 - Aktualizowana na bieżąco lista zadań agenta nad polem wiadomości.
 - `/goal <condition>` prowadzi pracę tura po turze, aż weryfikacja potwierdzi spełnienie warunku.

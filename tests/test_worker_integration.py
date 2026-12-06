@@ -1041,3 +1041,34 @@ def test_without_notifications_there_is_no_such_tool(tmp_path, api):
         assert "Notifications to the user's phone" not in system
     finally:
         client.close()
+
+
+def test_the_visual_guide_is_offered_and_gives_the_rules_when_the_agent_draws(tmp_path, api):
+    """Visuals in answers (Settings -> Agent, on): every request carries only the tool's short
+    description; the rules come back when the agent calls it, with no approval asked."""
+    def main(messages):
+        if not any(message.get("role") == "tool" for message in messages):
+            return "visual_guide", {}
+        return None
+    api.main_script = main
+    client = Client(tmp_path, api, mode="agent", permission="default")
+    try:
+        client.send(type="send", text="Show me two layouts side by side", planning=False)
+        client.until("turn_finished", timeout=60)
+        result = next(event["payload"]["content"] for event in client.seen
+                      if event["type"] == "tool_result" and event["payload"].get("name") == "visual_guide")
+        assert "```visual" in result and "var(--accent)" in result and "sendPrompt" in result
+        assert not any(event["type"] == "question" for event in client.seen)
+        assert any(tool["function"]["name"] == "visual_guide" for tool in api.requests[0].get("tools") or [])
+    finally:
+        client.close()
+
+
+def test_without_visuals_there_is_no_visual_guide(tmp_path, api):
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions", extra_options={"visuals": False})
+    try:
+        client.send(type="send", text="Hello", planning=False)
+        client.until("turn_finished", timeout=60)
+        assert not any(tool["function"]["name"] == "visual_guide" for tool in api.requests[0].get("tools") or [])
+    finally:
+        client.close()

@@ -3122,6 +3122,7 @@ class Bridge(QObject):
             if isinstance(payload.get("tasks"), list):
                 session["background_tasks"] = [
                     {"id": str(row.get("id", ""))[:40], "label": str(row.get("label") or "")[:500],
+                     "description": str(row.get("description") or "")[:120],
                      "status": str(row.get("status") or "")[:20], "started": row.get("started"), "ended": row.get("ended"),
                      "exit_code": row.get("exit_code"), "output": str(row.get("output") or "")[:1000]}
                     for row in payload["tasks"][-BACKGROUND_SHOWN:] if isinstance(row, dict)]
