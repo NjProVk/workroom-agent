@@ -163,7 +163,7 @@ Le chat reste en bas jusqu’à ce que vous remontiez, puis suit de nouveau le b
 
 Les blocs de code `svg` et `html` peuvent être affichés avec leur rendu. Le bouton voisin de « Copier » remplace le code par son résultat, avec animations et scripts. Le rendu a lieu dans un cadre isolé (`sandbox="allow-scripts"` sans origine partagée). Il ne peut atteindre ni la fenêtre de l’application, ni son jeton, ni les services HTTP locaux. Il peut seulement charger des ressources HTTPS.
 
-« Planification », sous la saisie en mode `agent`, active ou désactive la phase séparée dès le message suivant, sans redémarrage. Le plan apparaît sous l’étape `planning` parmi les appels. Le nombre dans **Paramètres → Agent** reste la valeur de secours. Vous pouvez y désactiver la détection automatique.
+Le menu **Options** sous la zone de saisie regroupe les interrupteurs « Planification » et « Recherche » (en mode `agent`) et le réglage « Invite système » de la discussion, et le nombre affiché sur son bouton indique combien de réglages diffèrent des valeurs par défaut. « Planification » active ou désactive une phase de planification distincte dès le message suivant, sans redémarrage du moteur. Le plan apparaît sous l’étape `planning` parmi les appels. Le nombre dans **Paramètres → Agent** reste la valeur de secours. Vous pouvez y désactiver la détection automatique.
 
 Une fois la réponse prête, tout ce qui précède le texte final (texte intermédiaire, réflexion, appels) se replie dans « Travail · temps · N appels ». Cliquez pour déplier. La carte des fichiers modifiés se ferme avec la croix et le bouton dans l’en-tête du chat la réaffiche.
 

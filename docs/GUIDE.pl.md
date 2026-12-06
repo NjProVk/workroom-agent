@@ -163,7 +163,7 @@ Czat śledzi dół, aż przewiniesz w górę, i wznawia śledzenie po powrocie n
 
 Bloki kodu `svg` i `html` można wyświetlić po renderowaniu. Przycisk obok „Kopiuj” zastępuje kod wynikiem, z animacjami i skryptami. Renderowanie działa w odizolowanej ramce (`sandbox="allow-scripts"` bez wspólnego origin), która nie ma dostępu do okna aplikacji, jego tokena i lokalnych usług HTTP. Może ładować tylko zasoby HTTPS.
 
-„Planowanie” pod polem wiadomości w trybie `agent` przełącza osobną fazę od następnej wiadomości bez restartu. Plan widać jako osobny krok `planning` wśród wywołań narzędzi. Liczba w **Ustawienia → Agent** pozostaje wartością zapasową. Tam można wyłączyć automatyczne rozpoznawanie.
+Menu **Opcje** pod polem wiadomości zawiera przełączniki „Planowanie” i „Analiza” (w trybie `agent`) oraz ustawienie „Prompt systemowy” dla czatu, a liczba na przycisku pokazuje, ile ustawień różni się od wartości domyślnych. „Planowanie” włącza lub wyłącza osobną fazę planowania od następnej wiadomości bez ponownego uruchamiania silnika. Plan widać jako osobny krok `planning` wśród wywołań narzędzi. Liczba w **Ustawienia → Agent** pozostaje wartością zapasową. Tam można wyłączyć automatyczne rozpoznawanie.
 
 Po odpowiedzi wszystko przed tekstem końcowym (tekst pośredni, rozumowanie, wywołania) zwija się do wiersza „Praca · czas · N wywołań”. Kliknij, aby rozwinąć. Kartę zmienionych plików zamkniesz krzyżykiem i przywrócisz przyciskiem w nagłówku czatu.
 

@@ -158,6 +158,7 @@
   "research": "Dogłębna analiza",
   "researchHelp": "Rozbudowane planowanie i badanie w kilku krokach.",
   "researchShort": "Analiza",
+  "modeMenu": "Opcje",
   "researchOnHelp": "Dogłębna analiza jest włączona: przed odpowiedzią agent przeszukuje sieć w kilku krokach, czyta źródła i je cytuje. Kliknij, aby wyłączyć ją od następnej wiadomości.",
   "researchOffHelp": "Dogłębna analiza jest wyłączona. Kliknij, aby od następnej wiadomości agent przeszukiwał sieć w kilku krokach, czytał źródła i je cytował.",
   "researchTurnedOn": "Dogłębna analiza włączona od następnej wiadomości",

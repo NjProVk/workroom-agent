@@ -782,14 +782,37 @@ def test_svg_and_html_code_render_in_a_sandbox(page):
     expect(svg.locator('iframe')).to_have_count(0)
 
 
-def test_planning_switch_lives_beside_permissions(page):
+def test_the_mode_menu_holds_planning_research_and_the_prompt(page):
+    """One Mode button beside the permission mode: its menu flips planning in place and stays open,
+    opens the prompts with the way back, and the button's badge counts what differs from the usual."""
     page.locator('[data-action="session"]').click()
-    chip = page.locator('#planning-button')
-    expect(chip).to_be_visible()
-    expect(chip).to_have_text('План')
-    chip.click()
-    expect(chip).to_have_text('Без плана')
+    button = page.locator('#mode-button')
+    expect(button).to_contain_text('Режим')
+    expect(button.locator('.mode-count')).to_have_count(0)
+    button.click()
+    plan = page.locator('#popover .mode-menu [data-action="toggle-planning"]')
+    expect(plan).to_have_attribute('aria-checked', 'true')
+    expect(page.locator('#popover .mode-menu [data-action="toggle-research"]')).to_have_attribute('aria-checked', 'false')
+    plan.click()
+    expect(plan).to_have_attribute('aria-checked', 'false')
     assert page.evaluate('window.__fixture.settings.planning_enabled') is False
+    expect(button.locator('.mode-count')).to_have_text('1')
+    expect(button).to_have_attribute('title', re.compile('Без плана'))
+    page.locator('#popover [data-action="prompt-menu"]').click()
+    expect(page.locator('#popover .prompt-menu')).to_be_visible()
+    page.locator('#popover .menu-back').click()
+    expect(page.locator('#popover .mode-menu')).to_be_visible()
+
+
+def test_the_chat_column_grows_with_the_text_size(page):
+    """A larger text keeps the same layout: the composer widens with it, so its controls stay on one
+    line instead of pushing the model and the send button to a second one."""
+    preload(page, settings={"font_size": 18, "deep_research": True, "active_system_prompt": "role-concise"})
+    page.set_viewport_size({"width": 1700, "height": 900})
+    page.locator(".session-row, [data-action='open-session']").first.click()
+    assert abs(page.locator("#composer-area").bounding_box()["width"] - 850 * 18 / 15) < 2
+    mode, send = page.locator("#mode-button").bounding_box(), page.locator("#send-button").bounding_box()
+    assert abs(mode["y"] + mode["height"] / 2 - (send["y"] + send["height"] / 2)) < 4  # one line
 
 
 STRATA_SAMPLE = {
@@ -1169,18 +1192,20 @@ def test_prompt_library_home_cards_menu_and_settings(page):
     cards.nth(2).click()
     text = page.locator('#prompt').input_value()
     assert text.startswith('Найди в этом проекте настоящие ошибки') and 'Три подтверждённых бага' in text
-    # A system prompt rides on every message.
-    page.locator('#prompt-button').click()
+    # A system prompt rides on every message: chosen from the Mode menu's prompts.
+    page.locator('#mode-button').click()
+    page.locator('#popover [data-action="prompt-menu"]').click()
     page.locator('#popover [data-action="prompt-role"][data-id="role-security"]').click()
-    expect(page.locator('#prompt-button')).to_have_class('permission-button prompt-button active')
-    expect(page.locator('#prompt-button')).to_contain_text('Аудитор безопасности')
+    expect(page.locator('#mode-button')).to_have_attribute('title', re.compile('Аудитор безопасности'))
+    expect(page.locator('#mode-button .mode-count')).to_have_text('1')
     page.locator('#prompt').fill('Проверь вход')
     page.locator('#prompt').press('Enter')
     wait_sent(page)
     sent = page.evaluate("window.__fixture.calls.findLast(call => call.method === 'send').args.system_prompt")
     assert sent.startswith('Ты аудитор безопасности')
     # Own prompts, edits and hiding built-ins.
-    page.locator('#prompt-button').click()
+    page.locator('#mode-button').click()
+    page.locator('#popover [data-action="prompt-menu"]').click()
     page.locator('#popover [data-action="prompt-manage"]').click()
     expect(page.locator('#settings-main')).to_contain_text('Системные промпты')
     page.locator('[data-action="prompt-new"][data-kind="task"]').click()
@@ -2040,14 +2065,13 @@ def test_nothing_in_settings_presses_against_a_line(page, scale, font):
 
 @pytest.mark.parametrize("width,scale,font", [(1440, 100, 15), (1200, 150, 15), (1000, 125, 18), (820, 100, 20)])
 def test_the_composers_switches_never_run_under_its_buttons(page, width, scale, font):
-    """Every switch shown and a long prompt's name, in a narrow window, at a large scale or with large
-    text: the switches go on to the next line, none runs under the model or the send button, and these
+    """The Mode button with its badge, in a narrow window, at a large scale or with large text: what
+    does not fit goes on to the next line, none runs under the model or the send button, and these
     keep together at the bottom right."""
     preload(page, settings={"ui_scale": scale, "font_size": font, "deep_research": True, "active_system_prompt": "role-concise"})
     page.set_viewport_size({"width": width, "height": 900})
     page.locator(".session-row, [data-action='open-session']").first.click()
-    expect(page.locator("#research-button")).to_be_visible()
-    expect(page.locator("#prompt-button")).to_have_class(re.compile(r"\bactive\b"))
+    expect(page.locator("#mode-button .mode-count")).to_have_text("2")
     probe_layout(page)
     assert page.evaluate("layoutProbe.overlaps(document.querySelector('#composer .composer-controls'), 'button, .control-divider')") == []
     controls, model, send = (page.locator(selector).bounding_box() for selector in ["#composer .composer-controls", "#model-button", "#send-button"])

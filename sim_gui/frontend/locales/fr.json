@@ -158,6 +158,7 @@
   "research": "Recherche approfondie",
   "researchHelp": "Planification approfondie et recherche en plusieurs étapes.",
   "researchShort": "Recherche",
+  "modeMenu": "Options",
   "researchOnHelp": "La recherche approfondie est activée : avant de répondre, l’agent cherche sur le web en plusieurs étapes, lit les sources et les cite. Cliquez pour la désactiver à partir du prochain message.",
   "researchOffHelp": "La recherche approfondie est désactivée. Cliquez pour que l’agent cherche sur le web en plusieurs étapes, lise les sources et les cite, à partir du prochain message.",
   "researchTurnedOn": "Recherche approfondie activée à partir du prochain message",

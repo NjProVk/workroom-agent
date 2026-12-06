@@ -158,6 +158,7 @@
   "research": "Tiefenrecherche",
   "researchHelp": "Erweiterte Planung und Recherche in mehreren Schritten.",
   "researchShort": "Recherche",
+  "modeMenu": "Optionen",
   "researchOnHelp": "Tiefenrecherche ist an: Vor der Antwort sucht der Agent in mehreren Schritten im Web, liest die Quellen und zitiert sie. Klicken, um sie ab der nächsten Nachricht auszuschalten.",
   "researchOffHelp": "Tiefenrecherche ist aus. Klicken, damit der Agent ab der nächsten Nachricht in mehreren Schritten im Web sucht, die Quellen liest und zitiert.",
   "researchTurnedOn": "Tiefenrecherche ab der nächsten Nachricht an",

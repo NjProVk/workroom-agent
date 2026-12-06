@@ -385,12 +385,14 @@ def test_a_bar_shows_its_day_and_a_click_counts_that_day_alone(page):  # noqa: F
     expect(root.locator('.stats-picked')).to_have_count(0)
 
 
-def test_deep_research_is_switched_beside_the_prompt(page):  # noqa: F811
+def test_deep_research_is_switched_in_the_mode_menu(page):  # noqa: F811
     setting(page, mode="agent", deep_research=False)
-    button = page.locator('#research-button')
-    expect(button).to_be_visible()
-    expect(button).to_have_attribute('aria-pressed', 'false')
-    button.click()
+    page.locator('#mode-button').click()
+    switch = page.locator('#popover [data-action="toggle-research"]')
+    expect(switch).to_have_attribute('aria-checked', 'false')
+    switch.click()
     assert wait_call(page, "save_settings", lambda args: "deep_research" in args)["deep_research"] is True
-    expect(button).to_have_attribute('aria-pressed', 'true')
-    expect(button).to_have_class(re.compile(r"\bon\b"))
+    # The menu stays open, its switch flipped; the button counts research as a change.
+    expect(page.locator('#popover [data-action="toggle-research"]')).to_have_attribute('aria-checked', 'true')
+    expect(page.locator('#mode-button .mode-count')).to_have_text('1')
+    expect(page.locator('#mode-button')).to_have_attribute('title', re.compile('Исследование'))

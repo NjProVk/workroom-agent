@@ -163,7 +163,7 @@ El chat sigue el final hasta que te desplazas hacia arriba. Vuelve a seguirlo al
 
 Los bloques `svg` y `html` se pueden renderizar. El botón junto a «Copiar» sustituye el código por su resultado con animaciones y scripts. Se muestra en un marco aislado (`sandbox="allow-scripts"` sin origen compartido). El marco no puede acceder a la ventana, su token ni los servicios HTTP locales y solo puede cargar recursos HTTPS.
 
-«Planificación» bajo el cuadro de texto en modo `agent` alterna la fase de planificación a partir del siguiente mensaje, sin reiniciar. El plan aparece como paso `planning` entre las llamadas. El número de **Configuración → Agente** queda como respaldo. Ahí puedes desactivar la detección automática.
+El menú **Opciones**, debajo del cuadro de texto, incluye los interruptores «Planificación» e «Investigar» (en el modo `agent`) y el ajuste «Prompt de sistema» del chat, y el número del botón indica cuántos ajustes difieren de sus valores predeterminados. «Planificación» activa o desactiva una fase de planificación separada a partir del siguiente mensaje, sin reiniciar el motor. El plan aparece como paso `planning` entre las llamadas. El número de **Configuración → Agente** queda como respaldo. Ahí puedes desactivar la detección automática.
 
 Al terminar, todo lo anterior al texto final (texto intermedio, razonamiento y llamadas) se pliega en «Trabajo · tiempo · N llamadas». Haz clic para desplegar. Cierra la tarjeta de archivos modificados con la cruz y recupérala con el botón de la cabecera.
 

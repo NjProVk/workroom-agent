@@ -33,6 +33,7 @@ window.Icons = (() => {
       '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-10 4h6"/>',
     settings:
       '<path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 3h3l2 3 3-1 1-3 3-1 2-3-2-2 1-3-3-3h-3l-2-3Z"/><circle cx="12" cy="12" r="3"/>',
+    sliders: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     import: '<path d="M14 3h6v18H4v-7M3 7h10m-4-4 4 4-4 4"/>',
     export: '<path d="M14 3h6v18H4v-7M13 7H3m4-4L3 7l4 4"/>',
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',

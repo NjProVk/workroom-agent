@@ -163,7 +163,7 @@ The chat follows the latest content until you scroll up and resumes following wh
 
 You can view rendered `svg` and `html` code blocks. The button next to “Copy” shows the result in place of the code, with animations and scripts enabled. Rendering takes place in an isolated frame (`sandbox="allow-scripts"` without a shared origin). It cannot access the app window, its token, or local HTTP services. It can load only HTTPS resources.
 
-The “Plan” button below the composer in `agent` mode toggles a separate planning phase from the next message without an engine restart. The plan appears as a separate `planning` step among the tool calls. The number under **Settings → Agent** remains the fallback, and you can disable automatic detection there.
+The **Mode** menu below the composer holds the “Plan” and “Research” switches (in `agent` mode) and the chat's system prompt; the number on its button counts what differs from the usual. “Plan” toggles a separate planning phase from the next message without an engine restart. The plan appears as a separate `planning` step among the tool calls. The number under **Settings → Agent** remains the fallback, and you can disable automatic detection there.
 
 When a reply is ready, everything before the final text (intermediate text, reasoning, and calls) collapses into “Work · time · N calls.” Click to expand. Use × to dismiss the changed-files card and the button in the chat header to bring it back.
 

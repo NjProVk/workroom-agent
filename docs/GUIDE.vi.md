@@ -163,7 +163,7 @@ Cuộc trò chuyện bám đáy đến khi bạn cuộn lên, rồi bám lại k
 
 Bạn có thể xem phần hiển thị của khối mã `svg` và `html`. Nút cạnh “Sao chép” thay mã bằng kết quả, có ảnh động và tập lệnh. Khung cách ly (`sandbox="allow-scripts"`, không chung nguồn) không truy cập được cửa sổ, mã xác thực hay dịch vụ HTTP cục bộ và chỉ tải được tài nguyên HTTPS.
 
-“Lập kế hoạch” dưới ô nhập ở chế độ `agent` bật hoặc tắt giai đoạn riêng từ tin nhắn tiếp mà không khởi động lại. Kế hoạch có bước `planning` riêng giữa các lệnh gọi. Con số trong **Cài đặt → Tác nhân** vẫn là giá trị dự phòng. Cũng có thể tắt tự phát hiện ở đó.
+Menu **Tùy chọn** bên dưới ô nhập có hai công tắc “Lập kế hoạch” và “Nghiên cứu” (ở chế độ `agent`) cùng tùy chọn “Lời nhắc hệ thống” của cuộc trò chuyện, và số trên nút menu cho biết có bao nhiêu tùy chọn khác giá trị mặc định. “Lập kế hoạch” bật hoặc tắt giai đoạn lập kế hoạch riêng từ tin nhắn tiếp theo mà không cần khởi động lại bộ máy. Kế hoạch có bước `planning` riêng giữa các lệnh gọi. Con số trong **Cài đặt → Tác nhân** vẫn là giá trị dự phòng. Cũng có thể tắt tự phát hiện ở đó.
 
 Khi câu trả lời xong, nội dung trước văn bản cuối (văn bản trung gian, suy luận, lệnh gọi) thu gọn thành “Công việc · thời gian · N lệnh gọi”. Nhấp để mở. Đóng thẻ tệp đã thay đổi bằng dấu × và hiện lại bằng nút ở đầu cuộc trò chuyện.
 

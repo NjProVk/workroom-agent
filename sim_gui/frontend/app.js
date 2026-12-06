@@ -431,23 +431,19 @@
       `${icon(permission[2])}<span>${escape(t(permission[1]))}</span>`,
     );
     $("#permission-button").title = t(permission[3]);
-    // The agent mode plans before acting; the switch applies from the next message.
-    const planning = $("#planning-button");
-    const plans = state.settings.planning_enabled !== false;
-    planning.hidden = (state.current?.options?.mode || state.settings.mode) !== "agent";
-    planning.classList.toggle("off", !plans);
-    planning.title = t(plans ? "planningOnHelp" : "planningOffHelp");
-    planning.setAttribute("aria-pressed", String(plans));
-    setMarkup(planning, `${icon("plan")}<span>${escape(t(plans ? "planningOn" : "planningOff"))}</span>`);
-    // Deep research (Settings -> Agent), at hand: the agent searches and reads the web in several
-    // steps before it answers. A new engine takes it from the next message.
-    const research = $("#research-button");
-    const researching = !!state.settings.deep_research;
-    research.hidden = planning.hidden;
-    research.classList.toggle("on", researching);
-    research.title = t(researching ? "researchOnHelp" : "researchOffHelp");
-    research.setAttribute("aria-pressed", String(researching));
-    setMarkup(research, `${icon("globe")}<span>${escape(t("researchShort"))}</span>`);
+    // Planning, deep research and the system prompt: one button, each of them in its menu. Its
+    // badge counts what differs from the usual: no plan, research on, a system prompt chosen.
+    const mode = modeState();
+    const changed = (mode.agent ? Number(!mode.plans) + Number(mode.researching) : 0) + Number(!!mode.role);
+    const modeButton = $("#mode-button");
+    modeButton.classList.toggle("changed", changed > 0);
+    modeButton.title = [
+      mode.agent && t(mode.plans ? "planningOn" : "planningOff"),
+      mode.agent && mode.researching && t("researchShort"),
+      mode.role ? `${t("systemPrompt")}: ${mode.role.name}` : t("noSystemPrompt"),
+    ].filter(Boolean).join(" · ");
+    setMarkup(modeButton, `${icon("sliders")}<span>${escape(t("modeMenu"))}</span>` +
+      (changed ? `<em class="mode-count">${changed}</em>` : "") + icon("chevron-down"));
     setMarkup(
       $("#model-button"),
       `<span>${escape(basename(state.model) || t("model"))}</span>${icon("chevron-down")}`,
@@ -494,7 +490,6 @@
           )
           .join(""),
     );
-    prompts.renderButton();
     workbench.renderTodo();
     workbench.renderProfileChip();
     renderGoalBar();
@@ -1925,6 +1920,34 @@
         : box.bottom + 9) + "px";
   }
 
+  /* What the Mode button and its menu show. Planning and deep research belong to the agent mode. */
+  function modeState() {
+    return {
+      agent: (state.current?.options?.mode || state.settings.mode) === "agent",
+      plans: state.settings.planning_enabled !== false,
+      researching: !!state.settings.deep_research,
+      role: prompts.active(),
+    };
+  }
+
+  /* The composer's Mode menu: the switches flip in place and the menu stays open (each applies from
+     the next message); the system prompt opens its own list, with the way back here. */
+  function modeMenu(anchor = $("#mode-button")) {
+    const mode = modeState();
+    const toggle = (action, name, label, help, on) =>
+      `<button class="menu-item mode-toggle" data-action="${action}" role="menuitemcheckbox" aria-checked="${on}">` +
+      `${icon(name)}<span>${escape(label)}<small>${escape(help)}</small></span><i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
+    popover(anchor, `<div class="mode-menu" role="menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
+      (mode.agent
+        ? toggle("toggle-planning", "plan", t("planningOn"), t(mode.plans ? "planningOnHelp" : "planningOffHelp"), mode.plans) +
+          toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
+          `<div class="menu-separator"></div>`
+        : "") +
+      `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
+      `<span>${escape(t("prompts"))}<small>${escape(mode.role ? mode.role.name : t("noSystemPrompt"))}</small></span>${icon("chevron-right")}</button></div>`);
+  }
+  const modeMenuOpen = () => !!$("#popover:not(.hidden) .mode-menu");
+
   function permissionMenu(anchor) {
     popover(
       anchor,
@@ -2567,7 +2590,7 @@
       ["panel-right", t("shortcutDetails"), key("details"), () => toggleDetails()],
       chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
       chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
-      ["plan", t(state.settings.planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => $("#planning-button").click()],
+      ["plan", t(state.settings.planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
       ...permissions.map(([mode, label, ic]) => [ic, `${t("palettePermission")}: ${t(label)}`, "", () => clickAction("set-permission", { value: mode })]),
       ["cpu", t("paletteModel"), "", () => modelMenu($("#model-button"))],
       chat && ["edit", t("rename"), "", () => clickAction("session-edit", { id: chat.id })],
@@ -4615,15 +4638,25 @@
           if (state.settings.changes_open_in_tab && state.current) openChangesTab(null, "session");
           else openPanel("changes");
           break;
-        case "toggle-planning":
+        case "mode-menu":
+          modeMenu();
+          break;
+        // From the Mode menu (which stays open, its switch flipped) or the command palette.
+        case "toggle-planning": {
+          const open = modeMenuOpen();
           state.settings = await rpc("save_settings", { planning_enabled: state.settings.planning_enabled === false });
           renderComposer();
+          if (open) modeMenu();
           break;
-        case "toggle-research":
+        }
+        case "toggle-research": {
+          const open = modeMenuOpen();
           state.settings = await rpc("save_settings", { deep_research: !state.settings.deep_research });
           renderComposer();
+          if (open) modeMenu();
           toast(t(state.settings.deep_research ? "researchTurnedOn" : "researchTurnedOff"));
           break;
+        }
         case "toggle-change-card":
           state.settings = await rpc("save_settings", { change_card: state.settings.change_card === false });
           renderChangeCard();

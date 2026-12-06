@@ -158,6 +158,7 @@
   "research": "Deep research",
   "researchHelp": "Extended planning and multi-step research.",
   "researchShort": "Research",
+  "modeMenu": "Mode",
   "researchOnHelp": "Deep research is on: before answering, the agent searches the web in several steps, reads the sources and cites them. Click to turn it off from the next message.",
   "researchOffHelp": "Deep research is off. Click to have the agent search the web in several steps, read the sources and cite them, from the next message.",
   "researchTurnedOn": "Deep research is on from the next message",

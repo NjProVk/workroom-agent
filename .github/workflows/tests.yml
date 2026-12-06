@@ -2,13 +2,15 @@
 # no private files, every translation complete, the engine's tests on Windows and Linux (and macOS
 # for a release or a run started by hand), and the app's tests (Qt without a screen, the page in
 # Chrome) on Linux and Windows. A push or pull request that only changes documentation (Markdown,
-# docs/ with its pictures, the issue forms) runs nothing; a release always runs everything.
+# docs/ with its pictures, the issue forms) runs nothing, nor does a push that only moves the version
+# (sim_gui/version.py and CHANGELOG.md): its tag's release runs everything, and a second run here
+# would only be cancelled and leave the commit marked as failing. A release always runs everything.
 name: Tests
 
 on:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "LICENSE", "NOTICE"]
+    paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "LICENSE", "NOTICE", "sim_gui/version.py"]
   pull_request:
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "LICENSE", "NOTICE"]
   workflow_dispatch:

@@ -754,7 +754,7 @@ code {
   color: var(--ink);
 }
 .suggestions {
-  max-width: 724px;
+  max-width: calc(724px * var(--text-scale, 1));
   padding: 0 12px;
   margin: 35px auto 0;
   display: grid;
@@ -821,7 +821,7 @@ code {
   padding: 18px 34px 17px;
   margin: 0 auto;
   width: 100%;
-  max-width: 850px;
+  max-width: calc(850px * var(--text-scale, 1));
   flex-shrink: 0;
   z-index: 2;
   background: var(--bg);
@@ -1580,7 +1580,7 @@ code {
   color: var(--muted);
 }
 .messages {
-  max-width: 820px;
+  max-width: calc(820px * var(--text-scale, 1));
   margin: 0 auto;
   padding: 22px 36px 50px;
 }
@@ -3122,7 +3122,7 @@ body.scrollbar-drag iframe {
 .change-card {
   margin: 0 auto 28px;
   width: calc(100% - 72px);
-  max-width: 748px;
+  max-width: calc(748px * var(--text-scale, 1));
   display: flex;
   align-items: center;
   gap: 13px;
@@ -4479,23 +4479,72 @@ textarea.tall {
   background: #fff;
 }
 
-/* Planning switch beside the permission mode. */
-.planning-button[hidden] {
-  display: none;
+/* Mode, beside the permission mode: planning, deep research and the system prompt in one menu.
+   The badge counts what differs from the usual. */
+.mode-button > svg:last-child {
+  width: 10px;
+  height: 10px;
 }
-.planning-button.off span {
-  text-decoration: line-through;
-}
-/* Deep research beside it: lit while on. */
-.research-button[hidden] {
-  display: none;
-}
-.research-button.on {
+.mode-count {
+  font-style: normal;
+  font-weight: 600;
+  font-size: calc(9px * var(--text-scale, 1));
+  line-height: 1.5;
+  min-width: 1.6em;
+  padding: 0 4px;
+  border-radius: 5px;
+  text-align: center;
   color: var(--accent);
   background: var(--accent-soft);
 }
-.research-button.on:hover {
-  color: var(--accent-hover);
+.popover:has(.mode-menu) {
+  width: 360px;
+}
+.mode-menu .menu-item > span {
+  white-space: normal;
+}
+.mode-menu .menu-item small {
+  white-space: normal;
+  max-width: none;
+}
+.mode-toggle {
+  align-items: flex-start;
+}
+.mode-toggle > svg {
+  margin-top: 1px;
+}
+/* The switch drawn as Settings draws its own. */
+.mode-switch {
+  flex: none;
+  position: relative;
+  width: 28px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 9px;
+  background: var(--line);
+  transition: background 0.15s;
+}
+.mode-switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.mode-switch.on {
+  background: var(--accent);
+}
+.mode-switch.on::before {
+  transform: translateX(12px);
+}
+.mode-menu .mode-prompts small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stat-context small {
   display: block;
@@ -5034,11 +5083,7 @@ body.dropping .composer {
   opacity: 0.75;
 }
 
-/* Prompts: the composer button shows the chosen system prompt. */
-.prompt-button.active {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
+/* Prompts: the list opened from the composer's Mode menu. */
 .popover:has(.prompt-menu) {
   max-width: 380px;
   width: 380px;

@@ -163,7 +163,7 @@ O chat segue o fim até você rolar para cima. Volta a seguir ao retornar para b
 
 Você pode ver a renderização dos blocos `svg` e `html`. O botão ao lado de “Copiar” mostra o resultado no lugar do código, com animações e scripts. O quadro isolado (`sandbox="allow-scripts"` sem origem compartilhada) não pode acessar a janela, o token nem serviços HTTP locais. Só carrega recursos HTTPS.
 
-“Planejamento”, abaixo do campo no modo `agent`, liga ou desliga a etapa separada a partir da próxima mensagem, sem reiniciar. O plano aparece como `planning` entre as chamadas. O número em **Configurações → Agente** fica como reserva. Você pode desativar a detecção automática ali.
+O menu **Opções** abaixo do campo de mensagem reúne os controles “Planejamento” e “Pesquisa” (no modo `agent`) e a configuração “Prompt de sistema” do chat, e o número no botão mostra quantas configurações diferem dos valores padrão. “Planejamento” liga ou desliga uma etapa separada de planejamento a partir da próxima mensagem, sem reiniciar o motor. O plano aparece como `planning` entre as chamadas. O número em **Configurações → Agente** fica como reserva. Você pode desativar a detecção automática ali.
 
 Ao terminar, tudo antes do texto final (texto intermediário, raciocínio e chamadas) é recolhido em “Trabalho · tempo · N chamadas”. Clique para expandir. Feche o cartão de arquivos alterados pela cruz e recupere pelo botão no cabeçalho.
 

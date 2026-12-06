@@ -77,10 +77,12 @@ def test_nothing_is_built_until_every_test_passed():
     tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))
     # PyYAML reads the key "on" as True.
     assert "workflow_call" in tests[True] and {"checks", "engine", "app"} <= set(tests["jobs"])
-    # Documentation alone runs nothing on a push or a pull request; a release (workflow_call) has no
-    # such filter, and code next to documentation still runs everything.
+    # Documentation alone runs nothing on a push or a pull request, nor does a push that only moves
+    # the version (its tag's release tests everything); a release (workflow_call) has no such filter,
+    # and code next to documentation still runs everything.
     documentation = ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "LICENSE", "NOTICE"]
-    assert tests[True]["push"]["paths-ignore"] == tests[True]["pull_request"]["paths-ignore"] == documentation
+    assert tests[True]["pull_request"]["paths-ignore"] == documentation
+    assert tests[True]["push"]["paths-ignore"] == documentation + ["sim_gui/version.py"]
     assert not tests[True]["workflow_call"]
     # macOS may be left out of an ordinary push (GitHub is often short of macOS runners), never out
     # of a release tag or a run started by hand; and no job is ever let off failing.

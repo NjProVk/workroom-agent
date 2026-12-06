@@ -6,6 +6,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Under the prompt, "Plan", "Research" and "Prompts" are one **Mode** button. Its menu switches
+  planning and deep research on and off (it stays open while you do) and chooses the system prompt;
+  the number on the button counts what differs from the usual.
+- The chat column and the prompt box grow with the text size, so a larger text keeps the same
+  layout: the model and the send button no longer drop to a second line.
+
 ## [0.5.3] - 2026-12-05
 
 ### Fixed

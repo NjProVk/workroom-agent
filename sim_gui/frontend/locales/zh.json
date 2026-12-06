@@ -158,6 +158,7 @@
   "research": "深度研究",
   "researchHelp": "深入规划并分步骤研究。",
   "researchShort": "研究",
+  "modeMenu": "选项",
   "researchOnHelp": "深度研究已开启：回答前，智能体会分多步搜索网络、阅读来源并引用。点击可从下一条消息起关闭。",
   "researchOffHelp": "深度研究已关闭。点击后，从下一条消息起智能体会分多步搜索网络、阅读来源并引用。",
   "researchTurnedOn": "从下一条消息起开启深度研究",

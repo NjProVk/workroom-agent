@@ -7,7 +7,7 @@ window.PromptLibrary = (function promptLibrary() {
     "refresh", "eye", "cpu", "chat", "spark", "terminal", "globe", "plan", "agents", "lock", "files"];
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft, renderComposer,
-      renderSettings, settingsModal, setMarkup } = host;
+      renderSettings, settingsModal } = host;
     const $ = (selector) => document.querySelector(selector);
     // The prompt open in the settings editor: a copy, applied to the draft with Done.
     let editing = null;
@@ -47,21 +47,14 @@ window.PromptLibrary = (function promptLibrary() {
       saveDraft();
     }
 
-    function renderButton() {
-      const button = $("#prompt-button");
-      if (!button) return;
-      const role = active();
-      button.classList.toggle("active", !!role);
-      setMarkup(button, `${icon("quote")}<span>${escape(role ? role.name : t("prompts"))}</span>`);
-      button.title = role ? `${t("systemPrompt")}: ${role.name}` : t("promptsHelp");
-    }
-
-    function menu(anchor) {
+    /* The list of prompts, opened from the composer's Mode menu: back to it at the top. */
+    function menu(anchor, back = false) {
       const rows = library();
       const current = active()?.id || "";
       const item = (row, action, selected = false) =>
         `<button class="menu-item ${selected ? "selected" : ""}" data-action="${action}" data-id="${escape(row.id)}">${icon(row.icon || "quote")}<span>${escape(row.name)}${row.description ? `<small>${escape(row.description)}</small>` : ""}</span>${selected ? icon("check") : ""}</button>`;
       popover(anchor, `<div class="prompt-menu">` +
+        (back ? `<button class="menu-item menu-back" data-action="mode-menu">${icon("arrow-left")}<span>${escape(t("back"))}</span></button>` : "") +
         `<div class="menu-label">${escape(t("systemPrompt"))}</div>` +
         `<button class="menu-item ${current ? "" : "selected"}" data-action="prompt-role" data-id="">${icon("close")}<span>${escape(t("noSystemPrompt"))}<small>${escape(t("noSystemPromptHelp"))}</small></span>${current ? "" : icon("check")}</button>` +
         rows.filter((row) => row.kind === "system").map((row) => item(row, "prompt-role", row.id === current)).join("") +
@@ -163,7 +156,7 @@ window.PromptLibrary = (function promptLibrary() {
     async function handle(action, data) {
       switch (action) {
         case "prompt-menu":
-          menu(document.querySelector("#prompt-button"));
+          menu(document.querySelector("#mode-button"), true);
           return true;
         case "prompt-role":
           await choose(data.id || "");
@@ -236,6 +229,6 @@ window.PromptLibrary = (function promptLibrary() {
       return true;
     }
 
-    return { library, active, home, menu, renderButton, page, handle, flush, capture: readEditor, reset: () => { editing = null; } };
+    return { library, active, home, menu, page, handle, flush, capture: readEditor, reset: () => { editing = null; } };
   } };
 })();

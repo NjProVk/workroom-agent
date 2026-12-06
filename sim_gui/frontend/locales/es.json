@@ -158,6 +158,7 @@
   "research": "Investigación en profundidad",
   "researchHelp": "Planificación ampliada e investigación en varias etapas.",
   "researchShort": "Investigar",
+  "modeMenu": "Opciones",
   "researchOnHelp": "La investigación en profundidad está activada: antes de responder, el agente busca en la web en varios pasos, lee las fuentes y las cita. Haz clic para desactivarla desde el próximo mensaje.",
   "researchOffHelp": "La investigación en profundidad está desactivada. Haz clic para que, desde el próximo mensaje, el agente busque en la web en varios pasos, lea las fuentes y las cite.",
   "researchTurnedOn": "Investigación en profundidad activada desde el próximo mensaje",

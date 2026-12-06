@@ -163,7 +163,7 @@ Der Chat folgt dem Ende, bis Sie nach oben scrollen, und setzt die Verfolgung un
 
 `svg`- und `html`-Blöcke können gerendert angezeigt werden. Die Schaltfläche neben „Kopieren“ ersetzt den Code durch das Ergebnis. Animationen und Skripte laufen. Die Darstellung läuft in einem isolierten Frame (`sandbox="allow-scripts"` ohne gemeinsame Origin), der keinen Zugriff auf das App-Fenster, sein Token oder lokale HTTP-Dienste hat. Nur HTTPS-Ressourcen werden geladen.
 
-„Planung“ unter dem Eingabefeld im Modus `agent` schaltet ab der nächsten Nachricht die eigene Planungsphase um, ohne Neustart. Der Plan erscheint als Schritt `planning` zwischen den Werkzeugaufrufen. Der Wert in **Einstellungen → Agent** bleibt als Ersatzwert erhalten. Dort können Sie die automatische Erkennung abschalten.
+Das Menü **Optionen** unter dem Eingabefeld enthält die Schalter „Planung“ und „Recherche“ (im Modus `agent`) sowie die Einstellung „Systemprompt“ für den Chat, und die Zahl auf der Schaltfläche zeigt, wie viele Einstellungen von den Standardwerten abweichen. Mit „Planung“ schalten Sie ab der nächsten Nachricht eine eigene Planungsphase ein oder aus, ohne die Engine neu zu starten. Der Plan erscheint als Schritt `planning` zwischen den Werkzeugaufrufen. Der Wert in **Einstellungen → Agent** bleibt als Ersatzwert erhalten. Dort können Sie die automatische Erkennung abschalten.
 
 Nach einer Antwort klappt alles vor dem Endtext (Zwischentext, Nachdenken und Aufrufe) in „Arbeit · Zeit · N Aufrufe“ ein. Klicken Sie zum Aufklappen. Schließen Sie die Karte der geänderten Dateien mit × und holen Sie sie mit der Schaltfläche im Chat-Kopf zurück.
 
