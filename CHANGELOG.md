@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-06
+
 ### Added
 
 - Visuals in answers (Settings → Agent, on): the agent can draw a mockup, a diagram, options side
@@ -242,7 +244,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.5.5...HEAD
+[0.5.5]: https://github.com/NjProVk/workroom-agent/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/NjProVk/workroom-agent/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/NjProVk/workroom-agent/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/NjProVk/workroom-agent/compare/v0.5.1...v0.5.2
