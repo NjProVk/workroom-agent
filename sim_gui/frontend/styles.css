@@ -5915,6 +5915,8 @@ body.dropping .composer {
   letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--subtle);
+  /* One long word in a narrow list, or in a wider font, breaks rather than runs out of the list. */
+  overflow-wrap: anywhere;
 }
 .settings-nav-group:first-child {
   padding-top: 2px;

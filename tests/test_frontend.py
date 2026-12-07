@@ -11,6 +11,9 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / ".test-artifacts" / "ui"
+# The page draws on animation frames, and a busy CI runner may give it one seconds late: a check
+# that holds waits no longer for this, and one that fails takes this long to say so.
+expect.set_options(timeout=15_000)
 
 
 def launch(pw, **options):

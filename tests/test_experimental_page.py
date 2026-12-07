@@ -114,6 +114,9 @@ def test_the_list_of_settings_pages_is_dragged_wider(page):  # noqa: F811
     page.mouse.move(box["x"] - 400, box["y"] + 130, steps=6)
     page.mouse.up()
     assert abs(nav_width(page) - 150) < 2 and nav_overflow(page)[0] == 0
+    # Nor in a wider font, such as another system's own: a group's title breaks as a page's name does.
+    page.add_style_tag(content="#settings-nav, #settings-nav * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }")
+    assert nav_overflow(page)[0] == 0
     # The width that was kept comes back with the window.
     page.locator('.settings-footer [data-action="settings-discard"]').click()
     page.evaluate("document.documentElement.style.removeProperty('--text-scale')")
