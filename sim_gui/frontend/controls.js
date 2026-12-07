@@ -21,6 +21,9 @@ window.DesktopControls = (function desktopControls() {
     let workspaceDraft;
     let cliSessions = [];
     let noteEditing = "";
+    // Which notebook the window shows: the one shared by all projects, or the open chat's project's.
+    let noteScope = "global";
+    const noteArgs = () => ({ scope: noteScope, ...(noteScope === "project" ? sessionArgs() : {}) });
     let probeRequested = false;
 
     function dialog(title, body, footer = "", className = "") {
@@ -96,16 +99,20 @@ window.DesktopControls = (function desktopControls() {
 
     /* Notebook ------------------------------------------------------------------ */
     async function notes(query = "") {
-      const rows = await rpc("notes", { query });
+      const rows = await rpc("notes", { query, ...noteArgs() });
       const list = rows.map(note =>
-        `<article class="note-row"><div><strong>${escape(note.title)}</strong><p>${escape(note.body)}</p></div><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "close", "deleteNote", attr("title", note.title))}</span></article>`).join("") ||
+        `<article class="note-row"><header><strong>${escape(note.title)}</strong><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "close", "deleteNote", attr("title", note.title))}</span></header><p>${escape(note.body)}</p></article>`).join("") ||
         `<div class="sidebar-empty">${escape(t(query ? "noResults" : "notebookEmpty"))}</div>`;
+      const scopes = [["global", "notebookScopeGlobal"], ["project", "notebookScopeProject"]].map(([scope, label]) =>
+        `<button class="preset-chip small ${scope === noteScope ? "active" : ""}" data-action="note-scope" data-scope="${scope}">${escape(t(label))}</button>`).join("");
       if ($("#note-list")) {
         $("#note-list").innerHTML = list;
+        $("#note-scopes").innerHTML = scopes;
+        $("#note-help").textContent = t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp");
         return rows;
       }
       noteEditing = "";
-      dialog("notebook", `<p class="settings-description">${escape(t("notebookHelp"))}</p><input class="search-input" id="note-search" placeholder="${escape(t("notebookSearch"))}" autocomplete="off"><div class="note-list" id="note-list">${list}</div>` +
+      dialog("notebook", `<div class="note-scopes" id="note-scopes">${scopes}</div><p class="settings-description" id="note-help">${escape(t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp"))}</p><input class="search-input" id="note-search" placeholder="${escape(t("notebookSearch"))}" autocomplete="off"><div class="note-list" id="note-list">${list}</div>` +
         `<details class="settings-disclosure" id="note-editor"><summary>${escape(t("noteAdd"))}</summary>${field("note-title", "noteTitle")}${field("note-body", "noteBody", "", true)}${button("note-save", "save", "", "primary")}</details>`, "", "wide-modal");
       return rows;
     }
@@ -532,8 +539,20 @@ window.DesktopControls = (function desktopControls() {
         case "notebook":
           await notes();
           return true;
+        case "note-scope": {
+          const before = noteScope;
+          noteScope = data.scope === "project" ? "project" : "global";
+          try {
+            await notes(value("note-search"));
+          } catch (error) {
+            // No project folder yet: there is no project notebook to show.
+            noteScope = before;
+            toast(error.message, true);
+          }
+          return true;
+        }
         case "note-edit": {
-          const row = (await rpc("notes", { query: data.title })).find(note => note.title === data.title);
+          const row = (await rpc("notes", { query: data.title, ...noteArgs() })).find(note => note.title === data.title);
           if (!row) return true;
           noteEditing = row.title;
           $("#note-editor").open = true;
@@ -543,7 +562,7 @@ window.DesktopControls = (function desktopControls() {
           return true;
         }
         case "note-save":
-          await rpc("notes", { action: "save", title: value("note-title"), body: value("note-body"), previous: noteEditing });
+          await rpc("notes", { action: "save", title: value("note-title"), body: value("note-body"), previous: noteEditing, ...noteArgs() });
           noteEditing = "";
           $("#note-title").value = "";
           $("#note-body").value = "";
@@ -551,7 +570,7 @@ window.DesktopControls = (function desktopControls() {
           await notes(value("note-search"));
           return true;
         case "note-delete":
-          await rpc("notes", { action: "delete", title: data.title });
+          await rpc("notes", { action: "delete", title: data.title, ...noteArgs() });
           await notes(value("note-search"));
           return true;
         case "shortcut-reset":

@@ -399,6 +399,15 @@ def is_main(request):
     return not MAIN_HOSTS or host_key(request.url) in MAIN_HOSTS
 
 
+def summarizing():
+    """The engine is writing the summary of a conversation it compacts."""
+    try:
+        from agent_sim.core.summarize import SUMMARIZING
+        return bool(SUMMARIZING.get())
+    except Exception:
+        return False
+
+
 def side_request():
     """The main agent answering a subagent: a short request that must not wait at the gate,
     where a stream it is blocking could hold the turn, nor take the chat's own parameters."""
@@ -567,22 +576,92 @@ def patch(httpx, gate):
             self.owner = agent_key()  # whose answer this is: a stop is meant for one agent
             self.main = self.owner is None and not GOAL_CHECK.get()
             self.meta = meta or {}
+            self.follows, self.reading = [], None
+            # Foreign scripts in the answer (Settings -> Experimental); a goal check and a summary
+            # of the conversation are the app's own reading, not the user's.
+            from sim_gui.engine.script_guard import GUARD
+            self.cleaner = None if GOAL_CHECK.get() or summarizing() else GUARD.cleaner(body, self.owner)
 
         async def __aiter__(self):
             state, buffer, pending = StreamState(self.request.url, self.meta), b"", None
+            source = self.flow(state, buffer, pending)
             try:
-                async for chunk in self.flow(state, buffer, pending):
+                async for chunk in (self.clean(source) if self.cleaner else source):
                     yield chunk
             finally:
                 state.finish()
                 if self.main:
-                    LAST_MAIN["answer"] = state.content + getattr(self, "rest_content", "")
+                    LAST_MAIN["answer"] = (self.cleaner.answer() if self.cleaner and self.cleaner.cuts
+                                           else state.content + getattr(self, "rest_content", ""))
+
+        async def clean(self, source):
+            """The answer without the words of a script its reader does not use: cut right before
+            one, it goes on by a second request, and the engine reads one unbroken answer."""
+            cleaner, stream, buffer, rest_state, slip = self.cleaner, source, b"", None, None
+            try:
+                while True:
+                    async for chunk in stream:
+                        buffer += chunk
+                        while slip is None and b"\n\n" in buffer:
+                            event, buffer = buffer.split(b"\n\n", 1)
+                            if rest_state is not None:
+                                rest_state.observe(event)
+                            events, slip = cleaner.event(event)
+                            for one in events:
+                                yield one + b"\n\n"
+                        if slip is not None:
+                            break
+                    if slip is None:
+                        if buffer:
+                            yield buffer
+                        return
+                    # Cut: what was being read is closed, and a request goes on from what was let through.
+                    if stream is source:
+                        await source.aclose()
+                        await self.upstream.aclose()
+                        if self.extra is not None:
+                            await self.extra.aclose()
+                    else:
+                        await self.follows[-1].aclose()
+                    if rest_state is not None:
+                        rest_state.finish()
+                    headers = {key: value for key, value in self.request.headers.items() if key.lower() != "content-length"}
+                    response = None
+                    for way in cleaner.ways():
+                        follow = httpx.Request("POST", self.request.url, headers=headers, json=cleaner.follow(slip, way))
+                        response = await async_send(self.client, follow, stream=True)
+                        if response.status_code == 200:
+                            break
+                        await response.aclose()
+                        response = None
+                    if response is None:
+                        for one in cleaner.failed(slip):
+                            yield one + b"\n\n"
+                        return
+                    cleaner.went_on(slip)
+                    self.follows.append(response)
+                    rest_state = StreamState(self.request.url, {**self.meta, "cause": "", "sent": time.time()})
+                    stream, buffer, slip = response.stream, b"", None
+            finally:
+                if rest_state is not None:
+                    rest_state.finish()
 
         async def flow(self, state, buffer, pending):
             chunks = self.upstream.__aiter__()
+            inner = self.flowing(state, buffer, pending, chunks)
+            try:
+                async for chunk in inner:
+                    yield chunk
+            finally:
+                # Closed before its end (the answer was cut): no read of the stream is left behind.
+                if self.reading is not None and not self.reading.done():
+                    self.reading.cancel()
+                await inner.aclose()
+
+        async def flowing(self, state, buffer, pending, chunks):
             while True:
                 if pending is None:
-                    pending = asyncio.ensure_future(chunks.__anext__())
+                    pending = self.reading = asyncio.ensure_future(chunks.__anext__())
                 # Waiting in short steps lets a stop apply even while the model is slow.
                 done, _ = await asyncio.wait({pending}, timeout=0.2)
                 if done:
@@ -628,6 +707,8 @@ def patch(httpx, gate):
             await self.upstream.aclose()
             if self.extra is not None:
                 await self.extra.aclose()
+            for response in self.follows:
+                await response.aclose()
 
     class Watched(httpx.SyncByteStream):
         """A streamed answer read in a thread: passed through unchanged, its usage reported."""

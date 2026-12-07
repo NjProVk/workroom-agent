@@ -23,6 +23,19 @@
     vision_enabled: true,
     use_rag: false,
     deep_research: false,
+    research_profile: "general",
+    research_profiles: [],
+    research_services: [],
+    // The built-in services and profiles, as sim_gui/services/research.py lists them (see open_page).
+    research_catalog: window.__fixtureResearch || { services: [], profiles: [] },
+    project_notebook: true,
+    media_inline: true,
+    media_gif_autoplay: true,
+    media_remote: "ask",
+    script_guard: "off",
+    script_guard_scripts: [],
+    script_guard_words: "",
+    script_guard_way: "auto",
     ollama_host: "http://localhost:8080/v1",
     model: "local-coder",
     api_provider: "auto",
@@ -157,6 +170,7 @@
     },
   };
   const notes = [{ title: "Предпочтения", body: "Отвечать кратко" }];
+  const projectNotes = [{ title: "Сборка", body: "Тесты запускаются из .venv" }];
   const cliSessions = [
     { id: "a".repeat(32), title: "Задача из консоли", project: "f:\\work\\atlas", modified: 1790000000, turns: 2, tools: 40, imported: "" },
     { id: "b".repeat(32), title: "Уже импортирована", project: "f:\\work\\other", modified: 1790000000, turns: 1, tools: 3, imported: "fixture-session" },
@@ -297,14 +311,25 @@
           session.title = "Импортировано";
           result = session;
           break;
-        case "notes":
+        case "notes": {
+          // Two notebooks: the one shared by all projects and the open chat's project's.
+          const book = args.scope === "project" ? projectNotes : notes;
           if (args.action === "save") {
-            const index = notes.findIndex((row) => row.title === (args.previous || args.title));
-            if (index >= 0) notes.splice(index, 1);
-            notes.unshift({ title: args.title, body: args.body });
+            const index = book.findIndex((row) => row.title === (args.previous || args.title));
+            if (index >= 0) book.splice(index, 1);
+            book.unshift({ title: args.title, body: args.body });
           }
-          if (args.action === "delete") notes.splice(notes.findIndex((row) => row.title === args.title), 1);
-          result = notes.filter((row) => (row.title + row.body).toLowerCase().includes(String(args.query || "").toLowerCase()));
+          if (args.action === "delete") book.splice(book.findIndex((row) => row.title === args.title), 1);
+          result = book.filter((row) => (row.title + row.body).toLowerCase().includes(String(args.query || "").toLowerCase()));
+          break;
+        }
+        case "research_test":
+          window.__fixture.researchTests = [...(window.__fixture.researchTests || []), args];
+          result = String(args.service.url || "").includes("down")
+            ? { ok: false, error: "HTTP 500", results: [], seconds: 0.2 }
+            : { ok: true, error: "", seconds: 0.3, results: [
+                { title: "First result", url: "https://example.org/first", snippet: "About " + args.query, date: "2026-01-02" },
+                { title: "Second result", url: "https://example.org/second", snippet: "", date: "" }] };
           break;
         case "instructions":
           if ("text" in args) window.__fixture.instructions = args.text;
@@ -334,7 +359,8 @@
           if (message && message.pending) {
             session.messages = session.messages.filter((row) => row !== message);
             setTimeout(emit, 5);
-            result = { ok: true, text: message.text, attachments: [] };
+            // What it was sent with comes back with it (the test puts it on the message).
+            result = { ok: true, text: message.text, attachments: [], images: message.sent_images || [], files: message.sent_files || [] };
           } else result = { ok: false };
           break;
         }
@@ -593,6 +619,30 @@
               "--- a/src/search.py\n+++ b/src/search.py\n@@ -1,2 +1,4 @@\n-def search(query):\n+def search_project(query):\n+    query = query.casefold()\n     return []",
           };
           break;
+        case "research_sources":
+          // The Sources tab: what a chat's research read, noted and asked, as the app would answer.
+          result = window.__fixture.sources || { pages: [], notes: [], queries: [], markdown: "" };
+          break;
+        case "research_export":
+          result = "C:/exports/sources.md";
+          break;
+        case "tool_media":
+          result = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+          break;
+        case "media_open": {
+          // A media file an answer names: a tiny picture for any that is found, as the app's server
+          // would give it out; "missing" in its name is a file that is not there.
+          const source = String(args.src || "");
+          const web = /^https?:/i.test(source);
+          if (/missing/.test(source)) result = { ok: false, error: "missing" };
+          else if (web && settings.media_remote !== "always" && !args.confirmed) result = { ok: false, error: "remote" };
+          else {
+            const kind = /\.gif$/i.test(source) ? "gif" : /\.(mp4|webm)$/i.test(source) ? "video" : /\.(mp3|wav)$/i.test(source) ? "audio" : "image";
+            result = { ok: true, kind, name: source.split(/[\\/]/).pop(), size: 43,
+              url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" };
+          }
+          break;
+        }
         case "answer":
           delete session.question;
           session.status = "running";

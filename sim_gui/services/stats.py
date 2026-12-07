@@ -77,7 +77,7 @@ def compute(sessions, days=30, today=None, top=10, day=None):
             total["calls"] += int(usage.get("calls") or 0)
             total["lost"] += lost
             entry = by_model.setdefault(model, {"model": model, "turns": 0, "read": 0, "written": 0, "seconds": 0.0,
-                                                "cached": 0, "fresh": 0})
+                                                "cached": 0, "fresh": 0, "slips": 0})
             chat = by_chat.setdefault(session["id"], {"id": session["id"], "title": session.get("title") or "",
                                                       "turns": 0, "read": 0, "written": 0, "seconds": 0.0})
             for row in (entry, chat):
@@ -87,6 +87,8 @@ def compute(sessions, days=30, today=None, top=10, day=None):
                 row["seconds"] += seconds
             entry["cached"] += cached
             entry["fresh"] += fresh
+            # Words in a script the reader does not use (Settings -> Experimental), found or taken out.
+            entry["slips"] += int(usage.get("slips") or 0)
             turns.append({"chat": session["id"], "title": session.get("title") or "", "message": message.get("id"),
                           "at": message.get("at"), "seconds": round(seconds, 1), "read": read, "written": written,
                           "model": model, "calls": int(usage.get("calls") or 0)})

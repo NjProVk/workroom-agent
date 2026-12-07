@@ -42,6 +42,12 @@ def unwrapped(payload):
         except ValueError:
             pass
     return {**payload, "name": inner, "args": arguments if isinstance(arguments, dict) else {}}
+# The chat draws media an answer names (sim_gui/frontend/media.js); the agent is told how to name it.
+MEDIA_NOTE = ("## Showing media\n"
+              "To show the user an image, a GIF, a video or a sound, put it in your answer as a Markdown image on a "
+              "line of its own: ![what it shows](path or https address). A path is absolute or relative to the working "
+              "directory. The app draws the file in the chat, and a click opens it larger. Show a file when seeing it "
+              "helps the user; never paste a file's bytes or base64 into the answer.")
 TEMPORARY_FOLDER = (
     "This chat has no project folder. Your working directory, {folder}, is a temporary folder the app "
     "created for this chat in the system's Temp folder: it started empty and belongs to no project of the "
@@ -86,8 +92,11 @@ class Worker:
         self.turn_prompt = None
         self.next_start = None
         self.model_host, self.api_key, self.provider = "", "", ""
-        # The system prompt the user picked in the composer; it rides on each message.
+        # The system prompt the user picked in the composer; it rides on each message the user
+        # sends, and stays for the turns the app starts itself (set_role_prompt).
         self.role_prompt = ""
+        # The project's instructions as this chat's system prompt holds them (shown_instructions).
+        self.instructions_state = None
         # Hears subagents' questions and approvals before the user does.
         self.desk = None
         # Things that happened between turns (the user stopped a background command): told with the next message.
@@ -117,6 +126,10 @@ class Worker:
         self.hook_notes = []
         # What the user ran in the chat's console since the agent was last told (Settings -> Console).
         self.terminal_note = ""
+        # Deep research's brief: its texts while the user is there to answer one, else None.
+        self.brief_texts = None
+        # Settings -> Experimental: foreign scripts found in this turn's answers and calls.
+        self.script_notes = []
         # KV-cache slots of a llama.cpp server (None: not asked yet; 0: unknown or not llama.cpp).
         self.llama_total = None
 
@@ -249,6 +262,13 @@ class Worker:
         """After compaction the context starts again from its compacted size."""
         self.server_tokens = self.next_start = None
         self.told_permissions = None  # the summary may not keep it: told again with the next message
+        self.told_titles = None  # so are the titles of the notes
+        if self.instructions_state is not None:
+            # And what changed in the project's notes since the copy in the system prompt.
+            self.instructions_state["told"] = self.instructions_state["shown"]
+            self.keep_instructions()
+        if getattr(getattr(self, "desktop_tools", None), "research", None) is not None:
+            self.desktop_tools.research.after_compaction()
         if self.meter is not None:
             self.meter.base, self.meter.added, self.meter.synced = max(0, after), 0.0, False
             self.turn_prompt = None
@@ -436,6 +456,8 @@ class Worker:
                     self.publish_breakdown(bool(command.get("exact")))
                 elif kind == "subagent_stop_tool":
                     self.stop_subagent_tool(str(command.get("id", "")), str(command.get("reason") or ""))
+                elif kind == "subagent_answer_now":
+                    self.subagent_answer_now(str(command.get("id", "")))
                 elif kind == "background_stop":
                     threading.Thread(target=self.stop_background, args=(str(command.get("task_id", "")),),
                                      daemon=True, name="background-stop").start()
@@ -578,6 +600,14 @@ class Worker:
         runtime.mkdir(parents=True, exist_ok=True)
         self.runtime = runtime
         self.project = project
+        try:
+            # The system prompt the user chose for this chat, as the engine before this one had it.
+            self.role_prompt = (runtime / "role-prompt.txt").read_text(encoding="utf-8")[:20000]
+        except OSError:
+            pass
+        # A chat on a branch of its own works in another folder: its notebook is the project's.
+        self.home_project = Path(command.get("home_project") or project)
+        self.search_keys = (command.get("secrets") or {}).get("search_keys") or {}
         from sim_gui.services.changes import ChangeTracker
         from sim_gui.services.outputs import Outputs
         self.outputs = Outputs(runtime, project)
@@ -670,7 +700,9 @@ class Worker:
         kwargs = {"model": options.get("model") or None, "use_think": options.get("use_think", False),
                   "use_rag": options.get("use_rag", False), "mcp_tools": mcp_tools,
                   "tools_memory": options.get("tools_memory", False), "persistent_memory": options.get("persistent_memory", True),
-                  "deep_research": options.get("deep_research", False), "use_skills": options.get("skills_enabled", True),
+                  # Deep research is the app's own: its tools and its part of the prompt are added to the
+                  # agent's usual ones (desktop_tools, context_parts), not put in their place.
+                  "deep_research": False, "use_skills": options.get("skills_enabled", True),
                   "plan_read": options.get("plan_read", True)}
         accepted = inspect.signature(model_class).parameters
         emit("status", {"startup": "Creating model"})
@@ -715,6 +747,9 @@ class Worker:
         self.change_watch = asyncio.create_task(self.watch_changes())
         from agent_sim.core.hooks import register_hook
         register_hook("pre_tool_use", self.guard.pre_tool_use)
+        if self.desktop_tools.research is not None:
+            # Addresses in any tool's result are ones the agent may open.
+            register_hook("post_tool_use", self.desktop_tools.research.tool_result)
         # Settings -> Hooks: the user's own scripts before and after the agent's tool calls.
         if options.get("hooks_enabled") and options.get("hooks"):
             from sim_gui.engine.user_hooks import UserHooks
@@ -726,6 +761,11 @@ class Worker:
             from sim_gui.engine.hunk_review import HunkReview
             self.hunk_review = HunkReview(self)
             register_hook("pre_tool_use", self.hunk_review.pre_tool_use)
+        # Settings -> Experimental: letters of another alphabet that look like the ones around them,
+        # in a file name or a command. It reads the setting at each call, so a switch needs no new engine.
+        from sim_gui.engine.script_guard import GUARD, CallCheck
+        GUARD.report = lambda owner, kind, text: self.script_notes.append((kind, str(text)))
+        register_hook("pre_tool_use", CallCheck(GUARD, self.project).pre_tool_use)
         # Files a console command changes are copied first, so reverting the turn puts them back.
         if options.get("command_snapshots", True):
             from sim_gui.engine.command_snapshots import CommandSnapshots
@@ -746,6 +786,58 @@ class Worker:
         KEEPER.min_tokens = max(0, int(options.get("slot_save_min_tokens", 8000) or 0))
         KEEPER.enabled = bool(options.get("slot_save", False))
         KEEPER.notify = lambda key, detail="": emit("notice", {"key": key, "detail": detail})
+
+    def set_role_prompt(self, text):
+        """The system prompt the user chose for this chat. A turn the app starts itself (a background
+        command ended, a message that waited, a goal, a schedule, an answer written again) carries
+        none and keeps the chat's: dropped for that one turn and back with the next, it would change
+        the system prompt twice, and a server with the conversation in its cache would read all of
+        it both times. Kept beside the chat, so a new engine starts with it."""
+        if text == self.role_prompt:
+            return
+        self.role_prompt = text
+        try:
+            (self.runtime / "role-prompt.txt").write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+
+    def shown_instructions(self):
+        """The project's instructions for this chat's system prompt: the file's text as it was when
+        the chat began, kept beside the chat so a new engine sends the same. An edit of the file,
+        the agent's own included, would otherwise change the system prompt, and a server with the
+        conversation in its cache would read all of it again; the agent hears of the change with
+        the user's next message instead (instructions_note)."""
+        if self.instructions_state is None:
+            from sim_gui.services.instructions import instructions_text
+            try:
+                saved = json.loads((self.runtime / "instructions-shown.json").read_text(encoding="utf-8"))
+                self.instructions_state = {key: str(saved[key]) for key in ("name", "shown", "told")}
+            except (OSError, ValueError, KeyError, TypeError):
+                name, text = instructions_text(self.project)
+                self.instructions_state = {"name": name, "shown": text, "told": text}
+                self.keep_instructions()
+        return self.instructions_state
+
+    def keep_instructions(self):
+        from sim_gui.services.settings import atomic_json
+        try:
+            atomic_json(self.runtime / "instructions-shown.json", self.instructions_state)
+        except OSError:
+            pass
+
+    def instructions_note(self):
+        """What changed in the project's notes since the agent last saw them, for the user's message."""
+        from sim_gui.services.instructions import instructions_change, instructions_text
+        state = self.shown_instructions()
+        if not state["shown"]:
+            return ""  # nothing of it is in the system prompt: the agent reads the file itself
+        _name, text = instructions_text(self.project)
+        note = instructions_change(state["told"], text, state["name"])
+        if not note:
+            return ""
+        state["told"] = text
+        self.keep_instructions()
+        return "<project_notes_changed>\n" + note + "\n</project_notes_changed>"
 
     def permission_note(self):
         """The permission mode and the tools that ask right now, for the end of the conversation
@@ -773,6 +865,30 @@ class Worker:
         if asking and (told is None or told[1] != asking):
             lines.append(asking)
         return "<permission_state>\n" + "\n".join(lines) + "\n</permission_state>" if lines else ""
+
+    def watch_scripts(self, values, text):
+        """Settings -> Experimental, as they came with this message. The reader's own scripts are
+        those of everything the user wrote in this chat, this message included."""
+        from sim_gui.engine.script_guard import GUARD
+        values = values if isinstance(values, dict) else {}
+        texts = []
+        if values.get("mode") in ("mark", "fix") and self.model is not None:
+            texts = [str(message.content) for message in self.model.memory.get_all() if message.type == "human"] + [text]
+        GUARD.configure(values, texts, getattr(self, "provider", ""))
+
+    def script_notices(self):
+        """What the turn's answers and calls had of other scripts, as one notice of each kind;
+        returns how many slips there were, for the statistics by model."""
+        notes, self.script_notes = self.script_notes, []
+        slips = 0
+        for key, kinds in (("scriptFixed", {"fixed"}), ("scriptFound", {"found", "kept"}),
+                           ("scriptNames", {"held", "name"}), ("scriptFailed", {"failed"})):
+            found = list(dict.fromkeys(text for kind, text in notes if kind in kinds))
+            if found:
+                self.event("notice", {"key": key, "detail": ", ".join(found[:20])})
+            if key in ("scriptFixed", "scriptFound"):
+                slips += sum(1 for kind, _text in notes if kind in kinds)
+        return slips
 
     async def resolve_provider(self, settings):
         """The engine names the server; with "auto" it asks a /v1 server whether it is Strata
@@ -928,6 +1044,30 @@ class Worker:
         notice = {"key": "subagentToolStopped" if name else "subagentNoTool", "detail": f"{name}: {reason}" if name else ""}
         emit("subagent_event", {"id": identifier, "event": {"type": "notice", "payload": notice}})
 
+    def subagent_answer_now(self, identifier):
+        """The user wants a subagent's answer now, not its cancellation: the tool it runs is stopped,
+        every later call is refused with the same words, and its reasoning is cut short. It writes
+        its report from what it has, and the main agent gets that report as usual."""
+        from sim_gui.engine.model_gate import THINKING
+        from sim_gui.engine.subagents import ANSWER_NOW_NOTE
+        asked = False
+        for manager in self.subagent_managers:
+            job = getattr(manager, "jobs", {}).get(identifier)
+            observer = job.get("observer") if isinstance(job, dict) else None
+            if observer is None or job.get("status") != "running":
+                continue
+            observer.answer_now = asked = True
+            control = job.get("control")
+            if control is not None and hasattr(control, "_tool_calls"):
+                with control._tool_lock:
+                    active = [call for call in control._tool_calls.values() if not call.stop_requested.is_set()]
+                for call in active:
+                    call.request_stop(ANSWER_NOW_NOTE)
+            THINKING.request(identifier)
+            break
+        notice = {"key": "subagentAnswerNow" if asked else "subagentNotRunning", "detail": ""}
+        emit("subagent_event", {"id": identifier, "event": {"type": "notice", "payload": notice}})
+
     def stop_background(self, task_id):
         """The user pressed Stop on a background command in the app (runs on its own thread)."""
         from agent_sim.core.background_tasks import background_tasks
@@ -980,20 +1120,24 @@ class Worker:
     def context_parts(self):
         """Per-turn additions to the system prompt as (kind, text): "memory:…" for the project's
         instructions and notes and the notebook, "system" for the rest."""
-        parts = []
+        parts = [("system", MEDIA_NOTE)]
         if self.options.get("temporary_project"):
             parts.append(("system", TEMPORARY_FOLDER.format(folder=self.project)))
         if self.extra_folders:
             folders = "\n".join(f"- {folder}" for folder in self.extra_folders)
             parts.append(("system", f"This chat belongs to a workspace with several folders. The working directory is {self.project}. "
                                     f"These folders are also available through absolute paths:\n{folders}"))
-        from sim_gui.services.instructions import instructions_context, instructions_file, notes_hint
-        included = self.use_project_instructions and instructions_file(self.project) is not None
+        from sim_gui.services.instructions import notes_hint
+        # The text the chat began with, not the file's text now: see shown_instructions.
+        shown = self.shown_instructions() if self.use_project_instructions else None
+        included = bool(shown and shown["shown"])
         if included:
-            parts.append(("memory:instructions", instructions_context(self.project)))
+            parts.append(("memory:instructions", f"Project instructions ({shown['name']}):\n{shown['shown']}"))
         if self.options.get("project_notes", True) and self.desktop_tools.has_tools:
             parts.append(("memory:notes", notes_hint(self.project, included)))
         parts.append(("memory:notebook", self.desktop_tools.notebook_hint()))
+        if self.desktop_tools.research is not None:
+            parts.append(("system", self.desktop_tools.research.prompt()))
         in_system = bool(self.options.get("mode_in_system_prompt"))
         parts.append(("system", self.desktop_tools.notification_hint(live=in_system)))
         if self.options.get("mcp_background") and self.options.get("use_mcp"):
@@ -1040,6 +1184,9 @@ class Worker:
         permissions = self.permission_note()
         if permissions:
             parts.append(permissions)
+        changed = self.instructions_note() if self.use_project_instructions else ""
+        if changed:
+            parts.append(changed)
         if self.plans() and not self.planning and not self.options.get("mode_in_system_prompt"):
             parts.append("<planning>\n" + PLANNING_OFF + "\n</planning>")
         if self.options.get("notebook_auto") and self.desktop_tools.notebook_ready:
@@ -1094,6 +1241,7 @@ class Worker:
         self.guard.start_turn()
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
         self.turn_cache = []
+        self.script_notes = []
         if self.timeline is not None:
             self.timeline.begin(text)
         if self.command_copies is not None:
@@ -1101,6 +1249,8 @@ class Worker:
         self.history_mark = self.last_checkpoint()
         self.refresh_instructions()
         self.desktop_tools.begin_turn()
+        if self.desktop_tools.research is not None:
+            self.desktop_tools.research.user_text(text, self.brief_texts)
         text = self.attachments(text)
         self.control.reset_for_turn()
         self.control.update_stats(in_tok=estimate_tokens(self.model.memory.get_all()) + count_tokens(text),
@@ -1239,6 +1389,11 @@ class Worker:
             self.previous_tools = calls
             if plan["open"]:
                 close_plan()
+            if self.desktop_tools.research is not None and partial and not failed:
+                # Links in the answer that the agent never saw anywhere are most likely made up.
+                unseen = self.desktop_tools.research.unknown_links("".join(partial))
+                if unseen:
+                    self.event("notice", {"key": "researchUnseenLinks", "detail": "\n".join(unseen)})
             if not received_stats:
                 elapsed = max(0.01, time.monotonic() - started)
                 out_tok = count_tokens("".join(partial))
@@ -1271,9 +1426,11 @@ class Worker:
             # them, otherwise the engine's estimate.
             usage = self.turn_usage
             self.publish_turn_files()
+            slips = self.script_notices()
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
-                                "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary()})
+                                "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),
+                                **({"slips": slips} if slips else {})})
             if self.timeline is not None:
                 self.timeline.end()
             if self.hook_notes:
@@ -1297,12 +1454,16 @@ class Worker:
                     from sim_gui.engine.model_gate import set_overrides, set_thinking_stop
                     set_overrides(command.get("sampling") or {})
                     set_thinking_stop(command.get("thinking_stop"))
+                    self.watch_scripts(command.get("scripts"), str(command.get("text", "")))
                     await self.use_slots(command.get("slots"))
                     self.guard.configure(command.get("guard"))
                     self.follow_language((command.get("guard") or {}).get("language"))
-                    self.role_prompt = str(command.get("system_prompt") or "")[:20000]
+                    if command.get("system_prompt") is not None:
+                        self.set_role_prompt(str(command["system_prompt"])[:20000])
                     self.steering_wait = bool(command.get("steering_wait", True))
                     self.terminal_note = str(command.get("terminal") or "")[:100000]
+                    # Deep research's brief: its texts come when the user is there to answer one.
+                    self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
                     await self.turn(str(command.get("text", "")), command.get("planning", True))
                 elif kind == "mcp_control" and self.model:
                     server = command.get("server")
@@ -1317,6 +1478,7 @@ class Worker:
                     if command.get("mode") in MODES:
                         self.permission_context.mode = command["mode"]
                 elif kind == "command" and self.model:
+                    self.brief_texts = None
                     await self.command(str(command.get("text", "")))
         except Exception as exc:
             emit("error", f"Engine startup failed: {exc}")

@@ -12,6 +12,10 @@ CURRENT_OBSERVER = ContextVar("desktop_subagent_observer", default=None)
 # A request the app makes on the side (the main agent answering a subagent): not the chat's context.
 SIDE_REQUEST = ContextVar("desktop_side_request", default=False)
 LEVELS = {"plan": 0, "default": 1, "acceptEdits": 2, "bypassPermissions": 3}
+# The user pressed "Answer now" on a subagent: what the tool it runs, and any call after, is answered with.
+ANSWER_NOW_NOTE = ("The user asked for your answer now. This tool call was not carried out, and no further call "
+                   "will be: do not call tools again. Write your final report at once from what you already "
+                   "have: what you found or did, and what is left undone.")
 
 
 def limits(manager, options, prefix="subagents"):
@@ -98,6 +102,10 @@ def register_tool_hook():
         if observer is not None:
             observer.send("tool_call", {"name": payload["name"], "args": payload.get("args", {}),
                                         "call_id": payload.get("tool_call_id", "")})
+            if observer.answer_now:
+                # The user wants this subagent's answer now: its calls are refused from here on.
+                return {"behavior": "deny", "reason": ANSWER_NOW_NOTE}
+        return None
     register_hook("pre_tool_use", before_tool)
 
 
@@ -158,6 +166,7 @@ def observer_class(emit, outputs):
             self.context_limit = int(context_limit or 0)
             self.model_calls = self.tool_calls = self.turn_limit = 0
             self.sent_at = 0.0
+            self.answer_now = False  # set by the user's "Answer now": no more tool calls in this run
 
         def send(self, kind, payload):
             if kind == "tool_result":
@@ -312,6 +321,8 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
         # Its counts go on across follow-ups.
         observer.model_calls, observer.tool_calls = (job or {}).get("counts", (0, 0))
         observer_token = CURRENT_OBSERVER.set(observer)
+        if job is not None:
+            job["observer"] = observer  # this run's: "Answer now" reaches it through the job
         context = get_permission_context()
         if permission_mode != "inherit" and LEVELS[permission_mode] < LEVELS[context.mode]:
             context.mode = permission_mode

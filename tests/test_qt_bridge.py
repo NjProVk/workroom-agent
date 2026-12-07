@@ -415,12 +415,17 @@ def test_extensions_are_listed_installed_and_documented_through_the_bridge(tmp_p
         assert responses[-1]["result"].startswith("# Workroom Agent extensions")
         # The settings dialog's size is kept apart from the settings, and comes back at start.
         bridge.request(json.dumps({"id": "w", "method": "layout", "args": {"key": "settings", "value": {"width": 980, "height": 99999, "maximized": 1}}}))
-        assert responses[-1]["result"]["settings"] == {"width": 980, "height": 10000, "maximized": True}
+        assert responses[-1]["result"]["settings"] == {"width": 980, "height": 10000, "maximized": True, "nav": 0}
+        # With the width its list of pages was dragged to.
+        bridge.request(json.dumps({"id": "n", "method": "layout", "args": {"key": "settings", "value": {"width": 980, "height": 700, "nav": 312}}}))
+        assert responses[-1]["result"]["settings"] == {"width": 980, "height": 700, "maximized": False, "nav": 312}
+        bridge.request(json.dumps({"id": "w2", "method": "layout", "args": {"key": "settings", "value": {"width": 980, "height": 99999, "maximized": 1}}}))
         bridge.request(json.dumps({"id": "b", "method": "bootstrap", "args": {}}))
         assert responses[-1]["result"]["layout"]["settings"]["width"] == 980
         # The schemes window too, with the width of its block panel.
         bridge.request(json.dumps({"id": "s", "method": "layout", "args": {"key": "schemes", "value": {"width": 1200, "height": 800, "inspector": 480}}}))
         assert responses[-1]["result"]["schemes"] == {"width": 1200, "height": 800, "maximized": False, "inspector": 480}
+        assert "nav" not in responses[-1]["result"]["schemes"]
         assert responses[-1]["result"]["settings"]["width"] == 980
         bridge.request(json.dumps({"id": "x", "method": "layout", "args": {"key": "anything", "value": {}}}))
         assert responses[-1]["error"] == "Unknown layout"

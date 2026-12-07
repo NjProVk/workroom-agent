@@ -35,18 +35,20 @@ def write_instructions(project, text: str) -> None:
 
 
 def notes_hint(project, included=False) -> str:
-    """How the agent keeps the project's notes file. Only the file's existence goes into the
-    prompt, not its size, so editing it does not change the cached prompt prefix."""
+    """How the agent keeps the project's notes file. The text is the same whether the file is there
+    yet or not, and whatever its size: the agent creating or editing the file, which this very text
+    asks for, must not change the system prompt, or a server with the conversation in its cache
+    reads all of it again. included: the file's text is in the system prompt, as it was when the
+    chat began."""
     path = instructions_file(project)
     name = path.name if path else DEFAULT_NAME
-    if path is None:
-        start = (f"This project has no notes file yet. Create {name} at the project root as soon as you have learned "
-                 "something about the project that is worth keeping.")
-    elif included:
-        start = f"This project keeps notes for agents in {name} at its root; its current text is included above."
+    if included:
+        start = (f"This project keeps notes for agents in {name} at its root; its text as it was when this conversation "
+                 "began is included above, and you are told with a message when the file changes.")
     else:
-        start = (f"This project keeps notes for agents in {name} at its root. Read it before you start work here: "
-                 "it is the quickest way to get the picture.")
+        start = (f"This project's notes for agents are kept in {name} at its root. If the file is there, read it before "
+                 "you start work here: it is the quickest way to get the picture. If it is not there yet, create it "
+                 "as soon as you have learned something about the project that is worth keeping.")
     return (f"## Project notes ({name})\n{start}\n"
             "Keep it up to date as you work, as a short handbook for the next agent, or for you in a new session "
             "that remembers nothing of this one:\n"
@@ -58,9 +60,34 @@ def notes_hint(project, included=False) -> str:
             "tool output, logs and one-off errors. What is not about this project goes in your notebook instead.")
 
 
-def instructions_context(project) -> str:
+def instructions_text(project):
+    """The notes file's name and as much of its text as goes into a prompt; "" when there is none."""
     path = instructions_file(project)
     if path is None:
-        return ""
+        return DEFAULT_NAME, ""
     with path.open("r", encoding="utf-8", errors="replace") as source:
-        return f"Project instructions ({path.name}):\n{source.read(CONTEXT_LIMIT)}"
+        return path.name, source.read(CONTEXT_LIMIT)
+
+
+def instructions_context(project) -> str:
+    name, text = instructions_text(project)
+    return f"Project instructions ({name}):\n{text}" if text else ""
+
+
+def instructions_change(told: str, now: str, name: str) -> str:
+    """What the agent is told, with a message, when the notes file no longer says what the agent
+    last saw of it (told): what changed when that is short, else the whole text. "" when it says
+    the same. The copy in the system prompt stays as it was, and with it the server's cache."""
+    if now == told:
+        return ""
+    head = (f"{name} changed since you last saw its text; the copy in your system prompt is the one from the start "
+            "of this conversation. ")
+    if not now:
+        return f"{name} is no longer in the project; the copy in your system prompt is all that is left of it."
+    import difflib
+    diff = "\n".join(difflib.unified_diff(told.splitlines(), now.splitlines(), "before", "now", lineterm="", n=1))
+    if len(diff) <= min(6000, len(now)):
+        return head + "What changed:\n" + diff
+    if len(now) <= 12000:
+        return head + "Its text now:\n" + now
+    return head + "Much of it changed: read the file again when you need what it says."

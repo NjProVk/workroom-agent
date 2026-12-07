@@ -27,16 +27,20 @@ window.Workbench = (function workbench() {
     function latestTodos() {
       const messages = state.current?.messages || [];
       // The newest list the agent wrote, in its last few answers.
-      let answers = 0;
+      let answers = 0, later = false;
       for (let index = messages.length - 1; index >= 0 && answers < 6; index--) {
         const message = messages[index];
-        if (message.role !== "assistant") continue;
+        if (message.role !== "assistant") {
+          // A message of the user after the list: the list is of an earlier turn.
+          later = later || (message.role === "user" && !message.automatic);
+          continue;
+        }
         answers++;
         const blocks = message.blocks || [];
         for (let at = blocks.length - 1; at >= 0; at--) {
           const block = blocks[at];
           if (block.type === "tool" && block.name === "todo_write" && Array.isArray(block.args?.todos) && block.state !== "error")
-            return block.args.todos.filter((row) => row && typeof row === "object");
+            return Object.assign(block.args.todos.filter((row) => row && typeof row === "object"), { earlier: later });
         }
       }
       return null;
@@ -46,10 +50,19 @@ window.Workbench = (function workbench() {
       const todos = state.settings.show_todo_panel === false ? null : latestTodos();
       const running = ["running", "starting", "waiting"].includes(state.current?.status);
       const done = todos ? todos.filter((row) => row.status === "completed").length : 0;
-      // Shown while there is work left, or while the turn that wrote it runs.
-      const shown = !!todos?.length && (done < todos.length || running);
+      // Shown while there is work left, or while the turn that wrote it runs. With everything done
+      // it is one line (nothing is left to read in the list), and it does not come back for a
+      // later message of the user.
+      const finished = !!todos?.length && done === todos.length;
+      const shown = !!todos?.length && (!finished || (running && !todos.earlier));
       panel.classList.toggle("hidden", !shown);
+      panel.classList.toggle("finished", shown && finished);
       if (!shown) return;
+      if (finished) {
+        Transcript.markup(panel, `<div class="todo-head"><span class="todo-ring" style="--done:100%"></span>` +
+          `<strong>${escape(t("todoTitle"))} ${done}/${todos.length}</strong>${icon("check")}</div>`);
+        return;
+      }
       const current = todos.find((row) => row.status === "in_progress");
       const mark = (status) => status === "completed" ? icon("check") : status === "in_progress" ? '<span class="todo-spin"></span>' : '<span class="todo-open"></span>';
       Transcript.markup(panel,

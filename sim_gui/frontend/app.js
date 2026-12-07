@@ -130,24 +130,85 @@
     });
   }
 
-  function toast(message, error = false) {
+  /* Notices sit at the top, under the header: away from the message box and the menus that open
+     over it. A repeat, or a notice of the same kind (key: "on" then "off"), takes the place of the
+     one before, so a failing action builds no wall of errors; a click or its × closes it, and the
+     pointer over it keeps it until it leaves. */
+  function toast(message, error = false, key = "") {
     const stack = $("#toasts");
     // Python reports errors in English; known ones have a translation.
     const text = t("errors")?.[message] ?? String(message);
-    // Repeats refresh the visible toast; a failing action must not build a wall of errors.
-    const same = [...stack.children].find((row) => row.textContent === text);
-    if (same) {
-      clearTimeout(same._timer);
-      same._timer = setTimeout(() => same.remove(), error ? 7500 : 3000);
+    const life = error ? 7500 : 3000;
+    let element = [...stack.children].find((row) => (key && row._key === key) || row._text === text);
+    if (!element) {
+      while (stack.children.length >= 3) stack.firstElementChild.remove();
+      element = document.createElement("div");
+      element.addEventListener("click", (event) => {
+        // Closing a notice leaves an open menu as it is.
+        event.stopPropagation();
+        clearTimeout(element._timer);
+        element.remove();
+      });
+      element.addEventListener("mouseenter", () => clearTimeout(element._timer));
+      element.addEventListener("mouseleave", () => {
+        element._timer = setTimeout(() => element.remove(), element._life);
+      });
+      stack.append(element);
+    }
+    element.className = "toast" + (error ? " error" : "");
+    element.setAttribute("role", error ? "alert" : "status");
+    Object.assign(element, { _key: key, _text: text, _life: life });
+    element.innerHTML = `<span></span><button type="button" class="toast-close" aria-label="${escape(t("close"))}">${icon("close")}</button>`;
+    element.firstElementChild.textContent = text;
+    clearTimeout(element._timer);
+    element._timer = setTimeout(() => element.remove(), life);
+    placeToasts();
+  }
+
+  /* Notices go beside what the user works in, never over it: in the chat, just above the message
+     box with the cards over it, or above a menu open there; with a window open (Settings, Schemes),
+     on the dimmed space under it, else just above its footer. With no room, under the header. */
+  function placeToasts() {
+    const stack = $("#toasts");
+    if (!stack?.children.length) return;
+    const shown = (node) => node && node.getClientRects().length > 0;
+    const screen = { width: innerWidth, height: innerHeight };
+    const height = stack.getBoundingClientRect().height;
+    const gap = 10 * UiZoom.get();
+    const header = ($(".topbar")?.getBoundingClientRect().bottom || 0) + gap;
+    let place = null;  // {center, bottom} or {center, top}, in the screen's pixels
+    const modal = [...document.querySelectorAll(".modal-overlay > section.modal")].filter(shown).pop();
+    if (modal) {
+      const box = modal.getBoundingClientRect();
+      const footer = [...modal.querySelectorAll("footer")].filter(shown).pop();
+      if (screen.height - box.bottom >= height + 2 * gap) place = { center: box.left + box.width / 2, top: box.bottom + gap };
+      else if (footer) place = { center: box.left + box.width / 2, bottom: footer.getBoundingClientRect().top - gap };
+    } else {
+      const area = $("#composer-area");
+      if (shown(area)) {
+        const box = area.getBoundingClientRect();
+        let edge = box.top;
+        // What sits over the message box in its column: an open menu, the turn's change card.
+        for (const over of [$("#popover:not(.hidden)"), $("#change-card:not(.hidden)")]) {
+          if (!shown(over)) continue;
+          const rect = over.getBoundingClientRect();
+          if (rect.right > box.left && rect.left < box.right && rect.top < edge && rect.bottom > edge - 2 * height - 4 * gap) edge = rect.top;
+        }
+        if (edge - gap - height >= header) place = { center: box.left + box.width / 2, bottom: edge - gap };
+      }
+    }
+    stack.classList.toggle("placed", !!place);
+    if (!place) {
+      stack.style.left = stack.style.top = stack.style.bottom = "";
       return;
     }
-    while (stack.children.length >= 3) stack.firstElementChild.remove();
-    const element = document.createElement("div");
-    element.className = "toast" + (error ? " error" : "");
-    element.textContent = text;
-    stack.append(element);
-    element._timer = setTimeout(() => element.remove(), error ? 7500 : 3000);
+    const half = stack.getBoundingClientRect().width / 2 + gap;
+    const center = Math.min(screen.width - half, Math.max(half, place.center));
+    stack.style.left = UiZoom.page(center) + "px";
+    stack.style.top = place.top !== undefined ? UiZoom.page(place.top) + "px" : "auto";
+    stack.style.bottom = place.bottom !== undefined ? UiZoom.page(screen.height - place.bottom) + "px" : "auto";
   }
+  addEventListener("resize", () => placeToasts());
 
   let promptMarkdown = null;
   /* The user's own animations (Settings -> Appearance) in place of the spinner: while the model
@@ -432,9 +493,10 @@
     );
     $("#permission-button").title = t(permission[3]);
     // Planning, deep research and the system prompt: one button, each of them in its menu. Its
-    // badge counts what differs from the usual: no plan, research on, a system prompt chosen.
+    // badge counts what is switched on there: research, a system prompt chosen. A plan switched
+    // off is nothing "on": the button's tip says it, the number does not.
     const mode = modeState();
-    const changed = (mode.agent ? Number(!mode.plans) + Number(mode.researching) : 0) + Number(!!mode.role);
+    const changed = Number(mode.agent && mode.researching) + Number(!!mode.role);
     const modeButton = $("#mode-button");
     modeButton.classList.toggle("changed", changed > 0);
     modeButton.title = [
@@ -579,11 +641,17 @@
       }
     });
     const links = state.settings.clickable_paths !== false;
-    const key = (links ? "1" : "0") + source;
+    const media = state.settings.media_inline !== false;
+    const key = (links ? "1" : "0") + (media ? "m" : "-") + source;
     const cached = markdownCache.get(key);
     if (cached !== undefined) return cached;
+    // An image (![words](path or address)) is media the agent shows: the sanitizer lets no <img>
+    // through, so each one leaves a mark that becomes the media module's own element afterwards.
+    const images = [];
+    const renderer = new marked.Renderer();
+    renderer.image = (token) => `\uE000${images.push(token) - 1}\uE001`;
     let html = DOMPurify.sanitize(
-      marked.parse(source, { gfm: true, breaks: false }),
+      marked.parse(source, { gfm: true, breaks: false, renderer }),
       {
         FORBID_TAGS: [
           "img",
@@ -603,6 +671,13 @@
     );
     // Settings -> Appearance: a file path in inline code (or a relative link) opens the file.
     if (links) html = ChatAids.linkPaths(html);
+    if (images.length) {
+      html = html.replace(/\uE000(\d+)\uE001/g, (whole, index) => {
+        const image = images[Number(index)];
+        if (!image) return "";
+        return media ? chatMedia.placeholder(String(image.href || ""), image.text) : chatMedia.named(String(image.href || ""), image.text);
+      });
+    }
     // Finished answers come back on every chat switch; streaming tails never repeat.
     if (!transient) {
       if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);
@@ -610,6 +685,8 @@
     }
     return html;
   }
+
+  const chatMedia = ChatMedia.create({ state, rpc, t, escape, icon });
 
   const numberFormats = new Map();
   function formatNumber(value) {
@@ -786,8 +863,10 @@
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
       state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool,
-      state.current?.status].join(),
-    markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : ""),
+      chatMedia.key(), state.current?.status].join(),
+    markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : "") + chatMedia.key(),
+    // The pictures and clips of a piece of an answer that was just drawn.
+    media: (root, chat) => chatMedia.enhance(root, chat),
     defer: () => { renderDeferred = true; },
     error: (exc) => toast(exc.message || String(exc), true),
     // A button in the agent's visual (sendPrompt): the text goes into the message box, after what
@@ -804,6 +883,9 @@
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup });
   const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings });
+  const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
+    settingsModal, modeMenu, toast, panelEmpty });
+  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast });
   /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
@@ -1202,6 +1284,9 @@
   }
   /* The subagent is reasoning right now: the newest block of its open answer is a thought. */
   const subagentThinkingStopped = {};
+  /* "Answer now" was pressed for this run of the subagent: its key is the id and the run. */
+  const subagentAnswerAsked = new Set();
+  const answerKey = (agent) => agent.id + ":" + (agent.run || 1);
   function subagentThinking(agent) {
     const last = agent.messages?.at(-1);
     return agent.status === "running" && last?.role === "assistant" && !last.complete && last.blocks?.at(-1)?.type === "thinking"
@@ -1246,7 +1331,7 @@
     );
     setMarkup(
       container.querySelector(".subagent-header"),
-      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>${subagentStats(agent)}<p>${escape(agent.task || "")}</p>${agent.status === "running" ? `<div class="subagent-actions">${subagentThinking(agent) ? `<button class="btn" data-action="subagent-stop-thinking" data-id="${escape(agent.id)}" title="${escape(t("subagentStopThinkingHelp"))}">${icon("zap")}${escape(t("stopThinking"))}</button>` : ""}${subagentTool(agent) ? `<button class="btn" data-action="subagent-stop-tool" data-id="${escape(agent.id)}" data-tool="${escape(subagentTool(agent))}" title="${escape(t("subagentStopToolHelp"))}">${icon("close")}${escape(t("subagentStopTool"))}: ${escape(subagentTool(agent))}</button>` : ""}<button class="btn" data-action="cancel-subagent" data-id="${escape(agent.id)}">${icon("stop")}${escape(t("cancelSubagent"))}</button></div>` : ""}`,
+      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>${subagentStats(agent)}<p>${escape(agent.task || "")}</p>${agent.status === "running" ? `<div class="subagent-actions">${subagentThinking(agent) ? `<button class="btn" data-action="subagent-stop-thinking" data-id="${escape(agent.id)}" title="${escape(t("subagentStopThinkingHelp"))}">${icon("zap")}${escape(t("stopThinking"))}</button>` : ""}${subagentTool(agent) ? `<button class="btn" data-action="subagent-stop-tool" data-id="${escape(agent.id)}" data-tool="${escape(subagentTool(agent))}" title="${escape(t("subagentStopToolHelp"))}">${icon("close")}${escape(t("subagentStopTool"))}: ${escape(subagentTool(agent))}</button>` : ""}<button class="btn" data-action="subagent-answer-now" data-id="${escape(agent.id)}" data-key="${escape(answerKey(agent))}" title="${escape(t("subagentAnswerNowHelp"))}"${subagentAnswerAsked.has(answerKey(agent)) ? " disabled" : ""}>${icon("arrow-right")}${escape(t("subagentAnswerNowButton"))}</button><button class="btn" data-action="cancel-subagent" data-id="${escape(agent.id)}">${icon("stop")}${escape(t("cancelSubagent"))}</button></div>` : ""}`,
     );
     const scroll = container.querySelector(".subagent-messages"),
       stick =
@@ -1266,6 +1351,7 @@
   function renderConversation() {
     const session = state.current;
     const hasMessages = !!session?.messages?.length;
+    renderSourcesTab();
     $("#welcome").classList.toggle("hidden", hasMessages);
     // "Runs locally with" the model the next message goes to; without one the line is left out.
     const model = String(session?.model || state.settings.model || "").split(/[\\/]/).pop();
@@ -1340,6 +1426,12 @@
     target.dataset.id = question.id;
     if (question.kind === "hunks") {
       renderHunks(target, question);
+      return;
+    }
+    if (question.brief) {
+      // Deep research's brief: a card of its own, answered with Start, a depth or changes.
+      research.brief(target, question);
+      renderDeadline();
       return;
     }
     const isText = question.kind === "text";
@@ -1916,11 +2008,15 @@
   function closePopover() {
     $("#popover").classList.add("hidden");
     $("#popover").innerHTML = "";
+    $("#popover")._anchor = null;
+    placeToasts();
   }
   function popover(anchor, html, point = null) {
     const target = $("#popover");
     target.innerHTML = html;
     target.classList.remove("hidden");
+    // The button it opened from: a second click there closes it.
+    target._anchor = point ? null : anchor;
     const screen = point ? { left: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
     // In the page's pixels, whatever the interface's scale (UiZoom).
     const box = { left: UiZoom.page(screen.left), top: UiZoom.page(screen.top), bottom: UiZoom.page(screen.bottom) };
@@ -1933,6 +2029,7 @@
       (box.top > UiZoom.page(window.innerHeight) / 2
         ? Math.max(12, box.top - target.offsetHeight - 9)
         : box.bottom + 9) + "px";
+    placeToasts();
   }
 
   /* What the Mode button and its menu show. Planning and deep research belong to the agent mode. */
@@ -1956,6 +2053,11 @@
       (mode.agent
         ? toggle("toggle-planning", "plan", t("planningOn"), t(mode.plans ? "planningOnHelp" : "planningOffHelp"), mode.plans) +
           toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
+          // What the research is for: the profile, chosen here or in Settings -> Deep research.
+          (mode.researching
+            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
+              `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active(state.settings)))}</small></span>${icon("chevron-right")}</button>`
+            : "") +
           `<div class="menu-separator"></div>`
         : "") +
       `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
@@ -2174,13 +2276,30 @@
     if (state.details) refreshDetails();
   }
 
+  /* The Sources tab is there for a chat that researched; its count and its list follow the research. */
+  function renderSourcesTab() {
+    const button = $('.details-tabs [data-tab="sources"]');
+    if (!button) return;
+    const there = research.hasSources();
+    button.hidden = !there;
+    $("#sources-count").textContent = research.sourceCount();
+    if (!state.details || state.tab !== "sources") return;
+    if (!there) {
+      state.tab = "changes";
+      refreshDetails();
+    } else if (research.sourcesStale()) research.sources($("#details-content"));
+  }
+
   async function refreshDetails() {
     state.openFile = null;
+    if (state.tab === "sources" && !research.hasSources()) state.tab = "changes";
     const generation = ++state.panelGeneration;
+    $("#pin-panel").hidden = state.tab === "sources";  // a list of one chat's sources is not a panel to keep beside every chat
     $$(".details-tabs button").forEach((button) =>
       {
         // The Extensions tab is there only when some switched-on block lives in the panel.
         button.hidden = isPinned(button.dataset.tab) ||
+          (button.dataset.tab === "sources" && !research.hasSources()) ||
           (button.dataset.tab === "extensions" && !extensionBlocks.inPlace("panel").length);
         button.classList.toggle("active", button.dataset.tab === state.tab);
       },
@@ -2195,6 +2314,11 @@
     if (state.tab === "extensions") {
       $("#details-caption").textContent = t("extensions");
       renderExtensionPanel($("#details-content"));
+      return;
+    }
+    if (state.tab === "sources") {
+      $("#details-caption").textContent = t("researchSources");
+      await research.sources($("#details-content"));
       return;
     }
     if (state.tab === "browser") {
@@ -3007,6 +3131,8 @@
     if ($("[data-hook]")) captureHooks();
     prompts.capture();
     externals.capture();
+    research.capture();
+    experimental.capture();
     schedulePage.capture();
     personalPages.capture();
     if ($("[data-extension-toggle]")) {
@@ -3041,14 +3167,53 @@
       button.setAttribute("aria-label", button.title);
     };
     label();
-    const remember = () => {
+    const remember = (more = {}) => {
       const maximized = dialog.classList.contains("maximized");
-      const kept = state.layout?.settings || {};
+      const kept = { ...(state.layout?.settings || {}), ...more };
       const value = maximized ? { ...kept, maximized: true }
-        : { width: Math.round(dialog.offsetWidth), height: Math.round(dialog.offsetHeight), maximized: false };
+        : { ...kept, width: Math.round(dialog.offsetWidth), height: Math.round(dialog.offsetHeight), maximized: false };
       state.layout = { ...(state.layout || {}), settings: value };
       rpc("layout", { key: "settings", value }).catch(() => {});
     };
+    // The list of pages: drag its edge, or use the arrow keys on it, to make it wider or narrower;
+    // a double-click gives it back the width that follows the text size.
+    const pages = dialog.querySelector(".settings-layout"), nav = $("#settings-nav"), divider = $("#settings-splitter");
+    const NAV = { min: 150, max: 520 };
+    const navWidth = (width, save = true) => {
+      const most = Math.max(NAV.min, Math.min(NAV.max, pages.clientWidth - 320));
+      const value = width ? Math.round(Math.max(NAV.min, Math.min(most, width))) : 0;
+      if (value) pages.style.setProperty("--settings-nav", value + "px");
+      else pages.style.removeProperty("--settings-nav");
+      divider.setAttribute("aria-valuenow", String(nav.offsetWidth));
+      if (save) remember({ nav: value });
+    };
+    const mirrored = () => getComputedStyle(pages).direction === "rtl";
+    divider.setAttribute("aria-valuemin", String(NAV.min));
+    divider.setAttribute("aria-valuemax", String(NAV.max));
+    divider.setAttribute("aria-valuenow", String(nav.offsetWidth));
+    divider.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      // By how far the pointer went, so the edge does not jump to the pointer when grabbed.
+      const start = { x: event.clientX, width: nav.offsetWidth, sign: mirrored() ? -1 : 1 };
+      const move = (at) => navWidth(start.width + start.sign * UiZoom.page(at.clientX - start.x), false);
+      const up = () => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", up);
+        document.body.classList.remove("settings-resizing");
+        navWidth(nav.offsetWidth);
+      };
+      document.body.classList.add("settings-resizing");
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", up);
+    });
+    divider.addEventListener("dblclick", () => navWidth(0));
+    divider.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      const wider = (event.key === "ArrowRight") !== mirrored();
+      navWidth(nav.offsetWidth + (wider ? 1 : -1) * (event.shiftKey ? 64 : 16));
+    });
     dialog._toggle = () => {
       dialog.classList.toggle("maximized");
       label();
@@ -3081,7 +3246,7 @@
     const layout = state.layout?.settings || {};
     const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
     $("#modal-root").innerHTML =
-      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs"></div></nav><div class="settings-main" id="settings-main"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
+      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
     WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
@@ -3330,11 +3495,11 @@
     ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "settings"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["generation", "activity"]]],
-    ["agent", [["agent", "cpu"], ["prompts", "quote"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
+    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
       ["schedules", "clock"], ["webhooks", "link"]]],
     ["tools", [["mcp", "plug"], ["builtins", "terminal"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
       ["extensions", "layers"]]],
-    ["", [["about", "info"]]],
+    ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
   function renderSettings() {
@@ -3517,6 +3682,11 @@
           field("split_width", "splitWidth", "splitWidthHelp", null, "number") +
           toggle("quote_selection", "quoteSelection", "quoteSelectionHelp") +
           toggle("clickable_paths", "clickablePaths", "clickablePathsHelp") +
+          // Media the agent shows in an answer: drawn in the chat, a GIF still or playing, the web asked or not.
+          toggle("media_inline", "mediaInline", "mediaInlineHelp") +
+          toggle("media_gif_autoplay", "mediaGifAutoplay", "mediaGifAutoplayHelp") +
+          field("media_remote", "mediaRemoteMode", "mediaRemoteModeHelp",
+            [["ask", t("mediaRemote_ask")], ["always", t("mediaRemote_always")], ["never", t("mediaRemote_never")]]) +
           toggle("chat_shortcuts", "chatShortcuts", "chatShortcutsHelp") +
           toggle("tab_drag", "tabDrag", "tabDragHelp") +
           toggle("stats_page", "statsPage", "statsPageHelp") +
@@ -3584,6 +3754,7 @@
           toggle("project_instructions", "instructionsUse", "instructionsHint") +
           toggle("project_notes", "projectNotes", "projectNotesHelp") +
           toggle("global_notebook", "notebookUse", "notebookHelp") +
+          toggle("project_notebook", "projectNotebookUse", "projectNotebookHelp") +
           toggle("notebook_auto", "notebookAuto", "notebookAutoHelp") +
           toggle("notebook_confirm", "notebookConfirm", "notebookConfirmHelp") +
           toggle("use_think", "think", "thinkHelp") +
@@ -3666,7 +3837,6 @@
             "persistentMemoryHelp",
           ) +
           toggle("use_rag", "rag", "ragHelp") +
-          toggle("deep_research", "research", "researchHelp") +
           toggle("visuals", "visualsUse", "visualsHelp") +
           toggle("vision_enabled", "vision", "visionHelp");
         break;
@@ -3787,6 +3957,9 @@
       case "external":
         html += externals.page(toggle, field);
         break;
+      case "research":
+        html += research.page(toggle);
+        break;
       case "schedules":
         html += schedulePage.page(toggle, indexing);
         break;
@@ -3817,6 +3990,10 @@
           // What is installed, under its own heading: the search is not mistaken for the address above.
           `<h4 class="skill-heading">${escape(t("skillsInstalled"))}</h4>` +
           `<input class="search-input skill-search" id="skill-search" placeholder="${escape(t("searchSkills"))}"><div id="skills-list" class="catalog-list"></div>`;
+        break;
+      case "experimental":
+        // Things being tried out, each in a section of its own (experimental.js).
+        html += experimental.page();
         break;
       case "about":
         html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail">Desktop ${escape(state.version || "")} · Python 3 · PySide6 / Qt</div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
@@ -4051,6 +4228,12 @@
       return;
     }
     const action = button.dataset.action;
+    // A second click on the button a menu opened from closes that menu (Mode, permissions, the model...).
+    const open = $("#popover");
+    if (open._anchor === button && !open.classList.contains("hidden")) {
+      closePopover();
+      return;
+    }
     if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action)) state.settingsTouched = true;
     try {
       if (button.closest(".pinned-column") && ["open-folder", "open-file", "open-session-diff", "diagnostics"].includes(action)) {
@@ -4062,6 +4245,7 @@
         return;
       }
       if (await prompts.handle(action, button.dataset) || await externals.handle(action, button.dataset) ||
+          await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
@@ -4185,6 +4369,12 @@
           break;
         case "goal-resume":
           showSession(await rpc("goal", { id: state.current.id, action: "resume" }));
+          break;
+        case "subagent-answer-now":
+          // No more tool calls: the subagent writes its report from what it has. Not a cancellation.
+          button.disabled = true;
+          subagentAnswerAsked.add(button.dataset.key);
+          await rpc("subagent_answer_now", { id: state.current.id, subagent_id: button.dataset.id });
           break;
         case "subagent-stop-thinking":
           button.disabled = true;
@@ -4343,6 +4533,9 @@
           const prompt = $("#prompt");
           prompt.value = prompt.value.trim() ? prompt.value.replace(/\s*$/, "") + "\n\n" + result.text : result.text;
           state.attachments = [...state.attachments, ...(result.attachments || [])].slice(0, 8);
+          // The pictures and the dropped files it was sent with come back too.
+          state.images = [...state.images, ...(result.images || [])].slice(0, MAX_IMAGES);
+          state.files = [...state.files, ...(result.files || [])].slice(0, MAX_FILES);
           resizePrompt();
           prompt.focus();
           renderComposer();
@@ -4669,8 +4862,9 @@
           const open = modeMenuOpen();
           state.settings = await rpc("save_settings", { deep_research: !state.settings.deep_research });
           renderComposer();
+          // In the Mode menu its switch shows the change; from elsewhere (the palette) a notice says it.
           if (open) modeMenu();
-          toast(t(state.settings.deep_research ? "researchTurnedOn" : "researchTurnedOff"));
+          else toast(t(state.settings.deep_research ? "researchTurnedOn" : "researchTurnedOff"), false, "research");
           break;
         }
         case "toggle-change-card":
@@ -4966,6 +5160,17 @@
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
+    // An experiment's switch shows or hides its settings.
+    if (event.target.dataset?.experimentSwitch) {
+      captureSettings();
+      renderSettings();
+      $(`[data-experiment-switch="${event.target.dataset.experimentSwitch}"]`)?.focus();
+    }
+    // A research profile's depth and answer format show their own help and fields.
+    if (["depth", "format"].includes(event.target.dataset?.rp)) {
+      research.capture();
+      renderSettings();
+    }
     if (event.target.id === "mcp-transport") controls.transportChanged();
     if (event.target.dataset?.paramToggle) {
       const key = event.target.dataset.paramToggle;
@@ -5098,6 +5303,10 @@
       if (event.target.id === "question-answer") {
         event.preventDefault();
         $('[data-action="answer"][data-value="text"]').click();
+      }
+      if (event.target.id === "research-brief-change") {
+        event.preventDefault();
+        $('[data-action="research-brief-answer"]').click();
       }
       if (controls.enter(event)) event.preventDefault();
     }

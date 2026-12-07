@@ -1,7 +1,7 @@
 """More of the demo's scenes: the first-run setup, a scheme of agents run from its canvas, a
-webhook task whose push is approved from a phone (ntfy), a webhook that runs a scheme, and a
-scheme whose blocks each get only some tools (the researcher has the internet, the coder does not).
-record.py runs them with the others."""
+webhook task whose push is approved from a phone (ntfy), a webhook that runs a scheme, a
+scheme whose blocks each get only some tools (the researcher has the internet, the coder does not),
+and deep research with its brief. record.py runs them with the others."""
 from __future__ import annotations
 
 import html
@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -917,4 +918,167 @@ class PhoneOnly:
         stage.page.evaluate(PHONE, posts)
 
 
-MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation, "oncall": OnCall, "access": Access}
+# ---------------------------------------------------------------- research: the brief, then the web
+
+PAGE_EXCEL, PAGE_PYTHON, PAGE_RFC = ("http://example.org/csv/excel-utf8-bom", "http://example.com/python/utf-8-sig",
+                                     "http://example.net/formats/rfc4180-notes")
+WEB_PAGES = {
+    PAGE_EXCEL: ("Excel and the UTF-8 byte order mark", [
+        "When you save a sheet as “CSV UTF-8 (Comma delimited)”, Excel writes three bytes, EF BB BF, at the very "
+        "start of the file. They are the UTF-8 byte order mark. Excel uses the mark to tell a UTF-8 file from one in "
+        "the system's own code page.",
+        "A program that reads the file as plain UTF-8 gets the mark as an invisible character, U+FEFF, glued to the "
+        "first field of the first row. The first column's name stops matching: it is no longer “fruit”, it is the "
+        "mark followed by “fruit”."]),
+    PAGE_PYTHON: ("Python codecs: utf-8 and utf-8-sig", [
+        "Python has two codecs for UTF-8. “utf-8” decodes the bytes as they are, so a byte order mark at the start "
+        "of a file comes through as the character U+FEFF.",
+        "“utf-8-sig” skips the mark when the file starts with one, and reads a file without it exactly as “utf-8” "
+        "does. The csv module works on the text it is given and does not look at encodings, so the mark is dealt "
+        "with where the file is opened: open(path, newline=\"\", encoding=\"utf-8-sig\")."]),
+    PAGE_RFC: ("Notes on RFC 4180", [
+        "RFC 4180 describes the fields, quotes and line breaks of a CSV file. It says nothing about a byte order "
+        "mark, so readers differ: some strip it, some keep it as part of the first field."]),
+}
+WEB_SNIPPETS = {PAGE_EXCEL: "Excel writes three bytes, EF BB BF, at the very start of a “CSV UTF-8” file…",
+                PAGE_PYTHON: "“utf-8-sig” skips the mark when the file starts with one…",
+                PAGE_RFC: "RFC 4180 says nothing about a byte order mark, so readers differ…"}
+
+
+class Web(BaseHTTPRequestHandler):
+    """The web of the research clip, on this computer: a search service that answers as a SearXNG
+    does, and the three pages it finds. The pages have example addresses; the engine asks for them
+    through this server as its proxy, so nothing leaves the computer."""
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        if self.path.startswith("/search"):
+            query = urllib.parse.unquote_plus(urllib.parse.urlsplit(self.path).query).lower()
+            found = [PAGE_PYTHON, PAGE_EXCEL] if "python" in query else [PAGE_RFC, PAGE_PYTHON] if "rfc" in query else [PAGE_EXCEL, PAGE_RFC]
+            kind, body = "application/json", json.dumps({"results": [
+                {"title": WEB_PAGES[url][0], "url": url, "content": WEB_SNIPPETS[url]} for url in found]})
+        elif self.path in WEB_PAGES:
+            title, paragraphs = WEB_PAGES[self.path]
+            kind = "text/html; charset=utf-8"
+            body = (f"<!doctype html><html><head><title>{html.escape(title)}</title></head><body><article><h1>{html.escape(title)}</h1>"
+                    + "".join(f"<p>{html.escape(text)}</p>" for text in paragraphs) + "</article></body></html>")
+        else:
+            self.send_error(404)
+            return
+        data = body.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Research(Scene):
+    """Deep research: the agent shows a brief before it searches (how it understood the question, what
+    it will find out, where it searches) and waits; then several queries at once on the user's own
+    search service, pages read as text, findings noted with quotes the app checks, and an answer that
+    cites what was read. The search service and the pages are served on this computer (Web)."""
+    prompt = "Files saved from Excel show a stray character before the first header in csv2md. Find out why and how to fix it."
+    side = "csv2md: a stray character from Excel"
+    steps = [
+        step("brief", "research_brief", {
+            "question": "Why csv2md prints a stray character before the first header of a CSV file saved from Excel, and the right fix.",
+            "subquestions": ["What Excel writes at the start of a “CSV UTF-8” file",
+                             "How Python reads that mark, and what the csv module does with it",
+                             "A fix that keeps files without the mark working"],
+            "queries": ["excel csv utf-8 first column stray character", "python csv utf-8-sig", "rfc 4180 byte order mark"],
+            "assumptions": "I take it the files are UTF-8, not UTF-16."},
+            thinking="A question for the web. First the brief: what I understood and what I will find out."),
+        {**step("search", "web_search", {"queries": ["excel csv utf-8 first column stray character", "python csv utf-8-sig",
+                                                     "rfc 4180 byte order mark"]},
+                thinking="Agreed. Three queries at once."), "wait": 1.0},
+        {**step("read", "read_pages", {"urls": [PAGE_EXCEL, PAGE_PYTHON], "focus": "byte order mark first field"},
+                thinking="Two pages say what Excel writes and how Python reads it. I'll read both."), "wait": 1.5},
+        {**step("note-1", "research_note", {
+            "fact": "Excel's “CSV UTF-8” format starts the file with the three bytes EF BB BF, the UTF-8 byte order mark.",
+            "url": PAGE_EXCEL, "quote": "Excel writes three bytes, EF BB BF, at the very start of the file"},
+            thinking="The cause, with the page's own words."), "wait": 1.5},
+        {**step("note-2", "research_note", {
+            "fact": "The utf-8-sig codec drops the mark when a file starts with one and reads other files as utf-8 does.",
+            "url": PAGE_PYTHON, "quote": "“utf-8-sig” skips the mark when the file starts with one"}), "wait": 1.0},
+    ]
+    final = {"wait": 1.4, "thinking": "Both notes have their quotes checked. The cause and a one-line fix.",
+             "text": "**Why.** Excel's “CSV UTF-8” format starts the file with a byte order mark, the bytes `EF BB BF` [1]. "
+                     "csv2md opens the file as `utf-8`, which keeps the mark as an invisible character in front of the "
+                     "first header [2].\n\n"
+                     "**Fix.** Open the file with `encoding=\"utf-8-sig\"` in `read_rows()`: it drops the mark when there "
+                     "is one and reads files without it as before [2].\n\n"
+                     "**Sources**\n"
+                     f"1. Excel and the UTF-8 byte order mark — {PAGE_EXCEL}\n"
+                     f"2. Python codecs: utf-8 and utf-8-sig — {PAGE_PYTHON}"}
+
+    def __init__(self):
+        self.web = ThreadingHTTPServer(("127.0.0.1", 0), Web)
+        threading.Thread(target=self.web.serve_forever, daemon=True).start()
+        self.environment = {}
+
+    def extra_settings(self):
+        address = f"http://127.0.0.1:{self.web.server_port}"
+        return {"planning_enabled": False, "plan_read": False, "deep_research": True,
+                # The user's own service answers every query; no built-in one is asked.
+                "research_services": [{"id": "s-searxng", "name": "My SearXNG", "about": "my own search", "role": "general",
+                                       "kind": "auto", "enabled": True, "rate": 600,
+                                       "url": address + "/search?q={query}&format=json"}],
+                "research_profiles": [{"id": "general", "services": []}]}
+
+    def prepare(self, settings, url, base):
+        # The engine starts with this environment: pages are asked for through the clip's own server.
+        import os
+        for name, value in (("HTTP_PROXY", f"http://127.0.0.1:{self.web.server_port}"), ("NO_PROXY", "127.0.0.1,localhost")):
+            self.environment[name] = os.environ.get(name)
+            os.environ[name] = value
+
+    def close(self):
+        import os
+        for name, value in self.environment.items():
+            os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
+        self.web.shutdown()
+
+    def run(self, stage):
+        page = stage.page
+        stage.record()
+        stage.caption("Research: a question that needs sources")
+        stage.pause(600)
+        stage.click("#prompt")
+        stage.type(self.prompt, delay=20)
+        stage.pause(300)
+        page.keyboard.press("Enter")
+        start = stage.wait('#question [data-action="research-brief-answer"]')
+        stage.pause(350)
+        stage.caption("First a brief: what it understood and what it will find out")
+        stage.focus("#question", zoom=1.3)
+        stage.pause(4200)
+        stage.caption("Pick a depth, write what to change, or start")
+        stage.click('#question [data-action="research-brief-depth"][data-depth="quick"]')
+        stage.pause(1100)
+        stage.click(start)
+        stage.focus(None)
+        stage.caption("Several queries at once, on your own search service")
+        calls = page.locator(".tool-sequence > summary").last
+        stage.wait(calls)
+        stage.pause(300)
+        stage.click(calls, before=120)
+        page.mouse.move(*VIEW_PARK, steps=12)
+        stage.wait('#messages >> text=read_pages')
+        stage.caption("Pages are read as text, several at a time")
+        stage.wait('#messages >> text=research_note')
+        stage.caption("Findings are noted with quotes, and the app checks each quote")
+        stage.wait('#messages >> text=Sources')
+        stage.pause(500)
+        stage.caption("The answer cites the pages it read")
+        stage.focus(page.locator("#messages article.message.assistant").last, zoom=1.2)
+        stage.pause(4200)
+        stage.focus(None)
+        page.mouse.move(*VIEW_PARK, steps=10)
+        stage.pause(900)
+        stage.stop()
+
+
+MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation, "oncall": OnCall, "access": Access,
+        "research": Research}

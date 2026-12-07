@@ -72,6 +72,16 @@ internet, and its code is one click away.
 
 ![Two layouts of a table drawn in the answer; a click on one puts the choice in the message box](docs/media/visuals.gif)
 
+### Research that shows you its plan first
+
+Switch research on and ask a question that needs sources. Before it searches, the agent shows a
+brief: how it understood the question, what it will find out and where it will search. Start it,
+pick another depth or write what to change. Then it runs several queries at once, on the built-in
+services or on your own SearXNG or paid API, reads the pages as text, notes findings with quotes the
+app checks against the page, and answers with the pages it read.
+
+![A question, the research brief, several queries at once, pages read, and an answer with its sources](docs/media/research.gif)
+
 ### Subagents, each in a tab of its own
 
 Hand parts of a task to subagents. Each one gets its own conversation in its own tab — watch it read
@@ -275,6 +285,9 @@ replaces the app's folder.
 - "Ask about this": select text in an answer to quote it in your next message.
 - Visuals in answers: mockups, diagrams and small charts drawn in your theme, with buttons that put
   a reply into the message box.
+- Media in answers: an image, a GIF, a video or a sound the agent names by a path or a link is drawn
+  in the chat and opens larger on a click. GIFs can stand still until opened; a file on the web is
+  fetched only when you allow it.
 - File paths in answers are links: they open the file at the line, or its changes.
 - Images and files by drag and drop or paste.
 - Import sessions from the engine's command line; export a chat as Markdown or HTML.
@@ -300,7 +313,17 @@ replaces the app's folder.
 - Hooks: your scripts before or after tool calls — check, refuse, change arguments, run a linter.
 - Undo a turn: files the agent wrote and files its console commands changed (a hidden Git repository
   per chat keeps the copies; your project's own `.git` is never touched).
-- A notebook the agent keeps across all chats; project instructions in `AGENTS.md`.
+- A notebook the agent keeps across all chats and one for each project; project instructions in
+  `AGENTS.md`.
+- Research: the agent searches with several queries at once, reads the pages, keeps notes with
+  quotes the app checks, and cites what it read. Profiles for technical, scientific, news and other
+  questions; built-in search (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) and
+  your own services, such as a SearXNG of yours or a paid API. Before the first search the agent
+  shows a brief of what it understood and will find out, and waits for your answer.
+- Experimental features (Settings → Experimental), each off until you switch it on. The first one
+  takes foreign scripts out of answers: a Chinese or Cyrillic word that a local model drops into an
+  answer in another language is cut out as the answer streams, and the model goes on from there. A
+  call whose file name or command has look-alike letters of another alphabet is held back once.
 - Scheduled tasks and desktop notifications.
 
 </details>

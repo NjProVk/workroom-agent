@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline'; img-src data: 'self'; font-src 'self'; connect-src ws://127.0.0.1:*; frame-src 'self' qrc:; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline'; img-src data: 'self'; media-src 'self'; font-src 'self'; connect-src ws://127.0.0.1:*; frame-src 'self' qrc:; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>Workroom Agent</title>
     <link rel="icon" href="favicon.png" />
@@ -25,6 +25,9 @@
     <script defer src="prompt_markdown.js"></script>
     <script defer src="themes.js"></script>
     <script defer src="external.js"></script>
+    <script defer src="research.js"></script>
+    <script defer src="media.js"></script>
+    <script defer src="experimental.js"></script>
     <script defer src="schedules.js"></script>
     <script defer src="personal.js"></script>
     <script defer src="workbench.js"></script>
@@ -345,6 +348,10 @@
                 <span data-icon="globe"></span
                 ><span data-i18n="browser">Browser</span>
               </button
+              ><button data-action="details-tab" data-tab="sources" hidden>
+                <span data-icon="search"></span
+                ><span data-i18n="researchSources">Sources</span
+                ><span class="count-badge" id="sources-count">0</span></button
               ><button data-action="details-tab" data-tab="extensions" hidden>
                 <span data-icon="layers"></span
                 ><span data-i18n="extensions">Extensions</span>

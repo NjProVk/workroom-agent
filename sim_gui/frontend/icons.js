@@ -15,6 +15,7 @@ window.Icons = (() => {
     "arrow-right": '<path d="M5 12h14m-6-6 6 6-6 6"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
+    "zoom-in": '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/><path d="M10.8 8v5.6M8 10.8h5.6"/>',
     "panel-left":
       '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     "panel-right":

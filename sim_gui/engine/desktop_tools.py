@@ -7,9 +7,10 @@ import json
 from pathlib import Path
 import sys
 import time
+from typing import Literal
 
 from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
-from sim_gui.services.notebook import Notebook
+from sim_gui.services.notebook import Notebook, project_notebook
 from sim_gui.services.settings import atomic_json
 
 # Lets the confirmation card offer "always allow" for exactly the call being asked about.
@@ -37,6 +38,39 @@ How to use it:
 - Update instead of duplicating: notebook_edit replaces or deletes one exact fragment, appends text, or renames a note. notebook_save replaces a whole note, so read it in full first.
 - Never store passwords, tokens or other secrets.
 """
+NOTEBOOKS_PROMPT = """## Your notebooks (memory outside this conversation)
+You keep two private notebooks. Only you write in them. Both outlive this conversation: what you write there stays when the context is compacted and in every later session, which nothing else you learn here does.
+- scope "project": this project's notebook, your working memory here: what you found out about the code and the task, decisions with their reasons, where things are, what is done and what is left. Keep it up while you work, above all in long tasks: after a compaction or in a new session you go on from these notes.
+- scope "global": the notebook shared by all projects: the user (name, language, preferences, habits, hardware and software setup, the projects they work on) and know-how that holds beyond one project (how a tool, server or API behaves, which approach works for a kind of problem).
+The project's notes file (AGENTS.md) stays the short handbook that everyone reads; the project notebook is for your own notes, which may be longer and more detailed.
+What belongs in neither:
+- tool output, file contents, logs, versions or any data you can fetch again: it goes stale. Write a lead, not a result: "the build log is in out/build.log", not what the log said today;
+- one-off events: an error you got once may not happen next time. Record a cause and its fix only once you understand them;
+- passwords, tokens or other secrets.
+How to use them:
+- When a task may touch something you have met before, check first: notebook_search looks in both, notebook_read gives the full text.
+- Write as soon as you learn something that will matter later, not only at the end of a task. One topic per note, a clear title, short factual lines; add dates when time matters.
+- Update instead of duplicating: notebook_edit replaces or deletes one exact fragment, appends text, or renames a note. notebook_save replaces a whole note, so read it in full first.
+"""
+PROJECT_NOTEBOOK_PROMPT = """## Your project notebook (memory outside this conversation)
+You keep a private notebook for this project. Only you write in it. It outlives this conversation: what you write there stays when the context is compacted and in every later session here.
+It is your working memory for this project: what you found out about the code and the task, decisions with their reasons, where things are, what is done and what is left. Keep it up while you work, above all in long tasks. The project's notes file (AGENTS.md) stays the short handbook that everyone reads.
+What does not belong there: tool output, file contents, logs or any data you can fetch again (write a lead, not a result: where the build log is, not what it said today); one-off events (an error you got once may not happen next time); passwords, tokens or other secrets.
+How to use it: check it when a task may touch something you have met before (notebook_search, then notebook_read); write as soon as you learn something that will matter later, one topic per note; update instead of duplicating (notebook_edit).
+"""
+DOC_SAVE = ("Create a note in your notebook, or replace a whole note that has this title. To change part of an "
+            "existing note use notebook_edit instead, so nothing else is lost. Never store passwords, tokens or "
+            "other credentials.")
+DOC_SEARCH = ("Find notes by keywords; an empty query lists the newest notes. Returns a preview of each note; "
+              "call notebook_read for the full text before editing it.")
+DOC_READ = "Read a note in full. Long notes come in pages: pass next_offset to continue."
+DOC_EDIT = ("Change part of a note and keep the rest as it is. Replace: old_text is an exact, unique fragment of "
+            "the note, new_text replaces it. Delete a fragment: old_text with an empty new_text. Append: empty "
+            "old_text, new_text goes at the end. Rename: new_title, alone or together with an edit.")
+DOC_DELETE = "Delete a whole note that is wrong or no longer useful, by its exact title."
+DOC_SCOPE_SAVE = ' scope: "project" for this project\'s notebook (what you learn about this project and task), "global" for the one shared by all projects (the user, know-how for any project).'
+DOC_SCOPE_SEARCH = ' Looks in both notebooks; scope "project" or "global" narrows it.'
+DOC_SCOPE_TITLE = " scope is needed only when both notebooks have a note with this title."
 NOTIFICATION_PROMPT = """## Notifications to the user's phone
 The user is often away from the computer. send_notification puts a message on their phone (their Telegram bot or the notification channels they set up).
 - Before you call a tool that needs the user's approval, first call send_notification: say what you are about to do and that it waits for their approval. Then call that tool right away. {asking}
@@ -86,6 +120,12 @@ class DesktopTools:
             "ask_previous_block": {"read_only": True},
             # Only returns the rules for drawing a visual in the answer.
             "visual_guide": {"read_only": True},
+            # Deep research: reading the web and the chat's own research notes.
+            "web_search": {"read_only": True},
+            "read_pages": {"read_only": True},
+            "research_note": {"read_only": True},
+            "research_notes": {"read_only": True},
+            "research_brief": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -94,7 +134,15 @@ class DesktopTools:
         self.path = runtime / "owned-mcp.json"
         self.owned = {}
         self.servers = configured_servers(engine, options.get("mcp_overrides", {}))
+        self.runtime = runtime
         self.notebook = Notebook(runtime.parent.parent)
+        # The notebooks the agent has: the one shared by all projects, and this project's own.
+        self.books = {}
+        if options.get("project_notebook", True):
+            self.books["project"] = project_notebook(runtime.parent.parent, getattr(worker, "home_project", None) or project)
+        if options.get("global_notebook", True):
+            self.books["global"] = self.notebook
+        self.research = None
         self.last_catalog = None
         self.rules = list(options.get("mcp_approvals", []))
         self.pausing = False
@@ -309,51 +357,101 @@ class DesktopTools:
                 self.pausing = False
                 self.worker.event("pause", None)
 
-        def remember(title: str, text: str) -> str:
-            """Create a note in your notebook, or replace a whole note that has this title.
-            To change part of an existing note use notebook_edit instead, so nothing else is lost.
-            Never store passwords, tokens or other credentials."""
-            existed = self.notebook.get(title) is not None
-            self.notebook.save(title, text)
-            return f"{'Replaced' if existed else 'Created'} note {title.strip()!r} ({len(text.strip())} characters)."
+        def remember(title, text, scope):
+            book = books[scope]
+            existed = book.get(title) is not None
+            book.save(title, text)
+            where = f" in the {scope} notebook" if both else ""
+            return f"{'Replaced' if existed else 'Created'} note {title.strip()!r}{where} ({len(text.strip())} characters)."
 
-        def recall(query: str = "") -> str:
-            """Find notes by keywords; an empty query lists the newest notes.
-            Returns a preview of each note; call notebook_read for the full text before editing it."""
+        def recall(query, scope):
             results = []
-            for note in self.notebook.search(query)[:15]:
-                body = note["body"]
-                results.append({"title": note["title"], "updated": note["updated"], "chars": len(body),
-                                "preview": body[:PREVIEW] + ("…" if len(body) > PREVIEW else ""),
-                                "complete": len(body) <= PREVIEW})
-            return json.dumps(results, ensure_ascii=False) if results else "No notes match."
+            for name, book in books.items():
+                if scope and scope != name:
+                    continue
+                for note in book.search(query)[:15]:
+                    body = note["body"]
+                    row = {"title": note["title"], "updated": note["updated"], "chars": len(body),
+                           "preview": body[:PREVIEW] + ("…" if len(body) > PREVIEW else ""),
+                           "complete": len(body) <= PREVIEW}
+                    results.append({"scope": name, **row} if both else row)
+            return json.dumps(results[:20], ensure_ascii=False) if results else "No notes match."
 
-        def read(title: str, offset: int = 0) -> str:
-            """Read a note in full. Long notes come in pages: pass next_offset to continue."""
-            note = self.notebook.get(title)
-            if note is None:
-                return f"No note is titled {title!r}. Use notebook_search to find the exact title."
+        def find(title, scope):
+            """The notebook that has this note: (name, note), or an error to return."""
+            held = [(name, book.get(title)) for name, book in books.items() if not scope or scope == name]
+            held = [(name, note) for name, note in held if note is not None]
+            if not held:
+                return None, f"No note is titled {title!r}. Use notebook_search to find the exact title."
+            if len(held) > 1:
+                return None, f"Error: both notebooks have a note titled {title!r}: pass scope."
+            return held[0], ""
+
+        def read(title, offset, scope):
+            found, error = find(title, scope)
+            if found is None:
+                return error
+            name, note = found
             body = note["body"]
             start = max(0, min(int(offset or 0), len(body)))
             end = min(len(body), start + PAGE)
-            return json.dumps({"title": note["title"], "updated": note["updated"], "chars": len(body), "offset": start,
-                               "text": body[start:end], "next_offset": end if end < len(body) else None}, ensure_ascii=False)
+            row = {"title": note["title"], "updated": note["updated"], "chars": len(body), "offset": start,
+                   "text": body[start:end], "next_offset": end if end < len(body) else None}
+            return json.dumps({"scope": name, **row} if both else row, ensure_ascii=False)
 
-        def edit(title: str, old_text: str = "", new_text: str = "", new_title: str = "") -> str:
-            """Change part of a note and keep the rest as it is.
-            Replace: old_text is an exact, unique fragment of the note, new_text replaces it.
-            Delete a fragment: old_text with an empty new_text. Append: empty old_text, new_text goes at the end.
-            Rename: new_title, alone or together with an edit."""
+        def edit(title, old_text, new_text, new_title, scope):
+            found, error = find(title, scope)
+            if found is None:
+                return error
             try:
-                note = self.notebook.edit(title, old_text, new_text, new_title)
+                note = books[found[0]].edit(title, old_text, new_text, new_title)
             except ValueError as exc:
                 return "Error: " + str(exc)
             return f"Updated note {note['title']!r}; it now has {len(note['body'])} characters."
 
-        def forget(title: str) -> str:
-            """Delete a whole note that is wrong or no longer useful, by its exact title."""
-            note = self.notebook.get(title)
-            return "Deleted." if note and self.notebook.delete(note["title"]) else "No note has that title."
+        def forget(title, scope):
+            found, error = find(title, scope)
+            if found is None:
+                return "No note has that title." if not error.startswith("Error") else error
+            return "Deleted." if books[found[0]].delete(found[1]["title"]) else "No note has that title."
+
+        books = self.books
+        both = len(books) == 2
+
+        def notebook_tools():
+            """One notebook: the tools as they always were. Two: each call says which one it means."""
+            def make(function, name, doc):
+                return StructuredTool.from_function(function, name=name, description=doc)
+            if both:
+                def save(title: str, text: str, scope: Literal["project", "global"]) -> str:
+                    return remember(title, text, scope)
+                def search(query: str = "", scope: Literal["", "project", "global"] = "") -> str:
+                    return recall(query, scope)
+                def read_note(title: str, offset: int = 0, scope: Literal["", "project", "global"] = "") -> str:
+                    return read(title, offset, scope)
+                def edit_note(title: str, old_text: str = "", new_text: str = "", new_title: str = "",
+                              scope: Literal["", "project", "global"] = "") -> str:
+                    return edit(title, old_text, new_text, new_title, scope)
+                def delete(title: str, scope: Literal["", "project", "global"] = "") -> str:
+                    return forget(title, scope)
+                return [make(search, "notebook_search", DOC_SEARCH + DOC_SCOPE_SEARCH), make(read_note, "notebook_read", DOC_READ + DOC_SCOPE_TITLE),
+                        make(save, "notebook_save", DOC_SAVE + DOC_SCOPE_SAVE), make(edit_note, "notebook_edit", DOC_EDIT + DOC_SCOPE_TITLE),
+                        make(delete, "notebook_delete", DOC_DELETE + DOC_SCOPE_TITLE)]
+            only = next(iter(books))
+
+            def save(title: str, text: str) -> str:
+                return remember(title, text, only)
+            def search(query: str = "") -> str:
+                return recall(query, only)
+            def read_note(title: str, offset: int = 0) -> str:
+                return read(title, offset, only)
+            def edit_note(title: str, old_text: str = "", new_text: str = "", new_title: str = "") -> str:
+                return edit(title, old_text, new_text, new_title, only)
+            def delete(title: str) -> str:
+                return forget(title, only)
+            return [make(search, "notebook_search", DOC_SEARCH), make(read_note, "notebook_read", DOC_READ),
+                    make(save, "notebook_save", DOC_SAVE), make(edit_note, "notebook_edit", DOC_EDIT),
+                    make(delete, "notebook_delete", DOC_DELETE)]
 
         self.model = model
         from agent_sim import embed
@@ -366,13 +464,14 @@ class DesktopTools:
             self.publish()
             return
         additions = [StructuredTool.from_function(coroutine=pause, name="agent_pause")]
-        if self.options.get("global_notebook", True):
+        if books:
             self.notebook_ready = True
-            additions.extend([StructuredTool.from_function(recall, name="notebook_search"),
-                              StructuredTool.from_function(read, name="notebook_read"),
-                              StructuredTool.from_function(remember, name="notebook_save"),
-                              StructuredTool.from_function(edit, name="notebook_edit"),
-                              StructuredTool.from_function(forget, name="notebook_delete")])
+            additions.extend(notebook_tools())
+        # Deep research (Settings -> Research): search, pages as text and the research notes.
+        if self.options.get("deep_research"):
+            from sim_gui.engine.research_tools import Research
+            self.research = Research(self.worker, self.runtime, self.options, getattr(self.worker, "search_keys", {}))
+            additions.extend(self.research.tools(StructuredTool))
         def start_session(task: str, title: str = "", folder: str = "") -> str:
             """Start a separate chat session that works on its own task, like handing work to a colleague.
             Use it when the user asks for work in a new or separate session, or to split off a
@@ -538,24 +637,31 @@ class DesktopTools:
             return ""
         attached = ("Notes that look related to a user message are attached to that message automatically; "
                     "search for anything else you need.\n" if self.options.get("notebook_auto") else "")
+        prompt = NOTEBOOKS_PROMPT if len(self.books) == 2 else NOTEBOOK_PROMPT if "global" in self.books else PROJECT_NOTEBOOK_PROMPT
         if self.options.get("notebook_titles_in_prompt"):
             # The way before: the titles in the system prompt, at the very start of every request. A
             # new note changes it, and a server with the conversation in its cache reads it all again.
-            titles = self.notebook.titles()
-            return NOTEBOOK_PROMPT + attached + ("Your notes: " + "; ".join(titles) + "." if titles else "The notebook is empty so far.")
-        return NOTEBOOK_PROMPT + attached + "The titles of your notes come with the user's messages whenever they change."
+            return prompt + attached + self.titles_text(self.titles())
+        return prompt + attached + "The titles of your notes come with the user's messages whenever they change."
+
+    def titles(self):
+        return tuple((name, tuple(book.titles())) for name, book in self.books.items())
+
+    def titles_text(self, titles):
+        if len(titles) == 1:
+            return "Your notes now: " + "; ".join(titles[0][1]) + "." if titles[0][1] else "Your notebook is empty so far."
+        names = {"project": "This project's notes", "global": "Notes shared by all projects"}
+        return "\n".join(f"{names[name]}: " + ("; ".join(rows) + "." if rows else "none so far.") for name, rows in titles)
 
     def notebook_index(self, told):
         """The note titles, for the end of the conversation (with the user's message) when they changed
         since the agent was last told: the system prompt, and the cache behind it, stay as they are."""
         if not self.notebook_ready or self.options.get("notebook_titles_in_prompt"):
             return None, told
-        titles = tuple(self.notebook.titles())
+        titles = self.titles()
         if titles == told:
             return None, told
-        if not titles:
-            return "<notebook_index>\nYour notebook is empty so far.\n</notebook_index>", titles
-        return "<notebook_index>\nYour notes now: " + "; ".join(titles) + ".\n</notebook_index>", titles
+        return "<notebook_index>\n" + self.titles_text(titles) + "\n</notebook_index>", titles
 
     def notification_hint(self, live=True):
         """Which tools ask for approval right now, so the agent knows when to notify first. Not
@@ -594,19 +700,21 @@ class DesktopTools:
     def related_notes(self, text, shown):
         """Notes worth attaching to a user message. Each version of a note is attached once per chat."""
         blocks, budget = [], ATTACH_BUDGET
-        for note in self.notebook.related(text):
-            key = (note["title"], note["updated"])
-            if key in shown:
-                continue
-            body = note["body"]
-            if len(body) > ATTACH_NOTE:
-                body = body[:ATTACH_NOTE] + f"\n… ({len(note['body']) - ATTACH_NOTE} more characters: notebook_read)"
-            block = f"### {note['title']} (updated {note['updated'][:10]})\n{body}"
-            if len(block) > budget:
-                continue
-            shown.add(key)
-            blocks.append(block)
-            budget -= len(block)
-            if len(blocks) >= 5:
-                break
+        for name, book in self.books.items():
+            for note in book.related(text):
+                key = (name, note["title"], note["updated"])
+                if key in shown:
+                    continue
+                body = note["body"]
+                if len(body) > ATTACH_NOTE:
+                    body = body[:ATTACH_NOTE] + f"\n… ({len(note['body']) - ATTACH_NOTE} more characters: notebook_read)"
+                where = f"{name} notebook, " if len(self.books) == 2 else ""
+                block = f"### {note['title']} ({where}updated {note['updated'][:10]})\n{body}"
+                if len(block) > budget:
+                    continue
+                shown.add(key)
+                blocks.append(block)
+                budget -= len(block)
+                if len(blocks) >= 5:
+                    return "\n\n".join(blocks)
         return "\n\n".join(blocks)

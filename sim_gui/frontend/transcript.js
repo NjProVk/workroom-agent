@@ -352,7 +352,17 @@ window.Transcript = (() => {
           const image = build("img", "");
           image.alt = t("toolImage");
           image.loading = "lazy";
-          figure.append(image, caption);
+          // A picture a tool returned (a screenshot) opens in the middle of the window, as one in an answer does.
+          const open = build("button", "chat-media-zoom", icon("zoom-in"));
+          open.type = "button";
+          open.dataset.action = "media-view";
+          open.title = t("mediaOpen");
+          open.setAttribute("aria-label", open.title);
+          figure.dataset.action = "media-view";
+          figure.tabIndex = 0;
+          figure.setAttribute("role", "button");
+          figure.setAttribute("aria-label", open.title);
+          figure.append(image, open, caption);
           view.body.append(figure);
           if (view.media.has(descriptor.id))
             image.src = view.media.get(descriptor.id);
@@ -486,6 +496,8 @@ window.Transcript = (() => {
             for (const wrap of node.querySelectorAll("[data-preview]"))
               setRender(wrap, wrap.querySelector("pre").hidden);
           }
+          // Images and clips the answer names: the app shows each where it stands.
+          options.media?.(node, context);
           view.text = block.text;
           view.streaming = streaming;
           view.language = document.documentElement.lang;
@@ -565,9 +577,6 @@ window.Transcript = (() => {
       // A new chat from here: an answer once it is complete, or one of the user's own messages.
       if (context.forkable && message.role !== "steering" && (user || message.complete))
         actions.push(["message-fork", "git-branch", "forkChat"]);
-      // A message sent while the agent works, still waiting for its step to end: it can be taken back.
-      if (message.role === "steering" && message.pending)
-        actions.push(["steering-now", "zap", "steeringNow"], ["steering-take", "arrow-left", "steeringTake"]);
       // What this turn changed with the file tools, and putting it back.
       if (!user && message.complete && message.turn_files?.length && !message.reverted)
         actions.push(["turn-files", "diff", "turnFiles"]);
@@ -698,6 +707,13 @@ window.Transcript = (() => {
               .map((image) => `<img class="message-image" src="${escape(image.thumb)}" alt="${escape(image.name)}" title="${escape(image.name)}">`)
               .join(""),
         );
+        // Still waiting for the agent's step to end: taken back into the field (with what was
+        // attached to it), or sent in at once. In the open, not among the icons shown on pointing.
+        const waits = message.role === "steering" && message.pending;
+        markup(view.waitActions, !waits ? "" : [["steering-take", "arrow-left", "steeringTakeShort", "steeringTake"], ["steering-now", "zap", "steeringNowShort", "steeringNow"]]
+          .map(([action, ic, label, help]) =>
+            `<button class="btn" type="button" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(help))}">${icon(ic)}${escape(t(label))}</button>`).join(""));
+        view.waitActions.hidden = !waits;
         renderActions(view, message, context);
         return;
       }
@@ -761,8 +777,10 @@ window.Transcript = (() => {
             const attachments = build("div", "attachment-chips");
             const time = build("time", "message-time");
             const actions = build("div", "message-actions user-actions");
-            article.append(textNode, attachments, time, actions);
-            Object.assign(article._view, { textNode, attachments, time, actions });
+            const waitActions = build("div", "pending-actions");
+            waitActions.hidden = true;
+            article.append(textNode, attachments, waitActions, time, actions);
+            Object.assign(article._view, { textNode, attachments, waitActions, time, actions });
           }
           records.set(message.id, article);
         }

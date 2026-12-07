@@ -65,6 +65,12 @@ Bitten Sie um Optionen, zeichnet der Agent sie direkt in seiner Antwort in den F
 
 ![Zwei Tabellenlayouts in der Antwort. Ein Klick auf eines fügt die Auswahl ins Eingabefeld ein](docs/media/visuals.gif)
 
+### Recherche, die zuerst ihren Plan zeigt
+
+Schalten Sie die Recherche ein und stellen Sie eine Frage, die Quellen braucht. Vor der Suche zeigt der Agent einen Rechercheplan: wie er die Frage verstanden hat, was er klären will und wo er sucht. Sie können starten, eine andere Tiefe wählen oder schreiben, was geändert werden soll. Danach stellt er mehrere Suchanfragen gleichzeitig – an die integrierten Dienste, an Ihr eigenes SearXNG oder eine kostenpflichtige API –, liest die Seiten als Text, hält Funde mit Zitaten fest, die die App mit der Seite abgleicht, und antwortet mit Verweisen auf das Gelesene.
+
+![Eine Frage, der Rechercheplan, mehrere Suchanfragen gleichzeitig, gelesene Seiten und eine Antwort mit Quellen](docs/media/research.gif)
+
 ### Jeder Unteragent hat einen eigenen Tab
 
 Verteilen Sie Teile einer Aufgabe an Unteragenten. Jeder hat seinen eigenen Chat in einem eigenen Tab. Beobachten Sie, wie er liest und nachdenkt, während der Hauptagent wartet, oder lassen Sie ihn im Hintergrund arbeiten. Der Hauptagent sammelt die Ergebnisse. Sind Slots in llama.cpp aktiviert, nimmt der Unteragent einen freien Slot oder der Chat-Cache wird vorübergehend auf dem Serverlaufwerk gespeichert. Danach muss der Chat nicht erneut eingelesen werden.
@@ -216,6 +222,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Nachrichten bearbeiten, löschen oder erneut senden. Von jeder Nachricht einen neuen Chat abzweigen. Antworten neu erstellen und frühere Varianten behalten.
 - „Dazu fragen“: Markieren Sie Text in einer Antwort, um ihn in Ihrer nächsten Nachricht zu zitieren.
 - Visualisierungen in Antworten mit Entwürfen, Schaubildern und kleinen Diagrammen in den Farben Ihres Designs und mit Schaltflächen, die eine Antwort ins Eingabefeld einfügen.
+- Medien in Antworten: Ein Bild, ein GIF, ein Video oder eine Audiodatei, die der Agent per Pfad oder Link nennt, wird im Chat gezeigt und per Klick größer geöffnet. GIFs können bis zum Öffnen stillstehen; eine Datei aus dem Web wird nur geladen, wenn Sie es erlauben.
 - Dateipfade in Antworten sind anklickbar. Sie öffnen die Zeile in der Datei oder ihre Änderungen.
 - Bilder und Dateien per Drag-and-drop oder Einfügen anhängen.
 - Sitzungen aus der Engine-Konsole importieren. Chats als Markdown oder HTML exportieren.
@@ -238,7 +245,9 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - MCP-Server mit Internetzugriff (Webseiten als bereinigter Text, APIs und DNS) und einem vom Agenten gesteuerten Browser, den Sie beobachten und übernehmen können.
 - Hooks führen Ihre Skripte vor oder nach Werkzeugaufrufen aus, um den Aufruf zu prüfen oder abzulehnen, Argumente zu ändern oder einen Linter zu starten.
 - Beim Rückgängigmachen einer Runde werden vom Agenten geschriebene und durch seine Konsolenbefehle veränderte Dateien wiederhergestellt. Ein verstecktes Git-Repository pro Chat speichert die Kopien. Das `.git` Ihres Projekts bleibt unberührt.
-- Ein Notizbuch, das der Agent chatübergreifend führt, und Projektanweisungen in `AGENTS.md`.
+- Ein gemeinsames Notizbuch des Agenten für alle Chats, ein weiteres pro Projekt und Projektanweisungen in `AGENTS.md`.
+- Recherche: Der Agent stellt mehrere Suchanfragen gleichzeitig, liest die Seiten, hält Zitate in Notizen fest und verweist auf die gelesenen Quellen. Die App prüft die Zitate. Es gibt Profile für technische und wissenschaftliche Fragen, Nachrichten und weitere Themen, integrierte Suchdienste (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) und eigene Dienste wie Ihre SearXNG-Instanz oder eine kostenpflichtige API. Vor der ersten Suche zeigt der Agent einen Rechercheplan – wie er die Frage verstanden hat und was er klären will – und wartet auf Ihre Antwort.
+- Experimentelle Funktionen (Einstellungen → Experimentell), jede aus, bis Sie sie einschalten. Die erste entfernt fremde Schriften aus Antworten: Ein chinesisches oder kyrillisches Wort, das ein lokales Modell in eine Antwort in einer anderen Sprache einstreut, wird noch im Datenstrom herausgeschnitten, und das Modell fährt an dieser Stelle fort. Ein Aufruf, dessen Dateiname oder Befehl ähnlich aussehende Buchstaben eines anderen Alphabets enthält, wird einmal zurückgehalten.
 - Geplante Aufgaben und Desktop-Benachrichtigungen.
 
 </details>

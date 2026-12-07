@@ -90,6 +90,24 @@ def test_the_agents_task_list_shows_above_the_field(page):  # noqa: F811
     expect(panel.locator('.todo-item.completed')).to_have_text('Read the parser')
     panel.locator('[data-action="todo-fold"]').click()
     expect(panel.locator('.todo-list')).to_have_count(0)
+    panel.locator('[data-action="todo-fold"]').click()
+    expect(panel.locator('.todo-item')).to_have_count(3)
+    # Everything done while the turn still runs: one line, no list of crossed-out tasks to read.
+    change(page, """(s) => { for (const row of s.messages.at(-1).blocks[0].args.todos) row.status = 'completed';
+      s.messages.at(-1).blocks = [...s.messages.at(-1).blocks]; }""")
+    expect(panel).to_have_class(re.compile('finished'))
+    expect(panel).to_contain_text('Задачи 3/3')
+    expect(panel.locator('.todo-list, [data-action="todo-fold"]')).to_have_count(0)
+    # The turn ended: gone. The next message does not bring the finished list back.
+    change(page, "(s) => { s.status = 'idle'; s.messages.at(-1).complete = true; }")
+    expect(panel).to_be_hidden()
+    change(page, """(s) => { s.status = 'running';
+      s.messages.push({ id: 'todo-u', role: 'user', text: 'And one more thing', attachments: [] }); }""")
+    expect(panel).to_be_hidden()
+    change(page, "(s) => { s.status = 'idle'; s.messages.pop(); }")
+    change(page, """(s) => { s.status = 'running'; s.messages.at(-1).blocks[0].args.todos[2].status = 'pending';
+      s.messages.at(-1).blocks = [...s.messages.at(-1).blocks]; }""")
+    expect(panel).to_contain_text('Задачи 2/3')
     setting(page, show_todo_panel=False)
     expect(panel).to_be_hidden()
 

@@ -2,6 +2,7 @@
 import base64
 import json
 import uuid
+from pathlib import Path
 
 from .store import apply_event
 
@@ -174,6 +175,41 @@ def export_outputs(session, outputs):
                             raise ValueError("Bundled outputs exceed 48 MiB")
                         bundled[identifier] = base64.b64encode(path.read_bytes()).decode("ascii")
     return bundled
+
+
+MESSAGE_MARK = "\n\n---\n\nUser message:\n"
+
+
+def cut_memory(path, text, later=0):
+    """The engine's saved memory up to the user's message with this text: the last such message,
+    or the one with `later` more of the same text after it. Everything before it stays exactly as
+    the engine sent it, so a server with the conversation in its cache reads only what follows;
+    rebuilt from the chat (edited_memory) the earlier messages lose what the app added to them,
+    and the server reads the whole conversation again. None when there is no such message."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    rows, text = data.get("messages") if isinstance(data, dict) else None, str(text or "").strip()
+    if not isinstance(rows, list) or not text:
+        return None
+
+    def typed(content):
+        """The user's own words in a message the engine holds: without what the app put before
+        them, or the attached files after them."""
+        content = str(content or "")
+        if content.startswith("Added by the desktop app") and MESSAGE_MARK in content:
+            content = content.split(MESSAGE_MARK, 1)[1]
+        return content.split("\n\n<attached_", 1)[0].strip()
+
+    for index in range(len(rows) - 1, -1, -1):
+        row = rows[index]
+        if isinstance(row, dict) and row.get("role") == "user" and isinstance(row.get("content"), str) \
+                and typed(row["content"]) == text:
+            if later <= 0:
+                return {**data, "messages": rows[:index]}
+            later -= 1
+    return None
 
 
 def edited_memory(messages):

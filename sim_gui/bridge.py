@@ -30,12 +30,12 @@ from .services import export as chat_export, extensions, notifications, search a
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
 from .services.browser import relay_request
-from .services import cli_import, external_models, goals, icons as icon_files, sampling, schedules, skills, themes, transfers, turns
+from .services import cli_import, external_models, goals, icons as icon_files, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, voice
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, server_config
-from .services.notebook import Notebook
+from .services.notebook import Notebook, project_notebook
 from .services.instructions import read_instructions, write_instructions
 
 from sim_gui.version import VERSION
@@ -216,13 +216,14 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "workt
     "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
     # Sent with each message, or the app's own: none of them needs a new engine.
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
+    "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width",
     "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
     # The page's own: quoting, links, keys, tab order, statistics, voice input; and the
     # console, which the app runs (the engine knows whether its tools are there, and how long a
     # command may run: terminal_timeout is the engine's too).
-    "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
+    "media_inline", "media_gif_autoplay", "media_remote", "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
     "voice_enabled", "voice_url", "voice_api", "voice_language", "voice_model", "voice_auto_send",
     "terminal_shell", "terminal_share", "terminal_share_chars", "terminal_tab_side",
     "anim_thinking", "anim_tool", "anim_size",
@@ -254,6 +255,9 @@ class Bridge(QObject):
                 stale_background(session)
                 self.store.save(session)
         self.last_notified = {}  # chat id -> when a notification about it last went out
+        # The pictures and clips answers show: the local server gives each out by its ticket.
+        from sim_gui.services.media import Tickets
+        self.media_tickets = Tickets()
         # Questions sent to Telegram to be answered there: message id -> (chat id, question id).
         self.telegram_questions = {}
         # Buttons under those messages: token -> {sid, qid, choices, message_id}. A token is made
@@ -284,6 +288,7 @@ class Bridge(QObject):
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
         self.pending_steering = {}  # chat id -> the user's mid-turn messages its last turn did not take ({id, text})
         self.takes = {}  # message id -> (rpc id, chat id): a message being taken back from the engine
+        self.steering_files = {}  # message id -> the pictures and dropped files it was sent with, while it waits
         self.network_failed = {}  # chat id -> the network or server error that ended its turn
         self.retries = {}  # chat id -> automatic retries made since the last turn that went through
         self.fallback_chats = set()  # chats on the fallback model until the main server answers again
@@ -409,12 +414,14 @@ class Bridge(QObject):
             return {}
 
     def save_layout(self, key, value):
-        # The settings window and the schemes window (there also the width of its block panel).
+        # The settings window (with the width of its list of pages) and the schemes window (with
+        # the width of its block panel).
         if key not in {"settings", "schemes"} or not isinstance(value, dict):
             raise ValueError("Unknown layout")
         try:
             width, height = int(value.get("width") or 0), int(value.get("height") or 0)
             panel = int(value.get("inspector") or 0)
+            pages = int(value.get("nav") or 0)
         except (TypeError, ValueError):
             raise ValueError("Unknown layout") from None
         layout = self.layout()
@@ -422,6 +429,9 @@ class Bridge(QObject):
                        "maximized": bool(value.get("maximized"))}
         if key == "schemes":
             layout[key]["inspector"] = max(0, min(3000, panel))
+        else:
+            # The width the user dragged the list of pages to; 0: as wide as the text size asks.
+            layout[key]["nav"] = max(0, min(3000, pages))
         atomic_json(self.settings.directory / "ui-layout.json", layout)
         return layout
 
@@ -485,6 +495,7 @@ class Bridge(QObject):
             row.get("enabled") and "agent" in (row.get("events") or []) for row in self.channels.rows())
         # Keys of other models travel apart from the options, which chats save.
         options["external_agents"] = external_models.for_worker(options.get("external_agents"))
+        options["research_services"] = research.services_for_worker(options.get("research_services"))
         return options
 
     def restart_options(self):
@@ -1150,11 +1161,29 @@ class Bridge(QObject):
                     write_instructions(project, str(args["text"]))
                 self.reply(identifier, read_instructions(project))
             elif method == "notes":
+                book = self.notebook
+                if args.get("scope") == "project":
+                    # The notebook of the open chat's project (of the project itself for a chat on a branch).
+                    session = self.session(args["id"]) if args.get("id") else {}
+                    home = (session.get("worktree") or {}).get("project") or session.get("project") \
+                        or self.settings.values["default_project"]
+                    if not home:
+                        raise ValueError("Choose a project folder first")
+                    book = project_notebook(self.settings.directory, home)
                 if args.get("action") == "save":
-                    self.notebook.save(args["title"], args["body"], args.get("previous", ""))
+                    book.save(args["title"], args["body"], args.get("previous", ""))
                 elif args.get("action") == "delete":
-                    self.notebook.delete(args["title"])
-                self.reply(identifier, self.notebook.search(args.get("query", "")))
+                    book.delete(args["title"])
+                self.reply(identifier, book.search(args.get("query", "")))
+            elif method == "research_test":
+                # Settings -> Research -> Test: one query to a service, as the agent would send it.
+                row = dict(args.get("service") or {})
+                builtin = next((item for item in research.BUILTIN_SERVICES if item["id"] == row.get("builtin")), None)
+                service = builtin or research.normal_service(row)
+                key = str(row.get("api_key") or "").strip() or research.service_keys(
+                    self.settings.values["research_services"]).get(service["id"], "")
+                query = str(args.get("query") or "").strip()[:200] or "open source"
+                self.background(identifier, lambda: research.try_service(service, query, key))
             elif method == "mcp_import":
                 servers = import_servers(args.get("text", ""))
                 overrides = {**self.settings.values["mcp_overrides"], **servers}
@@ -1280,6 +1309,23 @@ class Bridge(QObject):
                     process.write({"type": "subagent_stop_tool", "id": str(args["subagent_id"]),
                                    "reason": str(args.get("reason") or "")[:2000]})
                 self.reply(identifier, True)
+            elif method == "subagent_answer_now":
+                # Not a cancellation: the subagent stops calling tools and writes its report now.
+                process = self.processes.get(args["id"])
+                if process:
+                    process.write({"type": "subagent_answer_now", "id": str(args["subagent_id"])})
+                self.reply(identifier, True)
+            elif method in {"research_sources", "research_export"}:
+                # The Sources tab of a chat that researched: what it read, noted and asked.
+                session = self.session(args["id"])
+                if method == "research_sources":
+                    self.background(identifier, lambda: self.research_sources(session))
+                else:
+                    self.reply(identifier, self.research_export(session))
+            elif method == "media_open":
+                # A picture, a GIF, a video or a sound an answer shows by its path or address.
+                session = self.session(args["id"])
+                self.background(identifier, lambda: self.media_open(session, args))
             elif method in {"tool_output", "tool_media", "session_diff", "session_changes", "browser"}:
                 session = self.session(args["id"])
                 runtime = self.settings.directory / "runtime" / session["id"]
@@ -1741,6 +1787,7 @@ class Bridge(QObject):
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
         images = []
+        sent_with = {"images": [], "files": []}  # where the copies are, should the message be taken back
         if pictures:
             # Inside the engine's session folder, which the agent may read without an approval.
             folder = self.settings.directory / "runtime" / session["id"] / "core" / "attachments"
@@ -1751,6 +1798,7 @@ class Bridge(QObject):
                 path.write_bytes(data)
                 paths.append(str(path))
                 images.append({"name": name, "thumb": thumb})
+                sent_with["images"].append({"name": name, "thumb": thumb, "path": str(path)})
             prompt += ("\n\n<attached_images>\nThe user attached these images to this message. Look at each one "
                        "with the view_image tool before you answer:\n" + "\n".join(f"- {path}" for path in paths)
                        + "\n</attached_images>")
@@ -1764,6 +1812,7 @@ class Bridge(QObject):
                 path = folder / f"{uuid.uuid4().hex[:8]}-{name}"
                 path.write_bytes(data)
                 attachments.append({"path": name, "size": len(data), "copy": str(path)})
+                sent_with["files"].append({"name": name, "size": len(data), "path": str(path)})
                 text_body = file_text(data)
                 if text_body is not None and len(text_body) <= INLINE_FILE_CHARS and len(prompt) + len(text_body) < 650000:
                     prompt += f"\n\n<attached_file name={json.dumps(name)} saved={json.dumps(str(path))}>\n{text_body}\n</attached_file>"
@@ -1784,6 +1833,8 @@ class Bridge(QObject):
             wait = bool(self.settings.values.get("steering_wait", True))
             message_id = uuid.uuid4().hex
             process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id})
+            if wait and (sent_with["images"] or sent_with["files"]):
+                self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
                                         "images": images, "at": now(), **({"pending": True} if wait else {})})
             # Keep the running assistant as the final message so stream events append to its blocks.
@@ -1829,15 +1880,78 @@ class Bridge(QObject):
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
                       "planning": bool(self.settings.values.get("planning_enabled", True)),
-                      "system_prompt": str(args.get("system_prompt") or "")[:20000],
+                      # None: a turn the app starts itself keeps the system prompt the chat has.
+                      "system_prompt": str(args["system_prompt"] or "")[:20000] if "system_prompt" in args else None,
                       "steering_wait": bool(self.settings.values.get("steering_wait", True)),
                       "slots": self.slot_plan(session["id"]),
                       # What the user ran in the chat's console since the agent was last told.
                       "terminal": self.terminal_host.unseen(session["id"]),
+                      "brief": self.brief_texts(session, args),
+                      # Settings -> Experimental: foreign scripts in the answer and look-alike letters in calls.
+                      "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
+                                  "words": str(values.get("script_guard_words") or "").split("\n"),
+                                  "way": values.get("script_guard_way", "auto")},
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
         return session
+
+    def research_sources(self, session):
+        """The chat's sources with the same list as Markdown, for the panel's Copy button."""
+        runtime = self.settings.directory / "runtime" / session["id"]
+        answers = [str(block.get("text") or "") for message in session["messages"] if message.get("role") == "assistant"
+                   for block in message.get("blocks") or [] if block.get("type") == "content"]
+        view = research.sources_view(runtime, answers)
+        words = {key: self.settings.text(key) for key in research.SOURCE_WORDS}
+        return {**view, "markdown": research.sources_markdown(view, session.get("title") or "", words)}
+
+    def research_export(self, session):
+        """The sources as a Markdown file the user chose a place for; None when they did not."""
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", session.get("title") or "").strip()[:60] or session["id"][:8]
+        title = self.settings.text("researchSources")
+        path, _ = QFileDialog.getSaveFileName(self.dialog_parent(), title, f"{name} - {title}.md", "Markdown (*.md)")
+        if not path:
+            return None
+        path = path if Path(path).suffix else path + ".md"
+        Path(path).write_text(self.research_sources(session)["markdown"], encoding="utf-8")
+        return path
+
+    def media_file(self, ticket):
+        """The file and type the local server gives out for a ticket, or None."""
+        return self.media_tickets.file(ticket)
+
+    def media_open(self, session, args):
+        """What the page needs to show a media file named in an answer: {ok, url, kind, name, size},
+        or {ok: False, error} with a short reason. A file on the web is fetched into the app's
+        cache, and only when the settings or the user's click allow it: the page itself loads
+        nothing from other sites."""
+        from urllib.parse import quote
+        from sim_gui.services import media
+        source = str(args.get("src") or "").strip()[:4000]
+        try:
+            if re.match(r"https?://", source, re.I):
+                mode = self.settings.values.get("media_remote", "ask")
+                if mode == "never" or (mode == "ask" and not args.get("confirmed")):
+                    raise media.Refused("remote")
+                path = media.fetch(source, self.settings.directory / "media-cache")
+            else:
+                path = media.local_path(source, session["project"])
+            found = media.describe(path)
+        except media.Refused as exc:
+            return {"ok": False, "error": str(exc)}
+        ticket = self.media_tickets.give(path, found["mime"])
+        return {"ok": True, "url": f"/media/{ticket}/{quote(found['name'])}", "kind": found["kind"],
+                "name": found["name"], "size": found["size"]}
+
+    def brief_texts(self, session, args):
+        """Deep research shows its brief only to a user who is there to answer it: the brief's
+        texts for their own message; None for the app's messages, a schedule, a webhook, a scheme's
+        block and the task a chat was started with by an agent."""
+        from sim_gui.services.research import BRIEF_TEXTS
+        delegated = session.get("parent_id") and sum(1 for row in session["messages"] if row.get("role") == "user") <= 1
+        if args.get("automatic") or args.get("scheduled") or delegated or self.unattended(session["id"]):
+            return None
+        return {key: self.settings.text(key) for key in BRIEF_TEXTS}
 
     def slot_plan(self, sid):
         """Settings -> Provider: each chat keeps its own KV-cache slot on a llama.cpp server, so
@@ -1905,7 +2019,30 @@ class Bridge(QObject):
             return
         session["messages"].remove(message)
         self.mark(session, True)
-        self.reply(rpc, {"ok": True, "text": message.get("text", ""), "attachments": message.get("attachments") or []})
+        # Back into the field as it was written: the project's files by path, the pictures and the
+        # dropped files by their contents (the page keeps those itself until a message is sent).
+        sent_with = self.steering_files.pop(identifier, None) or {}
+        images, files = [], []
+        for row in sent_with.get("images") or []:
+            data = self.data_url(row["path"])
+            if data:
+                images.append({"name": row["name"], "thumb": row["thumb"], "data": data})
+        for row in sent_with.get("files") or []:
+            data = self.data_url(row["path"], "application/octet-stream")
+            if data:
+                files.append({"name": row["name"], "size": row["size"], "data": data})
+        self.reply(rpc, {"ok": True, "text": message.get("text", ""), "images": images, "files": files,
+                         "attachments": [row for row in message.get("attachments") or [] if not row.get("copy")]})
+
+    @staticmethod
+    def data_url(path, kind=None):
+        """A file of the chat's own folder as the page holds an attachment; None when it is gone."""
+        try:
+            data = Path(path).read_bytes()
+        except OSError:
+            return None
+        kinds = {".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+        return f"data:{kind or kinds.get(Path(path).suffix.lower(), 'image/png')};base64," + base64.b64encode(data).decode("ascii")
 
     # A turn's files: put back ------------------------------------------------------------------
     def revert_turn(self, args):
@@ -2519,7 +2656,7 @@ class Bridge(QObject):
         index = next((i for i, row in enumerate(messages) if row["id"] == args["message_id"]), None)
         if index is None:
             raise ValueError("Message no longer exists")
-        resend = None
+        resend = cut = None
         if args.get("delete"):
             del messages[index]
         else:
@@ -2530,6 +2667,9 @@ class Bridge(QObject):
             if args.get("resend"):
                 if row["role"] == "assistant":
                     raise ValueError("Only your own messages can be sent again")
+                # The engine's own memory is cut at this message, not rebuilt from the chat.
+                same = sum(1 for other in messages[index + 1:] if other["role"] == "user" and other.get("text") == row.get("text"))
+                cut = (row.get("text"), same)
                 # What followed answered the old text, so it no longer belongs to this chat.
                 del messages[index:]
                 resend = text
@@ -2541,12 +2681,7 @@ class Bridge(QObject):
             else:
                 row["text"] = text
                 row["attachments"] = []
-        self.stop_process(session["id"])
-        memory = self.settings.directory / "runtime" / session["id"] / "memory.json"
-        atomic_json(memory, transfers.edited_memory(messages))
-        # The old engine archive must not silently reintroduce edited text.
-        (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
-        (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
+        self.rewind_memory(session, messages, cut)
         session["messages"] = messages
         session["updated"] = now()
         self.mark(session, True)
@@ -2562,11 +2697,16 @@ class Bridge(QObject):
     def variant_of(cls, answer):
         return {key: deepcopy(answer[key]) for key in cls.VARIANT_KEYS if key in answer}
 
-    def rewind_memory(self, session, messages):
-        """The engine goes on from these messages: its memory is rebuilt from them."""
+    def rewind_memory(self, session, messages, cut=None):
+        """The engine goes on from these messages. cut: (text, how many later messages say the
+        same) of the user's message the chat is cut at, to be sent again; the engine's own memory is
+        then cut there, and what came before stays as the model server has it in its cache. Without
+        it, or when the engine holds no such message, the memory is rebuilt from the chat."""
         self.stop_process(session["id"])
         memory = self.settings.directory / "runtime" / session["id"] / "memory.json"
-        atomic_json(memory, transfers.edited_memory(messages))
+        kept = transfers.cut_memory(memory, *cut) if cut else None
+        atomic_json(memory, kept or transfers.edited_memory(messages))
+        # The old engine archive must not silently reintroduce edited text.
         (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
         (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
 
@@ -2586,7 +2726,7 @@ class Bridge(QObject):
         if self.settings.values.get("answer_variants", True):
             variants = deepcopy(old.get("variants") or [])
             variants.insert(min(len(variants), old.get("variant_index", len(variants))), self.variant_of(old))
-        self.rewind_memory(session, deepcopy(messages[:asked]))
+        self.rewind_memory(session, deepcopy(messages[:asked]), (request.get("text"), 0))
         session["messages"] = messages[:asked + 1]
         session["regenerating"] = {"after": request["id"], "variants": variants}
         session["updated"] = now()
@@ -2640,7 +2780,8 @@ class Bridge(QObject):
         key = external_models.keys(self.settings.values["external_agents"]).get(chosen, "") \
             if chosen else self.settings.api_key()
         process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
-                               secrets={"external_keys": external_models.keys(self.settings.values["external_agents"])})
+                               secrets={"external_keys": external_models.keys(self.settings.values["external_agents"]),
+                                        "search_keys": research.service_keys(self.settings.values["research_services"])})
         self.processes[session["id"]] = process
         self.process_options[session["id"]] = dict(options)
         process.event.connect(lambda event, sid=session["id"], proc=process:
@@ -2676,6 +2817,7 @@ class Bridge(QObject):
         for message in session["messages"]:
             if message["id"] in delivered:
                 message.pop("pending", None)  # on its way now: no longer taken back
+                self.steering_files.pop(message["id"], None)
         try:
             self.send_message({"id": identifier, "text": "\n\n".join(row["text"] for row in rows), "continuation": True, "automatic": True})
         except Exception as exc:
@@ -3065,13 +3207,20 @@ class Bridge(QObject):
             session["context_breakdown"] = event.get("payload") or {}
             self.mark(session)
             return
+        if event["type"] == "research_sources":
+            # What the chat's research has read, noted and asked so far (the Sources tab).
+            payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
+            session["research"] = {**{key: max(0, int(payload.get(key) or 0)) for key in ("pages", "notes", "queries")},
+                                   "version": int((session.get("research") or {}).get("version") or 0) + 1}
+            self.mark(session)
+            return
         if event["type"] == "turn_usage":
             # What this turn read and wrote: shown beside its answer.
             payload = event.get("payload") or {}
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None:
-                answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache")
-                                   if key != "cache" or payload.get(key)}
+                answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache", "slips")
+                                   if key not in ("cache", "slips") or payload.get(key)}
                 # The model that wrote it, for the statistics by model.
                 model = (session.get("stats") or {}).get("model")
                 if model:
@@ -3092,6 +3241,7 @@ class Bridge(QObject):
             for message in session["messages"]:
                 if message["id"] in ids:
                     message.pop("pending", None)
+                    self.steering_files.pop(message["id"], None)
             self.mark(session, True)
             return
         if event["type"] == "steering_taken":

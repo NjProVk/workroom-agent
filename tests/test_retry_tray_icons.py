@@ -140,7 +140,7 @@ def test_a_waiting_message_is_taken_back_until_the_agent_has_it(tmp_path):
         bridge.request(json.dumps({"id": "t1", "method": "steering_take", "args": {"id": sid, "message_id": message["id"]}}))
         assert process.written[-1] == {"type": "inject_cancel", "id": message["id"]}
         bridge.receive(sid, {"type": "steering_taken", "payload": {"id": message["id"], "ok": True}})
-        assert responses[-1]["result"] == {"ok": True, "text": "use port 8080", "attachments": []}
+        assert responses[-1]["result"] == {"ok": True, "text": "use port 8080", "images": [], "files": [], "attachments": []}
         assert all(row["id"] != message["id"] for row in session["messages"])
         # Delivered: too late.
         bridge.send_message({"id": sid, "text": "and log it"})

@@ -65,6 +65,12 @@ Poproś o opcje, a agent narysuje je bezpośrednio w odpowiedzi, w kolorach Twoj
 
 ![Dwa układy tabeli narysowane w odpowiedzi. Kliknięcie jednego wstawia wybór do pola wiadomości](docs/media/visuals.gif)
 
+### Analiza, która najpierw pokazuje plan
+
+Włącz analizę i zadaj pytanie, które wymaga źródeł. Przed wyszukiwaniem agent pokazuje plan: jak zrozumiał pytanie, co ustali i gdzie będzie szukać. Możesz zacząć, wybrać inną szczegółowość albo napisać, co zmienić. Potem wysyła kilka zapytań naraz, do wbudowanych usług, Twojego SearXNG lub płatnego API, czyta strony jako tekst, zapisuje ustalenia z cytatami, które aplikacja sprawdza na stronie, i odpowiada, powołując się na to, co przeczytał.
+
+![Pytanie, plan analizy, kilka zapytań naraz, przeczytane strony i odpowiedź ze źródłami](docs/media/research.gif)
+
 ### Każdy podagent we własnej karcie
 
 Przekazuj części zadania podagentom. Każdy ma własną rozmowę we własnej karcie. Możesz śledzić, jak czyta i analizuje, gdy główny agent czeka, albo pozwolić mu działać w tle. Główny agent zbiera wyniki. Gdy w llama.cpp są włączone sloty, podagent zajmuje wolny slot lub pamięć podręczna czatu zostaje na ten czas zapisana na dysku serwera. Dzięki temu nie trzeba ponownie przetwarzać czatu.
@@ -216,6 +222,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Edycja, usuwanie i ponowne wysyłanie wiadomości. Rozgałęzianie czatu od dowolnej wiadomości. Ponowne generowanie odpowiedzi z zachowaniem wcześniejszych wariantów.
 - „Zapytaj o to”: zaznacz fragment odpowiedzi, aby zacytować go w następnej wiadomości.
 - Wizualizacje w odpowiedziach, w tym makiety, diagramy i małe wykresy w kolorach Twojego motywu, z przyciskami wstawiającymi odpowiedź do pola wiadomości.
+- Multimedia w odpowiedziach: obraz, GIF, wideo lub dźwięk, które agent wskazuje ścieżką albo linkiem, są pokazywane w czacie i otwierają się większe po kliknięciu. GIF-y mogą stać w miejscu do chwili otwarcia; plik z sieci jest pobierany tylko wtedy, gdy na to pozwolisz.
 - Ścieżki w odpowiedziach są linkami. Otwierają plik w odpowiednim wierszu lub widok zmian.
 - Przeciąganie i wklejanie obrazów oraz plików.
 - Import sesji z terminala silnika i eksport czatu w Markdown lub HTML.
@@ -238,7 +245,9 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Serwery MCP, w tym dostęp do internetu (strony WWW jako oczyszczony tekst, API i DNS) oraz przeglądarka sterowana przez agenta. Możesz obserwować pracę przeglądarki i przejąć sterowanie.
 - Hooki uruchamiają Twoje skrypty przed wywołaniami narzędzi lub po nich, by sprawdzić lub odrzucić wywołanie, zmienić argumenty albo uruchomić linter.
 - Cofanie tury przywraca pliki zapisane przez agenta i te zmienione przez jego polecenia. Ukryte repozytorium Git każdego czatu przechowuje kopie. `.git` Twojego projektu pozostaje nietknięty.
-- Notatnik agenta wspólny dla wszystkich czatów i instrukcje projektu w `AGENTS.md`.
+- Wspólny notatnik agenta dla wszystkich czatów, osobny notatnik dla każdego projektu oraz instrukcje projektu w `AGENTS.md`.
+- Analiza: agent wysyła kilka zapytań jednocześnie, czyta strony, zapisuje notatki z cytatami sprawdzanymi przez aplikację i powołuje się na przeczytane źródła. Dostępne są profile do pytań technicznych, naukowych, bieżących wiadomości i innych tematów, wbudowane wyszukiwarki (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) oraz własne usługi, takie jak Twoja instancja SearXNG lub płatne API. Przed pierwszym wyszukiwaniem agent pokazuje plan (jak zrozumiał pytanie i co ustali) i czeka na Twoją odpowiedź.
+- Funkcje eksperymentalne (Ustawienia → Eksperymentalne), każda wyłączona, dopóki jej nie włączysz. Pierwsza usuwa z odpowiedzi obce pisma: chińskie słowo lub cyrylica, które model lokalny wtrąca do odpowiedzi w innym języku, są wycinane w trakcie napływania odpowiedzi, a model kontynuuje od tego miejsca. Wywołanie, którego nazwa pliku lub polecenie zawiera podobnie wyglądające litery innego alfabetu, jest raz wstrzymywane.
 - Zaplanowane zadania i powiadomienia na pulpicie.
 
 </details>

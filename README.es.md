@@ -65,6 +65,12 @@ Pide opciones y el agente las dibuja en su respuesta con los colores de tu tema.
 
 ![Dos diseños de una tabla dibujados en la respuesta. Al pulsar uno, la elección se inserta en el cuadro de texto](docs/media/visuals.gif)
 
+### Investigación que primero te enseña su plan
+
+Activa la investigación y haz una pregunta que necesite fuentes. Antes de buscar, el agente muestra un plan: cómo entendió la pregunta, qué va a averiguar y dónde buscará. Puedes empezar, elegir otra profundidad o escribir qué hay que cambiar. Después lanza varias consultas a la vez, en los servicios integrados o en tu propio SearXNG o una API de pago, lee las páginas como texto, anota los hallazgos con citas que la aplicación comprueba con la página y responde citando lo que leyó.
+
+![Una pregunta, el plan de investigación, varias consultas a la vez, páginas leídas y una respuesta con sus fuentes](docs/media/research.gif)
+
 ### Cada subagente en su propia pestaña
 
 Delega partes de una tarea en subagentes. Cada uno tiene su propia conversación en una pestaña. Puedes ver cómo lee y razona mientras espera el agente principal, o dejarlo trabajar en segundo plano. El agente principal reúne los resultados. Con los slots de llama.cpp activados, el subagente toma uno libre o se guarda temporalmente la caché del chat en el disco del servidor. Así no hace falta volver a leer el chat después.
@@ -216,6 +222,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Edita, elimina o vuelve a enviar un mensaje. Abre una rama de chat a partir de cualquier mensaje. Genera otra respuesta conservando las anteriores como variantes.
 - «Preguntar sobre esto»: selecciona texto de una respuesta para citarlo en tu siguiente mensaje.
 - Elementos visuales en las respuestas, con maquetas, diagramas y gráficos pequeños en los colores de tu tema y botones que insertan una respuesta en el cuadro de texto.
+- Contenido multimedia en las respuestas: una imagen, un GIF, un vídeo o un audio que el agente nombra con una ruta o un enlace se muestra en el chat y se abre más grande con un clic. Los GIF pueden quedarse quietos hasta abrirlos; un archivo de la web solo se descarga cuando lo permites.
 - Las rutas de archivos en respuestas son enlaces. Abren el archivo en la línea indicada o muestran sus cambios.
 - Arrastra o pega imágenes y archivos.
 - Importa sesiones de la consola del motor y exporta chats en Markdown o HTML.
@@ -238,7 +245,9 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Servidores MCP, incluido el acceso a Internet (páginas web como texto limpio, API y DNS) y un navegador que maneja el agente. Puedes observarlo y tomar el control.
 - Los hooks ejecutan tus scripts antes o después de las llamadas a herramientas para comprobarlas, rechazarlas, modificar sus argumentos o ejecutar un linter.
 - Deshacer un turno recupera los archivos que escribió el agente y los que cambiaron sus comandos. Un repositorio Git oculto por chat guarda las copias. El `.git` de tu proyecto queda intacto.
-- Un cuaderno común para todos los chats e instrucciones del proyecto en `AGENTS.md`.
+- Un bloc de notas del agente para todos los chats, otro para cada proyecto e instrucciones del proyecto en `AGENTS.md`.
+- Investigar: el agente hace varias consultas a la vez, lee las páginas, toma notas con citas que la aplicación comprueba y enlaza las fuentes consultadas. Hay perfiles para preguntas técnicas, científicas, de actualidad y de otros ámbitos, buscadores integrados (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) y servicios propios, como tu instancia de SearXNG o una API de pago. Antes de la primera búsqueda, el agente muestra un plan con lo que entendió y lo que va a averiguar, y espera tu respuesta.
+- Funciones experimentales (Configuración → Experimental), cada una desactivada hasta que la actives. La primera quita de las respuestas las escrituras ajenas: una palabra china o en cirílico que un modelo local cuela en una respuesta en otro idioma se recorta mientras la respuesta llega, y el modelo sigue desde ahí. Una llamada cuyo nombre de archivo o comando tiene letras de otro alfabeto que parecen iguales se retiene una vez.
 - Tareas programadas y notificaciones de escritorio.
 
 </details>

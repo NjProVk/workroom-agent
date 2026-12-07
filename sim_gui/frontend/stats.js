@@ -162,16 +162,20 @@ window.StatsPage = (function statsPage() {
 
     function models(data) {
       if (!data.by_model.length) return "";
+      // Words in a script the reader does not use (Settings -> Experimental): a column once there are any.
+      const slips = data.by_model.some((row) => row.slips);
       const rows = data.by_model.map((row) => {
         const cache = share(row.cached, row.fresh);
         return `<tr><td class="stats-name" title="${escape(row.model)}">${escape(row.model)}</td><td>${formatNumber(row.turns)}</td>` +
           `<td>${short(row.read)}</td><td>${short(row.written)}</td><td>${escape(time(row.seconds))}</td>` +
-          `<td>${row.speed ? formatNumber(row.speed) : "—"}</td><td>${cache === null ? "—" : cache + "%"}</td></tr>`;
+          `<td>${row.speed ? formatNumber(row.speed) : "—"}</td><td>${cache === null ? "—" : cache + "%"}</td>` +
+          `${slips ? `<td data-slips>${row.slips ? formatNumber(row.slips) : "—"}</td>` : ""}</tr>`;
       }).join("");
       return `<section class="stats-card"><header><h4>${escape(t("statsByModel"))}</h4></header><div class="stats-table-wrap"><table class="stats-table">` +
         `<thead><tr><th>${escape(t("statsModel"))}</th><th>${escape(t("statsTurns"))}</th><th>${escape(t("statsRead"))}</th>` +
         `<th>${escape(t("statsWritten"))}</th><th>${escape(t("statsTime"))}</th><th title="${escape(t("statsSpeedHelp"))}">${escape(t("statsSpeedShort"))}</th>` +
-        `<th>${escape(t("statsCache"))}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+        `<th>${escape(t("statsCache"))}</th>${slips ? `<th title="${escape(t("statsSlipsHelp"))}">${escape(t("statsSlips"))}</th>` : ""}` +
+        `</tr></thead><tbody>${rows}</tbody></table></div></section>`;
     }
 
     function longest(data) {

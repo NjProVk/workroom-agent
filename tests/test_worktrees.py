@@ -22,6 +22,15 @@ def branch_gone(folder, name):
     return listed.returncode == 0 and name not in listed.stdout
 
 
+def text_now(path):
+    """For a wait while git writes a file in the background: on Windows git replaces a file by deleting
+    it and writing it anew, and a read in between finds nothing, which only means "not yet"."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
 @pytest.fixture
 def repo(tmp_path):
     project = tmp_path / "shop"
@@ -141,7 +150,7 @@ def test_merging_a_chats_branch_brings_its_work_into_the_project(repo, tmp_path,
         chat["status"] = "idle"
         Path(chat["project"], "app.py").write_text("print('fixed')\n", encoding="utf-8")
         bridge.worktree_action("m", "worktree_merge", {"id": chat["id"]})
-        spin_until(app, lambda: (repo / "app.py").read_text(encoding="utf-8") == "print('fixed')\n", timeout=20)
+        spin_until(app, lambda: text_now(repo / "app.py") == "print('fixed')\n", timeout=20)
         spin_until(app, lambda: any('"m"' in raw for raw in responses), timeout=10)
         assert chat["messages"][-1]["blocks"][-1]["key"] == "worktreeMerged"
     finally:

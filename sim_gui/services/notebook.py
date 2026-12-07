@@ -1,5 +1,8 @@
 """User-wide agent notes shared safely by independent session processes."""
 from contextlib import closing
+import hashlib
+import os
+from pathlib import Path
 import re
 import sqlite3
 
@@ -21,6 +24,20 @@ def terms(text, limit=40):
             if len(seen) >= limit:
                 break
     return seen
+
+
+def project_notebook(data, project):
+    """A project's own notebook: kept with the app's data, in a folder named after the project's
+    path, so nothing is added to the project and a chat on a branch of it shares the same notes."""
+    path = os.path.normcase(os.path.abspath(str(project)))
+    folder = Path(data) / "projects" / hashlib.sha1(path.encode("utf-8")).hexdigest()[:16]
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        if not (folder / "project.txt").exists():
+            (folder / "project.txt").write_text(str(project), encoding="utf-8")
+    except OSError:
+        pass
+    return Notebook(folder)
 
 
 class Notebook:

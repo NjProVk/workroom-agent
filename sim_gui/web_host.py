@@ -184,8 +184,9 @@ def icon_png(icon: QIcon) -> bytes:
     return bytes(buffer.data())
 
 
-def static_handler(root: Path, theme: str, favicon):
-    """favicon: bytes, or a dict whose "png" changes with the user's logo."""
+def static_handler(root: Path, theme: str, favicon, media=None):
+    """favicon: bytes, or a dict whose "png" changes with the user's logo. media: gives the file
+    and type of a ticket (/media/<ticket>/<name>), for the pictures and clips an answer shows."""
     root = root.resolve()
 
     class Static(BaseHTTPRequestHandler):
@@ -197,6 +198,13 @@ def static_handler(root: Path, theme: str, favicon):
             if name == "favicon.png":
                 self.reply(favicon["png"] if isinstance(favicon, dict) else favicon, "image/png")
                 return
+            if name.startswith("media/"):
+                found = media(name.split("/")[1]) if media is not None else None
+                if found is None:
+                    self.send_error(404)
+                else:
+                    self.send_file(*found)
+                return
             path = (root / name).resolve()
             if not path.is_relative_to(root) or not path.is_file():
                 self.send_error(404)
@@ -206,6 +214,42 @@ def static_handler(root: Path, theme: str, favicon):
                 # The saved theme must be in the first paint, or a dark user sees a white flash.
                 body = body.replace(b'data-theme="light"', f'data-theme="{theme}"'.encode())
             self.reply(body, mimetypes.guess_type(name)[0] or "application/octet-stream")
+
+        def send_file(self, path, kind):
+            """A media file, whole or the part a player asks for (it seeks with Range)."""
+            from sim_gui.services.media import byte_range
+            try:
+                size = path.stat().st_size
+                wanted = byte_range(self.headers.get("Range"), size)
+                if wanted is False:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                first, last = wanted or (0, size - 1)
+                self.send_response(206 if wanted else 200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(max(0, last - first + 1)))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                if kind == "image/svg+xml":
+                    # A drawing that is opened on its own must not run as a page of this address.
+                    self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+                if wanted:
+                    self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+                self.end_headers()
+                with path.open("rb") as source:
+                    source.seek(first)
+                    left = last - first + 1
+                    while left > 0:
+                        chunk = source.read(min(262144, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (OSError, ConnectionError):
+                pass  # the player closed the connection, or the file went away
 
         def reply(self, body, kind):
             self.send_response(200)
@@ -263,7 +307,8 @@ class WebHost(QObject):
             raise OSError("Cannot open the local interface socket")
         self.sockets.newConnection.connect(self.accept)
         self.favicon = {"png": icon_png(icon)}
-        self.pages = ThreadingHTTPServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon))
+        self.pages = ThreadingHTTPServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon,
+                                                                          getattr(bridge, "media_file", None)))
         threading.Thread(target=self.pages.serve_forever, daemon=True).start()
         self.origin = f"http://127.0.0.1:{self.pages.server_port}"
         self.url = f"{self.origin}/index.html#ws={self.sockets.serverPort()}&token={self.token}"

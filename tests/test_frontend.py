@@ -30,6 +30,8 @@ def open_page(pw, bypass_csp=True):
     translations = {path.stem: json.loads(path.read_text(encoding="utf-8"))
                     for path in (ROOT / "sim_gui" / "frontend" / "locales").glob("*.json")}
     context.add_init_script("window.__fixtureTranslations = " + json.dumps(translations))
+    from sim_gui.services.research import catalog
+    context.add_init_script("window.__fixtureResearch = " + json.dumps(catalog()))
     context.add_init_script(path=Path(__file__).with_name("ui_fixture.js"))
     page = context.new_page()
     # UI_SLOW=6: the page's processor six times slower, as on a busy CI runner, to find waits
@@ -784,7 +786,7 @@ def test_svg_and_html_code_render_in_a_sandbox(page):
 
 def test_the_mode_menu_holds_planning_research_and_the_prompt(page):
     """One Mode button beside the permission mode: its menu flips planning in place and stays open,
-    opens the prompts with the way back, and the button's badge counts what differs from the usual."""
+    opens the prompts with the way back, and the button's badge counts what is switched on there."""
     page.locator('[data-action="session"]').click()
     button = page.locator('#mode-button')
     expect(button).to_contain_text('Режим')
@@ -796,12 +798,25 @@ def test_the_mode_menu_holds_planning_research_and_the_prompt(page):
     plan.click()
     expect(plan).to_have_attribute('aria-checked', 'false')
     assert page.evaluate('window.__fixture.settings.planning_enabled') is False
-    expect(button.locator('.mode-count')).to_have_text('1')
+    # A plan switched off is nothing "on": the button's tip says it, its number does not count it.
+    expect(button.locator('.mode-count')).to_have_count(0)
     expect(button).to_have_attribute('title', re.compile('Без плана'))
     page.locator('#popover [data-action="prompt-menu"]').click()
     expect(page.locator('#popover .prompt-menu')).to_be_visible()
     page.locator('#popover .menu-back').click()
     expect(page.locator('#popover .mode-menu')).to_be_visible()
+    # A second click on the button closes its menu, and the prompts opened from it too.
+    button.click()
+    expect(page.locator('#popover')).to_be_hidden()
+    button.click()
+    page.locator('#popover [data-action="prompt-menu"]').click()
+    button.click()
+    expect(page.locator('#popover')).to_be_hidden()
+    permission = page.locator('#permission-button')
+    permission.click()
+    expect(page.locator('#popover')).to_be_visible()
+    permission.click()
+    expect(page.locator('#popover')).to_be_hidden()
 
 
 def test_the_chat_column_grows_with_the_text_size(page):
@@ -1017,7 +1032,7 @@ def test_settings_menu_fits_short_windows_and_large_text(page, height, scale):
       return {navBottom: n.bottom, footerTop: f.top, aboutTop: a.top, aboutBottom: a.bottom, navTop: n.top,
               buttons: nav.querySelectorAll('button').length};
     }""")
-    assert layout["buttons"] == 26  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console and Webhooks joined the tabs
+    assert layout["buttons"] == 28  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research and Experimental joined the tabs
     assert layout["navBottom"] <= layout["footerTop"] + 1
     assert layout["navTop"] <= layout["aboutTop"] and layout["aboutBottom"] <= layout["navBottom"] + 1
     page.locator('.modal').screenshot(path=str(ARTIFACTS / f"settings-menu-{height}-{scale}.png"))
@@ -2126,6 +2141,9 @@ def test_the_agents_visual_is_drawn_in_the_theme_and_its_button_fills_the_prompt
     }""", VISUAL)
     expect(page.locator('.visual-drawing')).to_be_visible()
     expect(page.locator('.code-copy-wrap[data-preview="visual"] iframe')).to_have_count(0)
+    # No code to show yet: its button is not there, not an empty square beside "copy".
+    expect(page.locator('.code-copy-wrap[data-preview="visual"] .code-preview')).to_be_hidden()
+    expect(page.locator('.code-copy-wrap[data-preview="visual"] .code-copy')).to_be_visible()
     # Written: drawn.
     page.evaluate("""(text) => {
       const message = window.__fixture.session.messages.at(-1);
@@ -2219,6 +2237,50 @@ def test_a_command_shows_what_the_agent_said_it_is_for(page):
     expect(described.locator("code")).to_have_text("npm run dev -- --port 5173")
     expect(page.locator(".background-row[data-task='b2'] .background-what")).to_have_count(0)
     expect(page.locator(".background-row[data-task='b2'] code")).to_have_text("python -m http.server")
+
+
+def test_notices_sit_at_the_top_replace_their_kind_and_close_on_a_click(page):
+    """Notices appear under the header, never over the message box or its menus; "on" then "off"
+    leaves one notice; the pointer over one keeps it; a click closes it. A switch flipped in the
+    Mode menu, which shows the change itself, sends none."""
+    page.locator('[data-action="session"]').click()
+    flip = """() => { const node = document.createElement('button'); node.hidden = true;
+      node.dataset.action = 'toggle-research'; document.body.append(node); node.click(); node.remove(); }"""
+    page.evaluate(flip)
+    expect(page.locator('.toast')).to_contain_text('включено')
+    page.evaluate(flip)
+    notice = page.locator('.toast')
+    expect(notice).to_have_count(1)
+    expect(notice).to_contain_text('выключено')
+    # Just above the message box and what sits over it (the turn's change card), in the chat's column.
+    top, header, area = notice.bounding_box(), page.locator('.topbar').bounding_box(), page.locator('#composer-area').bounding_box()
+    card = page.locator('#change-card')
+    edge = card.bounding_box()["y"] if card.is_visible() else area["y"]
+    assert header["y"] + header["height"] <= top["y"] and 0 <= edge - (top["y"] + top["height"]) < 30
+    assert abs(top["x"] + top["width"] / 2 - (area["x"] + area["width"] / 2)) < 3
+    expect(notice.locator('.toast-close')).to_have_attribute('aria-label', 'Закрыть')
+    # Read at leisure: under the pointer it stays past its time; a click closes it.
+    notice.hover()
+    page.wait_for_timeout(3400)
+    expect(notice).to_have_count(1)
+    notice.click()
+    expect(page.locator('.toast')).to_have_count(0)
+    # A menu open over the message box: the notice goes above the menu.
+    page.locator('#permission-button').click()
+    menu = page.locator('#popover').bounding_box()
+    page.evaluate(flip)
+    above = page.locator('.toast').bounding_box()
+    assert above["y"] + above["height"] <= menu["y"]
+    page.locator('.toast').click()
+    page.keyboard.press('Escape')
+    # In the Mode menu the switch itself shows it: no notice, and the menu stays open.
+    page.locator('#mode-button').click()
+    switch = page.locator('#popover [data-action="toggle-research"]')
+    was = switch.get_attribute('aria-checked')
+    switch.click()
+    expect(switch).to_have_attribute('aria-checked', 'false' if was == 'true' else 'true')
+    page.wait_for_timeout(300)
+    expect(page.locator('.toast')).to_have_count(0)
 
 
 def test_the_visual_guide_names_only_icons_the_app_has():

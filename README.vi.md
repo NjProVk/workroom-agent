@@ -65,6 +65,12 @@ Hãy yêu cầu các lựa chọn, tác nhân sẽ vẽ ngay trong câu trả l�
 
 ![Hai bố cục của một bảng được vẽ trong câu trả lời. Nhấp vào một bố cục sẽ đưa lựa chọn đó vào ô nhập tin nhắn](docs/media/visuals.gif)
 
+### Nghiên cứu cho bạn xem kế hoạch trước
+
+Bật chế độ nghiên cứu và hỏi một câu cần nguồn. Trước khi tìm kiếm, tác nhân đưa ra kế hoạch: nó hiểu câu hỏi thế nào, sẽ làm rõ những gì và sẽ tìm ở đâu. Bạn có thể bắt đầu, chọn độ sâu khác hoặc viết điều cần thay đổi. Sau đó nó gửi nhiều truy vấn cùng lúc tới các dịch vụ tích hợp, tới SearXNG của riêng bạn hoặc một API trả phí, đọc các trang dưới dạng văn bản, ghi lại phát hiện kèm trích dẫn mà ứng dụng đối chiếu với trang, rồi trả lời kèm các trang đã đọc.
+
+![Một câu hỏi, kế hoạch nghiên cứu, nhiều truy vấn cùng lúc, các trang đã đọc và câu trả lời kèm nguồn](docs/media/research.gif)
+
 ### Mỗi tác nhân phụ có một tab riêng
 
 Giao từng phần của tác vụ cho các tác nhân phụ. Mỗi tác nhân phụ có một cuộc trò chuyện trong tab riêng. Bạn có thể xem tác nhân phụ đọc và suy luận trong lúc tác nhân chính chờ, hoặc để nó chạy nền. Tác nhân chính tập hợp kết quả. Khi bật các slot của llama.cpp, tác nhân phụ dùng một slot trống hoặc bộ nhớ đệm của cuộc trò chuyện được lưu tạm trên ổ đĩa máy chủ để không phải đọc lại sau đó.
@@ -216,6 +222,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Chỉnh sửa, xóa hoặc gửi lại tin nhắn. Tách một cuộc trò chuyện mới từ bất kỳ tin nhắn nào. Tạo lại câu trả lời và giữ các bản trước.
 - “Hỏi về nội dung này”: chọn văn bản trong câu trả lời để trích dẫn trong tin nhắn tiếp theo.
 - Nội dung trực quan trong câu trả lời gồm bản mẫu, sơ đồ và biểu đồ nhỏ theo màu giao diện của bạn, với các nút chèn câu trả lời vào ô nhập tin nhắn.
+- Nội dung đa phương tiện trong câu trả lời: hình ảnh, GIF, video hoặc âm thanh mà tác nhân nêu bằng đường dẫn hoặc liên kết được hiện ngay trong cuộc trò chuyện và mở lớn hơn khi nhấp. GIF có thể đứng yên cho đến khi mở; tệp từ web chỉ được tải khi bạn cho phép.
 - Đường dẫn trong câu trả lời là liên kết. Nhấp để mở tệp tại dòng cần xem hoặc xem các thay đổi.
 - Kéo thả hoặc dán hình ảnh và tệp.
 - Nhập phiên từ dòng lệnh của bộ máy, xuất cuộc trò chuyện dưới dạng Markdown hoặc HTML.
@@ -238,7 +245,9 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Máy chủ MCP, bao gồm quyền truy cập Internet (trang web dưới dạng văn bản đã lọc bỏ phần thừa, API và DNS) và trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
 - Hook chạy tập lệnh của bạn trước hoặc sau lệnh gọi công cụ để kiểm tra, từ chối, đổi tham số hoặc chạy trình kiểm tra mã.
 - Hoàn tác lượt khôi phục tệp do tác nhân ghi và tệp do lệnh của nó thay đổi. Một kho Git ẩn cho mỗi cuộc trò chuyện giữ các bản sao. `.git` của dự án được giữ nguyên.
-- Sổ tay của tác nhân dùng chung cho mọi cuộc trò chuyện và chỉ dẫn dự án trong `AGENTS.md`.
+- Tác nhân giữ một sổ ghi chú chung cho mọi cuộc trò chuyện và một sổ riêng cho mỗi dự án. Chỉ dẫn dự án nằm trong `AGENTS.md`.
+- Nghiên cứu: tác nhân chạy nhiều truy vấn cùng lúc, đọc các trang, ghi chú kèm trích dẫn được ứng dụng kiểm tra và dẫn nguồn đã đọc. Có hồ sơ cho câu hỏi kỹ thuật, khoa học, tin tức và các chủ đề khác, cùng các dịch vụ tìm kiếm tích hợp sẵn (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) và dịch vụ riêng như máy chủ SearXNG của bạn hoặc API trả phí. Trước lần tìm kiếm đầu tiên, tác nhân hiện kế hoạch (nó hiểu gì và sẽ làm rõ gì) rồi chờ bạn trả lời.
+- Tính năng thử nghiệm (Cài đặt → Thử nghiệm), mỗi tính năng đều tắt cho đến khi bạn bật. Tính năng đầu tiên loại chữ viết lạ khỏi câu trả lời: một từ tiếng Trung hoặc chữ Kirin mà mô hình cục bộ chèn vào câu trả lời bằng ngôn ngữ khác sẽ bị cắt ngay khi câu trả lời đang được truyền về, và mô hình viết tiếp từ chỗ đó. Một lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái của bảng chữ khác trông giống hệt sẽ bị giữ lại một lần.
 - Tác vụ theo lịch và thông báo trên màn hình máy tính.
 
 </details>

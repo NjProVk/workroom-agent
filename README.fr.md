@@ -65,6 +65,12 @@ Demandez des options et l’agent les dessine directement dans sa réponse, aux 
 
 ![Deux mises en page d’un tableau dans la réponse. Un clic sur l’une d’elles insère le choix dans la zone de saisie](docs/media/visuals.gif)
 
+### Une recherche qui montre d’abord son plan
+
+Activez la recherche et posez une question qui demande des sources. Avant de chercher, l’agent affiche un plan : comment il a compris la question, ce qu’il va établir et où il cherchera. Vous pouvez lancer, choisir une autre profondeur ou écrire ce qu’il faut changer. Il envoie ensuite plusieurs requêtes à la fois, aux services intégrés, à votre propre SearXNG ou à une API payante, lit les pages sous forme de texte, note ses trouvailles avec des citations que l’application vérifie sur la page, puis répond en citant ce qu’il a lu.
+
+![Une question, le plan de recherche, plusieurs requêtes à la fois, des pages lues et une réponse avec ses sources](docs/media/research.gif)
+
 ### Un onglet par sous-agent
 
 Confiez des parties d’une tâche à des sous-agents. Chacun a sa propre discussion dans son propre onglet. Vous pouvez le regarder lire et raisonner pendant que l’agent principal attend, ou le laisser travailler en arrière-plan. L’agent principal rassemble les résultats. Si les slots de llama.cpp sont activés, le sous-agent prend un slot libre ou le cache de la discussion est enregistré entre-temps sur le disque du serveur. La discussion n’a ainsi pas besoin d’être relue ensuite.
@@ -216,6 +222,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Modification, suppression ou renvoi d’un message. Création d’une branche de discussion depuis n’importe quel message. Régénération d’une réponse en conservant les variantes précédentes.
 - « Poser une question à ce sujet » : sélectionnez du texte dans une réponse pour le citer dans votre prochain message.
 - Visuels dans les réponses, avec des maquettes, des schémas et de petits graphiques aux couleurs de votre thème, et des boutons qui insèrent une réponse dans la zone de saisie.
+- Médias dans les réponses : une image, un GIF, une vidéo ou un son que l’agent cite par un chemin ou un lien s’affiche dans la discussion et s’ouvre en grand d’un clic. Les GIF peuvent rester figés jusqu’à leur ouverture ; un fichier du Web n’est téléchargé que si vous l’autorisez.
 - Les chemins de fichiers dans les réponses sont cliquables. Ils ouvrent le fichier à la ligne voulue ou affichent ses modifications.
 - Images et fichiers par glisser-déposer ou collage.
 - Importation de sessions depuis la console du moteur et exportation d’une discussion en Markdown ou en HTML.
@@ -238,7 +245,9 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Serveurs MCP avec accès à Internet (pages web sous forme de texte épuré, API et DNS) et un navigateur que l’agent pilote, que vous pouvez observer et reprendre en main.
 - Les hooks déclenchent vos scripts avant ou après les appels d’outils pour vérifier ou refuser un appel, modifier les arguments ou lancer un linter.
 - L’annulation d’un tour rétablit les fichiers écrits par l’agent et ceux modifiés par ses commandes. Un dépôt Git caché par discussion conserve les copies. Le `.git` de votre projet est préservé.
-- Un carnet tenu par l’agent pour toutes les discussions et des consignes de projet dans `AGENTS.md`.
+- Un carnet tenu par l’agent pour toutes les discussions, un carnet par projet et des consignes de projet dans `AGENTS.md`.
+- Recherche : l’agent lance plusieurs requêtes à la fois, lit les pages, prend des notes avec des citations vérifiées par l’application et cite ses sources. Des profils sont prévus pour la technique, les sciences, l’actualité et d’autres sujets. Utilisez les services intégrés (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) et vos propres services, comme votre instance SearXNG ou une API payante. Avant la première recherche, l’agent affiche un plan (ce qu’il a compris, ce qu’il va établir) et attend votre réponse.
+- Fonctions expérimentales (Paramètres → Expérimental), chacune désactivée tant que vous ne l’activez pas. La première retire des réponses les écritures étrangères : un mot chinois ou en cyrillique qu’un modèle local glisse dans une réponse rédigée dans une autre langue est coupé pendant que la réponse arrive, et le modèle reprend à cet endroit. Un appel dont le nom de fichier ou la commande contient des lettres d’un autre alphabet d’apparence identique est retenu une fois.
 - Tâches planifiées et notifications de bureau.
 
 </details>

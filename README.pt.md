@@ -65,6 +65,12 @@ Peça opções e o agente as desenha na própria resposta, com as cores do seu t
 
 ![Duas disposições de uma tabela desenhadas na resposta. Um clique em uma delas coloca a escolha no campo de mensagem](docs/media/visuals.gif)
 
+### Pesquisa que mostra o plano antes
+
+Ative a pesquisa e faça uma pergunta que precise de fontes. Antes de buscar, o agente mostra um plano: como entendeu a pergunta, o que vai apurar e onde vai pesquisar. Você pode começar, escolher outra profundidade ou escrever o que mudar. Depois ele faz várias consultas de uma vez, nos serviços integrados, no seu próprio SearXNG ou em uma API paga, lê as páginas como texto, anota as descobertas com citações que o aplicativo confere na página e responde citando o que leu.
+
+![Uma pergunta, o plano de pesquisa, várias consultas de uma vez, páginas lidas e uma resposta com as fontes](docs/media/research.gif)
+
 ### Cada subagente em sua própria aba
 
 Delegue partes da tarefa a subagentes. Cada um tem uma conversa em sua própria aba. Você pode acompanhar a leitura e o raciocínio enquanto o agente principal espera ou deixá-lo trabalhar em segundo plano. O agente principal reúne os resultados. Com os slots do llama.cpp ativados, o subagente usa um slot livre ou o cache do chat fica salvo no disco do servidor enquanto isso. Assim o chat não precisa ser lido de novo depois.
@@ -216,6 +222,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Edite, exclua ou reenvie uma mensagem. Abra uma ramificação a partir de qualquer mensagem. Gere uma resposta novamente e preserve as anteriores como variantes.
 - «Perguntar sobre isto»: selecione um trecho da resposta para citá-lo em sua próxima mensagem.
 - Elementos visuais nas respostas, com mockups, diagramas e gráficos pequenos nas cores do seu tema e botões que inserem uma resposta no campo de mensagem.
+- Mídia nas respostas: uma imagem, um GIF, um vídeo ou um áudio que o agente cita por caminho ou link aparece na conversa e abre maior com um clique. Os GIFs podem ficar parados até serem abertos; um arquivo da web só é baixado quando você permite.
 - Caminhos de arquivos em respostas são links. Eles abrem o arquivo na linha certa ou mostram suas alterações.
 - Arraste ou cole imagens e arquivos.
 - Importe sessões do console do motor e exporte chats em Markdown ou HTML.
@@ -238,7 +245,9 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Servidores MCP com acesso à internet (páginas da web em texto sem elementos desnecessários, APIs e DNS) e um navegador que o agente controla. Você pode acompanhar a atividade do navegador e assumir o controle.
 - Hooks executam seus scripts antes ou depois das chamadas de ferramentas para verificar ou recusar chamadas, alterar argumentos ou rodar um linter.
 - Desfazer um turno restaura os arquivos gravados pelo agente e os alterados por seus comandos. Um repositório Git oculto de cada chat guarda as cópias. O `.git` do seu projeto fica intacto.
-- Um caderno do agente compartilhado entre todos os chats e instruções de projeto em `AGENTS.md`.
+- Um bloco de notas do agente compartilhado entre todas as conversas, outro para cada projeto e instruções do projeto em `AGENTS.md`.
+- Pesquisa: o agente faz várias consultas ao mesmo tempo, lê as páginas, anota citações que o aplicativo confere e indica as fontes consultadas. Há perfis para questões técnicas, científicas, notícias e outros assuntos, busca integrada (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) e serviços próprios, como sua instância do SearXNG ou uma API paga. Antes da primeira busca, o agente mostra um plano com o que entendeu e o que vai apurar, e aguarda a sua resposta.
+- Recursos experimentais (Configurações → Experimental), cada um desativado até você ativá-lo. O primeiro remove das respostas as escritas estranhas: uma palavra chinesa ou em cirílico que um modelo local insere em uma resposta em outro idioma é cortada enquanto a resposta chega, e o modelo continua dali. Uma chamada cujo nome de arquivo ou comando tem letras de outro alfabeto com a mesma aparência é retida uma vez.
 - Tarefas agendadas e notificações na área de trabalho.
 
 </details>

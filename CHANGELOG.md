@@ -6,6 +6,95 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Research has its own tab in Settings. A profile says what the research is for: its purpose in
+  your words, the depth, the form of the answer, where to search, sites to prefer or leave out, and
+  whether the project's files come first. Six profiles come with the app (general, technical,
+  scientific, comparison, news, OSINT); change them or add your own, and switch the profile in the
+  Mode menu.
+- Search services. DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub and Stack Overflow are built in
+  and need no key. Add your own as an address with `{query}` in it: a SearXNG of yours, a paid API
+  or a site's search, with ready forms for SearXNG, Brave Search, Tavily, Google, Kagi and Exa and a
+  Test button. A key is stored protected and goes only to its own service.
+- In research the agent has its own tools: `web_search` runs several queries at once, `read_pages`
+  reads several pages as clean text (or only the passages about a question), `research_note` and
+  `research_notes` keep findings with quotes outside the context, where compaction cannot lose
+  them. The app checks each quote against the page it is said to come from.
+- The research brief. Before the first search in a chat the agent shows how it understood the
+  question, what it will find out and where it will search. Start it, pick another depth or write
+  what to change, in the app, in Telegram or in a channel; the search does not work until you
+  answer. A profile can switch the brief off, and runs nobody watches go without it.
+- Media in answers. An image, a GIF, a video or a sound the agent names by a path or an address is
+  drawn in the chat; pointing at it shows a magnifier, and a click opens it in the middle of the
+  window. GIFs can stand still until opened (Settings → Appearance). A file on the web is fetched
+  by the app, by default only after your click; the page itself still loads nothing from other
+  sites.
+- A Sources tab in the side panel of a chat that researched: every page the agent read, whether
+  the answer uses it, the notes that cite it and whether their quotes were found on the page;
+  below, the notes and the queries. The list copies or saves as Markdown with links.
+- A picture a tool returns (a screenshot) opens in the same viewer as media in an answer.
+- An Experimental tab in Settings for things that are being tried out. Each has a switch of its
+  own, off as it comes, and shows its settings only while it is on.
+- Foreign scripts in answers (Settings → Experimental, off). A Chinese or Cyrillic word that a
+  local model drops into an answer in another language is cut out as the answer streams, and the
+  answer goes on from there: the word reaches neither the chat nor the history. Which scripts are
+  yours is taken from what you write in the chat; quotes, translations, code and lines of their
+  own are left alone. A call whose file name or command has look-alike letters of another
+  alphabet is held back once. The statistics count such words by model.
+- A page is opened only if its address appeared in search results, on a page the agent read, in a
+  tool's result or in your message, so an address the model made up is refused. Pages cannot send
+  the agent into your local network. A link in the answer that appeared nowhere during the research
+  is pointed out in the chat.
+- A notebook for each project (Settings → Agent, on), next to the one shared by all projects: the
+  agent's working notes about the code and the task, which stay when the context is compacted and
+  in later chats of the project. The notebook window switches between the two.
+- “Answer now” on a running subagent's tab, beside “Stop subagent”: the tool it is running is
+  stopped, its further tool calls are refused, and it writes its report from what it has. The task
+  is not cancelled, and the main agent gets the report as usual.
+
+### Changed
+
+- Research no longer replaces the system prompt: the agent keeps its usual prompt, tools and MCP
+  servers and gets the research rules and tools on top. The switch moved from Settings → Agent to
+  Settings → Research.
+- Notices in the app no longer cover what you work in: in the chat they appear just above the
+  message box, or above a menu open over it, and with Settings or Schemes open, under the window or
+  above its footer; with no room there, under the header. A click or their × closes them, they stay
+  while the pointer is over them, and a notice of the same kind (research on, then off) takes the
+  place of the one before. Switching research in the Mode menu shows no notice: its switch shows it.
+- The number on the Mode button counts what is switched on there (research, a system prompt)
+  and no longer a plan that is switched off; the button's tip still says so.
+- The task list above the message box becomes one line once every task is done, goes away when
+  the turn ends and does not come back with the next message.
+- A note's edit and delete buttons sit in its title line, so its text has the whole width.
+- A tool call in a subagent's messages shows its description in full while the row has room.
+- While a visual is still being drawn, the empty button beside “copy” is no longer shown.
+- The list of pages in Settings can be made wider or narrower by dragging its edge (or with the
+  arrow keys on it; a double-click resets it), and its width is kept. It also grows with the text
+  size, and a long page name wraps instead of running out of the list.
+- A picture opened in the middle of the window closes on a click on it, as on a click beside it:
+  it no longer shows a second magnifier. Full size is a button above a picture larger than the
+  window.
+- Project instructions added to the context are the file's text as it was when the chat began;
+  when the file changes later, the agent gets what changed with the next message.
+
+### Fixed
+
+- A message that waits for the agent's step to end had its “take back” and “send now” buttons
+  hidden: they were never shown, pointed at or not. They are plain buttons on the message now. A
+  message taken back brings its pictures and dropped files with it; they used to be lost.
+- The model server read the whole conversation again where nothing called for it:
+  - the note about the project's notes file is the same whether the file exists or not, so the
+    agent creating the file no longer changes the system prompt;
+  - with project instructions in the context, an edit of the file (the agent's own included) no
+    longer changes the system prompt;
+  - a turn the app starts itself (a background command ended, a waiting message, a goal, a
+    schedule, an answer written again) keeps the system prompt chosen for the chat; it used to
+    drop it for that turn and bring it back with the next message;
+  - “Answer again” and a message edited and sent again cut the engine's memory at that message
+    instead of rebuilding it from the chat, so everything before it stays in the server's cache.
+
 ## [0.5.5] - 2026-12-06
 
 ### Added

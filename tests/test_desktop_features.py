@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QFileDialog
 
 from sim_gui.bridge import Bridge
 from sim_gui.services.mcp import local_url, matches
-from sim_gui.services.notebook import Notebook
+from sim_gui.services.notebook import Notebook, project_notebook
 from sim_gui.services.settings import Settings
 from test_qt_bridge import spin_until
 from test_worker_integration import Client, api
@@ -154,13 +154,29 @@ def test_agent_pause_and_shared_notebook(tmp_path, api):
         client.send(type="end_pause")
         client.until("turn_finished", timeout=12)
         assert any("The user ended the wait" in str(event["payload"]) for event in client.seen if event["type"] == "tool_result")
+        # Two notebooks: a note says which one it is for, and a call without that is refused.
         api.tool_override = ("notebook_save", {"title": "Предпочтение", "text": "Тёмная тема"})
+        client.send(type="send", text="Remember this preference")
+        client.until("turn_finished")
+        assert Notebook(data).all() == [] and project_notebook(data, tmp_path / "first" / "project").all() == []
+        api.tool_override = ("notebook_save", {"title": "Предпочтение", "text": "Тёмная тема", "scope": "global"})
         client.send(type="send", text="Remember this preference")
         event = client.until({"question", "turn_finished"})
         if event["type"] == "question":
             client.send(type="answer", id=event["payload"]["id"], value="y")
             client.until("turn_finished")
         assert Notebook(data).search("ТЁМНАЯ")[0]["title"] == "Предпочтение"
+        api.tool_override = ("notebook_save", {"title": "Сборка", "text": "Тесты идут из .venv", "scope": "project"})
+        client.send(type="send", text="Remember how this project is built")
+        assert client.until({"question", "turn_finished"})["type"] == "turn_finished"
+        assert project_notebook(data, tmp_path / "first" / "project").get("Сборка")["body"] == "Тесты идут из .venv"
+        assert Notebook(data).get("Сборка") is None
+        # Asked without a notebook named, both are searched and each note says where it is from.
+        api.tool_override = ("notebook_search", {"query": ""})
+        client.send(type="send", text="What do you remember?")
+        client.until("turn_finished")
+        listed = str([event["payload"] for event in client.seen if event["type"] == "tool_result"][-1])
+        assert "Сборка" in listed and "Предпочтение" in listed and "project" in listed and "global" in listed
     finally:
         client.close()
     second = Client(tmp_path / "second", api, mode="agent", runtime=data / "runtime" / "second")
@@ -169,6 +185,14 @@ def test_agent_pause_and_shared_notebook(tmp_path, api):
         second.send(type="send", text="Find my saved preference")
         second.until("turn_finished")
         assert any("Тёмная тема" in str(event["payload"]) for event in second.seen if event["type"] == "tool_result")
+        # The other project's own notes are not this one's.
+        api.tool_override = ("notebook_search", {"query": "Сборка"})
+        second.send(type="send", text="How is this project built?")
+        second.until("turn_finished")
+        assert ".venv" not in str([event["payload"] for event in second.seen if event["type"] == "tool_result"][-1])
+        asked = [str(row["content"]) for row in api.requests[-1]["messages"] if row["role"] == "user"]
+        assert any("<notebook_index>" in text and "Предпочтение" in text for text in asked)
+        assert not any("Сборка" in text for text in asked)
     finally:
         second.close()
 
@@ -383,8 +407,9 @@ def test_real_model_is_offered_the_desktop_tools_and_notebook_hint(tmp_path, api
         # The notebook's rules are in the system prompt; its titles come with the user's message, so a
         # new note leaves the start of the prompt (and the server's cache of it) as it was.
         asked = next(str(row["content"]) for row in api.requests[-1]["messages"] if row["role"] == "user")
-        assert "Your notebook" in system and "Предпочтения" not in system and "Предпочтения" in asked
-        api.tool_override = ("notebook_save", {"title": "Новая", "text": "Заметка"})
+        assert "Your notebooks" in system and "Предпочтения" not in system and "Предпочтения" in asked
+        assert "Notes shared by all projects: Предпочтения." in asked and "This project's notes: none so far." in asked
+        api.tool_override = ("notebook_save", {"title": "Новая", "text": "Заметка", "scope": "global"})
         client.send(type="send", text="save it")
         assert client.until({"question", "turn_finished"})["type"] == "turn_finished"
         assert Notebook(data).search("Заметка")[0]["title"] == "Новая"

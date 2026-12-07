@@ -172,11 +172,48 @@ def test_strata_style_servers_report_context_in_props_or_slots():
 def test_project_notes_hint_points_at_the_file(tmp_path):
     from sim_gui.services.instructions import notes_hint
     missing = notes_hint(tmp_path)
-    assert "no notes file yet" in missing and "Create AGENTS.md" in missing
-    (tmp_path / "Agent.md").write_text("# Project\n", encoding="utf-8")
-    present = notes_hint(tmp_path)
-    assert "## Project notes (Agent.md)" in present and "Read it before you start" in present
+    assert "## Project notes (AGENTS.md)" in missing and "read it before you start" in missing and "create it" in missing
+    # The agent creating the file, as the text asks, leaves the text as it was: the system prompt,
+    # and the server's cache behind it, do not change.
+    (tmp_path / "AGENTS.md").write_text("# Project\n", encoding="utf-8")
+    assert notes_hint(tmp_path) == missing
+    (tmp_path / "AGENTS.md").write_text("# Project\n" + "line\n" * 50, encoding="utf-8")
+    assert notes_hint(tmp_path) == missing
     assert "included above" in notes_hint(tmp_path, included=True)
-    # Only existence matters, so the prompt stays the same while the file grows.
-    (tmp_path / "Agent.md").write_text("# Project\n" + "line\n" * 50, encoding="utf-8")
-    assert notes_hint(tmp_path) == present
+    (tmp_path / "AGENTS.md").unlink()
+    (tmp_path / "Agent.md").write_text("# Project\n", encoding="utf-8")
+    assert "## Project notes (Agent.md)" in notes_hint(tmp_path)
+
+
+def test_a_change_in_the_notes_file_is_told_as_what_changed():
+    from sim_gui.services.instructions import instructions_change
+    old = "# Notes\nBuild with make.\n" + "".join(f"Rule {index}: keep it.\n" for index in range(40))
+    assert instructions_change(old, old, "AGENTS.md") == ""
+    changed = instructions_change(old, old + "Deploy from main only.\n", "AGENTS.md")
+    assert "AGENTS.md changed" in changed and "+Deploy from main only." in changed and "Build with make." not in changed
+    # Rewritten: the text itself is shorter than the list of what changed.
+    rewritten = instructions_change(old, "Everything is new here.\n", "AGENTS.md")
+    assert "Its text now:\nEverything is new here." in rewritten
+    assert "read the file again" in instructions_change(old, "x\n" * 9000, "AGENTS.md")
+    assert "no longer in the project" in instructions_change(old, "", "AGENTS.md")
+
+
+def test_the_engines_memory_is_cut_at_a_message_not_rebuilt(tmp_path):
+    import json
+    from sim_gui.services.transfers import cut_memory
+    path = tmp_path / "memory.json"
+    wrapped = "Added by the desktop app, not typed by the user:\n\n<notebook_index>\nnone\n</notebook_index>\n\n---\n\nUser message:\n"
+    rows = [{"role": "system", "content": "S"},
+            {"role": "user", "content": wrapped + "first task"}, {"role": "assistant", "content": "done 1"},
+            {"role": "user", "content": "continue"}, {"role": "assistant", "content": "done 2"},
+            {"role": "user", "content": "continue\n\n<attached_file path=\"a.txt\">\nx\n</attached_file>"},
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "c"}]}, {"role": "tool", "content": "r", "tool_call_id": "c"},
+            {"role": "assistant", "content": "done 3"}]
+    path.write_text(json.dumps({"version": 2, "messages": rows, "working_memory": ["kept"]}), encoding="utf-8")
+    last = cut_memory(path, "continue")
+    assert last["messages"] == rows[:5] and last["working_memory"] == ["kept"]  # what came before, as it was
+    assert cut_memory(path, "continue", 1)["messages"] == rows[:3]  # the one before the last of that text
+    assert cut_memory(path, " first task ")["messages"] == rows[:1]  # under what the app added to it
+    assert cut_memory(path, "continue", 2) is None and cut_memory(path, "never said") is None
+    assert cut_memory(path, "task") is None  # a part of a message is not the message
+    assert cut_memory(tmp_path / "missing.json", "continue") is None and cut_memory(path, "") is None

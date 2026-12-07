@@ -356,6 +356,8 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
     host.close()
     bridge.close()
     model.shutdown()
+    if hasattr(scene, "close"):
+        scene.close()  # what the scene started beside the app (a server of its own)
     remove(base)
     if failures:
         raise SystemExit(failures[0])

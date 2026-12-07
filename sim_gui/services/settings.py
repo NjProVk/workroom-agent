@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .secrets import forget_key, protect, unprotect
-from . import external_models, icons, sampling, schedules, themes
+from . import external_models, icons, research, sampling, schedules, themes
 from .skills import list_skills
 from .mcp import approval_rules, bundled_servers, configured_servers
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
@@ -49,6 +49,11 @@ DEFAULTS = {
     "font_size": 15, "ui_scale": 100, "worktree_mode": "off", "default_project": "", "mode": "agent", "permission_mode": "default",
     "use_rag": False, "use_mcp": False, "mcp_enabled": [], "tools_memory": False,
     "persistent_memory": True, "deep_research": False, "visuals": True, "use_think": False,
+    # Deep research (Settings -> Research): the profile in use, the user's own profiles and their edits
+    # of the built-in ones, and their own search services (the keys are kept protected in each row).
+    "research_profile": "general", "research_profiles": [], "research_services": [],
+    # A notebook of the agent's own for each project, beside the one shared by all projects.
+    "project_notebook": True,
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
     "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",
@@ -183,6 +188,11 @@ DEFAULTS = {
     # "Stop thinking" (the main agent or a subagent): how the answer goes on, and the words the
     # model reads (see sim_gui/engine/model_gate.py, STOP).
     "thinking_stop_mode": "auto", "thinking_stop_note": THINKING_NOTE, "thinking_stop_close": THINKING_CLOSE,
+    # Settings -> Experimental. Words in a script the reader does not use (see
+    # sim_gui/services/scripts.py): "off", "mark" (say what was found) or "fix" (cut the answer
+    # before such a word and go on from there); the scripts the user reads besides the ones they
+    # write in; words to leave alone, one per line; how a cut answer goes on.
+    "script_guard": "off", "script_guard_scripts": [], "script_guard_words": "", "script_guard_way": "auto",
     # /goal: who checks the goal after each turn ("" is the chat's own model, else a model of
     # Settings -> Other models), at most this many turns (0: no limit), and the turns in a row
     # without a tool call after which the goal waits for the user.
@@ -216,6 +226,10 @@ DEFAULTS = {
     "slot_save": False, "slot_save_min_tokens": 8000,
     # In the chat (Settings -> Appearance): "Ask about this" on selected text, file paths in answers
     # as links, keys to move between messages and tabs, the tabs above the chat reordered by dragging.
+    # Media an answer names (an image, a GIF, a video, a sound) is drawn in the chat; a GIF plays
+    # there or stands still until opened; a file on the web is fetched when the user says so
+    # ("ask"), at once ("always") or never.
+    "media_inline": True, "media_gif_autoplay": True, "media_remote": "ask",
     "quote_selection": True, "clickable_paths": True, "chat_shortcuts": True, "tab_drag": True, "tab_order": [],
     # Settings -> Statistics: tokens, time and the server's cache over every chat.
     "stats_page": True,
@@ -445,6 +459,8 @@ class Settings:
     def public(self) -> dict:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
         values["external_agents"] = external_models.public(self.values["external_agents"])
+        values["research_services"] = research.public_services(self.values["research_services"])
+        values["research_catalog"] = research.catalog()
         # A profile's key never reaches the page: only whether it has one, and whether the
         # settings still match it (the switcher marks a changed profile).
         current = profile_values(self.values)
@@ -507,6 +523,8 @@ class Settings:
             "turn_limit_default": {"continue", "stop", "answer"},
             "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
+            "script_guard": {"off", "mark", "fix"}, "script_guard_way": {"auto", "prefill", "message"},
+            "media_remote": {"ask", "always", "never"},
             "voice_api": {"whispercpp", "openai"}, "terminal_shell": {"auto", "powershell", "pwsh", "bash"},
         }.items():
             if candidate[key] not in choices:
@@ -548,6 +566,13 @@ class Settings:
             if len(text) > 4000:
                 raise ValueError("The text for a stopped reasoning is at most 4,000 characters")
             candidate[key] = text or default  # emptied: the standard words again
+        from sim_gui.services.scripts import CHOICES as SCRIPT_CHOICES
+        chosen = candidate["script_guard_scripts"] if isinstance(candidate["script_guard_scripts"], list) else []
+        candidate["script_guard_scripts"] = [name for name in SCRIPT_CHOICES if name in chosen]
+        candidate["script_guard_words"] = "\n".join(
+            dict.fromkeys(line.strip()[:80] for line in str(candidate["script_guard_words"] or "").splitlines() if line.strip()))
+        if len(candidate["script_guard_words"]) > 8000:
+            raise ValueError("Experimental: the list of words to leave alone is at most 8,000 characters")
         candidate["custom_icons"] = icons.clean_icons(candidate["custom_icons"])
         candidate["app_logo"] = icons.clean_svg(candidate["app_logo"]) if candidate["app_logo"] else ""
         if 0 < candidate["ask_user_timeout"] < 60:
@@ -585,6 +610,13 @@ class Settings:
         if not isinstance(candidate["active_system_prompt"], str) or len(candidate["active_system_prompt"]) > 80:
             raise ValueError("Invalid system prompt choice")
         candidate["external_agents"] = external_models.clean(candidate["external_agents"], self.values["external_agents"])
+        candidate["research_services"] = research.clean_services(candidate["research_services"], self.values["research_services"])
+        candidate["research_profiles"] = research.clean_profiles(candidate["research_profiles"])
+        if candidate["research_profile"] not in research.PROFILE_IDS | {row["id"] for row in candidate["research_profiles"]}:
+            # A profile that was just removed leaves the general one; a name nobody has is refused.
+            if candidate["research_profile"] != self.values["research_profile"]:
+                raise ValueError("Unknown research profile")
+            candidate["research_profile"] = "general"
         if candidate["fallback_model"] and candidate["fallback_model"] not in {row["id"] for row in candidate["external_agents"]}:
             raise ValueError("The fallback model is not among Other models")
         if candidate["goal_judge"] and candidate["goal_judge"] not in {row["id"] for row in candidate["external_agents"]}:

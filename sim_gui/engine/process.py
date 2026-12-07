@@ -46,6 +46,7 @@ class AgentProcess(QObject):
         self.process.setProgram(worker_python(options))
         self.process.setArguments(["-u", "-m", "sim_gui.engine.worker"])
         self.process.started.connect(lambda: self.write({"type": "init", "project": session["project"],
+            "home_project": (session.get("worktree") or {}).get("project") or session["project"],
             "options": options, "runtime_directory": str(directory), "api_key": api_key, "secrets": secrets or {}}))
         self.process.readyReadStandardOutput.connect(self.read)
         self.process.readyReadStandardError.connect(self.read_error)

@@ -94,6 +94,9 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
         if subagent and getattr(self.server, "child_rounds", 0):
             # A subagent doing long work: one tool call per round until it has this many results.
             has_result = results >= self.server.child_rounds
+            # Asked by the user for its answer now (its calls are refused), it stops calling tools.
+            if any("asked for your answer now" in str(message.get("content", "")) for message in messages):
+                has_result = True
         judge = str(messages[-1].get("content", "")) if messages else ""
         if judge.startswith("[Goal check by the app"):
             # A /goal check: the answer to it, as the model would write it (reasoning first).
@@ -132,6 +135,27 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
                     chunk({"content": "</think>Never reached."})
                 chunk({}, "stop")
                 self.wfile.write(b"data: [DONE]\n\n")
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+            return
+        pieces = getattr(self.server, "content_pieces", None)
+        pieces = pieces(messages) if pieces and not is_plan and not subagent else None
+        if pieces is not None:
+            # An answer streamed piece by piece, as a test wrote it for this conversation.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            try:
+                for index, piece in enumerate(pieces):
+                    body = {"id": "fixture", "object": "chat.completion.chunk", "model": "desktop-fixture", "created": 1,
+                            "choices": [{"index": 0, "delta": {"role": "assistant", "content": piece} if not index else {"content": piece},
+                                         "finish_reason": None}]}
+                    self.wfile.write(("data: " + json.dumps(body, ensure_ascii=False) + "\n\n").encode())
+                    self.wfile.flush()
+                    time.sleep(0.02)
+                body = {"id": "fixture", "object": "chat.completion.chunk", "model": "desktop-fixture", "created": 1,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+                self.wfile.write(("data: " + json.dumps(body) + "\n\ndata: [DONE]\n\n").encode())
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
             return
@@ -179,7 +203,7 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
             move = script(messages)
             has_result = move is None
             if has_result:
-                delta["content"] = "The requested action has been handled."
+                delta["content"] = getattr(self.server, "final_text", None) or "The requested action has been handled."
         if has_tools and not is_plan and not has_result:
             tool_name, arguments = getattr(self.server, "tool_override", ("write_file", {"path":"result.txt","content":"GUI integration works\n"}))
             if callable(tool_name):
@@ -536,7 +560,7 @@ def test_project_notes_and_notebook_rules_reach_the_model(tmp_path, api, notes):
         client.until("turn_finished")
         system = next(message["content"] for message in api.requests[-1]["messages"] if message["role"] == "system")
         assert "Write a lead, not a result" in system and "an error you got once may not happen next time" in system
-        assert ("Read it before you start work here" in system) is notes
+        assert ("read it before you start work here" in system) is notes
         assert "Build with make." not in system
     finally:
         client.close()
@@ -602,7 +626,12 @@ def test_chosen_system_prompt_reaches_the_model(tmp_path, api):
         client.until("turn_finished")
         system = next(message for message in api.requests[-1]["messages"] if message["role"] == "system")
         assert "<user_system_prompt>" in system["content"] and "like a security auditor" in system["content"]
-        client.send(type="send", text="Again")
+        # A message with no system prompt of its own (a turn the app starts) keeps the chat's.
+        client.send(type="send", text="A background command ended")
+        client.until("turn_finished")
+        system = next(message for message in api.requests[-1]["messages"] if message["role"] == "system")
+        assert "like a security auditor" in system["content"]
+        client.send(type="send", text="Again", system_prompt="")
         client.until("turn_finished")
         system = next(message for message in api.requests[-1]["messages"] if message["role"] == "system")
         assert "<user_system_prompt>" not in system["content"]
