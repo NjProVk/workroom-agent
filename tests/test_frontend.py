@@ -829,8 +829,12 @@ def test_the_chat_column_grows_with_the_text_size(page):
     page.set_viewport_size({"width": 1700, "height": 900})
     page.locator(".session-row, [data-action='open-session']").first.click()
     assert abs(page.locator("#composer-area").bounding_box()["width"] - 850 * 18 / 15) < 2
-    mode, send = page.locator("#mode-button").bounding_box(), page.locator("#send-button").bounding_box()
-    assert abs(mode["y"] + mode["height"] / 2 - (send["y"] + send["height"] / 2)) < 4  # one line
+    # Both buttons measured in one go: asked one after the other, the page may move between the two
+    # (the chat is still settling after it opened), and the one line looks like two.
+    apart = page.evaluate("""() => { const box = (id) => document.querySelector(id).getBoundingClientRect();
+      const mode = box('#mode-button'), send = box('#send-button');
+      return Math.abs(mode.y + mode.height / 2 - (send.y + send.height / 2)); }""")
+    assert apart < 4  # one line
 
 
 STRATA_SAMPLE = {
