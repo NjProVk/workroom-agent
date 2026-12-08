@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
 ### Added
 
 - Settings → Model servers. A profile starts a model server on this computer: the app runs its
@@ -19,9 +21,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   models, named by its family and build and asked with its commands that change nothing; Ollama's
   models; GGUF files from LM Studio, Hugging Face, llama.cpp's cache, Strata's data folder and the
   folders the profiles use; Hugging Face's models for vLLM. The file of a model's vision part
-  (`mmproj`) is found beside the model, and the page says when it is missing. A command can run once the server answers, to load a model.
-  “Use for chats” points the chats at the profile's address. Profiles are not carried in a
-  settings file.
+  (`mmproj`) is found beside the model, and the page says when it is missing. A command can run
+  once the server answers, to load a model. “Use for chats” points the chats at the profile's
+  address. Profiles are not carried in a settings file.
 - Settings → Experimental, “Task queue” (off). “Tasks” in the sidebar holds tasks the agent does
   one after another, each in a chat of its own: a text, a project folder, a model, a permission
   mode. It starts now or at a set time; a failed task is noted and the next one starts, and a task
@@ -442,7 +444,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/NjProVk/workroom-agent/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/NjProVk/workroom-agent/compare/v0.5.5...v0.6.0
 [0.5.5]: https://github.com/NjProVk/workroom-agent/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/NjProVk/workroom-agent/compare/v0.5.3...v0.5.4
