@@ -156,6 +156,7 @@ def test_own_commands_are_offered_and_do_what_they_were_made_for(page):  # noqa:
         {"name": "note", "description": "", "text": "Note about {{args}}:", "action": "insert"},
         {"name": "side", "description": "In a chat of its own", "text": "Look into {{args}}", "action": "chat"}])
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    expect(page.locator('#session-topline')).to_be_visible()  # loaded: what is sent next is for this chat
     prompt = page.locator('#prompt')
     prompt.fill('/re')
     row = page.locator('#command-picker [data-action="command-select"]', has_text='/review')
@@ -168,6 +169,9 @@ def test_own_commands_are_offered_and_do_what_they_were_made_for(page):  # noqa:
     prompt.press('Enter')
     page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'send')")
     assert sends(page)[-1]["id"] == "fixture-session" and sends(page)[-1]["text"] == "/review src/cart.py"
+    # The field takes the next command once the message is in the chat (while it is still being
+    # sent, Enter does nothing, and the field is emptied when the sending ends).
+    expect(page.locator('#messages')).to_contain_text('/review src/cart.py')
     # One that fills the field: nothing is sent, the text waits to be finished.
     count = len(sends(page))
     prompt.fill('/note the cache')
