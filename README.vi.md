@@ -38,7 +38,7 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 ## Làm được gì
 
 - **Cục bộ.** Cuộc trò chuyện, cài đặt và khóa API được lưu trên ổ đĩa của bạn. Ứng dụng chỉ kết nối tới máy chủ mô hình bạn chọn (llama.cpp, Ollama, Strata hoặc bất kỳ API tương thích OpenAI nào) và các dịch vụ bạn tự bật, như thông báo.
-- **Nhanh trên một GPU.** Các tác nhân thường khiến llama.cpp đọc lại toàn bộ cuộc trò chuyện. Workroom Agent giữ phần đầu prompt giống nhau giữa các yêu cầu: bước lập kế hoạch dùng chung phần đó và danh sách công cụ không đổi. Máy chủ dùng lại bộ nhớ đệm, và mỗi câu trả lời cho biết bao nhiêu token lấy từ đó.
+- **Nhanh trên một GPU.** Các tác nhân thường khiến máy chủ mô hình đọc lại toàn bộ cuộc trò chuyện. Workroom Agent giữ phần đầu prompt giống nhau giữa các yêu cầu: bước lập kế hoạch dùng chung phần đó, danh sách công cụ không đổi, và lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc. llama.cpp và Strata dùng lại bộ nhớ đệm, và mỗi câu trả lời cho biết bao nhiêu token lấy từ đó.
 - **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi) và đặt quy tắc cho từng công cụ: cho phép, hỏi hoặc từ chối.
 - **Tùy biến.** Giao diện màu, biểu tượng, tiện ích mở rộng có thẻ và bảng riêng, cùng hook trước và sau khi gọi công cụ. Giao diện được dịch sang 15 ngôn ngữ.
 - **Thông báo.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook. Bạn có thể trả lời phê duyệt và câu hỏi từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của riêng bạn. Thêm một dịch vụ mới chỉ cần một tệp Python.
@@ -52,6 +52,12 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Ứng dụng tìm llama.cpp, Strata, Ollama, LM Studio, vLLM hoặc Jan đang chạy trên máy. Bạn cũng có thể dùng dịch vụ đám mây như OpenRouter, OpenAI, DeepSeek, Groq hoặc Mistral. Ứng dụng kiểm tra khóa của bạn trước khi lưu.
 
 ![Lần chạy đầu tiên: ngôn ngữ, máy chủ mô hình tìm thấy trên máy, thư mục và tác vụ đầu tiên](docs/media/setup.gif)
+
+### Máy chủ mô hình do ứng dụng khởi động
+
+Chọn engine và một thiết lập sẵn: một cuộc trò chuyện với toàn bộ ngữ cảnh, nhiều cuộc trò chuyện và tác nhân phụ, ít bộ nhớ video hoặc chỉ bộ xử lý. Ứng dụng tìm chương trình, liệt kê các mô hình đã có trên máy (mô hình của chính Strata, của Ollama, tệp GGUF từ LM Studio, Hugging Face và thư mục của bạn, mỗi mô hình kèm tệp thị giác) và viết lệnh nó sẽ chạy. Ứng dụng khởi động máy chủ, chờ đến khi máy chủ trả lời và dừng nó khi ứng dụng đóng.
+
+![Một máy chủ mô hình: thiết lập sẵn, một mô hình trên máy này, tên của nó trong Strata, khởi động](docs/media/servers.gif)
 
 ### Dùng chung bảng điều khiển với tác nhân
 
@@ -242,12 +248,13 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Tin nhắn gửi trong khi tác nhân làm việc chờ bước hiện tại kết thúc. Chọn **Gửi ngay** để chuyển tin nhắn tức thì.
 - “Dừng suy luận” khi mô hình suy luận quá lâu. Sau đó mô hình làm tiếp dựa trên những gì đã tìm được.
 - Kỹ năng: `/skill-name task` chạy kỹ năng đã cài cùng tin nhắn của bạn, `/skills` liệt kê kỹ năng.
+- Lệnh gạch chéo của riêng bạn (Cài đặt → Lệnh): một tên và một đoạn văn có chỗ cho những gì bạn gõ sau đó. Lệnh gửi đoạn văn, đặt nó vào ô tin nhắn, mở cuộc trò chuyện mới với nó hoặc giao nó cho một tác nhân phụ.
 - Máy chủ MCP, bao gồm quyền truy cập Internet (trang web dưới dạng văn bản đã lọc bỏ phần thừa, API và DNS) và trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
 - Hook chạy tập lệnh của bạn trước hoặc sau lệnh gọi công cụ để kiểm tra, từ chối, đổi tham số hoặc chạy trình kiểm tra mã.
 - Hoàn tác lượt khôi phục tệp do tác nhân ghi và tệp do lệnh của nó thay đổi. Một kho Git ẩn cho mỗi cuộc trò chuyện giữ các bản sao. `.git` của dự án được giữ nguyên.
 - Tác nhân giữ một sổ ghi chú chung cho mọi cuộc trò chuyện và một sổ riêng cho mỗi dự án. Chỉ dẫn dự án nằm trong `AGENTS.md`.
 - Nghiên cứu: tác nhân chạy nhiều truy vấn cùng lúc, đọc các trang, ghi chú kèm trích dẫn được ứng dụng kiểm tra và dẫn nguồn đã đọc. Có hồ sơ cho câu hỏi kỹ thuật, khoa học, tin tức và các chủ đề khác, cùng các dịch vụ tìm kiếm tích hợp sẵn (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) và dịch vụ riêng như máy chủ SearXNG của bạn hoặc API trả phí. Trước lần tìm kiếm đầu tiên, tác nhân hiện kế hoạch (nó hiểu gì và sẽ làm rõ gì) rồi chờ bạn trả lời.
-- Tính năng thử nghiệm (Cài đặt → Thử nghiệm), mỗi tính năng đều tắt cho đến khi bạn bật. Tính năng đầu tiên loại chữ viết lạ khỏi câu trả lời: một từ tiếng Trung hoặc chữ Kirin mà mô hình cục bộ chèn vào câu trả lời bằng ngôn ngữ khác sẽ bị cắt ngay khi câu trả lời đang được truyền về, và mô hình viết tiếp từ chỗ đó. Một lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái của bảng chữ khác trông giống hệt sẽ bị giữ lại một lần.
+- Tính năng thử nghiệm (Cài đặt → Thử nghiệm), mỗi tính năng tắt cho đến khi bạn bật: bỏ chữ viết lạ khỏi câu trả lời ngay khi đang truyền (một từ tiếng Trung hay chữ Kirin mà mô hình cục bộ chèn vào văn bản ngôn ngữ khác), và giữ lại một lần lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái trông giống hệt của bảng chữ khác; hàng đợi nhiệm vụ mà tác nhân làm lần lượt, kèm bản tóm tắt; bảng các cuộc trò chuyện theo việc chúng đang làm; kiểm tra riêng của dự án (linter, kiểm thử, build) khi một lượt kết thúc, phần thất bại được gửi lại cho tác nhân; thư viện dự án gồm PDF, Word, Markdown và trang web mà tác nhân tìm kiếm và trích dẫn; trang cho điện thoại trong mạng của bạn; khóa và mật khẩu được giấu khỏi các mô hình bên ngoài máy; bản tóm tắt khi nén được viết trong chính yêu cầu đã lưu đệm của cuộc trò chuyện.
 - Tác vụ theo lịch và thông báo trên màn hình máy tính.
 
 </details>
@@ -266,10 +273,13 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 <details>
 <summary><b>Mô hình cục bộ</b></summary>
 
+- Máy chủ mô hình do ứng dụng khởi động (Cài đặt → Máy chủ mô hình): llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM hoặc lệnh của riêng bạn, với thiết lập sẵn. Chương trình và mô hình được tìm trên máy này, tệp thị giác của mô hình đi kèm, và máy chủ được theo dõi đến khi trả lời.
 - Yêu cầu lập kế hoạch lặp lại yêu cầu làm việc, nên cả hai dùng chung bộ nhớ đệm của máy chủ.
+- Lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc, cùng kế hoạch và ghi chú làm việc, nên yêu cầu tiếp theo bắt đầu bằng yêu cầu trước. Những máy chủ chỉ giữ bộ nhớ đệm ở nơi một yêu cầu kết thúc (Strata, llama.cpp với mô hình lai) chỉ đọc phần mới.
 - Chế độ cấp quyền và danh sách công cụ cần cấp quyền đi cùng tin nhắn. Công cụ tải theo nhu cầu được gọi qua một công cụ cố định nên danh sách công cụ không thay đổi.
 - Slot llama.cpp: mỗi cuộc trò chuyện giữ slot riêng, tác nhân phụ dùng slot còn trống. Với `--slot-save-path`, bộ nhớ đệm của cuộc trò chuyện được lưu trên ổ đĩa máy chủ khi slot bị chiếm và tải lại sau đó.
 - Chỉ báo ngữ cảnh dùng số liệu máy chủ báo về. Ngữ cảnh có thể tự động nén. Khi mô hình im lặng, ứng dụng ngừng chờ. Lượt bị gián đoạn do mạng được thử lại, sau đó dùng mô hình dự phòng nếu cần.
+- Việc nén do bạn điều khiển: chỉ dẫn cố định về những gì bản tóm tắt giữ lại, các tin nhắn được ghim giữ nguyên từng chữ, và các tin nhắn bị thay thế được lưu đầy đủ trong thư mục cuộc trò chuyện để tác nhân tra cứu.
 - Số liệu của mọi cuộc trò chuyện: token, thời gian và mức dùng bộ nhớ đệm theo ngày và mô hình, cùng các lượt dài nhất.
 
 </details>
@@ -281,6 +291,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Biểu tượng, logo và ảnh động riêng (SVG, GIF, WebP hoặc PNG khi mô hình suy luận hoặc công cụ chạy).
 - Tiện ích mở rộng: khối nhỏ chạy cách ly có tab, bảng hoặc một dòng dưới ô soạn tin ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Nhập giọng nói qua máy chủ nhận dạng của bạn (whisper.cpp hoặc tương thích OpenAI).
+- Đọc to câu trả lời bằng giọng của hệ thống hoặc máy chủ giọng nói của riêng bạn; bỏ qua mã, liên kết và bảng.
 - Phím tắt cho các thao tác, bảng lệnh và biểu tượng ở khay hệ thống.
 
 Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việc trong Cài đặt.
@@ -300,7 +311,7 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 
 **Có dùng được trên macOS không?** Ứng dụng chạy với `./setup.sh` và `./start.sh` và tự tạo ứng dụng trong Applications. Chưa kiểm thử trên máy Mac thật, nên rất mong nhận phản hồi.
 
-**Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó.
+**Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó. Một điện thoại trong mạng của bạn cũng có thể mở trang riêng (Cài đặt → Thử nghiệm, “Trang cho điện thoại”): các cuộc trò chuyện, phê duyệt, tin nhắn cho tác nhân và các tệp đã thay đổi; vào bằng mã hiển thị trên máy tính.
 
 ## Hạn chế đã biết
 

@@ -202,6 +202,8 @@ def test_a_projects_check_is_set_from_the_chat_and_shows_in_the_answer(page):  #
     expect(sheet.locator('#check-commands')).to_have_value('ruff check .\npytest -q')
     expect(sheet.locator('#check-when')).to_have_value('always')
     sheet.locator('[data-action="check-run"]').click()
+    # Saved first, then run once the save is answered: the second call comes a moment later.
+    page.wait_for_function("() => window.__fixture.calls.some((row) => row.method === 'check' && row.args.action === 'run')")
     assert [row["action"] for row in calls(page, 'check')][-2:] == ["save", "run"]
     # While the check runs the chat says so, and the user may stop waiting for it.
     page.evaluate("""(messages) => { const session = window.__fixture.session;

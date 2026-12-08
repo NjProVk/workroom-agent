@@ -369,6 +369,7 @@ class Stage:
 
     def __init__(self, page, frames, out, projects):
         self.page, self.frames, self.out, self.projects = page, frames, out, projects
+        self.view = None  # the part of the page the camera shows while it is moved in
 
     def record(self):
         self.frames.start()
@@ -394,8 +395,21 @@ class Stage:
                 break
             self.page.wait_for_timeout(100)
         x, y = box["x"] + min(box["width"] / 2, 60), box["y"] + box["height"] / 2
+        self.reveal(x, y)
         self.page.mouse.move(x, y, steps=steps)
         return x, y
+
+    def reveal(self, x, y):
+        """A point the camera does not show (it is moved in on something else): the camera goes back
+        out to the whole window first, so a click or typing is never off screen."""
+        if self.view is None:
+            return
+        left, top, width, height = self.view
+        inset = 16
+        if left + inset <= x <= left + width - inset and top + inset <= y <= top + height - inset:
+            return
+        self.focus(None)
+        self.pause(int(style.MOVE * 600))
 
     def click(self, target, steps=22, before=180):
         x, y = self.point(target, steps)
@@ -407,13 +421,27 @@ class Stage:
         self.frames.captions.append((time.time(), text))
 
     def focus(self, target=None, zoom=1.6):
-        """The camera moves in on target (a selector or locator), or back out with None."""
+        """The camera moves in on target (a selector, a locator or a page rectangle: x, y, width,
+        height), or back out with None."""
         rect = None
-        if target is not None:
+        if isinstance(target, tuple):
+            rect = tuple(float(value) for value in target)
+        elif target is not None:
             locator = self.page.locator(target).first if isinstance(target, str) else target
             box = locator.bounding_box()
             rect = (box["x"], box["y"], box["width"], box["height"]) if box else None
         self.frames.focus.append((time.time(), rect, zoom if rect else 1))
+        self.view = style.view_rect(rect, zoom) if rect else None
+
+    def around(self, target):
+        """The page rectangle around everything target finds (a selector or locator), for the camera
+        to show all of it at once."""
+        locator = self.page.locator(target) if isinstance(target, str) else target
+        boxes = [box for box in (item.bounding_box() for item in locator.all()) if box]
+        left, top = min(box["x"] for box in boxes), min(box["y"] for box in boxes)
+        right = max(box["x"] + box["width"] for box in boxes)
+        bottom = max(box["y"] + box["height"] for box in boxes)
+        return (left, top, right - left, bottom - top)
 
     def slide(self, seconds):
         self.page.evaluate("document.getElementById('demo-cursor')?.style.setProperty('display', 'none')")

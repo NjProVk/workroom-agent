@@ -860,9 +860,12 @@ class Access(Scene):
         stage.click('[data-action="schemes-open"]')
         canvas = page.locator("#scheme-canvas")
         stage.wait(canvas.locator(".scheme-finish"))
-        coder = canvas.locator('.scheme-block[data-block="coder"]')
+        scheme = canvas.locator(".scheme-block, .scheme-finish")  # the camera shows all of it, never half a card
+        # While it runs, the run's own card at the bottom (where it is now) is in sight with the blocks.
+        running = page.locator("#scheme-canvas .scheme-block, #scheme-canvas .scheme-finish, #scheme-runs .scheme-run")
+        stage.pause(300)
         stage.caption("Three agents, each with only what it needs")
-        stage.focus(coder, zoom=1.5)
+        stage.focus(stage.around(scheme), zoom=1.5)
         stage.pause(2600)
         # The researcher: the internet, and of the network server's tools only http_request.
         stage.click(canvas.locator('.scheme-block[data-block="researcher"] .scheme-block-head'))
@@ -878,7 +881,9 @@ class Access(Scene):
         stage.caption("Coder: no internet, no MCP — files and a question to the researcher")
         stage.focus(chosen, zoom=1.7)
         stage.pause(3000)
-        stage.focus(coder, zoom=1.5)
+        # The task is typed and the run started with the whole window in sight, then the camera
+        # moves in on the scheme while it runs.
+        stage.focus(None)
         corner = canvas.bounding_box()
         page.mouse.move(corner["x"] + 60, corner["y"] + 50, steps=12)
         page.mouse.click(corner["x"] + 60, corner["y"] + 50)
@@ -886,6 +891,9 @@ class Access(Scene):
         stage.click("#scheme-task")
         stage.type(self.task, delay=22)
         stage.click('[data-action="scheme-run"]')
+        stage.wait("#scheme-runs .scheme-run")
+        stage.pause(300)
+        stage.focus(stage.around(running), zoom=1.5)
         stage.wait(canvas.locator('.scheme-block[data-block="researcher"].sure'), timeout=120_000)
         stage.caption("The researcher reads the current docs online and hands on")
         stage.pause(1400)
@@ -904,8 +912,9 @@ class Access(Scene):
         stage.pause(3000)
         stage.click('[data-action="schemes-open"]')
         stage.wait(canvas.locator(".scheme-finish"))
+        stage.pause(300)
         stage.caption("Done: the coder never had the internet")
-        stage.focus(coder, zoom=1.5)
+        stage.focus(stage.around(running), zoom=1.5)
         page.mouse.move(*VIEW_PARK, steps=8)
         stage.pause(2800)
         stage.stop()
@@ -1080,5 +1089,140 @@ class Research(Scene):
         stage.stop()
 
 
+# ---------------------------------------------------------------- model servers started from the app
+
+TOOLS = "C:\\Tools"
+MODELS = "C:\\models"
+SERVER_MODELS = {
+    "llamacpp": [
+        {"value": MODELS + "\\Qwen3-Coder-30B-A3B-Instruct-GGUF\\Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
+         "label": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M", "size": 18_556_682_240, "where": "Qwen3-Coder-30B-A3B-Instruct-GGUF", "vision": ""},
+        {"value": MODELS + "\\Qwen3-VL-8B-Instruct-GGUF\\Qwen3-VL-8B-Instruct-Q8_0.gguf", "label": "Qwen3-VL-8B-Instruct-Q8_0",
+         "size": 8_709_513_216, "where": "Qwen3-VL-8B-Instruct-GGUF",
+         "vision": MODELS + "\\Qwen3-VL-8B-Instruct-GGUF\\mmproj-Qwen3-VL-8B-Instruct-F16.gguf"},
+        {"value": MODELS + "\\gemma-3-12b-it-GGUF\\gemma-3-12b-it-Q4_K_M.gguf", "label": "gemma-3-12b-it-Q4_K_M",
+         "size": 7_300_574_464, "where": "unsloth/gemma-3-12b-it-GGUF", "vision": ""}],
+    "strata": [{"value": "qwen4-35b-a3b-ud-q6_k_xl", "label": "qwen4-35b-a3b-ud-q6_k_xl"},
+               {"value": "unsloth-ud-iq3_xxs", "label": "qwen3.8-flash-next-unsloth-ud-iq3_xxs"}],
+}
+SERVER_PROGRAMS = {"llamacpp": TOOLS + "\\llama.cpp\\llama-server.exe", "strata": TOOLS + "\\Strata\\bin\\strata.cmd"}
+
+
+class Servers(Scene):
+    """A model server started from the app: the engine and a ready setting, the program found on this
+    computer, a model picked from the ones already here (its vision file with it), Strata's own name for
+    its model, then the server started and watched until it answers. What the computer has is a stand-in
+    (no real folders on screen), and so is the server: the clip's own model server answers for it."""
+    theme = "dark"
+    gif = {"width": 1200, "fps": 9}
+
+    def prepare(self, settings, url, base):
+        from sim_gui.services import model_catalog, model_servers
+        self.url = url
+
+        def catalog(engine, program="", folders=None, fresh=False):
+            found = [SERVER_PROGRAMS[engine]] if engine in SERVER_PROGRAMS else []
+            return {"engine": engine, "program": program, "resolved": program if program in found else "", "found": found,
+                    "models": SERVER_MODELS.get(engine, []), "error": ""}
+
+        def pick(program, identifier):
+            time.sleep(1.6)  # Strata is asked: a moment, as it takes
+            return {"ok": True, "family": "qwen4-35b-a3b", "build": "UD-Q6_K_XL", "title": "Qwen Qwen4-35B-A3B UD-Q6_K_XL",
+                    "download_gb": 0, "download": "Nothing to download: the model is already on this computer.", "folder": ""}
+        model_catalog.catalog = catalog
+        model_catalog.strata_program = lambda given="": SERVER_PROGRAMS["strata"]
+        model_catalog.strata_pick = pick
+        model_servers.gpu_memory = lambda: [{"name": "RTX 4090", "used": 1840, "total": 24564}]
+
+    def ready(self, bridge):
+        # The profile's own command would start a real Strata; a process that only waits stands in for it,
+        # at the clip's model server's address, so the card goes from starting to ready as it would.
+        start = bridge.servers.start
+        url = self.url
+
+        def stand_in(profile):
+            return start({**profile, "command": f'"{sys.executable}" -c "import time; time.sleep(3600)"', "url": url, "stop_command": "",
+                          "ready_command": ""})
+        bridge.servers.start = stand_in
+
+    @staticmethod
+    def look(stage, target, zoom=1.6):
+        """The camera on a part of the form, scrolled into sight first (the form scrolls inside Settings).
+        It frames the form's whole width at the part's height: nothing is cut at the sides, and between
+        parts the camera only moves up and down."""
+        part = stage.page.locator(target).first
+        part.scroll_into_view_if_needed()
+        stage.pause(250)
+        box, form = part.bounding_box(), stage.page.locator("#server-editor").bounding_box()
+        stage.focus((form["x"], box["y"], form["width"], box["height"]), zoom=zoom)
+
+    def pick(self, stage, select, text):
+        """An option of one of Settings' lists, chosen as a person does: the list opened, the line clicked."""
+        stage.click(stage.page.locator(select).locator("xpath=..").locator(".inline-select-trigger"))
+        stage.pause(1000)
+        stage.click(stage.page.locator(".inline-select-menu button", has_text=text).first, steps=14)
+
+    def run(self, stage):
+        page = stage.page
+        stage.click('[data-action="settings"]')
+        stage.wait("#settings-main")
+        stage.click('[data-action="settings-tab"][data-tab="servers"]')
+        stage.click('[data-action="settings-maximize"]')
+        stage.record()
+        stage.caption("Settings → Model servers: a server started by the app")
+        stage.pause(1200)
+        stage.click('[data-action="server-new"]')
+        stage.wait("#server-editor")
+        stage.wait("[data-server-program-note]:not([hidden])")
+        stage.caption("A ready setting for the engine")
+        self.look(stage, ".server-presets")
+        stage.pause(1300)
+        stage.click('[data-preset="parallel"]', steps=14)
+        stage.pause(900)
+        stage.click('[data-preset="agent"]', steps=12)
+        stage.pause(700)
+        stage.caption("Its program, found on this computer")
+        self.look(stage, "#server-field-program")
+        stage.pause(1700)
+        stage.focus(None)
+        stage.caption("A model already here; its vision file comes with it")
+        self.pick(stage, "#server-catalog", "Qwen3-VL-8B")
+        page.wait_for_function("document.querySelector('[data-server-field=\"vision\"]').value.includes('mmproj')")
+        self.look(stage, "#server-field-vision")
+        stage.pause(1500)
+        stage.focus(None)
+        stage.caption("The context, and the command as it will run")
+        stage.click('[data-action="server-context"][data-value="65536"]', steps=14)
+        self.look(stage, "#server-preview")
+        stage.pause(2200)
+        stage.focus(None)
+        stage.caption("Strata: its own models, by its own name")
+        self.pick(stage, "#server-engine", "Strata")
+        stage.wait("#server-catalog")
+        stage.pause(800)
+        self.pick(stage, "#server-catalog", "qwen4-35b-a3b")
+        stage.wait("[data-server-strata-field] small >> text=Asking Strata")
+        self.look(stage, "[data-server-strata-field]")
+        stage.wait("[data-server-strata-field] small >> text=Strata: Qwen")
+        stage.pause(1400)
+        self.look(stage, "#server-preview")
+        stage.pause(2000)
+        stage.focus(None)
+        stage.click("#server-name")
+        stage.type("Qwen4 on Strata", delay=45)
+        stage.click('[data-action="server-done"]')
+        card = page.locator(".server-card").first
+        stage.wait(card)
+        stage.caption("Started, and watched until it answers")
+        stage.click(card.locator('[data-action="server-start"]'))
+        stage.wait(card.locator('[data-server-state] >> text=ready'), timeout=30_000)
+        stage.focus(card, zoom=1.5)
+        stage.pause(2600)
+        stage.focus(None)
+        page.mouse.move(*VIEW_PARK, steps=8)
+        stage.pause(600)
+        stage.stop()
+
+
 MORE = {"setup": Setup, "schemes": Schemes, "automation": Automation, "oncall": OnCall, "access": Access,
-        "research": Research}
+        "research": Research, "servers": Servers}

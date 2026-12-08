@@ -39,7 +39,7 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 ## What it does
 
 - **Local.** Chats, settings and API keys are stored on your disk. The app connects only to the model server you choose (llama.cpp, Ollama, Strata or any OpenAI-compatible API) and to services you turn on yourself, such as notifications.
-- **Fast on one GPU.** Agents often make llama.cpp read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, and the tool list does not change. The server reuses its cache, and each answer shows how many tokens came from it.
+- **Fast on one GPU.** Agents often make the model server read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, the tool list does not change, and the history keeps each message as the server read it. llama.cpp and Strata reuse their cache, and each answer shows how many tokens came from it.
 - **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost or a webhook. Approvals and questions can be answered from ntfy, Matrix, Zulip, Telegram or your own server. Adding another service takes one Python file.
@@ -54,6 +54,16 @@ Ollama, LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenR
 Groq, Mistral and more) with your key, which it checks before saving — and the folder to work in.
 
 ![The first run: language, the model server found on this computer, the folder, the first task](docs/media/setup.gif)
+
+### Your model server, started by the app
+
+Pick the engine and a ready setting: one chat with the whole context, several chats and subagents,
+little video memory or the processor only. The app finds the program, lists the models already on
+your computer (Strata's own, Ollama's, GGUF files from LM Studio, Hugging Face and your folders, each
+with its vision file) and writes the command it will run. It starts the server, watches until it
+answers and stops it when the app closes.
+
+![A model server: a ready setting, a model found on this computer, Strata's own name for it, started](docs/media/servers.gif)
 
 ### A console you share with the agent
 
@@ -308,6 +318,9 @@ replaces the app's folder.
 - Messages sent while the agent works wait for its current step — or go in at once with **Send now**.
 - "Stop thinking" for a model that reasons too long; it then acts on what it has worked out.
 - Skills: `/skill-name task` runs an installed skill with your message; `/skills` lists them.
+- Your own slash commands (Settings → Commands): a name and a text with places for what you type
+  after it; a command sends the text, puts it in the message field, starts a new chat or hands it to
+  a subagent.
 - MCP servers, including internet access (web pages as clean text, APIs, DNS) and a browser the
   agent drives, which you can watch and take over.
 - Hooks: your scripts before or after tool calls — check, refuse, change arguments, run a linter.
@@ -320,10 +333,14 @@ replaces the app's folder.
   questions; built-in search (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) and
   your own services, such as a SearXNG of yours or a paid API. Before the first search the agent
   shows a brief of what it understood and will find out, and waits for your answer.
-- Experimental features (Settings → Experimental), each off until you switch it on. The first one
-  takes foreign scripts out of answers: a Chinese or Cyrillic word that a local model drops into an
-  answer in another language is cut out as the answer streams, and the model goes on from there. A
-  call whose file name or command has look-alike letters of another alphabet is held back once.
+- Experimental features (Settings → Experimental), each off until you switch it on: foreign scripts
+  taken out of answers as they stream (a Chinese or Cyrillic word a local model drops into another
+  language), and a call whose file name or command has look-alike letters of another alphabet held
+  back once; a task queue the agent works through one task after another, with a digest; a board of
+  the chats by what they are doing; your project's own check (a linter, tests, a build) run when a
+  turn ends, with what fails sent back to the agent; a project library of PDF, Word, Markdown and web
+  pages the agent searches and cites; a page for a phone on your network; keys and passwords hidden
+  from models outside your computer; a compaction summary written in the chat's own cached request.
 - Scheduled tasks and desktop notifications.
 
 </details>
@@ -352,13 +369,21 @@ replaces the app's folder.
 <details>
 <summary><b>Local models</b></summary>
 
+- Model servers the app starts (Settings → Model servers): llama.cpp, Strata, Ollama, LM Studio,
+  KoboldCpp, vLLM or a command of your own, with ready settings. The program and the models are found
+  on this computer, a model's vision file with it, and the server is watched until it answers.
 - The planning request repeats the working request, so both share the server's cache.
+- The history keeps each message as the server read it, with its plan and working notes, so the next
+  request starts with the last one. Servers that keep their cache only where a request ended (Strata,
+  llama.cpp with hybrid models) read only what is new.
 - The permission mode and the tools that ask for approval travel with your message, not in the system
   prompt; deferred tools are called through one fixed tool, so the tool list never changes.
 - llama.cpp slots: each chat keeps its own slot and subagents take free ones. With `--slot-save-path`, a
   chat's cache is saved to the server's disk while something else uses its slot, and loaded back.
 - The context meter counts what the server reports; automatic compaction; a model that falls silent is
   given up; a turn cut off by the network is tried again, then on a fallback model.
+- Compaction you can steer: your standing word on what a summary keeps, messages pinned to stay word
+  for word, and the replaced messages saved in full in the chat's folder for the agent to look up.
 - Statistics across all chats: tokens, time and cache use by day and by model, the longest turns.
 
 </details>
@@ -371,6 +396,8 @@ replaces the app's folder.
 - Extensions: small sandboxed blocks with a tab, a panel or a line under the message field
   ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Voice input through a speech recognition server of your own (whisper.cpp or OpenAI-style).
+- Answers read aloud with the system's voices or a speech server of your own; code, links and tables
+  are skipped.
 - Keyboard shortcuts for everything, a command palette, a tray icon.
 
 Each feature that changes how the agent works can be switched off in Settings.
@@ -398,7 +425,10 @@ keyring on Linux. `scripts/recover_chats.py` finds chats deleted from the databa
 not been tested on a real Mac yet, so reports are welcome.
 
 **Can I answer the agent from my phone?** Yes: with Telegram, ntfy, Matrix or Zulip set up in
-Settings → Notifications, approvals and the agent's questions arrive there and can be answered.
+Settings → Notifications, approvals and the agent's questions arrive there and can be answered. A
+phone on your network can also open a page of its own (Settings → Experimental, “A page for a
+phone”): the chats, approvals, a message to the agent and the changed files; it is let in by a code
+shown on the computer.
 
 ## Known limits
 

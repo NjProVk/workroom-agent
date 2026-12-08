@@ -38,7 +38,7 @@ Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compat
 ## Was es kann
 
 - **Lokal.** Chats, Einstellungen und API-Schlüssel liegen auf Ihrer Festplatte. Die App verbindet sich nur mit dem Modellserver Ihrer Wahl (llama.cpp, Ollama, Strata oder jede OpenAI-kompatible API) und mit Diensten, die Sie selbst einschalten, etwa Benachrichtigungen.
-- **Schnell auf einer GPU.** Agenten lassen llama.cpp oft das ganze Gespräch neu lesen. Workroom Agent hält den Anfang des Prompts von Anfrage zu Anfrage gleich: Der Planungsschritt nutzt denselben Anfang, und die Werkzeugliste ändert sich nicht. Der Server nutzt seinen Cache, und jede Antwort zeigt, wie viele Tokens daraus kamen.
+- **Schnell auf einer GPU.** Agenten lassen den Modellserver oft das ganze Gespräch neu lesen. Workroom Agent hält den Anfang des Prompts von Anfrage zu Anfrage gleich: Der Planungsschritt nutzt denselben Anfang, die Werkzeugliste ändert sich nicht, und der Verlauf behält jede Nachricht so, wie der Server sie gelesen hat. llama.cpp und Strata nutzen ihren Cache, und jede Antwort zeigt, wie viele Tokens daraus kamen.
 - **Genehmigungen und Rückgängig.** Änderungen und Befehle können auf Ihre Genehmigung warten. Sie können Änderungen Abschnitt für Abschnitt prüfen, einen ganzen Zug rückgängig machen (samt dem, was seine Befehle geändert haben) und je Werkzeug Regeln festlegen: erlauben, fragen oder verbieten.
 - **Anpassbar.** Designs, Symbole, Erweiterungen mit eigenen Tabs und Panels sowie Hooks vor und nach Werkzeugaufrufen. Die Oberfläche gibt es in 15 Sprachen.
 - **Benachrichtigungen.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, E-Mail, Lark, Feishu, Mattermost oder ein Webhook. Genehmigungen und Fragen lassen sich aus ntfy, Matrix, Zulip, Telegram oder von Ihrem eigenen Server beantworten. Ein weiterer Dienst ist eine Python-Datei.
@@ -52,6 +52,12 @@ Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compat
 Beim ersten Start wählen Sie Sprache und Aussehen, das Modell und den Arbeitsordner. Die App erkennt llama.cpp, Strata, Ollama, LM Studio, vLLM oder Jan auf Ihrem Rechner. Sie kann sich auch mit einem Cloud-Dienst wie OpenRouter, OpenAI, DeepSeek, Groq oder Mistral verbinden und prüft Ihren Schlüssel vor dem Speichern.
 
 ![Erster Start: Sprache, erkannter Modellserver auf diesem Rechner, Ordner und erste Aufgabe](docs/media/setup.gif)
+
+### Ihr Modellserver, gestartet von der App
+
+Wählen Sie die Engine und eine fertige Einstellung: ein Chat mit dem ganzen Kontext, mehrere Chats und Unteragenten, wenig Videospeicher oder nur der Prozessor. Die App findet das Programm, listet die Modelle auf, die schon auf Ihrem Computer liegen (die von Strata selbst, die von Ollama, GGUF-Dateien aus LM Studio, Hugging Face und Ihren Ordnern, jeweils mit der Bilddatei), und schreibt den Befehl, den sie ausführt. Sie startet den Server, wartet, bis er antwortet, und beendet ihn, wenn die App schließt.
+
+![Ein Modellserver: eine fertige Einstellung, ein Modell von diesem Computer, sein Name in Strata, gestartet](docs/media/servers.gif)
 
 ### Eine gemeinsame Konsole für Sie und den Agenten
 
@@ -242,12 +248,13 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Nachrichten, die Sie während der Arbeit senden, warten auf den aktuellen Schritt. Mit **Jetzt senden** gehen sie sofort an den Agenten.
 - „Nachdenken stoppen“ für ein Modell, das zu lange nachdenkt. Danach arbeitet es auf Grundlage seiner bisherigen Erkenntnisse weiter.
 - Skills: `/skill-name task` startet einen installierten Skill mit Ihrer Nachricht. `/skills` listet die verfügbaren Skills.
+- Eigene Slash-Befehle (Einstellungen → Befehle): ein Name und ein Text mit Platzhaltern für das, was Sie danach eingeben. Ein Befehl sendet den Text, setzt ihn ins Eingabefeld, startet damit einen neuen Chat oder gibt ihn an einen Unteragenten.
 - MCP-Server mit Internetzugriff (Webseiten als bereinigter Text, APIs und DNS) und einem vom Agenten gesteuerten Browser, den Sie beobachten und übernehmen können.
 - Hooks führen Ihre Skripte vor oder nach Werkzeugaufrufen aus, um den Aufruf zu prüfen oder abzulehnen, Argumente zu ändern oder einen Linter zu starten.
 - Beim Rückgängigmachen einer Runde werden vom Agenten geschriebene und durch seine Konsolenbefehle veränderte Dateien wiederhergestellt. Ein verstecktes Git-Repository pro Chat speichert die Kopien. Das `.git` Ihres Projekts bleibt unberührt.
 - Ein gemeinsames Notizbuch des Agenten für alle Chats, ein weiteres pro Projekt und Projektanweisungen in `AGENTS.md`.
 - Recherche: Der Agent stellt mehrere Suchanfragen gleichzeitig, liest die Seiten, hält Zitate in Notizen fest und verweist auf die gelesenen Quellen. Die App prüft die Zitate. Es gibt Profile für technische und wissenschaftliche Fragen, Nachrichten und weitere Themen, integrierte Suchdienste (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) und eigene Dienste wie Ihre SearXNG-Instanz oder eine kostenpflichtige API. Vor der ersten Suche zeigt der Agent einen Rechercheplan – wie er die Frage verstanden hat und was er klären will – und wartet auf Ihre Antwort.
-- Experimentelle Funktionen (Einstellungen → Experimentell), jede aus, bis Sie sie einschalten. Die erste entfernt fremde Schriften aus Antworten: Ein chinesisches oder kyrillisches Wort, das ein lokales Modell in eine Antwort in einer anderen Sprache einstreut, wird noch im Datenstrom herausgeschnitten, und das Modell fährt an dieser Stelle fort. Ein Aufruf, dessen Dateiname oder Befehl ähnlich aussehende Buchstaben eines anderen Alphabets enthält, wird einmal zurückgehalten.
+- Experimentelle Funktionen (Einstellungen → Experimentell), jede aus, bis Sie sie einschalten: fremde Schriften werden schon beim Streamen aus Antworten genommen (ein chinesisches oder kyrillisches Wort, das ein lokales Modell in eine andere Sprache einstreut), und ein Aufruf, dessen Dateiname oder Befehl ähnlich aussehende Buchstaben eines anderen Alphabets enthält, wird einmal zurückgehalten; eine Aufgabenwarteschlange, die der Agent nacheinander abarbeitet, mit Übersicht; ein Board der Chats nach dem, was sie gerade tun; die eigene Prüfung des Projekts (Linter, Tests, Build) am Ende eines Zugs, wobei Fehlgeschlagenes an den Agenten zurückgeht; eine Projektbibliothek aus PDF, Word, Markdown und Webseiten, die der Agent durchsucht und zitiert; eine Seite fürs Telefon in Ihrem Netz; Schlüssel und Passwörter, vor Modellen außerhalb Ihres Computers verborgen; eine Zusammenfassung beim Komprimieren in der eigenen zwischengespeicherten Anfrage des Chats.
 - Geplante Aufgaben und Desktop-Benachrichtigungen.
 
 </details>
@@ -266,10 +273,13 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 <details>
 <summary><b>Lokale Modelle</b></summary>
 
+- Modellserver, die die App startet (Einstellungen → Modellserver): llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM oder ein eigener Befehl, mit fertigen Einstellungen. Programm und Modelle werden auf diesem Computer gefunden, die Bilddatei eines Modells kommt mit, und der Server wird beobachtet, bis er antwortet.
 - Die Planungsanfrage wiederholt die Arbeitsanfrage, damit beide denselben Servercache nutzen.
+- Der Verlauf behält jede Nachricht so, wie der Server sie gelesen hat, mit Plan und Arbeitsnotizen, sodass die nächste Anfrage mit der letzten beginnt. Server, die ihren Cache nur dort halten, wo eine Anfrage endete (Strata, llama.cpp mit hybriden Modellen), lesen nur das Neue.
 - Der Berechtigungsmodus und die genehmigungspflichtigen Werkzeuge werden mit Ihrer Nachricht übermittelt. Verzögert geladene Werkzeuge laufen über ein festes Werkzeug, damit sich die Werkzeugliste nicht ändert.
 - llama.cpp-Slots: Jeder Chat behält seinen Slot, und Unteragenten nehmen freie Slots. Mit `--slot-save-path` wird der Chat-Cache auf dem Serverlaufwerk gespeichert, solange der Slot anderweitig belegt ist, und danach wieder geladen.
 - Die Kontextanzeige nutzt die Angaben des Servers. Der Kontext kann automatisch komprimiert werden. Wenn ein Modell nicht mehr antwortet, beendet die App das Warten. Nach einem Netzwerkabbruch versucht sie die Runde erneut, bei Bedarf mit einem Ersatzmodell.
+- Steuerbares Komprimieren: Ihre feste Vorgabe, was eine Zusammenfassung behält, angeheftete Nachrichten, die wörtlich bleiben, und die ersetzten Nachrichten vollständig im Ordner des Chats, wo der Agent sie nachschlagen kann.
 - Statistik über alle Chats mit Token, Zeit und Cache-Nutzung nach Tag und Modell sowie den längsten Runden.
 
 </details>
@@ -281,6 +291,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Eigene Symbole, Logos und Animationen (SVG, GIF, WebP oder PNG beim Nachdenken oder während ein Werkzeug läuft).
 - Erweiterungen: kleine isolierte Blöcke mit einem Tab, einem Bereich oder einer Zeile unter dem Eingabefeld ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Spracheingabe über Ihren eigenen Spracherkennungsserver (whisper.cpp oder OpenAI-kompatibel).
+- Antworten vorlesen lassen, mit den Stimmen des Systems oder einem eigenen Sprachserver; Code, Links und Tabellen werden übersprungen.
 - Tastenkürzel für alle Aktionen, eine Befehlspalette und ein Symbol im Infobereich.
 
 Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstellungen abschalten.
@@ -300,7 +311,7 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 
 **Was ist mit macOS?** Die App läuft mit `./setup.sh` und `./start.sh` und erstellt eine eigene App im Ordner „Programme“. Sie wurde noch nicht auf einem echten Mac getestet. Erfahrungsberichte sind willkommen.
 
-**Kann ich dem Agenten am Handy antworten?** Ja. Wenn Sie Telegram, ntfy, Matrix oder Zulip unter „Einstellungen → Benachrichtigungen“ eingerichtet haben, erhalten Sie dort Genehmigungsanfragen und Fragen des Agenten und können darauf antworten.
+**Kann ich dem Agenten am Handy antworten?** Ja. Wenn Sie Telegram, ntfy, Matrix oder Zulip unter „Einstellungen → Benachrichtigungen“ eingerichtet haben, erhalten Sie dort Genehmigungsanfragen und Fragen des Agenten und können darauf antworten. Ein Telefon in Ihrem Netz kann auch eine eigene Seite öffnen (Einstellungen → Experimentell, „Seite fürs Telefon“): die Chats, Bestätigungen, eine Nachricht an den Agenten und die geänderten Dateien; Zugang über einen Code, den der Computer anzeigt.
 
 ## Bekannte Einschränkungen
 

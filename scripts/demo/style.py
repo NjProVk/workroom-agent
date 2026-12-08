@@ -20,6 +20,7 @@ PAGE = (1440, 810)            # the page as recorded
 WINDOW = (1344, 756)          # the page as shown (scaled), under a title bar
 BAR = 34                      # the window's title bar
 MOVE = 0.7                    # seconds a camera move takes
+MARGIN = 28                   # page pixels the camera keeps beside a focused element
 FADE = 0.25                   # seconds a caption fades in
 
 
@@ -86,7 +87,10 @@ def ease(value: float) -> float:
 
 
 def view_rect(rect, zoom):
-    """The part of the page the camera shows for a focus on rect: 16:9, inside the page."""
+    """The part of the page the camera shows for a focus on rect: 16:9, inside the page. The zoom
+    gives way rather than cut the element at the sides: its whole width shows, with a margin."""
+    if rect is not None:
+        zoom = min(zoom, PAGE[0] / (rect[2] + 2 * MARGIN))
     if rect is None or zoom <= 1:
         return (0.0, 0.0, float(PAGE[0]), float(PAGE[1]))
     width, height = PAGE[0] / zoom, PAGE[1] / zoom

@@ -38,7 +38,7 @@ Mistral · Together AI · Fireworks · xAI — o cualquier dirección OpenAI-com
 ## Qué hace
 
 - **Local.** Los chats, los ajustes y las claves de API se guardan en tu disco. La app solo se conecta al servidor de modelos que elijas (llama.cpp, Ollama, Strata o cualquier API compatible con OpenAI) y a los servicios que actives tú, como las notificaciones.
-- **Rápido con una sola GPU.** Los agentes suelen hacer que llama.cpp vuelva a leer toda la conversación. Workroom Agent mantiene igual el comienzo del prompt de una petición a otra: el paso de planificación lo comparte y la lista de herramientas no cambia. El servidor reutiliza su caché, y cada respuesta muestra cuántos tokens salieron de ella.
+- **Rápido con una sola GPU.** Los agentes suelen hacer que el servidor de modelos vuelva a leer toda la conversación. Workroom Agent mantiene igual el comienzo del prompt de una petición a otra: el paso de planificación lo comparte, la lista de herramientas no cambia y el historial guarda cada mensaje tal como lo leyó el servidor. llama.cpp y Strata reutilizan su caché, y cada respuesta muestra cuántos tokens salieron de ella.
 - **Aprobaciones y deshacer.** Las ediciones y los comandos pueden esperar tu aprobación. Puedes revisar los cambios fragmento a fragmento, deshacer un turno entero (incluido lo que cambiaron sus comandos) y fijar reglas por herramienta: permitir, preguntar o denegar.
 - **Personalizable.** Temas, iconos, extensiones con sus propias pestañas y paneles, y hooks antes y después de las llamadas a herramientas. La interfaz está traducida a 15 idiomas.
 - **Notificaciones.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, correo, Lark, Feishu, Mattermost o un webhook. Puedes responder aprobaciones y preguntas desde ntfy, Matrix, Zulip, Telegram o tu propio servidor. Añadir otro servicio lleva un archivo de Python.
@@ -52,6 +52,12 @@ Mistral · Together AI · Fireworks · xAI — o cualquier dirección OpenAI-com
 En el primer inicio eliges el idioma y el aspecto, el modelo y la carpeta de trabajo. La aplicación detecta llama.cpp, Strata, Ollama, LM Studio, vLLM o Jan en tu equipo. También se conecta a servicios en la nube como OpenRouter, OpenAI, DeepSeek, Groq o Mistral con tu clave, que comprueba antes de guardarla.
 
 ![Primer inicio: idioma, servidor de modelos detectado en este equipo, carpeta y primera tarea](docs/media/setup.gif)
+
+### Tu servidor de modelos, iniciado por la app
+
+Elige el motor y un ajuste listo: un chat con todo el contexto, varios chats y subagentes, poca memoria de vídeo o solo el procesador. La app encuentra el programa, muestra los modelos que ya tienes en el equipo (los de Strata, los de Ollama, archivos GGUF de LM Studio, Hugging Face y tus carpetas, cada uno con su archivo de visión) y escribe el comando que ejecutará. Inicia el servidor, espera a que responda y lo detiene al cerrar la app.
+
+![Un servidor de modelos: un ajuste listo, un modelo de este equipo, su nombre en Strata, iniciado](docs/media/servers.gif)
 
 ### Una consola compartida con el agente
 
@@ -242,12 +248,13 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Los mensajes que envías mientras trabaja el agente esperan a que termine su paso actual. Con **Enviar ahora** llegan enseguida.
 - «Detener razonamiento» si un modelo tarda demasiado en razonar. A continuación actúa con lo que ya ha averiguado.
 - Habilidades: `/skill-name task` ejecuta una habilidad instalada con tu mensaje y `/skills` muestra la lista.
+- Tus propios comandos de barra (Configuración → Comandos): un nombre y un texto con huecos para lo que escribes después. Un comando envía el texto, lo pone en el campo de mensaje, abre un chat nuevo con él o se lo pasa a un subagente.
 - Servidores MCP, incluido el acceso a Internet (páginas web como texto limpio, API y DNS) y un navegador que maneja el agente. Puedes observarlo y tomar el control.
 - Los hooks ejecutan tus scripts antes o después de las llamadas a herramientas para comprobarlas, rechazarlas, modificar sus argumentos o ejecutar un linter.
 - Deshacer un turno recupera los archivos que escribió el agente y los que cambiaron sus comandos. Un repositorio Git oculto por chat guarda las copias. El `.git` de tu proyecto queda intacto.
 - Un bloc de notas del agente para todos los chats, otro para cada proyecto e instrucciones del proyecto en `AGENTS.md`.
 - Investigar: el agente hace varias consultas a la vez, lee las páginas, toma notas con citas que la aplicación comprueba y enlaza las fuentes consultadas. Hay perfiles para preguntas técnicas, científicas, de actualidad y de otros ámbitos, buscadores integrados (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) y servicios propios, como tu instancia de SearXNG o una API de pago. Antes de la primera búsqueda, el agente muestra un plan con lo que entendió y lo que va a averiguar, y espera tu respuesta.
-- Funciones experimentales (Configuración → Experimental), cada una desactivada hasta que la actives. La primera quita de las respuestas las escrituras ajenas: una palabra china o en cirílico que un modelo local cuela en una respuesta en otro idioma se recorta mientras la respuesta llega, y el modelo sigue desde ahí. Una llamada cuyo nombre de archivo o comando tiene letras de otro alfabeto que parecen iguales se retiene una vez.
+- Funciones experimentales (Configuración → Experimental), cada una apagada hasta que la actives: escrituras ajenas quitadas de las respuestas mientras llegan (una palabra china o cirílica que un modelo local mete en otro idioma), y una llamada cuyo nombre de archivo o comando tiene letras de otro alfabeto que parecen iguales, retenida una vez; una cola de tareas que el agente hace una tras otra, con un resumen; un tablero de los chats según lo que están haciendo; la comprobación propia del proyecto (linter, pruebas, compilación) al terminar un turno, y lo que falla vuelve al agente; una biblioteca del proyecto con PDF, Word, Markdown y páginas web que el agente busca y cita; una página para el teléfono en tu red; claves y contraseñas ocultas a los modelos fuera de tu equipo; un resumen de compactación escrito en la propia petición en caché del chat.
 - Tareas programadas y notificaciones de escritorio.
 
 </details>
@@ -266,10 +273,13 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 <details>
 <summary><b>Modelos locales</b></summary>
 
+- Servidores de modelos que inicia la app (Configuración → Servidores de modelos): llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM o un comando propio, con ajustes listos. El programa y los modelos se encuentran en este equipo, el archivo de visión de un modelo va con él y el servidor se vigila hasta que responde.
 - La solicitud de planificación repite la solicitud de trabajo, por lo que ambas comparten la caché del servidor.
+- El historial guarda cada mensaje tal como lo leyó el servidor, con su plan y sus notas de trabajo, así que la siguiente petición empieza con la anterior. Los servidores que guardan su caché solo donde terminó una petición (Strata, llama.cpp con modelos híbridos) leen solo lo nuevo.
 - El modo de permisos y la lista de herramientas que piden permiso viajan con tu mensaje. Las herramientas diferidas se llaman a través de una herramienta fija, por lo que la lista se mantiene estable.
 - Slots de llama.cpp: cada chat mantiene el suyo y los subagentes usan los libres. Con `--slot-save-path`, la caché del chat se guarda en el disco del servidor mientras el slot está ocupado y se vuelve a cargar después.
 - El medidor de contexto usa los datos del servidor. El contexto se puede compactar automáticamente. Si un modelo deja de responder, la aplicación deja de esperar. Si la conexión interrumpe el turno, lo intenta otra vez y luego recurre a un modelo de respaldo si hace falta.
+- Compactación que puedes dirigir: tu indicación fija de lo que conserva un resumen, mensajes fijados que se mantienen palabra por palabra y los mensajes reemplazados guardados completos en la carpeta del chat para que el agente los consulte.
 - Estadísticas de todos los chats: tokens, tiempo y uso de la caché por día y modelo, y los turnos más largos.
 
 </details>
@@ -281,6 +291,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Tus propios iconos, logotipo y animaciones (SVG, GIF, WebP o PNG mientras el modelo razona o se ejecuta una herramienta).
 - Extensiones: bloques pequeños y aislados con una pestaña, un panel o una línea debajo del cuadro de texto ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Entrada por voz a través de tu propio servidor de reconocimiento de voz (whisper.cpp o compatible con OpenAI).
+- Respuestas leídas en voz alta con las voces del sistema o con un servidor de voz propio; se omiten el código, los enlaces y las tablas.
 - Atajos de teclado para todas las acciones, una paleta de comandos y un icono de bandeja.
 
 Puedes desactivar en Configuración cada función que cambie el comportamiento del agente.
@@ -300,7 +311,7 @@ Puedes desactivar en Configuración cada función que cambie el comportamiento d
 
 **¿Y macOS?** Se ejecuta con `./setup.sh` y `./start.sh` y crea su propia aplicación en Aplicaciones. Aún no se ha probado en un Mac real, así que puedes contarnos cómo te funciona.
 
-**¿Puedo responder al agente desde el móvil?** Sí. Configura Telegram, ntfy, Matrix o Zulip en «Configuración → Notificaciones» para recibir las solicitudes de permiso y las preguntas del agente y responder desde allí.
+**¿Puedo responder al agente desde el móvil?** Sí. Configura Telegram, ntfy, Matrix o Zulip en «Configuración → Notificaciones» para recibir las solicitudes de permiso y las preguntas del agente y responder desde allí. Un teléfono de tu red también puede abrir una página propia (Configuración → Experimental, «Página para el teléfono»): los chats, las aprobaciones, un mensaje al agente y los archivos cambiados; entra con un código que se muestra en el equipo.
 
 ## Limitaciones conocidas
 

@@ -38,7 +38,7 @@ Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatibl
 ## Ce qu’il fait
 
 - **Local.** Les conversations, les réglages et les clés d’API restent sur votre disque. L’app ne se connecte qu’au serveur de modèle que vous choisissez (llama.cpp, Ollama, Strata ou toute API compatible OpenAI) et aux services que vous activez vous-même, comme les notifications.
-- **Rapide sur un seul GPU.** Les agents obligent souvent llama.cpp à relire toute la conversation. Workroom Agent garde le début du prompt identique d’une requête à l’autre : l’étape de planification le partage et la liste des outils ne change pas. Le serveur réutilise son cache, et chaque réponse indique combien de tokens en viennent.
+- **Rapide sur un seul GPU.** Les agents obligent souvent le serveur de modèles à relire toute la conversation. Workroom Agent garde le début du prompt identique d’une requête à l’autre : l’étape de planification le partage, la liste des outils ne change pas et l’historique garde chaque message tel que le serveur l’a lu. llama.cpp et Strata réutilisent leur cache, et chaque réponse indique combien de tokens en viennent.
 - **Validations et annulation.** Les modifications et les commandes peuvent attendre votre accord. Vous pouvez relire les changements bloc par bloc, annuler un tour entier (y compris ce que ses commandes ont modifié) et fixer des règles par outil : autoriser, demander ou refuser.
 - **Personnalisable.** Thèmes, icônes, extensions avec leurs propres onglets et panneaux, et hooks avant et après les appels d’outils. L’interface est traduite en 15 langues.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost ou un webhook. Vous pouvez répondre aux validations et aux questions depuis ntfy, Matrix, Zulip, Telegram ou votre propre serveur. Ajouter un service tient en un fichier Python.
@@ -52,6 +52,12 @@ Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatibl
 Au premier lancement, choisissez la langue et l’apparence, le modèle et le dossier de travail. L’application détecte llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan sur votre ordinateur. Elle peut aussi utiliser un service dans le cloud (OpenRouter, OpenAI, DeepSeek, Groq, Mistral et d’autres) avec votre clé, qu’elle vérifie avant de l’enregistrer.
 
 ![Premier lancement : langue, serveur de modèle détecté sur cet ordinateur, dossier et première tâche](docs/media/setup.gif)
+
+### Votre serveur de modèles, lancé par l’application
+
+Choisissez le moteur et un réglage prêt : une discussion avec tout le contexte, plusieurs discussions et sous-agents, peu de mémoire vidéo ou le processeur seul. L’application trouve le programme, liste les modèles déjà présents sur votre ordinateur (ceux de Strata, ceux d’Ollama, les fichiers GGUF de LM Studio, de Hugging Face et de vos dossiers, chacun avec son fichier de vision) et écrit la commande qu’elle lancera. Elle démarre le serveur, attend qu’il réponde et l’arrête à la fermeture de l’application.
+
+![Un serveur de modèles : un réglage prêt, un modèle de cet ordinateur, son nom dans Strata, démarré](docs/media/servers.gif)
 
 ### Une console partagée avec l’agent
 
@@ -242,12 +248,13 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Les messages envoyés pendant que l’agent travaille attendent la fin de l’étape en cours. **Envoyer maintenant** les transmet aussitôt.
 - « Arrêter la réflexion » interrompt un modèle qui raisonne trop longtemps. Il agit ensuite à partir de ce qu’il a déjà trouvé.
 - Compétences : `/skill-name task` lance une compétence installée avec votre message et `/skills` affiche la liste.
+- Vos propres commandes slash (Paramètres → Commandes) : un nom et un texte avec des emplacements pour ce que vous tapez ensuite. Une commande envoie le texte, le place dans le champ de message, ouvre une nouvelle discussion avec lui ou le confie à un sous-agent.
 - Serveurs MCP avec accès à Internet (pages web sous forme de texte épuré, API et DNS) et un navigateur que l’agent pilote, que vous pouvez observer et reprendre en main.
 - Les hooks déclenchent vos scripts avant ou après les appels d’outils pour vérifier ou refuser un appel, modifier les arguments ou lancer un linter.
 - L’annulation d’un tour rétablit les fichiers écrits par l’agent et ceux modifiés par ses commandes. Un dépôt Git caché par discussion conserve les copies. Le `.git` de votre projet est préservé.
 - Un carnet tenu par l’agent pour toutes les discussions, un carnet par projet et des consignes de projet dans `AGENTS.md`.
 - Recherche : l’agent lance plusieurs requêtes à la fois, lit les pages, prend des notes avec des citations vérifiées par l’application et cite ses sources. Des profils sont prévus pour la technique, les sciences, l’actualité et d’autres sujets. Utilisez les services intégrés (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) et vos propres services, comme votre instance SearXNG ou une API payante. Avant la première recherche, l’agent affiche un plan (ce qu’il a compris, ce qu’il va établir) et attend votre réponse.
-- Fonctions expérimentales (Paramètres → Expérimental), chacune désactivée tant que vous ne l’activez pas. La première retire des réponses les écritures étrangères : un mot chinois ou en cyrillique qu’un modèle local glisse dans une réponse rédigée dans une autre langue est coupé pendant que la réponse arrive, et le modèle reprend à cet endroit. Un appel dont le nom de fichier ou la commande contient des lettres d’un autre alphabet d’apparence identique est retenu une fois.
+- Fonctions expérimentales (Paramètres → Expérimental), chacune désactivée tant que vous ne l’activez pas : les écritures étrangères retirées des réponses pendant leur diffusion (un mot chinois ou cyrillique qu’un modèle local glisse dans une autre langue), et un appel dont le nom de fichier ou la commande contient des lettres d’un autre alphabet d’apparence identique, retenu une fois ; une file de tâches que l’agent traite l’une après l’autre, avec un bilan ; un tableau des discussions selon ce qu’elles font ; la vérification propre au projet (linter, tests, build) à la fin d’un tour, ce qui échoue étant renvoyé à l’agent ; une bibliothèque de projet faite de PDF, Word, Markdown et pages web que l’agent cherche et cite ; une page pour le téléphone sur votre réseau ; des clés et mots de passe cachés aux modèles hors de votre ordinateur ; un résumé de compaction écrit dans la requête mise en cache de la discussion.
 - Tâches planifiées et notifications de bureau.
 
 </details>
@@ -266,10 +273,13 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 <details>
 <summary><b>Modèles locaux</b></summary>
 
+- Serveurs de modèles lancés par l’application (Paramètres → Serveurs de modèles) : llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM ou votre propre commande, avec des réglages prêts. Le programme et les modèles sont trouvés sur cet ordinateur, le fichier de vision d’un modèle l’accompagne, et le serveur est surveillé jusqu’à ce qu’il réponde.
 - La requête de planification reprend la requête de travail. Elles partagent ainsi le cache du serveur.
+- L’historique garde chaque message tel que le serveur l’a lu, avec son plan et ses notes de travail, si bien que la requête suivante commence par la précédente. Les serveurs qui ne gardent leur cache que là où une requête s’est arrêtée (Strata, llama.cpp avec des modèles hybrides) ne lisent que le nouveau.
 - Le mode d’autorisation et les outils qui demandent une autorisation sont transmis avec votre message. Un seul outil fixe appelle les outils différés, de sorte que la liste d’outils reste stable.
 - Slots llama.cpp : chaque discussion garde son slot et les sous-agents prennent ceux qui sont libres. Avec `--slot-save-path`, le cache est enregistré sur le disque du serveur pendant que le slot est occupé et rechargé ensuite.
 - L’indicateur de contexte utilise le compte fourni par le serveur. Le contexte peut être compressé automatiquement. Si le modèle ne répond plus, l’application cesse d’attendre. Un tour interrompu par le réseau fait l’objet d’une nouvelle tentative, puis passe si besoin sur un modèle de secours.
+- Une compaction que vous guidez : votre consigne permanente sur ce qu’un résumé garde, des messages épinglés conservés mot pour mot, et les messages remplacés enregistrés en entier dans le dossier de la discussion pour que l’agent les retrouve.
 - Statistiques pour toutes les discussions : jetons, temps et utilisation du cache par jour et par modèle, ainsi que les tours les plus longs.
 
 </details>
@@ -281,6 +291,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Vos propres icônes, logo et animations (SVG, GIF, WebP ou PNG pendant la réflexion du modèle ou l’exécution d’un outil).
 - Extensions : petits blocs isolés avec un onglet, un panneau ou une ligne sous la zone de saisie ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Saisie vocale via votre propre serveur de reconnaissance vocale (whisper.cpp ou compatible OpenAI).
+- Les réponses lues à voix haute avec les voix du système ou un serveur de synthèse vocale à vous ; le code, les liens et les tableaux sont ignorés.
 - Raccourcis clavier pour toutes les actions, palette de commandes et icône dans la zone de notification.
 
 Chaque fonction qui change le comportement de l’agent peut être désactivée dans les paramètres.
@@ -300,7 +311,7 @@ Chaque fonction qui change le comportement de l’agent peut être désactivée 
 
 **Et macOS ?** L’application fonctionne avec `./setup.sh` et `./start.sh` et crée sa propre application dans Applications. Aucun essai sur un vrai Mac n’a encore été effectué. Les retours sont les bienvenus.
 
-**Puis-je répondre à l’agent depuis mon téléphone ?** Oui. Configurez Telegram, ntfy, Matrix ou Zulip dans « Paramètres → Notifications » pour y recevoir les demandes d’autorisation et les questions de l’agent, et y répondre.
+**Puis-je répondre à l’agent depuis mon téléphone ?** Oui. Configurez Telegram, ntfy, Matrix ou Zulip dans « Paramètres → Notifications » pour y recevoir les demandes d’autorisation et les questions de l’agent, et y répondre. Un téléphone de votre réseau peut aussi ouvrir une page à lui (Paramètres → Expérimental, « Page pour le téléphone ») : les discussions, les validations, un message à l’agent et les fichiers modifiés ; il entre avec un code affiché sur l’ordinateur.
 
 ## Limites connues
 
