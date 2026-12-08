@@ -68,6 +68,18 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
         has_result = has_result and results >= getattr(self.server, "tool_rounds", 1)
         if any("handoff summar" in str(message.get("content", "")) for message in messages):
             self.server.summaries.append(request)
+            if request.get("tools") and getattr(self.server, "summary_refuses", False):
+                # Asked in the chat's own conversation (its tools are there), the model reaches for one
+                # instead of writing the summary.
+                call = {"index": 0, "id": "summary-call", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}
+                body = {"id": "s", "object": "chat.completion.chunk", "model": "desktop-fixture", "created": 1,
+                        "choices": [{"index": 0, "delta": {"role": "assistant", "content": "", "tool_calls": [call]},
+                                     "finish_reason": "tool_calls"}]}
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(("data: " + json.dumps(body) + "\n\ndata: [DONE]\n\n").encode())
+                return
             summary = ("## Task and intent\nRead the project files and report.\n## Progress\nRead several files.\n"
                        "## Current work\nReading the next file.\n## Next step\nRead the remaining files.")
             body = {"id": "s", "object": "chat.completion.chunk", "model": "desktop-fixture", "created": 1,

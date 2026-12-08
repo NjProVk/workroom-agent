@@ -258,6 +258,23 @@ class Worker:
                 self.held.remove(found)
         emit("steering_taken", {"id": identifier, "ok": found is not None})
 
+    def mask_secrets(self, values):
+        """Settings -> Experimental: which models are kept from the secrets, and the user's own list."""
+        if isinstance(values, dict):
+            from sim_gui.engine.secret_mask import MASK
+            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""))
+
+    @staticmethod
+    def compaction_keep(keep):
+        """What every compaction keeps: the user's standing instructions, the messages they
+        pinned and whether the replaced messages are saved. It comes with each message, and at
+        once when a message is pinned while the agent works."""
+        if isinstance(keep, dict):
+            from agent_sim import embed
+            embed.set_compaction_keep(instructions=str(keep.get("instructions") or "")[:4000],
+                                      pinned=[row for row in keep.get("pinned") or [] if isinstance(row, dict)][:30],
+                                      archive=bool(keep.get("archive")))
+
     def compacted(self, after):
         """After compaction the context starts again from its compacted size."""
         self.server_tokens = self.next_start = None
@@ -428,6 +445,8 @@ class Worker:
                     for name in ("allow", "ask", "deny"):
                         rules = getattr(self.permission_context, name + "_rules")
                         rules[:] = [str(rule) for rule in command.get(name) or []]
+                elif kind == "keep":
+                    self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
                     if command.get("wait"):
                         self.hold(command.get("text", ""), command.get("id"))
@@ -576,6 +595,10 @@ class Worker:
         finally:
             with self.lock:
                 self.pending.pop(identifier, None)
+            if self.command_copies is not None and call is not None and call.get("name") == "run_command":
+                # Files other chats or the user changed while the card was open are not this command's.
+                known = self.recent_calls.get(str(current.call_id)) or self.latest_calls.get("run_command") or {}
+                self.command_copies.waited(known.get("args"))
             if self.timeline is not None:  # the time the user was waited for
                 # An approval is named by its tool (the engine's own text is Russian); a question by its first line.
                 label = call["name"] if call else str(message or "").split("\n")[0]
@@ -724,6 +747,16 @@ class Worker:
         from sim_gui.engine.external_agents import install_external
         self.subagent_managers += install_external(self, options, (command.get("secrets") or {}).get("external_keys") or {},
                                                    self.event, self.outputs)
+        # Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
+        from sim_gui.engine.cache_summary import CacheSummary
+        self.summary_writer = CacheSummary(self)  # switched on and off with each message
+        self.summary_writer.install()
+        # Settings -> Experimental: secrets kept from a model on someone else's server. The keys the
+        # app holds are secrets wherever they turn up; the placeholders' names are keyed by a value
+        # of this chat's own.
+        from sim_gui.engine.secret_mask import chat_salt
+        self.mask_salt = chat_salt(runtime)
+        self.known_keys = [self.api_key, *((command.get("secrets") or {}).get("external_keys") or {}).values()]
         from sim_gui.engine.compaction import CompactionView
         self.compaction = CompactionView(self, emit)
         self.compaction.install()
@@ -1138,6 +1171,8 @@ class Worker:
         parts.append(("memory:notebook", self.desktop_tools.notebook_hint()))
         if self.desktop_tools.research is not None:
             parts.append(("system", self.desktop_tools.research.prompt()))
+        if self.desktop_tools.library_hint():
+            parts.append(("system", self.desktop_tools.library_hint()))
         in_system = bool(self.options.get("mode_in_system_prompt"))
         parts.append(("system", self.desktop_tools.notification_hint(live=in_system)))
         if self.options.get("mcp_background") and self.options.get("use_mcp"):
@@ -1305,12 +1340,17 @@ class Worker:
                         self.event("notice", step_notice(event.payload.get("content")))
                         continue
                     if event.type == "tool_call" and isinstance(event.payload, dict):
-                        calls.append({"name": event.payload.get("name", "tool"), "args": event.payload.get("args") or {}})
+                        calls.append({"name": event.payload.get("name", "tool"), "args": event.payload.get("args") or {},
+                                      "id": str(event.payload.get("call_id") or "")})
                     if event.type == "tool_result" and isinstance(event.payload, dict):
                         name = event.payload.get("name")
                         if name in {"delegate_task", "call_model", "subagent_output", "model_result", "continue_subagent", "continue_model"}:
                             self.publish_jobs()  # the agent has the subagent's result: its tab says so now
-                        call = next((row for row in reversed(calls) if "result" not in row and row["name"] == name), None)
+                        # By the call's id; by the name only where one side has none.
+                        identifier = str(event.payload.get("call_id") or "")
+                        call = next((row for row in calls if identifier and row.get("id") == identifier and "result" not in row), None) or next(
+                            (row for row in reversed(calls) if "result" not in row and row["name"] == name
+                             and not (identifier and row.get("id"))), None)
                         if call is None:
                             call = {"name": name or "tool", "args": {}}
                             calls.append(call)
@@ -1427,6 +1467,10 @@ class Worker:
             usage = self.turn_usage
             self.publish_turn_files()
             slips = self.script_notices()
+            from sim_gui.engine.secret_mask import MASK
+            hidden = MASK.take()
+            if hidden:
+                self.event("notice", {"key": "secretsHidden", "detail": str(hidden)})
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),
@@ -1455,6 +1499,10 @@ class Worker:
                     set_overrides(command.get("sampling") or {})
                     set_thinking_stop(command.get("thinking_stop"))
                     self.watch_scripts(command.get("scripts"), str(command.get("text", "")))
+                    if command.get("compact_cache") is not None:
+                        self.summary_writer.enabled = bool(command["compact_cache"])
+                    self.compaction_keep(command.get("keep"))
+                    self.mask_secrets(command.get("mask"))
                     await self.use_slots(command.get("slots"))
                     self.guard.configure(command.get("guard"))
                     self.follow_language((command.get("guard") or {}).get("language"))
@@ -1479,6 +1527,10 @@ class Worker:
                         self.permission_context.mode = command["mode"]
                 elif kind == "command" and self.model:
                     self.brief_texts = None
+                    if command.get("compact_cache") is not None:
+                        self.summary_writer.enabled = bool(command["compact_cache"])  # /compact follows it too
+                    self.compaction_keep(command.get("keep"))
+                    self.mask_secrets(command.get("mask"))
                     await self.command(str(command.get("text", "")))
         except Exception as exc:
             emit("error", f"Engine startup failed: {exc}")

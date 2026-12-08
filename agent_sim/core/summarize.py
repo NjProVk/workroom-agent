@@ -8,8 +8,9 @@ Compaction runs in stages, cheapest first, and stops as soon as the context fits
    previous summary is updated rather than summarized again (anchored, iterative), and a
    history longer than the model can read at once is folded in part by part. Thinking is
    switched off and the call is isolated from the chat's own stream.
-3. What must never be lost is kept by code, not by the model: every user message and the
-   files the work touched.
+3. What must never be lost is kept by code, not by the model: every user message, the
+   messages the user pinned, the files the work touched and where large results are saved.
+   A host may also have the replaced messages saved in full, for the agent to search later.
 4. If a single fresh result still does not fit, it is cut to fit, with a note saying so.
 
 Sizes come from the server where it reported them (usage of the last answer); elsewhere a
@@ -42,6 +43,18 @@ _SUMMARY_HEADER = (
 CLEARED_MARK = "[Result cleared to save context."
 # Set while the compactor itself talks to the model, so callers can tell those requests apart.
 SUMMARIZING: contextvars.ContextVar[bool] = contextvars.ContextVar("agent_sim_summarizing", default=False)
+# A host application's own way to have the model write the summary (embed.set_summary_writer): an
+# async callable(rules=, budget=, ctx_limit=, older=, progress=) that returns the summary's text, or
+# nothing when its way does not apply or did not work; the summary is then written the usual way.
+SUMMARY_WRITER: dict[str, Any] = {"write": None}
+# What a host asks every compaction to keep (embed.set_compaction_keep): the user's standing word
+# on what a summary keeps and what it shortens, the messages the user pinned (they stay word for
+# word, whatever the model writes), and whether the messages a summary replaces are saved in full.
+KEEP: dict[str, Any] = {"instructions": "", "pinned": [], "archive": False}
+PINNED_HEAD = "## Pinned by the user (verbatim)"
+PINNED = re.compile(re.escape(PINNED_HEAD) + r"\n<pinned>\n.*?\n</pinned>\n*", re.S)
+# A cleared result that is still in a file says where, in these words.
+SAVED_AT = re.compile(r"The full output \((\d+) characters\) is saved to: ([^\r\n]+?) \(read the part you need\)")
 
 
 @lru_cache(maxsize=1)
@@ -234,9 +247,17 @@ def _call_label(call: dict | None, name: str) -> str:
     return f"{(call or {}).get('name') or name}({shown})"
 
 
+def _saved(text: str) -> tuple[int, str] | None:
+    """(size, path) of a result whose full text is in a file: as it came, or after it was cleared."""
+    from agent_sim.core.tool_results import SAVED
+    found = SAVED.match(text) or SAVED_AT.search(text)
+    return (int(found.group(1)), found.group(2).strip()) if found else None
+
+
 def clear_old_tool_results(messages: list[BaseMessage], *, keep_last: int = 4, min_tokens: int = 300) -> tuple[list[BaseMessage], int]:
     """Older tool results become a note naming the call and the gist of its answer; the
-    newest ones stay whole. Call/result pairing is untouched."""
+    newest ones stay whole. Call/result pairing is untouched. A result that was saved to a
+    file keeps the file's path in its note."""
     indices = [i for i, m in enumerate(messages) if isinstance(m, ToolMessage)]
     protected = set(indices[-keep_last:]) if keep_last else set()
     calls = _call_index(messages)
@@ -246,8 +267,15 @@ def clear_old_tool_results(messages: list[BaseMessage], *, keep_last: int = 4, m
             text = _text(message.content)
             if not text.startswith(CLEARED_MARK) and count_tokens(text) >= min_tokens:
                 label = _call_label(calls.get(message.tool_call_id), message.name or "tool")
-                note = (f"{CLEARED_MARK} {label} returned {len(text)} characters. Gist: {_gist(text)}. "
-                        "Call the tool again if you need the exact output.]")
+                saved = _saved(text)
+                if saved:
+                    # What was shown of it: the lines after the note about the file.
+                    shown = "\n".join(text.split("\n")[3:]).removesuffix("</persisted-output>")
+                    note = (f"{CLEARED_MARK} {label} returned {saved[0]} characters. Gist: {_gist(shown)}. "
+                            f"The full output ({saved[0]} characters) is saved to: {saved[1]} (read the part you need).]")
+                else:
+                    note = (f"{CLEARED_MARK} {label} returned {len(text)} characters. Gist: {_gist(text)}. "
+                            "Call the tool again if you need the exact output.]")
                 out.append(message.model_copy(update={"content": note}))
                 cleared += 1
                 continue
@@ -289,7 +317,9 @@ EDITING = re.compile(r"write|edit|create|patch|replace|delete|rename|move|mkdir|
 
 
 def _user_texts(messages: list[BaseMessage]) -> list[str]:
-    return [_text(m.content).strip() for m in messages if isinstance(m, HumanMessage) and _text(m.content).strip()]
+    from agent_sim.core.llm_stream import user_words
+    texts = (user_words(_text(m.content)).strip() for m in messages if isinstance(m, HumanMessage))
+    return [text for text in texts if text]
 
 
 def user_messages_section(messages: list[BaseMessage], budget: int) -> str:
@@ -326,6 +356,100 @@ def files_section(messages: list[BaseMessage], budget: int) -> str:
         return ""
     rows = [f"- {path} ({', '.join(sorted(actions))})" for path, actions in touched.items()]
     return "## Files touched\n" + _clip_tokens("\n".join(rows[-120:]), budget)
+
+
+def _shares(sizes: list[int], budget: int) -> int:
+    """The most one text may take so that all fit the budget: the short ones stay whole and the
+    long ones share what is left equally."""
+    left, count = budget, len(sizes)
+    for size in sorted(sizes):
+        if size * count <= left:
+            left, count = left - size, count - 1
+        else:
+            return max(32, left // count)
+    return max(sizes, default=0)
+
+
+def _pins() -> list:
+    """The messages the user pinned in the chat. A subagent's conversation is not the chat's:
+    its summaries carry none of them."""
+    try:
+        from agent_sim.core.subagents import _definition
+        if _definition.get() is not None:
+            return []
+    except ImportError:
+        pass
+    return KEEP.get("pinned") or []
+
+
+def pinned_rows(recent: list[BaseMessage]) -> list[tuple[str, str]]:
+    """The messages the user pinned, as (role, text). One that is still whole among the recent
+    messages is left out: it is there word for word already."""
+    here = " ".join("\n".join(_text(m.content) for m in recent if isinstance(m, (HumanMessage, AIMessage))).split())
+    rows = []
+    for row in _pins():
+        row = row if isinstance(row, dict) else {"text": row}
+        text = str(row.get("text") or "").strip()
+        probe = " ".join(text.split())
+        # A few words could be found anywhere; only a longer text is looked for.
+        if not text or (len(probe) >= 40 and probe[:400] in here):
+            continue
+        rows.append(("assistant" if row.get("role") == "assistant" else "user", text.replace("</pinned>", "</ pinned>")))
+    return rows
+
+
+def pinned_section(rows: list[tuple[str, str]], budget: int) -> str:
+    """Pinned messages word for word; together they take at most the budget, the long ones
+    shortened equally and marked as excerpts."""
+    if not rows:
+        return ""
+    share = _shares([count_tokens(text) for _, text in rows], max(64, budget))
+    body = "\n".join(f"{number}. [{role}] {_clip_tokens(text, share)}" for number, (role, text) in enumerate(rows, 1))
+    return f"{PINNED_HEAD}\n<pinned>\n{body}\n</pinned>"
+
+
+def saved_outputs_section(messages: list[BaseMessage], budget: int) -> str:
+    """Where the full text of large tool results is, so that one folded into the summary can
+    still be read."""
+    calls = _call_index(messages)
+    rows = []
+    for message in messages:
+        saved = _saved(_text(message.content)) if isinstance(message, ToolMessage) else None
+        if saved:
+            label = _clip_tokens(_call_label(calls.get(message.tool_call_id), message.name or "tool"), 60).replace("\n[excerpt]", " …")
+            rows.append(f"- {label}: {saved[1]} ({saved[0]} characters)")
+    if not rows:
+        return ""
+    return ("## Saved tool outputs\nThe full text of these results is still in files: read the part you need with "
+            "read_file, or search it with grep_search.\n" + _clip_tokens("\n".join(rows[-60:]), budget))
+
+
+def _archive(older: list[BaseMessage]) -> str:
+    """Saves the messages a summary is about to replace, in full, and returns the file's path;
+    "" when the host keeps none. The summary there was before is among them, and it names the
+    file before this one, so the files form a chain back to the start."""
+    if not KEEP.get("archive") or not older:
+        return ""
+    try:
+        from agent_sim.core.tool_results import get_session_dir
+        folder = get_session_dir() / "compacted"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{len(list(folder.glob('*.md'))) + 1:03d}.md"
+        path.write_text("\n\n".join(message_text(message) for message in older), encoding="utf-8")
+        return str(path)
+    except OSError as error:
+        _ignored("core/summarize.py:archive", error)
+        return ""
+
+
+def _unarchive(path: str) -> None:
+    """A compaction that changed nothing leaves no file behind."""
+    if path:
+        try:
+            from pathlib import Path
+            Path(path).unlink(missing_ok=True)
+        except OSError as error:
+            _ignored("core/summarize.py:unarchive", error)
 
 
 def extractive_summary(messages: list[BaseMessage], max_tokens: int = 4096) -> str:
@@ -381,6 +505,7 @@ Rules:
 - Where facts changed over time, state the latest one.
 - Write in the language the user writes in. Be dense: no filler, no repetition.
 - Do not list the user's messages one by one; they are attached separately, word for word. Capture what they mean.
+- Keep every lead: something noticed but not followed up, a hypothesis not yet checked, an odd or unexplained result, and any name, address, account, key or identifier that may matter later. A lead costs one line here; a lost one costs the whole search again.
 {focus}
 Use these sections, in this order; leave out a section only when it has nothing:
 ## Task and intent
@@ -393,6 +518,8 @@ Each file that matters: path, its role, what was read or changed in it; short co
 Problems met, how they were solved, and corrections the user made.
 ## Progress
 What is done and how it was verified.
+## Leads and open threads
+Each lead on a line of its own: what was seen, where, and what it may mean. Nothing is too small for this list.
 ## Pending
 What remains, open questions, blockers.
 ## Current work
@@ -407,7 +534,8 @@ def _transcript(messages: list[BaseMessage], per_result: int = 1200, per_message
     for message in messages:
         text = _text(message.content)
         if isinstance(message, HumanMessage):
-            rows.append("USER:\n" + _clip_tokens(text, per_message * 2))
+            from agent_sim.core.llm_stream import user_words
+            rows.append("USER:\n" + _clip_tokens(user_words(text), per_message * 2))
         elif isinstance(message, AIMessage):
             row = "ASSISTANT:\n" + _clip_tokens(text, per_message) if text.strip() else "ASSISTANT:"
             for call in message.tool_calls or []:
@@ -505,6 +633,23 @@ async def _ask(model, prompt: str, progress) -> str:
         raise
 
 
+def _focus(instructions: str) -> str:
+    """The user's word on this summary: their standing instructions for every compaction, and
+    what they asked of this one."""
+    standing, asked = str(KEEP.get("instructions") or "").strip(), (instructions or "").strip()
+    lines = ""
+    if standing or asked:
+        lines += ("- The user decides the level of detail: what they ask to keep stays in full (word for word when they "
+                  "say so), what they ask to shorten or drop is shortened or dropped, and the rules above cover the rest.\n")
+    if standing:
+        lines += f"- The user's standing instructions for every compaction: {standing}\n"
+    if asked:
+        lines += f"- The user asked this compaction to focus on: {asked}\n"
+    if _pins():
+        lines += "- The messages the user pinned are attached separately, word for word. Do not repeat them.\n"
+    return lines
+
+
 def _usable(text: str) -> str:
     text = THINK.sub("", text or "").strip()
     if text.startswith("<think>"):
@@ -520,10 +665,22 @@ async def model_summary(model, older: list[BaseMessage], *, budget: int, ctx_lim
         if progress is not None:
             await progress(payload)
 
-    previous = "\n\n".join(_text(m.content) for m in older if isinstance(m, SystemMessage) and m.name == SUMMARY_NAME)
+    # The pinned messages are attached by code each time; the model need not carry them over.
+    previous = PINNED.sub("", "\n\n".join(_text(m.content) for m in older if isinstance(m, SystemMessage) and m.name == SUMMARY_NAME))
     material = [m for m in older if not (isinstance(m, SystemMessage) and m.name == SUMMARY_NAME)]
-    focus = f"- The user asked this compaction to focus on: {instructions.strip()}\n" if instructions.strip() else ""
-    rules = SUMMARY_PROMPT.format(focus=focus)
+    rules = SUMMARY_PROMPT.format(focus=_focus(instructions))
+    writer = SUMMARY_WRITER.get("write")
+    if writer is not None:
+        # The host's way first, such as asking in the chat's own conversation, which the model
+        # server holds in its cache. Whatever goes wrong there, the usual way below still runs.
+        try:
+            written = _usable(await writer(rules=rules, budget=budget, ctx_limit=ctx_limit, older=older, progress=report) or "")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            written = ""
+        if written:
+            return _clip_tokens(written, budget)
     # Room for one request: the summary so far, the rules and one part of the history.
     room = max(3000, min(int(ctx_limit * 0.55), 60000) - budget * 2 - count_tokens(rules))
     parts = _chunks(material, room) if material else []
@@ -577,12 +734,15 @@ def _summary_message(summary: str, note: str = "") -> SystemMessage:
     return SystemMessage(content=(note + "\n" if note else "") + _SUMMARY_HEADER + summary, name=SUMMARY_NAME)
 
 
-def _notice(trigger: str, before: int, context: int) -> str:
+def _notice(trigger: str, before: int, context: int, archive: str = "") -> str:
     """Tells the agent what happened to its context."""
     reason = (f"automatically, because the conversation reached about {before} of the {context} tokens the model can hold"
               if trigger == "auto" else "at the user's request")
+    kept = (f" The replaced messages are saved in full at {archive}: when a detail you need is missing from the "
+            "summary, search that file with grep_search or read the part you need with read_file. Do not read it whole."
+            if archive else "")
     return (f"[Context compacted {reason}. Earlier messages were replaced by the summary below and their tool "
-            "results are gone: re-read a file before you edit it, and do not redo work the summary lists as done.]")
+            f"results are gone: re-read a file before you edit it, and do not redo work the summary lists as done.{kept}]")
 
 
 @dataclass
@@ -598,14 +758,19 @@ class CompactionResult:
     stats: dict = field(default_factory=dict)
 
 
-def _assemble(systems, summary, recent, *, note, older, attach=False):
-    """The compacted history. A model's summary gets the user's messages and the touched
-    files attached by code, so neither depends on the model getting them right."""
-    parts = [summary]
+def _assemble(systems, summary, recent, *, note, older, attach=False, context=0):
+    """The compacted history, the summary's text and how many pinned messages it carries. The
+    pinned messages are attached by code whatever wrote the summary; a model's summary also
+    gets the user's messages, the touched files and the saved results attached, so none of
+    these depends on the model getting them right."""
+    pinned = pinned_rows(recent)
+    # A pinned section the summary brought along from the one before is replaced, not doubled.
+    parts = [PINNED.sub("", summary).strip(), pinned_section(pinned, max(512, context // 8))]
     if attach:
-        parts += [user_messages_section(older, max(256, count_tokens(summary) // 3)), files_section(older, 400)]
+        parts += [user_messages_section(older, max(256, count_tokens(summary) // 3)), files_section(older, 400),
+                  saved_outputs_section(older, 400)]
     body = "\n\n".join(part for part in parts if part)
-    return [*systems, _summary_message(body, note), *_forget_usage(recent)], body
+    return [*systems, _summary_message(body, note), *_forget_usage(recent)], body, len(pinned)
 
 
 def _keep_for(keep, keep_tokens, *, force, before, threshold, overhead):
@@ -663,12 +828,15 @@ def compact_messages(messages: list[BaseMessage], *, ctx_limit: int | None = Non
     older, recent = _pin_request(older, recent)
     recent, cleared = clear_old_tool_results(recent, keep_last=4)
     summary = extractive_summary(older, summary_budget)
-    projected, summary = _assemble(systems, summary, recent, note=_notice(trigger, before, context), older=older)
+    archive = _archive(older)
+    projected, summary, pinned = _assemble(systems, summary, recent, note=_notice(trigger, before, context, archive),
+                                           older=older, context=context)
     after = estimate_tokens(projected) + overhead
     if not force and after >= before:
+        _unarchive(archive)
         return skipped()
     _hook("post_compact", {"before_tokens": before, "after_tokens": after, "summary": summary, "method": "extractive",
-                           "cleared": cleared, "trigger": trigger})
+                           "cleared": cleared, "trigger": trigger, "pinned": pinned, "archive": archive})
     _clear_read_cache()
     return CompactionResult(projected, True, before, after, summary, method="extractive", cleared=cleared)
 
@@ -754,17 +922,20 @@ async def _pipeline(messages, unchanged, skipped, progress, *, model, context, t
     if not summary:
         summary = extractive_summary(older, summary_budget)
         method = "extractive"
-    projected, summary = _assemble(systems, summary, recent, note=_notice(trigger, before, context), older=older,
-                                   attach=method == "model")
+    archive = _archive(older)
+    projected, summary, pinned = _assemble(systems, summary, recent, note=_notice(trigger, before, context, archive),
+                                           older=older, attach=method == "model", context=context)
     after = estimate_tokens(projected) + overhead
     if GAUGE.scale(after) > limit:
         projected, cut = _fit_last_resort(projected, max(1024, round(limit / GAUGE.ratio)))
         after = estimate_tokens(projected) + overhead
     after = GAUGE.scale(after)
     if not force and after >= before:
+        _unarchive(archive)
         return await skipped()
     await _ahook("post_compact", {"before_tokens": before, "after_tokens": after, "summary": summary, "method": method,
-                                  "cleared": cleared, "trigger": trigger, "seconds": round(time.monotonic() - started, 1)})
+                                  "cleared": cleared, "trigger": trigger, "seconds": round(time.monotonic() - started, 1),
+                                  "pinned": pinned, "archive": archive})
     _clear_read_cache()
     return CompactionResult(projected, True, before, after, summary, method=method, cleared=cleared)
 

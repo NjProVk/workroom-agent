@@ -199,8 +199,13 @@ def cut_memory(path, text, later=0):
         them, or the attached files after them."""
         content = str(content or "")
         if content.startswith("Added by the desktop app") and MESSAGE_MARK in content:
-            content = content.split(MESSAGE_MARK, 1)[1]
-        return content.split("\n\n<attached_", 1)[0].strip()
+            # After the last mark: a command of the user's own is marked by the app once, and what
+            # the engine adds to the message marks it again.
+            content = content.rsplit(MESSAGE_MARK, 1)[1]
+        # What the engine put after them and keeps with them: the turn's plan, its working memory.
+        for mark in ("\n\n<attached_", "\n\n## EXECUTION PHASE\n", "\n\n[PERSISTENT WORKING MEMORY"):
+            content = content.split(mark, 1)[0]
+        return content.strip()
 
     for index in range(len(rows) - 1, -1, -1):
         row = rows[index]

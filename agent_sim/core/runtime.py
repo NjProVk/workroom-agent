@@ -11,12 +11,13 @@ import uuid
 from copy import deepcopy
 
 from langchain.agents.middleware.types import AgentMiddleware
-from langchain_core.messages import SystemMessage, ToolMessage
+from langchain_core.messages import RemoveMessage, SystemMessage, ToolMessage
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from agent_sim.core.observability import session_metrics
 from agent_sim.core.orchestration import ToolOrchestrator
 from agent_sim.core.tool_meta import assemble_tool_pool, get_tool_meta, register_tool
-from agent_sim.core.tool_results import bound_message_batch, bound_result
+from agent_sim.core.tool_results import bound_message_batch, bound_result, fit_fresh_results
 from agent_sim.core.tool_search import STABLE_TOOLS, USE_TOOL, ToolCatalog
 
 _BOOKKEEPING = {"todo_write", "todo_list", "tool_search", "enter_plan_mode", "exit_plan_mode",
@@ -61,6 +62,24 @@ def planning_refusal(name, meta):
     if name in PLANNING_READ_EXTRA or (meta.read_only and not meta.is_mcp and not meta.destructive):
         return ""
     return PLANNING_TOOLS_REFUSED
+
+
+class ToolResultRoom(AgentMiddleware):
+    """Without context compaction nothing makes a conversation shorter. So before each model call
+    the tool results that came since the last one are fitted into what is left of the context: the
+    largest are shown shorter, with their whole text in files (tool_results.fit_fresh_results)."""
+
+    def __init__(self, ctx_limit: int | None = None, overhead: int = 0):
+        self.ctx_limit, self.overhead = ctx_limit, overhead
+
+    def before_model(self, state, runtime):
+        fitted = fit_fresh_results(list(state["messages"]), ctx_limit=self.ctx_limit, overhead=self.overhead)
+        if fitted is None:
+            return None
+        return {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *fitted]}
+
+    async def abefore_model(self, state, runtime):
+        return self.before_model(state, runtime)
 
 
 class ToolRuntimeMiddleware(AgentMiddleware):
@@ -339,11 +358,14 @@ def create_runtime_agent(*, model, tools, system_prompt=None, middleware=None, c
     from agent_sim.core.run_control import get_active_control
     control = get_active_control()
     limit = ctx_limit or getattr(control, "ctx_limit", 0) or getattr(settings, "model_context_tokens", 200_000)
-    compression = []
+    from agent_sim.core.summarize import overhead_of
+    # The system prompt and tool schemas travel with every request but are not messages.
+    overhead = overhead_of(system_prompt, pool)
     if getattr(settings, "context_compression_enabled", False):
-        from agent_sim.core.summarize import overhead_of
-        # The system prompt and tool schemas travel with every request but are not messages.
-        compression = [ContextCompactionMiddleware(model=model, ctx_limit=limit, overhead=overhead_of(system_prompt, pool))]
+        compression = [ContextCompactionMiddleware(model=model, ctx_limit=limit, overhead=overhead)]
+    else:
+        # Not compacted: results too large for what is left of the context are still shown shorter.
+        compression = [ToolResultRoom(ctx_limit=limit, overhead=overhead)]
     return create_agent(model=model, tools=pool, system_prompt=system_prompt,
                         middleware=[*(catchers or [catch_tool_errors_middleware()]),
                                     ToolRuntimeMiddleware(catalog, getattr(settings, "max_tool_concurrency", 10),

@@ -19,16 +19,19 @@ window.ExperimentalSettings = (function experimentalSettings() {
   ];
 
   return { create(host) {
-    const { state, t, escape, icon, field, textArea } = host;
+    const { state, t, escape, icon, field, textArea, checks, phone } = host;
+    /* Experiments that are a switch and, at most, a few usual fields under it. */
+    const SWITCHES = ["compact_through_cache", "task_queue", "task_board", "answer_check", "project_library", "phone_page"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
     /* An experiment's frame: its name and what it is for, a switch, and its settings while it is on. */
     function experiment(name, glyph, title, help, on, body) {
+      const inner = on ? body() : ""; // an experiment that is a switch and nothing else has no body
       return `<section class="experiment${on ? " on" : ""}" data-experiment="${name}">` +
         `<div class="setting-toggle experiment-head"><span><strong data-label>${icon(glyph)}${escape(t(title))}</strong><small data-help>${escape(t(help))}</small></span>` +
         `<input class="switch" type="checkbox" id="toggle-${name}" data-experiment-switch="${name}" ${on ? "checked" : ""} aria-label="${escape(t(title))}"></div>` +
-        (on ? `<div class="experiment-body">${body()}</div>` : "") + `</section>`;
+        (inner ? `<div class="experiment-body">${inner}</div>` : "") + `</section>`;
     }
 
     /* Words in a script the reader does not use, in the model's answer; look-alike letters in its calls. */
@@ -51,14 +54,69 @@ window.ExperimentalSettings = (function experimentalSettings() {
           [["auto", t("scriptGuardWay_auto")], ["prefill", t("scriptGuardWay_prefill")], ["message", t("scriptGuardWay_message")]]));
     }
 
-    function page() {
-      return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(state.settingsDraft);
+    /* A compaction's summary asked at the end of the chat's own last request, where the model server
+       has the conversation in its cache; the usual way stays as the fallback. A switch and nothing else. */
+    function cacheSummary(draft) {
+      return experiment("compact_through_cache", "layers", "cacheSummaryTitle", "cacheSummaryHelp", !!draft.compact_through_cache, () => "");
+    }
+
+    /* Keys, tokens and passwords replaced by placeholders in what a model is sent and put back in
+       what it answers: for models outside the local network, or for local ones too. */
+    let maskMode = "cloud"; // which models, once it is switched on again
+    function secretMask(draft) {
+      const mode = ["cloud", "all"].includes(draft.secret_mask) ? draft.secret_mask : "off";
+      if (mode !== "off") maskMode = mode;
+      const option = (value) => `<option value="${value}" ${value === mode ? "selected" : ""}>${escape(t("secretMask_" + value))}</option>`;
+      return experiment("secret_mask", "lock", "secretMaskTitle", "secretMaskHelp", mode !== "off", () =>
+        `<div class="setting-field"><label for="setting-secret_mask"><span data-label>${escape(t("secretMaskMode"))}</span></label>` +
+        `<select id="setting-secret_mask" data-secret-mask-mode>${option("cloud")}${option("all")}</select>` +
+        `<small data-help>${escape(t("secretMaskModeHelp"))}</small></div>` +
+        textArea("secret_mask_words", "secretMaskWords", "secretMaskWordsHelp", 3));
+    }
+
+    /* Tasks in the sidebar: the queue of tasks done one after another, and the board of chats. */
+    function tasks(draft) {
+      return experiment("task_queue", "list", "queueTitle", "queueHelp", !!draft.task_queue, () => "") +
+        experiment("task_board", "board", "boardTitle", "boardHelp", !!draft.task_board, () => "");
+    }
+
+    /* A project's own commands run before a turn counts as finished; what fails goes back to the agent. */
+    function answerCheck(draft) {
+      return experiment("answer_check", "shield", "checkTitle", "checkHelp", !!draft.answer_check, () => checks.list(draft.answer_checks));
+    }
+
+    /* Documents of a project the agent answers from, naming the page; searched by words, by meaning, or both. */
+    function library(draft) {
+      const meaning = draft.library_mode === "meaning" || draft.library_mode === "both";
+      return experiment("project_library", "books", "libraryTitle", "libraryHelp", !!draft.project_library, () =>
+        field("library_mode", "libraryHow", "libraryHowHelp",
+          [["words", t("libraryMode_words")], ["meaning", t("libraryMode_meaning")], ["both", t("libraryMode_both")]]) +
+        (meaning ? `<div class="field-pair">${field("library_embed_url", "libraryEmbedUrl", "libraryEmbedUrlHelp")}` +
+          `${field("library_embed_model", "libraryEmbedModel", "libraryEmbedModelHelp")}</div>` : ""));
+    }
+
+    /* A page for a phone on the local network: the address, the pairing code, the phones let in. */
+    function phonePage(draft, indexing) {
+      return experiment("phone_page", "phone", "mobileTitle", "mobileHelp", !!draft.phone_page, () => phone.body(indexing));
+    }
+
+    function page(indexing = false) {
+      const draft = state.settingsDraft;
+      return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
+        cacheSummary(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing);
     }
 
     /* What the usual fields do not keep: each experiment's switch, and the guard's choices. */
     function capture() {
       const draft = state.settingsDraft, guard = $('[data-experiment-switch="script_guard"]');
       if (!draft || !guard) return;
+      for (const name of SWITCHES) {
+        const input = $(`[data-experiment-switch="${name}"]`);
+        if (input) draft[name] = input.checked;
+      }
+      const mask = $('[data-experiment-switch="secret_mask"]'), which = $("[data-secret-mask-mode]");
+      if (which) maskMode = which.value;
+      if (mask) draft.secret_mask = mask.checked ? maskMode : "off";
       const mode = $("[data-script-guard-mode]");
       if (mode) guardMode = mode.value;
       draft.script_guard = guard.checked ? guardMode : "off";

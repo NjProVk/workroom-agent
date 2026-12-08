@@ -72,16 +72,26 @@ def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
 
 def detect_provider(url: str, timeout: float = 1.5) -> str:
     """"strata" when the server's /health names Strata (it shares llama.cpp's address and /v1
-    path, so the address cannot tell them apart), else "". The engine asks the same way."""
+    path, so the address cannot tell them apart), or, at the Strata app's own address, where
+    /health is its page, when the list of models names Strata as the owner; else "". The engine
+    asks the same way."""
     root = str(url or "").strip().rstrip("/")
     root = root[:-3] if root.endswith("/v1") else root
-    try:
-        request = urllib.request.Request(root + "/health", headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
-        with urllib.request.urlopen(request, timeout=timeout) as answer:
-            data = json.loads(answer.read(100_000))
-    except (OSError, ValueError):
-        return ""
-    return "strata" if isinstance(data, dict) and str(data.get("service", "")).lower() == "strata" else ""
+
+    def ask(address):
+        try:
+            request = urllib.request.Request(address, headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
+            with urllib.request.urlopen(request, timeout=timeout) as answer:
+                return json.loads(answer.read(1_000_000))
+        except (OSError, ValueError):
+            return None
+
+    data = ask(root + "/health")
+    if isinstance(data, dict) and str(data.get("service", "")).lower() == "strata":
+        return "strata"
+    rows = (ask(models_url(url)) or {}).get("data") if root.startswith(("http://", "https://")) else None
+    rows = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    return "strata" if rows and all(str(row.get("owned_by", "")).lower() == "strata" for row in rows) else ""
 
 
 def detect_local(timeout: float = 1.5) -> list[dict]:

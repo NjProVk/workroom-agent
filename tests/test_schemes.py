@@ -533,6 +533,22 @@ def test_a_scheme_is_drawn_linked_and_run_from_its_canvas():
             expect(kind).to_have_value("decide")
             expect(inspector).to_contain_text("Напиши простыми словами")
             expect(canvas.locator(".scheme-link[data-link]").nth(2)).to_contain_text("“Ревьюер нашёл дыру в плане”")
+            expect(canvas.locator("[data-link-label]").nth(2)).to_have_text("3. “Ревьюер нашёл дыру в плане”")
+            # Each link's words: over every line (drawn after all of them), at the middle of their own
+            # line wherever the blocks stand.
+            placed = page.evaluate("""() => {
+              const svg = document.getElementById('scheme-links');
+              const children = [...svg.children];
+              const lastLine = Math.max(...children.map((node, index) => node.matches('.scheme-link') ? index : -1));
+              const firstWords = children.findIndex((node) => node.matches('.scheme-link-label'));
+              const gaps = [...svg.querySelectorAll('[data-link-label]')].map((node) => {
+                const line = svg.querySelector(`.scheme-link[data-link="${node.dataset.linkLabel}"] .line`);
+                const middle = line.getPointAtLength(line.getTotalLength() / 2), text = node.querySelector('text');
+                return Math.hypot(middle.x - Number(text.getAttribute('x')), middle.y - Number(text.getAttribute('y')));
+              });
+              return { above: firstWords > lastLine, farthest: Math.max(...gaps) };
+            }""")
+            assert placed["above"] and placed["farthest"] < 30, placed
             inspector.locator('[data-scheme-field="link.context"]').select_option("fresh")
             # A block's tools: only the chosen ones.
             blocks.nth(1).locator(".scheme-block-head").click()

@@ -52,6 +52,41 @@ def test_the_plan_is_made_with_the_executors_own_request(tmp_path, api):
 
 
 @ENGINE
+@pytest.mark.parametrize("planning", [True, False])
+def test_each_turn_starts_with_the_request_of_the_turn_before(tmp_path, api, planning):
+    """A model server holds a conversation's states where earlier requests ended (Strata, llama.cpp
+    on hybrid models): a request that rewrites anything before that is read again in full. So the
+    history keeps the user's message as it was sent, with its plan and working memory, and each
+    turn's requests begin with the first working request of the turn before."""
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions", extra_options={"persistent_memory": True})
+    try:
+        for text in ("Create result.txt", "Create result.txt again", "And once more"):
+            client.send(type="send", text=text, planning=planning)
+            client.until("turn_finished")
+        turns, current = [], None
+        for request in api.requests:
+            if not request.get("tools"):
+                continue  # the app's own requests beside the chat (a title)
+            asked = next(str(message.get("content")) for message in request["messages"] if message["role"] == "user"
+                         and message is [row for row in request["messages"] if row["role"] == "user"][-1])
+            if current is None or not asked.startswith(current["asked"]):
+                current = {"asked": asked.split("\n\n## EXECUTION PHASE")[0].split("\n\n[SYSTEM: PLANNING PHASE")[0], "requests": []}
+                turns.append(current)
+            current["requests"].append(request)
+        assert len(turns) == 3, [turn["asked"][:40] for turn in turns]
+        for before, after in zip(turns, turns[1:]):
+            # The first request that works (not the plan): it carries the plan and the working memory.
+            working = next(request for request in before["requests"]
+                           if "PLANNING PHASE" not in str(request["messages"][-1].get("content")))
+            for request in after["requests"]:
+                assert request["messages"][:len(working["messages"])] == working["messages"]
+        kept = [str(message.get("content")) for message in turns[-1]["requests"][0]["messages"] if message["role"] == "user"]
+        assert ("<plan>" in kept[0]) is planning and "PERSISTENT WORKING MEMORY" in kept[1]
+    finally:
+        client.close()
+
+
+@ENGINE
 def test_the_planner_of_before_has_its_own_prompt_when_switched_off(tmp_path, api):
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions",
                     extra_options={"planning_shared_prefix": False})

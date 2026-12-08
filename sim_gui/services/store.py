@@ -323,8 +323,11 @@ def apply_event(session: dict, event: dict) -> None:
     elif kind == "tool_result":
         data = payload if isinstance(payload, dict) else {"content": str(payload)}
         call_id = data.get("call_id") or data.get("tool_call_id")
-        block = next((b for b in blocks if b["type"] == "tool" and b["state"] == "running"
-                      and ((call_id and b.get("call_id") == call_id) or (not call_id and b["name"] == data.get("name")))), None)
+        running = [b for b in blocks if b["type"] == "tool" and b["state"] == "running"]
+        # By the call's id; by the tool's name only where one side has no id (a result with an id
+        # is never given to another call that has its own).
+        block = next((b for b in running if call_id and b.get("call_id") == call_id), None) or next(
+            (b for b in running if b["name"] == data.get("name") and not (call_id and b.get("call_id"))), None)
         if block is None:
             block = {"type": "tool", "name": data.get("name", "tool"), "args": {}}
             blocks.append(block)
@@ -353,5 +356,8 @@ def apply_event(session: dict, event: dict) -> None:
         messages[-1]["cancelled"] = True
     elif kind == "done":
         # AgentModel.done is a memory summary including traces; never replace streamed prose with it.
-        if not any(b["type"] == "content" for b in blocks) and payload and not any(b["type"] == "tool" for b in blocks):
+        # A turn the user stopped says so by itself: the engine's note for its memory ("Task completed.
+        # [Interrupted by user ...]", in English) is not its answer.
+        if not any(b["type"] == "content" for b in blocks) and payload and not any(b["type"] == "tool" for b in blocks) \
+                and not messages[-1].get("cancelled"):
             blocks.append({"type": "content", "text": str(payload)})

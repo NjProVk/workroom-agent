@@ -98,6 +98,37 @@ def test_stream_state_knows_when_the_model_is_thinking():
     assert "hmm" in body["messages"][-1]["content"] and body["stream"] is True
 
 
+def test_the_token_counts_of_a_call_are_reported_once(monkeypatch):
+    """Strata counts one call in two events: the timings with the answer's last piece, then the
+    usage on its own. Reported twice, the second looked like a call that lost the server's cache."""
+    from sim_gui.engine import model_gate
+    import json as js
+
+    seen = []
+    monkeypatch.setattr(model_gate.USAGE, "listener", lambda url, usage: seen.append(usage))
+
+    def line(data):
+        return b"data: " + js.dumps(data).encode()
+
+    state = model_gate.StreamState("http://127.0.0.1:1/v1/chat/completions", {"cause": "", "kept": 0})
+    state.observe(line({"choices": [{"delta": {"content": "ok"}}]}))
+    state.observe(line({"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"cache_n": 100, "prompt_n": 26, "predicted_n": 2}}))
+    state.observe(line({"choices": [], "usage": {"prompt_tokens": 126, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 100}}}))
+    assert seen == []
+    state.observe(b"data: [DONE]")  # handed on here: the client closes the stream right after it
+    assert len(seen) == 1
+    state.finish()
+    assert [(row["prompt"], row["completion"], row["cached"], row["fresh"]) for row in seen] == [(126, 2, 100, 26)]
+    # A server that counts in every piece, and a stream that ends without [DONE]: the last figures, at its end.
+    seen.clear()
+    cut = model_gate.StreamState("http://127.0.0.1:1/v1/chat/completions", {})
+    cut.observe(line({"choices": [{"delta": {"content": "a"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 1}}))
+    cut.observe(line({"choices": [{"delta": {"content": "b"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 2}}))
+    assert seen == []
+    cut.finish()
+    assert [(row["prompt"], row["completion"]) for row in seen] == [(10, 2)]
+
+
 def test_a_stop_request_does_not_outlive_the_answer(monkeypatch):
     from sim_gui.engine import model_gate
     stop = model_gate.ThinkingStop()

@@ -171,6 +171,19 @@ def new_openrouter_session_id() -> str:
     return f"agent-sim-{uuid.uuid4().hex}"
 
 
+# What a turn puts at the end of the user's message, kept with it in the history (the plan, the
+# working memory): not the user's own words, so summaries and edits leave them out.
+TURN_BLOCKS = ("\n\n## EXECUTION PHASE\n", "\n\n[PERSISTENT WORKING MEMORY")
+
+
+def user_words(text: str) -> str:
+    """A user message without what the turn added at its end."""
+    text = str(text or "")
+    for mark in TURN_BLOCKS:
+        text = text.split(mark, 1)[0]
+    return text
+
+
 def attach_plan_to_last_human(messages: list, plan: str) -> list:
     """Put the per-turn plan on the last user message so the system prefix stays cacheable."""
     plan = (plan or "").strip()

@@ -275,6 +275,9 @@
     $$("[data-i18n-title]").forEach((element) => { element.title = t(element.dataset.i18nTitle); });
     $$("[data-i18n-label]").forEach((element) => element.setAttribute("aria-label", t(element.dataset.i18nLabel)));
     controls.updateShortcutLabels();
+    // The sidebar's links to what Settings -> Experimental switches on.
+    tasksPage.link();
+    projectLibrary.link();
     $("#prompt").placeholder = t(
       isRunning() ? "steerPlaceholder" : "placeholder",
     );
@@ -562,7 +565,10 @@
 
   function renderRunStatus() {
     const running = isRunning();
-    $("#run-status").classList.toggle("hidden", !running);
+    // The turn is over, but its project's check still runs (Settings -> Experimental).
+    const checking = running ? "" : answerChecks.running();
+    $("#run-status").classList.toggle("hidden", !running && !checking);
+    if (checking) setMarkup($("#run-status"), checking);
     if (!running) return;
     const status = state.current.status;
     const label = t(status === "starting" ? "starting" : status === "waiting" ? "waiting" : state.current.stats?.model_queued ? "modelQueued" : "running");
@@ -867,6 +873,11 @@
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
     media: (root, chat) => chatMedia.enhance(root, chat),
+    // A project's check at the end of an answer (Settings -> Experimental).
+    check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
+    // The library's passages an answer cites: marks in its text, and the passages under it.
+    cite: (root, message) => ProjectLibrary.cite(root, message, t),
+    sources: (message) => ProjectLibrary.footer(message, { t, escape }),
     defer: () => { renderDeferred = true; },
     error: (exc) => toast(exc.message || String(exc), true),
     // A button in the agent's visual (sendPrompt): the text goes into the message box, after what
@@ -885,7 +896,18 @@
   const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty });
-  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea });
+  // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
+  // the answer, its library, the page for a phone.
+  const settingsRedraw = () => { captureSettings(); renderSettings(); };
+  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, closeModal: () => closeModal(),
+    openChat: (id) => selectSession(id) });
+  const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
+    closePopover: () => closePopover() });
+  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, openSettings: (tab) => settingsModal(tab) });
+  const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
+  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, checks: answerChecks, phone: phonePage });
+  const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
+  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast });
   /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
@@ -926,6 +948,9 @@
       if (message) setTimeout(() => revealMessage(message), 80);
     } });
   const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send() });
+  // Answers read aloud: the button under an answer follows what is being read.
+  const speech = SpeechOutput.create({ state, rpc, t, toast, changed: () => { if (state.current) renderConversation(); } });
+  const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast });
   const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, closeModal: () => closeModal(),
@@ -1373,6 +1398,8 @@
         editable: !isRunning(),
         forkable: true,
         bookmarks: true,
+        speech: !!state.settings.speech_enabled,
+        speaking: speech.active(),
         regenerate: true,
         variants: true,
         continuation: session.messages.at(-1)?.id,
@@ -1889,11 +1916,27 @@
       settingsModal("skills");
       return;
     }
+    // The user's own command (Settings -> Commands). One that only fills the field is filled in here
+    // and waits to be finished by hand; one that starts a chat leaves the open chat as it is; any
+    // other goes like a message, and the app puts the command's text in its place.
+    const own = ownCommands.find(text);
+    if (own && own.action === "insert") {
+      try {
+        const filled = await rpc("command_expand", { id: state.current?.id || "", text, open_file: state.openFile?.path || "" });
+        $("#command-picker").classList.add("hidden");
+        setPrompt(filled.text);
+        saveDraft();
+      } catch (error) {
+        toast(error.message, true);
+      }
+      return;
+    }
+    const fresh = !!own && own.action === "chat";
     // Without a folder the app makes a temporary one for the chat.
     const delay = sendDelay();
-    if (!delay) return dispatch(text);
+    if (!delay) return dispatch(text, fresh);
     closePopover();
-    state.pendingSend = { delay, text, timer: setTimeout(sendNow, delay) };
+    state.pendingSend = { delay, text, fresh, timer: setTimeout(sendNow, delay) };
     renderComposer();
   }
   function sendNow() {
@@ -1901,10 +1944,11 @@
     if (!waiting) return;
     clearTimeout(waiting.timer);
     state.pendingSend = null;
-    dispatch(waiting.text);
+    dispatch(waiting.text, waiting.fresh);
   }
 
-  async function dispatch(text) {
+  /* fresh: the message starts a chat of its own, whichever chat is open. */
+  async function dispatch(text, fresh = false) {
     if (sending) return;
     sending = true;
     renderComposer();
@@ -1913,8 +1957,10 @@
       const oldDraftKey = draftKey();
       const written = { text: $("#prompt").value, attachments: [...state.attachments], images: [...state.images], files: [...state.files] };
       const session = await rpc("send", {
-        id: state.current?.id,
+        id: fresh ? undefined : state.current?.id,
         text,
+        // For a command of the user's own that names the open file.
+        open_file: state.openFile?.path || "",
         model: state.model,
         permission_mode: state.permission,
         attachments: state.attachments.map((file) => file.path),
@@ -2148,6 +2194,9 @@
     if (session.workspace_id) moves.push(`<button class="menu-item" data-action="session-move" data-id="${escape(session.id)}" data-workspace="">${icon("close")}<span>${escape(t("removeFromWorkspace"))}</span></button>`);
     menu.push(["session-choose", "check", t(state.selected.has(session.id) ? "bulkUnchoose" : "bulkChoose")]);
     if (session.worktree) menu.push(["worktree-merge", "diff", t("worktreeMerge")], ["worktree-remove", "trash", t("worktreeRemove")]);
+    // The project's check before the answer, set for the open chat's project.
+    if (state.settings.answer_check && state.current && session.id === state.current.id && !session.temporary)
+      menu.push(["check-open", "shield", t("checkMenu")]);
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
       menu.splice(1, 0, ["split-open", "panel-right", t("splitOpen")]);
     popover(anchor, menu.map(([action, ic, label]) =>
@@ -2293,6 +2342,9 @@
   async function refreshDetails() {
     state.openFile = null;
     if (state.tab === "sources" && !research.hasSources()) state.tab = "changes";
+    // A pinned panel is shown beside the chat, not in the side panel too: drawn in both places,
+    // its blocks would move from one to the other and be lost with whichever went first.
+    if (isPinned(state.tab)) state.tab = ["changes", "files", "activity", "subagents", "browser"].find((name) => !isPinned(name)) || state.tab;
     const generation = ++state.panelGeneration;
     $("#pin-panel").hidden = state.tab === "sources";  // a list of one chat's sources is not a panel to keep beside every chat
     $$(".details-tabs button").forEach((button) =>
@@ -2345,6 +2397,11 @@
         : state.tab === "changes"
           ? t("changes")
           : t("activity");
+    if (state.tab === "activity") {
+      // Drawn over what is there: the blocks' frames stay (replaced, they would load again and blink).
+      renderActivity();
+      return;
+    }
     freshDetails().innerHTML =
       `<div class="sidebar-empty">${escape(t("loading"))}</div>`;
     try {
@@ -2557,7 +2614,8 @@
     "desktop-notify-test", "make-shortcut",
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
-    "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day"]);
+    "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
+    "check-add", "check-edit", "phone-code", "phone-revoke", "phone-refresh"]);
   let pressedOn = null;
   document.addEventListener("pointerdown", (event) => { pressedOn = event.target; }, true);
   // "Reset" keeps the focus where it is: leaving a field applies it (a new text size moves the
@@ -2739,6 +2797,8 @@
       busy && ["stop", t("shortcutStop"), key("stop"), () => stopRun()],
       ["trash", t("trash"), "", () => clickAction("trash")],
       ["book", t("notebook"), "", () => clickAction("notebook")],
+      (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
+      state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
       ["files", t("projectInstructions"), "", () => clickAction("instructions")],
       ["import", t("importSession"), "", () => clickAction("import")],
     ].filter(Boolean).map(([ic, label, hint, run]) => ({ icon: ic, label, hint, run, group: "" }));
@@ -3133,6 +3193,8 @@
     externals.capture();
     research.capture();
     experimental.capture();
+    ownCommands.capture();
+    modelServers.capture();
     schedulePage.capture();
     personalPages.capture();
     if ($("[data-extension-toggle]")) {
@@ -3239,7 +3301,10 @@
     closePopover();
     state.settingsTab = tab;
     prompts.reset();
+    ownCommands.reset();
+    modelServers.reset();
     schedulePage.reset(); // the last and next runs are asked again
+    phonePage.reset();
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
@@ -3494,8 +3559,8 @@
   const SETTINGS_GROUPS = [
     ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "settings"], ["voice", "mic"]]],
-    ["model", [["provider", "globe"], ["generation", "activity"]]],
-    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
+    ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
+    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
       ["schedules", "clock"], ["webhooks", "link"]]],
     ["tools", [["mcp", "plug"], ["builtins", "terminal"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
       ["extensions", "layers"]]],
@@ -3765,6 +3830,8 @@
             "compressionHelp",
           ) +
           field("compact_trigger_percent", "compactTrigger", "compactTriggerHelp", null, "number") +
+          textArea("compact_instructions", "compactInstructions", "compactInstructionsHelp", 3) +
+          toggle("compact_archive", "compactArchive", "compactArchiveHelp") +
           toggle("background_auto_continue", "backgroundAutoContinue", "backgroundAutoContinueHelp") +
           toggle("steering_wait", "steeringWait", "steeringWaitHelp") +
           field("ask_user_timeout", "askUserTimeout", "askUserTimeoutHelp", [
@@ -3933,7 +4000,18 @@
           field("voice_language", "voiceLanguage", "voiceLanguageHelp") +
           field("voice_model", "voiceModel", "voiceModelHelp") +
           `</div>` +
-          toggle("voice_auto_send", "voiceAutoSend", "voiceAutoSendHelp");
+          toggle("voice_auto_send", "voiceAutoSend", "voiceAutoSendHelp") +
+          // The other way round: answers read aloud, by the system's voices or a speech server.
+          `<h4 class="skill-heading">${escape(t("speechTitle"))}</h4>` +
+          toggle("speech_enabled", "speechEnabled", "speechEnabledHelp") +
+          field("speech_engine", "speechEngine", "speechEngineHelp", [["system", t("speechEngine_system")], ["server", t("speechEngine_server")]]) +
+          field("speech_url", "speechUrl", "speechUrlHelp") +
+          `<div class="field-pair">` +
+          field("speech_model", "speechModel", "") +
+          field("speech_voice", "speechVoice", "speechVoiceHelp") +
+          `</div>` +
+          field("speech_rate", "speechRate", "", null, "number") +
+          toggle("speech_auto", "speechAuto", "speechAutoHelp");
         break;
       case "hooks":
         html += hooksPage();
@@ -3953,6 +4031,14 @@
         break;
       case "prompts":
         html += prompts.page();
+        break;
+      case "commands":
+        // The user's own slash commands (commands.js).
+        html += ownCommands.page();
+        break;
+      case "servers":
+        // Model servers the app starts itself (servers.js).
+        html += modelServers.page();
         break;
       case "external":
         html += externals.page(toggle, field);
@@ -3993,7 +4079,7 @@
         break;
       case "experimental":
         // Things being tried out, each in a section of its own (experimental.js).
-        html += experimental.page();
+        html += experimental.page(indexing);
         break;
       case "about":
         html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail">Desktop ${escape(state.version || "")} · Python 3 · PySide6 / Qt</div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
@@ -4079,6 +4165,7 @@
     if (saving) return false;
     captureSettings();
     prompts.flush();
+    ownCommands.flush();
     saving = true;
     const button = $("#save-settings");
     if (button) button.disabled = true;
@@ -4088,6 +4175,7 @@
       state.permission = state.settings.permission_mode;
       state.settingsDraft = draftOf(state.settings);
       state.settingsTouched = false; // saved: nothing left to lose
+      phonePage.reset(); // its server was started, stopped or moved by what was saved
       iconsChanged();
       applyTheme();
       translateStatic();
@@ -4111,7 +4199,7 @@
   const commands = [
     ["/goal ", "commandGoal"],
     ["/goal clear", "commandGoalClear"],
-    ["/compact", "commandCompact"],
+    ["/compact ", "commandCompact"],
     ["/stats", "commandStats"],
     ["/cost", "commandCost"],
     ["/plan status", "commandPlanStatus"],
@@ -4138,7 +4226,10 @@
     }
     const skills = (Array.isArray(state.catalog?.skills) ? state.catalog.skills : []).filter((skill) => !skill.overridden)
       .map((skill) => ["/" + skill.name + " ", skill.description || t("commandSkill"), true]);
-    const all = [...commands, ["/skills", "commandSkills"], ...skills];
+    // The user's own commands (Settings -> Commands) come before the skills, and win over a skill of their name.
+    const own = ownCommands.picker();
+    const taken = new Set(own.map(([command]) => command));
+    const all = [...commands, ["/skills", "commandSkills"], ...own, ...skills.filter(([command]) => !taken.has(command))];
     const matches =
       value.startsWith("/") && !value.includes("\n")
         ? all.filter(([command]) => command.startsWith(value)).slice(0, 14)
@@ -4148,7 +4239,7 @@
       .map(
         ([command, description, skill]) =>
           `<button data-action="command-select" data-value="${escape(command)}"><span>${escape(command)}</span>` +
-          (skill ? `<em class="command-skill">${escape(t("commandSkillBadge"))}</em>` : "") +
+          (skill ? `<em class="command-skill">${escape(t(skill === "own" ? "commandOwnBadge" : "commandSkillBadge"))}</em>` : "") +
           `<small>${escape(skill ? description : t(description))}</small></button>`,
       )
       .join("");
@@ -4197,6 +4288,8 @@
       rows.push(["message-fork", "git-branch", "forkChat"]);
     if (record && (record.role !== "assistant" || record.complete))
       rows.push(["message-bookmark", "bookmark", record.bookmark ? "bookmarkRemove" : "bookmarkAdd"]);
+    if (record && record.role !== "steering" && (record.role !== "assistant" || record.complete))
+      rows.push(["message-pin", "pin", record.pinned ? "pinRemove" : "pinAdd"]);
     if (message && !isRunning() && !message.classList.contains("steering"))
       rows.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
     const actions = rows.map(([action, ic, label]) =>
@@ -4244,7 +4337,11 @@
         renderSidebar();
         return;
       }
-      if (await prompts.handle(action, button.dataset) || await externals.handle(action, button.dataset) ||
+      if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
+          await modelServers.handle(action, button.dataset) ||
+          await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) ||
+          await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
+          await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
@@ -4587,6 +4684,20 @@
           const on = !message.bookmark;
           await rpc("bookmark", { id: state.current.id, message_id: message.id, value: on });
           toast(t(on ? "bookmarkAdded" : "bookmarkRemoved"));
+          break;
+        }
+        case "message-pin": {
+          closePopover();
+          const message = state.current.messages.find((row) => row.id === button.dataset.id);
+          if (!message) break;
+          const on = !message.pinned;
+          await rpc("pin_message", { id: state.current.id, message_id: message.id, value: on });
+          toast(t(on ? "pinAdded" : "pinRemoved"));
+          break;
+        }
+        case "message-speak": {
+          const message = state.current?.messages.find((row) => row.id === button.dataset.id);
+          if (message) speech.speak(message.id, answerText(message));
           break;
         }
         case "bookmarks-open":
@@ -5166,6 +5277,11 @@
       renderSettings();
       $(`[data-experiment-switch="${event.target.dataset.experimentSwitch}"]`)?.focus();
     }
+    // The library's way of searching shows the fields of its embeddings address.
+    if (event.target.dataset?.setting === "library_mode") {
+      captureSettings();
+      renderSettings();
+    }
     // A research profile's depth and answer format show their own help and fields.
     if (["depth", "format"].includes(event.target.dataset?.rp)) {
       research.capture();
@@ -5453,12 +5569,26 @@
       renderAgentTray();  // the tabs above the chat: their sides and pins
       queueRender();  // what the chat shows around its messages (cache, variants, task list, outline)
     } else if (event.type === "terminal") terminalPage.receive(event.payload);
-    else if (event.type === "attention") desktopNotify(event.payload).catch(() => {});
+    else if (event.type === "attention") {
+      desktopNotify(event.payload).catch(() => {});
+      // Settings -> Voice input: the answer that has just ended in the open chat is read aloud.
+      const done = event.payload || {};
+      if (done.kind === "finished" && !done.failed && state.settings.speech_enabled && state.settings.speech_auto &&
+          state.current?.id === done.id) {
+        const answer = [...state.current.messages].reverse().find((row) => row.role === "assistant" && row.complete);
+        if (answer && speech.active() !== answer.id) speech.speak(answer.id, answerText(answer));
+      }
+    }
     else if (event.type === "schedules") schedulePage.update(event.payload);
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
     else if (event.type === "update") setup.showUpdate(event.payload);
     else if (event.type === "scheme_error") toast(event.payload, true);
     else if (event.type === "schemes") schemesPage.update(event.payload);
+    else if (event.type === "servers") modelServers.update(event.payload);
+    else if (event.type === "queue") tasksPage.update(event.payload);
+    else if (event.type === "queue_done") tasksPage.finished(event.payload);
+    else if (event.type === "library") projectLibrary.update(event.payload);
+    else if (event.type === "phone") phonePage.update(event.payload);
   }
 
   /* Desktop notifications (Settings -> Notifications) while the window is not in front: a turn
@@ -5623,13 +5753,19 @@
         event.returnValue = "";
       }
     });
-  } else if (window.qt?.webChannelTransport)
-    new QWebChannel(qt.webChannelTransport, (channel) =>
-      boot(channel.objects.desktop).catch((error) =>
-        toast(error.message, true),
-      ),
-    );
-  else {
+  } else if (window.qt?.webChannelTransport) {
+    const open = () => new QWebChannel(qt.webChannelTransport, (channel) =>
+      boot(channel.objects.desktop).catch((error) => toast(error.message, true)));
+    if (window.QWebChannel) open();
+    else {
+      // The Qt window's own channel script, asked for only there: a browser has no qrc: to load it from.
+      const script = document.createElement("script");
+      script.src = "qrc:///qtwebchannel/qwebchannel.js";
+      script.onload = open;
+      script.onerror = () => toast("Connection failed", true);
+      document.head.append(script);
+    }
+  } else {
     Icons.hydrate();
     translateStatic();
     $("#prompt").disabled = true;

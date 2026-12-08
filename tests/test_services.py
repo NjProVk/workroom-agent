@@ -42,6 +42,30 @@ def test_sessions_survive_restart_and_preserve_tool_results(tmp_path):
     reopened.close()
 
 
+def test_a_tool_result_goes_to_its_own_call(tmp_path):
+    """Two calls of one tool in a step: each result finds its call by the id, and a result with an
+    id is never given to another call that has its own. Without an id the name pairs them."""
+    store = Store(tmp_path)
+    session = store.create(str(tmp_path), {})
+    for kind, payload in [
+        ("tool_call", {"name": "read_file", "args": {"path": "a.py"}, "call_id": "a"}),
+        ("tool_call", {"name": "read_file", "args": {"path": "b.py"}, "call_id": "b"}),
+        ("tool_result", {"name": "read_file", "call_id": "gone", "content": "Nobody's"}),
+        ("tool_result", {"name": "read_file", "call_id": "b", "content": "B"}),
+        ("tool_call", {"name": "grep", "args": {"pattern": "x"}}),
+        ("tool_result", {"name": "grep", "call_id": "g", "content": "G"}),
+        ("tool_call", {"name": "list_directory", "args": {"path": "."}, "call_id": "l"}),
+        ("tool_result", {"name": "list_directory", "content": "L"}),
+    ]:
+        apply_event(session, {"type": kind, "payload": payload})
+    blocks = session["messages"][-1]["blocks"]
+    assert [(block["args"].get("path"), block["state"], block["result"]) for block in blocks if block["name"] == "read_file"] == [
+        ("a.py", "running", ""), ("b.py", "done", "B"), (None, "done", "Nobody's")]
+    assert [(block["args"], block["result"]) for block in blocks if block["name"] == "grep"] == [({"pattern": "x"}, "G")]
+    assert [(block["args"], block["result"]) for block in blocks if block["name"] == "list_directory"] == [({"path": "."}, "L")]
+    store.close()
+
+
 def test_question_clears_after_process_crash(tmp_path):
     store = Store(tmp_path)
     session = store.create(str(tmp_path), {})

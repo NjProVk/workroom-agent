@@ -92,19 +92,23 @@ def test_ini_and_explicit_cli_switches_override_in_both_directions(monkeypatch, 
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_large_result_and_batch_reach_model_whole_unless_compression_enabled(local_settings, enabled, tmp_path):
+def test_a_large_result_is_saved_whole_and_shown_in_part_with_compression_or_without(local_settings, enabled, tmp_path):
     settings, _ = local_settings
     settings.context_compression_enabled = enabled
-    text = "original full stdout\n" * 15000
+    text = "original full stdout\n" * 15000  # 315,000 characters
     source = ToolMessage(content=text, name="run_command", tool_call_id="output")
     result = tool_results.bound_message_batch([source])[0]
+    # Either way nothing is lost, and the context is not flooded.
+    assert "<persisted-output>" in result.content
+    path = next((tmp_path / "session" / "tool-results").glob("*.txt"))
+    assert path.read_text(encoding="utf-8") == text
     if enabled:
-        assert "<persisted-output>" in result.content and len(result.content) < 4000
-        path = next((tmp_path / "session" / "tool-results").glob("*.txt"))
-        assert path.read_text(encoding="utf-8") == text
+        assert len(result.content) < 4000  # compaction on: a short preview
     else:
-        assert result is source and result.content == text
-        assert not (tmp_path / "session" / "tool-results").exists()
+        # Compaction off: about 20,000 tokens of its start, and where to read on.
+        assert 70_000 < len(result.content) <= 80_000 and "read_file from line " in result.content
+        middling = ToolMessage(content="original full stdout\n" * 3000, name="run_command", tool_call_id="middling")
+        assert tool_results.bound_message_batch([middling])[0] is middling  # 63,000 characters come whole
 
 
 def history():

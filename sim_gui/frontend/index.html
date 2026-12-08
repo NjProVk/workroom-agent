@@ -11,7 +11,6 @@
     <title>Workroom Agent</title>
     <link rel="icon" href="favicon.png" />
     <link rel="stylesheet" href="styles.css" />
-    <script defer src="qrc:///qtwebchannel/qwebchannel.js"></script>
     <script defer src="vendor/marked.js"></script>
     <script defer src="vendor/purify.js"></script>
     <script defer src="icons.js"></script>
@@ -22,6 +21,13 @@
     <script defer src="sidebar.js"></script>
     <script defer src="browser.js"></script>
     <script defer src="prompts.js"></script>
+    <script defer src="commands.js"></script>
+    <script defer src="speech.js"></script>
+    <script defer src="servers.js"></script>
+    <script defer src="tasks.js"></script>
+    <script defer src="checks.js"></script>
+    <script defer src="library.js"></script>
+    <script defer src="phonepage.js"></script>
     <script defer src="prompt_markdown.js"></script>
     <script defer src="themes.js"></script>
     <script defer src="external.js"></script>
@@ -99,6 +105,8 @@
           <button class="sidebar-link" data-action="bookmarks-open" data-scope="all" data-i18n-title="bookmarks"><span data-icon="bookmark"></span><span data-i18n="bookmarks"></span></button>
           <button class="sidebar-link" data-action="notebook" data-i18n-title="notebook"><span data-icon="book"></span><span data-i18n="notebook"></span></button>
           <button class="sidebar-link" data-action="schemes-open" data-i18n-title="schemes"><span data-icon="layers"></span><span data-i18n="schemes"></span></button>
+          <button class="sidebar-link" data-action="tasks-open-window" id="tasks-link" data-i18n-title="tasks" hidden><span data-icon="board"></span><span data-i18n="tasks"></span></button>
+          <button class="sidebar-link" data-action="library-open" id="library-link" data-i18n-title="library" hidden><span data-icon="books"></span><span data-i18n="library"></span></button>
           <button class="sidebar-link" data-action="instructions" data-i18n-title="projectInstructions"><span data-icon="files"></span><span data-i18n="projectInstructions"></span></button>
           <button class="sidebar-link" data-action="import" data-i18n-title="importSession">
             <span data-icon="import"></span

@@ -117,6 +117,18 @@ class CommandSnapshots:
             return None
         return self.later(before)
 
+    def waited(self, args):
+        """The command waited for the user's answer. What changed in the folder meanwhile (another
+        chat's work, the user's own) is not the command's: the tree before it is recorded again."""
+        key = self.key(args)
+        with self.lock:
+            if key not in self.before:
+                return
+            try:
+                self.before[key] = [self.record()]
+            except (RuntimeError, OSError, subprocess.SubprocessError):
+                pass
+
     def post_tool_use(self, payload, anchor=None):
         if not self.followed(payload):
             return None

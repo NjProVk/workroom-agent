@@ -72,8 +72,19 @@ DEFAULTS = {
     "model_silence_timeout": 600,
     # Automatic compaction starts when the context reaches this share of what the model holds.
     "compact_trigger_percent": 80,
+    # What every compaction keeps: the user's standing word on what a summary keeps in full and what
+    # it shortens ("/compact <words>" says it for one compaction), and the messages a summary
+    # replaces saved in full in the chat's folder, where the agent can search them.
+    "compact_instructions": "", "compact_archive": True,
     # The user's own prompts and edits of the built-in ones; the built-ins ship with the locales.
     "custom_prompts": [], "hidden_prompts": [], "active_system_prompt": "",
+    # The user's own slash commands (Settings -> Commands): a name, a text with places for what is
+    # typed after it, and what the app does with the text (see sim_gui/services/commands.py).
+    "custom_commands": [],
+    # Model servers the app starts itself (Settings -> Model servers): a command, where it runs, the
+    # address the server answers at (see sim_gui/services/model_servers.py). Kept by requests of
+    # their own, and never carried in a settings file.
+    "model_servers": [],
     # Other models the agent may hand a task to, each run as a subagent with its own server.
     "external_agents_enabled": False, "external_agents": [], "external_agents_can_ask": False,
     "external_agents_timeout": 600,
@@ -193,6 +204,24 @@ DEFAULTS = {
     # before such a word and go on from there); the scripts the user reads besides the ones they
     # write in; words to leave alone, one per line; how a cut answer goes on.
     "script_guard": "off", "script_guard_scripts": [], "script_guard_words": "", "script_guard_way": "auto",
+    # Experimental: a compaction's summary is asked at the end of the chat's own last request.
+    "compact_through_cache": False,
+    # Experimental: keys, tokens and passwords are replaced by placeholders in what a model is sent,
+    # and put back in what it answers. "off", "cloud" (models outside this computer and its local
+    # network) or "all" (local models too); the user's own words to hide, one per line.
+    "secret_mask": "off", "secret_mask_words": "",
+    # Experimental: Tasks in the sidebar. The queue does tasks one after another, each in a chat of
+    # its own (sim_gui/task_queue.py); the board shows the chats by what they are doing.
+    "task_queue": False, "task_board": False,
+    # Experimental: a project's commands run before a turn counts as finished, and what fails goes
+    # back to the agent to fix. answer_checks: one row per project folder (sim_gui/answer_checks.py).
+    "answer_check": False, "answer_checks": [],
+    # Experimental: a project's documents the agent answers from, naming the page. Searched by
+    # "words" (no model), by "meaning" (vectors from the embeddings address below) or "both".
+    "project_library": False, "library_mode": "words", "library_embed_url": "", "library_embed_model": "",
+    # Experimental: a page for a phone on the local network: its port, and whether a phone may only
+    # look. The phones let in are kept apart (protected_phone_devices), by requests of their own.
+    "phone_page": False, "phone_port": 8765, "phone_view_only": False,
     # /goal: who checks the goal after each turn ("" is the chat's own model, else a model of
     # Settings -> Other models), at most this many turns (0: no limit), and the turns in a row
     # without a tool call after which the goal waits for the user.
@@ -237,6 +266,12 @@ DEFAULTS = {
     # /v1/audio/transcriptions): the recording goes only to the address given here.
     "voice_enabled": False, "voice_url": "", "voice_api": "whispercpp", "voice_language": "auto",
     "voice_model": "", "voice_auto_send": False,
+    # Answers read aloud: by the system's own voices ("system", nothing leaves the computer) or by a
+    # speech server the user names ("server", an OpenAI-style /v1/audio/speech); the server's model
+    # and voice (or part of a system voice's name), the speed in percent, and whether each answer
+    # that ends in the open chat is read at once.
+    "speech_enabled": False, "speech_engine": "system", "speech_url": "", "speech_model": "", "speech_voice": "",
+    "speech_rate": 100, "speech_auto": False,
     # The chat's console (PowerShell on Windows): the user types into it, the agent sees what was run
     # and what it printed, and may run commands there itself (each asks like run_command).
     "terminal_enabled": True, "terminal_shell": "auto", "terminal_agent": True, "terminal_share": True,
@@ -253,6 +288,7 @@ PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use
                 "auto_retry_attempts", "auto_retry_delay", "fallback_model", "sampling", "sampling_extra",
                 "mode", "permission_mode", "planning_enabled", "max_tool_concurrency", "keep_turn_tools",
                 "carry_tool_results", "steering_wait", "context_compression_enabled", "compact_trigger_percent",
+                "compact_instructions", "compact_archive",
                 "full_tools_and_skills", "tools_memory", "vision_enabled", "use_mcp", "mcp_enabled", "mcp_background",
                 "turn_limit_enabled", "turn_limit_minutes", "turn_limit_calls", "loop_guard_enabled",
                 "thinking_stop_mode", "goal_judge", "goal_max_turns", "hunk_review", "command_snapshots",
@@ -262,10 +298,11 @@ TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
 TELEGRAM_CHAT = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,63}")
 TELEGRAM_TOKEN = re.compile(r"\d{5,20}:[A-Za-z0-9_-]{30,60}")
 TELEGRAM_KEYRING = "telegram_token"
-SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens"}
+SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
+               "protected_phone_devices"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
 MANAGED_KEYS = {"notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
-                "webhooks_public_url"}
+                "webhooks_public_url", "model_servers"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -524,8 +561,10 @@ class Settings:
             "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
             "script_guard": {"off", "mark", "fix"}, "script_guard_way": {"auto", "prefill", "message"},
+            "secret_mask": {"off", "cloud", "all"}, "library_mode": {"words", "meaning", "both"},
             "media_remote": {"ask", "always", "never"},
             "voice_api": {"whispercpp", "openai"}, "terminal_shell": {"auto", "powershell", "pwsh", "bash"},
+            "speech_engine": {"system", "server"},
         }.items():
             if candidate[key] not in choices:
                 raise ValueError(f"Invalid {key}")
@@ -540,7 +579,7 @@ class Settings:
                                 ("cache_warn_tokens", 500, 1000000), ("split_width", 320, 1600),
                                 ("command_snapshot_max_files", 100, 500000), ("slot_save_min_tokens", 0, 10000000),
                                 ("terminal_share_chars", 500, 100000), ("terminal_timeout", 5, 86400),
-                                ("anim_size", 10, 96)]:
+                                ("anim_size", 10, 96), ("speech_rate", 50, 200), ("phone_port", 1024, 65535)]:
             candidate[key] = int(candidate[key])
             if not low <= candidate[key] <= high:
                 raise ValueError(f"{key}: expected {low}–{high}")
@@ -559,6 +598,19 @@ class Settings:
             raise ValueError("Voice input: the server address must start with http:// or https://")
         candidate["voice_language"] = re.sub(r"[^A-Za-z-]", "", str(candidate["voice_language"] or ""))[:12]
         candidate["voice_model"] = str(candidate["voice_model"] or "").strip()[:200]
+        candidate["speech_url"] = str(candidate["speech_url"] or "").strip()
+        if candidate["speech_url"] and (urlparse(candidate["speech_url"]).scheme not in {"http", "https"}
+                                        or not urlparse(candidate["speech_url"]).netloc):
+            raise ValueError("Reading aloud: the server address must start with http:// or https://")
+        for key in ("speech_model", "speech_voice"):
+            candidate[key] = str(candidate[key] or "").strip()[:200]
+        from sim_gui import answer_checks
+        candidate["answer_checks"] = answer_checks.clean(candidate["answer_checks"])
+        candidate["library_embed_url"] = str(candidate["library_embed_url"] or "").strip()
+        if candidate["library_embed_url"] and (urlparse(candidate["library_embed_url"]).scheme not in {"http", "https"}
+                                               or not urlparse(candidate["library_embed_url"]).netloc):
+            raise ValueError("Library: the embeddings address must start with http:// or https://")
+        candidate["library_embed_model"] = str(candidate["library_embed_model"] or "").strip()[:200]
         # Profiles change only through their own commands (they may hold an encrypted key).
         candidate["settings_profiles"] = self.values["settings_profiles"]
         for key, default in (("thinking_stop_note", THINKING_NOTE), ("thinking_stop_close", THINKING_CLOSE)):
@@ -573,6 +625,13 @@ class Settings:
             dict.fromkeys(line.strip()[:80] for line in str(candidate["script_guard_words"] or "").splitlines() if line.strip()))
         if len(candidate["script_guard_words"]) > 8000:
             raise ValueError("Experimental: the list of words to leave alone is at most 8,000 characters")
+        candidate["secret_mask_words"] = "\n".join(
+            dict.fromkeys(line.strip()[:400] for line in str(candidate["secret_mask_words"] or "").splitlines() if line.strip()))
+        if len(candidate["secret_mask_words"]) > 8000:
+            raise ValueError("Experimental: the list of words to hide is at most 8,000 characters")
+        candidate["compact_instructions"] = str(candidate["compact_instructions"] or "").strip()
+        if len(candidate["compact_instructions"]) > 4000:
+            raise ValueError("Compaction: the instructions are at most 4,000 characters")
         candidate["custom_icons"] = icons.clean_icons(candidate["custom_icons"])
         candidate["app_logo"] = icons.clean_svg(candidate["app_logo"]) if candidate["app_logo"] else ""
         if 0 < candidate["ask_user_timeout"] < 60:
@@ -604,6 +663,8 @@ class Settings:
                 raise ValueError(f"Invalid {key}")
         approval_rules(candidate["mcp_approvals"])
         candidate["custom_prompts"] = clean_prompts(candidate["custom_prompts"])
+        from sim_gui.services import commands
+        candidate["custom_commands"] = commands.clean(candidate["custom_commands"])
         hidden = candidate["hidden_prompts"]
         if not isinstance(hidden, list) or len(hidden) > 200 or not all(isinstance(row, str) and len(row) <= 80 for row in hidden):
             raise ValueError("Invalid hidden prompts")

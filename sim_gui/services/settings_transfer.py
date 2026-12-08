@@ -15,7 +15,12 @@ VERSION = 1
 LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_workspace", "collapsed_workspaces",
          "notify_channels", "webhook_hooks", "webhooks_enabled", "webhooks_host", "webhooks_port", "webhooks_public_url",
          "telegram_chat_id", "setup_done", "update_skipped", "update_checked", "active_profile", "tab_order",
-         "pinned_tabs", "split_width"}
+         "pinned_tabs", "split_width",
+         # Commands that start model servers: a command from someone else's file would run here.
+         "model_servers",
+         # Commands a project's check runs, for folders of this computer; and a server other
+         # devices reach is opened by the user here, never by a file.
+         "answer_checks", "phone_page", "phone_port"}
 
 
 def scrub(value):

@@ -98,6 +98,29 @@ def test_strata_and_llama_cpp_on_one_address_are_told_apart(model_server, monkey
     finally:
         strata.shutdown()
 
+    class App(BaseHTTPRequestHandler):
+        """The Strata app's own address: its page at every other path, the models named as Strata's."""
+        owner = "strata"
+
+        def do_GET(self):
+            listing = self.path == "/v1/models"
+            body = json.dumps({"data": [{"id": "qwen", "owned_by": self.owner}]}).encode() if listing else b"<!doctype html><title>Strata</title>"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json" if listing else "text/html")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    app = ThreadingHTTPServer(("127.0.0.1", 0), App)
+    threading.Thread(target=app.serve_forever, daemon=True).start()
+    try:
+        assert providers.detect_provider(f"http://127.0.0.1:{app.server_port}/v1", timeout=1) == "strata"
+        App.owner = "llamacpp"
+        assert providers.detect_provider(f"http://127.0.0.1:{app.server_port}/v1", timeout=1) == ""
+    finally:
+        app.shutdown()
+
 
 def test_the_setup_saves_the_server_model_and_key(tmp_path):
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})

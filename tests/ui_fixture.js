@@ -36,6 +36,23 @@
     script_guard_scripts: [],
     script_guard_words: "",
     script_guard_way: "auto",
+    compact_through_cache: false,
+    custom_commands: [],
+    secret_mask: "off",
+    secret_mask_words: "",
+    task_queue: false,
+    task_board: false,
+    answer_check: false,
+    answer_checks: [],
+    project_library: false,
+    library_mode: "words",
+    library_embed_url: "",
+    library_embed_model: "",
+    phone_page: false,
+    phone_port: 8765,
+    phone_view_only: false,
+    compact_instructions: "",
+    compact_archive: true,
     ollama_host: "http://localhost:8080/v1",
     model: "local-coder",
     api_provider: "auto",
@@ -120,6 +137,13 @@
     voice_language: "ru",
     voice_model: "",
     voice_auto_send: false,
+    speech_enabled: false,
+    speech_engine: "system",
+    speech_url: "",
+    speech_model: "",
+    speech_voice: "",
+    speech_rate: 100,
+    speech_auto: false,
     terminal_enabled: true,
     terminal_shell: "auto",
     terminal_agent: true,
@@ -439,6 +463,166 @@
           if (message) {
             if (args.value) message.bookmark = new Date().toISOString();
             else delete message.bookmark;
+          }
+          session.messages = [...session.messages];
+          setTimeout(emit, 5);
+          result = !!args.value;
+          break;
+        }
+        case "queue": {
+          // The task queue, kept by the fixture as the app keeps it.
+          const box = (window.__fixture.queue = window.__fixture.queue ||
+            { tasks: [], run: { state: "idle", id: "", at: "", started: null, finished: null }, options: { continue_on_error: true, defer_questions: true } });
+          const find = (id) => box.tasks.find((row) => row.id === id);
+          const named = (values) => ({ text: values.text, title: values.text.split("\n")[0], folder: values.folder || "",
+            project: (values.folder || "").split(/[\\/]/).filter(Boolean).pop() || "", model: values.model || "", permission_mode: values.permission_mode || "" });
+          if (args.action === "add") {
+            box.tasks.push({ id: "task-" + (box.count = (box.count || 0) + 1), ...named(args), status: "waiting", chat: "", chat_there: false, note: null, files: 0 });
+          } else if (args.action === "edit") Object.assign(find(args.id), named(args));
+          else if (args.action === "remove") box.tasks = box.tasks.filter((row) => row.id !== args.id);
+          else if (args.action === "move") {
+            const row = find(args.id);
+            box.tasks = box.tasks.filter((one) => one !== row);
+            const at = box.tasks.findIndex((one) => one.id === args.before);
+            box.tasks.splice(at < 0 ? box.tasks.length : at, 0, row);
+          } else if (args.action === "retry") Object.assign(find(args.id), { status: "waiting", note: null, chat: "", chat_there: false });
+          else if (args.action === "clear") box.tasks = box.tasks.filter((row) => !["done", "failed", "stopped"].includes(row.status));
+          else if (args.action === "options") box.options = { continue_on_error: args.continue_on_error, defer_questions: args.defer_questions };
+          else if (args.action === "start") {
+            box.run = { ...box.run, state: "running", at: "", started: 1765155600, finished: null };
+            const first = box.tasks.find((row) => row.status === "waiting");
+            if (first) Object.assign(first, { status: "running", chat: "one", chat_there: true, steps: 4, started: 1765155600 });
+          } else if (args.action === "schedule") box.run = { ...box.run, state: "scheduled", at: "2026-12-08T" + args.time + ":00" };
+          else if (args.action === "stop") box.run = { ...box.run, state: "idle", at: "", finished: box.run.started ? 1765159200 : null };
+          const counts = Object.fromEntries(["waiting", "running", "asking", "done", "failed", "stopped"]
+            .map((name) => [name, box.tasks.filter((row) => row.status === name).length]));
+          result = { enabled: !!settings.task_queue, tasks: box.tasks, run: box.run, options: box.options, counts };
+          break;
+        }
+        case "board":
+          result = window.__fixture.board || { queue: [], queue_on: !!settings.task_queue, working: [], waiting: [], done: [] };
+          break;
+        case "check": {
+          const folder = args.folder || session.project;
+          if (args.action === "save") {
+            const rows = (settings.answer_checks || []).filter((row) => row.folder !== folder);
+            const row = { id: args.id || "check-" + (rows.length + 1), folder, commands: args.commands, when: args.when || "changed",
+              attempts: args.attempts ?? 3, timeout: args.timeout ?? 600, enabled: args.enabled !== false };
+            if (row.commands.length) rows.push(row);
+            settings.answer_checks = rows;
+            result = { enabled: !!settings.answer_check, folder, check: row.commands.length ? row : null, checks: rows };
+          } else if (args.action === "state") {
+            result = { enabled: !!settings.answer_check, folder, check: (settings.answer_checks || []).find((row) => row.folder === folder) || null, running: false };
+          } else result = true;
+          break;
+        }
+        case "library": {
+          const box = (window.__fixture.library = window.__fixture.library || { docs: [], count: 0 });
+          const folder = "folder" in args ? args.folder : (window.__fixture.libraryFolder ?? session.project);
+          const doc = (values) => ({ id: "doc-" + (box.count += 1), kind: "pdf", source: "", size: 1000, pages: 0, chunks: 0, status: "queued",
+            progress: 0, error: "", refresh: "", ...values });
+          let skipped;
+          if (args.action === "choose_files") box.docs.push(doc({ name: "Supply contract.pdf", status: "parsing", progress: 0.61 }));
+          else if (args.action === "choose_folder") box.docs.push(doc({ name: "Returns policy.docx", kind: "docx", status: "ready", pages: 12, chunks: 30, progress: 1 }));
+          else if (args.action === "upload") {
+            for (const file of args.files) box.docs.push(doc({ name: file.name, kind: "text", status: "ready", pages: 1, chunks: 2, progress: 1 }));
+            skipped = [];
+          } else if (args.action === "add_url") {
+            box.docs.push(doc({ name: args.url.replace(/^https?:\/\//, ""), kind: "url", source: args.url, status: "ready", pages: 1, chunks: 4, progress: 1, refresh: args.refresh }));
+          } else if (args.action === "remove") box.docs = box.docs.filter((row) => row.id !== args.doc);
+          else if (args.action === "retry") Object.assign(box.docs.find((row) => row.id === args.doc), { status: "ready", error: "", pages: 3, progress: 1 });
+          else if (args.action === "refresh") box.docs.find((row) => row.id === args.doc).refresh = args.refresh;
+          if (args.action === "search") {
+            result = { results: args.query === "zebra" ? [] : [
+              { name: "Returns policy.docx", page: 3, pages: 12, heading: "Returns", kind: "docx", text: "A return is accepted within 14 calendar days." },
+              { name: "Supply contract.pdf", page: 31, pages: 48, heading: "7.4", kind: "pdf", text: "The costs of the return transport are borne by the supplier." }] };
+            break;
+          }
+          const ready = box.docs.filter((row) => row.status === "ready");
+          result = { enabled: !!settings.project_library, folder, docs: folder ? box.docs : [], mode: settings.library_mode || "words",
+            stats: { docs: ready.length, pages: ready.reduce((sum, row) => sum + row.pages, 0), chunks: ready.reduce((sum, row) => sum + row.chunks, 0) },
+            vectors: settings.library_mode !== "words" && settings.library_embed_url ? { model: settings.library_embed_model, left: window.__fixture.vectorsLeft || 0 } : null,
+            error: window.__fixture.libraryError || "", ...(skipped ? { skipped } : {}) };
+          break;
+        }
+        case "phone": {
+          const box = (window.__fixture.phone = window.__fixture.phone || { code: "", until: 0, devices: [] });
+          if (args.action === "code") Object.assign(box, { code: "417902", until: Date.now() / 1000 + 300 });
+          else if (args.action === "revoke") box.devices = box.devices.filter((row) => row.id !== args.id);
+          // A small pattern stands in for the code of the address.
+          const rows = Array.from({ length: 21 }, (_row, y) => Array.from({ length: 21 }, (_cell, x) => ((x * y + x + y) % 3 ? "0" : "1")).join(""));
+          result = { enabled: !!settings.phone_page, running: !!settings.phone_page && !window.__fixture.phoneError, error: window.__fixture.phoneError || "",
+            port: settings.phone_port, addresses: [`http://192.168.1.20:${settings.phone_port}/`, `http://10.8.0.2:${settings.phone_port}/`],
+            url: `http://192.168.1.20:${settings.phone_port}/`, qr: rows, code: box.code, code_until: box.until, view_only: !!settings.phone_view_only,
+            devices: box.devices };
+          break;
+        }
+        case "servers_state":
+          result = { servers: window.__fixture.servers || [], gpu: window.__fixture.gpu || [] };
+          break;
+        case "server_save": {
+          const rows = (window.__fixture.servers = window.__fixture.servers || []);
+          const profile = { ...args.profile, id: args.profile.id || "server-" + (rows.length + 1), state: "stopped",
+            engine_name: { llamacpp: "llama.cpp", ollama: "Ollama", lmstudio: "LM Studio" }[args.profile.engine] || "" };
+          const at = rows.findIndex((row) => row.id === profile.id);
+          if (at >= 0) rows[at] = profile; else rows.push(profile);
+          result = { id: profile.id, servers: rows };
+          break;
+        }
+        case "server_delete":
+          window.__fixture.servers = (window.__fixture.servers || []).filter((row) => row.id !== args.id);
+          result = { servers: window.__fixture.servers };
+          break;
+        case "server_start":
+        case "server_stop":
+          for (const row of window.__fixture.servers || []) if (row.id === args.id) row.state = method === "server_start" ? "starting" : "stopped";
+          result = { servers: window.__fixture.servers || [] };
+          break;
+        case "server_log":
+          result = { text: "llama server listening at http://127.0.0.1:8080" };
+          break;
+        case "server_use": {
+          const row = (window.__fixture.servers || []).find((one) => one.id === args.id);
+          Object.assign(settings, { ollama_host: row.url, api_provider: row.engine === "llamacpp" ? "llamacpp" : "auto" });
+          result = { ...settings };
+          break;
+        }
+        case "server_file":
+          // The system's dialog: a program, a model, or the model's vision part.
+          result = { model: "D:\\models\\Qwen3-VL-8B-Q4_K_M.gguf", vision: "D:\\models\\picked-mmproj.gguf" }[args.kind] ||
+            "C:\\Program Files\\llama\\llama-server.exe";
+          break;
+        case "server_catalog":
+          // What an engine has on this computer, as a test set it.
+        {
+          const rows = (window.__fixture.modelCatalog || {})[args.engine] || {};
+          result = { engine: args.engine, program: args.program, found: [], models: [], error: "", ...rows,
+            resolved: (rows.found || []).includes(args.program) ? args.program : rows.resolved || "" };
+          break;
+        }
+        case "server_strata":
+          result = (window.__fixture.strataAnswers || {})[args.id || args.path] ||
+            { ok: false, error: "These files cannot be used as they are" };
+          break;
+        case "server_vision":
+          result = window.__fixture.visionBeside === false ? { path: "", count: 0 }
+            : { path: "D:\\models\\mmproj-Qwen3-VL-8B-F16.gguf", count: 1 };
+          break;
+        case "speech_synthesize":
+          // A moment of silence as a WAV file: enough for the page to decode and play.
+          result = { mime: "audio/wav", audio: window.__fixture.sound };
+          break;
+        case "command_expand": {
+          const row = (settings.custom_commands || []).find((one) => args.text.trim().split(/\s+/)[0] === "/" + one.name);
+          const typed = args.text.trim().split(/\s+/).slice(1).join(" ");
+          result = { name: row.name, text: row.text.replace("{{args}}", typed).replace("{{file}}", args.open_file || "") };
+          break;
+        }
+        case "pin_message": {
+          const message = session.messages.find((row) => row.id === args.message_id);
+          if (message) {
+            if (args.value) message.pinned = new Date().toISOString();
+            else delete message.pinned;
           }
           session.messages = [...session.messages];
           setTimeout(emit, 5);

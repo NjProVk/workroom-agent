@@ -57,6 +57,20 @@ def test_auto_provider_asks_a_v1_server_whether_it_is_strata(server, monkeypatch
     assert config.get_api_provider() == "llamacpp"
 
 
+def test_the_strata_app_is_known_by_its_list_of_models(server):
+    # The Strata app's own address answers /health with its page; its models name the owner.
+    _, url = server
+    Server.answers = {"/v1/models": {"data": [{"id": "qwen", "owned_by": "strata", "context_length": 131072}]}}
+    assert server_probe.detect_provider(url) == "strata"
+    assert server_probe.detect_context(url, model="qwen") == 131072
+    Server.answers = {"/v1/models": {"data": [{"id": "qwen", "owned_by": "llamacpp"}]}}
+    assert server_probe.detect_provider(url) == ""
+    Server.answers = {"/v1/models": {"data": []}}
+    assert server_probe.detect_provider(url) == ""
+    Server.answers = {"/health": {"status": "ok"}, "/v1/models": {"data": [{"id": "a", "owned_by": "strata"}, {"id": "b", "owned_by": "other"}]}}
+    assert server_probe.detect_provider(url) == ""
+
+
 def test_explicit_provider_and_addresses_without_v1_are_not_probed(monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("no probe expected")

@@ -244,6 +244,14 @@ def test_what_a_command_changes_is_copied_and_put_back(tmp_path):
     turns.revert([message], 0, runtime)
     assert (project / "a.txt").read_bytes() == b"alpha\r\n" and (project / "gone.txt").read_text(encoding="utf-8") == "bye"
     assert not (project / "new.txt").exists()
+    # A command that waited for the user's answer: what another chat changed meanwhile is not its own.
+    asked = {"name": "run_command", "args": {"cmd_command": "git status"}}
+    copies.pre_tool_use(asked)
+    (project / "others.txt").write_text("another chat wrote this while the card was open", encoding="utf-8")
+    copies.waited(asked["args"])
+    (project / "mine.txt").write_text("the command wrote this", encoding="utf-8")
+    copies.post_tool_use(asked)
+    assert [Path(row["path"]).name for row in copies.take()] == ["mine.txt"]
     # A background command is not followed; a folder over the limit gets no copies.
     copies.pre_tool_use({"name": "run_command", "args": {"cmd_command": "serve", "background": True}})
     assert not any(copies.before.values())

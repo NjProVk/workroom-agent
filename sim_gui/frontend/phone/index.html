@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" translate="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="google" content="notranslate" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1521" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Workroom Agent</title>
+    <link rel="icon" href="icon.png" />
+    <link rel="apple-touch-icon" href="icon.png" />
+    <link rel="stylesheet" href="phone.css" />
+    <script defer src="phone.js"></script>
+  </head>
+  <body>
+    <header class="bar" id="bar">
+      <button class="bar-button" id="back" hidden aria-label="Back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+      </button>
+      <h1 id="title">Workroom Agent</h1>
+      <span class="bar-note" id="note"></span>
+    </header>
+    <main id="view" aria-live="polite"></main>
+    <footer class="dock" id="dock" hidden></footer>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </body>
+</html>

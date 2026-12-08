@@ -6,6 +6,113 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Model servers. A profile starts a model server on this computer: the app runs its
+  command, shows whether the server answers, keeps what it prints, and stops it when the app
+  closes; a profile can start with the app or be left running. For llama.cpp, Strata, Ollama,
+  LM Studio, KoboldCpp and vLLM you pick a ready setting (one chat with the whole context, several
+  chats and subagents, little video memory, processor only), the program, the model and the
+  context, and the app writes the command and shows it as it will run; “Write the command myself”
+  gives it to you. The program and the models are looked for on this computer (where the profile
+  says, on PATH and where installers put them), and a model is picked from a list: Strata's own
+  models, named by its family and build and asked with its commands that change nothing; Ollama's
+  models; GGUF files from LM Studio, Hugging Face, llama.cpp's cache, Strata's data folder and the
+  folders the profiles use; Hugging Face's models for vLLM. The file of a model's vision part
+  (`mmproj`) is found beside the model, and the page says when it is missing. A command can run once the server answers, to load a model.
+  “Use for chats” points the chats at the profile's address. Profiles are not carried in a
+  settings file.
+- Settings → Experimental, “Task queue” (off). “Tasks” in the sidebar holds tasks the agent does
+  one after another, each in a chat of its own: a text, a project folder, a model, a permission
+  mode. It starts now or at a set time; a failed task is noted and the next one starts, and a task
+  that asks for an approval is set aside while the queue goes on (or the queue stops and waits,
+  as you choose). A digest shows what became of each task. The queue is kept across restarts.
+- Settings → Experimental, “Task board” (off). The chats in columns by what they are doing: in
+  the queue, working, waiting for you, done. An approval is answered on its card.
+- Settings → Experimental, “Check before the answer” (off). A project's own commands (a linter,
+  tests, a build) run when the agent ends a turn there. What fails goes back to the agent to fix,
+  as many times as the project allows, and the answer carries the result; notifications, the
+  queue and webhooks wait for it. A line that is an http(s) address is a check of your own.
+- Settings → Experimental, “Project library” (off). Documents the agent answers from: PDF, Word,
+  text, Markdown and web pages, read into passages that keep their page and heading. The agent
+  searches them (`library_search`, `library_read`, `library_list`) and cites what it uses as
+  `[1]`; the cited passages are listed under the answer. The search is by words, by meaning
+  (vectors from an embeddings address you name) or both. PDF files are read with `pypdf`, now
+  among the app's packages.
+- Settings → Experimental, “A page for a phone” (off). A small page on the local network: the
+  chats, an approval to answer, a message to the agent, stopping a turn, the changed files. A
+  phone is let in by a six-digit pairing code shown on the computer (also as a QR code), and its
+  access can be taken back; phones can be limited to looking. Plain HTTP, for your own network.
+- Answers read aloud (Settings → Voice input, off). A button under an answer reads it and a second
+  press stops; code, links and tables are skipped. System voices speak on this computer, and a
+  browser's online voices are not used; or name a speech server with an OpenAI-style address, and
+  the text goes only there. Each new answer can be read at once.
+- Your own slash commands (Settings → Commands). A command is a name and a text with places for
+  what is typed after it (`{{args}}`, `{{1}}`, `{{2|default}}`, `{{project}}`, `{{file}}`,
+  `{{date}}`). It sends the text to the chat, puts it into the composer, starts a new chat with
+  it, or has the agent hand it to a subagent.
+- Pinned messages. “Keep when compacting” on a message makes every summary carry it word for
+  word; up to 30 in a chat.
+- Settings → Agent, “What compaction keeps”: your standing word on what a summary keeps in full
+  and what it shortens. `/compact` followed by text says it for one compaction.
+- The messages a summary replaces are saved in full in the chat's folder, and the agent is told
+  where to search them (Settings → Agent, on).
+- Settings → Experimental, “Hide secrets from the model” (off). Keys, tokens and passwords in
+  what the model is sent are replaced by placeholders and put back in what it answers, so
+  commands and files get the real values. By default only for models outside this computer and
+  its local network; local models can be included. Your own texts and patterns can be added.
+- Settings → Experimental, “Compaction summary through the chat's cache” (off). When the context
+  is compacted, the model is asked for the summary at the end of the chat's own last request, so a
+  model server with the conversation in its cache reads only the question, and the chat's cache
+  stays in place. Without room left in the context, or when the model calls a tool instead of
+  writing, the summary is written the usual way. The compaction's step in the chat says which way
+  was used and how many tokens were read anew.
+
+### Changed
+
+- A compaction summary has a section for leads (things noticed and not yet followed up) and lists
+  the files where large tool results are saved. A cleared tool result that was saved to a file
+  keeps the file's path.
+- A tool result too large for the model is always saved whole to a file, with its start in the
+  agent's hands, whether automatic compaction is on or not. With compaction off a result comes
+  whole up to about 20,000 tokens (a quarter of a smaller context window), a larger one shows that
+  much of its start, a batch of calls takes at most half the context, and results that do not fit
+  into what is left of the context are shown shorter. With compaction on nothing changes: a short
+  preview and the file.
+
+### Fixed
+
+- Each new message in a chat made the model server read the whole conversation again (with
+  Strata, or llama.cpp on a hybrid model, a long chat took minutes before the first word). The
+  history now keeps the user's message as the turn sent it, with its plan and the working memory,
+  so the next request starts with the last one and the server reads only what is new. The working
+  memory added to a message covers the last turn; the turns before it are in the history already.
+- A finished answer with a note after its text (foreign-script words taken out, a message that
+  came too late for the turn) showed all its steps instead of folding them into “Work log”.
+- A turn stopped by the user showed the engine's own note “Task completed. [Interrupted by
+  user …]” as its answer.
+- The context breakdown in Activity reloaded when a turn ended, and pinning Activity beside the
+  chat left it empty until the next turn.
+- In the side panel, “Back” scrolled away with a long page (diagnostics, a file, a diff).
+- The offered answers of a question, its countdown and its note touched the card's edge and each
+  other.
+- Schemes: a link's words sat under other lines and away from their own when a block moved; they
+  now sit at the middle of their line, over every line.
+- The Strata desktop app's own address (where `/health` is a web page) is recognized as Strata by
+  its list of models.
+- Two calls of the same tool in one step could show each other's results in the chat.
+- Strata reports a call's token counts twice; each call was counted twice and could be marked as
+  having lost the server's cache.
+- A command that waited for an approval counted files another chat changed meanwhile as its own.
+- The phone page: a stopped turn reads as stopped; an approval cannot be sent twice; the button
+  that puts a turn's files back goes once it has; the answer's code blocks are set apart; the
+  page has an icon. The Qt window's channel script is no longer asked for in the browser window.
+- With automatic compaction off, a result from an MCP server went into the context whole,
+  whatever its size, and could overflow it.
+- A goal check right after `/compact` goes on from the chat's own conversation, not from the
+  request that wrote the summary.
+- One translation of the guide showed “§” where code marks belong.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

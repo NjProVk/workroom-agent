@@ -33,6 +33,21 @@ class ChatMemory:
     def add_message(self, message: BaseMessage) -> None:
         self._messages.append(message)
 
+    def keep_last_user_as(self, sent: BaseMessage) -> bool:
+        """The latest user message as a request sent it: the same message with what the turn put at
+        its end (its plan, the working memory). The history then holds what the model server read,
+        so the next request starts with this one and the server's cache serves all of it. Nothing
+        changes unless the history ends with that message and the sent one only adds to it."""
+        if not self._messages or not isinstance(self._messages[-1], HumanMessage) or not isinstance(sent, HumanMessage):
+            return False
+        current = self._messages[-1]
+        old, new = current.content, sent.content
+        grows = (isinstance(old, str) and isinstance(new, str) and new.startswith(old)) or \
+            (isinstance(old, list) and isinstance(new, list) and new[:len(old)] == old)
+        if grows and new != old:
+            self._messages[-1] = current.model_copy(update={"content": new})
+        return grows
+
     def get_messages_for_llm(self) -> list[BaseMessage]:
         """Compact by token count; never silently discard the older message pairs."""
         if getattr(get_settings(), "context_compression_enabled", False):

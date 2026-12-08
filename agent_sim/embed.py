@@ -97,6 +97,31 @@ def set_planning(model, enabled: bool) -> None:
         model.planning = bool(enabled)
 
 
+def set_summary_writer(writer) -> None:
+    """The application's own way to have the model write a compaction's summary: an async
+    callable(rules=, budget=, ctx_limit=, older=, progress=) returning the summary's text, or
+    nothing for the engine's usual way (the older history as a conversation of its own). None
+    takes it away."""
+    from agent_sim.core.summarize import SUMMARY_WRITER
+    SUMMARY_WRITER["write"] = writer
+
+
+def set_compaction_keep(*, instructions: str | None = None, pinned: list | None = None,
+                        archive: bool | None = None) -> None:
+    """What every compaction keeps, whoever starts it. instructions: the user's standing word
+    on what a summary keeps in full and what it shortens. pinned: messages as {"role", "text"}
+    that stay word for word in every summary. archive: the messages a summary replaces are
+    saved in full in the session's folder, and the agent is told where. A value left out is
+    not changed."""
+    from agent_sim.core.summarize import KEEP
+    if instructions is not None:
+        KEEP["instructions"] = str(instructions).strip()
+    if pinned is not None:
+        KEEP["pinned"] = [row for row in pinned if isinstance(row, dict) and str(row.get("text") or "").strip()]
+    if archive is not None:
+        KEEP["archive"] = bool(archive)
+
+
 def set_shared_plan_prefix(model, enabled: bool) -> None:
     """Planning sends the same prompt prefix as acting, so the server's prompt cache serves both."""
     if hasattr(model, "_plan_shared"):

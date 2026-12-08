@@ -1,0 +1,345 @@
+"""The project library, as the app runs it (Settings -> Experimental; see services/library.py for
+one library on disk).
+
+Each project folder has its own library in the app's data folder (library/<name-and-mark>/), so
+nothing is added to the project and a chat on a branch of it reads the same documents. Documents
+are read one at a time on a thread of their own; the page follows the reading by events. The
+agent searches through the app (library_search and the tools beside it ask here), so the key of an
+embeddings address never reaches the engine; what a search returned is numbered through the turn
+and kept on the answer, where the page shows the passages the answer cites.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import queue
+import threading
+import time
+from urllib.parse import urlsplit
+
+from PySide6.QtCore import QObject, Signal
+
+from .services import library
+
+MODES = ("words", "meaning", "both")
+RESULTS = 8
+QUOTE = 220
+BATCH = 16  # passages sent to the embeddings address at once
+REFRESH_TICK = 600
+
+
+def origin(url: str) -> str:
+    parts = urlsplit(str(url or "").strip())
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.netloc else ""
+
+
+class LibraryHub(QObject):
+    # A document's reading moved on (heard on the reading thread, told to the page on the window's).
+    moved = Signal(str)
+
+    def __init__(self, bridge):
+        super().__init__()
+        self.bridge = bridge
+        self.shelves: dict[str, library.Shelf] = {}
+        self.jobs: queue.Queue = queue.Queue()
+        self.thread = None
+        self.starting = threading.Lock()  # held while the reading thread is started, or decides to end
+        self.closing = threading.Event()
+        self.errors: dict[str, str] = {}  # project folder -> why its vectors could not be made
+        self.last_refresh = 0.0
+        self.moved.connect(self.tell)
+
+    @property
+    def values(self):
+        return self.bridge.settings.values
+
+    def enabled(self) -> bool:
+        return bool(self.values.get("project_library"))
+
+    def mode(self) -> str:
+        mode = self.values.get("library_mode")
+        return mode if mode in MODES else "words"
+
+    def embedder(self):
+        """(address, model, key) of the embeddings the user named, or None when a search by meaning
+        is not asked for or has no address. The key is the connection's own when the address is the
+        same server, else the key of a model in Other models at that address."""
+        url, model = str(self.values.get("library_embed_url") or "").strip(), str(self.values.get("library_embed_model") or "").strip()
+        if self.mode() == "words" or not url or not model:
+            return None
+        key = ""
+        if origin(url) == origin(self.values.get("ollama_host")):
+            key = self.bridge.settings.api_key()
+        else:
+            from .services import external_models
+            rows = [row for row in self.values.get("external_agents") or [] if origin(row.get("host")) == origin(url)]
+            keys = external_models.keys(rows) if rows else {}
+            key = next((keys[row["id"]] for row in rows if keys.get(row["id"])), "")
+        return url, model, key
+
+    @staticmethod
+    def home(session=None, project="") -> str:
+        """The project a library belongs to: a chat's own folder, or the project its branch was made
+        from. A chat without a project has none."""
+        if session is not None:
+            if session.get("temporary"):
+                return ""
+            return str((session.get("worktree") or {}).get("project") or session.get("project") or "")
+        return str(project or "")
+
+    def shelf(self, folder: str) -> library.Shelf:
+        if not folder or not Path(folder).is_dir():
+            raise ValueError("Choose a project folder first: a library belongs to a project")
+        key = library.folder_key(folder)
+        if key not in self.shelves:
+            self.shelves[key] = library.Shelf(self.bridge.settings.directory / "library" / key)
+        return self.shelves[key]
+
+    # What the page sees and asks ---------------------------------------------------------------
+    def view(self, folder: str) -> dict:
+        if not folder or not Path(folder).is_dir():
+            return {"enabled": self.enabled(), "folder": "", "docs": [], "stats": {"docs": 0, "pages": 0, "chunks": 0}, "mode": self.mode(),
+                    "vectors": None, "error": ""}
+        shelf = self.shelf(folder)
+        embedder = self.embedder()
+        left = shelf.vectors_left(embedder[1]) if embedder else 0
+        return {"enabled": self.enabled(), "folder": str(Path(folder).resolve()), "docs": shelf.docs(), "stats": shelf.stats(),
+                "mode": self.mode(), "vectors": {"model": embedder[1], "left": left} if embedder else None,
+                "error": self.errors.get(str(Path(folder).resolve()), "")}
+
+    def tell(self, folder: str):
+        try:
+            self.bridge.notify("library", self.view(folder))
+        except Exception as exc:  # the folder went away meanwhile
+            print("Library: " + str(exc))
+
+    def action(self, args) -> dict:
+        action = str(args.get("action") or "state")
+        session = self.bridge.sessions.get(str(args.get("id") or ""))
+        folder = str(args.get("folder") or "") or self.home(session, self.values.get("default_project", ""))
+        if action == "state":
+            return self.view(folder)
+        if not self.enabled():
+            raise ValueError("The project library is switched off in Settings -> Experimental")
+        shelf = self.shelf(folder)
+        folder = str(Path(folder).resolve())
+        skipped = []
+        if action == "add":
+            # Files and folders picked in the system's dialog: a folder gives every file in it that can be read.
+            for path in [str(row) for row in (args.get("paths") or [])][:200]:
+                target = Path(path)
+                files = [target] if target.is_file() else sorted(
+                    file for file in target.rglob("*") if file.is_file() and file.suffix.lower() in library.KINDS)[:300] if target.is_dir() else []
+                if not files:
+                    skipped.append(f"{target.name}: nothing to read")
+                for file in files:
+                    try:
+                        self.read_later(folder, shelf.add_file(file)["id"])
+                    except ValueError as exc:
+                        skipped.append(str(exc))
+        elif action == "upload":
+            # Files dropped on the page arrive as their bytes: each is kept through a copy in a folder
+            # of the library's own, which goes once the file is in.
+            import tempfile
+            from .bridge import decode_files
+            with tempfile.TemporaryDirectory(dir=shelf.root) as box:
+                for name, data in decode_files(args.get("files") or [], limit=20, largest=40 * 2 ** 20):
+                    target = Path(box) / Path(name).name
+                    target.write_bytes(data)
+                    try:
+                        row = shelf.add_file(target)
+                        shelf.set(row["id"], source="upload:" + row["id"] + "/" + row["name"])
+                        self.read_later(folder, row["id"])
+                    except ValueError as exc:
+                        skipped.append(str(exc))
+        elif action == "add_url":
+            self.read_later(folder, shelf.add_url(args.get("url"), str(args.get("refresh") or ""))["id"])
+        elif action == "remove":
+            shelf.remove(str(args.get("doc") or ""))
+        elif action == "retry":
+            if shelf.doc(str(args.get("doc") or "")) is None:
+                raise ValueError("This document is no longer in the library")
+            self.read_later(folder, str(args.get("doc")))
+        elif action == "refresh":
+            shelf.set(str(args.get("doc") or ""), refresh=args.get("refresh") if args.get("refresh") in library.REFRESH else "")
+        elif action == "vectors":
+            self.errors.pop(folder, None)
+            self.read_later(folder, "")  # no document: only the vectors that are missing
+        else:
+            raise ValueError("Unknown library action")
+        return {**self.view(folder), "skipped": skipped}
+
+    # Reading, one document at a time -----------------------------------------------------------
+    def read_later(self, folder: str, doc: str):
+        with self.starting:
+            self.jobs.put((folder, doc))
+            if self.thread is None:
+                self.thread = threading.Thread(target=self.work, daemon=True, name="library")
+                self.thread.start()
+
+    def fetch(self, url: str):
+        import httpx
+        with httpx.Client(follow_redirects=True, timeout=40, headers={"User-Agent": "Mozilla/5.0 (compatible; WorkroomAgent)"}) as client:
+            with client.stream("GET", url) as response:
+                if response.status_code >= 400:
+                    raise library.Unreadable("fetch", str(response.status_code))
+                body = b""
+                for part in response.iter_bytes():
+                    body += part
+                    if len(body) > library.FILE_LIMIT:
+                        raise ValueError("The page is larger than the library takes")
+                return body, response.headers.get("content-type", "")
+
+    def work(self):
+        while True:
+            try:
+                folder, doc = self.jobs.get(timeout=2)
+            except queue.Empty:
+                # Nothing left: the thread ends, unless a document came this very moment.
+                with self.starting:
+                    if self.jobs.empty() or self.closing.is_set():
+                        self.thread = None
+                        return
+                continue
+            if self.closing.is_set():
+                with self.starting:
+                    self.thread = None
+                return
+            try:
+                shelf = self.shelf(folder)
+                last = [0.0]
+
+                def changed():
+                    if time.time() - last[0] > 0.4:
+                        last[0] = time.time()
+                        self.moved.emit(folder)
+                if doc:
+                    shelf.read(doc, fetch=self.fetch, stopped=self.closing.is_set, changed=changed)
+                self.moved.emit(folder)
+                self.vectors(folder, shelf)
+            except Exception as exc:
+                print("Library: " + str(exc))
+            self.moved.emit(folder)
+
+    def vectors(self, folder: str, shelf):
+        """The passages that have no vector yet get one, a few at a time."""
+        embedder = self.embedder()
+        if embedder is None:
+            return
+        url, model, key = embedder
+        told = 0.0
+        while not self.closing.is_set():
+            rows = shelf.without_vectors(model, BATCH)
+            if not rows:
+                self.errors.pop(folder, None)
+                return
+            try:
+                found = library.embed(url, model, key, [(row["heading"] + "\n" if row["heading"] else "") + row["text"] for row in rows])
+            except ValueError as exc:
+                self.errors[folder] = str(exc)[:300]
+                return
+            shelf.save_vectors(model, [(row["id"], vector) for row, vector in zip(rows, found)])
+            if time.time() - told > 1:
+                told = time.time()
+                self.moved.emit(folder)
+
+    def tick(self):
+        """Now and then: web pages whose time has come are fetched again."""
+        if not self.enabled() or time.time() - self.last_refresh < REFRESH_TICK:
+            return
+        self.last_refresh = time.time()
+        root = self.bridge.settings.directory / "library"
+        folders = {str(Path(row).resolve()) for space in self.values.get("workspaces") or [] for row in space.get("folders") or []}
+        if self.values.get("default_project"):
+            folders.add(str(Path(self.values["default_project"]).resolve()))
+        for folder in folders:
+            if not (root / library.folder_key(folder)).is_dir() or not Path(folder).is_dir():
+                continue
+            for row in self.shelf(folder).due():
+                self.read_later(folder, row["id"])
+
+    def close(self):
+        self.closing.set()
+
+    # Search ------------------------------------------------------------------------------------
+    def search(self, folder: str, query: str, limit=RESULTS) -> list[dict]:
+        shelf = self.shelf(folder)
+        limit = max(1, min(20, int(limit or RESULTS)))
+        mode, embedder = self.mode(), self.embedder()
+        by_words = shelf.by_words(query, limit * 2) if mode in {"words", "both"} or embedder is None else []
+        by_meaning = []
+        if embedder is not None:
+            try:
+                by_meaning = shelf.by_vector(library.embed(*embedder, [query], timeout=40)[0], embedder[1], limit * 2)
+            except ValueError as exc:
+                self.errors[str(Path(folder).resolve())] = str(exc)[:300]
+                if not by_words:
+                    by_words = shelf.by_words(query, limit * 2)  # the address is down: by words, rather than nothing
+        return shelf.chunks(library.joined(by_words, by_meaning, limit=limit))
+
+    def try_search(self, args) -> list[dict]:
+        """The window's own search field: what the agent would be given for these words."""
+        rows = self.search(str(args.get("folder") or ""), str(args.get("query") or "").strip()[:500])
+        return [{"name": row["name"], "page": row["page"], "pages": row["pages"], "heading": row["heading"] or "", "kind": row["kind"],
+                 "text": " ".join(row["text"].split())[:500]} for row in rows]
+
+    def brief(self, session) -> dict | None:
+        """What a chat's engine is told about its project's library when it starts: None with the
+        library off or no project, else the documents that are ready."""
+        folder = self.home(session)
+        if not self.enabled() or not folder or not Path(folder).is_dir():
+            return None
+        if not (self.bridge.settings.directory / "library" / library.folder_key(folder)).is_dir():
+            return {"docs": []}
+        return {"docs": [{"name": row["name"], "pages": row["pages"]} for row in self.shelf(folder).docs() if row["status"] == "ready"][:60]}
+
+    # The agent's tools ---------------------------------------------------------------------------
+    def request(self, session, event):
+        """library_search, library_read and library_list from a chat's engine: answered from a pool
+        thread, since a search by meaning asks the embeddings address."""
+        payload = event.get("payload") or {}
+        kind, sid = event["type"], session["id"]
+        process = self.bridge.processes.get(sid)
+        folder = self.home(session)
+
+        def answer(value, error=None):
+            if error is not None:
+                value = {"error": str(error)}
+            if process is not None and self.bridge.processes.get(sid) is process:
+                process.write({"type": "answer", "id": payload.get("id"), "value": value})
+        if not self.enabled() or not folder:
+            answer({"error": "This chat has no project library (the library is off, or the chat has no project folder)."})
+            return
+        try:
+            shelf = self.shelf(folder)
+        except ValueError as exc:
+            answer({"error": str(exc)})
+            return
+        if kind == "library_list":
+            answer({"documents": [{"name": row["name"], "pages": row["pages"], "status": row["status"]} for row in shelf.docs()]})
+        elif kind == "library_read":
+            page = shelf.page(str(payload.get("document") or ""), int(payload.get("page") or 1))
+            answer(page if page and page["text"] else {"error": "No such document or page; library_list names the documents and their pages."})
+        else:
+            query, limit = str(payload.get("query") or "").strip()[:500], payload.get("limit")
+            self.bridge.run_task(lambda: self.search(folder, query, limit),
+                                 lambda rows, error: answer(self.numbered(session, query, rows or []) if error is None else None, error))
+
+    def numbered(self, session, query, rows) -> dict:
+        """The passages with numbers that hold through the whole turn, kept on the answer being
+        written: [3] is the same passage in every search of the turn, and under the answer."""
+        messages = session.get("messages") or []
+        answer = messages[-1] if messages and messages[-1].get("role") == "assistant" and not messages[-1].get("complete") else None
+        known = answer.setdefault("sources", []) if answer is not None else []
+        found = []
+        for row in rows:
+            ref = next((item for item in known if item["chunk"] == row["id"]), None)
+            if ref is None:
+                ref = {"n": len(known) + 1, "chunk": row["id"], "doc": row["doc"], "name": row["name"], "page": row["page"],
+                       "pages": row["pages"], "heading": row["heading"] or "", "kind": row["kind"],
+                       "source": row["source"] if row["kind"] == "url" else "",
+                       "quote": " ".join(row["text"].split())[:QUOTE]}
+                known.append(ref)
+            found.append({"n": ref["n"], "document": row["name"], "page": row["page"], "heading": row["heading"] or "", "text": row["text"]})
+        if answer is not None:
+            self.bridge.mark(session)
+        return {"query": query, "passages": found, "documents": len({row["doc"] for row in rows})}

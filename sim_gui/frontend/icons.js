@@ -84,10 +84,18 @@ window.Icons = (() => {
     bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9Z"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/>',
     restore: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',
     bookmark: '<path d="M7 4h10v16l-5-3.5L7 20z"/>',
+    volume: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
     command: '<path d="M8 6h8M8 12h8M8 18h5"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
     keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
     maximize: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     unmaximize: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+    board: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v11"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/>',
+    grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+    alert: '<path d="M12 4 2.5 20h19Z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    books: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 6.5 3.8-1 3.2 13.5-3.8 1z"/>',
+    upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/>',
   };
   /* The user's own icons (Settings -> Icons): SVG the app has cleaned (shapes only), by name.
      The logo stands in for "spark" unless that one has an icon of its own. */

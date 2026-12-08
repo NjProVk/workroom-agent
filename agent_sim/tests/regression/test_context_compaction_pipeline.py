@@ -129,6 +129,40 @@ def test_a_long_history_is_folded_in_part_by_part_and_a_summary_is_updated():
     assert "The summary so far" in model.calls[1][-1].content and SUMMARY in model.calls[1][-1].content
 
 
+def test_a_hosts_own_way_to_the_summary_comes_first_and_the_usual_way_stays_behind_it(monkeypatch):
+    asked = []
+
+    async def writer(*, rules, budget, ctx_limit, older, progress):
+        asked.append({"rules": rules, "budget": budget, "older": len(older)})
+        return asked and writer.reply
+    monkeypatch.setitem(summarize.SUMMARY_WRITER, "write", writer)
+    messages = [SystemMessage(content="Policy"), *turn(60, size=200)]
+
+    def compact(model):
+        return asyncio.run(acompact_messages(messages, threshold_tokens=6000, keep_tokens=1000, model=model, force=True,
+                                             instructions="the parser"))
+    # The host's summary is the summary: the model is not asked the usual way at all, and what code
+    # keeps (the files the work touched) is attached to it all the same.
+    writer.reply = "## Task and intent\nWritten by the host application from the chat's own conversation.\n" + "Detail. " * 20
+    model = Summarizer()
+    result = compact(model)
+    assert result.method == "model" and not model.calls
+    assert "Written by the host application" in result.summary and "src/file_0.py" in result.summary
+    assert "focus on: the parser" in asked[0]["rules"] and "## Next step" in asked[0]["rules"] and asked[0]["older"] > 0
+    # Nothing from the host, something useless, or an error: the usual way writes it.
+    for reply in (None, "ok"):
+        writer.reply = reply
+        model = Summarizer()
+        result = compact(model)
+        assert result.method == "model" and model.calls and "Fix the parser so it keeps UTF-8" in result.summary
+
+    async def broken(**_values):
+        raise RuntimeError("no server")
+    monkeypatch.setitem(summarize.SUMMARY_WRITER, "write", broken)
+    model = Summarizer()
+    assert compact(model).method == "model" and model.calls
+
+
 def test_a_useless_model_answer_falls_back_to_the_summary_built_by_code():
     result = asyncio.run(acompact_messages(turn(60, size=200), threshold_tokens=6000, keep_tokens=1000,
                                            model=Summarizer(reply="ok"), force=True))

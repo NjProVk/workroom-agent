@@ -126,6 +126,10 @@ class DesktopTools:
             "research_note": {"read_only": True},
             "research_notes": {"read_only": True},
             "research_brief": {"read_only": True},
+            # The project's library: reading the documents the user added to it.
+            "library_search": {"read_only": True},
+            "library_read": {"read_only": True},
+            "library_list": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -472,6 +476,10 @@ class DesktopTools:
             from sim_gui.engine.research_tools import Research
             self.research = Research(self.worker, self.runtime, self.options, getattr(self.worker, "search_keys", {}))
             additions.extend(self.research.tools(StructuredTool))
+        # The project's library (Settings -> Experimental): documents the user added to answer from.
+        if isinstance(self.options.get("library"), dict):
+            additions.extend(self.library_tools(StructuredTool))
+
         def start_session(task: str, title: str = "", folder: str = "") -> str:
             """Start a separate chat session that works on its own task, like handing work to a colleague.
             Use it when the user asks for work in a new or separate session, or to split off a
@@ -554,6 +562,79 @@ class DesktopTools:
         for pool in pools:
             pool[:] = [tool for tool in [*pool, *additions] if tool.name not in disabled or tool.name == "mcp_restart"]
         self.publish()
+
+    def library_tools(self, StructuredTool):
+        """The app searches and reads; the engine only asks, so the key of an embeddings address
+        never comes here."""
+        def ask(kind, payload, timeout=60):
+            reply = self.worker.request(kind, payload, timeout=timeout)
+            if not isinstance(reply, dict):
+                return None, "Error: the desktop app did not answer."
+            if reply.get("error"):
+                return None, "Error: " + str(reply["error"])
+            return reply, ""
+
+        def where(row):
+            return " · ".join(part for part in (str(row.get("document") or ""), f"page {row['page']}" if row.get("page") else "",
+                                                str(row.get("heading") or "")) if part)
+
+        def library_search(query: str, limit: int = 6) -> str:
+            """Search the documents of this project's library: files and web pages the user added for you
+            to answer from (contracts, manuals, specifications, books). Returns numbered passages, each
+            with its document, page and heading. Search before answering anything the documents may
+            cover, with the words the document itself would use and in its language; search again with
+            other words when the passages do not answer. Cite each fact you take as [n], the passage's
+            number, right after the fact. Do not write a list of sources: the app shows the passages
+            you cited under your answer."""
+            if len(str(query or "").strip()) < 2:
+                return "Error: write what to look for."
+            reply, error = ask("library_search", {"query": str(query)[:500], "limit": limit}, timeout=120)
+            if reply is None:
+                return error
+            rows = reply.get("passages") or []
+            if not rows:
+                return ("Nothing in the library matches these words. Try other words, the document's own language, "
+                        "or library_list to see which documents there are.")
+            parts = [f'Library search "{reply.get("query", query)}": {len(rows)} passages from {reply.get("documents", 1)} documents.']
+            parts += [f"[{row['n']}] {where(row)}\n{row['text']}" for row in rows]
+            parts.append("Cite what you use as [n] right after the fact, with these numbers.")
+            return "\n\n".join(parts)
+
+        def library_read(document: str, page: int = 1) -> str:
+            """A whole page of a library document, for when a passage is cut short or you need what
+            stands around it. document: its name as library_search or library_list gives it."""
+            reply, error = ask("library_read", {"document": str(document)[:300], "page": page})
+            if reply is None:
+                return error
+            return f"{reply['name']} · page {reply['page']} of {reply.get('pages') or '?'}\n\n{reply['text']}"
+
+        def library_list() -> str:
+            """The documents in this project's library, with their pages and whether each is ready to
+            be searched."""
+            reply, error = ask("library_list", {})
+            if reply is None:
+                return error
+            rows = reply.get("documents") or []
+            if not rows:
+                return "The library of this project is empty: the user has added no documents yet."
+            return "\n".join(f"- {row['name']}" + (f" ({row['pages']} pages)" if row.get("pages") else "")
+                             + ("" if row.get("status") == "ready" else f" [{row.get('status')}]") for row in rows)
+
+        return [StructuredTool.from_function(library_search, name="library_search"),
+                StructuredTool.from_function(library_read, name="library_read"),
+                StructuredTool.from_function(library_list, name="library_list")]
+
+    def library_hint(self):
+        """What the system prompt says about the library: its documents by name, or nothing."""
+        library = self.options.get("library")
+        rows = library.get("docs") if isinstance(library, dict) else None
+        if not rows or not self.has_tools:
+            return ""
+        names = "\n".join(f"- {row['name']}" + (f" ({row['pages']} pages)" if row.get("pages") else "") for row in rows[:40])
+        return ("This project has a library: documents the user added for you to answer from.\n" + names +
+                "\nWhen a question may be answered by them, search them with library_search before you answer, and cite each "
+                "fact you take as [n], the number of its passage. When the documents do not answer the question, say so plainly "
+                "rather than answering from memory as if they did.")
 
     def publish(self):
         manager = getattr(self, "manager", None)

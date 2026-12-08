@@ -199,10 +199,12 @@ class Task(QRunnable):
 # Settings the app keeps for itself (the page, the trash, notifications, schemes...): never sent to
 # an engine, so changing one never restarts it. An engine reads every other setting from its
 # options (tests/test_settings_reach.py checks that no setting the engine reads is in here).
+# Messages of one chat that compaction keeps word for word, and how long one may be.
+PIN_LIMIT, PIN_CHARS = 30, 20000
 PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
-    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes",
+    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers",
     # The app's own business: the trash, copies, question timer and the Telegram details.
     "trash_days", "backup_keep", "ask_user_timeout", "unattended_approval_timeout", "notifications_enabled", "telegram_chat_id",
     "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
@@ -216,7 +218,10 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "workt
     "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
     # Sent with each message, or the app's own: none of them needs a new engine.
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
-    "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way",
+    "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache",
+    "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words",
+    "task_queue", "task_board", "answer_check", "answer_checks", "library_mode", "library_embed_url", "library_embed_model",
+    "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width",
     "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
@@ -225,6 +230,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "workt
     # command may run: terminal_timeout is the engine's too).
     "media_inline", "media_gif_autoplay", "media_remote", "quote_selection", "clickable_paths", "chat_shortcuts", "tab_drag", "tab_order", "stats_page",
     "voice_enabled", "voice_url", "voice_api", "voice_language", "voice_model", "voice_auto_send",
+    "speech_enabled", "speech_engine", "speech_url", "speech_model", "speech_voice", "speech_rate", "speech_auto",
     "terminal_shell", "terminal_share", "terminal_share_chars", "terminal_tab_side",
     "anim_thinking", "anim_tool", "anim_size",
     # Notification channels, webhooks and schemes are the app's: their secrets never reach an engine.
@@ -237,6 +243,8 @@ class Bridge(QObject):
     changed = Signal(str)
     # A message to the user's Telegram bot, heard on the watcher's thread and handled on this one.
     telegram_event = Signal(object)
+    # A model server the app started answered, ended or was stopped: heard on its watcher's thread.
+    servers_event = Signal()
 
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
@@ -248,6 +256,11 @@ class Bridge(QObject):
             session.get("stats", {}).pop("turn_started", None)
             if session.get("goal"):  # a check under way when the app closed is asked again
                 session["goal"].update(checking="", waiting=False)
+            if (session.get("check") or {}).get("status") == "running":
+                # The project's check was running when the app closed: nobody waits for it now.
+                session.pop("check", None)
+                session["check_fixes"] = 0
+                self.store.save(session)
             if session.get("status") != "idle":
                 apply_event(session, {"type": "worker_exit"})
                 self.store.save(session)
@@ -283,6 +296,17 @@ class Bridge(QObject):
         # Schemes: blocks with their own prompts and tools, linked into a chain (Schemes in the sidebar).
         self.schemes = SchemeRunner(self)
         self.telegram_event.connect(self.telegram_received)
+        # Tasks in the sidebar: tasks done one after another, each in a chat of its own.
+        from .task_queue import TaskQueue
+        self.queue = TaskQueue(self)
+        # Settings -> Experimental: a project's check before the answer, its library, the phone page.
+        from .answer_checks import AnswerChecks
+        self.checks = AnswerChecks(self)
+        from .library_hub import LibraryHub
+        self.library = LibraryHub(self)
+        from .phone import PhoneServer
+        self.phone = PhoneServer(self)
+        self.phone.apply()
         self.processes = {}
         self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
@@ -315,6 +339,16 @@ class Bridge(QObject):
         self.split = None  # the chat shown beside the open one (split view)
         # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
         self.terminal_host = TerminalHost(self)
+        # Model servers the app starts itself (Settings -> Model servers); the ones marked so start with it.
+        from .services import model_servers
+        self.servers = model_servers.Runner(settings.directory / "servers", self.servers_event.emit)
+        self.servers_event.connect(self.servers_changed)
+        for profile in settings.values.get("model_servers") or []:
+            if profile.get("autostart"):
+                try:
+                    self.servers.start(profile)
+                except ValueError:
+                    pass  # its card on the settings page says what is wrong when started by hand
         self.notebook = Notebook(settings.directory)
         self.tool_cache = self.load_tool_cache()
         self.probe = None
@@ -333,10 +367,16 @@ class Bridge(QObject):
         self.storage_timer.start(3600 * 1000)
         self.schedule_timer = QTimer(self)
         self.schedule_timer.timeout.connect(self.run_schedules)
+        self.schedule_timer.timeout.connect(self.slow_tick)
         self.schedule_timer.start(SCHEDULE_TICK)
         # While a chat is on the fallback model, the main server is asked now and then.
         self.fallback_timer = QTimer(self)
         self.fallback_timer.timeout.connect(self.check_main_server)
+
+    def slow_tick(self):
+        """Every few seconds: a queue set to start at a time, a library page due to be fetched again."""
+        self.queue.tick()
+        self.library.tick()
 
     @property
     def trash_directory(self):
@@ -371,6 +411,8 @@ class Bridge(QObject):
         self.pending_background.pop(sid, None)
         self.slots.pop(sid, None)
         self.terminal_host.forget(sid)
+        self.checks.forget(sid)
+        self.queue.chat_gone(sid)
         if sid in self.slot_recent:
             self.slot_recent.remove(sid)
         for cache in (self.published, self.published_agents, self.dirty_agents,
@@ -558,6 +600,7 @@ class Bridge(QObject):
         if permissions != [self.settings.values[key] for key in ("permission_allow", "permission_ask", "permission_deny")]:
             self.push_permissions()
         self.ui_timer.setInterval(self.render_interval())
+        self.phone.apply()  # switched on or off, or moved to another port
         result = self.settings.public()
         self.notify("settings", result)
         return result
@@ -1265,6 +1308,10 @@ class Bridge(QObject):
                 self.reply(identifier, self.terminal_host.rpc(method, args))
             elif method == "chat_stats":
                 self.reply(identifier, self.chat_stats(args))
+            elif method == "speech_synthesize":
+                from .services import speech
+                values, spoken = self.settings.values, str(args.get("text") or "")
+                self.background(identifier, lambda: speech.synthesize(values, spoken))
             elif method == "voice_transcribe":
                 values = self.settings.values
                 audio = str(args.get("audio") or "")
@@ -1464,6 +1511,10 @@ class Bridge(QObject):
                 self.reply(identifier, self.set_bookmark(args))
             elif method == "bookmarks":
                 self.reply(identifier, self.bookmarks(str(args.get("id") or "")))
+            elif method == "pin_message":
+                self.reply(identifier, self.set_pin(args))
+            elif method == "command_expand":
+                self.reply(identifier, self.command_expand(args))
             elif method == "schedules_state":
                 self.reply(identifier, self.schedules_view())
             elif method == "schedule_run":
@@ -1493,6 +1544,90 @@ class Bridge(QObject):
                     space = self.workspace_of(project=path)
                     self.settings.save({"default_project": path, "active_workspace": space["id"] if space else ""})
                 self.reply(identifier, path or None)
+            elif method == "servers_state":
+                self.background(identifier, lambda: self.servers_view(True))
+            elif method == "server_save":
+                self.reply(identifier, self.server_save(args))
+            elif method == "server_delete":
+                self.servers.stop(str(args.get("id") or ""))
+                self.settings.values["model_servers"] = [row for row in self.settings.values["model_servers"] if row["id"] != args.get("id")]
+                self.settings.keep()
+                self.reply(identifier, self.servers_view(False))
+            elif method == "server_start":
+                self.servers.start(self.server_profile(args))
+                self.reply(identifier, self.servers_view(False))
+            elif method == "server_stop":
+                profile = self.server_profile(args)
+                self.background(identifier, lambda: self.servers.stop(profile["id"]) and self.servers_view(False))
+            elif method == "server_log":
+                self.reply(identifier, {"text": self.servers.log(self.server_profile(args)["id"])})
+            elif method == "server_use":
+                self.reply(identifier, self.server_use(args))
+            elif method == "queue":
+                self.reply(identifier, self.queue.action(args))
+            elif method == "board":
+                from .task_queue import board
+                self.reply(identifier, board(self))
+            elif method == "check":
+                # A project's check before the answer: what it is, kept, run now, or not waited for.
+                session = self.session(args["id"]) if args.get("id") else None
+                action = args.get("action")
+                if action == "save":
+                    self.reply(identifier, self.checks.save(args))
+                elif action == "run":
+                    if session is None or session["status"] != "idle":
+                        raise ValueError("Wait for the turn to end first")
+                    if not self.checks.begin(session, manual=True):
+                        raise ValueError(self.settings.text("checkNothingToRun"))
+                    self.reply(identifier, True)
+                elif action == "skip":
+                    self.checks.skip(str(args.get("id") or ""))
+                    self.reply(identifier, True)
+                else:
+                    self.reply(identifier, self.checks.view(session, str(args.get("folder") or self.settings.values.get("default_project") or "")))
+            elif method == "library":
+                # A project's library: its documents, files picked in the system's dialog or dropped on the page.
+                action = args.get("action")
+                if action in {"choose_files", "choose_folder"}:
+                    title = self.settings.text("libraryAdd")
+                    paths = (QFileDialog.getOpenFileNames(self.dialog_parent(), title, "", "Documents (*.pdf *.docx *.md *.txt *.html *.htm);;All files (*)")[0]
+                             if action == "choose_files" else [QFileDialog.getExistingDirectory(self.dialog_parent(), title) or ""])
+                    paths = [path for path in paths if path]
+                    args = {**args, "action": "add" if paths else "state", "paths": paths}
+                if action == "search":
+                    # The window's own search field; a search by meaning asks the embeddings address.
+                    self.background(identifier, lambda: {"results": self.library.try_search(args)})
+                else:
+                    self.reply(identifier, self.library.action(args))
+            elif method == "phone":
+                self.reply(identifier, self.phone.action(args))
+            elif method == "server_file":
+                # The program a profile starts, its model or the model's vision part, picked in the
+                # system's own dialog.
+                kind = str(args.get("kind") or "program")
+                title = {"model": "launchModelFile", "vision": "launchVision"}.get(kind, "launchProgram")
+                kinds = "All files (*)" if kind == "program" else "GGUF (*.gguf);;All files (*)"
+                self.reply(identifier, QFileDialog.getOpenFileName(self.dialog_parent(), self.settings.text(title), "", kinds)[0] or None)
+            elif method == "server_vision":
+                from .services import model_servers
+                self.reply(identifier, model_servers.vision_beside(str(args.get("model") or "")))
+            elif method == "server_catalog":
+                # What the engine has on this computer: its program (where the profile says, on PATH,
+                # where its installer puts it) and its models; the folders the profiles use are looked in too.
+                from .services import model_catalog
+                folders = [str((row.get("fields") or {}).get("model") or "") for row in self.settings.values.get("model_servers") or []]
+                engine, program = str(args.get("engine") or ""), str(args.get("program") or "")
+                self.background(identifier, lambda: model_catalog.catalog(engine, program, folders + [str(args.get("model") or "")],
+                                                                         bool(args.get("fresh"))))
+            elif method == "server_strata":
+                # Strata's own name (family and build) for a model it set up, or for model files: asked
+                # with its commands that change nothing.
+                from .services import model_catalog
+                program = model_catalog.strata_program(str(args.get("program") or ""))
+                if args.get("id"):
+                    self.background(identifier, lambda: model_catalog.strata_pick(program, str(args["id"])))
+                else:
+                    self.background(identifier, lambda: model_catalog.strata_resolve(program, str(args.get("path") or "")))
             elif method == "choose_engine":
                 self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), "agent_sim", self.settings.values["engine_path"]) or None)
             elif method == "choose_python":
@@ -1713,7 +1848,12 @@ class Bridge(QObject):
             return self.goal_action({"id": args.get("id") or "", "action": goal[0]})
         # /skill-name task (or /skill use name task): the skill's instructions go with the message,
         # and the turn starts at once; a slash command of the app or the engine keeps its name.
-        skill, call = None, (skills.invocation(text) if goal is None and not args.get("automatic") else None)
+        # /name of the user's own (Settings -> Commands): its text with the places filled goes with the
+        # message. It wins over a skill of the same name.
+        from sim_gui.services import commands
+        own = (commands.invocation(text, self.settings.values["custom_commands"])
+               if goal is None and not args.get("automatic") else None)
+        skill, call = None, (skills.invocation(text) if goal is None and own is None and not args.get("automatic") else None)
         if call is not None:
             values = self.settings.values
             skill = skills.find_skill(call[0], values["engine_path"], self.settings.directory,
@@ -1753,6 +1893,8 @@ class Bridge(QObject):
         attachments = []
         # A goal is set by its condition, and the condition is the task the agent starts on.
         prompt = goals.directive(goal[1]) if goal else skills.skill_prompt(skill, call[1]) if skill else text
+        if own:
+            prompt = commands.prompt(own[0], own[1], text, self.command_context(args, project))
         for relative in args.get("attachments", [])[:8]:
             file = workspace.read_file(project, str(relative))
             attachments.append({"path": file["path"], "size": file["size"]})
@@ -1778,6 +1920,8 @@ class Bridge(QObject):
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
         current["workspace_folders"] = self.extra_folders(session)
+        # Settings -> Experimental: the project's library, by its documents' names (None: no library).
+        current["library"] = self.library.brief(session)
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile:
@@ -1826,7 +1970,7 @@ class Bridge(QObject):
             process = self.processes.get(session["id"])
             if not process:
                 raise ValueError("No active engine process")
-            if text.startswith("/") and not skill:
+            if text.startswith("/") and not skill and not own:
                 raise ValueError("Stop the current turn before running a slash command")
             # By default it waits for the agent's current step to end instead of cutting it off; until
             # then the user can take it back.
@@ -1844,6 +1988,11 @@ class Bridge(QObject):
             return session
         if not args.get("automatic") and not args.get("continuation"):
             self.retries.pop(session["id"], None)
+            # The user's word: a project's check under way is not waited for, and its fixes start anew.
+            self.checks.forget(session["id"])
+            session["check_fixes"] = 0
+            if (session.get("check") or {}).get("status") == "running":
+                session.pop("check", None)
             if goal:
                 session["goal"] = goals.new(goal[1])  # replaces the goal there was
             elif (session.get("goal") or {}).get("paused"):
@@ -1860,7 +2009,9 @@ class Bridge(QObject):
             session["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": text, "attachments": attachments, "images": images,
                                         "at": now(), **({"automatic": True} if args.get("automatic") else {}),
                                         **({"goal": True} if args.get("goal") or goal else {}),
+                                        **({"check": True} if args.get("check") else {}),
                                         **({"skill": skill["name"]} if skill else {}),
+                                        **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
         # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
         session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
@@ -1876,7 +2027,7 @@ class Bridge(QObject):
         else:
             session["status"] = "running"
         values = self.settings.values
-        process.send({"type": "command" if text.startswith("/") and not goal and not skill else "send", "text": prompt,
+        process.send({"type": "command" if text.startswith("/") and not goal and not skill and not own else "send", "text": prompt,
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
                       "planning": bool(self.settings.values.get("planning_enabled", True)),
@@ -1891,6 +2042,12 @@ class Bridge(QObject):
                       "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
                                   "words": str(values.get("script_guard_words") or "").split("\n"),
                                   "way": values.get("script_guard_way", "auto")},
+                      # Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
+                      "compact_cache": bool(values.get("compact_through_cache", False)),
+                      # What a compaction keeps: standing instructions, pinned messages, the archive.
+                      "keep": self.compaction_keep(session),
+                      # Settings -> Experimental: secrets kept from a model on someone else's server.
+                      "mask": {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")},
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
@@ -2177,7 +2334,9 @@ class Bridge(QObject):
             return
         key = external_models.keys([profile]).get(profile["id"], "")
         condition, copy = goal["condition"], json.loads(json.dumps(session))
-        task = Task(lambda: goals.ask_other_model(profile, key, condition, copy))
+        values = self.settings.values
+        mask = {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")}
+        task = Task(lambda: goals.ask_other_model(profile, key, condition, copy, mask=mask))
         self.tasks.add(task)
 
         def answered(result, error):
@@ -2353,6 +2512,89 @@ class Bridge(QObject):
             message.pop("bookmark", None)
         self.mark(session, True)
         return bool(args.get("value"))
+
+    def servers_changed(self):
+        """A server answered, ended or was stopped: the page's cards follow."""
+        self.notify("servers", self.servers_view(False))
+
+    def server_profile(self, args):
+        profile = next((row for row in self.settings.values["model_servers"] if row["id"] == args.get("id")), None)
+        if profile is None:
+            raise ValueError("No such model server")
+        return profile
+
+    def servers_view(self, gpu=True):
+        """The profiles with what became of each; with gpu, the graphics cards' memory too (it takes
+        a moment to ask, so the page asks for it and events come without)."""
+        from .services import model_servers
+        rows = [{**row, **self.servers.state(row["id"]), "engine_name": model_servers.ENGINES[row["engine"]][0]}
+                for row in self.settings.values["model_servers"]]
+        return {"servers": rows, **({"gpu": model_servers.gpu_memory()} if gpu else {})}
+
+    def server_save(self, args):
+        """A profile made or changed on the settings page: kept at once, as the page shows it."""
+        from .services import model_servers
+        profile = args.get("profile") if isinstance(args.get("profile"), dict) else {}
+        profile = {**profile, "id": str(profile.get("id") or "") or "server-" + uuid.uuid4().hex[:10]}
+        rows = [row for row in self.settings.values["model_servers"] if row["id"] != profile["id"]]
+        position = next((index for index, row in enumerate(self.settings.values["model_servers"]) if row["id"] == profile["id"]), len(rows))
+        rows.insert(position, profile)
+        self.settings.values["model_servers"] = model_servers.clean(rows)
+        self.settings.keep()
+        return {"id": profile["id"], **self.servers_view(False)}
+
+    def server_use(self, args):
+        """The chats' model server becomes this profile's: its address and how the app talks to it."""
+        from .services import model_servers
+        profile = self.server_profile(args)
+        return self.update_configuration({"ollama_host": profile["url"], "api_provider": model_servers.ENGINES[profile["engine"]][2]})
+
+    def command_context(self, args, project=""):
+        """What a command of the user's own may name besides what is typed after it."""
+        return {"project": project, "file": str(args.get("open_file") or "")[:1000]}
+
+    def command_expand(self, args):
+        """A command of the user's own with its places filled, for the message field."""
+        from sim_gui.services import commands
+        own = commands.invocation(str(args.get("text") or ""), self.settings.values["custom_commands"])
+        if own is None:
+            raise ValueError("No such command; your commands are in Settings -> Commands")
+        session = self.sessions.get(str(args.get("id") or ""))
+        project = session["project"] if session else self.settings.values.get("default_project", "")
+        return {"name": own[0]["name"], "text": commands.expand(own[0], own[1], self.command_context(args, project))}
+
+    def set_pin(self, args):
+        """A message every compaction of its chat keeps word for word."""
+        session = self.session(args["id"])
+        message = next((row for row in session["messages"] if row["id"] == args.get("message_id")), None)
+        if message is None:
+            raise ValueError("Message no longer exists")
+        if args.get("value"):
+            if sum(bool(row.get("pinned")) for row in session["messages"]) >= PIN_LIMIT:
+                raise ValueError(f"At most {PIN_LIMIT} messages of a chat can be kept this way")
+            message["pinned"] = now()
+        else:
+            message.pop("pinned", None)
+        self.mark(session, True)
+        process = self.processes.get(session["id"])
+        if process:
+            # An engine that is working learns at once: its next compaction may come before a message.
+            process.write({"type": "keep", "keep": self.compaction_keep(session)})
+        return bool(args.get("value"))
+
+    def compaction_keep(self, session):
+        """What the chat's compactions keep whatever the model writes: the user's standing
+        instructions, the pinned messages word for word, and the replaced messages in a file."""
+        values = self.settings.values
+
+        def text(row):
+            if row["role"] != "assistant":
+                return str(row.get("text") or "")
+            return "\n\n".join(block.get("text", "") for block in row.get("blocks") or [] if block.get("type") == "content")
+        pinned = [{"role": "assistant" if row["role"] == "assistant" else "user", "text": text(row)[:PIN_CHARS]}
+                  for row in session["messages"] if row.get("pinned")]
+        return {"instructions": str(values.get("compact_instructions") or ""),
+                "archive": bool(values.get("compact_archive", True)), "pinned": [row for row in pinned if row["text"].strip()]}
 
     def bookmarks(self, sid=""):
         """Bookmarked messages of one chat, or of every chat, newest bookmark first."""
@@ -3200,6 +3442,9 @@ class Bridge(QObject):
         if event["type"] == "notify_send":
             self.notification_request(session, event.get("payload") or {})
             return
+        if event["type"] in {"library_search", "library_read", "library_list"}:
+            self.library.request(session, event)
+            return
         if event["type"] == "background_done":
             self.background_done(session, event.get("payload") or {})
             return
@@ -3299,6 +3544,8 @@ class Bridge(QObject):
             session["status"] = "idle" if session.pop("engine_only", False) else "running"
         if event["type"] in {"ready", "turn_finished", "worker_exit"}:
             self.fresh_sessions.discard(identifier)  # its first message reached the engine
+        if event["type"] == "worker_exit" and session["status"] != "idle":
+            self.queue.chat_gone(identifier)  # the engine ended in the middle of a queue's task
         apply_event(session, event)
         if event["type"] in MESSAGE_EVENTS:
             stamp(session)
@@ -3316,6 +3563,7 @@ class Bridge(QObject):
                     self.processes[identifier].write({"type": "answer", "id": event["payload"].get("id"), "value": alone})
                 else:
                     self.question_to_user(session, event["payload"])
+                    self.queue.chat_asked(identifier, event["payload"])
         if event["type"] == "turn_timeline":
             # What the turn's time went on (the "Turn timeline" tab): the last 20 turns.
             turn = event.get("payload") or {}
@@ -3343,15 +3591,12 @@ class Bridge(QObject):
                 self.retries.pop(identifier, None)  # it went through
         if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
-            self.attention(session, "finished")
-            if identifier in self.webhooks.runs:
-                last = session["messages"][-1] if session["messages"] else {}
-                self.webhooks.finished(identifier, bool(last.get("interrupted") or last.get("cancelled")))
-            if session.get("scheme_block"):
-                self.schemes.finished(identifier)
-            # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
-            if identifier != self.visible and self.settings.values.get("mark_unread", True):
-                session["unread"] = True
+            # The project's check runs first (Settings -> Experimental): the turn is over when it
+            # passes, or when the fixes it allows are spent.
+            if not self.checks.begin(session):
+                self.turn_done(identifier)
+        if event["type"] == "question_resolved":
+            self.queue.chat_resolved(identifier)
         if event["type"] == "question_resolved" and self.telegram_questions:
             self.forget_telegram_question((event.get("payload") or {}).get("id"))
         if event["type"] == "worker_exit" and self.telegram_questions:
@@ -3378,6 +3623,24 @@ class Bridge(QObject):
             QTimer.singleShot(0, lambda sid=identifier: self.flush_schedules(sid))
             if not retrying:  # a retried turn is checked when it ends
                 QTimer.singleShot(0, lambda sid=identifier: self.goal_after_turn(sid))
+
+    def turn_done(self, identifier):
+        """A turn is over with nothing more on its way (no retry, no message waiting, no goal going on,
+        its project's check passed or given up): the user and whoever started the run are told."""
+        session = self.sessions.get(identifier)
+        if session is None:
+            return
+        self.attention(session, "finished")
+        if identifier in self.webhooks.runs:
+            last = session["messages"][-1] if session["messages"] else {}
+            self.webhooks.finished(identifier, bool(last.get("interrupted") or last.get("cancelled")))
+        if session.get("scheme_block"):
+            self.schemes.finished(identifier)
+        # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
+        if identifier != self.visible and self.settings.values.get("mark_unread", True):
+            session["unread"] = True
+        self.queue.chat_finished(identifier)
+        self.mark(session)
 
     def trim_idle_processes(self):
         idle = sorted((s for s in self.sessions.values() if s["status"] == "idle" and s["id"] in self.processes
@@ -3535,6 +3798,11 @@ class Bridge(QObject):
         self.webhooks.close()
         self.schemes.close()
         self.terminal_host.close()
+        self.servers.close()
+        self.phone.close()
+        self.library.close()
+        for sid in list(self.checks.running):
+            self.checks.forget(sid)
         self.probe_queue.clear()
         if self.probe is not None:
             self.probe.shutdown()

@@ -60,6 +60,19 @@ class CompactionView:
             facts.append(f"{payload['cleared']} tool results folded")
         if payload.get("seconds") is not None:
             facts.append(f"{payload['seconds']} s")
+        if payload.get("pinned"):
+            facts.append(f"{payload['pinned']} pinned messages kept word for word")
+        if payload.get("archive"):
+            facts.append(f"replaced messages saved to {payload['archive']}")
+        # Settings -> Experimental: whether the summary was asked in the chat's own conversation,
+        # and how much of it the model server read anew; or why it was written the usual way.
+        asked = self.worker.summary_writer.take() if not owner and getattr(self.worker, "summary_writer", None) else None
+        if asked and asked.get("used"):
+            read = (f": {asked['fresh']} of {asked['prompt']} tokens read anew"
+                    if asked.get("fresh") is not None and asked.get("prompt") else "")
+            facts.append("asked in the chat's own conversation" + read)
+        elif asked and payload.get("method") in ("model", "extractive"):
+            facts.append("not asked in the chat's own conversation: " + str(asked.get("reason") or ""))
         summary = str(payload.get("summary") or "").strip()
         self.close(owner, " · ".join(fact for fact in facts if fact) + ("\n\n" + summary if summary else ""))
         if not owner:

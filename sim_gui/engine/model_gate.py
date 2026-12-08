@@ -177,8 +177,9 @@ GOAL_CHECK = __import__("contextvars").ContextVar("desktop_goal_check", default=
 
 
 def remember(request, body, answer=None):
-    """Keep the chat's own agent's request (not a subagent's, not a goal check's)."""
-    if GOAL_CHECK.get() or agent_key() is not None or not isinstance(body, dict):
+    """Keep the chat's own agent's request (not a subagent's, not a goal check's, not the
+    compactor's: a goal check or a summary asked later must go on from the chat's conversation)."""
+    if GOAL_CHECK.get() or agent_key() is not None or not isinstance(body, dict) or summarizing():
         return
     LAST_MAIN.clear()
     LAST_MAIN.update(url=str(request.url), body=body, answer=answer or "",
@@ -429,6 +430,13 @@ class StreamState:
         self.meta = dict(meta or {})
         self.marks = {}
         self.done = False
+        self.reported = False
+
+    def report(self):
+        """The call's token counts, handed on once."""
+        if self.usage and self.url is not None and not self.reported:
+            self.reported = True
+            USAGE.report(self.url, self.usage, self.meta)
 
     def mark(self, name, now):
         self.marks.setdefault(name + "_start", now)
@@ -438,15 +446,19 @@ class StreamState:
         now = time.time()
         self.marks.setdefault("first", now)
         for line in event.split(b"\n"):
-            if not line.startswith(b"data:") or line[5:].strip() in {b"", b"[DONE]"}:
+            if not line.startswith(b"data:") or not line[5:].strip():
+                continue
+            if line[5:].strip() == b"[DONE]":
+                self.report()  # at once: the client closes the stream right after [DONE]
                 continue
             try:
                 data = json.loads(line[5:])
                 usage = usage_of(data)
-                if usage and self.url is not None:
-                    # Reported at once: the client closes the stream right after [DONE].
-                    USAGE.report(self.url, usage, self.meta)
-                self.usage = usage or self.usage
+                if usage:
+                    # A server may count one call in two events (Strata: the timings with the
+                    # answer's last piece, then the usage on its own) or in every piece as it
+                    # grows: the last figures are the call's, and they are handed on once.
+                    self.usage = {**(self.usage or {}), **{key: value for key, value in usage.items() if value is not None}}
                 choice = (data.get("choices") or [{}])[0]
             except (ValueError, AttributeError, IndexError):
                 continue
@@ -464,6 +476,7 @@ class StreamState:
 
     def finish(self):
         """The call is over: its place on the turn's timeline."""
+        self.report()  # a stream that ended without [DONE]
         if self.done or "sent" not in self.meta:
             return
         self.done = True
@@ -567,14 +580,28 @@ def patch(httpx, gate):
     """httpx is the module to wrap; httpx2 has the same API."""
     if getattr(httpx.Client.send, "_model_gate", None) is not None:
         return
-    sync_send, async_send = httpx.Client.send, httpx.AsyncClient.send
+    plain_sync, plain_async = httpx.Client.send, httpx.AsyncClient.send
+    from sim_gui.engine.secret_mask import MASK
+
+    # Every request below goes out through these two: a model that is not to see the secrets gets
+    # placeholders in their place, and its answer has the real values back before anything here
+    # reads it (Settings -> Experimental).
+    def sync_send(self, request, *args, **kwargs):
+        request, hidden = MASK.request(httpx, request)
+        response = plain_sync(self, request, *args, **kwargs)
+        return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
+
+    async def async_send(self, request, *args, **kwargs):
+        request, hidden = MASK.request(httpx, request)
+        response = await plain_async(self, request, *args, **kwargs)
+        return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
 
     class Spliced(httpx.AsyncByteStream):
         def __init__(self, client, request, body, upstream, meta=None):
             self.client, self.request, self.body, self.upstream = client, request, body, upstream
             self.extra = None
             self.owner = agent_key()  # whose answer this is: a stop is meant for one agent
-            self.main = self.owner is None and not GOAL_CHECK.get()
+            self.main = self.owner is None and not GOAL_CHECK.get() and not summarizing()
             self.meta = meta or {}
             self.follows, self.reading = [], None
             # Foreign scripts in the answer (Settings -> Experimental); a goal check and a summary

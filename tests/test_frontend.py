@@ -117,6 +117,17 @@ def test_transcript_tools_files_and_diff(page):
     expect(page.locator('.file-preview')).to_contain_text('def search_project')
     page.locator('[data-action="details-tab"][data-tab="activity"]').click()
     expect(page.locator('#details-content')).to_contain_text('6\xa0420')
+    # A long diagnostics page scrolled to its end: "Back" is still at the top of the panel, in reach.
+    page.locator('[data-action="diagnostics"]').click()
+    back = page.locator('#details-content > .file-back')
+    expect(back).to_be_visible()
+    page.evaluate("""() => { const box = document.getElementById('details-content');
+      box.querySelector('.diagnostics').textContent += '\\n[worker] …'.repeat(400); box.scrollTop = box.scrollHeight; }""")
+    panel, button = page.locator('#details-content').bounding_box(), back.bounding_box()
+    assert page.evaluate("document.getElementById('details-content').scrollTop") > 200
+    assert abs(button["y"] - panel["y"]) < 2, (button, panel)
+    back.click()
+    expect(page.locator('#details-content')).to_contain_text('6\xa0420')
 
 
 def test_send_escapes_model_html_and_model_picker(page):
@@ -660,6 +671,18 @@ def test_finished_answer_folds_its_work_behind_one_row(page):
     }""")
     expect(answer.locator('.work-summary')).to_have_count(0)
     expect(answer.locator('.message-content > .tool-sequence')).to_have_count(1)
+    # A note the app put after the final text (foreign words taken out) stays with the result: the
+    # work still folds behind its row, the note under the answer.
+    page.evaluate("""() => {
+      const message = window.__fixture.session.messages.at(-1);
+      message.complete = true;
+      message.blocks.push({ type: 'notice', key: 'scriptFixed', detail: '接近', text: '' });
+      window.__fixture.session.status = 'idle';
+      window.__fixture.emit();
+    }""")
+    expect(answer.locator('.work-summary')).to_have_count(1)
+    expect(answer.locator('.message-content > .tool-sequence')).to_have_count(0)
+    expect(answer.locator('.message-content > .notice-block').last).to_contain_text('接近')
 
 
 def test_activity_never_sticks_on_loading_and_work_time_counts(page):
@@ -1039,7 +1062,7 @@ def test_settings_menu_fits_short_windows_and_large_text(page, height, scale):
       return {navBottom: n.bottom, footerTop: f.top, aboutTop: a.top, aboutBottom: a.bottom, navTop: n.top,
               buttons: nav.querySelectorAll('button').length};
     }""")
-    assert layout["buttons"] == 28  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research and Experimental joined the tabs
+    assert layout["buttons"] == 30  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research, Experimental, Commands and Model servers joined the tabs
     assert layout["navBottom"] <= layout["footerTop"] + 1
     assert layout["navTop"] <= layout["aboutTop"] and layout["aboutBottom"] <= layout["navBottom"] + 1
     page.locator('.modal').screenshot(path=str(ARTIFACTS / f"settings-menu-{height}-{scale}.png"))
@@ -1713,6 +1736,35 @@ def test_the_context_is_shown_by_its_parts(page):
     # The panel's figures come first, then the app's own block, then the rest.
     order = page.evaluate("[...document.querySelector('#details-content').children].map((node) => node.className)")
     assert order[:3] == ["activity-main", "ext-host builtin", "activity-rest"]
+
+
+def test_the_context_block_stays_loaded_through_turns_and_pinning(page):
+    """The block's frame is not torn out and loaded again when a turn ends (it blinked and lost what
+    was opened in it), and pinned, the Activity panel keeps it (the side panel took it away and it was
+    gone until the next turn)."""
+    preload(page, [builtin("context-breakdown")])
+    open_statistics(page)
+    frame = page.frame_locator('.ext-block[data-extension="context-breakdown"] iframe')
+    expect(frame.locator("body")).to_contain_text("57% занято")
+    frame.locator('.ctx-toggle[data-part="system_tools"]').click()
+    expect(frame.locator('.ctx-list')).to_contain_text('run_command')
+    page.evaluate("""() => { window.__loads = 0;
+      document.querySelector('iframe.ext-frame').addEventListener('load', () => window.__loads++); }""")
+    page.evaluate("""async () => { const session = window.__fixture.session; session.status = 'running';
+      for (let index = 0; index < 12; index++) { session.stats = { ...(session.stats || {}), out_tok: index * 7 }; window.__fixture.emit();
+        await new Promise((resolve) => setTimeout(resolve, 60)); }
+      session.status = 'idle'; window.__fixture.emit(); }""")
+    page.wait_for_timeout(800)
+    assert page.evaluate("window.__loads") == 0
+    expect(frame.locator('.ctx-list')).to_contain_text('run_command')  # still open: the same page in the frame
+    # Pinned beside the chat: the block goes with the panel and stays there.
+    page.locator('[data-action="pin-panel"]').click()
+    pinned = page.locator('.pinned-panel[data-tab="activity"] .ext-block[data-extension="context-breakdown"]')
+    expect(pinned).to_have_count(1)
+    page.wait_for_timeout(600)
+    expect(pinned).to_have_count(1)
+    expect(page.frame_locator('.pinned-panel .ext-block[data-extension="context-breakdown"] iframe').locator("body")).to_contain_text("57% занято")
+    assert page.locator('#details-content .ext-block[data-extension="context-breakdown"]').count() == 0
 
 
 def preload(page, rows=None, layout=None, examples=(), settings=None):

@@ -1,0 +1,357 @@
+/* The page a phone on the local network opens: the chats, what one of them is doing, an approval
+   to answer, a message to write, the changes. It asks the app every couple of seconds and draws
+   what came; it keeps nothing itself (the phone's key is a cookie the page cannot read).
+   No markup from the app is ever put into the page as HTML: every text goes in as text. */
+(function phonePage() {
+  "use strict";
+  const view = document.getElementById("view");
+  const dock = document.getElementById("dock");
+  const title = document.getElementById("title");
+  const back = document.getElementById("back");
+  const note = document.getElementById("note");
+  const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", draft: "", answer: "", answered: new Set() };
+  const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), state.texts[key] || key);
+
+  /* An element with a class, text and children; attributes whose value is null are left out. */
+  function el(tag, className = "", text = "", attributes = {}) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== "" && text != null) node.textContent = String(text);
+    for (const [name, value] of Object.entries(attributes)) if (value != null) node.setAttribute(name, value);
+    return node;
+  }
+  const add = (parent, ...children) => { parent.append(...children.filter(Boolean)); return parent; };
+
+  async function api(name, body) {
+    const options = body === undefined ? { headers: {} } : { method: "POST", headers: { "Content-Type": "application/json", "X-Workroom": "1" }, body: JSON.stringify(body) };
+    let response;
+    try {
+      response = await fetch("/api/" + name, { ...options, credentials: "same-origin", cache: "no-store" });
+    } catch {
+      throw new Error(t("phoneOffline"));
+    }
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      show("pair");
+      throw new Error("");
+    }
+    if (!response.ok) throw new Error(data.error || String(response.status));
+    return data;
+  }
+
+  let toastTimer = 0;
+  function toast(text, bad = false) {
+    if (!text) return;
+    const box = document.getElementById("toast");
+    box.textContent = text;
+    box.className = "toast" + (bad ? " bad" : "");
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.hidden = true; }, 3500);
+  }
+
+  function ago(seconds) {
+    if (!seconds) return "";
+    const past = Math.max(0, Date.now() / 1000 - seconds);
+    const format = new Intl.RelativeTimeFormat(state.language, { numeric: "auto" });
+    if (past < 60) return format.format(0, "minute");
+    if (past < 3600) return format.format(-Math.round(past / 60), "minute");
+    if (past < 86400) return format.format(-Math.round(past / 3600), "hour");
+    return format.format(-Math.round(past / 86400), "day");
+  }
+
+  /* One of the page's views, by the address after the #. */
+  function show(route) {
+    clearInterval(state.timer);
+    state.route = route;
+    state.drawn = "";
+    const [name, id] = route.split("/");
+    back.hidden = name === "pair" || name === "chats";
+    dock.hidden = true;
+    dock.replaceChildren();
+    note.textContent = "";
+    if (name === "pair") return pair();
+    if (location.hash !== "#" + route) history.replaceState(null, "", "#" + route);
+    if (name === "chat") return every(() => chat(id), 2000);
+    if (name === "changes") return changes(id);
+    every(chats, 3000);
+  }
+  function every(work, pause) {
+    const run = () => work().catch((error) => toast(error.message, true));
+    run();
+    state.timer = setInterval(run, pause);
+  }
+  back.addEventListener("click", () => {
+    const [name, id] = state.route.split("/");
+    show(name === "changes" ? "chat/" + id : "chats");
+  });
+  window.addEventListener("hashchange", () => {
+    const route = location.hash.slice(1) || "chats";
+    if (route !== state.route && state.route !== "pair") show(route);
+  });
+
+  // Pairing -------------------------------------------------------------------------------------
+  function pair() {
+    title.textContent = "Workroom Agent";
+    const field = el("input", "code", "", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "000 000", "aria-label": t("phonePairHelp") });
+    const button = el("button", "primary", t("phonePairButton"));
+    const error = el("p", "error");
+    const form = add(el("form", "pair"), el("p", "", t("phonePairHelp")), field, error, button);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        await api("pair", { code: field.value });
+        show("chats");
+      } catch (problem) {
+        error.textContent = problem.message;
+      }
+      button.disabled = false;
+    });
+    view.replaceChildren(form);
+    field.focus();
+  }
+
+  // The chats -----------------------------------------------------------------------------------
+  function line(row) {
+    if (row.state === "working") return t("phoneState_working") + (row.steps ? " · " + t("phoneStep", { n: row.steps }) : "");
+    if (row.state === "waiting") return t("phoneState_waiting") + (row.question ? ": " + row.question : "");
+    return [t("phoneState_" + row.state), ago(row.updated)].filter(Boolean).join(" · ");
+  }
+  async function chats() {
+    const data = await api("chats");
+    if (state.route !== "chats") return;
+    state.viewOnly = data.view_only;
+    title.textContent = t("phoneChats");
+    note.textContent = data.view_only ? t("phoneViewOnly") : "";
+    const key = JSON.stringify(data.chats.map((row) => [row.id, row.title, line(row)]));
+    if (key === state.drawn) return;
+    state.drawn = key;
+    const list = el("div", "list");
+    for (const row of data.chats) {
+      const item = add(el("button", "row " + row.state), el("strong", "", row.title || t("untitled")),
+        el("small", "", [row.project, line(row)].filter(Boolean).join(" · ")));
+      item.addEventListener("click", () => show("chat/" + row.id));
+      list.append(item);
+    }
+    const leave = el("button", "link", t("phoneForget"));
+    leave.addEventListener("click", async () => {
+      if (!confirm(t("phoneForgetAsk"))) return;
+      await api("forget", {}).catch(() => {});
+      show("pair");
+    });
+    view.replaceChildren(data.chats.length ? list : el("p", "empty", t("phoneNoChats")), leave);
+  }
+
+  // One chat ------------------------------------------------------------------------------------
+  async function send(id, name, body, done) {
+    let sent = false;
+    try {
+      await api(name, { id, ...body });
+      if (done) toast(done);
+      sent = true;
+    } catch (error) {
+      toast(error.message, true);
+    }
+    state.drawn = "";
+    await chat(id).catch(() => {});
+    return sent;
+  }
+
+  function question(id, card) {
+    const box = add(el("section", "ask"), el("strong", "", card.title));
+    if (card.subagent) box.append(el("small", "", card.subagent));
+    for (const [name, value] of card.rows) box.append(add(el("div", "fact"), el("small", "", name), el("code", "", value)));
+    for (const text of card.notes) box.append(el("p", "", text));
+    if (state.viewOnly) return box;
+    // Answered here: the card stays until the agent has taken the answer, with nothing more to press.
+    if (state.answered.has(card.id)) return add(box, el("small", "", t("phoneSent")));
+    const reply = async (value) => {
+      for (const node of box.querySelectorAll("button, input")) node.disabled = true;
+      state.answered.add(card.id);
+      if (!(await send(id, "answer", { question: card.id, value }))) {
+        state.answered.delete(card.id);
+        state.drawn = "";
+        await chat(id).catch(() => {});
+      }
+    };
+    const buttons = el("div", "buttons");
+    if (card.kind === "approval") {
+      const yes = el("button", "primary", t("approve")), no = el("button", "", t("denyAction"));
+      yes.addEventListener("click", () => reply("y"));
+      no.addEventListener("click", () => reply("n"));
+      buttons.append(yes, no);
+    } else {
+      for (const option of card.options) {
+        const choice = el("button", "", option);
+        choice.addEventListener("click", () => reply(option));
+        box.append(choice);
+      }
+      const field = el("input", "", "", { placeholder: t("answerPlaceholder"), "aria-label": t("answerPlaceholder") });
+      field.value = state.answer;
+      field.addEventListener("input", () => { state.answer = field.value; });
+      const reply = el("button", "primary", t("answer"));
+      const write = el("button", "primary", t("answer"));
+      write.addEventListener("click", () => {
+        if (!field.value.trim()) return;
+        const value = field.value;
+        state.answer = "";
+        reply(value);
+      });
+      buttons.append(field, write);
+    }
+    return add(box, buttons);
+  }
+
+  /* An answer's text with its code blocks set apart (``` fences); all of it goes in as text. */
+  function answerText(text) {
+    const box = el("div", "text");
+    let code = null, lines = [];
+    const flush = () => {
+      const body = lines.join("\n");
+      if (code !== null) box.append(el("pre", "", body));
+      else if (body.trim()) box.append(el("p", "", body.trim()));
+      lines = [];
+    };
+    for (const line of String(text).split("\n")) {
+      if (/^\s*```/.test(line)) {
+        flush();
+        code = code === null ? "" : null;
+      } else lines.push(line);
+    }
+    flush();
+    return box;
+  }
+
+  async function chat(id) {
+    const data = await api("chat?id=" + encodeURIComponent(id));
+    if (state.route !== "chat/" + id) return;
+    state.viewOnly = data.view_only;
+    title.textContent = data.title || t("untitled");
+    note.textContent = t("phoneState_" + data.state);
+    const key = JSON.stringify([data.state, data.steps, data.answer, data.question, data.files, data.error, data.can_revert, data.reverted,
+      Boolean(data.question && state.answered.has(data.question.id))]);
+    if (key !== state.drawn) {
+      state.drawn = key;
+      const parts = [];
+      if (data.asked) parts.push(add(el("section", "asked"), el("small", "", t("phoneAsked")), el("p", "", data.asked)));
+      if (data.steps.length || data.state === "working") {
+        const steps = el("section", "steps");
+        if (data.more_steps) steps.append(el("small", "", t("phoneMore", { n: data.more_steps })));
+        for (const step of data.steps)
+          steps.append(add(el("div", "step " + step.state), el("i", "mark"), el("span", "", step.name), el("small", "", step.target)));
+        if (data.state === "working") steps.append(add(el("div", "step running"), el("i", "mark"), el("span", "", t("phoneState_working"))));
+        parts.push(steps);
+      }
+      if (data.question) parts.push(question(id, data.question));
+      if (data.answer) parts.push(add(el("section", "answer"), data.cut ? el("small", "", t("phoneAnswerCut")) : null, answerText(data.answer)));
+      if (data.reverted != null) parts.push(el("p", "notice", t("phoneReverted") + (data.reverted ? ": " + data.reverted : "")));
+      if (data.error) parts.push(el("p", "error", data.error));
+      if (!parts.length) parts.push(el("p", "empty", t("phoneState_" + data.state)));
+      const top = view.scrollTop, bottom = view.scrollHeight - view.clientHeight - view.scrollTop < 60;
+      view.replaceChildren(...parts);
+      view.scrollTop = bottom ? view.scrollHeight : top;
+    }
+    drawDock(id, data);
+  }
+
+  /* Under a chat: the changes, stopping the turn, and a message to the agent. */
+  function drawDock(id, data) {
+    const key = [id, data.state, data.files, state.viewOnly].join("|");
+    if (dock.dataset.key === key && !dock.hidden) return;
+    dock.dataset.key = key;
+    dock.hidden = false;
+    const row = el("div", "dock-row");
+    const files = el("button", "", t("changes") + (data.files ? " · " + data.files : ""));
+    files.addEventListener("click", () => show("changes/" + id));
+    row.append(files);
+    if (!state.viewOnly && (data.state === "working" || data.state === "waiting")) {
+      const stop = el("button", "danger", t("phoneStop"));
+      stop.addEventListener("click", () => send(id, "stop", {}));
+      row.append(stop);
+    }
+    dock.replaceChildren(row);
+    if (state.viewOnly) return;
+    const field = el("textarea", "", "", { rows: "1", placeholder: t("phoneWrite"), "aria-label": t("phoneWrite") });
+    field.value = state.draft;
+    field.addEventListener("input", () => { state.draft = field.value; });
+    const button = el("button", "primary", t("phoneSend"));
+    button.addEventListener("click", () => {
+      const text = field.value.trim();
+      if (!text) return;
+      state.draft = field.value = "";
+      send(id, "send", { text }, t("phoneSent"));
+    });
+    dock.append(add(el("div", "dock-row write"), field, button));
+  }
+
+  // The changes ---------------------------------------------------------------------------------
+  async function changes(id) {
+    title.textContent = t("changes");
+    view.replaceChildren(el("p", "empty", "…"));
+    let data, about;
+    try {
+      [data, about] = await Promise.all([api("changes?id=" + encodeURIComponent(id)), api("chat?id=" + encodeURIComponent(id))]);
+    } catch (error) {
+      toast(error.message, true);
+      return;
+    }
+    if (state.route !== "changes/" + id) return;
+    title.textContent = t("changes") + (data.count ? " · " + data.count : "");
+    const parts = [];
+    for (const file of data.files) {
+      const box = add(el("section", "file"), add(el("div", "file-name"), el("strong", "", file.path), el("small", "", `+${file.added} −${file.removed}`)));
+      if (file.binary) box.append(el("small", "", t("phoneBinary")));
+      const lines = el("div", "diff");
+      for (const text of file.lines)
+        lines.append(el("code", text.startsWith("+") ? "plus" : text.startsWith("-") ? "minus" : text.startsWith("@@") ? "hunk" : "", text || " "));
+      if (file.lines.length) box.append(lines);
+      if (file.more) box.append(el("small", "", t("phoneMore", { n: file.more })));
+      parts.push(box);
+    }
+    if (data.more) parts.push(el("p", "empty", t("phoneMore", { n: data.more })));
+    if (data.error) parts.push(el("p", "error", data.error));
+    if (!data.files.length && !data.error) parts.push(el("p", "empty", t("phoneNoChanges")));
+    view.replaceChildren(...parts);
+    if (state.viewOnly || !about.can_revert) {
+      // Nothing (more) to put back: a button left from before would put back an earlier turn.
+      dock.hidden = true;
+      dock.dataset.key = "";
+      dock.replaceChildren();
+      return;
+    }
+    const revert = el("button", "danger", t("turnRevert"));
+    revert.addEventListener("click", async () => {
+      if (!confirm(t("phoneRevertAsk"))) return;
+      try {
+        await api("revert", { id });
+        toast(t("phoneReverted"));
+        changes(id);
+      } catch (error) {
+        toast(error.message, true);
+      }
+    });
+    dock.hidden = false;
+    dock.dataset.key = "";
+    dock.replaceChildren(add(el("div", "dock-row"), revert));
+  }
+
+  async function start() {
+    let data;
+    try {
+      data = await (await fetch("/api/state", { credentials: "same-origin", cache: "no-store" })).json();
+    } catch {
+      // The computer does not answer, and the page has no words yet to say so: a button to try again.
+      const again = el("button", "retry", "↻", { "aria-label": "↻" });
+      again.addEventListener("click", start);
+      view.replaceChildren(again);
+      return;
+    }
+    Object.assign(state, { texts: data.texts || {}, viewOnly: !!data.view_only, language: data.language || "en" });
+    document.documentElement.lang = state.language;
+    document.documentElement.dir = data.rtl ? "rtl" : "ltr";
+    back.setAttribute("aria-label", t("back"));
+    show(data.paired ? location.hash.slice(1) || "chats" : "pair");
+  }
+  start();
+})();

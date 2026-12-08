@@ -286,7 +286,9 @@ window.Transcript = (() => {
           ? "markdown"
           : block.type === "error"
             ? "error-block"
-            : "notice-block",
+            : block.type === "check"
+              ? "check-block"
+              : "notice-block",
       );
       node.dataset.block = key;
       node._view = { block, key };
@@ -504,6 +506,9 @@ window.Transcript = (() => {
           // How the Markdown is drawn (file paths as links, Settings -> Appearance).
           view.markdownKey = options.markdownKey ? options.markdownKey() : "";
         }
+      } else if (block.type === "check") {
+        // A project's check that ran when the turn ended: what ran, how it went, what was done.
+        markup(node, options.check ? options.check(block) : escape(block.text || ""));
       } else {
         const text = (block.key ? t(block.key) : block.text || "") + (block.key && block.detail ? " — " + block.detail : "");
         if (node.textContent !== text) node.textContent = text;
@@ -583,6 +588,13 @@ window.Transcript = (() => {
       // A bookmark to find the message again (the list is in "Bookmarks").
       if (context.bookmarks && (user || message.complete))
         actions.push(["message-bookmark", "bookmark", message.bookmark ? "bookmarkRemove" : "bookmarkAdd"]);
+      // Kept word for word whenever the context is compacted: the summary carries it as it is.
+      if (context.bookmarks && message.role !== "steering" && (user || message.complete))
+        actions.push(["message-pin", "pin", message.pinned ? "pinRemove" : "pinAdd"]);
+      // Read aloud (Settings -> Voice input); pressed again while it reads, it stops.
+      if (context.speech && !user && message.complete)
+        actions.push(["message-speak", context.speaking === message.id ? "stop" : "volume",
+          context.speaking === message.id ? "speechStop" : "speechRead"]);
       // The last answer, written again (Settings -> Appearance keeps the earlier ones as variants).
       if (!user && message.complete && context.editable && context.regenerate && context.continuation === message.id)
         actions.push(["message-regenerate", "refresh", "regenerate"]);
@@ -590,7 +602,7 @@ window.Transcript = (() => {
         actions.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
       const resume = context.editable && context.continuation === message.id && (message.interrupted || message.cancelled);
       markup(view.actions, actions.map(([action, ic, label]) =>
-        `<button class="icon-button small${action === "message-bookmark" && message.bookmark ? " on" : ""}" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`).join("") +
+        `<button class="icon-button small${(action === "message-bookmark" && message.bookmark) || (action === "message-pin" && message.pinned) ? " on" : ""}" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`).join("") +
         (resume ? `<button class="btn continue-button" data-action="continue-reply">${icon("arrow-right")}${escape(t("continueReply"))}</button>` : ""));
     }
 
@@ -658,8 +670,10 @@ window.Transcript = (() => {
     function workSplit(message, grouped) {
       if (!message.complete || message.interrupted || message.cancelled) return 0;
       let split = grouped.length;
-      while (split > 0 && grouped[split - 1].type === "content") split--;
-      if (split === grouped.length) return 0;
+      // The result is the answer's last text, with the check that ran on it and the notes the app
+      // put after it (words of a foreign script taken out, a message that came too late for the turn).
+      while (split > 0 && ["content", "check", "notice"].includes(grouped[split - 1].type)) split--;
+      if (!grouped.slice(split).some((group) => group.type === "content" || group.type === "check")) return 0;
       return grouped.slice(0, split).some((group) => group.type === "sequence") ? split : 0;
     }
 
@@ -686,6 +700,8 @@ window.Transcript = (() => {
           view.textNode.textContent = message.text || "";
           // /goal: the goal set, and each turn the app starts toward it.
           if (message.goal) view.textNode.prepend(build("small", "automatic-label goal-label", escape(t(message.automatic ? "goalContinueLabel" : "goalSetLabel"))));
+          // A project's check failed: what it printed went to the agent to fix.
+          else if (message.check) view.textNode.prepend(build("small", "automatic-label check-label", escape(t("checkFixLabel"))));
           else if (message.automatic) view.textNode.prepend(build("small", "automatic-label", escape(t("automaticMessage"))));
           // Started by a scheduled task (Settings -> Schedule), not typed just now.
           else if (message.scheduled)
@@ -748,7 +764,15 @@ window.Transcript = (() => {
       }
       for (const group of grouped.slice(split))
         nodes.push(groupNode(view, group, message, context, grouped));
+      // The library's passages the answer cites: listed under it, and marked in its text.
+      const cited = message.complete && message.sources?.length && options.sources ? options.sources(message) : "";
+      if (cited) {
+        view.sources ||= build("div", "answer-sources");
+        markup(view.sources, cited);
+        nodes.push(view.sources);
+      }
       reconcile(view.content, nodes);
+      if (cited && options.cite) options.cite(view.content, message);
       renderActions(view, message, context);
     }
 
@@ -785,9 +809,11 @@ window.Transcript = (() => {
           records.set(message.id, article);
         }
         const display = [context.id, context.name, context.editable, context.forkable, context.bookmarks, context.continuation === message.id,
+          !!context.speech, context.speaking === message.id,
           document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
         if (!message.complete || article._message !== message || article._display !== display) {
           article.classList.toggle("bookmarked", !!message.bookmark);
+          article.classList.toggle("pinned", !!message.pinned);
           updateArticle(article, message, context);
           article._message = message;
           article._display = display;

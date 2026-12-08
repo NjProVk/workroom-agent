@@ -1,5 +1,7 @@
 """The page: Settings -> Experimental (things being tried out, each off as it comes), the notices of
 words in another script under an answer, and their count in the statistics by model."""
+import re
+
 import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -59,6 +61,27 @@ def test_the_experimental_tab_holds_what_is_tried_out(page):  # noqa: F811
     # The settings search finds it by its words.
     page.locator('#settings-search').fill('письменност')
     expect(page.locator('.settings-hit[data-tab="experimental"]').first).to_be_visible()
+    assert page.evaluate("window.uiErrors") == []
+
+
+def test_the_summary_through_the_cache_is_a_switch_off_as_it_comes(page):  # noqa: F811
+    open_experimental(page)
+    section = page.locator('[data-experiment="compact_through_cache"]')
+    switch = page.locator('#toggle-compact_through_cache')
+    expect(section).to_contain_text('Сводка при сжатии — через кэш чата')
+    expect(section).to_contain_text('сводка пишется обычным способом')
+    expect(switch).not_to_be_checked()
+    switch.check()
+    # A switch and nothing else: no settings of its own, and the other experiment stays as it was.
+    expect(section).to_have_class(re.compile(r"\bon\b"))
+    expect(section.locator('.experiment-body')).to_have_count(0)
+    expect(page.locator('#toggle-script_guard')).not_to_be_checked()
+    page.locator('[data-action="save-settings"]').click()
+    saved = wait_call(page, "save_settings", lambda args: args.get("compact_through_cache") is True)
+    assert saved["script_guard"] == "off"
+    setting(page, compact_through_cache=True)
+    open_experimental(page)
+    expect(page.locator('#toggle-compact_through_cache')).to_be_checked()
     assert page.evaluate("window.uiErrors") == []
 
 

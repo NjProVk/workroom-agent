@@ -38,6 +38,13 @@ async def _no_plan():
     yield  # an async generator that yields nothing
 
 
+def _with_call(payload: dict, source: Any, key: str) -> dict:
+    """The event with its call's id (a tool call's "id", a tool message's "tool_call_id"), when the
+    model server gave one: two calls of one tool in a step then keep their own results apart."""
+    found = source.get(key) if isinstance(source, dict) else getattr(source, key, None)
+    return {**payload, "call_id": str(found)} if found else payload
+
+
 class AgentModel(BaseModel):
     """Plan-first ReAct agent: creates a plan, then executes it with tools."""
 
@@ -756,11 +763,19 @@ class AgentModel(BaseModel):
         agent = self._build_agent(self._execution_system())
         messages = attach_plan_to_last_human(self._messages_to_langgraph(), plan)
         if self._persistent_memory:
-            block = self.working_memory.format_prompt_block()
+            # The last turn only: the history keeps each turn's block with its message (below), so the
+            # turns before it are there already.
+            block = self.working_memory.format_prompt_block(last_n=1)
             if block:
                 from agent_sim.core.working_memory import attach_text_to_last_human
 
                 messages = attach_text_to_last_human(messages, block)
+        # The user's message as this request sends it is what the history keeps: the next turn's
+        # request then starts with this one, and a model server holding it in its cache reads only
+        # what came after (rewritten, the whole conversation is read again: Strata and llama.cpp on
+        # hybrid models keep states only where earlier requests ended).
+        if messages:
+            self.memory.keep_last_user_as(messages[-1])
         # Where this turn's own messages begin, for keep_turn_tools.
         turn_start, turn_anchor = len(messages), (messages[-1] if messages else None)
         if pending_steering_texts:
@@ -876,7 +891,8 @@ class AgentModel(BaseModel):
                                         if name != "recall_past_tools":
                                             current_cycle_tools.append({"name": name, "content": str(content)})
 
-                                        yield StreamEvent(type="tool_result", payload={"name": name, "content": str(content)})
+                                        yield StreamEvent(type="tool_result", payload=_with_call(
+                                            {"name": name, "content": str(content)}, msg, "tool_call_id"))
                                 elif node_name in ("model", "agent"):
                                     for msg in update.get("messages", []):
                                         if hasattr(msg, "tool_calls") and msg.tool_calls:
@@ -885,7 +901,7 @@ class AgentModel(BaseModel):
                                             for tc in msg.tool_calls:
                                                 yield StreamEvent(
                                                     type="tool_call",
-                                                    payload={"name": tc["name"], "args": tc["args"]},
+                                                    payload=_with_call({"name": tc["name"], "args": tc["args"]}, tc, "id"),
                                                 )
                                             # Final tool_call emitted — clear so leftovers cannot glue
                                             tool_args_acc.clear()
@@ -925,7 +941,8 @@ class AgentModel(BaseModel):
                                             if name != "recall_past_tools":
                                                 current_cycle_tools.append({"name": name, "content": str(content)})
 
-                                            yield StreamEvent(type="tool_result", payload={"name": name, "content": str(content)})
+                                            yield StreamEvent(type="tool_result", payload=_with_call(
+                                                {"name": name, "content": str(content)}, msg, "tool_call_id"))
                                     else:
                                         msgs = update.get("messages", [])
                                         for msg in msgs:
@@ -934,7 +951,8 @@ class AgentModel(BaseModel):
 
                                             if hasattr(msg, "tool_calls") and msg.tool_calls:
                                                 for tc in msg.tool_calls:
-                                                    yield StreamEvent(type="tool_call", payload={"name": tc["name"], "args": tc["args"]})
+                                                    yield StreamEvent(type="tool_call",
+                                                                      payload=_with_call({"name": tc["name"], "args": tc["args"]}, tc, "id"))
                                         for msg in reversed(msgs):
                                             if hasattr(msg, "content") and msg.content and not getattr(msg, "tool_calls", None):
                                                 yield StreamEvent(type="content", payload=msg.content)

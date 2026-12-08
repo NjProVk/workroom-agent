@@ -119,17 +119,33 @@ def detect_slots(base_url, api_key="", timeout=3.0) -> int:
 
 def detect_provider(base_url, api_key="", timeout=2.0) -> str:
     """Strata shares llama.cpp's address and /v1 path, so the address alone cannot tell them
-    apart; its /health names the service. "strata", or "" when it is not (or cannot be told)."""
+    apart; its /health names the service. The Strata app's own address answers /health with its
+    page instead: there the list of models names the owner. "strata", or "" when it is not (or
+    cannot be told)."""
     import httpx
 
-    _, root = _root(base_url)
+    base, root = _root(base_url)
     if not root:
         return ""
-    try:
-        data = httpx.get(root + "/health", headers=_headers(api_key), timeout=timeout, follow_redirects=False).json()
-    except Exception:
-        return ""
-    return "strata" if isinstance(data, dict) and str(data.get("service", "")).lower() == "strata" else ""
+    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key)) as client:
+        try:
+            data = client.get(root + "/health").json()
+        except Exception:
+            data = None
+        if isinstance(data, dict) and str(data.get("service", "")).lower() == "strata":
+            return "strata"
+        try:
+            data = client.get((base if base != root else root + "/v1") + "/models").json()
+        except Exception:
+            return ""
+    return "strata" if owned_by_strata(data) else ""
+
+
+def owned_by_strata(listing) -> bool:
+    """A server's list of models (GET /v1/models) where each model is Strata's own."""
+    rows = listing.get("data") if isinstance(listing, dict) else None
+    rows = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    return bool(rows) and all(str(row.get("owned_by", "")).lower() == "strata" for row in rows)
 
 
 def cached_provider(base_url, api_key="", timeout=1.0) -> str:

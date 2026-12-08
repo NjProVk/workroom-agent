@@ -280,39 +280,52 @@ window.SchemesPage = (function schemesPage() {
     function center(block, side) {
       return { x: block.x + (side === "out" ? W : 0), y: block.y + H / 2 };
     }
-    function curve(a, b) {
+    /* A link's line from one block's out port to another's in port: a curve forward, a loop under
+       both when it goes back to the left. Its middle (the curve at t = 0.5) carries its words. */
+    function shape(a, b, back = false) {
       const bend = Math.max(60, Math.abs(b.x - a.x) / 2);
-      return `M ${a.x} ${a.y} C ${a.x + bend} ${a.y}, ${b.x - bend} ${b.y}, ${b.x} ${b.y}`;
+      const c1 = back ? { x: a.x + 120, y: a.y + 140 } : { x: a.x + bend, y: a.y };
+      const c2 = back ? { x: b.x - 120, y: b.y + 140 } : { x: b.x - bend, y: b.y };
+      return {
+        d: `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`,
+        mid: { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 },
+      };
+    }
+    function curve(a, b) {
+      return shape(a, b).d;
     }
     function drawLinks(extra) {
       const svg = document.getElementById("scheme-links");
       if (!svg) return;
       const byId = Object.fromEntries(view.scheme.blocks.map((block) => [block.id, block]));
+      // Every line first, then every link's words over them: no line crosses another link's words.
+      const labels = [];
+      const words = (mid, text, extra = "") => `<text x="${mid.x}" y="${mid.y}" text-anchor="middle" dominant-baseline="middle"${extra}>${text}</text>`;
       const paths = view.scheme.links.map((link, index) => {
         const from = byId[link.from], to = byId[link.to];
         if (!from || !to) return "";
         const a = center(from, "out"), b = center(to, "in");
         const back = to.x <= from.x;
-        const d = back ? `M ${a.x} ${a.y} C ${a.x + 120} ${a.y + 140}, ${b.x - 120} ${b.y + 140}, ${b.x} ${b.y}` : curve(a, b);
+        const { d, mid } = shape(a, b, back);
         const selected = view.selected.kind === "link" && view.selected.id === link.id;
         // The user's own condition shows as its words; a template as its name.
         const said = link.kind === "decide" ? `“${link.text || "…"}”` : t("schemeCondition_" + link.kind) + (link.kind === "contains" && link.text ? `: ${link.text}` : "");
         const label = said + (link.context === "fresh" ? " ↺" : "");
-        const mid = back ? { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 105 } : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 8 };
+        labels.push(`<g class="scheme-link-label${selected ? " selected" : ""}" data-link-label="${escape(link.id)}">` +
+          words(mid, `${index + 1}. ${escape(label.length > 40 ? label.slice(0, 39) + "…" : label)}`) + `</g>`);
         return `<g class="scheme-link${selected ? " selected" : ""}${back ? " back" : ""}" data-link="${escape(link.id)}"><title>${escape(said)}</title>` +
-          `<path class="hit" d="${d}"></path><path class="line" d="${d}" marker-end="url(#scheme-arrow)"></path>` +
-          `<text x="${mid.x}" y="${mid.y}" text-anchor="middle">${index + 1}. ${escape(label.length > 40 ? label.slice(0, 39) + "…" : label)}</text></g>`;
+          `<path class="hit" d="${d}"></path><path class="line" d="${d}" marker-end="url(#scheme-arrow)"></path></g>`;
       }).join("");
       const place = finishPos();
       const ends = view.scheme.blocks.some((row) => row.main) ? view.scheme.blocks.filter((row) => row.main)
         : view.scheme.blocks.filter((row) => !view.scheme.links.some((link) => link.from === row.id));
       const done = ends.map((block) => {
-        const a = center(block, "out"), b = { x: place.x, y: place.y + H / 2 };
-        return `<g class="scheme-link done"><path class="line" d="${curve(a, b)}" marker-end="url(#scheme-arrow)"></path>` +
-          `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 8}" text-anchor="middle">${escape(t("schemeDoneLink"))}</text></g>`;
+        const { d, mid } = shape(center(block, "out"), { x: place.x, y: place.y + H / 2 });
+        labels.push(`<g class="scheme-link-label done">${words(mid, escape(t("schemeDoneLink")))}</g>`);
+        return `<g class="scheme-link done"><path class="line" d="${d}" marker-end="url(#scheme-arrow)"></path></g>`;
       }).join("");
       svg.innerHTML = `<defs><marker id="scheme-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker></defs>` +
-        paths + done + (extra ? `<path class="scheme-draft" d="${extra}"></path>` : "");
+        paths + done + labels.join("") + (extra ? `<path class="scheme-draft" d="${extra}"></path>` : "");
     }
 
     function field(label, input, help = "") {

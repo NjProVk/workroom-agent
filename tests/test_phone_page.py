@@ -1,0 +1,174 @@
+"""The page a phone opens (Settings -> Experimental), in a real browser against the app's own server:
+pairing by the code, the chats, an approval answered, a message written, the changes."""
+from __future__ import annotations
+
+from pathlib import Path
+import socket
+
+import pytest
+
+from sim_gui.services.changes import ChangeTracker
+from sim_gui.services.turns import digest
+from test_qt_bridge import FakeProcess, bridge_with_chat
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from test_frontend import ARTIFACTS, launch  # noqa: E402
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture
+def served(tmp_path):
+    """The app with its phone page on, and a browser the size of a phone. The browser's waits hold
+    this thread, so the server's requests are answered on its own threads here."""
+    app, bridge, session = bridge_with_chat(tmp_path, {"language": "ru"})
+    port = free_port()
+    bridge.update_configuration({"phone_page": True, "phone_port": port})
+
+    def direct(payload, timeout=30):
+        try:
+            return bridge.phone.handle(payload)
+        except ValueError as exc:
+            return 400, {"error": str(exc)}, ""
+    bridge.phone.call = direct
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    with playwright.sync_playwright() as pw:
+        browser = launch(pw)
+        context = browser.new_context(viewport={"width": 390, "height": 800}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                      user_agent="Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        page = context.new_page()
+        problems = []
+        page.on("console", lambda message: problems.append(message.text) if message.type == "error" else None)
+        page.on("pageerror", lambda error: problems.append(str(error)))
+        yield bridge, session, page, f"http://127.0.0.1:{port}/", problems
+        browser.close()
+    bridge.close()
+
+
+def test_a_phone_pairs_reads_a_chat_answers_and_writes(served):
+    bridge, session, page, address, problems = served
+    sid = session["id"]
+
+    class Engine(FakeProcess):
+        stopped = 0
+
+        def stop_turn(self):
+            self.stopped += 1
+    process = Engine()
+    bridge.processes[sid] = process
+    project = Path(session["project"])
+    (project / "cart.py").write_text("def total(p):\n    return sum(p)\n", encoding="utf-8")
+    ChangeTracker(str(project), bridge.settings.directory / "runtime" / sid)
+    (project / "cart.py").write_text("def total(p, d=0):\n    return sum(p) - d\n", encoding="utf-8")
+    session["status"] = "running"
+    bridge.receive(sid, {"type": "tool_call", "payload": {"name": "read_file", "args": {"path": str(project / "cart.py")}, "call_id": "a"}})
+    bridge.receive(sid, {"type": "tool_result", "payload": {"name": "read_file", "call_id": "a", "content": "ok"}})
+    bridge.receive(sid, {"type": "tool_call", "payload": {"name": "run_command", "args": {"command": "git push origin review"}, "call_id": "b"}})
+    bridge.receive(sid, {"type": "question", "payload": {"id": "q1", "kind": "confirm", "message": "Run?", "view": {
+        "title": "Разрешить команду?", "rows": [["Команда", "git push origin review"]], "notes": [], "options": {}}}})
+
+    page.goto(address)
+    # Not paired: the page asks for the code, in the app's language, and says when it is wrong.
+    expect(page.locator(".pair p").first).to_contain_text("Введи код с экрана компьютера")
+    assert page.evaluate("document.documentElement.lang") == "ru"
+    code = bridge.phone.action({"action": "code"})["code"]
+    page.locator("input.code").fill("000000" if code != "000000" else "111111")
+    page.locator(".pair button").click()
+    expect(page.locator(".pair .error")).to_have_text("Код не подошёл.")
+    page.screenshot(path=str(ARTIFACTS / "phone-pair.png"))
+    page.locator("input.code").fill(code)
+    page.locator(".pair button").click()
+    # Paired: the chats, the one that waits first.
+    row = page.locator(".row")
+    expect(row).to_have_count(1)
+    expect(row.locator("strong")).to_have_text("Parser fix")
+    expect(row.locator("small")).to_contain_text("ждёт тебя: Разрешить команду?")
+    expect(page.locator("#title")).to_have_text("Чаты")
+    assert bridge.settings.values["protected_phone_devices"][0]["name"] == "Pixel 8"
+    page.screenshot(path=str(ARTIFACTS / "phone-chats.png"))
+    row.click()
+    # The chat: what was asked, the steps, and the approval with its command.
+    expect(page.locator("#title")).to_have_text("Parser fix")
+    expect(page.locator(".asked p")).to_have_text("fix the parser")
+    expect(page.locator(".step")).to_have_count(2)
+    expect(page.locator(".step").nth(0)).to_contain_text("read_file")
+    expect(page.locator(".step").nth(0)).to_contain_text("cart.py")
+    expect(page.locator(".ask strong")).to_have_text("Разрешить команду?")
+    expect(page.locator(".ask .fact code")).to_have_text("git push origin review")
+    page.screenshot(path=str(ARTIFACTS / "phone-chat.png"))
+    page.locator(".ask .buttons button.primary").click()
+    # Answered: the card waits for the agent to take the answer, with nothing more to press.
+    expect(page.locator(".ask button")).to_have_count(0)
+    expect(page.locator(".ask small").last).to_have_text("Отправлено")
+    assert process.written[-1] == {"type": "answer", "id": "q1", "value": "y"}
+    assert [row for row in process.written if row["type"] == "answer"] == [{"type": "answer", "id": "q1", "value": "y"}]
+    bridge.receive(sid, {"type": "question_resolved", "payload": {"id": "q1"}})
+    expect(page.locator(".ask")).to_have_count(0)
+    # A message to the agent while it works, and the turn stopped from the phone.
+    page.locator(".dock textarea").fill("и запусти тесты")
+    page.locator(".dock .write button").click()
+    expect(page.locator("#toast")).to_have_text("Отправлено")
+    assert process.written[-1]["type"] == "inject" and process.written[-1]["text"] == "и запусти тесты"
+    page.locator(".dock button.danger").click()
+    page.wait_for_function("true")
+    expect(page.locator(".dock button.danger")).to_be_visible()
+    assert process.stopped == 1
+    # The answer shows when it is written, and the state follows the turn.
+    bridge.receive(sid, {"type": "tool_result", "payload": {"name": "run_command", "call_id": "b", "content": "pushed"}})
+    bridge.receive(sid, {"type": "content", "payload": "Ветка отправлена:\n\n```bash\ngit push origin review\n```\n\nТесты прошли."})
+    bridge.receive(sid, {"type": "turn_finished"})
+    # Its code set apart from its words, all of it as text.
+    expect(page.locator(".answer .text p")).to_have_text(["Ветка отправлена:", "Тесты прошли."])
+    expect(page.locator(".answer .text pre")).to_have_text("git push origin review")
+    expect(page.locator("#note")).to_have_text("готово")
+    expect(page.locator(".dock button.danger")).to_have_count(0)
+    # The changes, file by file, and back to the chat and the list.
+    page.locator(".dock .dock-row button").first.click()
+    expect(page.locator("#title")).to_have_text("Изменения · 1")
+    expect(page.locator(".file-name strong")).to_have_text("cart.py")
+    expect(page.locator(".diff .minus").first).to_have_text("-def total(p):")
+    expect(page.locator(".diff .plus").first).to_have_text("+def total(p, d=0):")
+    expect(page.locator(".dock button.danger")).to_have_count(0)  # this turn changed no file with the file tools
+    page.screenshot(path=str(ARTIFACTS / "phone-changes.png"))
+    page.locator("#back").click()
+    expect(page.locator("#title")).to_have_text("Parser fix")
+    # The turn's file put back from the phone: the button goes with it (pressed again, it would put back
+    # an earlier turn), and the chat says which files went back.
+    backup = bridge.settings.directory / "runtime" / sid / "core" / "file-history" / "cart.py.1"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_text("def total(p):\n    return sum(p)\n", encoding="utf-8")
+    session["messages"][-1]["turn_files"] = [{"path": str(project / "cart.py"), "backup": str(backup),
+                                              "after_hash": digest((project / "cart.py").read_bytes())}]
+    page.locator(".dock .dock-row button").first.click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator(".dock button.danger").click()
+    expect(page.locator("#toast")).to_have_text("Файлы возвращены")
+    expect(page.locator(".dock button.danger")).to_have_count(0)
+    assert (project / "cart.py").read_text(encoding="utf-8") == "def total(p):\n    return sum(p)\n"
+    page.locator("#back").click()
+    expect(page.locator(".notice")).to_have_text("Файлы возвращены: cart.py")
+    page.locator("#back").click()
+    expect(page.locator(".row small")).to_contain_text("готово")
+    # Opened again later, the phone is still let in: no code is asked.
+    page.reload()
+    expect(page.locator(".row")).to_have_count(1)
+    # Set to look only: nothing to write with, nothing to press.
+    bridge.update_configuration({"phone_view_only": True})
+    bridge.phone.call = lambda payload, timeout=30: bridge.phone.handle(payload)
+    page.locator(".row").click()
+    expect(page.locator(".notice")).to_be_visible()
+    expect(page.locator(".dock textarea")).to_have_count(0)
+    expect(page.locator("#note")).to_have_text("готово")
+    # Access taken back on the computer: the page is at the code again.
+    bridge.phone.action({"action": "revoke", "id": bridge.settings.values["protected_phone_devices"][0]["id"]})
+    expect(page.locator("input.code")).to_be_visible()
+    # The page's own rules were never broken (no inline script or style was refused), nothing failed but
+    # the requests the app refused on purpose.
+    assert not [text for text in problems if "Content Security Policy" in text or "Refused" in text], problems
+    assert not [text for text in problems if "status of 40" not in text], problems

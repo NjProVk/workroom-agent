@@ -120,7 +120,7 @@ def transcript(session, limit=60000):
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
-def ask_other_model(profile, key, condition, session, timeout=300):
+def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
     """A check by a model of Settings -> Other models (a fresh judge that sees the conversation as text)."""
     import httpx
     from sim_gui.services import external_models
@@ -132,6 +132,13 @@ def ask_other_model(profile, key, condition, session, timeout=300):
                           + judge_message(condition)}],
             **external_models.extra_body(provider, profile.get("reasoning") or "default")}
     headers = {"Authorization": "Bearer " + key} if key else {}
+    if mask:
+        # Settings -> Experimental: the judge reads the conversation without its secrets too.
+        from sim_gui.engine.secret_mask import Mask
+        hide = Mask()
+        hide.configure(mask.get("mode"), mask.get("words"), [key])
+        if hide.applies(external_models.chat_base(profile.get("host"))):
+            body = hide.body(body)[0]
     response = httpx.post(external_models.chat_base(profile.get("host")) + "/chat/completions", json=body,
                           headers=headers, timeout=timeout, follow_redirects=False)
     if response.status_code != 200:
