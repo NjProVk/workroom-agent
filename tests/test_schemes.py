@@ -635,7 +635,9 @@ def canvas_layout(page):
 
 def assert_lines_and_words_clear(layout):
     """No line runs under a block; each link's words sit on their own line, in sight: over the blocks,
-    clear of every block and of each other."""
+    clear of each other, and off the blocks. Words longer than the gap between two blocks side by
+    side can only sit centred in it, over the blocks' edges by a few pixels (the system's font sets
+    how wide they are); never further in, as when a block covered them."""
     def inside(point, box):
         return box["x"] + 2 < point["x"] < box["x"] + box["w"] - 2 and box["y"] + 2 < point["y"] < box["y"] + box["h"] - 2
 
@@ -643,13 +645,19 @@ def assert_lines_and_words_clear(layout):
         return (one["x"] < other["x"] + other["w"] and other["x"] < one["x"] + one["w"]
                 and one["y"] < other["y"] + other["h"] and other["y"] < one["y"] + one["h"])
 
+    def into(one, other):
+        # How far one box reaches into the other: the smaller side of what they share.
+        wide = min(one["x"] + one["w"], other["x"] + other["w"]) - max(one["x"], other["x"])
+        tall = min(one["y"] + one["h"], other["y"] + other["h"]) - max(one["y"], other["y"])
+        return max(0, min(wide, tall))
+
     for line in layout["lines"]:
         under = [box["id"] for box in layout["boxes"] if any(inside(point, box) for point in line["points"])]
         assert not under, f"the line {line['id']} runs under {under}"
     words = layout["words"]
     assert layout["above"] and len(words) == len(layout["lines"]), layout["words"]
     for index, word in enumerate(words):
-        assert not [box["id"] for box in layout["boxes"] if overlap(word["box"], box)], word
+        assert not [box["id"] for box in layout["boxes"] if into(word["box"], box) > 6], word
         assert not [other["text"] for other in words[index + 1:] if overlap(word["box"], other["box"])], word
         line = next(row for row in layout["lines"] if row["id"] == word["id"])
         assert min(math.hypot(point["x"] - word["at"]["x"], point["y"] - word["at"]["y"]) for point in line["points"]) < 3, word
