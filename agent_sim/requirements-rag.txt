@@ -1,4 +1,4 @@
 # RAG: the document base the agent searches (--rag in the console, RAG in the app's settings).
 # Large (chromadb brings onnxruntime and more), so apart from requirements.txt.
-chromadb>=0.5
-langchain-text-splitters>=0.3
+chromadb>=1.5.9
+langchain-text-splitters>=1.2.0

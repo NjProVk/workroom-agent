@@ -9,7 +9,7 @@ description = "A desktop workspace for AI agents on your own models"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
-dependencies = ["PySide6>=6.10.3,<6.11", "PyYAML>=6,<7", "pypdf>=4"]
+dependencies = ["PySide6>=6.10.3,<6.13", "PyYAML>=6,<7", "pypdf>=4"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "playwright>=1.48", "psutil", "numpy"]

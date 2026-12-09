@@ -1,20 +1,20 @@
 # The engine: the agent, its tools, MCP and its console.
 # RAG (a document base the agent searches) needs requirements-rag.txt as well.
-langchain>=1.5,<2
-langchain-core>=1.8,<2
-langgraph>=1.2,<2
-langchain-openai>=1.8,<2
+langchain>=1.5.2,<2
+langchain-core>=1.9.1,<2
+langgraph>=1.2.25,<2
+langchain-openai>=1.8.7,<2
 langchain-ollama>=1.2,<2
-langchain-mcp-adapters>=0.3,<1
-httpx>=0.27
-pydantic>=2.7
-pydantic-settings>=2.4
-tiktoken>=0.7
-rich>=13
-questionary>=2
-prompt-toolkit>=3
-PyYAML>=6,<7
+langchain-mcp-adapters>=0.3.2,<1
+httpx>=0.29.0
+pydantic>=2.14.4
+pydantic-settings>=2.16.4
+tiktoken>=0.14.0
+rich>=15.0.0
+questionary>=2.1.1
+prompt-toolkit>=3.0.53
+PyYAML>=6.0.4,<7
 # Stops what a command left running in the background (orphan reaping) on every system.
-psutil>=5.9
+psutil>=7.2.2
 # The SSH tools; without it the agent starts and has no SSH tools.
-paramiko>=3,<5
+paramiko>=5.1.0,<6

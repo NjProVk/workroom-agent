@@ -1,6 +1,6 @@
-curl-cffi>=0.13,<0.16
-beautifulsoup4>=4.12,<5
-html2text>=2024.2.26
-mcp>=1.26,<2
-dnspython>=2.6,<3
-charset-normalizer>=3.3,<4
+curl-cffi>=0.17.0,<0.18
+beautifulsoup4>=4.15.0,<5
+html2text>=2025.4.15
+mcp>=2.3.0,<3
+dnspython>=2.9.2,<3
+charset-normalizer>=3.5.3,<4

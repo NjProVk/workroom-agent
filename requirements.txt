@@ -1,11 +1,11 @@
-PySide6>=6.10.3,<6.11
+PySide6>=6.10.3,<6.13
 PyYAML>=6,<7
 # Settings -> Experimental -> Project library reads PDF files with it (Word, text and web pages
 # need nothing more).
 pypdf>=4
 # Linux/macOS: keep a saved API key in KWallet, GNOME Keyring or Keychain.
-keyring>=24; sys_platform != "win32"
+keyring>=25.7.0; sys_platform != "win32"
 # The engine's shell tool finds what a command left running (a dev server, a watcher) and stops it
 # when the command ends; without psutil nothing is found on macOS and Linux.
-psutil>=5.9
+psutil>=7.2.2
 # The engine's packages: requirements-engine.txt (agent_sim/requirements.txt and requirements-rag.txt).
