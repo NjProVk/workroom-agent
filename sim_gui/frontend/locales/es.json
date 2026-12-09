@@ -2688,5 +2688,7 @@
   "localAddressesHelp": "Servicios de este equipo o de tu red local (un router, un NAS, un servidor de modelos local) que las herramientas de internet del agente abren sin preguntar: un host, host:puerto, [IPv6]:puerto o una red como 192.168.1.0/24. Por cualquier otra dirección local el agente te pregunta antes, salvo en Acceso completo. Las direcciones de metadatos de la nube y link-local siguen bloqueadas.",
   "allowAddressAlways": "Permitir siempre esta dirección",
   "localAddressSaved": "Añadida en Configuración → Permisos",
-  "localAddressInvalid": "Escribe un host, host:puerto, [IPv6]:puerto o una red como 192.168.1.0/24."
+  "localAddressInvalid": "Escribe un host, host:puerto, [IPv6]:puerto o una red como 192.168.1.0/24.",
+  "keyHelpKeyring": "Las claves nuevas se guardan en el llavero del sistema (Keychain, GNOME Keyring o KWallet) y nunca se envían a la interfaz.",
+  "keyHelpFile": "Este equipo no tiene llavero del sistema, así que las claves se guardan en settings.json, que solo tu cuenta de usuario puede leer. Para guardarlas en un llavero, instala GNOME Keyring o KWallet y vuelve a introducir la clave."
 }

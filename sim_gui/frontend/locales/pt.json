@@ -2688,5 +2688,7 @@
   "localAddressesHelp": "Serviços deste computador ou da sua rede local (um roteador, um NAS, um servidor de modelos local) que as ferramentas de internet do agente abrem sem perguntar: um host, host:porta, [IPv6]:porta ou uma rede como 192.168.1.0/24. Para qualquer outro endereço local o agente pergunta a você antes, exceto em Acesso total. Endereços de metadados da nuvem e link-local continuam sempre bloqueados.",
   "allowAddressAlways": "Sempre permitir este endereço",
   "localAddressSaved": "Adicionado em Configurações → Permissões",
-  "localAddressInvalid": "Informe um host, host:porta, [IPv6]:porta ou uma rede como 192.168.1.0/24."
+  "localAddressInvalid": "Informe um host, host:porta, [IPv6]:porta ou uma rede como 192.168.1.0/24.",
+  "keyHelpKeyring": "As novas chaves ficam no chaveiro do sistema (Keychain, GNOME Keyring ou KWallet) e nunca são enviadas à interface.",
+  "keyHelpFile": "Este computador não tem chaveiro do sistema, então as chaves ficam no settings.json, que só a sua conta de usuário pode ler. Para guardá-las em um chaveiro, instale o GNOME Keyring ou o KWallet e digite a chave de novo."
 }

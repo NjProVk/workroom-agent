@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .secrets import KEYRING_USER, forget_key, protect, unprotect
+from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
 from . import external_models, icons, research, sampling, schedules, themes
 from .skills import list_skills
 from .mcp import approval_rules, bundled_servers, configured_servers
@@ -539,6 +539,9 @@ class Settings:
         parser.read(Path(values["engine_path"]) / "config.ini", encoding="utf-8")
         inherited = parser.get("agent_sim", "api_key", fallback="")
         values["has_api_key"] = bool(self.values.get("protected_key") or os.environ.get("AGENT_SIM_API_KEY") or inherited)
+        # Where the key is kept, for the page to say so: a key saved without a keyring stays in
+        # settings.json even once a keyring is there, until it is entered again.
+        values["key_storage"] = "file" if str(self.values.get("protected_key") or "").startswith("plain:") else storage()
         values["data_directory"] = str(self.directory)
         # Settings -> About: a shortcut without a console (Windows), or an app in ~/Applications (macOS).
         values["can_make_shortcut"] = os.name == "nt" or sys.platform == "darwin"

@@ -3860,7 +3860,10 @@
           `</div>` +
           field("fallback_model", "fallbackModel", "fallbackModelHelp", [["", t("fallbackOff")],
             ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
-          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(draft.has_api_key ? "keyStored" : "keyPlaceholder"))}"><small>${escape(t("keyHelp"))}</small></div>` +
+          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(draft.has_api_key ? "keyStored" : "keyPlaceholder"))}">${
+            // Where the key is kept on this computer; without a keyring the page says so plainly.
+            draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
+              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
           toggle("clear_api_key", "clearKey") +
           `<div style="height:18px"></div><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button><div id="connection-result" class="connection-result">${escape(t("testSaved"))}</div>`;
         break;

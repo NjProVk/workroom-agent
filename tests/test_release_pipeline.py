@@ -7,6 +7,7 @@ import importlib.util
 import json
 import re
 import shutil
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -150,3 +151,14 @@ def test_tests_install_what_the_builds_ship():
     packages = next(step["run"] for step in steps if step.get("name") == "Packages")
     assert "-r requirements.txt" in packages and "psutil" not in packages
     assert re.search(r"(?m)^psutil\b", (ROOT / "requirements.txt").read_text(encoding="utf-8"))
+
+
+def test_every_push_is_checked_for_mistakes_that_break_at_run_time():
+    steps = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))["jobs"]["checks"]["steps"]
+    lint = next(step["run"] for step in steps if "ruff" in str(step.get("run", "")))
+    assert re.search(r"ruff==\d+\.\d+\.\d+", lint) and "ruff check" in lint
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]
+    # An undefined name or a local one read before it is set (F82), and the like: no style rules.
+    assert {"E9", "F63", "F7", "F82"} == set(config["lint"]["select"])
+    # The engine's private folders are never read.
+    assert {"agent_sim/skills", "agent_sim/mcp_tools"} <= set(config["extend-exclude"])

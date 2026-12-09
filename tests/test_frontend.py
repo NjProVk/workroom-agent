@@ -491,6 +491,21 @@ def test_a_local_address_card_offers_to_allow_the_address_always(page):
     assert page.evaluate("window.__fixture.calls.find(call => call.method === 'answer').args.value") == "a"
 
 
+def test_the_settings_say_where_the_key_is_kept(page):
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
+    # Windows: DPAPI, a quiet line under the field.
+    expect(page.locator('.key-storage-file')).to_have_count(0)
+    expect(page.locator('#setting-api_key + small')).to_contain_text('DPAPI')
+    page.locator('.settings-modal [data-action="close-modal"]').click()
+    # No keyring on this computer: said plainly, with what to do about it.
+    page.evaluate("window.__fixture.send('settings', {...window.__fixture.settings, key_storage: 'file'})")
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
+    expect(page.locator('.key-storage-file')).to_contain_text('settings.json')
+    expect(page.locator('.key-storage-file')).to_contain_text('GNOME Keyring')
+
+
 def test_local_addresses_are_listed_in_the_permissions(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="permissions"]').click()

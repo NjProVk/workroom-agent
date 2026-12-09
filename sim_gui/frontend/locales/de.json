@@ -2680,5 +2680,7 @@
   "localAddressesHelp": "Dienste auf diesem Computer oder in Ihrem lokalen Netzwerk (ein Router, ein NAS, ein lokaler Modellserver), die die Internetwerkzeuge des Agenten ohne Rückfrage öffnen: ein Host, Host:Port, [IPv6]:Port oder ein Netz wie 192.168.1.0/24. Bei jeder anderen lokalen Adresse fragt der Agent Sie zuerst, außer im Vollzugriff. Adressen für Cloud-Metadaten und Link-Local bleiben immer gesperrt.",
   "allowAddressAlways": "Diese Adresse immer erlauben",
   "localAddressSaved": "Zu Einstellungen → Berechtigungen hinzugefügt",
-  "localAddressInvalid": "Geben Sie einen Host, Host:Port, [IPv6]:Port oder ein Netz wie 192.168.1.0/24 an."
+  "localAddressInvalid": "Geben Sie einen Host, Host:Port, [IPv6]:Port oder ein Netz wie 192.168.1.0/24 an.",
+  "keyHelpKeyring": "Neue Schlüssel werden im Schlüsselbund des Systems (Keychain, GNOME Keyring oder KWallet) gespeichert und nie an die Oberfläche zurückgegeben.",
+  "keyHelpFile": "Dieser Computer hat keinen Schlüsselbund, daher liegen Schlüssel in settings.json, die nur Ihr Benutzerkonto lesen kann. Um sie in einem Schlüsselbund zu speichern, installieren Sie GNOME Keyring oder KWallet und geben Sie den Schlüssel erneut ein."
 }

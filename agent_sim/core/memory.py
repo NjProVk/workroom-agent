@@ -1,10 +1,13 @@
 """Chat history with token-based compaction and preserved requirements."""
 from __future__ import annotations
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from .config import get_settings
+
+if TYPE_CHECKING:  # named in an annotation only; imported where it is used
+    from langchain_core.prompts import MessagesPlaceholder
 
 # Aliases for older tests / fixtures
 UserMessage = HumanMessage

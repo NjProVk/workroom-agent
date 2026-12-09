@@ -1710,7 +1710,9 @@ class Bridge(QObject):
                 options = dict(self.settings.values)
                 key = self.settings.api_key()
                 if not key:
-                    import configparser, os
+                    # Only configparser: a local "os" here would shadow the module's in all of
+                    # request() and break the branches above that read os.name.
+                    import configparser
                     parser = configparser.ConfigParser(interpolation=None)
                     parser.read(Path(options["engine_path"]) / "config.ini", encoding="utf-8")
                     key = os.environ.get("AGENT_SIM_API_KEY") or parser.get("agent_sim", "api_key", fallback="")

@@ -2696,5 +2696,7 @@
   "localAddressesHelp": "Usługi na tym komputerze lub w twojej sieci lokalnej (router, NAS, lokalny serwer modelu), które narzędzia internetowe agenta otwierają bez pytania: host, host:port, [IPv6]:port albo sieć, np. 192.168.1.0/24. O każdy inny adres lokalny agent najpierw cię zapyta, chyba że działa w trybie Pełny dostęp. Adresy metadanych chmury i link-local są zawsze zablokowane.",
   "allowAddressAlways": "Zawsze zezwalaj na ten adres",
   "localAddressSaved": "Dodano w Ustawienia → Uprawnienia",
-  "localAddressInvalid": "Wpisz host, host:port, [IPv6]:port albo sieć, np. 192.168.1.0/24."
+  "localAddressInvalid": "Wpisz host, host:port, [IPv6]:port albo sieć, np. 192.168.1.0/24.",
+  "keyHelpKeyring": "Nowe klucze trafiają do systemowego magazynu kluczy (Keychain, GNOME Keyring lub KWallet). Nie trafiają one do interfejsu.",
+  "keyHelpFile": "Ten komputer nie ma systemowego magazynu kluczy, więc klucze są w settings.json, który może czytać tylko Twoje konto użytkownika. Aby trzymać je w magazynie, zainstaluj GNOME Keyring lub KWallet i wpisz klucz ponownie."
 }

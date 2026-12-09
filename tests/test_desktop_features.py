@@ -36,6 +36,23 @@ def call(app, bridge, method, **args):
     return replies[0]["result"]
 
 
+def test_the_python_and_engine_pickers_answer(tmp_path, monkeypatch):
+    # "Choose…" beside the engine's Python failed before its dialog opened (a local "os" in the
+    # same method shadowed the module's).
+    app = QCoreApplication.instance() or QCoreApplication([])
+    settings = Settings(tmp_path / "data")
+    settings.save({"default_project": str(tmp_path)})
+    python = tmp_path / ("python.exe" if sys.platform == "win32" else "python3")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(python), ""))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
+    bridge = Bridge(settings)
+    try:
+        assert call(app, bridge, "choose_python") == str(python)
+        assert call(app, bridge, "choose_engine") == str(tmp_path)
+    finally:
+        bridge.close()
+
+
 def test_cli_import_keeps_order_and_desktop_roundtrip(tmp_path, monkeypatch):
     app = QCoreApplication.instance() or QCoreApplication([])
     settings = Settings(tmp_path / "data")

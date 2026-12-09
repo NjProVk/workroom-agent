@@ -20,6 +20,11 @@ from agent_sim.core import fetch_model_info, set_files_base_path
 from agent_sim.core.debug import debug, debug_span, is_debug, set_debug
 from agent_sim.core.i18n import t
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # named in an annotation only; imported where it is used
+    from agent_sim.core.run_control import RunControl
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Agent Sim — CLI AI agent (LangChain + ChromaDB)")

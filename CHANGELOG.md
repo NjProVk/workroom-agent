@@ -6,6 +6,16 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Settings → Connection says where the API key is kept: Windows DPAPI, the system keyring, or, on a
+  computer without a keyring, settings.json that only your user account can read, with how to move
+  it into a keyring.
+
+### Fixed
+
+- “Choose” beside the engine's Python in Settings showed an error instead of the file dialog.
+
 ## [0.7.1] - 2026-12-09
 
 ### Security

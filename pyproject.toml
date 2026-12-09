@@ -36,3 +36,15 @@ agent_sim = ["config.ini.example", "locales/*.json", "models/*/*.md", "models/*/
 testpaths = ["tests", "agent_sim/tests"]
 pythonpath = ["."]
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py311"
+# The engine's private folders are never read (and git ignores them); nor are the packages setup
+# installs beside the bundled MCP servers.
+extend-exclude = ["agent_sim/skills", "agent_sim/mcp_tools", "mcp-servers/*/packages", "translate"]
+
+[tool.ruff.lint]
+# Only mistakes that break at run time, checked on every push (Tests workflow): an undefined name,
+# a local name read before it is set (F82), a comparison or assert that is always the same (F63),
+# a statement where it cannot be (F7), a syntax error (E9).
+select = ["E9", "F63", "F7", "F82"]

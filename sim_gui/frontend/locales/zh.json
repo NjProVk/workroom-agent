@@ -2672,5 +2672,7 @@
   "localAddressesHelp": "智能体的联网工具无需询问即可访问的本机或局域网服务（路由器、NAS、本地模型服务器）：主机、主机:端口、[IPv6]:端口，或 192.168.1.0/24 这样的网段。访问其他本地地址前，智能体会先问你，完全访问模式除外。云元数据地址和链路本地地址始终被阻止。",
   "allowAddressAlways": "始终允许此地址",
   "localAddressSaved": "已添加到 设置 → 权限",
-  "localAddressInvalid": "请填写主机、主机:端口、[IPv6]:端口，或 192.168.1.0/24 这样的网段。"
+  "localAddressInvalid": "请填写主机、主机:端口、[IPv6]:端口，或 192.168.1.0/24 这样的网段。",
+  "keyHelpKeyring": "新密钥保存在系统密钥库（Keychain、GNOME Keyring 或 KWallet）中，不会返回给界面。",
+  "keyHelpFile": "这台电脑没有系统密钥库，所以密钥保存在 settings.json 中，只有你的用户账户能读取。要把它们存入密钥库，请安装 GNOME Keyring 或 KWallet，然后重新输入密钥。"
 }

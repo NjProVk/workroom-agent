@@ -2672,5 +2672,7 @@
   "localAddressesHelp": "Các dịch vụ trên máy tính này hoặc trong mạng nội bộ của bạn (bộ định tuyến, NAS, máy chủ mô hình cục bộ) mà công cụ internet của tác nhân mở không cần hỏi: host, host:cổng, [IPv6]:cổng hoặc một mạng như 192.168.1.0/24. Với mọi địa chỉ cục bộ khác, tác nhân sẽ hỏi bạn trước, trừ chế độ Toàn quyền truy cập. Địa chỉ siêu dữ liệu đám mây và link-local luôn bị chặn.",
   "allowAddressAlways": "Luôn cho phép địa chỉ này",
   "localAddressSaved": "Đã thêm vào Cài đặt → Quyền",
-  "localAddressInvalid": "Nhập host, host:cổng, [IPv6]:cổng hoặc một mạng như 192.168.1.0/24."
+  "localAddressInvalid": "Nhập host, host:cổng, [IPv6]:cổng hoặc một mạng như 192.168.1.0/24.",
+  "keyHelpKeyring": "Khóa mới được lưu trong kho khóa của hệ thống (Keychain, GNOME Keyring hoặc KWallet) và không bao giờ gửi về giao diện.",
+  "keyHelpFile": "Máy tính này không có kho khóa của hệ thống, nên khóa được lưu trong settings.json, chỉ tài khoản người dùng của bạn đọc được. Để lưu chúng trong kho khóa, hãy cài GNOME Keyring hoặc KWallet rồi nhập lại khóa."
 }

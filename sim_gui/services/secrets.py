@@ -66,6 +66,14 @@ def protect(value: str, name: str | None = None) -> str:
     return "plain:" + base64.b64encode(value.encode("utf-8")).decode("ascii")
 
 
+def storage() -> str:
+    """Where a key saved now goes: "dpapi" (Windows), "keyring" (the system's), or "file" when this
+    computer has no keyring (settings.json, readable by its owner only)."""
+    if os.name == "nt":
+        return "dpapi"
+    return "keyring" if _keyring() is not None else "file"
+
+
 def _keyring_name(value: str) -> str:
     return value[len("keyring:"):] or KEYRING_USER
 

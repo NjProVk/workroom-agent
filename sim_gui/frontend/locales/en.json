@@ -2610,5 +2610,7 @@
   "localAddressesHelp": "Services on this computer or your local network (a router, a NAS, a local model server) that the agent's internet tools open without asking: a host, host:port, [IPv6]:port or a network such as 192.168.1.0/24. For any other local address the agent asks you first, except in Full access. Cloud metadata and link-local addresses stay blocked.",
   "allowAddressAlways": "Always allow this address",
   "localAddressSaved": "Added to Settings → Permissions",
-  "localAddressInvalid": "Write a host, host:port, [IPv6]:port or a network such as 192.168.1.0/24."
+  "localAddressInvalid": "Write a host, host:port, [IPv6]:port or a network such as 192.168.1.0/24.",
+  "keyHelpKeyring": "New keys are kept in the system keyring (Keychain, GNOME Keyring or KWallet) and never returned to the UI.",
+  "keyHelpFile": "This computer has no system keyring, so keys are kept in settings.json, which only your user account can read. To keep them in a keyring, install GNOME Keyring or KWallet and enter the key again."
 }

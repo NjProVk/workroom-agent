@@ -41,6 +41,10 @@ jobs:
         run: python scripts/locales.py check
       - name: The engine's messages in all 15 languages
         run: python scripts/locales.py check --engine
+      - name: No mistakes that break at run time (ruff, the rules in pyproject.toml)
+        run: |
+          python -m pip install --disable-pip-version-check "ruff==0.17.6"
+          ruff check --output-format github .
 
   engine:
     name: Engine on ${{ matrix.os }}
