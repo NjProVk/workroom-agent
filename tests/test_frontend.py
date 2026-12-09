@@ -1861,7 +1861,15 @@ def test_the_context_block_stays_loaded_through_turns_and_pinning(page):
     open_statistics(page)
     frame = page.frame_locator('.ext-block[data-extension="context-breakdown"] iframe')
     expect(frame.locator("body")).to_contain_text("57% занято")
-    frame.locator('.ctx-toggle[data-part="system_tools"]').click()
+    # The panel may draw its blocks once more as the page settles: a click that went to the frame
+    # before that is clicked again, so the part is open in the frame the page keeps.
+    for _ in range(3):
+        frame.locator('.ctx-toggle[data-part="system_tools"]').click()
+        try:
+            expect(frame.locator('.ctx-list')).to_contain_text('run_command', timeout=3000)
+            break
+        except AssertionError:
+            continue
     expect(frame.locator('.ctx-list')).to_contain_text('run_command')
     page.evaluate("""() => { window.__loads = 0;
       document.querySelector('iframe.ext-frame').addEventListener('load', () => window.__loads++); }""")
