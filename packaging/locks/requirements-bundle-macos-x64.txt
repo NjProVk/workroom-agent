@@ -1,4 +1,4 @@
-# inputs sha256:09cb0bda4d2f3fb106f1c64540d286091a5459f2306ebcafd174b012f7becd8e
+# inputs sha256:1acb3e46169869a6548504fddf9babaaa8e77804aed6542e1713337e5a08cc57
 # bundle for macos-x64, Python 3.12: written by packaging/lock.py (do not edit by hand)
 aiohappyeyeballs==2.7.1 \
     --hash=sha256:065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d \
@@ -1879,9 +1879,9 @@ packaging==26.4 \
     #   langchain-core
     #   langsmith
     #   onnxruntime
-paramiko==4.0.0 \
-    --hash=sha256:0e20e00ac666503bf0b4eda3b6d833465a2b7aff2e2b3d79a8bba5ef144ee3b9 \
-    --hash=sha256:6a25f07b380cc9c9a88d2b920ad37167ac4667f8d9886ccebd8f90f654b5d69f
+paramiko==5.1.0 \
+    --hash=sha256:239b5f9b2a53006cd54f83cf8495ee742083708ead947882c8dd2786de79f39b \
+    --hash=sha256:d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1
     # via -r bundle.in
 prompt-toolkit==3.0.53 \
     --hash=sha256:01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2 \
@@ -2508,26 +2508,26 @@ pyproject-hooks==1.3.3 \
     --hash=sha256:5fc53fdac9f7bd63fbcdc868fb5f90b4784d78a53a3d3388cd738b807441a20b \
     --hash=sha256:defda19b854fa0d3bd4f76ea4ddcba8abd7dcfcdd585a6690ade050744fc5f43
     # via build
-pyside6==6.10.3 \
-    --hash=sha256:236a5f4782cbd821cdb92d76c3ff409e6197736bf328d18c483074a7d988793f \
-    --hash=sha256:2d31695fcce3c89ffc621011c6409c0ba1930000d7172dea48994a7744205deb \
-    --hash=sha256:36a12f000622e77ef0d98597d2640ae8775954ed900b578eacb6c9fca6cf78fb \
-    --hash=sha256:c7847e4ae7b1aef1aad822ca7f175c2100c4f9f3af679125cbbdf2b364b32007 \
-    --hash=sha256:cd6b5eb0ebaf950b5de1d5333b6bd4c94eeffb8f449b6257f259e263ab7781a5
+pyside6==6.11.3 \
+    --hash=sha256:aa85bea06acb593564ec9cc1b0218510115341bcaa9585348760e4b9cac260cf \
+    --hash=sha256:adf77fd541dd97a3e96ccc081982231afbeae2af3b74b98253176f463703085c \
+    --hash=sha256:c01ca54bb64f065129ab23eeb82696b4d4b47f594078ee18ac9b0698009b096c \
+    --hash=sha256:ef2bdb61b1ad7e5e8db8ca7fb1a60d8b7960dfd490c582d005d8903044ab44f1 \
+    --hash=sha256:f52e98bfcc409e2cec4d70b4ca47e11a51737d48b3ea2a0a1af23652bfb8395a
     # via -r bundle.in
-pyside6-addons==6.10.3 \
-    --hash=sha256:2a23d7ba09deaa35dbcdd171eb4d6251147b6a197a6f4c647d8e6416706861d0 \
-    --hash=sha256:9938da9ad0d47966cf2064e5d26536e8b6ebcca074c54b2e2bfd0648cd248962 \
-    --hash=sha256:a9a53a824ba8429953345c89a2dd5dc65d1f1d7e88b6cf1b975a6ef4f4d9760f \
-    --hash=sha256:b465b38d1ec3476a9197441fe6a62a1fac97c45a8094f11c2d7e318aee1e3fb3 \
-    --hash=sha256:f2a2e3a7650cd1599996871da5bea76b7fb4b219bc2b4f7927739e86bc1fb9d9
+pyside6-addons==6.11.3 \
+    --hash=sha256:5cab663fbff1b7a1fa7e641754de3ca1ea410407fc70bd4e240144b42d09a69c \
+    --hash=sha256:6d536493003c5f409ba1bf52d8053e23f9c97f291e2a347a676902bfe0a1a31e \
+    --hash=sha256:70bc141b13db2a36323bf0288b9e8a6f7e9bb3c3d0faeaa722ea61334f555e01 \
+    --hash=sha256:94a17b92bd9285e4044b11e78c18d4b452c5ed637906dabd383a11836f24f86f \
+    --hash=sha256:a9af3d2719578f2bb8899098754183d5bee9c8d707b777aac98e10f2e9e55002
     # via pyside6
-pyside6-essentials==6.10.3 \
-    --hash=sha256:051a70e2df79cf1c012a208ad82a98e8de23ca7fe3b0f3344d07152d15705b59 \
-    --hash=sha256:5fb32b48010f513335a2166ac3df279c5996fb96402fd91a4875fc717fe55de0 \
-    --hash=sha256:6f1b226930828caef622aef0f1fe718db54849b29102617bc978c0120368ed6b \
-    --hash=sha256:8d7e2b826ac7f043dbfff487552c220517003927f6cfa14ab6a4824e8623a686 \
-    --hash=sha256:f9124e2f4a4cedba83bea11f712b152093ff91be3512e17c64ffc4f43f02bddd
+pyside6-essentials==6.11.3 \
+    --hash=sha256:b7d77901d5fb413e96788cb15c56177cbbad0ff12605c716abdc79eabe4ba859 \
+    --hash=sha256:c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3 \
+    --hash=sha256:ca3a6dc165d66d714f443f22cb8631be8d3c5d0c27d0a104d394ee662f1f853a \
+    --hash=sha256:e153290e03ef5bae4b29c584db0193e14d291a21c32030f6953fe98879b3202c \
+    --hash=sha256:ea61687d2c27f8cc7a851c259481be1001dbffa3bebacea4491d9905e7a5d0cf
     # via
     #   pyside6
     #   pyside6-addons
@@ -2914,12 +2914,12 @@ shellingham==1.5.4 \
     --hash=sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686 \
     --hash=sha256:8dbca0739d487e5bd35ab3ca4b36e11c4078f3a234bfce294b0a0291363404de
     # via typer
-shiboken6==6.10.3 \
-    --hash=sha256:38261c88e87a1c32d1302b642b755470d2369c78af3c7d7d9e95d631f79b556c \
-    --hash=sha256:3827489c2b3059541a71678916716f2867eeeac8724adb6f82de6e69d1b5cfe8 \
-    --hash=sha256:49d08bff0c36edb839aca0a8059fd771c81b4a0770f38f374542aae03f860c07 \
-    --hash=sha256:7f196245985bcf85d5c6d1cfd870f139484d5259c16e8a42deddacca0671bfbe \
-    --hash=sha256:99e8ac3319a2c93a4a8f8bb4512d71a9d43bc9f226f094a80a728d6dcc3e4826
+shiboken6==6.11.3 \
+    --hash=sha256:01d172ec9599fed315aec025b1424ff945ae5358f87588a848797616a18de6e7 \
+    --hash=sha256:1d38919492d08417b7579ad077bc81110d05183d21eb21d66316bc556140a8a3 \
+    --hash=sha256:28c826799dba54bbea95417130127b70e05ddcb0190f4d28e9da8fc8808bdc1b \
+    --hash=sha256:9287279112201e18a7820d29ce9dc4ceca4148c681f4189aff6f4cea652d43af \
+    --hash=sha256:e601c957011345c741b88f661a12486f478db881d6777bdf37e3dc7a8d3387c6
     # via
     #   pyside6
     #   pyside6-addons

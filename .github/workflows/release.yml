@@ -86,7 +86,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Qt to draw the icon
-        run: python -m pip install "PySide6>=6.10.3,<6.11"
+        run: python -m pip install "PySide6>=6.10.3,<6.13"
       - name: C compiler for Workroom Agent.exe
         if: runner.os == 'Windows'
         # Another publisher's action, in the job that builds the files people run: pinned to the

@@ -17,4 +17,4 @@ PyYAML>=6,<7
 # Stops what a command left running in the background (orphan reaping) on every system.
 psutil>=5.9
 # The SSH tools; without it the agent starts and has no SSH tools.
-paramiko>=3,<5
+paramiko>=3,<6

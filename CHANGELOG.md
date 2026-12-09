@@ -8,6 +8,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Changed
 
+- The builds come with Qt 6.12 (PySide6 6.12.1) and paramiko 5.1 for SSH: a post-quantum key
+  exchange where the server offers one, and no more SHA-1, so an SSH server that offers nothing
+  newer (only very old ones) cannot be reached. The network server runs on curl-cffi 0.17.
+
 - Settings → Connection says where the API key is kept: Windows DPAPI, the system keyring, or, on a
   computer without a keyring, settings.json that only your user account can read, with how to move
   it into a keyring.

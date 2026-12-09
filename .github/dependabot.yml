@@ -18,6 +18,11 @@ updates:
     # The ranges are the oldest versions the app works with, for an install on the user's own
     # Python: only a version outside a range changes it.
     versioning-strategy: increase-if-necessary
+    ignore:
+      # The network server is written on FastMCP, which version 2 of the MCP SDK renamed: moving
+      # to it is a change of code, not of a range.
+      - dependency-name: "mcp"
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: weekly
     groups:

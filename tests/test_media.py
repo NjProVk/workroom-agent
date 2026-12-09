@@ -115,7 +115,8 @@ def test_the_local_server_gives_a_file_out_by_its_ticket(tmp_path):
         status, headers, _body = get(f"{base}/media/{ticket}/clip.mp4", Range=f"bytes={len(MP4)}-")
         assert status == 416 and headers["Content-Range"] == f"bytes */{len(MP4)}"
         # Without a ticket there is no file, whatever the path says.
-        for path in ("/media/nonsense/clip.mp4", "/media/", f"/media/{ticket[:-1]}x/clip.mp4", "/media/../clip.mp4"):
+        wrong = ticket[:-1] + ("y" if ticket.endswith("x") else "x")  # one letter off, never the ticket itself
+        for path in ("/media/nonsense/clip.mp4", "/media/", f"/media/{wrong}/clip.mp4", "/media/../clip.mp4"):
             assert get(base + path)[0] == 404, path
         # A drawing opened on its own does not run as a page of this address.
         status, headers, _body = get(f"{base}/media/{tickets.give(drawing, 'image/svg+xml')}/drawing.svg")

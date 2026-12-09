@@ -1,6 +1,7 @@
-curl-cffi>=0.13,<0.16
+curl-cffi>=0.13,<0.18
 beautifulsoup4>=4.12,<5
 html2text>=2024.2.26
+# Version 2 of the MCP SDK renamed FastMCP, which this server is written on.
 mcp>=1.26,<2
 dnspython>=2.6,<3
 charset-normalizer>=3.3,<4
