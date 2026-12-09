@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlparse
 from PySide6.QtCore import QObject, Signal
 
 from .services.secrets import forget_key, protect, unprotect
+from .services.workspace import SAFE_GIT
 
 LIMIT = 20 * 2 ** 20          # one request's body
 INLINE = 20000                # files up to this many characters go into the message itself
@@ -48,6 +49,8 @@ def keyring_name(hook_id: str) -> str:
 def handler_for(server: "WebhookServer"):
     class Handler(BaseHTTPRequestHandler):
         server_version = "WorkroomAgent"
+        # A caller that opens a connection and sends nothing (or slowly) is let go.
+        timeout = 20
 
         def log_message(self, *_args):
             pass
@@ -70,6 +73,8 @@ def handler_for(server: "WebhookServer"):
             length = int(self.headers.get("Content-Length") or 0)
             if length > LIMIT:
                 raise ValueError("The request is larger than 20 MB")
+            if length < 0:  # read() of a negative length reads without end
+                raise ValueError("Content-Length cannot be negative")
             raw = self.rfile.read(length) if length else b""
             if "json" in (self.headers.get("Content-Type") or "") or raw[:1] in (b"{", b"["):
                 data = json.loads(raw.decode("utf-8") or "{}")
@@ -91,6 +96,9 @@ def handler_for(server: "WebhookServer"):
         def do_POST(self):
             url = urlparse(self.path)
             parts = [part for part in url.path.split("/") if part]
+            if len(parts) == 2 and parts[0] == "hooks" and not server.token_ok(parts[1], self.token(parse_qs(url.query))):
+                # The token first: the body of a caller without it is never read.
+                return self.reply(404, {"ok": False, "error": "Unknown webhook or wrong token"})
             try:
                 data = self.body()
             except (ValueError, UnicodeDecodeError) as exc:
@@ -127,6 +135,7 @@ class WebhookServer(QObject):
         self.httpd = None
         self.thread = None
         self.error = ""
+        self.box_lock = threading.Lock()  # a call taken up by the window, or given up by its caller
         self.runs: dict[str, dict] = {}
         self.history: dict[str, dict] = {}
         self.asked.connect(self.on_asked)
@@ -272,10 +281,22 @@ class WebhookServer(QObject):
         box = {"kind": kind, "payload": payload, "done": threading.Event(), "result": (500, {"ok": False, "error": "No answer"})}
         self.asked.emit(box)
         if not box["done"].wait(timeout):
-            return 503, {"ok": False, "error": "The app is busy; try again"}
+            with self.box_lock:
+                if not box.get("started"):
+                    # Never taken up: it never will be, so the caller may safely try again.
+                    box["abandoned"] = True
+                    return 503, {"ok": False, "error": "The app is busy; try again"}
+            # Taken up and still starting (a large repository's branch): a "try again" would start
+            # the same run twice, so the caller waits for it.
+            if not box["done"].wait(300):
+                return 202, {"ok": True, "status": "starting"}
         return box["result"]
 
     def on_asked(self, box):
+        with self.box_lock:
+            if box.get("abandoned"):
+                return  # the caller was told to try again; this one must not start as well
+            box["started"] = True
         try:
             box["result"] = getattr(self, "handle_" + box["kind"])(box["payload"])
         except ValueError as exc:
@@ -516,7 +537,7 @@ def changed_files(folder: str) -> dict[str, str] | None:
     """The files git sees changed in the folder (untracked ones too), each with a fingerprint of
     its content ("-" when deleted); None when the folder is no git repository."""
     try:
-        result = subprocess.run(["git", "status", "--porcelain", "-z", "--untracked-files=all"], cwd=folder,
+        result = subprocess.run(["git", *SAFE_GIT, "status", "--porcelain", "-z", "--untracked-files=all"], cwd=folder,
                                 capture_output=True, timeout=60, env={**os.environ, **QUIET_GIT})
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -558,8 +579,8 @@ def git_steps(folder: str, message: str, push: bool, before: dict | None = None)
     note = ("Left out, changed before the run too: " + ", ".join(left[:20]) + (" …" if len(left) > 20 else "")) if left else ""
     if mine:
         listed = "\0".join(mine) + "\0"
-        for name, line in (("git add", ["git", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"]),
-                           ("git commit", ["git", "commit", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"])):
+        for name, line in (("git add", ["git", *SAFE_GIT, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"]),
+                           ("git commit", ["git", *SAFE_GIT, "commit", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"])):
             ok, output = run_shell(folder, line, given=listed)
             steps.append({"step": name, "ok": ok, "output": "\n".join(part for part in (output, note if name == "git commit" else "") if part)})
             if not ok:

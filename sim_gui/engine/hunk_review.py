@@ -57,6 +57,23 @@ def merged(a, b, hunks, accepted):
     return "".join(out)
 
 
+def patch_hunks(patch, fuzzy=True):
+    """A patch's changes as one list of hunks, file after file, each header naming its file."""
+    from agent_sim.tools import file_tools
+    plans, deletions = file_tools._plan_patch(patch, fuzzy)
+    items = []
+    for plan, _ in plans:
+        if plan.old == plan.new:
+            continue
+        name = file_tools._rel(plan.p)
+        for hunk in hunks_of(plan.old, plan.new)[2]:
+            items.append({**{key: hunk[key] for key in ("lines", "added", "removed", "cut")},
+                          "header": f"{name} {hunk['header']}"})
+    for target in deletions:
+        items.append({"header": f"{target}: deleted", "lines": [], "added": 0, "removed": 0, "cut": 0})
+    return items
+
+
 def answer_of(value, count):
     """The card's answer as (accepted hunk numbers, the user's note)."""
     if value in {True, "y", "yes"}:
@@ -86,6 +103,31 @@ class HunkReview:
         roots = [base, *(Path(folder).resolve() for folder in (self.worker.options or {}).get("workspace_folders", []) or [])]
         return any(target.is_relative_to(root) for root in roots)
 
+    def review_patch(self, args):
+        """A patch shown hunk by hunk like any other change. It goes in whole or not at all: a patch
+        cannot be cut apart here, so leaving out any hunk refuses it, with what the user said."""
+        try:
+            items = patch_hunks(str(args.get("patch") or ""), bool(args.get("fuzzy", True)))
+        except Exception:
+            return None  # the tool itself says what is wrong with the patch
+        if not items:
+            return None
+
+        def ask():
+            value = self.worker.question("hunks", "Review the patch", None, None,
+                                         {"hunks": {"path": "apply_patch", "tool": "apply_patch", "new_file": False, "items": items}})
+            accepted, note = answer_of(value, len(items))
+            said = f" The user's note: {note}" if note else ""
+            if len(accepted) == len(items):
+                return {"behavior": "allow", "reason": "The user accepted the whole patch."}
+            return {"behavior": "deny", "reason": "The user did not accept the whole patch, so none of it was applied." + said}
+
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return ask()
+        return asyncio.to_thread(ask)
+
     def plan(self, name, args):
         from agent_sim.tools import file_tools
         path = str(args.get("path") or "")
@@ -105,7 +147,15 @@ class HunkReview:
     def pre_tool_use(self, payload):
         name, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
-        if name not in TOOLS or args.get("dry_run") or CURRENT_SUBAGENT.get() is not None:
+        # dry_run as the tool itself reads it: the string "false" is no dry run, and that write
+        # must not slip past the review.
+        dry = args.get("dry_run")
+        dry = dry is True or str(dry).strip().casefold() in {"true", "1", "yes", "on"}
+        if dry or CURRENT_SUBAGENT.get() is not None:
+            return None
+        if name == "apply_patch":
+            return self.review_patch(args)
+        if name not in TOOLS:
             return None
         plan = self.plan(name, args)
         if plan is None or (not plan.is_new and plan.old == plan.new):

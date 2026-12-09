@@ -656,8 +656,9 @@
     const images = [];
     const renderer = new marked.Renderer();
     renderer.image = (token) => `\uE000${images.push(token) - 1}\uE001`;
+    // The marks are the app's own: a model that writes these characters itself gets them taken out.
     let html = DOMPurify.sanitize(
-      marked.parse(source, { gfm: true, breaks: false, renderer }),
+      marked.parse(String(source).replace(/[\uE000\uE001]/g, ""), { gfm: true, breaks: false, renderer }),
       {
         FORBID_TAGS: [
           "img",
@@ -677,19 +678,40 @@
     );
     // Settings -> Appearance: a file path in inline code (or a relative link) opens the file.
     if (links) html = ChatAids.linkPaths(html);
-    if (images.length) {
-      html = html.replace(/\uE000(\d+)\uE001/g, (whole, index) => {
-        const image = images[Number(index)];
-        if (!image) return "";
-        return media ? chatMedia.placeholder(String(image.href || ""), image.text) : chatMedia.named(String(image.href || ""), image.text);
-      });
-    }
+    if (images.length) html = placeImages(html, images, media);
     // Finished answers come back on every chat switch; streaming tails never repeat.
     if (!transient) {
       if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);
       markdownCache.set(key, html);
     }
     return html;
+  }
+
+  /* The marks images left become the media module's elements, and only where a mark stands in the
+     text: one that ended up inside an attribute (a link's title or address) is dropped. Replacing
+     them in the HTML string could close an attribute and add others of a model's choosing. */
+  function placeImages(html, images, media) {
+    const box = document.createElement("template");
+    box.innerHTML = html;
+    const walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (walker.nextNode()) if (/\uE000\d+\uE001/.test(walker.currentNode.nodeValue)) found.push(walker.currentNode);
+    for (const node of found) {
+      const fragment = document.createDocumentFragment();
+      node.nodeValue.split(/\uE000(\d+)\uE001/).forEach((part, index) => {
+        if (index % 2 === 0) {
+          if (part) fragment.append(part);
+          return;
+        }
+        const image = images[Number(part)];
+        if (!image) return;
+        const made = document.createElement("template");
+        made.innerHTML = media ? chatMedia.placeholder(String(image.href || ""), image.text) : chatMedia.named(String(image.href || ""), image.text);
+        fragment.append(made.content);
+      });
+      node.replaceWith(fragment);
+    }
+    return box.innerHTML.replace(/[\uE000\uE001]/g, "");
   }
 
   const chatMedia = ChatMedia.create({ state, rpc, t, escape, icon });
@@ -1441,6 +1463,21 @@
     if (follow.on) toEnd();
   }
 
+  /* The question a click on its card answers: the one the card shows. The second click of a double
+     click must not answer the next card, which appeared under the pointer unseen: a click on another
+     card right after an answer is let go. A key (1-9, Enter on a button) is not such a click (its
+     event counts no clicks): it answers the card in view. */
+  let lastAnswer = { at: -1e9, question: "" };
+  function clickedQuestion(button, event) {
+    const card = button.closest("#question");
+    const question = state.current?.question;
+    if (!card || !question || card.dataset.id !== question.id) return null;
+    const pointer = !event || event.detail > 0;
+    if (pointer && question.id !== lastAnswer.question && performance.now() - lastAnswer.at < 600) return null;
+    lastAnswer = { at: performance.now(), question: question.id };
+    return question;
+  }
+
   function renderQuestion() {
     const question = state.current?.question;
     const target = $("#question");
@@ -1462,13 +1499,16 @@
       return;
     }
     const isText = question.kind === "text";
-    const always = question.mcp ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
+    // A local address (the agent's internet tools): always allowed from here, in Settings -> Permissions.
+    const always = question.local_address
+      ? `<button class="btn" data-action="allow-local-always">${escape(t("allowAddressAlways"))}</button>`
+      : question.mcp ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
     // The engine writes approvals for a console, in the interface's language; the worker sends the
     // facts apart from the key legend, whose lines become the buttons' tips.
     const view = isText ? null : question.view;
     const tip = (key) => view?.options?.[key] ? ` title="${escape(view.options[key])}"` : "";
     const body = view
-      ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+      ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
         view.notes.map((note) => `<p>${escape(note)}</p>`).join("")
       : escape(question.message);
     // What the agent says the command is for: a line above the command, which stays the main thing.
@@ -1645,10 +1685,15 @@
   function draftKey() {
     return state.current?.id || "new:" + currentProject();
   }
+  const pasted = new Map(); // draft key -> the pictures and files pasted into that chat's message
+  let shownDraft = null; // the draft key whose pasted items are in the composer now
   function saveDraft() {
     clearTimeout(draftTimer);
     const id = draftKey(),
       draft = { text: $("#prompt").value, attachments: state.attachments };
+    // Pasted pictures and dropped files stay with the chat they were given to (in this window only:
+    // they are not written anywhere), never going to the next chat opened.
+    pasted.set(id, { images: state.images, files: state.files });
     const had = !!state.drafts[id]?.text?.trim();
     state.drafts[id] = draft;
     if (had !== !!draft.text.trim()) renderSidebar();
@@ -1662,7 +1707,15 @@
   const hasText = (draft) => !!draft?.text?.trim();
   function carryNewDraft(key) {
     const from = state.newDraftKey;
-    if (state.current || !from || from === key || hasText(state.drafts[key]) || !hasText(state.drafts[from])) return;
+    if (state.current || !from || from === key) return;
+    // Pasted pictures and dropped files are not the folder's: they go along, unless that new chat
+    // holds some of its own.
+    const some = (items) => !!(items && (items.images.length || items.files.length));
+    if (some(pasted.get(from)) && !some(pasted.get(key))) {
+      pasted.set(key, pasted.get(from));
+      pasted.delete(from);
+    }
+    if (hasText(state.drafts[key]) || !hasText(state.drafts[from])) return;
     state.drafts[key] = { text: state.drafts[from].text, attachments: state.drafts[key]?.attachments || [] };
     // Attached files belong to the folder they were picked in, so only the text moves.
     state.drafts[from] = { text: "", attachments: state.drafts[from].attachments || [] };
@@ -1675,6 +1728,12 @@
     const draft = state.drafts[key];
     $("#prompt").value = draft?.text || "";
     state.attachments = draft?.attachments || [];
+    if (key !== shownDraft) {
+      const kept = pasted.get(key) || { images: [], files: [] };
+      state.images = kept.images;
+      state.files = kept.files;
+      shownDraft = key;
+    }
     resizePrompt();
   }
 
@@ -1980,6 +2039,9 @@
       state.attachments = [];
       state.images = [];
       state.files = [];
+      // What was pasted went with the message: the new chat it was begun in keeps none of it.
+      pasted.delete(oldDraftKey);
+      shownDraft = draftKey();
       state.drafts[session.id] = { text: "", attachments: [] };
       state.drafts[oldDraftKey] = { text: "", attachments: [] };
       await rpc("save_draft", { id: oldDraftKey, text: "", attachments: [] });
@@ -4504,8 +4566,18 @@
           if (state.surfaceAgent === button.dataset.id) state.surfaceAgent = null;
           renderConversation();
           break;
+        case "allow-local-always": {
+          const question = clickedQuestion(button, event);
+          if (!question?.local_address) break;
+          await rpc("allow_local_address", { address: question.local_address });
+          // For this chat at once ("a"); the list in Settings is for every chat from now on.
+          await rpc("answer", { id: state.current.id, question_id: question.id, value: "a" });
+          toast(t("localAddressSaved"));
+          break;
+        }
         case "allow-always": {
-          const question = state.current.question;
+          const question = clickedQuestion(button, event);
+          if (!question) break;
           await rpc("mcp_allow", { server: question.mcp.server, tool: question.mcp.tool,
             args: button.dataset.scope === "call" ? question.mcp.args : null });
           await rpc("answer", { id: state.current.id, question_id: question.id, value: "y" });
@@ -4921,15 +4993,17 @@
           break;
         }
         case "answer": {
+          const question = clickedQuestion(button, event);
+          if (!question) break;
           const value =
             button.dataset.value === "text"
               ? $("#question-answer").value
               : button.dataset.value === "option"
-                ? state.current.question.options[Number(button.dataset.index)]
+                ? question.options[Number(button.dataset.index)]
                 : button.dataset.value;
           await rpc("answer", {
             id: state.current.id,
-            question_id: state.current.question.id,
+            question_id: question.id,
             value,
           });
           break;

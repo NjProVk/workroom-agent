@@ -26,10 +26,11 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "mcp-servers"
 PINS = FOLDER / "versions.json"
 SERVERS = {
-    "desktop-pilot": {"repository": "NjProVk/desktop-pilot-mcp", "tag": "v0.1.2",
+    "desktop-pilot": {"repository": "NjProVk/desktop-pilot-mcp", "tag": "v0.2.0",
                       "files": ["LICENSE", "pyproject.toml", "src/desktop_pilot"]},
-    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.1.3",
-                "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp", "easybrowser"]},
+    # Its browser engine is leanpage, installed from PyPI into its packages (see its requirements).
+    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.2.0",
+                "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp"]},
 }
 # Servers that run with packages of their own (see above): their requirements.txt comes from
 # their pyproject.toml.

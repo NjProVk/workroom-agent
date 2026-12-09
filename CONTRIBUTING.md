@@ -69,10 +69,14 @@ that holds a private file or a key.
 ## Releases
 
 ```bash
+python packaging/lock.py                # newer versions in the builds' package locks (needs uv)
 python scripts/release.py bump 0.5.0    # sim_gui/version.py and CHANGELOG.md
-git commit -am "Workroom Agent 0.5.0"
+git add -A && git commit -m "Workroom Agent 0.5.0"
 git tag v0.5.0 && git push origin main v0.5.0
 ```
 
 The tag starts `.github/workflows/release.yml`: version check, every test, the builds for every
-system, then a draft release with its notes and checksums.
+system, then a draft release with its notes, checksums and GitHub's signed build provenance for
+every file. The builds install exactly the versions in `packaging/locks/`, each file checked
+against its sha256; after a requirements file changes, `python packaging/lock.py` writes the locks
+again (a test fails until it does).

@@ -87,6 +87,11 @@ class Desktop:
         self.ctl = InputController(platform, settings)
         self.hotkey_ok = False
         self.hotkey_msg = "disabled"
+        # Windows never operated: those of the program that runs the agent (its approval cards
+        # and settings, as named by whoever started this server) and this server's own.
+        self.protected_pids = {os.getpid()} | {
+            int(part) for part in re.split(r"[,;\s]+", settings.protected_pids or "") if part.isdigit()
+        }
 
     # =================================================================================== lifecycle
     def start(self) -> None:
@@ -191,8 +196,15 @@ class Desktop:
             data["cursor"] = {"x": cx, "y": cy, "monitor": m.index if m else None}
         except DesktopError as exc:
             data["cursor"] = {"error": exc.message}
-        wins = self.p.windows.list_windows()
-        fg = next((w for w in wins if w.foreground), None) or self.p.windows.foreground()
+        if self.ctl.estop_active:
+            # The user has taken over: what is open now (window titles name sites, chats and
+            # documents) is theirs until they release the stop.
+            include_windows = False
+            wins, fg = [], None
+            data["note"] = "windows are not listed while the emergency stop is active"
+        else:
+            wins = self.p.windows.list_windows()
+            fg = next((w for w in wins if w.foreground), None) or self.p.windows.foreground()
         if fg is not None:
             fgd = fg.to_dict()
             fgd["monitor"] = self.monitor_for_rect(fg.rect, mons).index if not fg.rect.empty else None
@@ -1052,6 +1064,48 @@ class Desktop:
         return out
 
     # =================================================================================== actions
+    def _input_allowed(self, window: WindowInfo | None) -> None:
+        """The gate before any input reaches a window (a click's target, the window keys go to,
+        the window an action changes): what the OS refuses, and the protected programs."""
+        self.p.system.check_input_allowed(window)
+        self._not_protected(window)
+
+    def _not_protected(self, window: WindowInfo | None) -> None:
+        if window is not None and window.pid in self.protected_pids:
+            raise DesktopError(
+                ErrorCode.PERMISSION_DENIED,
+                f"window '{window.title}' ({window.process}) belongs to a program this server may not operate",
+                suggestion="It belongs to the program that runs the agent (its chat, approvals and settings). "
+                           "Do not try to reach it another way; ask the user to do it.",
+                details={"window_id": window.id, "process": window.process},
+            )
+
+    def _focus_keeper(self, fg: WindowInfo | None):
+        """A check run before each chunk of text and each key: the input stops when another
+        program's window comes to the front (the user pressed Alt+Tab, a window popped up), so
+        the rest never lands there; in a terminal each typed line would run as a command."""
+        if fg is None:
+            return None
+        windows = self.p.windows
+
+        def keep() -> None:
+            now = windows.foreground_handle()
+            if now is None:  # in passing while windows switch: look once more
+                time.sleep(0.05)
+                now = windows.foreground_handle()
+            if now is not None and windows.same_task(now, fg.handle):
+                return
+            current = windows.foreground()
+            raise DesktopError(
+                ErrorCode.FOCUS_LOST,
+                f"'{current.title if current else 'another window'}' came to the front instead of '{fg.title}'; "
+                "the rest of the input was not sent",
+                details={"expected_window": fg.to_dict(brief=True),
+                         "foreground": current.to_dict(brief=True) if current else None},
+            )
+
+        return keep
+
     def _focus_guard(self, token: CancelToken, window_id: str | None, activate: bool = True) -> WindowInfo | None:
         """Make sure keyboard input goes to the intended window."""
         fg = self.p.windows.foreground()
@@ -1072,7 +1126,7 @@ class Desktop:
                     )
                 time.sleep(0.08)
                 fg = self.p.windows.foreground()
-        self.p.system.check_input_allowed(fg)
+        self._input_allowed(fg)
         if fg is not None and not fg.responding:
             raise DesktopError(ErrorCode.WINDOW_NOT_RESPONDING, f"'{fg.title}' is not responding")
         return fg
@@ -1123,7 +1177,7 @@ class Desktop:
 
     def mouse_move(self, token: CancelToken, *, x, y, observation_id, element_id, duration_ms: int, verify_target: bool) -> ToolOutput:
         tgt = self.resolve_point(x, y, observation_id, element_id, verify_target=verify_target)
-        self.p.system.check_input_allowed(tgt.window)
+        self._input_allowed(tgt.window)
         self.ctl.move_smooth(token, tgt.x, tgt.y, duration_ms)
         data: dict[str, Any] = {"executed": True, "target": tgt.describe()}
         try:
@@ -1151,7 +1205,7 @@ class Desktop:
     ) -> ToolOutput:
         mods = [parse_combo(m).all_keys[0] for m in modifiers] if modifiers else []
         tgt = self.resolve_point(x, y, observation_id, element_id, verify_target=verify_target)
-        self.p.system.check_input_allowed(tgt.window)
+        self._input_allowed(tgt.window)
         if tgt.window is not None and not tgt.window.responding:
             raise DesktopError(ErrorCode.WINDOW_NOT_RESPONDING, f"'{tgt.window.title}' is not responding")
         self.ctl.move(token, tgt.x, tgt.y)
@@ -1206,7 +1260,9 @@ class Desktop:
         screenshot_after: bool,
     ) -> ToolOutput:
         mods = [parse_combo(m).all_keys[0] for m in modifiers] if modifiers else []
-        self.p.system.check_input_allowed(start.window)
+        self._input_allowed(start.window)
+        if end.window is not None and (start.window is None or end.window.handle != start.window.handle):
+            self._input_allowed(end.window)  # where it is dropped is operated too
         region = self._probe_region(start.x, start.y, start.window)
         end_region = self._probe_region(end.x, end.y, end.window)
         region = region.union(end_region)
@@ -1265,7 +1321,7 @@ class Desktop:
             tgt = self.resolve_point(cx, cy, None, None)
         else:
             tgt = self.resolve_point(x, y, observation_id, element_id, verify_target=verify_target)
-        self.p.system.check_input_allowed(tgt.window)
+        self._input_allowed(tgt.window)
         self.ctl.move(token, tgt.x, tgt.y)
         time.sleep(0.03)
         scroll_el, pct0 = self._scrollable_at(tgt.x, tgt.y)
@@ -1349,7 +1405,7 @@ class Desktop:
             tgt = self._resolve_element(element_id, activate=True)
             ref = self.elements.get(element_id)
             window_id = window_id or ref.window_id
-            self.p.system.check_input_allowed(tgt.window)
+            self._input_allowed(tgt.window)
             if "focus" in tgt.element.actions:  # type: ignore[union-attr]
                 try:
                     self.p.accessibility.perform(tgt.element.ref, "focus")  # type: ignore[union-attr]
@@ -1379,19 +1435,21 @@ class Desktop:
             mons = self.monitors()
             region = region.intersect(self.monitor_for_rect(region, mons).bounds)
         probe = ChangeProbe(self, region).before() if verify else None
+        keep = self._focus_keeper(fg)
         if clear_first:
-            self.ctl.tap(token, parse_combo("ctrl+a"))
-            time.sleep(0.03)
-            self.ctl.tap(token, parse_combo("delete"))
-            time.sleep(0.03)
+            for combo in ("ctrl+a", "delete"):  # the screenshot above took a moment: look again
+                if keep:
+                    keep()
+                self.ctl.tap(token, parse_combo(combo))
+                time.sleep(0.03)
         info: dict[str, Any]
         if method == "type" and not self.p.input.supports_unicode_typing and not text.isascii():
             method = "paste"
             warnings.append("this session cannot synthesize non-ASCII keystrokes; the text was pasted via the clipboard")
         if method == "paste":
-            info = self._paste(token, text, paste_keys)
+            info = self._paste(token, text, paste_keys, keep)
         else:
-            info = self.ctl.type_text(token, text, newline=newline, char_delay_ms=char_delay_ms)
+            info = self.ctl.type_text(token, text, newline=newline, char_delay_ms=char_delay_ms, guard=keep)
             info["method"] = "type"
         data: dict[str, Any] = {"executed": True, "chars": len(text), "target": target_desc, **info}
         verification = probe.after(token) if probe else {"status": "not_checked"}
@@ -1452,7 +1510,7 @@ class Desktop:
         verification["field"]["text_tail"] = have[-120:]
         return finish(verification, failed=["the focused field does not contain the typed text"])
 
-    def _paste(self, token: CancelToken, text: str, paste_keys: str) -> dict[str, Any]:
+    def _paste(self, token: CancelToken, text: str, paste_keys: str, keep=None) -> dict[str, Any]:
         clip = self.p.clipboard
         combo = parse_combo(paste_keys)
         snap = None
@@ -1464,6 +1522,8 @@ class Desktop:
         clip.set_text(text, private=True)
         try:
             self.ctl.check(token)
+            if keep:
+                keep()
             self.ctl.tap(token, combo)
             # The target reads the clipboard asynchronously; give it time before restoring.
             time.sleep(self.s.clipboard_restore_delay_ms / 1000.0)
@@ -1497,13 +1557,22 @@ class Desktop:
             mons = self.monitors()
             region = fg.rect.intersect(self.monitor_for_rect(fg.rect, mons).bounds)
         probe = ChangeProbe(self, region).before() if verify else None
+        keep = self._focus_keeper(fg)
         sent = 0
-        for r in range(repeat):
-            for combo in combos:
-                self.ctl.check(token, user=False)
-                self.ctl.tap(token, combo)
-                sent += 1
-                token.sleep(delay_ms / 1000.0)
+        try:
+            for r in range(repeat):
+                for combo in combos:
+                    # Moving the mouse stops it, as it stops typing; so does another window
+                    # coming to the front (ctrl+a delete must not go on in whatever app that is).
+                    self.ctl.check(token)
+                    if keep:
+                        keep()
+                    self.ctl.tap(token, combo)
+                    sent += 1
+                    token.sleep(delay_ms / 1000.0)
+        except DesktopError as exc:
+            exc.details = {**exc.details, "presses_sent": sent}
+            raise
         data: dict[str, Any] = {
             "executed": True,
             "keys": [str(c) for c in combos],
@@ -1537,7 +1606,7 @@ class Desktop:
                 names.extend(c.all_keys)
             if button and (x is not None or element_id is not None):
                 tgt = self.resolve_point(x, y, observation_id, element_id)
-                self.p.system.check_input_allowed(tgt.window)
+                self._input_allowed(tgt.window)
                 self.ctl.move(token, tgt.x, tgt.y)
                 data["target"] = tgt.describe()
             if action == "down":
@@ -1573,7 +1642,7 @@ class Desktop:
             before = self._relocate(ref)
             ref.data = before
         win = self.p.windows.get(ref.window_id) if ref.window_id else None
-        self.p.system.check_input_allowed(win)
+        self._input_allowed(win)
         supported = set(before.actions) | {"focus"}
         if "range_value" in before.states:
             supported.add("set_value")
@@ -1637,6 +1706,7 @@ class Desktop:
         self.ctl.check(token, user=False)
         if win.elevated:
             self.p.system.check_input_allowed(win)
+        self._not_protected(win)
         expected = None
         if action == "activate":
             ok = self.p.windows.activate(win)
@@ -1685,7 +1755,7 @@ class Desktop:
 
     def window_close(self, token: CancelToken, *, window_id: str, timeout_ms: int) -> ToolOutput:
         win = self.get_window(window_id)
-        self.p.system.check_input_allowed(win)
+        self._input_allowed(win)
         before = {w.id for w in self.p.windows.list_windows()}
         self.p.windows.close(win)
         end = time.monotonic() + timeout_ms / 1000.0

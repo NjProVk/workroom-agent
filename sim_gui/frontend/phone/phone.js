@@ -190,7 +190,6 @@
       const field = el("input", "", "", { placeholder: t("answerPlaceholder"), "aria-label": t("answerPlaceholder") });
       field.value = state.answer;
       field.addEventListener("input", () => { state.answer = field.value; });
-      const reply = el("button", "primary", t("answer"));
       const write = el("button", "primary", t("answer"));
       write.addEventListener("click", () => {
         if (!field.value.trim()) return;
@@ -324,7 +323,7 @@
     revert.addEventListener("click", async () => {
       if (!confirm(t("phoneRevertAsk"))) return;
       try {
-        await api("revert", { id });
+        await api("revert", { id, turn: about.answer_id });
         toast(t("phoneReverted"));
         changes(id);
       } catch (error) {

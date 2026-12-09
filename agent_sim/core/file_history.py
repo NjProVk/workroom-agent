@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import threading
 import uuid
@@ -43,9 +44,13 @@ class FileHistory:
                 backup = self.directory / (uuid.uuid4().hex + ".bak")
                 backup.write_bytes(before)
             path.parent.mkdir(parents=True, exist_ok=True)
+            # Written whole or not at all: a crash or a full disk mid-write leaves the old file.
+            temporary = path.with_name(path.name + f".tmp-{uuid.uuid4().hex[:6]}")
             try:
-                path.write_bytes(data)
+                temporary.write_bytes(data)
+                os.replace(temporary, path)
             except BaseException:
+                temporary.unlink(missing_ok=True)
                 if backup is not None:
                     backup.unlink(missing_ok=True)
                 raise
@@ -113,9 +118,14 @@ def get_file_history() -> FileHistory:
 
 
 def write_with_checkpoint(path: Path, content: str, *, expected: bytes | None = None) -> bool:
+    return write_bytes_with_checkpoint(path, content.encode("utf-8"), expected=expected)
+
+
+def write_bytes_with_checkpoint(path: Path, data: bytes, *, expected: bytes | None = None) -> bool:
+    """A write of the exact bytes (a file kept in its own encoding and line endings) with the same
+    copy before it as any other: "revert this turn" and /rewind cover it too."""
     from agent_sim.core.config import get_settings
 
-    data = content.encode("utf-8")
     if getattr(get_settings(), "file_checkpointing_enabled", True):
         return get_file_history().write(path, data, expected=expected)
     current = path.read_bytes() if path.exists() else None

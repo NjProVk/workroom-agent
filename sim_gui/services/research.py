@@ -666,7 +666,15 @@ async def fetch(client, url, *, method="GET", headers=None, content=None, limit=
         if allowed is not None and not await allowed(host):
             raise Blocked(f"{host} is in a private network: the app does not open it for a page's sake. "
                           "The user can give this address themselves.")
+        # A public name checked above may answer with a private address when it is asked again to
+        # connect (DNS rebinding): the address really connected to is checked once more.
+        public = allowed is not None and await public_host(host)
         async with client.stream(method, url, headers=headers, content=content) as response:
+            if public:
+                stream = response.extensions.get("network_stream")
+                peer = stream.get_extra_info("server_addr") if stream is not None else None
+                if peer and not await public_host(str(peer[0])):
+                    raise Blocked(f"{host} led to an address in a private network: the app does not open it for a page's sake.")
             if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
                 url = urljoin(url, response.headers["location"])
                 if headers and (urlsplit(url).hostname or "") != host:
@@ -756,6 +764,9 @@ class _Page(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.base = base
         self.blocks, self.links, self.buffer, self.open = [], [], [], []
+        # How many elements of each name are open, and the links as a set: a hostile page with
+        # hundreds of thousands of unclosed tags or links must cost a linear time, not a square one.
+        self.counts, self.seen_links = {}, set()
         self.skip = self.main = self.pre = 0
         self.prefix = ""
         self.title, self.heading, self.date = "", "", ""
@@ -791,19 +802,20 @@ class _Page(HTMLParser):
         role = (attrs.get("role") or "").lower()
         if tag in SKIPPED or role in SKIPPED_ROLES or (tag == "header" and not self.main):
             self.skip += 1
-            self.open.append((tag, "skip"))
+            self.push(tag, "skip")
             return
         if tag in {"main", "article"} or role == "main":
             if not self.skip:
                 self.flush()
             self.main += 1
-            self.open.append((tag, "main"))
+            self.push(tag, "main")
             return
-        self.open.append((tag, ""))
+        self.push(tag, "")
         if tag == "a":
             target = urljoin(self.base, attrs.get("href") or "").split("#")[0]
             if target.startswith(("http://", "https://")):
-                if target not in self.links:
+                if target not in self.seen_links:
+                    self.seen_links.add(target)
                     self.links.append(target)
                 if not self.skip:
                     self.anchor = (target, len(self.buffer))
@@ -821,11 +833,16 @@ class _Page(HTMLParser):
             if tag == "pre":
                 self.pre += 1
 
+    def push(self, tag, flag):
+        self.open.append((tag, flag))
+        self.counts[tag] = self.counts.get(tag, 0) + 1
+
     def handle_endtag(self, tag):
-        if not any(name == tag for name, _flag in self.open):
+        if not self.counts.get(tag):
             return
         while self.open:
             name, flag = self.open.pop()
+            self.counts[name] -= 1
             if flag == "skip":
                 self.skip = max(0, self.skip - 1)
             elif flag == "main":

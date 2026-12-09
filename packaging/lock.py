@@ -1,0 +1,134 @@
+"""The package locks of the release builds: exact versions and the sha256 of every file.
+
+    python packaging/lock.py           write the locks again (needs uv and the network)
+    python packaging/lock.py check     do the locks still match the requirements? (no network)
+
+A full build installs only what its lock names, with pip --require-hashes and wheels only: a
+package replaced on PyPI after the lock was made, or one that would be built from source on the
+build machine, stops the build instead of going out in it. There is a lock for the bundled Python
+(the app's and the engine's requirements, RAG included) and one for each MCP server that runs on
+packages of its own, for each system a build is made on.
+
+Run it after a requirements file changes (the tests and the build say so) and before a release to
+take newer versions; then commit packaging/locks/. Each lock's first line holds the sha256 of the
+requirements it was made from.
+"""
+from __future__ import annotations
+
+import hashlib
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+GUI = Path(__file__).resolve().parents[1]
+LOCKS = GUI / "packaging" / "locks"
+PYTHON = "3.12"  # the bundled Python's (build_bundle.PYTHON_VERSION)
+# The systems the builds run on, as uv names them. Linux: the build machine's glibc (ubuntu-22.04,
+# 2.35); Qt's own wheels already need 2.34.
+PLATFORMS = {
+    "windows-x64": "x86_64-pc-windows-msvc",
+    "macos-arm64": "aarch64-apple-darwin",
+    "macos-x64": "x86_64-apple-darwin",
+    "linux-x64": "x86_64-manylinux_2_35",
+}
+# The MCP servers with packages of their own (scripts/vendor_mcp.py), and the systems they come on.
+SERVERS = {
+    "network": tuple(PLATFORMS),
+    "browser": tuple(PLATFORMS),
+    "desktop-pilot": ("windows-x64", "linux-x64"),
+}
+
+
+def lines(path: Path) -> list[str]:
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith(("#", "-r"))]
+
+
+def bundle_requirements(engine: Path | None = None) -> list[str]:
+    """What the bundled Python gets: the app's and the engine's requirements, RAG included, as
+    setup.bat installs them."""
+    engine = engine or GUI / "agent_sim"
+    wanted = []
+    for source in (GUI / "requirements.txt", engine / "requirements.txt", engine / "requirements-rag.txt"):
+        wanted += lines(source)
+    return list(dict.fromkeys(wanted))
+
+
+def inputs() -> dict[str, list[str]]:
+    """Each lock's name and the requirements it is made from."""
+    found = {"bundle": bundle_requirements()}
+    for name in SERVERS:
+        found[f"mcp-{name}"] = lines(GUI / "mcp-servers" / name / "requirements.txt")
+    return found
+
+
+def lock_path(what: str, where: str) -> Path:
+    return LOCKS / f"requirements-{what}-{where}.txt"
+
+
+def digest(requirements: list[str]) -> str:
+    return hashlib.sha256("\n".join(requirements).encode("utf-8")).hexdigest()
+
+
+def header(what: str, where: str, requirements: list[str]) -> str:
+    return (f"# inputs sha256:{digest(requirements)}\n"
+            f"# {what} for {where}, Python {PYTHON}: written by packaging/lock.py (do not edit by hand)\n")
+
+
+def systems(what: str) -> tuple[str, ...]:
+    return SERVERS[what[4:]] if what.startswith("mcp-") else tuple(PLATFORMS)
+
+
+def stale() -> list[str]:
+    """The locks that are missing or were made from other requirements than the ones now in place."""
+    found = []
+    for what, requirements in inputs().items():
+        for where in systems(what):
+            path = lock_path(what, where)
+            first = path.read_text(encoding="utf-8").splitlines()[:1] if path.is_file() else []
+            if first != [f"# inputs sha256:{digest(requirements)}"]:
+                found.append(path.relative_to(GUI).as_posix())
+    return found
+
+
+def write() -> None:
+    uv = shutil.which("uv")
+    if not uv:
+        raise SystemExit("uv is needed to write the locks: https://docs.astral.sh/uv/")
+    LOCKS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temporary:
+        for what, requirements in inputs().items():
+            source = Path(temporary) / f"{what}.in"
+            source.write_text("\n".join(requirements) + "\n", encoding="utf-8")
+            for where in systems(what):
+                result = Path(temporary) / f"{what}-{where}.txt"
+                # Run beside the input, so "# via" lines name it alone, never a temporary folder's path.
+                subprocess.run([uv, "pip", "compile", source.name, "--quiet", "--no-header", "--generate-hashes",
+                                "--only-binary", ":all:", "--python-version", PYTHON,
+                                "--python-platform", PLATFORMS[where], "-o", str(result)], check=True, cwd=temporary)
+                body = result.read_text(encoding="utf-8").replace("\r\n", "\n")
+                lock_path(what, where).write_bytes((header(what, where, requirements) + body).encode("utf-8"))
+                print(f"{lock_path(what, where).relative_to(GUI).as_posix()}: "
+                      f"{sum(1 for line in body.splitlines() if '==' in line)} packages")
+    for path in LOCKS.glob("requirements-*.txt"):
+        if path.relative_to(GUI).as_posix() not in {lock_path(w, s).relative_to(GUI).as_posix()
+                                                    for w in inputs() for s in systems(w)}:
+            path.unlink()  # a lock nothing uses any more
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["check"]:
+        found = stale()
+        for path in found:
+            print(f"{path}: made from other requirements; run python packaging/lock.py")
+        if not found:
+            print("packaging/locks/ matches the requirements")
+        return 1 if found else 0
+    write()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

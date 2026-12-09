@@ -44,7 +44,10 @@ def test_qt_rpc_streams_restarts_and_keeps_core_memory(tmp_path, api):
         assert any("Привет" in str(message) for message in session["messages"])
         assert any(event["type"] == "session" for event in events)
         bridge.request(json.dumps({"id": "config", "method": "save_settings", "args": {"model": "changed-fixture"}}))
-        bridge.request(json.dumps({"id": "second", "method": "send", "args": {"id": session_id, "text": "Qt second message"}}))
+        # The page sends the model it shows with every message (a message the app sends by itself
+        # keeps the chat's own: test_own_commands).
+        bridge.request(json.dumps({"id": "second", "method": "send", "args": {"id": session_id, "text": "Qt second message",
+                                                                            "model": "changed-fixture"}}))
         assert responses[-1]["error"] is None
         assert bridge.sessions[session_id]["status"] == "starting"
         spin_until(app, lambda: bridge.sessions[session_id]["status"] == "idle")

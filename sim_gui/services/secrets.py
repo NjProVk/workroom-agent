@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import os
+import secrets
 
 KEYRING_SERVICE = "AgentSim"
 KEYRING_USER = "api_key"
@@ -46,8 +47,13 @@ def _keyring():
     return None if isinstance(keyring.get_keyring(), Missing) else keyring
 
 
-def protect(value: str, name: str = KEYRING_USER) -> str:
-    """name tells secrets apart in the keyring (the API key keeps the old bare marker)."""
+def protect(value: str, name: str | None = None) -> str:
+    """name tells secrets apart in the keyring (the main API key, KEYRING_USER, keeps the old bare
+    marker). Without a name a secret gets a slot of its own: another model's key, a search service's
+    or a profile's copy must never land in the main key's slot and overwrite it (nor take it along
+    when it is forgotten)."""
+    if name is None:
+        name = "secret-" + secrets.token_hex(8)
     if os.name == "nt":
         return base64.b64encode(_transform(value.encode("utf-8"), True)).decode("ascii")
     store = _keyring()

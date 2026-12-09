@@ -556,6 +556,18 @@ def keep_slot(meta, usage):
             pass
 
 
+def lf(chunk, carry=b""):
+    """A piece of an event stream with its line ends as LF, and what waits for the next piece. SSE
+    lets a server end lines with CRLF (or CR): events are found by the blank line between them, so
+    without this a CRLF server's whole answer would wait until its end. A CR at the very end of a
+    piece waits, since the LF of the same line end may start the next one."""
+    data = carry + chunk
+    carry = b"\r" if data.endswith(b"\r") else b""
+    if carry:
+        data = data[:-1]
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n"), carry
+
+
 def closing_think():
     chunk = {"id": "thinking-stop", "object": "chat.completion.chunk", "created": 0, "model": "",
              "choices": [{"index": 0, "delta": {"content": "\n</think>\n"}, "finish_reason": None}]}
@@ -625,9 +637,11 @@ def patch(httpx, gate):
             """The answer without the words of a script its reader does not use: cut right before
             one, it goes on by a second request, and the engine reads one unbroken answer."""
             cleaner, stream, buffer, rest_state, slip = self.cleaner, source, b"", None, None
+            carry = b""
             try:
                 while True:
                     async for chunk in stream:
+                        chunk, carry = lf(chunk, carry)
                         buffer += chunk
                         while slip is None and b"\n\n" in buffer:
                             event, buffer = buffer.split(b"\n\n", 1)
@@ -686,6 +700,7 @@ def patch(httpx, gate):
                 await inner.aclose()
 
         async def flowing(self, state, buffer, pending, chunks):
+            carry = b""
             while True:
                 if pending is None:
                     pending = self.reading = asyncio.ensure_future(chunks.__anext__())
@@ -697,6 +712,7 @@ def patch(httpx, gate):
                     except StopAsyncIteration:
                         break
                     pending = None
+                    chunk, carry = lf(chunk, carry)
                     buffer += chunk
                     while b"\n\n" in buffer:
                         event, buffer = buffer.split(b"\n\n", 1)
@@ -715,10 +731,17 @@ def patch(httpx, gate):
                 follow = httpx.Request("POST", self.request.url, headers=headers, json=continuation(self.body, state))
                 self.extra = await async_send(self.client, follow, stream=True)
                 THINKING.on_cut(self.owner)
+                if getattr(self.extra, "status_code", 200) >= 400:
+                    # The server refused to go on from the stopped reasoning (no prefill there): the
+                    # answer ends here, cleanly, rather than with its error spliced in as text.
+                    await self.extra.aread()
+                    return
                 rest_state, rest_buffer = StreamState(self.request.url, {**self.meta, "cause": "", "stopped": True,
                                                                          "sent": time.time()}), b""
+                rest_carry = b""
                 async for rest in self.extra.stream:
-                    rest_buffer += rest
+                    piece, rest_carry = lf(rest, rest_carry)
+                    rest_buffer += piece
                     while b"\n\n" in rest_buffer:
                         event, rest_buffer = rest_buffer.split(b"\n\n", 1)
                         rest_state.observe(event)
@@ -744,10 +767,11 @@ def patch(httpx, gate):
             self.request, self.upstream, self.meta = request, upstream, meta or {}
 
         def __iter__(self):
-            state, buffer = StreamState(self.request.url, self.meta), b""
+            state, buffer, carry = StreamState(self.request.url, self.meta), b"", b""
             try:
                 for chunk in self.upstream:
-                    buffer += chunk
+                    piece, carry = lf(chunk, carry)
+                    buffer += piece
                     while b"\n\n" in buffer:
                         event, buffer = buffer.split(b"\n\n", 1)
                         state.observe(event)

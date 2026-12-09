@@ -342,6 +342,11 @@ GlobalFree = _proto(kernel32, "GlobalFree", wt.HGLOBAL, wt.HGLOBAL)
 OpenProcessToken = _proto(advapi32, "OpenProcessToken", wt.BOOL, wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE))
 GetTokenInformation = _proto(advapi32, "GetTokenInformation", wt.BOOL, wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD))
 
+userenv = ctypes.WinDLL("userenv", use_last_error=True)
+CreateEnvironmentBlock = _proto(userenv, "CreateEnvironmentBlock", wt.BOOL, ctypes.POINTER(ctypes.c_void_p), wt.HANDLE, wt.BOOL)
+DestroyEnvironmentBlock = _proto(userenv, "DestroyEnvironmentBlock", wt.BOOL, ctypes.c_void_p)
+TOKEN_DUPLICATE = 0x0002
+
 DwmGetWindowAttribute = _proto(dwmapi, "DwmGetWindowAttribute", HRESULT, wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD)
 
 
@@ -507,6 +512,34 @@ def self_is_elevated() -> bool:
             finally:
                 CloseHandle(tok)
     return _self_elevated
+
+
+def user_environment() -> dict[str, str]:
+    """The user's default environment (system and user variables from the registry, profile
+    folders), as Explorer gives it to a program started from the Start menu; {} on failure."""
+    tok = wt.HANDLE()
+    if not OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, ctypes.byref(tok)):
+        return {}
+    block = ctypes.c_void_p()
+    try:
+        if not CreateEnvironmentBlock(ctypes.byref(block), tok, False) or not block.value:
+            return {}
+        try:
+            env: dict[str, str] = {}
+            address = block.value
+            while True:  # NAME=value strings, each ending in a NUL; an empty one ends the block
+                entry = ctypes.wstring_at(address)
+                if not entry:
+                    break
+                address += len(entry.encode("utf-16-le", "surrogatepass")) + 2
+                cut = entry.find("=", 1)
+                if cut > 0:
+                    env[entry[:cut]] = entry[cut + 1:]
+            return env
+        finally:
+            DestroyEnvironmentBlock(block)
+    finally:
+        CloseHandle(tok)
 
 
 def input_desktop_name() -> str | None:

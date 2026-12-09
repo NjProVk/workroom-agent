@@ -236,7 +236,7 @@ class ChannelHub(QObject):
             # The engine's own card, already in the interface's language.
             lines += ["", str(view.get("title") or "").strip()]
             rows_view = [row for row in view.get("rows") or [] if isinstance(row, (list, tuple)) and len(row) == 2][:10]
-            lines += [f"{key}: {str(value)[:400]}" for key, value in rows_view] or [str(question.get("message") or "").strip()[:2000]]
+            lines += [f"{key}: {str(value)[:2500 if key == '$' else 400]}" for key, value in rows_view] or [str(question.get("message") or "").strip()[:2000]]
             diff = [str(line) for line in view.get("notes") or [] if re.match(r"^(\+\+\+ |--- |@@ |[+-])", str(line))]
             lines += [""] + diff[:30] if diff else []
         options = [str(row) for row in question.get("options") or []][:8]

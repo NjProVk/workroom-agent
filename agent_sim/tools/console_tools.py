@@ -666,7 +666,9 @@ def _reap_leftovers(handle: _ProcHandle) -> int:
         _kill_known(living)
     if handle.job:
         _win_job_kill(handle.job)
-    elif living and not IS_WINDOWS and handle.pgid and handle.pgid > 1 and handle.pgid != os.getpgrp():
+    # Linux and macOS: the command ran in a session of its own, so whatever is still in its group
+    # after a clean exit was left behind by it (`server > log 2>&1 &`), seen in a snapshot or not.
+    elif not IS_WINDOWS and handle.pgid and handle.pgid > 1 and handle.pgid != os.getpgrp():
         try:
             os.killpg(handle.pgid, signal.SIGKILL)
         except Exception as error:

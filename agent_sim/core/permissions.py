@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import threading
 from functools import wraps
@@ -23,6 +23,17 @@ _ALIASES = {"Bash": "run_command", "PowerShell": "run_command", "Edit": "edit_fi
             "Write": "write_file", "Read": "read_file", "Grep": "grep_search", "Glob": "find_files"}
 # What acceptEdits lets through without asking: changing files inside the project. Deleting stays asked.
 _EDIT_TOOLS = frozenset({"edit_file", "write_file", "multi_edit", "apply_patch", "create_directory"})
+# A path rule is a rule about the file, not about one tool: written for any tool that changes files it
+# holds for all of them (a deny on edit_file(config/**) also stops apply_patch and multi_edit), and
+# written for a reading tool it holds for every tool that reads or shows a file (grep_search, file_diff,
+# and the writers, whose diffs show the file too).
+_WRITE_TOOLS = _EDIT_TOOLS | {"delete_file"}
+_READ_TOOLS = frozenset({"read_file", "grep_search", "find_files", "list_directory", "file_diff", "get_file_stats",
+                         "view_image"})
+_PATH_KEYS = ("path", "file_path", "cwd", "other_path")
+# Tools that run a command line. A rule written for run_command holds for all of them: the chat's
+# console (terminal_run) must not be a way around "Deny always" on a command.
+_COMMAND_TOOLS = frozenset({"run_command", "terminal_run"})
 
 
 @dataclass
@@ -146,13 +157,85 @@ def _name_matches(pattern: str, name: str) -> bool:
                for candidate in names)
 
 
+def _patch_paths(patch: str) -> list[str]:
+    """Every file a patch names: the old and new side of each file, renames, the other patch forms."""
+    found = []
+    for line in str(patch).replace("\r\n", "\n").split("\n"):
+        if line.startswith("diff --git "):
+            found.extend(part[2:] if part.startswith(("a/", "b/")) else part for part in line[11:].split(" ", 1))
+        elif line.startswith(("--- ", "+++ ")):
+            value = line[4:].split("\t")[0].strip()
+            if value not in ("/dev/null", "null", ""):
+                found.append(value[2:] if value.startswith(("a/", "b/")) else value)
+        else:
+            match = re.match(r"(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|rename from|rename to|copy from|copy to)\s*(.+)", line)
+            if match:
+                found.append(match.group(1).strip())
+    return list(dict.fromkeys(path for path in found if path))
+
+
+def call_paths(name: str, arguments: dict[str, Any]) -> list[str]:
+    """The files and folders a call names: its path arguments, and for a patch every file inside it."""
+    paths = [str(arguments[key]) for key in _PATH_KEYS if arguments.get(key) not in (None, "")]
+    if name == "apply_patch":
+        paths.extend(_patch_paths(arguments.get("patch", "")))
+    return list(dict.fromkeys(paths))
+
+
+def _same_kind(rule_tool: str, name: str) -> bool:
+    """Whether a deny or ask written for rule_tool covers name too. Allow rules never widen this way:
+    an allow for reading must not let a file be written, nor an allow for edits let one be deleted."""
+    return (rule_tool in _WRITE_TOOLS and name in _WRITE_TOOLS) or \
+        (rule_tool in _READ_TOOLS and (name in _READ_TOOLS or name in _WRITE_TOOLS))
+
+
+def remote_path(text) -> bool:
+    """A path that names another computer: \\\\host\\share, //host/share, \\\\?\\UNC\\host\\share, or the
+    \\\\.\\ device space. Even resolving one makes Windows contact the host and offer the user's login
+    (NTLM), and the host learns whatever the model put in the name, so such a path is refused before
+    anything touches it."""
+    drive = PureWindowsPath(str(text)).drive
+    return drive.startswith(("\\\\", "//")) and not re.fullmatch(r"[\\/]{2}[?.][\\/][A-Za-z]:", drive)
+
+
+def _path_candidates(path) -> list[str]:
+    value = str(path).replace("\\", "/")
+    candidates = [value]
+    if remote_path(path):
+        return candidates
+    try:
+        from agent_sim.core.config import get_files_base_path
+        root = get_files_base_path().resolve()
+        raw = Path(path).expanduser()
+        resolved = raw.resolve() if raw.is_absolute() else (root / raw).resolve()
+        if resolved.is_relative_to(root):
+            candidates.append(resolved.relative_to(root).as_posix())
+    except (OSError, ValueError):
+        pass
+    return candidates
+
+
+def _path_matches(path, pattern: str) -> bool:
+    pattern = pattern.replace("\\", "/")
+    if os.name == "nt":
+        return any(fnmatchcase(candidate.casefold(), pattern.casefold()) for candidate in _path_candidates(path))
+    return any(fnmatchcase(candidate, pattern) for candidate in _path_candidates(path))
+
+
 def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: bool = False) -> bool:
     tool, pattern = _split_rule(rule)
-    if not _name_matches(tool, name):
+    if not for_allow and pattern is not None and name != "run_command" and _same_kind(tool, name):
+        paths = call_paths(name, arguments)
+        if paths:
+            # A deny or ask holds when any file the call touches matches.
+            return any(_path_matches(path, pattern) for path in paths)
+    # A rule about a command (with a pattern) holds in the console too; switching run_command off
+    # altogether leaves the console tool, which has its own switch, as it is.
+    if not (_name_matches(tool, name) or (pattern is not None and tool == "run_command" and name in _COMMAND_TOOLS)):
         return False
     if pattern is None:
         return True
-    if name == "run_command":
+    if name in _COMMAND_TOOLS:
         command = str(arguments.get("cmd_command", arguments.get("command", ""))).strip()
         # A command-prefix allow rule is not a shell parser. Never turn an
         # expression, substitution, redirect or script block into implicit consent.
@@ -166,24 +249,46 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
         else:
             matches = [fnmatchcase(segment, pattern) for segment in segments]
         return all(matches) if for_allow else any(matches)
-    path = arguments.get("path", arguments.get("file_path", arguments.get("cwd")))
-    if path is not None:
-        value = str(path).replace("\\", "/")
-        candidates = [value]
+    paths = call_paths(name, arguments)
+    if paths:
+        matches = [_path_matches(path, pattern) for path in paths]
+        return all(matches) if for_allow else any(matches)
+    return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
+
+
+def path_is_blocked(path, operation: str = "read") -> bool:
+    """Whether a deny or ask rule of the user's covers this file, for a tool that walks a folder
+    (grep_search, find_files, list_directory) and must leave such files out of what it reads."""
+    context = get_permission_context()
+    # Reading: the rules about reading. Changing: those about changing, and about reading as well.
+    kinds = _READ_TOOLS if operation == "read" else _WRITE_TOOLS | _READ_TOOLS
+    for rule in (*context.deny_rules, *context.ask_rules):
+        tool, pattern = _split_rule(rule)
+        if pattern not in (None, "", "*") and tool in kinds and _path_matches(path, pattern):
+            return True
+    return False
+
+
+def _inside_git_folder(name: str, arguments: dict[str, Any]) -> bool:
+    """A call that changes something inside a .git folder. Its config and hooks name programs git
+    starts by itself (core.fsmonitor on every status, hooks on a commit), so such a change is never
+    let through by acceptEdits alone: it would turn "may edit files" into "may run programs"."""
+    for raw in call_paths(name, arguments):
+        if any(part.casefold() == ".git" for part in re.split(r"[\\/]+", raw)):
+            return True
+        if remote_path(raw):
+            continue
         try:
             from agent_sim.core.config import get_files_base_path
             root = get_files_base_path().resolve()
-            raw = Path(path).expanduser()
-            resolved = raw.resolve() if raw.is_absolute() else (root / raw).resolve()
-            if resolved.is_relative_to(root):
-                candidates.append(resolved.relative_to(root).as_posix())
+            target = Path(raw).expanduser()
+            target = target.resolve() if target.is_absolute() else (root / target).resolve()
+            # Resolved, so that "sub/../.git", a short 8.3 name or a link into .git are caught too.
+            if any(part.casefold() == ".git" for part in target.parts):
+                return True
         except (OSError, ValueError):
             pass
-        pattern = pattern.replace("\\", "/")
-        if os.name == "nt":
-            return any(fnmatchcase(candidate.casefold(), pattern.casefold()) for candidate in candidates)
-        return any(fnmatchcase(candidate, pattern) for candidate in candidates)
-    return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
+    return False
 
 
 def tool_is_denied(name: str) -> bool:
@@ -207,7 +312,9 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
     if read_only is None:
         from agent_sim.core.tool_meta import get_tool_meta
         read_only = get_tool_meta(name).read_only
-    if context.mode == "plan" and not read_only and name not in {"enter_plan_mode", "exit_plan_mode", "todo_write", "load_skill", "tool_search"}:
+    # Planning may ask the user (ask_user changes nothing) and keep its own lists.
+    if context.mode == "plan" and not read_only and name not in {"enter_plan_mode", "exit_plan_mode", "todo_write", "load_skill",
+                                                                 "tool_search", "ask_user"}:
         return PermissionDecision("deny", "Plan mode allows reading and planning only. Approve the saved plan before making changes.", explicit=True)
     for rule in context.ask_rules:
         if rule_matches(rule, name, arguments):
@@ -218,6 +325,9 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
             return PermissionDecision("allow", f"Allowed by rule: {rule}", explicit=True)
     if read_only or is_call_granted(name, arguments):
         return PermissionDecision("allow")
+    if context.mode == "acceptEdits" and name in _EDIT_TOOLS and _inside_git_folder(name, arguments):
+        return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
+                                  "A change inside .git can make git run programs, so it needs your approval.", explicit=True)
     if context.mode == "bypassPermissions" or (context.mode == "acceptEdits" and name in _EDIT_TOOLS):
         return PermissionDecision("allow", f"Allowed by mode: {context.mode}", explicit=True)
     if context.avoid_permission_prompts:
@@ -236,6 +346,8 @@ def resolve_allowed_path(path: str | Path, base: str | Path | None = None, *, op
     settings = get_settings()
     root = Path(base) if base is not None else get_files_base_path()
     root = root.expanduser().resolve()
+    if remote_path(path):
+        raise PermissionError(f"Access denied: '{path}' is on another computer; network shares are not opened.")
     raw = Path(path).expanduser()
     target = raw.resolve() if raw.is_absolute() else (root / raw).resolve()
     if not getattr(settings, "files_sandbox_enabled", True) and getattr(settings, "external_access_mode", "ask") != "deny":

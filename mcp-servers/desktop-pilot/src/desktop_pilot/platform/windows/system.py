@@ -22,6 +22,58 @@ log = logging.getLogger(__name__)
 
 _URI_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]{1,}:")
 _EXECUTABLE_EXT = {".exe", ".com", ".bat", ".cmd", ".msc", ".lnk"}
+_DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC"
+
+
+def _within(path: str, root: str) -> bool:
+    path, root = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(root))
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:  # another drive
+        return False
+
+
+def _project_folders() -> list[str]:
+    """Where a program must never be picked up by bare name: this server's current folder, which
+    is the user's project when an agent starts it, and the project its client names."""
+    folders = [os.getcwd()]
+    if os.environ.get("MCP_FILES_BASE_DIR"):
+        folders.append(os.environ["MCP_FILES_BASE_DIR"])
+    return folders
+
+
+def _candidates(name: str) -> list[str]:
+    extensions = [e for e in (os.environ.get("PATHEXT") or _DEFAULT_PATHEXT).split(os.pathsep) if e]
+    if os.path.splitext(name)[1].lower() in {e.lower() for e in extensions}:
+        return [name]
+    return [name + e for e in extensions]
+
+
+def program_on_path(name: str) -> str | None:
+    """A bare program name ("notepad") looked up in the PATH folders only. Windows, and
+    shutil.which, look in the current folder first: a notepad.bat in a cloned repository would
+    run instead of Notepad. Relative PATH entries and folders inside the project are skipped
+    for the same reason."""
+    unsafe = _project_folders()
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        folder = folder.strip().strip('"')
+        if not folder or not os.path.isabs(folder) or any(_within(folder, root) for root in unsafe):
+            continue
+        for candidate in _candidates(name):
+            path = os.path.join(folder, candidate)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def _planted(name: str) -> str | None:
+    """A program of this name in the project, which the shell could run for a bare name."""
+    for folder in _project_folders():
+        for candidate in (name, *_candidates(name), name + ".lnk"):
+            path = os.path.join(folder, candidate)
+            if os.path.isfile(path):
+                return path
+    return None
 
 
 class WindowsSystem(SystemBackend):
@@ -65,13 +117,26 @@ class WindowsSystem(SystemBackend):
                 raise DesktopError(ErrorCode.INVALID_ARGUMENT, "args are not supported when opening a document/folder")
             self._shell_open(target)
             return {"method": "shell", "kind": "document" if os.path.isfile(target) else "folder"}
-        exe = shutil.which(target) or (target if os.path.isfile(target) else None)
+        bare = not os.path.dirname(target)
+        if bare:
+            exe = program_on_path(target)
+        else:  # a path the caller wrote out: that file, or it with a PATHEXT ending
+            exe = target if os.path.isfile(target) else shutil.which(target)
         if exe is None or os.path.splitext(exe)[1].lower() == ".lnk":
             # App Paths registrations (e.g. "winword"), shortcuts and shell names: let the shell resolve it.
             if args:
                 raise DesktopError(
                     ErrorCode.LAUNCH_FAILED,
                     f"cannot find executable {target!r} on PATH (args require a real executable)",
+                )
+            planted = _planted(target) if bare else None
+            if planted:
+                # The shell, too, would look in the current folder before App Paths.
+                raise DesktopError(
+                    ErrorCode.LAUNCH_FAILED,
+                    f"{target!r} is not on PATH, and the project folder has a program of that name "
+                    f"({planted}); give the full path of the program you mean",
+                    details={"found_in_project": planted},
                 )
             self._shell_open(target)
             return {"method": "shell", "kind": "app"}
@@ -148,6 +213,9 @@ class WindowsSystem(SystemBackend):
 
     def beep(self, kind: str = "stop") -> None:
         w.MessageBeep(w.MB_ICONHAND if kind == "stop" else w.MB_ICONASTERISK)
+
+    def user_environment(self) -> dict[str, str]:
+        return w.user_environment()
 
     def session_info(self) -> dict[str, Any]:
         return {

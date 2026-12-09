@@ -110,6 +110,13 @@ shasum -a 256 --check --ignore-missing SHA256SUMS.txt  # macOS
 Get-FileHash .\\{name}-windows-x64-setup.exe -Algorithm SHA256   # Windows: compare with SHA256SUMS.txt
 ```
 
+Each file also carries GitHub's signed statement that this repository's release workflow built it.
+With the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify {name}-windows-x64-setup.exe --repo {REPOSITORY}
+```
+
 **Full changes:** [CHANGELOG.md](https://github.com/{REPOSITORY}/blob/{tag}/CHANGELOG.md)
 """
 

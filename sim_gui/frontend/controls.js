@@ -278,21 +278,29 @@ window.DesktopControls = (function desktopControls() {
     /* Permission rules ---------------------------------------------------------- */
     function permissionRules() {
       const lists = [["permission_allow", "ruleAllow"], ["permission_ask", "ruleAsk"], ["permission_deny", "ruleDeny"]];
-      return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` + lists.map(([key, label]) =>
-        `<div class="setting-field"><span>${escape(t(label))}</span><div class="rule-list">${(state.settingsDraft[key] || []).map((rule, index) =>
+      const list = (key, placeholder) => `<div class="rule-list">${(state.settingsDraft[key] || []).map((rule, index) =>
           `<div class="rule-row"><code>${escape(rule)}</code>${iconButton("rule-remove", "close", "mcpRuleRemove", attr("list", key) + " " + attr("index", index))}</div>`).join("")}</div>
-        <div class="settings-toolbar"><input class="search-input" data-rule-input="${key}" placeholder="run_command(git status*)" autocomplete="off" spellcheck="false">${button("rule-add", "add", attr("list", key))}</div></div>`).join("");
+        <div class="settings-toolbar"><input class="search-input" data-rule-input="${key}" placeholder="${escape(placeholder)}" autocomplete="off" spellcheck="false">${button("rule-add", "add", attr("list", key))}</div>`;
+      return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` + lists.map(([key, label]) =>
+        `<div class="setting-field"><span>${escape(t(label))}</span>${list(key, "run_command(git status*)")}</div>`).join("") +
+        // Addresses on this computer or the local network the agent's internet tools reach without
+        // asking; another one is asked about on a card (not in full access).
+        `<h4>${escape(t("localAddresses"))}</h4><p class="settings-description">${escape(t("localAddressesHelp"))}</p>` +
+        `<div class="setting-field">${list("web_allow_hosts", "192.168.1.20:8080")}</div>`;
     }
+    // A local address as Settings keeps it: host, host:port, [IPv6]:port, an IPv6 address or a network
+    // (the same pattern as LOCAL_ADDRESS in the app's settings service).
+    const LOCAL_ADDRESS = /^(?:\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]{1,253}(?::\d{1,5})?|[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?)$/;
     function addPermissionRule(key) {
       const input = $(`[data-rule-input="${key}"]`);
-      const rule = input.value.trim();
+      const rule = key === "web_allow_hosts" ? input.value.trim().toLowerCase() : input.value.trim();
       if (!rule) return;
-      if (!/^[A-Za-z0-9_.-]+(\(.*\))?$/.test(rule)) {
-        toast(t("ruleInvalid"), true);
+      if (key === "web_allow_hosts" ? !LOCAL_ADDRESS.test(rule) : !/^[A-Za-z0-9_.-]+(\(.*\))?$/.test(rule)) {
+        toast(t(key === "web_allow_hosts" ? "localAddressInvalid" : "ruleInvalid"), true);
         return;
       }
       captureSettings();
-      const rules = state.settingsDraft[key];
+      const rules = (state.settingsDraft[key] ||= []);
       if (!rules.includes(rule)) rules.push(rule);
       renderSettings();
     }

@@ -246,6 +246,69 @@ def test_reingest_updates_instead_of_duplicating(manager, tmp_path):
     assert manager.get_document(first["doc_id"])["text"] == "second revision"
 
 
+@pytest.mark.parametrize("text,encoding", [
+    ("privet: привет мир!!\r\n", "cp1251"),  # an even number of bytes: once read as UTF-16
+    ("Список дел: купить хлеб, позвонить маме.\r\n", "cp1251"),
+    ("Café menu, naïve résumé!\r\n", "cp1252"),
+    ("Größe und Übung für Bären", "cp1252"),
+    ("café", "cp1252"),  # once read as Windows-1251: "cafй"
+    ("Notes with a byte-order mark", "utf-16"),
+    ("Notes saved as UTF-16 without one", "utf-16-le"),
+    ("Заметки в UTF-8", "utf-8"),
+    ("Заметки в UTF-8 с BOM", "utf-8-sig"),
+])
+def test_rag_reads_legacy_and_utf16_files_as_their_own_text(tmp_path, text, encoding):
+    from agent_sim.rag.loaders import read_text
+
+    path = tmp_path / "notes.txt"
+    path.write_bytes(text.encode(encoding))
+    assert read_text(path) == text
+
+
+def test_rag_import_skips_files_over_the_size_limit(manager, tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_SIM_RAG_MAX_FILE_MB", "0.001")  # about a kilobyte
+    dump = tmp_path / "dump.json"
+    dump.write_text("x" * 5000, encoding="utf-8")
+    with pytest.raises(ValueError, match="too large to index"):
+        manager.ingest(str(dump))
+    note = tmp_path / "note.md"
+    note.write_text("small note", encoding="utf-8")
+    assert manager.ingest(str(note))["chunk_count"] == 1
+    monkeypatch.setenv("AGENT_SIM_RAG_MAX_FILE_MB", "0")  # no limit
+    assert manager.ingest(str(dump))["chunk_count"] >= 1
+
+
+def test_rag_finds_documents_by_metadata_without_reading_every_chunk(manager, tmp_path):
+    path = tmp_path / "guide.md"
+    path.write_text("first revision", encoding="utf-8")
+    first = manager.ingest(str(path))
+    other = manager.add_text("another document", "other.md")
+
+    class Watched:
+        """The chunk collection, refusing a read of all chunks' metadata."""
+
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+        def get(self, *args, **kwargs):
+            assert args or kwargs.get("where") or kwargs.get("ids"), "read every chunk's metadata"
+            return self.inner.get(*args, **kwargs)
+
+    manager._chunks_instance = Watched(manager._chunks)
+    path.write_text("second revision", encoding="utf-8")
+    assert manager.ingest(str(path))["doc_id"] == first["doc_id"]
+    assert manager.get_document(first["doc_id"])["text"] == "second revision"
+    assert manager.get_document("other.md")["doc_id"] == other["doc_id"]
+    assert manager.update_text("other.md", "edited")["doc_id"] == other["doc_id"]
+    assert manager.documents_for_source(path)[0]["doc_id"] == first["doc_id"]
+    assert manager.delete("other.md") == 1
+    with pytest.raises(KeyError):
+        manager.get_document(other["doc_id"])
+
+
 def test_failed_update_keeps_original(manager):
     first = manager.add_text("keep original", "important.md")
     manager._embeddings.fail = True

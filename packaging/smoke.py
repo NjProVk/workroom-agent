@@ -92,6 +92,10 @@ def main() -> int:
                 print("Smoke test failed:", session["status"], text[-800:], file=sys.stderr)
                 print((process.diagnostics if process else "")[-3000:], file=sys.stderr)
                 return 1
+            problem = guides_problem(bridge)
+            if problem:
+                print("Smoke test failed:", problem, file=sys.stderr)
+                return 1
         finally:
             bridge.close()
             server.shutdown()
@@ -106,9 +110,22 @@ def main() -> int:
     if problem:
         print("Smoke test failed:", problem, file=sys.stderr)
         return 1
-    print("Smoke test passed: the engine answered through the app, its console starts, and the MCP servers "
-          "that come with it are there")
+    print("Smoke test passed: the engine answered through the app, its console starts, the guides it copies "
+          "for an AI and the MCP servers that come with it are there")
     return 0
+
+
+def guides_problem(bridge) -> str:
+    """The format guides the app copies for an AI (Channels and Extensions) are in the build: asked
+    for over the bridge, as the page asks for them."""
+    replies = []
+    bridge.response.connect(lambda raw: replies.append(json.loads(raw)))
+    for method in ("channel_docs", "extension_docs"):
+        bridge.request(json.dumps({"id": method, "method": method, "args": {}}))
+        reply = next((row for row in reversed(replies) if row.get("id") == method), {})
+        if reply.get("error") or not str(reply.get("result") or "").startswith("# "):
+            return f"{method} gives no guide: {reply.get('error') or reply.get('result')!r}"[:2000]
+    return ""
 
 
 def bundled_servers_problem(timeout: float) -> str:

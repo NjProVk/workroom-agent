@@ -30,6 +30,7 @@ class Store:
         self.connection.execute("PRAGMA synchronous=NORMAL")
         self.writes = queue.Queue()
         self.writer = None
+        self.failed = ""  # the last write the database refused, for diagnostics
         self.backup_lock = threading.Lock()  # the hourly check and a manual copy never overlap
         self.connection.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, updated TEXT, data TEXT NOT NULL)")
         self.connection.execute("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
@@ -58,15 +59,20 @@ class Store:
         self.connection.execute(UPSERT, (session["id"], session["updated"], json.dumps(session, ensure_ascii=False)))
         self.connection.commit()
 
-    def save_later(self, session: dict) -> None:
-        """Serialize now, while the caller owns the dict; commit away from the UI thread."""
-        self.writes.put((session["id"], session["updated"], json.dumps(session, ensure_ascii=False)))
-        if self.writer is None:
+    def save_later(self, session: dict) -> int:
+        """Serialize now, while the caller owns the dict; commit away from the UI thread. Returns the
+        size written, by which the caller can tell a large chat."""
+        text = json.dumps(session, ensure_ascii=False)
+        self.writes.put((session["id"], session["updated"], text))
+        # A writer that ended for any reason is started again: a write queued with nobody to take
+        # it would be lost, and the next settle() would wait for it forever.
+        if self.writer is None or not self.writer.is_alive():
             self.writer = threading.Thread(target=self.write_queued, name="session-writer", daemon=True)
             self.writer.start()
+        return len(text)
 
     def write_queued(self) -> None:
-        connection = sqlite3.connect(self.path)
+        connection = sqlite3.connect(self.path, timeout=30)
         connection.execute("PRAGMA synchronous=NORMAL")
         try:
             while True:
@@ -74,12 +80,33 @@ class Store:
                 try:
                     if row is None:
                         return
-                    connection.execute(UPSERT, row)
-                    connection.commit()
+                    self.write_one(connection, row)
+                except Exception as exc:  # noqa: BLE001 - whatever it was, the writer must go on
+                    self.failed = f"{type(exc).__name__}: {exc}"
+                    print(f"Workroom Agent: chat {row[0]} was not saved: {self.failed}", flush=True)
                 finally:
                     self.writes.task_done()
         finally:
             connection.close()
+
+    def write_one(self, connection, row) -> None:
+        """One chat's write. A busy or briefly failing database is tried again; one write that still
+        fails is reported and the writer goes on, so one bad moment never stops every later save."""
+        for attempt in range(5):
+            try:
+                connection.execute(UPSERT, row)
+                connection.commit()
+                return
+            except sqlite3.Error as exc:
+                try:
+                    connection.rollback()
+                except sqlite3.Error:
+                    pass
+                if attempt == 4:
+                    self.failed = f"{type(exc).__name__}: {exc}"
+                    print(f"Workroom Agent: chat {row[0]} was not saved: {self.failed}", flush=True)
+                    return
+                time.sleep(0.2 * (attempt + 1))
 
     def settle(self) -> None:
         """Wait for queued writes so a later delete or read cannot be overtaken."""

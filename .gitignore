@@ -53,3 +53,14 @@ docs/media/*-frames/
 /agent_sim/**/* - Copy.*
 /agent_sim/**/* - Copy (*).*
 mcp-servers/*/packages/
+
+# What scripts/check_private.py stops at a commit, kept out of git add too: secrets and local copies.
+.env.*
+!.env.example
+.envrc
+sicret/
+*.db
+*.pem
+id_rsa*
+* - Copy.*
+* - Copy (*).*

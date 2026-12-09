@@ -6,6 +6,7 @@ import argparse
 import atexit
 import json
 import logging
+import os
 import signal
 import sys
 import time
@@ -51,10 +52,17 @@ def _apply_cli(settings: Settings, args: argparse.Namespace) -> None:
 def serve(settings: Settings) -> int:
     from .desktop import Desktop
     from .platform import create_platform
+    from .platform.base import tidy_environment
     from .server import build_server
 
     log = logging.getLogger("desktop_pilot")
     platform = create_platform(settings.uia_timeout_ms)
+    # Programs it launches inherit this process's environment: give them the user's, not the
+    # private Python path this server was started with.
+    try:
+        tidy_environment(os.environ, platform.system.user_environment())
+    except Exception:  # pragma: no cover - never keep the server from starting
+        log.warning("could not prepare the environment for launched programs", exc_info=True)
     desk = Desktop(platform, settings)
     mcp, _tools = build_server(desk, settings)
     desk.start()

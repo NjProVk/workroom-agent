@@ -205,7 +205,9 @@ class Tools:
         impl, exclusive = self.impls[name]
         start = time.monotonic()
         try:
-            out = await self.desk.ctl.run(lambda tok: impl(self.desk, tok, **kwargs), exclusive=exclusive)
+            # During the emergency stop only desktop_state answers (it reports the stop).
+            out = await self.desk.ctl.run(lambda tok: impl(self.desk, tok, **kwargs), exclusive=exclusive,
+                                          during_stop=name == "desktop_state")
             return ok_result(out, int((time.monotonic() - start) * 1000))
         except DesktopError as err:
             log.info("tool %s -> %s: %s", name, err.code.value, err.message)

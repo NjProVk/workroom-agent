@@ -17,6 +17,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .workspace import SAFE_GIT
+
 MODES = ("off", "chat", "shared")
 PREFIX = "workroom/"
 # Nobody is there to type a password or to fill in a commit message.
@@ -25,7 +27,7 @@ QUIET = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_EDITOR": "
 
 def git(folder, *args, timeout: int = 180) -> tuple[bool, str]:
     try:
-        done = subprocess.run(["git", *args], cwd=str(folder), capture_output=True, text=True, encoding="utf-8",
+        done = subprocess.run(["git", *SAFE_GIT, *args], cwd=str(folder), capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout, env={**os.environ, **QUIET},
                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     except (OSError, subprocess.TimeoutExpired) as exc:

@@ -16,6 +16,8 @@ import threading
 import time
 from urllib.parse import unquote, urlsplit
 
+from .workspace import remote_path
+
 IMAGE_BYTES = 64 * 1024 * 1024  # an image or a file from the web larger than this is not shown
 CACHE_DAYS = 30
 EXTENSIONS = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/bmp": ".bmp",
@@ -78,6 +80,11 @@ def local_path(source: str, project) -> Path:
             text = text[1:]
         elif parts.netloc and parts.netloc != "localhost":
             text = f"//{parts.netloc}{text}"
+    # A share on another computer (\\host\share, //host/share, file://host/...) is never opened: even
+    # looking at it makes Windows contact the host, which learns what the model put in the name and
+    # gets the user's login (NTLM). A model can write such a path into any answer.
+    if remote_path(text):
+        raise Refused("private")
     path = Path(text).expanduser()
     return (path if path.is_absolute() else Path(project) / path).resolve()
 

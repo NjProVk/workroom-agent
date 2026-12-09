@@ -681,6 +681,12 @@ class DesktopTools:
             for a command they should watch; run_command is fine for the rest. It waits until the
             command ends (timeout_seconds: 0 is the app's limit) and returns what the command
             printed and its exit code. A command that waits for input waits for the user to type it."""
+            # The same guard as run_command: a destructive or self-killing command is refused here too,
+            # whatever the permission mode (the console must not be the way around it).
+            from agent_sim.tools.console_tools import _guard
+            blocked = _guard(str(command))
+            if blocked:
+                return blocked
             limit = int(self.options.get("terminal_timeout", 600) or 600)
             seconds = max(1, min(limit, int(timeout_seconds or limit)))
             reply = worker.ask_app("terminal_run", {"command": str(command)[:100000], "timeout": seconds}, seconds + 30,

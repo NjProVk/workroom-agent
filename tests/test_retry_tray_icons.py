@@ -322,6 +322,33 @@ def test_deny_always_adds_the_rule_answers_the_card_and_reaches_the_engine(tmp_p
         bridge.close()
 
 
+@ENGINE
+def test_always_on_a_local_address_card_keeps_it_and_reaches_running_engines(tmp_path):
+    app, bridge, session = bridge_with_chat(tmp_path)
+    sid, process = session["id"], FakeProcess()
+    bridge.processes[sid] = process
+    replies = []
+    bridge.response.connect(lambda raw: replies.append(json.loads(raw)))
+    try:
+        for address in ("192.168.1.20:8080", "192.168.1.20:8080", "NAS.local"):
+            bridge.request(json.dumps({"id": "r", "method": "allow_local_address", "args": {"address": address}}))
+        assert all(reply.get("result") is True for reply in replies if reply.get("id") == "r")
+        assert bridge.settings.values["web_allow_hosts"] == ["192.168.1.20:8080", "nas.local"]
+        # The running chat may reach them at once; the same address twice changes nothing.
+        pushed = [row for row in process.written if row["type"] == "permission_rules"]
+        assert len(pushed) == 2 and pushed[-1]["web_allow_hosts"] == ["192.168.1.20:8080", "nas.local"]
+        from sim_gui.bridge import Bridge
+        assert not Bridge.needs_restart({"web_allow_hosts": []}, {"web_allow_hosts": ["x"]})
+        # Only addresses: no URL, no command.
+        with pytest.raises(ValueError):
+            bridge.settings.save({"web_allow_hosts": ["http://192.168.1.20/"]})
+        # They belong to this computer's network: a settings file carries none.
+        from sim_gui.services import settings_transfer
+        assert "web_allow_hosts" in settings_transfer.LOCAL
+    finally:
+        bridge.close()
+
+
 # -- The tray, one instance, the favicon --------------------------------------------------------
 
 def qt_app():

@@ -258,6 +258,98 @@ def test_what_a_command_changes_is_copied_and_put_back(tmp_path):
     assert CommandSnapshots(project, tmp_path / "other", max_files=1).ready() is False
 
 
+def test_the_hunk_review_sees_patches_and_dry_run_as_the_tool_reads_it(tmp_path, monkeypatch):
+    # dry_run="false" skipped the review although the tool wrote the file; apply_patch was never
+    # reviewed at all.
+    from agent_sim.core import config
+    from sim_gui.engine.hunk_review import HunkReview
+    monkeypatch.setattr(config, "get_files_base_path", lambda: tmp_path)
+    (tmp_path / "a.py").write_text("one\ntwo\n", encoding="utf-8")
+    asked = []
+
+    class Worker:
+        options = {}
+
+        def question(self, kind, message, default, check, extra):
+            asked.append(extra["hunks"])
+            return asked_answer[0]
+
+        def hook_feedback(self, *args, **kwargs):
+            pass
+    asked_answer = ["y"]
+    review = HunkReview(Worker())
+    monkeypatch.setattr(review, "inside", lambda path: True)
+    write = {"name": "write_file", "args": {"path": "a.py", "content": "one\nTWO\n", "dry_run": "false"}}
+    assert review.pre_tool_use(write)["behavior"] == "allow" and len(asked) == 1
+    assert review.pre_tool_use({"name": "write_file", "args": {"path": "a.py", "content": "x\n", "dry_run": True}}) is None
+    patch = "--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n"
+    assert review.pre_tool_use({"name": "apply_patch", "args": {"patch": patch}})["behavior"] == "allow"
+    assert asked[-1]["tool"] == "apply_patch" and asked[-1]["items"][0]["header"].startswith("a.py")
+    asked_answer[0] = '{"accept": [], "note": "not now"}'
+    refused = review.pre_tool_use({"name": "apply_patch", "args": {"patch": patch}})
+    assert refused["behavior"] == "deny" and "not now" in refused["reason"]
+
+
+def test_a_stopped_command_is_copied_when_the_turn_ends(tmp_path):
+    # Stop ends the command before post_tool_use: what it changed until then was missing from the
+    # turn, so "revert this turn" could not undo it. A git killed mid-way left index.lock behind.
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, runtime = tmp_path / "project", tmp_path / "runtime"
+    project.mkdir()
+    (project / "a.txt").write_text("before", encoding="utf-8")
+    copies = CommandSnapshots(project, runtime)
+    call = {"name": "terminal_run", "args": {"command": "rewrite"}}
+    copies.pre_tool_use(call)
+    (project / "a.txt").write_text("half rewritten", encoding="utf-8")
+    (copies.folder / "index.lock").write_text("", encoding="utf-8")  # a git that was killed
+    copies.finish("last write")
+    writes = copies.take()
+    assert [Path(row["path"]).name for row in writes] == ["a.txt"]
+    assert writes[0]["command"] is True and writes[0]["anchor"] == "last write"
+    assert copies.before == {}
+
+
+def test_a_turn_whose_first_copies_are_gone_is_not_reverted_halfway(tmp_path):
+    # Past the engine's limit of copies, putting back the later writes alone left the earliest
+    # changes in place and marked the turn reverted.
+    (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+    message = {"role": "assistant", "turn_files_partial": True,
+               "turn_files": [{"path": str(tmp_path / "a.txt"), "backup": "", "after_hash": turns.digest(b"x")}]}
+    with pytest.raises(ValueError, match="more files than the app keeps copies of"):
+        turns.plan([message], 0, tmp_path)
+    assert (tmp_path / "a.txt").exists() and not message.get("reverted")
+
+
+def test_a_revert_is_all_or_nothing_and_keeps_copies_of_what_it_replaced(tmp_path, monkeypatch):
+    project, runtime = tmp_path / "project", tmp_path / "runtime"
+    (runtime / "copies").mkdir(parents=True)
+    project.mkdir()
+    rows = []
+    for name in ("a.txt", "b.txt"):
+        backup = runtime / "copies" / (name + ".bak")
+        backup.write_text("old " + name, encoding="utf-8")
+        (project / name).write_text("new " + name, encoding="utf-8")
+        rows.append({"path": str(project / name), "backup": str(backup),
+                     "after_hash": turns.digest(("new " + name).encode())})
+    message = {"role": "assistant", "turn_files": rows}
+    real = Path.write_bytes
+
+    def refuse_b(self, data):
+        if self.name == "b.txt":
+            raise PermissionError(13, "Access is denied", str(self))
+        return real(self, data)
+    monkeypatch.setattr(Path, "write_bytes", refuse_b)
+    with pytest.raises(ValueError, match="nothing was changed"):
+        turns.revert([message], 0, runtime)
+    monkeypatch.setattr(Path, "write_bytes", real)
+    # a.txt, already put back, returned to how it was; the turn can be reverted again later.
+    assert (project / "a.txt").read_text(encoding="utf-8") == "new a.txt" and not message.get("reverted")
+    turns.revert([message], 0, runtime)
+    assert (project / "a.txt").read_text(encoding="utf-8") == "old a.txt" and message["reverted"]
+    kept = sorted(path.read_text(encoding="utf-8") for path in Path(message["revert_copies"]).iterdir())
+    assert kept == ["new a.txt", "new b.txt"]  # the revert itself can be undone
+
+
 # -- Variants, profiles, the chat beside ----------------------------------------------------------
 @ENGINE
 def test_an_answer_written_again_keeps_the_earlier_one(tmp_path):

@@ -2534,7 +2534,7 @@
   "updateDownloading": "Downloading…",
   "updateStarting": "The installer is starting; the app closes so it can update.",
   "settingsMoveTitle": "Settings on another computer",
-  "settingsMoveHelp": "One file with your settings, prompts, themes, profiles and schemes. No keys or tokens, and none of this computer's paths.",
+  "settingsMoveHelp": "One file with your settings, prompts, themes, profiles and schemes. No keys or tokens, and none of this computer's paths. Hooks, MCP servers, the schedule, permission rules and the commands of schemes stay on this computer.",
   "settingsExport": "Export settings",
   "settingsImport": "Import settings",
   "settingsExported": "Settings saved to {path}",
@@ -2603,5 +2603,12 @@
   "schemeDeleteBlockConfirm": "Delete the block {name} and its links?",
   "schemeDeleteLinkConfirm": "Delete this link?",
   "schemeNoMain": "No main block: the scheme finishes when its chain ends with a block that is sure.",
-  "schemeCopyName": "{name} copy"
+  "schemeCopyName": "{name} copy",
+  "checkWaitsAcceptEdits": "The check before the answer did not run by itself: in “Accept edits” it would run changes nobody approved one by one. Run it from the chat's menu once you have looked at them.",
+  "phoneRevertStale": "Another turn ended meanwhile, so nothing was put back: look at its changes first.",
+  "localAddresses": "Local addresses",
+  "localAddressesHelp": "Services on this computer or your local network (a router, a NAS, a local model server) that the agent's internet tools open without asking: a host, host:port, [IPv6]:port or a network such as 192.168.1.0/24. For any other local address the agent asks you first, except in Full access. Cloud metadata and link-local addresses stay blocked.",
+  "allowAddressAlways": "Always allow this address",
+  "localAddressSaved": "Added to Settings → Permissions",
+  "localAddressInvalid": "Write a host, host:port, [IPv6]:port or a network such as 192.168.1.0/24."
 }

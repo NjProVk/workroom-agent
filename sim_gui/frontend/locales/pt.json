@@ -2612,7 +2612,7 @@
   "updateDownloading": "Baixando…",
   "updateStarting": "O instalador está iniciando; o app fecha para se atualizar.",
   "settingsMoveTitle": "Configurações em outro computador",
-  "settingsMoveHelp": "Um arquivo com suas configurações, prompts, temas, perfis e esquemas. Sem chaves nem tokens, e sem caminhos deste computador.",
+  "settingsMoveHelp": "Um arquivo com suas configurações, prompts, temas, perfis e esquemas. Sem chaves nem tokens, e sem caminhos deste computador. Hooks, servidores MCP, o agendamento, as regras de permissão e os comandos dos esquemas ficam neste computador.",
   "settingsExport": "Exportar configurações",
   "settingsImport": "Importar configurações",
   "settingsExported": "Configurações salvas em {path}",
@@ -2681,5 +2681,12 @@
   "schemeDeleteBlockConfirm": "Excluir o bloco {name} e suas ligações?",
   "schemeDeleteLinkConfirm": "Excluir esta ligação?",
   "schemeNoMain": "Sem bloco principal: o esquema termina quando a cadeia acaba num bloco seguro do resultado.",
-  "schemeCopyName": "{name} cópia"
+  "schemeCopyName": "{name} cópia",
+  "checkWaitsAcceptEdits": "A verificação antes da resposta não rodou sozinha: em “Aceitar alterações” ela executaria mudanças que ninguém aprovou uma a uma. Rode-a pelo menu do chat depois de olhar as mudanças.",
+  "phoneRevertStale": "Enquanto isso outro turno terminou, então nada foi desfeito: veja primeiro as alterações dele.",
+  "localAddresses": "Endereços locais",
+  "localAddressesHelp": "Serviços deste computador ou da sua rede local (um roteador, um NAS, um servidor de modelos local) que as ferramentas de internet do agente abrem sem perguntar: um host, host:porta, [IPv6]:porta ou uma rede como 192.168.1.0/24. Para qualquer outro endereço local o agente pergunta a você antes, exceto em Acesso total. Endereços de metadados da nuvem e link-local continuam sempre bloqueados.",
+  "allowAddressAlways": "Sempre permitir este endereço",
+  "localAddressSaved": "Adicionado em Configurações → Permissões",
+  "localAddressInvalid": "Informe um host, host:porta, [IPv6]:porta ou uma rede como 192.168.1.0/24."
 }

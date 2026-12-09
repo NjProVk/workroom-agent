@@ -164,6 +164,9 @@ class TurnGuard:
         """The user's choice, or None when no answer came in time (or the turn ended)."""
         labels = [self.text(choice) for choice in choices]
         answer = self.worker.ask_choice(message, labels, timeout, source)
+        control = getattr(self.worker, "control", None)
+        if control is not None and control.cancel.is_set():
+            return None  # Stop ended the turn: whatever came back is not the user's answer
         if isinstance(answer, str) and answer in labels:
             return choices[labels.index(answer)]
         if isinstance(answer, str) and answer.strip() and not answer.startswith("SYSTEM EVENT:"):

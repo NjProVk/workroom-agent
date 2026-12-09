@@ -169,12 +169,17 @@ class InputController:
     def busy(self) -> bool:
         return self._busy > 0
 
-    async def run(self, fn: Callable[[CancelToken], T], *, exclusive: bool) -> T:
-        """Run blocking ``fn(token)`` on a worker thread; exclusive ops are serialized."""
+    async def run(self, fn: Callable[[CancelToken], T], *, exclusive: bool, during_stop: bool = False) -> T:
+        """Run blocking ``fn(token)`` on a worker thread; exclusive ops are serialized.
+
+        While the emergency stop is active nothing runs unless ``during_stop``: the user has
+        taken over, and what they do then (a bank, a private chat) is not captured, read by OCR
+        or through accessibility either. Only the state report that shows the stop runs."""
         token = CancelToken()
         lock = self._get_lock() if exclusive else None
-        if exclusive:
+        if not during_stop:
             self._raise_if_stopped()
+        if exclusive:
             await lock.acquire()  # type: ignore[union-attr]
         done = threading.Event()
 
@@ -312,9 +317,11 @@ class InputController:
         newline: str = "enter",
         chunk: int | None = None,
         char_delay_ms: int | None = None,
+        guard: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Type text exactly. Newlines become key presses (Enter / Shift+Enter / Ctrl+Enter),
-        tabs become Tab presses; other control characters are dropped."""
+        tabs become Tab presses; other control characters are dropped. ``guard`` runs before
+        every chunk and key press and raises to stop the rest (the target lost the focus)."""
         text = normalize_text(text)
         chunk = max(1, chunk or self.s.type_chunk_chars)
         delay = (self.s.type_char_delay_ms if char_delay_ms is None else char_delay_ms) / 1000.0
@@ -323,30 +330,39 @@ class InputController:
         typed = dropped = 0
         buf: list[str] = []
 
+        def ready() -> None:
+            self.check(token)
+            if guard is not None:
+                guard()
+
         def flush() -> None:
             nonlocal typed
             s = "".join(buf)
             buf.clear()
             for i in range(0, len(s), chunk):
                 part = s[i : i + chunk]
-                self.check(token)
+                ready()
                 self.p.input.type_chars(part)
                 typed += len(part)
                 if delay:
                     time.sleep(delay * len(part))
 
-        for ch in text:
-            if ch == "\n" or ch == "\t":
-                flush()
-                self.check(token)
-                self.tap(token, nl_combo if ch == "\n" else tab_combo)
-                typed += 1
-                time.sleep(max(delay, 0.01))
-            elif ord(ch) < 32 or ord(ch) == 127:
-                dropped += 1
-            else:
-                buf.append(ch)
-        flush()
+        try:
+            for ch in text:
+                if ch == "\n" or ch == "\t":
+                    flush()
+                    ready()
+                    self.tap(token, nl_combo if ch == "\n" else tab_combo)
+                    typed += 1
+                    time.sleep(max(delay, 0.01))
+                elif ord(ch) < 32 or ord(ch) == 127:
+                    dropped += 1
+                else:
+                    buf.append(ch)
+            flush()
+        except DesktopError as exc:
+            exc.details = {**exc.details, "typed_chars": typed}  # what already went out
+            raise
         return {"typed_chars": typed, "dropped_control_chars": dropped}
 
     # ================================================================================ release

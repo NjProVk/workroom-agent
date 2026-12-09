@@ -58,6 +58,64 @@ def test_the_same_call_in_a_row_gets_a_hint_then_a_question():
     assert call(watch, args={"path": "b.py"}) is None and len(worker.asked) == 1
 
 
+def test_stop_on_an_open_guard_card_is_not_taken_for_the_users_words():
+    # Stop answered every open card with "n"; the guard heard it as words of the user's own and the
+    # agent went on with a new turn after Stop.
+    class Cancelled:
+        def __init__(self):
+            import threading
+            self.cancel = threading.Event()
+            self.cancel.set()
+    worker = FakeWorker(answers=["n"])
+    worker.control = Cancelled()
+    watch = guard(worker, loop_guard_warn=3, loop_guard_ask=5, loop_guard_timeout=120)
+    for _ in range(5):
+        call(watch)
+    assert worker.asked and not any(note == "n" for note in worker.notes)
+
+
+def test_a_stopped_turn_gives_text_questions_no_words():
+    from sim_gui.engine.worker import Worker
+    import threading
+    worker = Worker.__new__(Worker)
+    worker.lock, worker.control, worker.shutting_down = threading.RLock(), None, False
+    worker.pending = {"a": {"event": threading.Event(), "value": None, "kind": "text"},
+                      "b": {"event": threading.Event(), "value": None, "kind": "approval"},
+                      "c": {"event": threading.Event(), "value": None, "kind": "app"}}
+    worker.answer_all_on_stop()
+    assert [worker.pending[key]["value"] for key in "abc"] == ["", "n", None]
+
+
+def test_a_question_carries_what_the_engine_adds_beside_its_text(monkeypatch):
+    # A local address card: the address travels with the question, so the card can allow it always.
+    import threading
+    import time
+    from agent_sim.core.confirmation import QUESTION_EXTRA
+    from sim_gui.engine import worker as module
+    sent = []
+    monkeypatch.setattr(module, "emit", lambda kind, payload: sent.append((kind, payload)))
+    worker = module.Worker.__new__(module.Worker)
+    worker.lock, worker.control, worker.shutting_down = threading.RLock(), None, False
+    worker.pending, worker.desk, worker.permission_context, worker.options = {}, None, None, {}
+    worker.recent_calls, worker.latest_calls, worker.command_copies, worker.timeline = {}, {}, None, None
+
+    def answer():
+        while not worker.pending:
+            time.sleep(0.01)
+        item = next(iter(worker.pending.values()))
+        item["value"] = "a"
+        item["event"].set()
+    threading.Thread(target=answer, daemon=True).start()
+    token = QUESTION_EXTRA.set({"local_address": "192.168.1.20:8080"})
+    try:
+        assert worker.question("tool_confirm", "Allow a local address?\nAddress: 192.168.1.20:8080") == "a"
+    finally:
+        QUESTION_EXTRA.reset(token)
+    question = next(payload for kind, payload in sent if kind == "question")
+    assert question["local_address"] == "192.168.1.20:8080"
+    assert question["view"]["rows"] == [["Address", "192.168.1.20:8080"]]
+
+
 def test_a_loop_nobody_answers_ends_with_the_agent_saying_it_is_stuck():
     worker = FakeWorker(answers=[None])
     watch = guard(worker, loop_guard_warn=2, loop_guard_ask=3)

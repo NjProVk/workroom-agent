@@ -402,6 +402,8 @@ class WebHost(QObject):
             # Edge answers some ms* flags with a warning bar, so its extras are off through preferences.
             "--disable-features=Translate,TranslateUI,AutofillServerCommunication,MediaRouter",
             *UNIX_FLAGS, *extra])
+        from .engine.process import WINDOW_PIDS
+        WINDOW_PIDS.add(self.browser.pid)  # the desktop tools must not act on the app's own window
         # A browser that never connects would otherwise leave Python running forever.
         if not (self.tray is not None and self.tray.keeps_running()):
             self.idle.start(60000)

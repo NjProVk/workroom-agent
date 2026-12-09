@@ -520,3 +520,42 @@ def test_a_server_that_is_still_loading_its_model_is_not_ready_yet():
         assert model_servers.answers(url)  # it asks for a key: it is there
     finally:
         server.shutdown()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe and .cmd launchers are Windows' own")
+def test_a_cmd_launcher_runs_without_cmd_exe_reading_the_line_again(tmp_path):
+    # Through cmd.exe, a model path like D:\\R&D\\model.gguf was cut at the & into another command.
+    root = tmp_path / "Strata"
+    (root / "python").mkdir(parents=True)
+    (root / "bin").mkdir()
+    (root / "python" / "python.exe").write_bytes(b"")
+    (root / "strata.py").write_text("", encoding="utf-8")
+    launcher = root / "bin" / "strata.cmd"
+    launcher.write_text("@echo off", encoding="utf-8")
+    line = f'"{launcher}" launch --model-path "D:\\R&D\\calc&model.gguf" --port 8080'
+    argv = model_servers.arguments(line)
+    assert argv == [str(root / "python" / "python.exe"), str(root / "strata.py"), "launch", "--model-path",
+                    "D:\\R&D\\calc&model.gguf", "--port", "8080"]
+    # Any other program: the line goes to Windows as it is.
+    assert model_servers.arguments('"C:\\llama\\llama-server.exe" -m a.gguf') == '"C:\\llama\\llama-server.exe" -m a.gguf'
+
+
+def test_a_server_marked_failed_while_it_still_runs_is_stopped_before_a_new_start(tmp_path, monkeypatch):
+    stopped = []
+    servers = model_servers.Runner(tmp_path / "servers")
+    alive = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        servers.running["p1"] = {"process": alive, "state": "failed", "since": 0, "code": None, "ended": None, "url": "",
+                                 "stop_command": "", "keep": False, "log": None, "ready_command": "", "warning": "",
+                                 "cwd": None, "env": {}}
+        monkeypatch.setattr(model_servers, "stop_tree", lambda process: stopped.append(process.pid) or process.kill())
+        try:
+            servers.start({"id": "p1", "command": f'"{sys.executable}" -c "import time; time.sleep(30)"', "url": "http://127.0.0.1:9/v1"})
+        finally:
+            new = servers.running.get("p1", {}).get("process")
+            if new is not None and new is not alive:
+                new.kill()
+        assert stopped == [alive.pid]
+    finally:
+        if alive.poll() is None:
+            alive.kill()

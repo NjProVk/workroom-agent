@@ -7,6 +7,7 @@ Optional capabilities raise ``DesktopError(UNSUPPORTED)`` by default.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -194,6 +195,17 @@ class WindowBackend:
     def foreground(self) -> WindowInfo | None:
         raise NotImplementedError
 
+    def foreground_handle(self) -> Any:
+        """The handle of the window in front, as cheaply as the platform allows (checked before
+        each chunk of keystrokes); None when unknown."""
+        fg = self.foreground()
+        return fg.handle if fg is not None else None
+
+    def same_task(self, handle: Any, original: Any) -> bool:
+        """Whether keystrokes meant for window `original` may go on into window `handle`: the
+        window itself, or a dialog or popup it owns (Save As after ctrl+s)."""
+        return handle == original
+
     def get(self, window_id: str) -> WindowInfo | None:
         raise NotImplementedError
 
@@ -305,6 +317,34 @@ class SystemBackend:
 
     def session_info(self) -> dict[str, Any]:
         return {}
+
+    def user_environment(self) -> dict[str, str]:
+        """The user's own default environment, as a program started from the desktop gets it;
+        {} where there is no such thing to ask for."""
+        return {}
+
+
+# Set for this server by whoever started it and never meant for the programs it launches: the
+# Python path of its own packages (a Python program would import those instead of its own, and
+# lose its user site-packages) and the client's own settings.
+PRIVATE_VARIABLES = frozenset({"PYTHONPATH", "PYTHONNOUSERSITE"})
+PRIVATE_PREFIXES = ("AGENT_SIM_",)
+
+
+def tidy_environment(environ: MutableMapping[str, str], defaults: Mapping[str, str] | None = None) -> None:
+    """Make this process's environment fit to hand on. Every program it launches inherits it, a
+    document or app the shell opens for it included, so: the variables set only for this server
+    go, and the user's own variables a client left out (ProgramFiles, ProgramData, ComSpec,
+    PSModulePath...) come back from `defaults` without replacing anything that is set."""
+    for key in list(environ):
+        if key.upper() in PRIVATE_VARIABLES or key.upper().startswith(PRIVATE_PREFIXES):
+            del environ[key]
+    present = {key.upper() for key in environ}
+    for key, value in (defaults or {}).items():
+        # The user's own PYTHONPATH, if they have one, is theirs and comes back with the rest.
+        if key and key.upper() not in present and not key.upper().startswith(PRIVATE_PREFIXES):
+            environ[key] = value
+            present.add(key.upper())
 
 
 @dataclass

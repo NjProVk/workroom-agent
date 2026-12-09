@@ -13,6 +13,8 @@ import difflib
 import fnmatch
 import hashlib
 import inspect
+import contextvars
+import functools
 import os
 import re
 import shutil
@@ -32,7 +34,7 @@ from langchain_core.tools import tool
 from agent_sim.core import get_files_base_path
 from agent_sim.core.confirmation import require_confirmation
 from agent_sim.core.write_allow import skip_write_confirmation
-from agent_sim.core.permissions import file_access_call
+from agent_sim.core.permissions import file_access_call, path_is_blocked
 from agent_sim.core.debug import ignored as _ignored
 
 # ======================================================================================
@@ -55,6 +57,18 @@ IGNORE_EXTENSIONS = {
 
 MAX_FILES_TO_SCAN = 10000
 FULL_READ_MAX_TOKENS = int(os.environ.get("AGENT_SIM_FULL_READ_MAX_TOKENS", "20000"))
+
+
+def _read_tokens() -> int:
+    """How much one read may hand the model: at most FULL_READ_MAX_TOKENS, and at most a quarter of
+    the model's context, so that two reads in one step still leave room on a small local model (its
+    results are never shortened afterwards, unlike other tools')."""
+    try:
+        from agent_sim.core.tool_results import BYTES_PER_TOKEN, context_chars
+        context = context_chars() // BYTES_PER_TOKEN
+    except Exception:
+        return FULL_READ_MAX_TOKENS
+    return min(FULL_READ_MAX_TOKENS, max(1000, context // 4))
 MAX_FULL_READ_BYTES = 50 * 1024 * 1024
 MAX_TEXT_BYTES = 8 * 1024 * 1024          # the ceiling for grep/stats/diff
 SCAN_TIME_BUDGET = 5.0                    # seconds for adding up sizes recursively
@@ -219,7 +233,32 @@ def _looks_binary(raw: bytes) -> bool:
     return False
 
 
+# What each file held when a writing call first read it, for its preview and approval card. The
+# write after the approval compares the file with it: a change made while the card was open (the
+# user's editor, another chat) is refused rather than overwritten.
+_SEEN: "contextvars.ContextVar[Optional[Dict[str, Optional[str]]]]" = contextvars.ContextVar("file_tools_seen", default=None)
+
+
+def _watch_reads(function):
+    """A writing tool's call: what it reads first is remembered until it writes."""
+    @functools.wraps(function)
+    def wrapped(*args, **kwargs):
+        token = _SEEN.set({})
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _SEEN.reset(token)
+    return wrapped
+
+
+def _seen_digest(raw: Optional[bytes]) -> Optional[str]:
+    return hashlib.sha256(raw).hexdigest() if raw is not None else None
+
+
 def _read_text_file(p: Path) -> _TextFile:
+    seen = _SEEN.get()
+    if seen is not None and str(p) not in seen:
+        seen[str(p)] = _seen_digest(p.read_bytes()) if p.is_file() else None
     if not p.exists():
         return _TextFile(text="", encoding="utf-8", newline="\n", raw=b"", is_new=True)
     raw = p.read_bytes()
@@ -234,32 +273,25 @@ def _read_text_file(p: Path) -> _TextFile:
 
 def _persist(p: Path, text: str, encoding: str, newline: str,
              expected: Optional[bytes] = None) -> bool:
-    """UTF-8/LF goes through write_with_checkpoint (history and undo kept).
-
-    Anything else (BOM, UTF-16, cp1251, CRLF): an atomic byte write that keeps the format.
+    """Every write goes through the file history (a copy before it, for "revert this turn" and
+    /rewind). UTF-8 with LF is written as such; anything else (BOM, UTF-16, cp1251, CRLF) keeps its
+    format, byte for byte, and its history all the same.
     """
+    from agent_sim.core.file_history import write_bytes_with_checkpoint, write_with_checkpoint
+    seen = _SEEN.get()
+    if seen is not None and str(p) in seen and _seen_digest(p.read_bytes() if p.is_file() else None) != seen[str(p)]:
+        raise RuntimeError("the file changed on disk while the approval was open (the user or another chat edited it); "
+                           "nothing was written: read it again and redo the change")
     simple = encoding.lower() in ("utf-8", "ascii") and newline == "\n"
     if simple or not bool(_cfg("file_preserve_encoding")):
-        from agent_sim.core.file_history import write_with_checkpoint
-        if expected is not None:
-            return bool(write_with_checkpoint(p, text, expected=expected))
-        return bool(write_with_checkpoint(p, text))
-
-    data = text.replace("\n", newline).encode(encoding, errors="replace")
-    if expected is not None and p.exists() and p.read_bytes() != expected:
-        raise RuntimeError("file changed on disk since it was read; re-read it and retry")
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + f".tmp-{uuid.uuid4().hex[:6]}")
-    try:
-        tmp.write_bytes(data)
-        os.replace(tmp, p)
-    finally:
-        if tmp.exists():
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
-    return True
+        written = bool(write_with_checkpoint(p, text, expected=expected)) if expected is not None \
+            else bool(write_with_checkpoint(p, text))
+    else:
+        data = text.replace("\n", newline).encode(encoding, errors="replace")
+        written = bool(write_bytes_with_checkpoint(p, data, expected=expected))
+    if seen is not None:
+        seen[str(p)] = _seen_digest(p.read_bytes() if p.is_file() else None)  # a second write of the same call goes on from here
+    return written
 
 
 # ======================================================================================
@@ -750,7 +782,9 @@ def _git_show(root: Path, ref: str, rel: str) -> str:
     spec = f":{rel}" if ref.upper() in ("INDEX", "STAGED", ":0") else f"{ref}:{rel}"
     env = os.environ.copy()
     env.update({"GIT_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
-    result = subprocess.run(["git", "--no-pager", "show", spec], cwd=str(root),
+    # The repository's own configuration must not start a program here (a file-system monitor, a text
+    # conversion): this runs with no approval, and the agent may have written .git/config itself.
+    result = subprocess.run(["git", "-c", "core.fsmonitor=false", "--no-pager", "show", "--no-textconv", spec], cwd=str(root),
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             stdin=subprocess.DEVNULL, timeout=20, env=env)
     if result.returncode != 0:
@@ -922,14 +956,15 @@ def _read_chunk(p: Path, start_line: int, max_lines: int, max_chars: int,
 def _read_budgeted_chunk(p: Path, start_line: int, max_lines: int, max_chars: int,
                          start_column: int, encoding: str) -> Dict[str, Any]:
     chunk = _read_chunk(p, start_line, min(max_lines, 2000), max_chars, start_column, encoding)
+    budget = _read_tokens()
     while True:
         tokens = count_tokens(_number_lines(chunk["content"], start_line))
-        if tokens <= FULL_READ_MAX_TOKENS:
+        if tokens <= budget:
             return chunk
         observed = min(max_chars, max(1, chunk["char_count"]))
         if observed <= 1:
             raise ValueError("FULL_READ_MAX_TOKENS is too small for one numbered character.")
-        max_chars = max(1, min(observed - 1, int(observed * FULL_READ_MAX_TOKENS / tokens * 0.9)))
+        max_chars = max(1, min(observed - 1, int(observed * budget / tokens * 0.9)))
         chunk = _read_chunk(p, start_line, min(max_lines, 2000), max_chars, start_column, encoding)
 
 
@@ -969,7 +1004,7 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
         if max_lines < 1 or max_chars < 1 or start_column < 1:
             return "Error: max_lines, max_chars and start_column must be positive."
         max_lines = min(max_lines, 2000)
-        max_chars = min(max_chars, FULL_READ_MAX_TOKENS * 4)
+        max_chars = min(max_chars, _read_tokens() * 4)
 
         stat = p.stat()
         if stat.st_size == 0:
@@ -989,7 +1024,7 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
             return "Error: start_line must not be zero."
 
         cache_key = (_READ_SCOPE.get(), str(p), start_line, start_column, max_lines, max_chars,
-                     full, line_numbers, FULL_READ_MAX_TOKENS)
+                     full, line_numbers, _read_tokens())
         signature = (stat.st_mtime_ns, stat.st_size)
         with _READ_CACHE_LOCK:
             if not force and _READ_CACHE.get(cache_key) == signature:
@@ -1014,12 +1049,12 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
             tokens = count_tokens(numbered)
             header = (f"[Full file read: {total_lines} lines, {_format_size(stat.st_size)}, "
                       f"~{tokens} tokens{encoding_note}]\n")
-            if count_tokens(header + numbered) <= FULL_READ_MAX_TOKENS:
+            if count_tokens(header + numbered) <= _read_tokens():
                 return remembered(header + numbered)
             chunk = _read_budgeted_chunk(p, start_line, max_lines, max_chars, start_column, encoding)
             continuation = f"start_line={chunk['next_start_line']}, start_column={chunk['next_start_column']}"
             return remembered(
-                f"[PARTIAL READ] File has ~{tokens} tokens (full-read limit {FULL_READ_MAX_TOKENS}). "
+                f"[PARTIAL READ] File has ~{tokens} tokens (full-read limit {_read_tokens()}). "
                 f"Reading in chunks.\nTotal lines: {total_lines}, size: {_format_size(stat.st_size)}"
                 f"{encoding_note}\n\n" + render(chunk["content"], start_line)
                 + f"\n\n...[To continue, call read_file with {continuation}]...")
@@ -1112,6 +1147,7 @@ def get_file_stats(path: str) -> str:
 # ======================================================================================
 @tool
 @file_access_call
+@_watch_reads
 def write_file(path: str, content: str, dry_run: bool = False) -> str:
     """Create or overwrite a text file inside the project sandbox.
 
@@ -1147,6 +1183,7 @@ def write_file(path: str, content: str, dry_run: bool = False) -> str:
 
 @tool
 @file_access_call
+@_watch_reads
 def edit_file(path: str, old_string: str, new_string: str, replace_all: bool = False,
               dry_run: bool = False) -> str:
     """Exact string replacement (Search & Replace) with a unified-diff result.
@@ -1185,6 +1222,7 @@ def edit_file(path: str, old_string: str, new_string: str, replace_all: bool = F
 
 @tool
 @file_access_call
+@_watch_reads
 def multi_edit(path: str, edits: List[Dict[str, Any]], dry_run: bool = False) -> str:
     """Apply several exact replacements to ONE file atomically and show a single combined diff.
 
@@ -1220,6 +1258,7 @@ def multi_edit(path: str, edits: List[Dict[str, Any]], dry_run: bool = False) ->
 
 
 @tool
+@_watch_reads
 def apply_patch(patch: str, dry_run: bool = False, fuzzy: bool = True) -> str:
     """Apply a unified-diff patch (git style) to one or more files, atomically per file.
 
@@ -1441,6 +1480,7 @@ def grep_search(path: str, query: str, file_pattern: str = "*", is_regex: bool =
 
         scanned = 0
         skipped_large = 0
+        blocked = 0  # files the user's deny or ask rules keep from being read
         if target.is_file():
             candidates = [(target, target.name)]
         else:
@@ -1470,9 +1510,15 @@ def grep_search(path: str, query: str, file_pattern: str = "*", is_regex: bool =
                 continue
             if extensions and file_path.suffix.lower() not in extensions:
                 continue
+            if path_is_blocked(file_path):
+                blocked += 1
+                continue
             try:
                 if file_path.is_symlink():
                     file_path = _resolve(str(file_path))
+                    if path_is_blocked(file_path):
+                        blocked += 1
+                        continue
                 size = file_path.stat().st_size
                 if size > MAX_TEXT_BYTES:
                     skipped_large += 1
@@ -1537,6 +1583,8 @@ def grep_search(path: str, query: str, file_pattern: str = "*", is_regex: bool =
             notes.append("result limit reached")
         if skipped_large:
             notes.append(f"{skipped_large} oversized file(s) skipped")
+        if blocked:
+            notes.append(f"{blocked} file(s) left out by the user's permission rules")
         if scanned > MAX_FILES_TO_SCAN:
             notes.append("scan limit reached")
         return label + (f" ({'; '.join(notes)})" if notes else "") + ":\n" + "\n".join(results)

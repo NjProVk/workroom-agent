@@ -21,6 +21,18 @@ def worker_python(options: dict) -> str:
     return str(local) if local.is_file() else str(fallback)
 
 
+# Processes of the window the page runs in (an Edge app window), added when it opens: with this
+# app's own process, the desktop tools never act on their windows.
+WINDOW_PIDS = set()
+
+
+def protected_pids(given: str) -> str:
+    """DESKTOP_PILOT_PROTECTED_PIDS for an engine: the ones already named, this app's own process
+    and the window's."""
+    named = {part.strip() for part in str(given or "").split(",") if part.strip()}
+    return ",".join(sorted(named | {str(os.getpid()), *(str(pid) for pid in WINDOW_PIDS)}))
+
+
 class AgentProcess(QObject):
     event = Signal(dict)
     exited = Signal()
@@ -41,6 +53,9 @@ class AgentProcess(QObject):
         environment.insert("PYTHONPATH", root + (";" if sys.platform == "win32" else ":") + environment.value("PYTHONPATH"))
         environment.insert("PYTHONIOENCODING", "utf-8")
         environment.insert("PYTHONUNBUFFERED", "1")
+        # The app's own windows: the desktop tools never click or type where the approval cards
+        # and Settings are.
+        environment.insert("DESKTOP_PILOT_PROTECTED_PIDS", protected_pids(environment.value("DESKTOP_PILOT_PROTECTED_PIDS")))
         self.process.setProcessEnvironment(environment)
         self.process.setWorkingDirectory(root)
         self.process.setProgram(worker_python(options))
@@ -112,6 +127,18 @@ class AgentProcess(QObject):
                 subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
                                timeout=3, creationflags=subprocess.CREATE_NO_WINDOW)
             except (OSError, subprocess.TimeoutExpired):
+                pass
+        elif pid:
+            # Linux and macOS: the engine starts each command in a session of its own, so killing
+            # the engine alone would leave them running with no owner. Its descendants go too.
+            try:
+                import psutil
+                for child in psutil.Process(pid).children(recursive=True):
+                    try:
+                        child.kill()
+                    except psutil.Error:
+                        pass
+            except Exception:  # noqa: BLE001 - no psutil, or the engine is gone already
                 pass
         self.process.kill()
 

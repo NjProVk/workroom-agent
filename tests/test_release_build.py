@@ -1,0 +1,262 @@
+"""What a release file carries: only what git tracks, every file checked whole before it goes out,
+nothing that names the folder it was built in, scripts that unpack executable, the guides the app
+reads, pinned tools and psutil; an installer that deletes only its own folders, and a console start
+that runs no Python from a stranger's folder."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def build_bundle():
+    spec = importlib.util.spec_from_file_location("build_bundle_under_test", ROOT / "packaging" / "build_bundle.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def write(path: Path, text: str = "x\n") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+    return path
+
+
+def git(folder: Path, *args: str):
+    subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True)
+
+
+def test_a_release_takes_only_the_files_git_tracks(tmp_path, monkeypatch):
+    bundle = build_bundle()
+    repo = tmp_path / "repo"
+    tracked = ["main.py", "README.md", "requirements.txt", "sim_gui/app.py", "themes/dark.css",
+               "mcp-servers/network/server.py", "docs/CHANNELS.en.md", "docs/EXTENSIONS.en.md", "docs/GUIDE.en.md",
+               "docs/media/demo.gif", "agent_sim/core/stream.py", "agent_sim/main.py", "agent_sim/tools/file_tools.py",
+               "agent_sim/tests/test_x.py"]
+    for name in tracked:
+        write(repo / name)
+    write(repo / ".gitignore", "themes/New Text Document.txt\n.env\n*.env\nagent_sim/notes.md\n**/* - Copy.*\n")
+    git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    # Only on this disk: an ignored note and keys, an old copy, a file nobody added yet.
+    for name in ("themes/New Text Document.txt", "sim_gui/.env", "mcp-servers/network/prod.env",
+                 "agent_sim/core/stream - Copy.py", "agent_sim/notes.md", "sim_gui/draft.py"):
+        write(repo / name, "private\n")
+    monkeypatch.setattr(bundle, "GUI", repo)
+    stage = tmp_path / "stage"
+    bundle.put_app(stage)
+    bundle.put_engine(repo / "agent_sim", stage / "agent_sim")
+    shipped = sorted(path.relative_to(stage).as_posix() for path in stage.rglob("*") if path.is_file())
+    assert shipped == sorted(["main.py", "README.md", "requirements.txt", "sim_gui/app.py", "themes/dark.css",
+                              "mcp-servers/network/server.py", "docs/CHANNELS.en.md", "docs/EXTENSIONS.en.md",
+                              "agent_sim/core/stream.py", "agent_sim/main.py", "agent_sim/tools/file_tools.py"])
+
+
+def test_an_engine_that_git_does_not_track_is_refused(tmp_path):
+    bundle = build_bundle()
+    engine = write(tmp_path / "agent_sim" / "core" / "stream.py").parents[1]
+    with pytest.raises(SystemExit, match="git"):
+        bundle.put_engine(engine, tmp_path / "out")
+
+
+def test_every_file_that_goes_out_is_checked_whole(tmp_path):
+    bundle = build_bundle()
+    app = tmp_path / "app"
+    write(app / "sim_gui" / "app.py", "def main():\n    return 1\n")
+    write(app / "docs" / "CHANNELS.en.md", "# Channels\n")
+    bundle.check_staged(app)
+    write(app / "themes" / "notes.txt", "ntfy token: " + "tk_" + "k3x9" * 7 + "q\n")
+    with pytest.raises(SystemExit, match="themes/notes.txt: looks like a key"):
+        bundle.check_staged(app)
+    (app / "themes" / "notes.txt").unlink()
+    engine = tmp_path / "elsewhere" / "agent_sim"
+    write(app / "sim_gui" / "paths.json", '{"engine": "%s"}' % str(engine).replace("\\", "/"))
+    with pytest.raises(SystemExit, match="sim_gui/paths.json: names this computer's folders"):
+        bundle.check_staged(app, engine)
+
+
+def test_nothing_in_a_package_names_the_folder_it_was_built_in(tmp_path):
+    bundle = build_bundle()
+    stage = tmp_path / "stage-x"
+    root = stage / "WorkroomAgent"
+    named = str(stage).encode("utf-8")
+    site = root / "runtime" / "python" / "Lib" / "site-packages"
+    bytecode = site / "pkg" / "__pycache__" / "m.cpython-312.pyc"
+    script = root / "runtime" / "python" / "bin" / "tool"
+    launcher = root / "app" / "mcp-servers" / "network" / "packages" / "Scripts" / "tool.exe"
+    source = site / "pkg" / "m.py"
+    for path, data in ((bytecode, b"\x00\x00" + named + b"/pkg/m.py"), (script, b"#!" + named + b"/runtime/python/bin/python3\n"),
+                       (launcher, b"MZ\x00stub#!\"" + named + b"\\python.exe\"\r\nPK"), (source, b"x = 1\n")):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    assert bundle.scrub_build_paths(root, stage) == 3
+    assert source.is_file() and not bytecode.exists() and not script.exists() and not launcher.exists()
+    write(root / "app" / "settings.json", '{"folder": "%s"}' % str(stage).replace("\\", "\\\\"))
+    with pytest.raises(SystemExit, match="app/settings.json"):
+        bundle.scrub_build_paths(root, stage)
+
+
+def test_pip_writes_no_bytecode_that_names_the_build_folder():
+    text = (ROOT / "packaging" / "build_bundle.py").read_text(encoding="utf-8")
+    assert text.count('"--no-compile"') == 2 and '"compileall"' in text and '"-I", "-B"' in text
+    order = [text.index(call) for call in ("compile_bytecode(python, site, root)", "smoke(python, root)",
+                                           "scrub_build_paths(root, stage)")]
+    assert order == sorted(order)
+
+
+def test_scripts_unpack_executable_from_an_archive_made_anywhere(tmp_path):
+    bundle = build_bundle()
+    folder = tmp_path / "app"
+    write(folder / "setup.sh", "#!/bin/sh\necho ready\n")
+    write(folder / "main.py", "print(1)\n")
+    out = tmp_path / "light.zip"
+    bundle.zip_folder(folder, out, "Top")
+    with zipfile.ZipFile(out) as archive:
+        script, code = archive.getinfo("Top/setup.sh"), archive.getinfo("Top/main.py")
+        assert script.create_system == 3 and stat.S_ISREG(script.external_attr >> 16)
+        assert stat.S_IMODE(script.external_attr >> 16) == 0o755
+        assert not stat.S_IMODE(code.external_attr >> 16) & 0o111
+        assert archive.read("Top/setup.sh") == (folder / "setup.sh").read_bytes()
+
+
+def test_the_guides_the_app_reads_go_into_every_build():
+    bundle = build_bundle()
+    read = set()
+    for name in bundle.git_files(ROOT, ("sim_gui",)):
+        if name.endswith(".py") and (ROOT / name).is_file():
+            read |= set(re.findall(r'"([A-Z_]+\.en\.md)"', (ROOT / name).read_text(encoding="utf-8")))
+    assert {"CHANNELS.en.md", "EXTENSIONS.en.md"} <= read
+    tracked = bundle.git_files(ROOT, ("docs",))
+    for name in read:
+        assert f"docs/{name}" in tracked and bundle.APP_DOCS.match(f"docs/{name}"), name
+    assert not bundle.APP_DOCS.match("docs/GUIDE.en.md") and not bundle.APP_DOCS.match("docs/media/demo.gif")
+
+
+def test_the_smoke_test_stops_a_build_whose_guides_are_missing():
+    # The build is started once before it is packed (packaging/smoke.py) and asks for both guides
+    # over the bridge, as the page does.
+    spec = importlib.util.spec_from_file_location("smoke_under_test", ROOT / "packaging" / "smoke.py")
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+
+    class Bridge:
+        def __init__(self, missing=""):
+            self.missing, self.listeners, self.response = missing, [], self
+
+        def connect(self, listener):
+            self.listeners.append(listener)
+
+        def request(self, raw):
+            method = json.loads(raw)["method"]
+            reply = ({"id": method, "result": None, "error": "No such file or directory"} if method == self.missing
+                     else {"id": method, "result": "# A guide\n", "error": None})
+            for listener in self.listeners:
+                listener(json.dumps(reply))
+
+    assert smoke.guides_problem(Bridge()) == ""
+    assert "channel_docs" in smoke.guides_problem(Bridge("channel_docs"))
+    assert "extension_docs" in smoke.guides_problem(Bridge("extension_docs"))
+
+
+def test_the_appimage_tools_are_pinned_like_python():
+    bundle = build_bundle()
+    for url, digest in (bundle.APPIMAGETOOL, bundle.APPIMAGE_RUNTIME):
+        assert url.startswith("https://github.com/AppImage/") and "/continuous/" not in url
+        assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    linux = (ROOT / "packaging" / "build_bundle.py").read_text(encoding="utf-8").split("def linux(", 1)[1]
+    assert '"--runtime-file"' in linux
+
+
+def test_the_package_locks_match_the_requirements():
+    # After a requirements file changes: python packaging/lock.py, and commit packaging/locks/.
+    lock = build_bundle().lock_module()
+    assert lock.stale() == []
+    for what in lock.inputs():
+        for where in lock.systems(what):
+            text = lock.lock_path(what, where).read_text(encoding="utf-8")
+            pins = [line for line in text.splitlines() if "==" in line and not line.lstrip().startswith("#")]
+            # Every package pinned, every pin with the sha256 of its files, no path of this computer.
+            assert pins and text.count("--hash=sha256:") >= len(pins), (what, where)
+            assert str(Path.home()).replace("\\", "/").lower() not in text.replace("\\", "/").lower()
+
+
+def test_a_lock_made_from_other_requirements_stops_the_build(monkeypatch):
+    bundle = build_bundle()
+    lock = bundle.lock_module()
+    inputs = lock.inputs()
+    monkeypatch.setattr(lock, "inputs", lambda: {**inputs, "bundle": [*inputs["bundle"], "newpackage>=1"]})
+    assert lock.stale() == [lock.lock_path("bundle", where).relative_to(ROOT).as_posix() for where in lock.PLATFORMS]
+    with pytest.raises(SystemExit, match="packaging/lock.py"):
+        bundle.check_locks()
+
+
+def test_the_builds_install_only_the_locked_packages(tmp_path, monkeypatch):
+    bundle = build_bundle()
+    lock = bundle.lock_module()
+    calls = []
+    monkeypatch.setattr(bundle, "run_bundled", lambda python, *args, **options: calls.append(args))
+    monkeypatch.setattr(bundle, "target", lambda: "linux-x64")
+    bundle.install_packages(Path("python"), ROOT / "agent_sim", tmp_path)
+    app = tmp_path / "app"
+    for name in ("network", "browser", "desktop-pilot"):
+        write(app / "mcp-servers" / name / "requirements.txt", "x\n")
+    bundle.install_mcp_packages(Path("python"), app)
+    expected = [lock.lock_path("bundle", "linux-x64")] + [lock.lock_path(f"mcp-{name}", "linux-x64")
+                                                       for name in ("network", "browser", "desktop-pilot")]
+    assert [Path(args[args.index("-r") + 1]) for args in calls] == expected
+    # Each file checked against the lock's sha256, wheels only, nothing the lock does not name.
+    for args in calls:
+        assert {"--require-hashes", "--only-binary=:all:", "--no-deps"} <= set(args)
+
+
+def test_the_builds_carry_psutil():
+    # Without it the engine finds nothing a command left running on macOS and Linux.
+    bundle = build_bundle()
+    assert any(re.match(r"psutil\b", line) for line in bundle.bundle_requirements(ROOT / "agent_sim"))
+
+
+def test_the_installer_deletes_only_its_own_folders():
+    script = (ROOT / "packaging" / "windows" / "workroom-agent.iss").read_text(encoding="utf-8")
+    sections = dict(re.findall(r"(?ms)^\[(\w+)\]\r?\n(.*?)(?=^\[|\Z)", script))
+    uninstall = [line for line in sections["UninstallDelete"].splitlines() if line.startswith("Type:")]
+    assert uninstall == ['Type: filesandordirs; Name: "{app}\\app"', 'Type: filesandordirs; Name: "{app}\\runtime"',
+                         'Type: dirifempty; Name: "{app}"']
+    install = [line for line in sections["InstallDelete"].splitlines() if line.startswith("Type:")]
+    assert len(install) == 2 and all(line.endswith("; Check: InstalledHereBefore") for line in install)
+    assert "UninstallLogMode=overwrite" in sections["Setup"]
+    app_id = re.search(r"^AppId=\{\{([0-9A-F-]{36})\}", script, re.M).group(1)
+    code = sections["Code"]
+    assert f"Uninstall\\{{{app_id}}}_is1'" in code
+    assert "function InstalledHereBefore: Boolean;" in code and "function NextButtonClick(CurPageID: Integer): Boolean;" in code
+    assert "FolderHoldsOtherFiles=" in sections["CustomMessages"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe looks in the current folder first")
+def test_the_console_start_runs_no_python_from_the_folder_it_is_started_in(tmp_path):
+    app = tmp_path / "app"
+    app.mkdir()
+    shutil.copy2(ROOT / "start-cli.bat", app / "start-cli.bat")
+    write(app / "main.py", "import sys\nprint('MAIN', *sys.argv[1:])\n")
+    project = tmp_path / "someone-elses-project"
+    write(project / "python.cmd", "@echo HIJACKED\r\n")
+    system = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    env = {key: value for key, value in os.environ.items() if key.lower() != "nodefaultcurrentdirectoryinexepath"}
+    env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), system])
+    done = subprocess.run(["cmd", "/c", str(app / "start-cli.bat"), "--help"], cwd=project, env=env, capture_output=True,
+                          text=True, timeout=120)
+    assert "HIJACKED" not in done.stdout and "MAIN --cli --help" in done.stdout, done.stdout + done.stderr
+    env["PATH"] = system
+    done = subprocess.run(["cmd", "/c", str(app / "start-cli.bat")], cwd=project, env=env, capture_output=True, text=True,
+                          timeout=120)
+    assert done.returncode == 1 and "Run setup.bat first" in done.stderr and "HIJACKED" not in done.stdout

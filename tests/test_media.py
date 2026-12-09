@@ -50,6 +50,19 @@ def test_a_path_in_an_answer_is_found(tmp_path):
             media.describe(path)
 
 
+@pytest.mark.parametrize("source", ["//attacker.example/s/a.png", r"\\attacker.example\s\a.png",
+                                    "file://attacker.example/s/a.png", r"\\?\UNC\attacker.example\s\a.png"])
+def test_a_picture_on_another_computer_is_refused_without_contacting_it(tmp_path, monkeypatch, source):
+    # Looking at such a path makes Windows contact the host (DNS, then SMB with the user's login):
+    # the path is refused before anything touches it.
+    touched = []
+    original = media.Path.resolve
+    monkeypatch.setattr(media.Path, "resolve", lambda self, *a, **k: touched.append(str(self)) or original(self, *a, **k))
+    with pytest.raises(media.Refused, match="private"):
+        media.local_path(source, tmp_path)
+    assert touched == []
+
+
 def test_tickets_name_one_file_each(tmp_path):
     first, second = tmp_path / "a.png", tmp_path / "b.gif"
     first.write_bytes(PNG)

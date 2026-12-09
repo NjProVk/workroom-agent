@@ -1,12 +1,12 @@
 {
   "desktop-pilot": {
     "repository": "NjProVk/desktop-pilot-mcp",
-    "tag": "v0.1.2",
-    "commit": "e39bf6e66e100a838b51a456834eba5f24ed581e"
+    "tag": "v0.2.0",
+    "commit": "572cd4c76c66a15e2cb0708d5ea2cb185db9dafe"
   },
   "browser": {
     "repository": "NjProVk/browser-mcp",
-    "tag": "v0.1.3",
-    "commit": "efc21bcc6608758299e49f14b1eb1bccc553a9b3"
+    "tag": "v0.2.0",
+    "commit": "b6680c130b75a19dd42aee45e184d9346bdf4194"
   }
 }

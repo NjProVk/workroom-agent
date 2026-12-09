@@ -2604,7 +2604,7 @@
   "updateDownloading": "Lade herunter…",
   "updateStarting": "Das Installationsprogramm startet; die App schließt sich, um sich zu aktualisieren.",
   "settingsMoveTitle": "Einstellungen auf einem anderen Computer",
-  "settingsMoveHelp": "Eine Datei mit deinen Einstellungen, Prompts, Themes, Profilen und Schemata. Ohne Schlüssel und Tokens und ohne Pfade dieses Computers.",
+  "settingsMoveHelp": "Eine Datei mit deinen Einstellungen, Prompts, Themes, Profilen und Schemata. Ohne Schlüssel und Tokens und ohne Pfade dieses Computers. Hooks, MCP-Server, der Zeitplan, die Berechtigungsregeln und die Befehle der Abläufe bleiben auf diesem Computer.",
   "settingsExport": "Einstellungen exportieren",
   "settingsImport": "Einstellungen importieren",
   "settingsExported": "Einstellungen gespeichert in {path}",
@@ -2673,5 +2673,12 @@
   "schemeDeleteBlockConfirm": "Den Block {name} und seine Verbindungen löschen?",
   "schemeDeleteLinkConfirm": "Diese Verbindung löschen?",
   "schemeNoMain": "Kein Hauptblock: Der Ablauf endet, wenn seine Kette mit einem Block endet, der sich sicher ist.",
-  "schemeCopyName": "{name} Kopie"
+  "schemeCopyName": "{name} Kopie",
+  "checkWaitsAcceptEdits": "Die Prüfung vor der Antwort lief nicht von selbst: Unter „Bearbeitungen zulassen“ würde sie Änderungen ausführen, die niemand einzeln bestätigt hat. Starten Sie sie im Menü des Chats, sobald Sie sie angesehen haben.",
+  "phoneRevertStale": "Inzwischen ist ein anderer Durchlauf zu Ende gegangen, daher wurde nichts zurückgesetzt: Sehen Sie sich zuerst seine Änderungen an.",
+  "localAddresses": "Lokale Adressen",
+  "localAddressesHelp": "Dienste auf diesem Computer oder in Ihrem lokalen Netzwerk (ein Router, ein NAS, ein lokaler Modellserver), die die Internetwerkzeuge des Agenten ohne Rückfrage öffnen: ein Host, Host:Port, [IPv6]:Port oder ein Netz wie 192.168.1.0/24. Bei jeder anderen lokalen Adresse fragt der Agent Sie zuerst, außer im Vollzugriff. Adressen für Cloud-Metadaten und Link-Local bleiben immer gesperrt.",
+  "allowAddressAlways": "Diese Adresse immer erlauben",
+  "localAddressSaved": "Zu Einstellungen → Berechtigungen hinzugefügt",
+  "localAddressInvalid": "Geben Sie einen Host, Host:Port, [IPv6]:Port oder ein Netz wie 192.168.1.0/24 an."
 }

@@ -224,8 +224,11 @@ def apply_user_steering(
     draft = (partial_content or "").strip()
 
     if out:
-        last = out[-1]
-        pending = getattr(last, "tool_calls", None) or []
+        # The step's own calls: the last assistant message, even when some of its calls already have
+        # results after it. Every call left without one gets one, or the next request is refused by
+        # servers that check the history (and the model sees calls that never ended).
+        last = next((message for message in reversed(out) if isinstance(message, AIMessage)), None)
+        pending = (getattr(last, "tool_calls", None) or []) if last is not None else []
         if pending:
             answered = {
                 getattr(m, "tool_call_id", None)
@@ -243,8 +246,8 @@ def apply_user_steering(
                     out.append(
                         ToolMessage(
                             content=(
-                                "[Interrupted by user steering before this tool ran. "
-                                "Re-issue the call if still needed.]"
+                                "[Interrupted by a message from the user before this call finished: "
+                                "it may not have run, or only in part. Check, and call it again if still needed.]"
                             ),
                             tool_call_id=str(tid),
                             name=str(name),
@@ -302,8 +305,11 @@ def apply_tool_error(
     out = list(messages)
     filled = False
     if out:
-        last = out[-1]
-        pending = getattr(last, "tool_calls", None) or []
+        # The step's own calls: the last assistant message, even when some of its calls already have
+        # results after it. Every call left without one gets one, or the next request is refused by
+        # servers that check the history (and the model sees calls that never ended).
+        last = next((message for message in reversed(out) if isinstance(message, AIMessage)), None)
+        pending = (getattr(last, "tool_calls", None) or []) if last is not None else []
         if pending:
             answered = {
                 getattr(m, "tool_call_id", None)

@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import wraps
 from contextlib import contextmanager
+from contextvars import ContextVar
 import threading
 import json
 from typing import Any, Callable
@@ -28,6 +29,9 @@ _session_scoped_calls: set[tuple[Callable[..., Any], str]] = set()
 _active_prompts = 0
 
 DENIED = "The user declined this action."
+# Facts a question carries for the host program beside its text: the local address a card can
+# allow always ({"local_address": "host:port"}).
+QUESTION_EXTRA: ContextVar[dict | None] = ContextVar("question_extra", default=None)
 
 
 def confirmation_active() -> bool:

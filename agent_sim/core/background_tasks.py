@@ -236,6 +236,16 @@ class BackgroundTaskManager:
         return f"Stopped task {task_id}; its owned process tree was terminated."
 
 
+    def stop_all(self) -> int:
+        """Every command still running in the background, stopped: the engine is closing, and a
+        command it no longer knows would keep its port and its files with nobody to stop it."""
+        with self._lock:
+            running = [task_id for task_id, task in self.tasks.items() if not task.done.is_set()]
+        for task_id in running:
+            self.stop(task_id)
+        return len(running)
+
+
 background_tasks = BackgroundTaskManager()
 
 

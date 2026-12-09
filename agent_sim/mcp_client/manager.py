@@ -5,11 +5,31 @@ import asyncio
 import atexit
 from contextlib import AsyncExitStack
 import inspect
+import os
 import re
 import threading
 import uuid
 
 from langchain_core.tools import StructuredTool
+
+# How long one tool call may take before the agent gets an error instead of waiting for ever (a
+# server that hangs would otherwise hold the turn, and an unattended task would never end). An
+# hour, as for a call run in the background, so that those keep their own limit. A server's own
+# "call_timeout" (seconds) in mcp_servers.json, or AGENT_SIM_MCP_CALL_TIMEOUT, sets another;
+# 0 means none.
+CALL_TIMEOUT = 3600.0
+
+
+def call_timeout(config) -> float | None:
+    for value in ((config or {}).get("call_timeout"), os.environ.get("AGENT_SIM_MCP_CALL_TIMEOUT")):
+        if value is None or str(value).strip() == "":
+            continue
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            continue
+        return seconds if seconds > 0 else None
+    return CALL_TIMEOUT
 
 
 class MCPManager:
@@ -77,6 +97,7 @@ class MCPManager:
             factory = MultiServerMCPClient
         try:
             cfg = _prepare_mcp_servers({name: self.servers[name]})[name]
+            cfg.pop("call_timeout", None)  # the engine's own setting, not the transport's
             async with AsyncExitStack() as stack:
                 # Support both the persistent legacy API and the session API.
                 if hasattr(factory, "connect_to_server"):
@@ -149,9 +170,17 @@ class MCPManager:
         if state["status"] != "ready" or tool is None:
             return (f"Error: MCP '{server}' tool '{name}' is unavailable ({state['status']}). "
                     f"{state['error']} Use mcp_restart(server_name={server!r}), then tool_search to refresh schemas.")
+        limit = call_timeout(self.servers.get(server))
+        deadline = asyncio.timeout(limit)
         try:
-            return await tool.ainvoke(args)
+            async with deadline:
+                return await tool.ainvoke(args)
         except Exception as exc:
+            if isinstance(exc, TimeoutError) and deadline.expired():
+                self._state(server, error=f"Last call: {name} timed out after {limit:g} s")
+                return (f"Error: MCP '{server}' tool '{name}' did not answer within {limit:g} s, so the call was "
+                        f"given up. The server may be stuck: mcp_restart(server_name={server!r}) restarts it. "
+                        "A slower tool can be given more time with call_timeout in its server's settings.")
             from agent_sim.core.tool_errors import format_tool_error
             # An individual tool error is not proof that the whole server is dead.
             self._state(server, error=f"Last call: {type(exc).__name__}: {exc}")

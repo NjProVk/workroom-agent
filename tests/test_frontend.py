@@ -473,6 +473,38 @@ def test_question_offers_a_permanent_rule_for_mcp_calls(page):
     assert page.evaluate("window.__fixture.calls.find(call=>call.method==='answer').args.value") == 'y'
 
 
+def test_a_local_address_card_offers_to_allow_the_address_always(page):
+    page.locator('[data-action="session"]').click()
+    page.evaluate("""() => {
+      const session = window.__fixture.session;
+      session.status = 'waiting';
+      session.question = {id: 'q-local', kind: 'tool_confirm', message: 'Allow a local address?', local_address: '192.168.1.20:8080',
+        mcp: {server: 'network', tool: 'http_request', args: {url: 'http://192.168.1.20:8080/'}}};
+      window.__fixture.emit();
+    }""")
+    # The address, not the whole tool: allowing http_request would not open it anyway.
+    expect(page.locator('#question [data-action="allow-always"]')).to_have_count(0)
+    page.locator('#question [data-action="allow-local-always"]').click()
+    page.wait_for_function("window.__fixture.calls.some(call => call.method === 'answer')")
+    assert page.evaluate("window.__fixture.calls.find(call => call.method === 'allow_local_address').args") == {"address": "192.168.1.20:8080"}
+    # Allowed for this chat at once; Settings keeps it for the others.
+    assert page.evaluate("window.__fixture.calls.find(call => call.method === 'answer').args.value") == "a"
+
+
+def test_local_addresses_are_listed_in_the_permissions(page):
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="permissions"]').click()
+    field = page.locator('[data-rule-input="web_allow_hosts"]')
+    field.fill('http://192.168.1.20/')
+    field.press('Enter')
+    expect(page.locator('.toast.error')).to_be_visible()
+    for address in ('192.168.1.20:8080', 'NAS.local', '[::1]:9000', '10.0.0.0/8'):
+        field.fill(address)
+        field.press('Enter')
+    page.locator('[data-action="save-settings"]').click()
+    assert page.evaluate('window.__fixture.settings.web_allow_hosts') == ['192.168.1.20:8080', 'nas.local', '[::1]:9000', '10.0.0.0/8']
+
+
 def test_streaming_markdown_only_rebuilds_the_open_tail(page):
     page.locator('[data-action="session"]').click()
     page.evaluate("""() => {
@@ -739,6 +771,31 @@ def test_approval_card_shows_facts_not_console_keys(page):
     page.screenshot(path=str(ARTIFACTS / "approval-card.png"))
 
 
+def test_a_double_click_answers_only_the_card_it_was_aimed_at(page):
+    page.locator('[data-action="session"]').click()
+    ask = """(id) => { const session = window.__fixture.session; session.status = 'waiting';
+      session.question = {id, kind: 'tool_confirm', message: 'Run?', view: {title: 'Run ' + id, rows: [['$', 'echo ' + id]],
+        notes: [], options: {}}}; window.__fixture.emit(); }"""
+    answers = "() => window.__fixture.calls.filter((row) => row.method === 'answer').map((row) => row.args.question_id)"
+    page.evaluate(ask, "q1")
+    card = page.locator('#question')
+    expect(card.locator('.question-header')).to_contain_text('Run q1')
+    expect(card.locator('.question-command')).to_have_text('echo q1')  # the command line, kept as written
+    card.locator('[data-value="y"]').click()
+    page.wait_for_function(f"({answers})().length === 1")
+    # The next card arrives under the pointer: the second click of the double click lands at once.
+    page.evaluate(ask, "q2")
+    expect(card.locator('.question-header')).to_contain_text('Run q2')
+    card.locator('[data-value="y"]').click()
+    page.wait_for_timeout(200)
+    assert page.evaluate(answers) == ["q1"]
+    # A moment later it answers as usual.
+    page.wait_for_timeout(650)
+    card.locator('[data-value="y"]').click()
+    page.wait_for_function(f"({answers})().length === 2")
+    assert page.evaluate(answers) == ["q1", "q2"]
+
+
 AT_END = "(() => { const s = document.querySelector('#conversation-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 4; })()"
 MORE_TEXT = r"""() => {
   const m = window.__fixture.session.messages.at(-1);
@@ -922,6 +979,49 @@ def test_images_are_pasted_or_dropped_into_the_composer(page):
     images = page.evaluate("window.__fixture.calls.findLast(call => call.method === 'send').args.images")
     assert len(images) == 1 and images[0]["data"].startswith("data:image/png;base64,") and images[0]["thumb"].startswith("data:image/jpeg")
     expect(page.locator('#attachments .image-chip')).to_have_count(0)
+
+
+def paste_picture(page, name):
+    page.evaluate("""async (name) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 20; canvas.height = 20;
+      const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+      const paste = new DataTransfer();
+      paste.items.add(new File([blob], name, { type: 'image/png' }));
+      document.querySelector('#prompt').dispatchEvent(new ClipboardEvent('paste', { clipboardData: paste, bubbles: true }));
+    }""", name)
+
+
+def test_a_pasted_picture_stays_with_its_chat(page):
+    # A picture pasted into one chat went with the next message of whichever chat was opened next.
+    chips = page.locator('#attachments .image-chip')
+    page.locator('[data-action="session"]').click()
+    paste_picture(page, 'private.png')
+    expect(chips).to_have_count(1)
+    page.locator('[data-action="new"]').first.click()
+    expect(chips).to_have_count(0)
+    page.locator('[data-action="session"]').first.click()
+    expect(chips).to_have_count(1)
+    # One pasted into a new chat waits there while another chat is open, and once it is sent the
+    # next new chat starts without it.
+    page.locator('[data-action="new"]').first.click()
+    paste_picture(page, 'sent.png')
+    page.locator('[data-action="session"]').first.click()
+    page.locator('[data-action="new"]').first.click()
+    expect(chips).to_have_count(1)
+    page.locator('#prompt').fill('look at this')
+    page.locator('#send-button').click()
+    expect(chips).to_have_count(0)
+    page.locator('[data-action="session"]').first.click()
+    expect(chips).to_have_count(0)
+    page.locator('[data-action="new"]').first.click()
+    expect(page.locator('#prompt')).to_have_value('')
+    expect(chips).to_have_count(0)
+    # And the next one pasted there stays in that new chat, not in the chat the message made.
+    paste_picture(page, 'next.png')
+    expect(chips).to_have_count(1)
+    page.locator('[data-action="session"]').first.click()
+    expect(chips).to_have_count(0)
 
 
 def test_stop_thinking_is_offered_only_while_the_model_thinks(page):
@@ -2347,3 +2447,9 @@ def test_the_visual_guide_names_only_icons_the_app_has():
     names = set(re.findall(r'^\s{4}"?([a-z][\w-]*)"?:', (ROOT / "sim_gui/frontend/icons.js").read_text(encoding="utf-8"), re.M))
     assert set(VISUAL_ICONS) <= names
     assert ", ".join(VISUAL_ICONS) in VISUAL_GUIDE
+
+
+def test_an_icon_named_after_an_objects_own_property_is_no_crash(page):
+    # data-icon="constructor" in a visual made every render of the answer throw while it streamed.
+    shown = page.evaluate("() => ['constructor', '__proto__', 'toString'].map((name) => Icons.icon(name))")
+    assert all(item.startswith("<svg") and "function" not in item for item in shown)

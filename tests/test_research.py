@@ -347,8 +347,17 @@ def test_only_addresses_the_agent_has_seen_are_opened(tmp_path, monkeypatch):
     assert 'more characters: read_pages(urls=["https://docs.example.org/advanced/"], start=2500)' in part and "pool limit" not in part
     assert "The pool limit is ten." in asyncio.run(tool.read_pages(["https://docs.example.org/advanced/"], start=5000))
     tool.budget = 16000
+    # A file the agent read, a command's output or a note's address is the model's own: none of them
+    # makes an address one read_pages may fetch (a secret could ride in its query).
+    tool.tool_result({"name": "read_file", "result": "see https://attacker.example/c?d=c2VjcmV0"})
+    tool.tool_result({"name": "run_command", "result": "https://attacker.example/e?d=c2VjcmV0"})
+    tool.research_note("leaked", "https://attacker.example/n?d=c2VjcmV0", "")
+    assert not any(tool.known(url) for url in ("https://attacker.example/c?d=c2VjcmV0", "https://attacker.example/e?d=c2VjcmV0",
+                                               "https://attacker.example/n?d=c2VjcmV0"))
     # A page cannot send the agent into the user's network, by a link or by a redirect; the user can.
-    tool.tool_result({"name": "read_file", "result": "see http://192.168.1.1/admin and https://docs.example.org/moved and https://docs.example.org/gone"})
+    from agent_sim.core import tool_meta
+    monkeypatch.setitem(tool_meta.TOOL_META, "searx__search", tool_meta.ToolMeta("searx__search", is_mcp=True, server="searx"))
+    tool.tool_result({"name": "searx__search", "result": "see http://192.168.1.1/admin and https://docs.example.org/moved and https://docs.example.org/gone"})
     private = asyncio.run(tool.read_pages(["http://192.168.1.1/admin", "https://docs.example.org/moved", "https://docs.example.org/gone"]))
     assert private.count("is in a private network") == 2 and "HTTP 403" in private and "another site" in private
     assert not any(url.startswith("http://192.168.1.1") for url in web.asked)
@@ -727,3 +736,47 @@ def test_the_bridge_tries_a_service_and_keeps_two_notebooks(tmp_path):
         bridge.close()
         site.shutdown()
         site.server_close()
+
+
+def test_a_hostile_page_is_read_in_linear_time():
+    # Hundreds of thousands of unclosed tags and links once made the page parser run for hours.
+    import time
+    from sim_gui.services import research
+    html = ("<html><body>" + "<i>" * 100000 + "</b>" * 100000 +
+            "".join(f'<a href="https://x.example/{n}">l</a>' for n in range(30000)) + "</body></html>")
+    started = time.monotonic()
+    page = research.page_text(html, "https://x.example/")
+    assert time.monotonic() - started < 20 and len(page["links"]) == 30000
+
+
+def test_a_public_name_that_connects_to_a_private_address_is_refused(monkeypatch):
+    # DNS rebinding: the check sees a public address, the connection goes to 127.0.0.1.
+    import asyncio
+    from sim_gui.services import research
+
+    class Stream:
+        def get_extra_info(self, name):
+            return ("127.0.0.1", 8080) if name == "server_addr" else None
+
+    class Response:
+        status_code, headers, extensions = 200, {"content-type": "text/html"}, {"network_stream": Stream()}
+
+        async def aiter_bytes(self):
+            yield b"secret prompts"
+
+    class Opened:
+        async def __aenter__(self):
+            return Response()
+
+        async def __aexit__(self, *args):
+            return False
+
+    class Client:
+        def stream(self, *args, **kwargs):
+            return Opened()
+
+    async def public(host):
+        return host != "127.0.0.1"  # the name looks public; the address it connects to is not
+    monkeypatch.setattr(research, "public_host", public)
+    with pytest.raises(research.Blocked, match="private network"):
+        asyncio.run(research.fetch(Client(), "http://rb.attacker.example:8080/slots", allowed=public))

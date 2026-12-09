@@ -88,8 +88,40 @@ def clean(rows) -> list[dict]:
 
 
 def arguments(command: str):
-    """The command as the system takes it: Windows splits a line itself, elsewhere it is split here."""
-    return command if os.name == "nt" else shlex.split(command)
+    """The command as the system takes it: Windows splits a line itself, elsewhere it is split here.
+
+    On Windows a .cmd launcher (Strata's) would run through cmd.exe, which reads the line once more:
+    & | < > ^ in a path (D:\\R&D\\model.gguf) would cut it into other commands. When the launcher
+    has its own Python and script beside it, those run directly with the arguments as they are."""
+    if os.name != "nt":
+        return shlex.split(command)
+    try:
+        argv = windows_argv(command)
+    except Exception:  # noqa: BLE001 - the line goes to Windows as it is
+        return command
+    if argv and Path(argv[0]).suffix.lower() in {".cmd", ".bat"}:
+        from .model_catalog import strata_argv
+        direct = strata_argv(argv[0])
+        if len(direct) == 2:
+            return [*direct, *argv[1:]]
+    return command
+
+
+def windows_argv(command: str) -> list:
+    """A command line split as Windows programs split their own (CommandLineToArgvW)."""
+    import ctypes
+    from ctypes import wintypes
+    split = ctypes.windll.shell32.CommandLineToArgvW
+    split.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    split.restype = ctypes.POINTER(wintypes.LPWSTR)
+    count = ctypes.c_int()
+    pointer = split(command, ctypes.byref(count))
+    if not pointer:
+        raise OSError("The command line could not be read")
+    try:
+        return [pointer[index] for index in range(count.value)]
+    finally:
+        ctypes.windll.kernel32.LocalFree(pointer)
 
 
 def environment(profile) -> dict:
@@ -214,6 +246,11 @@ class Runner:
         with self.lock:
             if self.state(identifier)["state"] in ("starting", "ready"):
                 return self.state(identifier)
+            old = self.running.get(identifier)
+            if old is not None and old["process"].poll() is None:
+                # Marked failed (it never answered at its address) yet still running: stopped before
+                # a new one starts, or it would hold the port and the video memory with nothing to stop it.
+                stop_tree(old["process"])
             self.folder.mkdir(parents=True, exist_ok=True)
             log = open(self.log_path(identifier), "wb")
             cwd = profile.get("cwd") or None

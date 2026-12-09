@@ -223,6 +223,81 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
             return True
         return not require_confirmation or is_tool_allowed(tool.name, server_name)
 
+    # =========================================================================
+    # 3. The network server's tools: an address on this computer or the local network is reached
+    #    once the user allows it (full access does not ask), and the call is made again.
+    # =========================================================================
+    def local_address(result) -> str:
+        from agent_sim.mcp_client import local_access
+        return local_access.address_in(result) if tool.name in local_access.TOOLS else ""
+
+    def ask_local(address, kwargs) -> str:
+        """'session', 'once', or '' when the address stays closed (or no one can be asked)."""
+        from agent_sim.core.confirmation import QUESTION_EXTRA, confirm_action
+        from agent_sim.core.permissions import get_permission_context
+        from agent_sim.mcp_client import local_access
+        context = get_permission_context()
+        if context.avoid_permission_prompts:
+            return ""
+        if local_access.allowed(address) or context.mode == "bypassPermissions":
+            return "session"
+        target = kwargs.get("url") or (f"{kwargs.get('host')}:{kwargs.get('port', 53)}" if kwargs.get("host") else address)
+        method = str(kwargs.get("method") or ("GET" if tool.name != "check_internet" else "")).upper()
+        scope: list[str] = []
+        token = QUESTION_EXTRA.set({"local_address": address})
+        try:
+            decision = confirm_action(
+                t("mcp.localAddress", address=address, target=f"{method} {target}".strip()),
+                title=t("mcp.localAddressTitle"), default=False,
+                is_allowed=lambda: local_access.allowed(address),
+                allow_session=lambda: scope.append("session"),
+                session_scope=t("mcp.localAddressScope"))
+        finally:
+            QUESTION_EXTRA.reset(token)
+        if not decision:
+            return ""
+        return "session" if scope or local_access.allowed(address) else "once"
+
+    def refused(result, address):
+        from agent_sim.core.permissions import get_permission_context
+        if get_permission_context().avoid_permission_prompts:
+            return result  # a background agent: its parent or the user can reach it
+        return f"{result}\n\nThe user did not allow {address}: do not try it again in another way."
+
+    def sync_local(result, kwargs):
+        from agent_sim.mcp_client import local_access
+        for _ in range(3):  # a proxy and the target may each be asked about
+            address = local_address(result)
+            if not address:
+                return result
+            scope = ask_local(address, kwargs)
+            if not scope:
+                return refused(result, address)
+            if scope == "session":
+                local_access.allow_for_session(address)
+                result = _invoke_mcp_safe(tool, kwargs)
+            else:
+                with local_access.allowed_once(address):
+                    result = _invoke_mcp_safe(tool, kwargs)
+        return result
+
+    async def async_local(result, kwargs):
+        from agent_sim.mcp_client import local_access
+        for _ in range(3):
+            address = local_address(result)
+            if not address:
+                return result
+            scope = await asyncio.to_thread(ask_local, address, kwargs)
+            if not scope:
+                return refused(result, address)
+            if scope == "session":
+                local_access.allow_for_session(address)
+                result = await _ainvoke_mcp_safe(tool, kwargs)
+            else:
+                with local_access.allowed_once(address):
+                    result = await _ainvoke_mcp_safe(tool, kwargs)
+        return result
+
     def sync_wrapper(**kwargs):
         behavior, reason = policy(kwargs)
         if behavior == "deny":
@@ -231,7 +306,7 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
             decision = confirmation(kwargs, force_ask=behavior == "ask")
             if not decision:
                 return denial_message(decision, "The user declined running this MCP tool.")
-        return _invoke_mcp_safe(tool, kwargs)
+        return sync_local(_invoke_mcp_safe(tool, kwargs), kwargs)
 
     async def async_wrapper(**kwargs):
         behavior, reason = policy(kwargs)
@@ -241,7 +316,7 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
             decision = await asyncio.to_thread(confirmation, kwargs, behavior == "ask")
             if not decision:
                 return denial_message(decision, "The user declined running this MCP tool.")
-        return await _ainvoke_mcp_safe(tool, kwargs)
+        return await async_local(await _ainvoke_mcp_safe(tool, kwargs), kwargs)
 
     return registered(StructuredTool(
         name=tool.name, description=tool.description, args_schema=tool.args_schema,
@@ -270,10 +345,22 @@ def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
             env["MCP_FILES_BASE_DIR"] = project
             env["AGENT_SIM_FILES_BASE_PATH"] = project
             env["AGENT_SIM_PROJECT_FILE"] = project_file
-            # Inherit PATH etc. so flake8/black remain findable
-            for key in ("PATH", "PATHEXT", "SYSTEMROOT", "USERPROFILE", "HOME", "PYTHONPATH"):
+            # Inherit PATH etc. so flake8/black remain findable; and the network server's choice of
+            # local services the agent may reach (no secrets: its proxy settings stay out).
+            from agent_sim.mcp_client import local_access
+            local_access.allow_file()  # named before the network server starts, so both read one file
+            for key in ("PATH", "PATHEXT", "SYSTEMROOT", "USERPROFILE", "HOME", "PYTHONPATH",
+                        "AGENT_WEB_ALLOW_HOSTS", "AGENT_WEB_SSRF_POLICY", local_access.ENV):
                 if key in os.environ and key not in env:
                     env[key] = os.environ[key]
+            # The windows a desktop-control server must never operate (the program that runs this
+            # engine: its approval cards, its settings), when that program names them here.
+            protected = dict.fromkeys(
+                part.strip() for value in (env.get("DESKTOP_PILOT_PROTECTED_PIDS"),
+                                           os.environ.get("DESKTOP_PILOT_PROTECTED_PIDS"))
+                for part in str(value or "").split(",") if part.strip())
+            if protected:
+                env["DESKTOP_PILOT_PROTECTED_PIDS"] = ",".join(protected)
             entry["env"] = env
         prepared[name] = entry
 
@@ -312,8 +399,11 @@ async def get_mcp_tools(
         await asyncio.to_thread(_global_mcp_client.close)
     manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient)
     _global_mcp_client = manager
-    for name in servers_dict:
-        print(await manager.arestart(name))
+    # Side by side: each server is a process of its own that loads its libraries first, so a chat
+    # waits for the slowest one, not for all of them in turn. finalize_initial_tools names the
+    # tools the same whichever server was ready first.
+    for line in await asyncio.gather(*(manager.arestart(name) for name in servers_dict)):
+        print(line)
     manager.finalize_initial_tools()
     tools = manager.tools()
     print(f"[MCP] Done: {len(tools)} tools, {time.perf_counter() - t_all:.1f}s total")

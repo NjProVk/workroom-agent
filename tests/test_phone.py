@@ -276,9 +276,12 @@ def test_a_phone_sees_the_changes_and_puts_a_turns_files_back(phone_app):
     assert "-def total(p):" in by_path["cart.py"]["lines"] and "+def total(p, d=0):" in by_path["cart.py"]["lines"]
     assert not [line for line in by_path["cart.py"]["lines"] if line.startswith(("---", "+++"))]
     chat = call("GET", "/api/chat?id=" + sid, cookie=key)["json"]
-    assert chat["files"] == 1 and chat["can_revert"] is True
+    assert chat["files"] == 1 and chat["can_revert"] is True and chat["answer_id"] == "a1"
+    # The phone showed another turn than the last one (a turn ended meanwhile): nothing is undone unseen.
+    stale = call("POST", "/api/revert", {"id": sid, "turn": "a0"}, cookie=key)
+    assert stale["status"] == 400 and cart.read_text(encoding="utf-8") == "def total(p, d=0):\n    return sum(p) - d\n"
     # Put back from the phone: the file is as it was before the turn; a second time there is nothing left.
-    assert call("POST", "/api/revert", {"id": sid}, cookie=key)["status"] == 200
+    assert call("POST", "/api/revert", {"id": sid, "turn": "a1"}, cookie=key)["status"] == 200
     assert cart.read_text(encoding="utf-8") == "def total(p):\n    return sum(p)\n"
     # The chat says which files went back; there is nothing more to put back.
     chat = call("GET", "/api/chat?id=" + sid, cookie=key)["json"]

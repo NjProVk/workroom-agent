@@ -6,6 +6,140 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- A project's own git settings no longer run programs when the app looks at the project: the
+  app's git commands turn off `core.fsmonitor`, and its diffs use no external diff tool or text
+  converter. In “Accept edits” a change inside `.git` asks first.
+- Paths on another computer (`\\server\share`, `//host/…`) are refused before anything is opened:
+  on Windows, merely looking at such a path sends your sign-in to that computer. This holds for the
+  agent's file tools and permission rules, for pictures and media in the chat and for the
+  project's instructions file, which is also not read through a link that leads outside the project.
+- Permission rules hold for every tool of their kind. A rule that refuses a path, or asks before it
+  is written, covers `write_file`, `edit_file`, `multi_edit` and the files an `apply_patch` names; a
+  rule on reading covers the tools that write as well; `grep_search` leaves out the files the rules
+  block; a `run_command` pattern covers the terminal tool. A tool switched off in Settings stays off
+  for subagents and after the MCP servers reload.
+- A file that changed while its approval was open is not overwritten: the agent is told to read it
+  again.
+- A model judging a subagent's approval approves only with an answer that starts with its verdict:
+  an “ALLOW:” quoted from the command, or one in its reasoning, no longer counts.
+- Research takes as seen only the addresses from MCP tools (a search, the browser) and from your
+  answers, not ones in a file or a command's output that the model could have written itself; and
+  it reads a page only from the address it checked, so a name that turns into a local address a
+  moment later is refused.
+- A settings file no longer carries hooks, MCP servers and their settings, schedules, permission
+  rules and mode, or the terminal's shell, and schemes come without their commands. Importing one
+  that points the chats at another server clears the key stored here instead of sending it there.
+- Each secret has its own slot in the system keyring: saving a channel's token or a profile's key
+  can no longer replace the main API key. The terminal and the console start without the app's
+  keys in their environment.
+- The setup check, the research test and the list of models send a stored key only to the address
+  it was saved for, and follow no redirect with it. The values of MCP servers' environment and
+  headers reach the page masked.
+- Webhooks and the phone page check the token before they read a request, refuse a negative length
+  and drop a connection that stalls for 20 seconds.
+- An update is downloaded only from this project's own releases on GitHub.
+- The agent's internet tools no longer reach this computer or the local network unseen: a page the
+  agent reads cannot send it to the router, a NAS or a local model server. The first time the agent
+  wants such an address, a card names it and asks: once, for the rest of the session, or always.
+  Addresses allowed always are listed in Settings → Permissions → Local addresses, where you can add
+  your own (`nas.local`, `192.168.1.20:8080`, a network such as `192.168.1.0/24`) or take them away.
+  Full access does not ask; cloud metadata and link-local addresses stay blocked. Every redirect of
+  a download is checked like the first address, and so is a proxy the agent names; a name whose
+  address cannot be checked is refused, and the request goes to the very addresses that were
+  checked.
+- The browser server opens local files (`file://`) and uploads files only from the project, its own
+  downloads and screenshots and the folders in `BROWSER_MCP_FILE_ROOTS`; it shows no folder
+  listings, and downloads are off while a local page is open.
+- desktop-pilot never clicks or types in the app's own windows (its approval cards and Settings).
+  Typing stops when another window comes to the front, and while the emergency stop is on, the open
+  windows are not listed. It starts without the current folder on Python's path, and `launch` looks
+  a program up by name only outside the project, so a file in the project can stand in neither for
+  one of its modules nor for a program.
+- The Windows installer no longer deletes the whole folder it was installed in when it is
+  uninstalled, only its own `app` and `runtime` folders, and it refuses a folder that already holds
+  other files.
+- Release builds take only the files git tracks, and every one of them passes the commit check; the
+  AppImage tools are pinned with their checksums, and the workflows leave no token in the checkout.
+  The commit check finds more kinds of keys (cloud providers, notification webhooks, private keys,
+  keys named in settings files), reads UTF-16 files and stops binary files that are not pictures,
+  fonts or media.
+- Release builds install exactly the package versions in `packaging/locks/`, each file checked
+  against its sha256 and only as a ready-made wheel, so a package replaced on PyPI cannot slip into
+  a build (`python packaging/lock.py` writes the locks again). Every action the workflows use is
+  pinned to a commit, and each released file gets GitHub's signed build provenance:
+  `gh attestation verify <file> --repo NjProVk/workroom-agent` shows that this repository's release
+  workflow built it.
+
+### Changed
+
+- The servers that come with the app are browser-mcp 0.2.0 and desktop-pilot 0.2.0. The browser
+  server now runs on leanpage, installed from PyPI with its other packages, instead of a browser
+  engine copied into it.
+- The MCP servers of a chat start side by side, so a chat waits for the slowest one rather than for
+  all of them in turn. A tool call that gets no answer within an hour ends with an error; a
+  server's `call_timeout` in `mcp_servers.json`, or `AGENT_SIM_MCP_CALL_TIMEOUT`, sets another limit
+  (`0` for none).
+- A RAG import leaves out files over 20 MB (`AGENT_SIM_RAG_MAX_FILE_MB` sets another limit).
+- `psutil` is installed with the app: on macOS and Linux the shell tool now finds what a command
+  left running and stops it.
+- Dependabot also proposes updates of the Python packages of the app, the engine and the network
+  server, beside those of the workflows' actions.
+
+### Fixed
+
+- Stop answered “n” to a question that wanted words, and the agent took it as yours. An approval
+  is refused, a question gets an empty answer, and a card answered after the stop is ignored.
+- An approval card cut a long command short; it now shows the command whole (up to 4,000
+  characters), on the phone and in the channels too.
+- A click on a card that had just appeared under the pointer answered it unseen: a click on another
+  card within 0.6 seconds of an answer is ignored, while a key (1–9) answers the card in view.
+- A message sent to a chat after its first turn used the default model and permission mode instead
+  of the chat's own.
+- What commands changed is taken when the turn ends, so the files under the answer and “Revert”
+  include it, the terminal tool's commands too. “Revert” puts back all of a turn's files or none of
+  them, and refuses a turn whose list of files is incomplete.
+- A file in another encoding, or with Windows line endings, keeps them when the agent edits it; and
+  every write goes through a temporary file, so a failure leaves the old file whole.
+- A tool call cut off by the model's output limit is refused with a note instead of running with
+  half its arguments; after a steering message or a tool error, every call of the model's last
+  message gets an answer.
+- A file read is capped by the model's context as well as by the setting.
+- A command with a line break or a single `&` was judged by its first part only: every part is
+  judged now, and a command with `$`, backticks, redirections or brackets is never allowed by a
+  rule without asking.
+- Streams with Windows line endings lost events, and an error answer to a continuation request was
+  read as text.
+- Background commands stop with the engine; on macOS and Linux a stopped command's child processes
+  stop with it, and so does what a finished command left in its process group.
+- A chat could stay unsaved after a failed write: the write is retried, the writer starts again if
+  it stopped, and a large chat that is running is saved every 15 seconds.
+- Settings are written to a temporary file and swapped in, with the previous copy kept: a damaged
+  settings file is set aside and the previous copy is used.
+- Model servers: restarting a profile stops a process that still runs; the command line is split as
+  Windows splits it, the Strata launcher runs directly, and arguments with `&`, `|`, `%` or brackets
+  are quoted in the shown command.
+- Closing the terminal stops the command's whole process group on macOS and Linux, and the output of
+  a closed terminal no longer appears in the next one.
+- Research slowed down on large sites while keeping its lists of pages and links.
+- Project library: a document that failed to import leaves no copy behind, and removing one removes
+  all of its files.
+- A webhook whose chat took long to start answered with an error, and a retry started the task
+  twice; it now answers that the task is starting.
+- A task a slash command hands to a new chat was read there as another slash command.
+- In “Accept edits”, “Check before the answer” no longer runs changes nobody approved: a note says
+  to run it from the chat's menu.
+- Phone page: tapping an offered answer sent nothing; “Revert” put back whichever turn had ended
+  last, even one the phone had not shown; a link with `%` in its address broke the page.
+- A picture pasted into one chat's message went with the next message of another chat.
+- An icon named like `constructor` in a visual stopped the answer from showing.
+- Builds carry the format guides the app hands to an AI (channels, extensions, schemes, webhooks,
+  themes); the scripts in the light archive unpack executable on macOS and Linux, and `setup.sh`
+  makes the commit hook executable.
+- RAG reads UTF-16 files without a byte-order mark and text in Windows code pages as it is, and
+  finds a file's documents directly instead of reading every passage of the base.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added

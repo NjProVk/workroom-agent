@@ -227,7 +227,8 @@ def test_settings_go_to_another_computer_without_secrets_or_paths(tmp_path, monk
 def test_versions_compare_and_only_the_installer_updates_itself(tmp_path, monkeypatch):
     assert updates.newer("0.10.0", "0.9.9") and updates.newer("1.0.0", "1.0.0-beta.2") and not updates.newer("0.4.0", "0.4.0")
     assert updates.newer("v0.4.1", "0.4.0") and not updates.newer("0.4.0-rc.1", "0.4.0")
-    setup = {"name": "WorkroomAgent-0.5.0-windows-x64-setup.exe", "url": "https://github.com/x/y/releases/download/v0.5.0/a.exe",
+    setup = {"name": "WorkroomAgent-0.5.0-windows-x64-setup.exe",
+             "url": "https://github.com/NjProVk/workroom-agent/releases/download/v0.5.0/a.exe",
              "size": 5, "digest": "sha256:" + hashlib.sha256(b"hello").hexdigest()}
     release = {"version": "0.5.0", "assets": [setup, {**setup, "name": "WorkroomAgent-0.5.0-macos-arm64.dmg"}]}
     monkeypatch.setattr(updates, "bundle", lambda: {"kind": "portable"})
@@ -253,6 +254,9 @@ def test_versions_compare_and_only_the_installer_updates_itself(tmp_path, monkey
     assert not list((tmp_path / "updates").glob("other*"))
     with pytest.raises(ValueError, match="github.com"):
         updates.download({**setup, "url": "https://example.com/a.exe"}, tmp_path / "updates")
+    # Another repository on github.com is no update of this app.
+    with pytest.raises(ValueError, match="this app's releases"):
+        updates.download({**setup, "url": "https://github.com/someone/else/releases/download/v9/a.exe"}, tmp_path / "updates")
 
 
 def test_a_fresh_install_opens_the_setup_and_saves_its_choices():

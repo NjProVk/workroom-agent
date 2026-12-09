@@ -8,20 +8,25 @@ Full build, in dist/:
     Windows   WorkroomAgent-<v>-windows-x64-portable.zip, and with Inno Setup (ISCC) on PATH
               WorkroomAgent-<v>-windows-x64-setup.exe (per-user, no administrator rights)
     macOS     WorkroomAgent-<v>-macos-<arm64|x64>.dmg (the app, to drag into Applications)
-    Linux     WorkroomAgent-<v>-linux-x64.tar.gz, and with appimagetool on PATH
-              WorkroomAgent-<v>-linux-x64.AppImage
+    Linux     WorkroomAgent-<v>-linux-x64.tar.gz and WorkroomAgent-<v>-linux-x64.AppImage
+              (appimagetool and the AppImage runtime are pinned below with their sha256)
 Each holds a relocatable Python (python-build-standalone, pinned below with its sha256), the
-app's and the engine's packages, the app and the engine's public code (app/ and app/agent_sim/,
-as in a checkout), and is started once (packaging/smoke.py) before it is packed. The console
+app's and the engine's packages and those of the MCP servers that come with it (exactly the
+versions packaging/locks/ names, each file checked against its sha256: packaging/lock.py), the app
+and the engine's public code (app/ and app/agent_sim/, as in a checkout), and is started once
+(packaging/smoke.py) before it is packed. The console
 without the window is the same build started with --cli (workroom-cli.cmd on Windows).
 SHA256SUMS.txt lists every file made.
 
 The light archive (WorkroomAgent-<v>-source.zip) is the app and the engine's public code with the
-setup scripts: about 5 MB; setup.bat / setup.sh install the packages on the user's own Python.
+setup scripts: a few MB; setup.bat / setup.sh install the packages on the user's own Python.
 
-From the engine folder only its code goes in (ENGINE_DIRS, ENGINE_FILES): never its skills, MCP
-tools, config.ini, mcp_servers.json, data, notes or old copies; and the build stops if any file
-that goes in names this computer's home folder.
+Only files git tracks go in, as a fresh clone has them: what is only on this disk (notes, .env
+files, old copies, data) never does, wherever it lies. From the engine folder only its code goes in
+(ENGINE_DIRS, ENGINE_FILES): never its skills, MCP tools, config.ini, mcp_servers.json, data,
+notes or old copies. Every file that goes in passes scripts/check_private.py (no private path, key
+or token, no mention of this computer's folders), and nothing in the package may name the folder
+it was built in: the build stops otherwise.
 """
 from __future__ import annotations
 
@@ -52,7 +57,17 @@ PYTHONS = {
     "macos-x64": ("x86_64-apple-darwin", "6d7ef4efa1adf65f312e6e865040ce03ef8a4bd7e1b45415193295c9ffc0dbdd"),
     "linux-x64": ("x86_64-unknown-linux-gnu", "7e1adaea26c959d13aa1120be1ae62a1ea1bb52adcb382679fffe9217e22adff"),
 }
+# The AppImage's tools, pinned like Python: a numbered release and its sha256, since the
+# "continuous" builds change under the same name. The runtime is the first code that runs from
+# the AppImage; without --runtime-file appimagetool would fetch the latest one itself.
+APPIMAGETOOL = ("https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage",
+                "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0")
+APPIMAGE_RUNTIME = ("https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+                    "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d")
 APP_DIRS = ("sim_gui", "themes", "mcp-servers")
+# The English format guides in docs/ that the app hands to an AI (channels, extensions, schemes,
+# webhooks, themes): the app reads them from app/docs/. The user guide and its pictures stay online.
+APP_DOCS = re.compile(r"^docs/(?!GUIDE\.)[^/]+\.en\.md$")
 APP_FILES = ("main.py", "README.md", "LICENSE", "NOTICE", "requirements.txt", "requirements-engine.txt")
 SOURCE_EXTRA = ("setup.bat", "setup.sh", "start.bat", "start.sh", "start-console.bat", "start-cli.bat", "start-cli.sh",
                 "pyproject.toml")
@@ -63,7 +78,6 @@ ENGINE_FILES = ("__init__.py", "embed.py", "main.py", "auto_index.py", "requirem
 SKIP_NAMES = {"__pycache__", ".pytest_cache", "old", "Temp", "screenshots", "browser_tools_old", "md_anomaly_kit",
               "node_modules", ".git", ".venv"}
 SKIP_SUFFIXES = {".pyc", ".pyo", ".log", ".tmp", ".db", ".sqlite3", ".zip", ".7z"}
-TEXT_SUFFIXES = {".py", ".md", ".txt", ".json", ".ini", ".example", ".toml", ".yaml", ".yml", ".js", ".html", ".css", ".bat", ".sh"}
 
 
 def version() -> str:
@@ -104,58 +118,103 @@ def remove(path: Path):
         path.unlink()
 
 
-def copy_tree(source: Path, destination: Path, root: Path):
-    """source into destination, without caches, old copies or this computer's leftovers."""
-    destination.mkdir(parents=True, exist_ok=True)
-    for item in sorted(source.iterdir()):
-        if item.name in SKIP_NAMES or item.suffix.lower() in SKIP_SUFFIXES or item.name.startswith(".pytest"):
+def git_files(base: Path, names, others: bool = False) -> list[str]:
+    """The files git tracks under base among names (folders or files), relative to base; with
+    others, the ones it does not track instead (ignored files aside)."""
+    command = ["git", "-C", str(base), "ls-files", "-z", *(["--others", "--exclude-standard"] if others else []), "--", *names]
+    try:
+        listed = subprocess.run(command, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"{base} is not in a git checkout, or git is missing: a release takes only the files git "
+                         "tracks, so nothing that is only on this disk goes out") from error
+    return sorted(name for name in listed.decode("utf-8").split("\0") if name)
+
+
+def copy_tracked(base: Path, names, destination: Path, keep=None) -> int:
+    """The files git tracks under base among names into destination (as a fresh clone has them),
+    without caches or tools' leftovers; keep, when given, picks among them by their path."""
+    copied = 0
+    for name in git_files(base, names):
+        parts = name.split("/")
+        if any(part in SKIP_NAMES or part.startswith(".pytest") for part in parts) or Path(name).suffix.lower() in SKIP_SUFFIXES:
             continue
-        if item.is_symlink():
-            continue
-        target_path = destination / item.name
-        if item.is_dir():
-            target_path.mkdir(parents=True, exist_ok=True)
-            copy_tree(item, target_path, root)
-        else:
-            shutil.copy2(item, target_path)
+        source = base / name
+        if (keep and not keep(name)) or source.is_symlink() or not source.is_file():
+            continue  # a link, a submodule, or a file deleted from this disk
+        target_path = destination / name
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target_path)
+        copied += 1
+    left = len(git_files(base, names, others=True))
+    if left:
+        step(f"Left out {left} files in {base.name} that git does not track (git status lists them)")
+    return copied
 
 
 def put_app(folder: Path, extra=()):
     folder.mkdir(parents=True, exist_ok=True)
-    for name in (*APP_DIRS, *APP_FILES, *extra):
-        source = GUI / name
-        if source.is_dir():
-            copy_tree(source, folder / name, GUI)
-        elif source.is_file():
-            (folder / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, folder / name)
+    copy_tracked(GUI, (*APP_DIRS, *APP_FILES, *extra), folder)
+    copy_tracked(GUI, ("docs",), folder, keep=APP_DOCS.match)
 
 
 def put_engine(engine: Path, folder: Path):
-    if not (engine / "core" / "stream.py").is_file():
-        raise SystemExit(f"No engine at {engine}: give --engine the agent_sim folder")
+    if "core/stream.py" not in git_files(engine, ("core/stream.py",)):
+        raise SystemExit(f"No engine at {engine}: give --engine the agent_sim folder of a git checkout")
     folder.mkdir(parents=True, exist_ok=True)
-    for name in ENGINE_DIRS:
-        if (engine / name).is_dir():
-            copy_tree(engine / name, folder / name, engine)
-    for name in ENGINE_FILES:
-        if (engine / name).is_file():
-            shutil.copy2(engine / name, folder / name)
+    copy_tracked(engine, (*ENGINE_DIRS, *ENGINE_FILES), folder)
 
 
-def check_private(folder: Path, *also: Path):
-    """No file that goes out names this computer's home folder or where the sources live."""
-    needles = {str(Path.home()), str(GUI.parent), *map(str, also)}
-    needles |= {value.replace("\\", "/") for value in needles} | {value.replace("\\", "\\\\") for value in needles}
-    needles = {value.lower() for value in needles if len(value) > 3}
-    found = []
-    for path in folder.rglob("*"):
-        if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES and "site-packages" not in path.parts and "runtime" not in path.parts:
-            text = path.read_text(encoding="utf-8", errors="ignore").lower()
-            if any(needle in text for needle in needles):
-                found.append(str(path.relative_to(folder)))
+def private_check():
+    """scripts/check_private.py, the check every commit passes."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_private", GUI / "scripts" / "check_private.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_staged(app: Path, *also: Path):
+    """Every file that goes out, read whole, passes the commit check (scripts/check_private.py): no
+    private path, nothing that looks like a key or token, no mention of this computer's home folder,
+    the folder above the sources or the engine's folder (also)."""
+    check = private_check()
+    files = [(path.relative_to(app).as_posix(), path.read_bytes()) for path in sorted(app.rglob("*")) if path.is_file()]
+    found = check.problems(files, check.needles(*also))
     if found:
-        raise SystemExit("These files name this computer's folders and would go out with the release:\n  " + "\n  ".join(found))
+        raise SystemExit("These files would go out with the release and carry what stays on this computer:\n  "
+                         + "\n  ".join(found))
+
+
+def build_folder_spellings(stage: Path) -> list[bytes]:
+    text = str(stage)
+    return sorted({spelling.lower().encode("utf-8") for spelling in (text, text.replace("\\", "/"), text.replace("\\", "\\\\"))})
+
+
+def scrub_build_paths(root: Path, stage: Path) -> int:
+    """Nothing in the package may name the folder it was built in: on a developer's computer that
+    names their home folder or where the sources live. Bytecode is compiled without it
+    (compile_bytecode); bytecode that still names it is left out (Python compiles it again where
+    it runs), and so are the launchers pip made beside the bundled Python (they start a Python at
+    the build folder's path, which no other computer has, and nothing in the app starts them).
+    Anything else that names it stops the build."""
+    needles = build_folder_spellings(stage)
+    dropped, left = 0, []
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        data = path.read_bytes().lower()
+        if not any(needle in data for needle in needles):
+            continue
+        launcher = path.parent.name in {"bin", "Scripts"} and (data.startswith(b"#!") or (path.suffix == ".exe" and b"#!" in data))
+        if path.suffix == ".pyc" or launcher:
+            path.unlink()
+            dropped += 1
+        else:
+            left.append(path.relative_to(root).as_posix())
+    if left:
+        raise SystemExit("These files name the folder the build ran in and would go out with the release:\n  "
+                         + "\n  ".join(left))
+    return dropped
 
 
 def bundle_marker(app: Path, kind: str, where: str):
@@ -163,42 +222,82 @@ def bundle_marker(app: Path, kind: str, where: str):
                                                  "built": time.strftime("%Y-%m-%d")}, indent=2) + "\n", encoding="utf-8")
 
 
-def fetch_python(where: str, cache: Path) -> Path:
-    triple, expected = PYTHONS[where]
-    name = f"cpython-{PYTHON_VERSION}+{PYTHON_TAG}-{triple}-install_only_stripped.tar.gz"
-    path = cache / name
+def fetch(url: str, expected: str, path: Path, what: str) -> Path:
+    """url into path (kept as a cache), used only when it matches its pinned sha256."""
     if not path.is_file() or sha256(path) != expected:
-        cache.mkdir(parents=True, exist_ok=True)
-        url = f"https://github.com/astral-sh/python-build-standalone/releases/download/{PYTHON_TAG}/{name}"
-        step(f"Downloading Python {PYTHON_VERSION} for {where}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        step(f"Downloading {what}")
         partial = path.with_suffix(".part")
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "WorkroomAgent-build"}), timeout=120) as answer, \
                 partial.open("wb") as out:
             shutil.copyfileobj(answer, out)
         if sha256(partial) != expected:
             partial.unlink()
-            raise SystemExit(f"{name} does not match its pinned sha256")
+            raise SystemExit(f"{path.name} does not match its pinned sha256")
         partial.replace(path)
     return path
+
+
+def fetch_python(where: str, cache: Path) -> Path:
+    triple, expected = PYTHONS[where]
+    name = f"cpython-{PYTHON_VERSION}+{PYTHON_TAG}-{triple}-install_only_stripped.tar.gz"
+    url = f"https://github.com/astral-sh/python-build-standalone/releases/download/{PYTHON_TAG}/{name}"
+    return fetch(url, expected, cache / name, f"Python {PYTHON_VERSION} for {where}")
 
 
 def python_in(runtime: Path) -> Path:
     return runtime / "python" / ("python.exe" if sys.platform == "win32" else "bin/python3")
 
 
+def run_bundled(python: Path, *args: str, **options):
+    """The bundled Python, writing no bytecode of its own: bytecode written here would name the
+    build folder (compile_bytecode writes it without)."""
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **options.pop("env", {})}
+    return subprocess.run([str(python), "-B", *args], env=env, **options)
+
+
+_LOCK = None
+
+
+def lock_module():
+    """packaging/lock.py (the package locks), loaded from beside this file however it was started."""
+    global _LOCK
+    if _LOCK is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("workroom_agent_lock", PACKAGING / "lock.py")
+        _LOCK = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_LOCK)
+    return _LOCK
+
+
+def bundle_requirements(engine: Path) -> list[str]:
+    """What the builds install: the app's and the engine's requirements, RAG included (the app's
+    settings offer it), as setup.bat installs them."""
+    lock = lock_module()
+    return lock.bundle_requirements(engine)
+
+
+# pip as the builds run it: only what the lock names (no dependency of its own choosing), each file
+# checked against the lock's sha256, wheels only (nothing is built from source on the build machine).
+LOCKED = ("--require-hashes", "--only-binary=:all:", "--no-deps")
+
+
+def check_locks():
+    """The locks match the requirements in place (packaging/lock.py), or the build stops."""
+    lock = lock_module()
+    found = lock.stale()
+    if found:
+        raise SystemExit("These package locks were made from other requirements than the ones now in place: "
+                         + ", ".join(found) + ". Run python packaging/lock.py and commit packaging/locks/.")
+
+
 def install_packages(python: Path, engine: Path, work: Path):
-    """The app's and the engine's packages into the bundled Python, as setup.bat installs them."""
-    lines = []
-    # The builds carry RAG too: the app's settings offer it.
-    for source in (GUI / "requirements.txt", engine / "requirements.txt", engine / "requirements-rag.txt"):
-        for line in source.read_text(encoding="utf-8").splitlines():
-            if line.strip() and not line.lstrip().startswith(("#", "-r")):
-                lines.append(line.strip())
-    wanted = work / "requirements-bundle.txt"
-    wanted.write_text("\n".join(dict.fromkeys(lines)) + "\n", encoding="utf-8")
-    step(f"Installing {len(lines)} requirements into the bundled Python")
-    subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
-                    "--no-cache-dir", "-r", str(wanted)], check=True)
+    """The app's and the engine's packages into the bundled Python, as its lock names them."""
+    lock = lock_module()
+    locked = lock.lock_path("bundle", target())
+    step(f"Installing the bundled Python's packages ({locked.name})")
+    run_bundled(python, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                "--no-cache-dir", "--no-compile", *LOCKED, "-r", str(locked), check=True)
 
 
 def install_mcp_packages(python: Path, app: Path):
@@ -210,10 +309,21 @@ def install_mcp_packages(python: Path, app: Path):
         remove(server / "packages")  # never this computer's copy
         if (name == "desktop-pilot" and sys.platform == "darwin") or not (server / "requirements.txt").is_file():
             continue
-        step(f"Installing {name}'s own packages")
-        subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
-                        "--no-cache-dir", "--target", str(server / "packages"), "-r", str(server / "requirements.txt")],
-                       check=True)
+        lock = lock_module()
+        locked = lock.lock_path(f"mcp-{name}", target())
+        step(f"Installing {name}'s own packages ({locked.name})")
+        run_bundled(python, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                    "--no-cache-dir", "--no-compile", *LOCKED, "--target", str(server / "packages"), "-r",
+                    str(locked), check=True)
+
+
+def compile_bytecode(python: Path, site: Path, root: Path):
+    """The installed packages' bytecode, so the app starts quickly even from a read-only AppImage or
+    DMG, compiled with paths relative to the package (pip would write the build folder's own path
+    into every file; Python puts the real path in when it loads them)."""
+    step("Compiling the packages' bytecode")
+    run_bundled(python, "-m", "compileall", "-q", "-j", "0", "-d", site.relative_to(root).as_posix(), str(site),
+                stdout=subprocess.DEVNULL)
 
 
 # Parts of Qt the app never loads: its tools, files for building against it, and whole modules.
@@ -251,16 +361,29 @@ def prune_qt(site: Path) -> int:
 
 def smoke(python: Path, root: Path):
     step("Starting the build once (packaging/smoke.py)")
-    env = {**os.environ, "PYTHONNOUSERSITE": "1", "QT_QPA_PLATFORM": "offscreen"}
+    # No bytecode from this run: it would name the build folder (the app and the engine it starts
+    # take PYTHONDONTWRITEBYTECODE; what still gets written is left out by scrub_build_paths).
+    env = {**os.environ, "PYTHONNOUSERSITE": "1", "QT_QPA_PLATFORM": "offscreen", "PYTHONDONTWRITEBYTECODE": "1"}
     env.pop("PYTHONPATH", None)
-    subprocess.run([str(python), "-I", str(PACKAGING / "smoke.py"), "--root", str(root)], check=True, env=env)
+    subprocess.run([str(python), "-I", "-B", str(PACKAGING / "smoke.py"), "--root", str(root)], check=True, env=env)
 
 
 def zip_folder(folder: Path, out: Path, top: str):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in sorted(folder.rglob("*")):
-            if path.is_file():
-                archive.write(path, f"{top}/{path.relative_to(folder).as_posix()}")
+            if not path.is_file():
+                continue
+            name = f"{top}/{path.relative_to(folder).as_posix()}"
+            if path.suffix == ".sh":
+                # Unpacked on macOS or Linux, ./setup.sh and ./start.sh must run, wherever the archive
+                # was made: the bit is set here (Windows keeps none) and marked as a Unix one, which
+                # unzip and the Finder honour.
+                info = zipfile.ZipInfo.from_file(path, name)
+                info.create_system = 3
+                info.external_attr = (stat.S_IFREG | 0o755) << 16
+                archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            else:
+                archive.write(path, name)
 
 
 def tar_folder(folder: Path, out: Path, top: str):
@@ -385,10 +508,10 @@ def linux(stage: Path, out: Path, icons: dict, made: list):
     step(f"Packing {archive.name}")
     tar_folder(root, archive, SLUG)
     made.append(archive)
-    appimagetool = tool("appimagetool", "appimagetool-x86_64.AppImage")
-    if not appimagetool:
-        step("appimagetool not found: no AppImage this time")
-        return
+    cache = out / "cache"
+    appimagetool = fetch(*APPIMAGETOOL, cache / "appimagetool-1.9.1-x86_64.AppImage", "appimagetool")
+    appimagetool.chmod(0o755)
+    runtime_file = fetch(*APPIMAGE_RUNTIME, cache / "appimage-runtime-20251108-x86_64", "the AppImage runtime")
     appdir = stage / f"{SLUG}.AppDir"
     shutil.copytree(root, appdir, symlinks=True)
     bundle_marker(appdir / "app", "appimage", "linux-x64")
@@ -399,13 +522,16 @@ def linux(stage: Path, out: Path, icons: dict, made: list):
     (appdir / "workroom-agent.desktop").write_text(desktop.format(exec="workroom-agent", icon="workroom-agent"), encoding="utf-8")
     image = out / f"{SLUG}-{v}-linux-x64.AppImage"
     step(f"Building {image.name}")
-    subprocess.run([appimagetool, str(appdir), str(image)], check=True, env={**os.environ, "ARCH": "x86_64"})
+    # APPIMAGE_EXTRACT_AND_RUN: appimagetool is an AppImage itself and runs without FUSE this way.
+    subprocess.run([str(appimagetool), "--runtime-file", str(runtime_file), str(appdir), str(image)], check=True,
+                   env={**os.environ, "ARCH": "x86_64", "APPIMAGE_EXTRACT_AND_RUN": "1"})
     made.append(image)
 
 
 # The two kinds -------------------------------------------------------------------------------
 def full(args) -> list[Path]:
     where = target()
+    check_locks()
     stage = args.out / f"stage-{where}"
     remove(stage)
     root = stage / SLUG
@@ -418,15 +544,17 @@ def full(args) -> list[Path]:
     python = python_in(runtime)
     put_app(root / "app")
     put_engine(args.engine, root / "app" / "agent_sim")
-    check_private(root, args.engine)
+    check_staged(root / "app", args.engine)
     install_packages(python, root / "app" / "agent_sim", stage)
     install_mcp_packages(python, root / "app")
     site = next(runtime.rglob("site-packages"))
     step(f"Left out of Qt what the app never loads: {prune_qt(site) / 1e6:.0f} MB")
+    compile_bytecode(python, site, root)
     smoke(python, root)
     # What the smoke test and pip left beside the sources (caches of this machine's paths).
     for cache in (root / "app").rglob("__pycache__"):
         remove(cache)
+    step(f"Left out {scrub_build_paths(root, stage)} files that named the build folder (bytecode, pip's launchers)")
     from icon import write as write_icons
     icons = write_icons(stage / "icons")
     made: list[Path] = []
@@ -451,7 +579,7 @@ def source(args) -> list[Path]:
         remove(root / "app" / "mcp-servers" / name / "packages")  # setup installs them
     # The app finds the engine inside its own folder, as in a checkout: app/agent_sim/.
     put_engine(args.engine, root / "app" / "agent_sim")
-    check_private(root, args.engine)
+    check_staged(root / "app", args.engine)
     bundle_marker(root / "app", "source", "any")
     (root / "README.txt").write_text(
         "Workroom Agent (light archive)\n\nNeeds Python 3.11+ and Chrome or Edge.\n\n"

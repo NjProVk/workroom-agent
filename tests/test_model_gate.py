@@ -137,3 +137,37 @@ def test_a_stop_request_does_not_outlive_the_answer(monkeypatch):
     stop.request()
     stop.at -= stop.FRESH + 1
     assert not stop.take()
+
+
+def test_an_event_stream_with_crlf_line_ends_is_read_as_it_comes():
+    # Events were found only by "\n\n": a server ending its lines with CRLF had its whole answer held
+    # back until the end. A CR at the very end of a piece waits for the LF that may follow.
+    from sim_gui.engine.model_gate import lf
+    first, carry = lf(b'data: {"a": 1}\r\n\r')
+    assert first == b'data: {"a": 1}\n' and carry == b"\r"
+    second, carry = lf(b'\ndata: [DONE]\r\n\r\n', carry)
+    assert first + second == b'data: {"a": 1}\n\ndata: [DONE]\n\n' and carry == b""
+    assert lf(b"data: x\n\n") == (b"data: x\n\n", b"")
+
+
+def test_background_commands_end_with_their_engine():
+    import subprocess
+    import sys
+    import time
+    from agent_sim.core.background_tasks import BackgroundTask, BackgroundTaskManager
+    tasks = BackgroundTaskManager()
+    # The manager's own start needs the console tool's setup; a stand-in task shows the stop.
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        import threading
+        task = BackgroundTask.__new__(BackgroundTask)
+        task.__dict__.update(process=process, done=threading.Event(), status="running", error="")
+        tasks.tasks["t1"] = task
+        assert tasks.stop_all() == 1
+        deadline = time.monotonic() + 10
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert process.poll() is not None
+    finally:
+        if process.poll() is None:
+            process.kill()

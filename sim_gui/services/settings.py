@@ -5,11 +5,12 @@ import configparser
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .secrets import forget_key, protect, unprotect
+from .secrets import KEYRING_USER, forget_key, protect, unprotect
 from . import external_models, icons, research, sampling, schedules, themes
 from .skills import list_skills
 from .mcp import approval_rules, bundled_servers, configured_servers
@@ -94,6 +95,9 @@ DEFAULTS = {
     "sampling": {}, "sampling_extra": "", "single_model_stream": True,
     "disabled_tools": [], "mcp_overrides": {}, "mcp_approvals": [],
     "permission_allow": [], "permission_ask": [], "permission_deny": [],
+    # Addresses on this computer or the local network the agent's internet tools reach without
+    # asking: host, host:port, [IPv6]:port or a network such as 192.168.1.0/24.
+    "web_allow_hosts": [],
     "workspaces": [], "active_workspace": "", "collapsed_workspaces": [],
     "pinned_panels": [], "shortcuts": {},
     "subagents_enabled": False, "subagents_allow_mcp": False, "subagents_allow_tools": True,
@@ -295,6 +299,10 @@ PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use
                 "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens")
 PROFILE_PREFIXES = ("subagents_",)
 TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
+# A local address the agent may reach (Settings -> Permissions): host, host:port, [IPv6]:port, an
+# IPv6 address, or a network such as 192.168.1.0/24 (the network server's AGENT_WEB_ALLOW_HOSTS).
+LOCAL_ADDRESS = re.compile(r"\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]{1,253}(?::\d{1,5})?"
+                           r"|[0-9A-Fa-f:.]{2,45}(?:/\d{1,3})?")
 TELEGRAM_CHAT = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,63}")
 TELEGRAM_TOKEN = re.compile(r"\d{5,20}:[A-Za-z0-9_-]{30,60}")
 TELEGRAM_KEYRING = "telegram_token"
@@ -310,13 +318,25 @@ ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "mode
                "max_tool_concurrency", "keep_turn_tools"}
 
 
-def atomic_json(path: Path, value: dict) -> None:
+def atomic_json(path: Path, value: dict, keep_previous: bool = False) -> None:
+    """The file written whole or not at all: a new copy beside it, flushed to the disk, then put in
+    its place. keep_previous: the copy it replaces stays as <name>.bak, a way back when the new one
+    turns out unreadable."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    with open(temporary, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(value, ensure_ascii=False, indent=2))
+        stream.flush()
+        os.fsync(stream.fileno())  # on the disk before it replaces the old one, not only in a cache
     if os.name != "nt":
         # Settings may hold a key and chats hold private text: owner only.
         os.chmod(temporary, 0o600)
+    if keep_previous and path.exists():
+        try:
+            json.loads(path.read_text(encoding="utf-8"))  # only a readable copy is worth keeping
+            shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
+        except (OSError, ValueError):
+            pass
     temporary.replace(path)
 
 
@@ -482,10 +502,19 @@ class Settings:
         if self.path.exists():
             try:
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(saved, dict):
+                    raise ValueError("settings.json must contain an object")
             except (ValueError, OSError) as exc:
-                raise ValueError(f"Cannot read {self.path}: {exc}") from exc
-            if not isinstance(saved, dict):
-                raise ValueError("settings.json must contain an object")
+                # A damaged file (a crash or a full disk while it was written) does not stop the app:
+                # the copy kept before the last write takes its place, and the damaged one is kept.
+                backup = self.path.with_suffix(".json.bak")
+                try:
+                    saved = json.loads(backup.read_text(encoding="utf-8"))
+                    if not isinstance(saved, dict):
+                        raise ValueError("not an object")
+                except (ValueError, OSError):
+                    raise ValueError(f"Cannot read {self.path}: {exc}") from exc
+                shutil.copyfile(self.path, self.path.with_suffix(".json.damaged"))
         engine = Path(engine_path) if engine_path else saved_engine(str(saved.get("engine_path") or ""))
         self.values.update(engine_defaults(engine))
         self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
@@ -661,6 +690,11 @@ class Settings:
         for key in ("permission_allow", "permission_ask", "permission_deny", "collapsed_workspaces"):
             if not isinstance(candidate[key], list) or not all(isinstance(row, str) and len(row) <= 400 for row in candidate[key]):
                 raise ValueError(f"Invalid {key}")
+        hosts = candidate["web_allow_hosts"]
+        if not isinstance(hosts, list) or len(hosts) > 200 or not all(
+                isinstance(row, str) and LOCAL_ADDRESS.fullmatch(row.strip()) for row in hosts):
+            raise ValueError("Invalid local addresses")
+        candidate["web_allow_hosts"] = list(dict.fromkeys(row.strip().lower() for row in hosts))
         approval_rules(candidate["mcp_approvals"])
         candidate["custom_prompts"] = clean_prompts(candidate["custom_prompts"])
         from sim_gui.services import commands
@@ -701,7 +735,7 @@ class Settings:
         if updates.get("clear_api_key"):
             forget_key(candidate.pop("protected_key", ""))
         if updates.get("api_key", "").strip():
-            candidate["protected_key"] = protect(updates["api_key"].strip())
+            candidate["protected_key"] = protect(updates["api_key"].strip(), KEYRING_USER)
         if updates.get("clear_telegram_token"):
             forget_key(candidate.pop("protected_telegram_token", ""), TELEGRAM_KEYRING)
         token = str(updates.get("telegram_token") or "").strip()
@@ -709,13 +743,13 @@ class Settings:
             if not TELEGRAM_TOKEN.fullmatch(token):
                 raise ValueError("Telegram bot token: the 123456789:ABC… line from @BotFather")
             candidate["protected_telegram_token"] = protect(token, TELEGRAM_KEYRING)
-        atomic_json(self.path, candidate)
+        atomic_json(self.path, candidate, keep_previous=True)
         self.values = candidate
         return self.public()
 
     # Settings profiles: saved sets of settings to switch between -------------------------------
     def keep(self):
-        atomic_json(self.path, self.values)
+        atomic_json(self.path, self.values, keep_previous=True)
         return self.public()
 
     def save_profile(self, name, identifier=""):
@@ -751,8 +785,9 @@ class Settings:
             raise ValueError("No such profile")
         self.save(dict(row["values"]))  # checked like any change of settings
         if row.get("protected_key"):
+            key = unprotect(row["protected_key"])
             forget_key(self.values.pop("protected_key", ""))
-            self.values["protected_key"] = protect(unprotect(row["protected_key"]))
+            self.values["protected_key"] = protect(key, KEYRING_USER)
         self.values["active_profile"] = identifier
         return self.keep()
 

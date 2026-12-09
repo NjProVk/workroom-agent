@@ -29,7 +29,11 @@ for server in $servers; do
 done
 chmod +x start.sh start-cli.sh 2>/dev/null || true
 # In a git checkout: every commit is checked for private files first (scripts/check_private.py).
-if [ -d .git ]; then git config core.hooksPath .githooks 2>/dev/null || true; fi
+# git runs no hook that lacks the executable bit, so the hook gets it here too.
+if [ -d .git ]; then
+  chmod +x .githooks/pre-commit 2>/dev/null || true
+  git config core.hooksPath .githooks 2>/dev/null || true
+fi
 echo
 echo "Ready. Run ./start.sh (the window) or ./start-cli.sh (the console without it)"
 if [ "$(uname)" = "Darwin" ]; then

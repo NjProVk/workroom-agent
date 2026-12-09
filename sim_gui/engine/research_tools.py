@@ -114,10 +114,18 @@ class Research:
                 self.user_hosts.add((urlsplit(url).hostname or "").lower())
 
     def tool_result(self, payload):
-        """Any tool's result: the addresses in it are ones the agent has really seen."""
-        if isinstance(payload, dict) and payload.get("name") not in TOOLS:
-            for url in research.urls_in(str(payload.get("result") or "")[:300000]):
-                self.see(url)
+        """Another tool's result: the addresses in it count as really seen only when they came from
+        outside the model's hands, from an MCP server (a search, a browser) or from the user's answer
+        to ask_user. A file the agent read or a command's output can carry an address the model wrote
+        itself (a secret in its query) and read_pages would fetch it."""
+        if not isinstance(payload, dict) or payload.get("name") in TOOLS:
+            return
+        name = str(payload.get("name") or "")
+        from agent_sim.core.tool_meta import get_tool_meta
+        if name != "ask_user" and not get_tool_meta(name).is_mcp:
+            return
+        for url in research.urls_in(str(payload.get("result") or "")[:300000]):
+            self.see(url)
 
     def known(self, url):
         key = research.url_key(url)
@@ -369,7 +377,7 @@ class Research:
         number = max((int(row.get("n") or 0) for row in self.notes), default=0) + 1
         self.notes.append({"n": number, "fact": fact, "url": url, "quote": quote, "checked": checked,
                            "title": (self.read.get(key) or {}).get("title", ""), "at": int(time.time())})
-        self.see(url)
+        # A note's address is the model's own words: it never makes a page one read_pages may fetch.
         try:
             atomic_json(self.path, self.notes)
         except OSError:

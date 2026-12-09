@@ -62,8 +62,10 @@ def installer_for(release: dict) -> dict | None:
 
 def download(asset: dict, folder: Path, progress=None) -> Path:
     """The asset into folder, checked against GitHub's sha256; a mismatch leaves nothing behind."""
-    if not str(asset.get("url", "")).startswith("https://github.com/"):
-        raise ValueError("The update is not on github.com")
+    # This repository's own releases only: an address of another repository on github.com is not
+    # an update of this app, whatever the release list says.
+    if not str(asset.get("url", "")).startswith(f"https://github.com/{REPOSITORY}/releases/download/"):
+        raise ValueError("The update is not among this app's releases on github.com")
     expected = str(asset.get("digest", "")).partition(":")[2].lower()
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise ValueError("GitHub gave no digest for this file")

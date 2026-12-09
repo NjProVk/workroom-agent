@@ -50,6 +50,33 @@ def models_url(url: str) -> str:
     return base + ("/models" if base.endswith("/v1") else "/v1/models")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A request that carries a key goes nowhere else: urllib would send the key on to wherever a
+    redirect points, another host included."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+KEYED = urllib.request.build_opener(_NoRedirect)
+
+
+def same_origin(first, second) -> bool:
+    """Whether two addresses name the same server (scheme, host and port): a key stored for one is
+    only ever sent to it."""
+    from urllib.parse import urlsplit
+
+    def origin(value):
+        parts = urlsplit(str(value or "").strip())
+        try:
+            port = parts.port or {"http": 80, "https": 443}.get(parts.scheme.lower())
+        except ValueError:
+            port = None
+        return parts.scheme.lower(), (parts.hostname or "").lower(), port
+    one = origin(first)
+    return bool(one[1]) and one == origin(second)
+
+
 def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
     """The server's models, or why it did not answer. The key never goes into the error."""
     if not str(url).startswith(("http://", "https://")):
@@ -58,7 +85,7 @@ def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
     if key:
         headers["Authorization"] = "Bearer " + key
     try:
-        with urllib.request.urlopen(urllib.request.Request(models_url(url), headers=headers), timeout=timeout) as answer:
+        with KEYED.open(urllib.request.Request(models_url(url), headers=headers), timeout=timeout) as answer:
             data = json.loads(answer.read(4_000_000))
     except urllib.error.HTTPError as exc:
         reason = {401: "the key was refused", 403: "the key may not list models"}.get(exc.code, f"HTTP {exc.code}")

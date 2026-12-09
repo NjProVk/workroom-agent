@@ -68,10 +68,16 @@ RETRY = ("Your reply did not use the required form. Reply again now, with one of
          "instructions at the very start, and nothing before it.")
 
 
+# What may stand before the verdict: markup a model wraps it in (bold, a heading, a quote).
+LEAD = re.compile(r"[\s*_#>`\"'«»“”\-–—]*")
+
+
 def parse(text):
-    """The verdict and its text, or None when the reply has none of the forms."""
+    """The verdict and its text, or None when the reply does not start with one of the forms. Only
+    the start counts: an "ALLOW:" quoted from the subagent's command, or one in the middle of a
+    deliberation that ran out of tokens, must never approve anything."""
     text = THINK.sub("", str(text or "")).strip()
-    match = MARK.search(text)
+    match = MARK.match(text, LEAD.match(text).end())
     if not match:
         return None
     word = match.group(1).upper().replace(" ", "_")
@@ -172,7 +178,8 @@ class ParentDesk:
             return contextvars.Context().run(call, rows)
         try:
             content, reasoning = ask(messages)
-            found = parse(content) or (parse(reasoning[-2000:]) if not content else None)
+            # The reasoning is never read for an approval: a verdict there was not given.
+            found = parse(content) or (parse(reasoning[-2000:]) if not content and purpose == "question" else None)
             if found is None:
                 # One reminder of the form; small models often answer in prose first.
                 content, reasoning = ask([*messages, AIMessage(content=content or "(no answer)"), HumanMessage(content=RETRY)])

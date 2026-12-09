@@ -102,8 +102,11 @@ def file_text(data):
 LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra",
                 # The engine's texts follow the interface's language with each message.
                 "language",
-                # Permission rules are pushed to running engines ("deny always" on a card, Settings).
-                "permission_allow", "permission_ask", "permission_deny"}
+                # Permission rules are pushed to running engines ("deny always" on a card, Settings),
+                # and so are the local addresses the agent may reach.
+                "permission_allow", "permission_ask", "permission_deny", "web_allow_hosts"}
+# What push_permissions sends to running engines when it changes.
+PUSHED_RULES = ("permission_allow", "permission_ask", "permission_deny", "web_allow_hosts")
 # A turn ended by these is the network's or the model server's fault: it may be tried again.
 NETWORK_ERROR = re.compile(
     r"connect(ion)?[ _]?(error|refused|reset|aborted|closed)|APIConnectionError|ConnectError|ConnectTimeout|"
@@ -201,6 +204,8 @@ class Task(QRunnable):
 # options (tests/test_settings_reach.py checks that no setting the engine reads is in here).
 # Messages of one chat that compaction keeps word for word, and how long one may be.
 PIN_LIMIT, PIN_CHARS = 30, 20000
+# What the MCP editor shows in place of a stored environment value or header (a token).
+MCP_MASK = "********"
 PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
@@ -355,7 +360,8 @@ class Bridge(QObject):
         self.probe_queue = []
         self.pool = QThreadPool(self)
         self.flush_timer = QTimer(self)
-        self.flush_timer.timeout.connect(self.flush)
+        self.saved_size, self.saved_at = {}, {}  # each chat's last write: its size, and when
+        self.flush_timer.timeout.connect(lambda: self.flush(force=False))
         self.flush_timer.start(2000)
         self.ui_timer = QTimer(self)
         self.ui_timer.timeout.connect(self.publish_dirty)
@@ -528,7 +534,11 @@ class Bridge(QObject):
         return round(1000 / max(5, min(60, int(self.settings.values["render_fps"]))))
 
     def worker_options(self):
-        options = {key: value for key, value in self.settings.values.items() if key not in PAGE_ONLY}
+        # No stored secret goes to the engine, nor into the options every chat saves and exports
+        # (paired phones, channel and webhook tokens): the engine needs none of them. Nor the phone
+        # page's own settings, whose change would restart every idle engine with its background work.
+        options = {key: value for key, value in self.settings.values.items()
+                   if key not in PAGE_ONLY and not key.startswith(("protected_", "phone_"))}
         # The turn's timeline is kept while its tab (a built-in extension) is on.
         options["turn_timeline"] = "turn-timeline" not in (self.settings.values.get("builtin_extensions_off") or [])
         # The engine only learns whether it may offer send_notification; the app sends the messages,
@@ -590,14 +600,14 @@ class Bridge(QObject):
     def update_configuration(self, updates):
         before = self.restart_options()
         rules = self.settings.values["mcp_approvals"]
-        permissions = [list(self.settings.values[key]) for key in ("permission_allow", "permission_ask", "permission_deny")]
+        permissions = [list(self.settings.values[key]) for key in PUSHED_RULES]
         key = self.settings.values.get("protected_key")
         self.settings.save(updates)
         if before != self.restart_options() or key != self.settings.values.get("protected_key"):
             self.configuration_revision += 1
         if rules != self.settings.values["mcp_approvals"]:
             self.push_approvals()
-        if permissions != [self.settings.values[key] for key in ("permission_allow", "permission_ask", "permission_deny")]:
+        if permissions != [self.settings.values[key] for key in PUSHED_RULES]:
             self.push_permissions()
         self.ui_timer.setInterval(self.render_interval())
         self.phone.apply()  # switched on or off, or moved to another port
@@ -683,7 +693,7 @@ class Bridge(QObject):
             data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         except ValueError:
             raise ValueError("This is not a Workroom Agent settings file") from None
-        updates, schemes = settings_transfer.read(data, DEFAULTS)
+        updates, schemes = settings_transfer.read(data, DEFAULTS, self.settings.values)
         result = self.update_configuration(updates)
         taken = 0
         for row in schemes[:100]:
@@ -765,11 +775,11 @@ class Bridge(QObject):
         if method == "profile_apply":
             before = self.restart_options()
             key = self.settings.values.get("protected_key")
-            permissions = [list(self.settings.values[name]) for name in ("permission_allow", "permission_ask", "permission_deny")]
+            permissions = [list(self.settings.values[name]) for name in PUSHED_RULES]
             self.settings.apply_profile(identifier)
             if before != self.restart_options() or key != self.settings.values.get("protected_key"):
                 self.configuration_revision += 1
-            if permissions != [self.settings.values[name] for name in ("permission_allow", "permission_ask", "permission_deny")]:
+            if permissions != [self.settings.values[name] for name in PUSHED_RULES]:
                 self.push_permissions()
         elif method == "profile_save":
             self.settings.save_profile(args.get("name"), identifier)
@@ -785,8 +795,8 @@ class Bridge(QObject):
         values = self.settings.values
         for identifier, process in self.processes.items():
             process.write({"type": "permission_rules", "allow": values["permission_allow"], "ask": values["permission_ask"],
-                           "deny": values["permission_deny"]})
-            for key in ("permission_allow", "permission_ask", "permission_deny"):
+                           "deny": values["permission_deny"], "web_allow_hosts": values["web_allow_hosts"]})
+            for key in PUSHED_RULES:
                 if identifier in self.process_options:
                     self.process_options[identifier][key] = values[key]
 
@@ -911,6 +921,10 @@ class Bridge(QObject):
         task = str(payload.get("task", "")).strip()
         if not task:
             raise ValueError("The session needs a task")
+        if task.startswith("/"):
+            # A slash command is the user's to type (/permissions, /mcp allow ...), never a task
+            # the agent hands over: the new chat gets it as words, not as a command.
+            task = "Task: " + task
         roots = [Path(parent["project"]).resolve(), *(Path(folder).resolve() for folder in self.extra_folders(parent))]
         folder = str(payload.get("folder") or "").strip()
         target = Path(folder).expanduser() if folder else roots[0]
@@ -1140,11 +1154,22 @@ class Bridge(QObject):
                 self.dirty_agents.pop(identifier, None)
         self.ui_dirty.clear()
 
-    def flush(self):
+    def flush(self, force=True):
+        """Dirty chats to the database. The timer's flush (force False) spares a large chat that is
+        still streaming: writing it whole every two seconds stalls the window, so it is saved every
+        fifteen seconds then, and in full when its turn ends."""
+        moment = time.monotonic()
         for identifier in list(self.dirty):
-            if identifier in self.sessions:
-                self.store.save_later(self.sessions[identifier])
-        self.dirty.clear()
+            session = self.sessions.get(identifier)
+            if session is None:
+                self.dirty.discard(identifier)
+                continue
+            if (not force and session.get("status") == "running" and self.saved_size.get(identifier, 0) > 2_000_000
+                    and moment - self.saved_at.get(identifier, 0) < 15):
+                continue
+            self.saved_size[identifier] = self.store.save_later(session) or 0
+            self.saved_at[identifier] = moment
+            self.dirty.discard(identifier)
 
     @Slot(str)
     def request(self, raw):
@@ -1223,8 +1248,11 @@ class Bridge(QObject):
                 row = dict(args.get("service") or {})
                 builtin = next((item for item in research.BUILTIN_SERVICES if item["id"] == row.get("builtin")), None)
                 service = builtin or research.normal_service(row)
-                key = str(row.get("api_key") or "").strip() or research.service_keys(
+                stored = next((item for item in self.settings.values["research_services"] if item.get("id") == service["id"]), {})
+                # The stored key goes only to the address it was saved with.
+                key = str(row.get("api_key") or "").strip() or (research.service_keys(
                     self.settings.values["research_services"]).get(service["id"], "")
+                    if builtin or providers.same_origin(service.get("url"), stored.get("url")) else "")
                 query = str(args.get("query") or "").strip()[:200] or "open source"
                 self.background(identifier, lambda: research.try_service(service, query, key))
             elif method == "mcp_import":
@@ -1239,16 +1267,32 @@ class Bridge(QObject):
                     raise ValueError("Invalid MCP server name")
                 overrides = {**self.settings.values["mcp_overrides"]}
                 action = args.get("action")
+                servers = configured_servers(self.settings.values["engine_path"], overrides)
                 if action == "get":
-                    servers = configured_servers(self.settings.values["engine_path"], overrides)
-                    self.reply(identifier, servers.get(name))
+                    # The editor gets the names of the environment variables and headers, never their
+                    # values (tokens): a value left as the mask keeps what is stored.
+                    found = servers.get(name)
+                    if isinstance(found, dict):
+                        found = {**found, **{part: {key: MCP_MASK for key in (found.get(part) or {})}
+                                             for part in ("env", "headers") if isinstance(found.get(part), dict)}}
+                    self.reply(identifier, found)
                     return
                 if action == "restore":
                     overrides.pop(name, None)
                 elif action == "remove":
                     overrides[name] = None
                 else:
-                    overrides[name] = server_config(args["config"])
+                    config = server_config(args["config"])
+                    stored = servers.get(name) or {}
+                    for part in ("env", "headers"):
+                        for key, value in list((config.get(part) or {}).items()):
+                            if value == MCP_MASK:
+                                kept = (stored.get(part) or {}).get(key)
+                                if kept is None:
+                                    del config[part][key]
+                                else:
+                                    config[part][key] = kept
+                    overrides[name] = config
                 enabled = self.settings.values["mcp_enabled"]
                 if action == "remove":
                     enabled = [server for server in enabled if server != name]
@@ -1266,13 +1310,24 @@ class Bridge(QObject):
             elif method == "external_test":
                 profile = dict(args.get("profile") or {})
                 # A key typed on the page and not saved yet, else the stored one.
-                key = str(profile.pop("api_key", "") or "").strip() or external_models.keys(
+                stored = next((item for item in self.settings.values["external_agents"] if item.get("id") == profile.get("id")), {})
+                # The stored key goes only to the server it was saved for.
+                key = str(profile.pop("api_key", "") or "").strip() or (external_models.keys(
                     self.settings.values["external_agents"]).get(str(profile.get("id")), "")
+                    if providers.same_origin(profile.get("host"), stored.get("host")) else "")
                 self.background(identifier, lambda: external_models.test(profile, key))
             elif method == "server_metrics":
                 from .services.server_metrics import fetch
                 host, key = self.settings.values["ollama_host"], self.settings.api_key()
                 self.background(identifier, lambda: fetch(host, key))
+            elif method == "allow_local_address":
+                # "Always" on a local address card: kept in Settings -> Permissions, and every
+                # running chat may reach it at once.
+                address = str(args.get("address") or "").strip().lower()
+                listed = list(self.settings.values["web_allow_hosts"])
+                if address and address not in listed:
+                    self.update_configuration({"web_allow_hosts": [*listed, address]})
+                self.reply(identifier, True)
             elif method == "mcp_allow":
                 rule = {"server": str(args["server"]), "tool": str(args["tool"]), "args": args.get("args")}
                 # Allowing a tool from the card also lifts its exception from the server's allow-all.
@@ -1670,7 +1725,8 @@ class Bridge(QObject):
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":
                 url, key = str(args.get("url") or "").strip(), str(args.get("key") or "").strip()
-                if not key and args.get("saved_key"):
+                # The stored key goes only to the server it was saved for, whatever address the page names.
+                if not key and args.get("saved_key") and providers.same_origin(url, self.settings.values.get("ollama_host")):
                     key = self.settings.api_key()
                 self.background(identifier, lambda: providers.list_models(url, key))
             elif method == "setup_finish":
@@ -1877,10 +1933,18 @@ class Bridge(QObject):
             raise ValueError("Choose an existing project folder first")
         current = self.worker_options()
         current["configuration_revision"] = self.configuration_revision
+        # A message the app sends by itself (a background command's end, a retry, a goal's next step,
+        # a check's fix, a phone's or a schedule's message) names no mode or model: the chat keeps its
+        # own, never the app-wide ones, which could be laxer than what the user chose for this chat.
+        chosen = (session or {}).get("options") or {}
         if args.get("model"):
             current["model"] = str(args["model"])
+        elif chosen.get("model"):
+            current["model"] = str(chosen["model"])
         if args.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
             current["permission_mode"] = args["permission_mode"]
+        elif chosen.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
+            current["permission_mode"] = chosen["permission_mode"]
         # A scheme's block keeps its own tools, MCP and subagents, whoever writes to its chat.
         for key, value in ((session or {}).get("overrides") or {}).items():
             if key in OVERRIDABLE:
@@ -2933,7 +2997,8 @@ class Bridge(QObject):
         return session
 
     # Answers written again, and their variants --------------------------------------------------
-    VARIANT_KEYS = ("blocks", "at", "elapsed", "usage", "turn_files", "interrupted", "cancelled", "complete", "reverted")
+    VARIANT_KEYS = ("blocks", "at", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
+                    "reverted")
 
     @classmethod
     def variant_of(cls, answer):
@@ -3264,7 +3329,7 @@ class Bridge(QObject):
         view = question.get("view") or {}
         lines = self.card_heading(session, question, "telegramApproval") + ["", str(view.get("title") or "").strip()]
         rows = [row for row in view.get("rows") or [] if isinstance(row, (list, tuple)) and len(row) == 2][:10]
-        lines += [f"{key}: {str(value)[:400]}" for key, value in rows]
+        lines += [f"{key}: {str(value)[:2500 if key == '$' else 400]}" for key, value in rows]
         if not rows:
             lines.append(str(question.get("message") or "").strip()[:2000])
         sid, qid, key = session["id"], question.get("id"), secrets.token_urlsafe(6)
@@ -3508,6 +3573,8 @@ class Bridge(QObject):
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None and files:
                 answer["turn_files"] = files[-500:]
+                # Copies missing for the turn's start, or more files than are kept: not revertible whole.
+                answer["turn_files_partial"] = len(files) > 500 or (event.get("payload") or {}).get("complete") is False
                 self.mark(session)
             return
         if event["type"] == "background_state":

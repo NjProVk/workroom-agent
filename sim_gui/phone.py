@@ -111,6 +111,8 @@ def handler_for(server: "PhoneServer"):
     class Handler(BaseHTTPRequestHandler):
         server_version = "WorkroomAgent"
         protocol_version = "HTTP/1.1"
+        # A device that opens a connection and sends nothing (or slowly) is let go.
+        timeout = 20
 
         def log_message(self, *_args):
             pass
@@ -176,6 +178,8 @@ def handler_for(server: "PhoneServer"):
                 length = int(self.headers.get("Content-Length") or 0)
                 if length > BODY:
                     return self.send(413, {"error": "too large"})
+                if length < 0:  # read() of a negative length reads without end
+                    raise ValueError
                 data = json.loads(self.rfile.read(length).decode("utf-8") or "{}") if length else {}
                 if not isinstance(data, dict):
                     raise ValueError
@@ -369,6 +373,10 @@ class PhoneServer(QObject):
                          and not row.get("reverted")), None)
             if last is None:
                 raise ValueError(self.settings.text("phoneNothingToRevert"))
+            shown = data.get("turn")
+            if shown and shown != last["id"]:
+                # The phone showed another turn's changes: a turn that ended meanwhile is not undone unseen.
+                raise ValueError(self.settings.text("phoneRevertStale"))
             bridge.revert_turn({"id": session["id"], "message_id": last["id"]})
         else:
             return 404, {"error": "not found"}, ""
@@ -458,7 +466,7 @@ class PhoneServer(QObject):
         card = None
         if question and state == "waiting":
             view = question.get("view") or {}
-            card = {**task_queue.asked(question), "rows": [[str(key), str(value)[:600]] for key, value in (view.get("rows") or [])[:6]],
+            card = {**task_queue.asked(question), "rows": [[str(key), str(value)[:4100 if key == "$" else 600]] for key, value in (view.get("rows") or [])[:6]],
                     "notes": [str(note)[:400] for note in (view.get("notes") or [])[:3]],
                     "options": [str(option)[:200] for option in (question.get("options") or [])[:6]]}
         errors = [block.get("text") for block in blocks if block.get("type") == "error"]
@@ -474,6 +482,7 @@ class PhoneServer(QObject):
                 "question": card, "files": len({row.get("path") for row in answer.get("turn_files") or []}),
                 "reverted": reverted[:300] if reverted is not None else None,
                 "can_revert": bool(answer.get("turn_files")) and not answer.get("reverted") and session.get("status") == "idle",
+                "answer_id": answer.get("id") or "",
                 "view_only": bool(self.values.get("phone_view_only"))}
 
     @staticmethod

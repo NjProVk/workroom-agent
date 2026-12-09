@@ -115,13 +115,14 @@ window.Icons = (() => {
     return `<img class="${cls} brand-logo" src="brand/${still ? "mark" : "mark-animated"}.svg" alt="" draggable="false">`;
   }
   function builtin(name, cls = "") {
-    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.files}</svg>`;
+    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(Object.hasOwn(paths, name) && paths[name]) || paths.files}</svg>`;
   }
   function own(svg, cls = "") {
     return svg.replace(/^<svg\b/, `<svg class="${cls} custom-icon" aria-hidden="true" focusable="false"`);
   }
   function icon(name, cls = "") {
-    const svg = custom[name];
+    // Own names only: "constructor" or "__proto__" from an answer's markup must not reach Object's own.
+    const svg = Object.hasOwn(custom, name) ? custom[name] : "";
     return svg && svg.startsWith("<svg") ? own(svg, cls) : builtin(name, cls);
   }
   function hydrate(root = document) {

@@ -83,7 +83,63 @@ def test_code_passes_and_home_paths_or_keys_do_not():
     assert check_private.problems([("README.md", b"see " + home + b"/notes")])
     assert check_private.problems([("tests/x.py", b"KEY = 'sk-or-v1-" + b"a" * 40 + b"'")])
     assert check_private.problems([("tests/x.py", b"KEY = 'sk-secret'")]) == []  # a short placeholder is fine
-    assert check_private.problems([("docs/media/x.png", b"\x89PNG\0" + home)]) == []  # binary files are not read
+    assert check_private.problems([("docs/media/x.png", b"\x89PNG\0" + home)]) == []  # pictures are not read
+
+
+@pytest.mark.parametrize("name", [".env.local", "sim_gui/.env.production", ".envrc", "deploy/key.pem", "id_rsa", "ssh/id_ed25519",
+                                  "sicret/keys.txt", "sim_gui/sicret/a.txt", "agent_sim/core/sicret/x.py",
+                                  ".local-data/sessions.sqlite3", "chats.db", "data/sessions.sqlite3-wal",
+                                  "themes/New Text Document.txt", "themes/New Text Document (2).txt",
+                                  "agent_sim/core/x - Copy.py", "sim_gui/app - Copy (2).js", "sim_gui - Copy/main.py",
+                                  "agent_sim/notes.md", "agent_sim/new_folder/x.py"])
+def test_key_files_private_folders_notes_and_old_copies_are_stopped_anywhere(name):
+    assert check_private.problems([(name, b"anything")])
+
+
+def test_templates_and_code_with_private_sounding_names_pass():
+    for name in (".env.example", "sim_gui/services/secrets.py", "docs/CHANNELS.en.md", "agent_sim/README.md",
+                 "agent_sim/tools/file_tools.py", "agent_sim/tests/test_x.py", "scripts/check_private.py"):
+        assert check_private.problems([(name, b"text\n")]) == [], name
+
+
+def test_keys_of_the_channels_and_providers_the_app_talks_to_are_stopped():
+    # Each made of parts, so this file itself passes the check.
+    keys = [b"tk_" + b"k3x9" * 7 + b"q",                                    # ntfy
+            b"syt_" + b"YWxpY2U" + b"_Ab3dE6gH9jK2mN5pQ8sT_1a2B3c",          # Matrix
+            b"hf_" + b"Ab3dE6gH9j" * 4, b"xai-" + b"Ab3dE6gH9j" * 5, b"AKIA" + b"QWERTY2345678ABC",
+            b"-----BEGIN " + b"OPENSSH PRIVATE KEY-----",
+            b"https://hooks.slack.com/services/" + b"T0123ABCD/B0123ABCD/Ab3dE6gH9jK2mN5pQ8sT1a2B",
+            b"ZULIP_API_KEY" + b"=Ab3dE6gH9jK2mN5pQ8sT1a2B3c4D5e6F",           # keys with no prefix, by their name
+            b'"pushover_token": ' + b'"azGDORePK8gMaC0QOYAMyEEuzJnyUi"']
+    for key in keys:
+        assert check_private.problems([("notes/x.txt", b"value\n" + key + b"\n")]), key
+
+
+def test_code_prose_paths_and_placeholders_named_like_keys_pass():
+    for text in (b'api_key = "sk-secret"\n', b"TOKEN_LIMIT=100000\n", b'token = os.environ.get("TOKEN")\n',
+                 b'"apiKey": "API-Schl\xc3\xbcssel"\n', b"PASSWORD=" + b"your-password-here-123456\n",
+                 b'token_file = "config/tokens/' + b'token_v2.json"\n', b"SECRET_NAME = re.compile(r'x')\n",
+                 b'secret = base64.urlsafe_b64encode(os.urandom(32))\n', b'"webhookNewToken": "Generate a new token"\n'):
+        assert check_private.problems([("sim_gui/x.py", text)]) == [], text
+
+
+def test_utf16_text_is_read_and_binary_files_other_than_pictures_are_stopped():
+    home = str(Path.home())
+    # PowerShell 5.1 writes UTF-16 with ">": its text is read like any other.
+    assert check_private.problems([("notes.txt", ("see " + home).encode("utf-16"))])
+    assert check_private.problems([("out.txt", ("KEY=sk-or-v1-" + "b" * 40).encode("utf-16"))])
+    assert check_private.problems([("data/chats.bin", b"SQLite format 3\0" + b"x" * 100)])
+    assert check_private.problems([("docs/media/demo.gif", b"GIF89a\0\0")]) == []
+
+
+def test_the_scripts_people_run_by_name_are_executable_in_the_repository():
+    # ./setup.sh and ./start.sh in a clone or GitHub's own zip on macOS and Linux need the bit, and
+    # git runs no pre-commit hook without it.
+    listed = subprocess.run(["git", "ls-files", "-s", "--", "*.sh", ".githooks/*"], cwd=ROOT, capture_output=True, text=True,
+                            check=True).stdout.splitlines()
+    modes = {line.split("\t", 1)[1]: line.split()[0] for line in listed}
+    assert {"setup.sh", "start.sh", "start-cli.sh", ".githooks/pre-commit"} <= set(modes)
+    assert {name for name, mode in modes.items() if mode != "100755"} == set()
 
 
 def test_gitignore_keeps_everything_but_the_engine_code_out():

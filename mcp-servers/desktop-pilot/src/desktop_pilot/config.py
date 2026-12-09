@@ -53,6 +53,10 @@ class Settings:
     estop_hotkey: str = "ctrl+alt+end"
     enable_hotkey: bool = True
     allow_agent_resume: bool = False
+    #: Process ids (comma-separated) whose windows are never operated: the program that runs the
+    #: agent passes its own, so that the agent cannot press "Allow" on its approval cards or
+    #: change its settings. Reading them (screenshots) stays possible.
+    protected_pids: str = ""
 
     # --- limits --------------------------------------------------------------------------------
     max_sequence_steps: int = 30

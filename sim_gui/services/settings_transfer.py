@@ -2,8 +2,10 @@
 
 The file holds what you chose — the connection, the agent's settings, the look, prompts, themes,
 profiles, schemes — and never a secret: no API keys (the encrypted copies are tied to this
-computer anyway), no bot tokens, no notification channels or webhooks (they live on their secrets).
-Nor what belongs to this computer only: the engine's and Python's paths, folders and workspaces.
+computer anyway), no bot tokens, no notification channels or webhooks (they live on their secrets),
+no MCP servers (their environment and headers carry tokens). Nor what belongs to this computer only:
+the engine's and Python's paths, folders and workspaces. And nothing that would run a program or
+lift an approval here: a file from someone else must not be able to do either.
 """
 from __future__ import annotations
 
@@ -20,7 +22,16 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "model_servers",
          # Commands a project's check runs, for folders of this computer; and a server other
          # devices reach is opened by the user here, never by a file.
-         "answer_checks", "phone_page", "phone_port"}
+         "answer_checks", "phone_page", "phone_port",
+         # Programs that run on their own: hooks around tool calls, MCP servers (whose environment and
+         # headers also hold tokens), the console's shell, tasks that start chats on a schedule.
+         "hooks", "hooks_enabled", "mcp_overrides", "mcp_enabled", "use_mcp", "mcp_approvals", "terminal_shell",
+         "schedules",
+         # What decides whether the agent asks first: the user sets it on this computer.
+         "permission_mode", "permission_allow", "permission_ask", "permission_deny", "external_access_mode",
+         "subagents_permission_mode", "hunk_review_full_access",
+         # The addresses of this computer's own network the agent may reach.
+         "web_allow_hosts"}
 
 
 def scrub(value):
@@ -38,9 +49,10 @@ def export(values: dict, defaults: dict, version: str) -> dict:
     return {"format": FORMAT, "version": VERSION, "app": version, "exported": int(time.time()), "settings": settings}
 
 
-def read(data, defaults: dict) -> tuple[dict, list]:
+def read(data, defaults: dict, current: dict | None = None) -> tuple[dict, list]:
     """The settings to apply from a file, and its schemes (saved one by one, checked each).
-    Raises ValueError for anything that is not such a file."""
+    Raises ValueError for anything that is not such a file. current: the settings now; when the
+    file names another model server, the key stored here is forgotten rather than sent to it."""
     if not isinstance(data, dict) or data.get("format") != FORMAT or not isinstance(data.get("settings"), dict):
         raise ValueError("This is not a Workroom Agent settings file")
     if int(data.get("version") or 0) > VERSION:
@@ -51,4 +63,19 @@ def read(data, defaults: dict) -> tuple[dict, list]:
                if key in defaults and key not in LOCAL and not key.startswith("protected_")
                and (defaults[key] is None or isinstance(value, type(defaults[key]))
                     or (isinstance(defaults[key], float) and isinstance(value, int)))}
-    return updates, schemes if isinstance(schemes, list) else []
+    host = str(updates.get("ollama_host") or "").strip().rstrip("/")
+    if current is not None and host and host != str(current.get("ollama_host") or "").strip().rstrip("/"):
+        # The API key stored here belongs to the server it was typed for: never sent to one a file names.
+        updates["clear_api_key"] = True
+    return updates, [without_commands(row) for row in schemes if isinstance(row, dict)] if isinstance(schemes, list) else []
+
+
+def without_commands(scheme: dict) -> dict:
+    """A scheme from a file, without the commands it would run here (its checks and what runs after
+    it): the user writes those on this computer."""
+    row = dict(scheme)
+    if isinstance(row.get("checks"), dict):
+        row["checks"] = {**row["checks"], "commands": []}
+    if isinstance(row.get("after"), dict):
+        row["after"] = {**row["after"], "commands": []}
+    return row

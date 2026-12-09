@@ -92,3 +92,59 @@ def test_nothing_is_built_until_every_test_passed():
     assert released == ["ubuntu-latest", "windows-latest", "macos-15-intel"]
     assert pushed == ["ubuntu-latest", "windows-latest"]
     assert all("continue-on-error" not in job for job in tests["jobs"].values())
+
+
+def test_the_release_takes_only_the_builds_files_from_pinned_tools():
+    flow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    jobs = flow["jobs"]
+    uploads = [step for step in jobs["build"]["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact")]
+    download = next(step for step in jobs["release"]["steps"] if str(step.get("uses", "")).startswith("actions/download-artifact"))
+    # Only the builds' files go into dist/ and the release (not screenshots a failed try kept).
+    assert uploads and all(step["with"]["name"].startswith("files-") for step in uploads)
+    assert download["with"]["pattern"] == "files-*"
+    # appimagetool and its runtime come pinned from build_bundle.py, not from a "continuous" download.
+    text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert "continuous" not in text and "curl " not in text
+
+
+def test_workflows_keep_no_token_on_disk_and_pin_every_action():
+    for workflow in ("release.yml", "tests.yml"):
+        text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+        flow = yaml.safe_load(text)
+        for name, job in flow["jobs"].items():
+            for step in job.get("steps", []):
+                uses = str(step.get("uses", ""))
+                if uses.startswith("actions/checkout"):
+                    assert step["with"]["persist-credentials"] is False, (workflow, name)
+                if uses and not uses.startswith("./"):
+                    # A tag can be moved; a commit cannot. Its version stands beside it, and
+                    # Dependabot moves both.
+                    assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), (workflow, name, uses)
+                    assert re.search(re.escape(uses) + r" # v\d+\.\d+\.\d+$", text, re.M), (workflow, uses)
+
+
+def test_every_released_file_gets_build_provenance():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]
+    release = jobs["release"]
+    assert release["permissions"]["id-token"] == "write" and release["permissions"]["attestations"] == "write"
+    attest = next(step for step in release["steps"] if str(step.get("uses", "")).startswith("actions/attest@"))
+    assert attest["with"]["subject-path"] == "dist/WorkroomAgent-*"
+    # The build jobs themselves get no token that could sign anything.
+    assert "permissions" not in jobs["build"]
+    # The release's text says how to check it.
+    assert "gh attestation verify WorkroomAgent-0.7.0-windows-x64-setup.exe --repo " in tool().notes("v0.7.0")
+
+
+def test_dependabot_watches_the_actions_and_the_python_packages():
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+    ecosystems = {row["package-ecosystem"]: row for row in config["updates"]}
+    assert set(ecosystems) == {"github-actions", "pip"}
+    assert set(ecosystems["pip"]["directories"]) == {"/", "/agent_sim", "/mcp-servers/network"}
+
+
+def test_tests_install_what_the_builds_ship():
+    # psutil comes from requirements.txt in CI as in setup and the builds, not on the side.
+    steps = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))["jobs"]["app"]["steps"]
+    packages = next(step["run"] for step in steps if step.get("name") == "Packages")
+    assert "-r requirements.txt" in packages and "psutil" not in packages
+    assert re.search(r"(?m)^psutil\b", (ROOT / "requirements.txt").read_text(encoding="utf-8"))

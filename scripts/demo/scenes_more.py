@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -774,6 +775,17 @@ class Access(Scene):
         self.docs = ThreadingHTTPServer(("127.0.0.1", 0), Docs)
         threading.Thread(target=self.docs.serve_forever, daemon=True).start()
         self.docs_url = f"http://127.0.0.1:{self.docs.server_port}/docs/forecast/v2"
+        # The network tools keep to the internet unless an address of this computer is let in: the
+        # clip's docs service is one, for this recording (the engines inherit it, and pass it on).
+        self.allowed = os.environ.get("AGENT_WEB_ALLOW_HOSTS")
+        os.environ["AGENT_WEB_ALLOW_HOSTS"] = f"127.0.0.1:{self.docs.server_port}"
+
+    def close(self):
+        if self.allowed is None:
+            os.environ.pop("AGENT_WEB_ALLOW_HOSTS", None)
+        else:
+            os.environ["AGENT_WEB_ALLOW_HOSTS"] = self.allowed
+        self.docs.shutdown()
 
     def ready(self, bridge):
         # The block editor lists an MCP server's tools as the app has seen them: ask the network

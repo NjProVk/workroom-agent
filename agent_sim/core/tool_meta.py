@@ -39,7 +39,8 @@ def define(name: str, **kwargs: Any) -> ToolMeta:
 
 for _name in ("list_directory", "read_file", "grep_search", "find_files", "get_file_stats",
               "rag_search", "get_time", "recall_past_tools", "load_skill", "view_image",
-              "list_subagents", "subagent_output", "task_output", "task_wait", "todo_list"):
+              "list_subagents", "subagent_output", "task_output", "task_wait", "todo_list",
+              "file_diff", "ssh_status"):
     define(_name, read_only=True, concurrency_safe=True,
            always_load=_name in {"list_directory", "read_file", "grep_search", "find_files",
                                   "get_file_stats", "load_skill", "view_image"},

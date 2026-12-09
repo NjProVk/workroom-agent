@@ -1,4 +1,9 @@
-# Keeps the actions the workflows use up to date, once a week, in one pull request.
+# Keeps what the builds use up to date, once a week, each kind in one pull request:
+# - the workflows' actions: each is pinned to a commit with its version beside it, and the pull
+#   request moves both;
+# - the Python packages of the app, the engine and the network server: a pull request when a new
+#   version falls outside a requirements file's range. The release builds install the exact versions
+#   in packaging/locks/: python packaging/lock.py writes them again (and the tests say when to).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,4 +12,11 @@ updates:
       interval: weekly
     groups:
       actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directories: ["/", "/agent_sim", "/mcp-servers/network"]
+    schedule:
+      interval: weekly
+    groups:
+      python:
         patterns: ["*"]

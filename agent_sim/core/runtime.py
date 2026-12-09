@@ -133,6 +133,16 @@ class ToolRuntimeMiddleware(AgentMiddleware):
     def _resolve_tool_request(self, request):
         self._refresh_mcp_tools()
         name = request.tool_call["name"]
+        if request.tool_call.get("id") in self.__dict__.get("cut_calls", ()):
+            # The model's reply ended at its output limit: this call's arguments may be cut short (a
+            # file's first half), so it does not run.
+            result = ToolMessage(name=name, tool_call_id=request.tool_call["id"], status="error",
+                                 content="Error: your reply reached the output limit before this call was complete, so its "
+                                         "arguments may be cut short. No action was executed. Make the change in smaller "
+                                         "parts (edit_file, or several shorter writes) and try again.")
+            from agent_sim.core.session_history import record_tool_result
+            record_tool_result(result, name, request.tool_call.get("args", {}))
+            return request, result
         if name == USE_TOOL:
             # A deferred tool called through the fixed dispatcher: from here on (permissions,
             # hooks, the result) it is that tool's own call.
@@ -177,6 +187,10 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             from agent_sim.core.tool_call_parsing import recover_message_tool_calls
             original = state["messages"][-1]
             message = recover_message_tool_calls(original, self.catalog.tools.values())
+            # A reply the server cut at the output limit: its tool calls are not run (see above).
+            if (getattr(message, "response_metadata", None) or {}).get("finish_reason") == "length":
+                self.__dict__.setdefault("cut_calls", set()).update(
+                    call.get("id") for call in getattr(message, "tool_calls", None) or [] if call.get("id"))
             session_metrics.record_usage(message)
             from agent_sim.core.session_history import record_message
             record_message(message)

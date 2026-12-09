@@ -167,6 +167,7 @@
     permission_allow: [],
     permission_ask: [],
     permission_deny: [],
+    web_allow_hosts: [],
     shortcuts: {},
     render_fps: 30,
     // Tests send at once; the delay has its own test.

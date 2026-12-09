@@ -31,6 +31,10 @@ def write_instructions(project, text: str) -> None:
         raise ValueError("Project instructions exceed 64 KB")
     root = Path(project).resolve()
     path = instructions_file(root) or root / DEFAULT_NAME
+    # A link named AGENTS.md (one the agent may have made) would carry the write to any file the
+    # user can change: only a file of the project's own is written.
+    if path.is_symlink() or not path.resolve().is_relative_to(root):
+        raise ValueError(f"{path.name} links to a file outside the project; edit that file itself")
     path.write_text(text, encoding="utf-8")
 
 

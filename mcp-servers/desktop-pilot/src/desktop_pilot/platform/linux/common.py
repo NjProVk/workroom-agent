@@ -25,6 +25,11 @@ def which(name: str) -> str | None:
     return shutil.which(name)
 
 
+def _within(path: str, root: str) -> bool:
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return os.path.commonpath([path, root]) == root
+
+
 def run(cmd: list[str], *, input: bytes | None = None, timeout: float = 5.0, check: bool = True) -> bytes:
     try:
         res = subprocess.run(cmd, input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout,
@@ -54,7 +59,15 @@ def launch_linux(target: str, args: list[str], cwd: str | None) -> dict[str, Any
         cmd = [opener, target] if opener.endswith("xdg-open") else [opener, "open", target]
         subprocess.Popen(cmd, **common)  # noqa: S603
         return {"method": "xdg-open", "kind": "uri" if _URI_RE.match(target) else "document"}
-    exe = which(target) or (target if os.path.isfile(target) else None)
+    if os.path.dirname(target):  # a path the caller wrote out
+        exe = which(target) or (target if os.path.isfile(target) else None)
+    else:
+        # A bare name comes from PATH only: never from the current folder (the user's project
+        # when an agent starts this server), even through a relative or empty PATH entry.
+        project = [os.getcwd(), os.environ.get("MCP_FILES_BASE_DIR") or os.getcwd()]
+        folders = [f for f in os.environ.get("PATH", "").split(os.pathsep)
+                   if os.path.isabs(f) and not any(_within(f, root) for root in project)]
+        exe = shutil.which(target, path=os.pathsep.join(folders)) if folders else None
     if exe is None:
         # desktop entry name, e.g. "org.gnome.Calculator"
         if which("gtk-launch") and not args:

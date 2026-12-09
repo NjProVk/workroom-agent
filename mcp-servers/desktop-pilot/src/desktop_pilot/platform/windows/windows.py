@@ -192,6 +192,16 @@ class WindowsWindows(WindowBackend):
             return None
         return self._info(fg, 0, fg)
 
+    def foreground_handle(self) -> int | None:
+        return w.GetForegroundWindow() or None
+
+    def same_task(self, handle: int, original: int) -> bool:
+        # A dialog or popup is owned by the window that opened it: both lead to the same root
+        # owner. Another program's window (or the Alt+Tab switcher) does not.
+        if handle == original:
+            return True
+        return bool(handle) and w.GetAncestor(handle, w.GA_ROOTOWNER) == w.GetAncestor(original, w.GA_ROOTOWNER)
+
     def get(self, window_id: str) -> WindowInfo | None:
         hwnd = parse_window_id(window_id)
         if not w.IsWindow(hwnd):

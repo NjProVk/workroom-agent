@@ -110,6 +110,17 @@ def test_a_phone_pairs_reads_a_chat_answers_and_writes(served):
     assert [row for row in process.written if row["type"] == "answer"] == [{"type": "answer", "id": "q1", "value": "y"}]
     bridge.receive(sid, {"type": "question_resolved", "payload": {"id": "q1"}})
     expect(page.locator(".ask")).to_have_count(0)
+    # A question with answers to pick: a tap sends the answer (a button of the same name once took
+    # the function's place, and nothing was sent).
+    bridge.receive(sid, {"type": "question", "payload": {"id": "q2", "kind": "text", "message": "Which branch?",
+                                                         "options": ["main", "review"]}})
+    expect(page.locator(".ask > button", has_text="review")).to_be_visible()
+    page.locator(".ask > button", has_text="review").click()
+    page.wait_for_function("true")
+    expect(page.locator(".ask small").last).to_have_text("Отправлено")
+    assert process.written[-1] == {"type": "answer", "id": "q2", "value": "review"}
+    bridge.receive(sid, {"type": "question_resolved", "payload": {"id": "q2"}})
+    expect(page.locator(".ask")).to_have_count(0)
     # A message to the agent while it works, and the turn stopped from the phone.
     page.locator(".dock textarea").fill("и запусти тесты")
     page.locator(".dock .write button").click()

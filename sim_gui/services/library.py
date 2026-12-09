@@ -282,8 +282,14 @@ class Shelf:
             raise ValueError(f"{source.name} is larger than {FILE_LIMIT // 2 ** 20} MB")
         row = {"id": uuid.uuid4().hex[:12], "name": source.name[:200], "kind": kind, "source": str(source.resolve()), "size": size,
                "refresh": ""}
-        shutil.copyfile(source, self.copy_path(row))
-        return self.insert(row)
+        copy = self.copy_path(row)
+        shutil.copyfile(source, copy)
+        try:
+            return self.insert(row)
+        except Exception:
+            # Already in the library, or the library is full: the copy just made is not kept.
+            copy.unlink(missing_ok=True)
+            raise
 
     def add_url(self, url: str, refresh: str = "") -> dict:
         url = str(url or "").strip()
@@ -324,10 +330,12 @@ class Shelf:
         with self.open() as base:
             self.clear_chunks(base, identifier)
             base.execute("delete from docs where id = ?", (identifier,))
-        try:
-            self.copy_path(row).unlink(missing_ok=True)
-        except OSError:
-            pass
+        # Every copy of it: a web page that turned out to be a PDF is kept as <id>.pdf, not <id>.html.
+        for copy in [self.copy_path(row), *self.files.glob(row["id"] + ".*")]:
+            try:
+                copy.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def due(self, now=None) -> list[dict]:
         """Web pages whose time to be fetched again has come."""

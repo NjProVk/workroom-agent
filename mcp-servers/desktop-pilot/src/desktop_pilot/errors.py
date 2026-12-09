@@ -24,6 +24,7 @@ class ErrorCode(str, Enum):
     ELEMENT_STALE = "ELEMENT_STALE"
     ACTION_NOT_SUPPORTED = "ACTION_NOT_SUPPORTED"
     FOCUS_FAILED = "FOCUS_FAILED"
+    FOCUS_LOST = "FOCUS_LOST"
     PERMISSION_DENIED = "PERMISSION_DENIED"
     SECURE_DESKTOP = "SECURE_DESKTOP"
     TIMEOUT = "TIMEOUT"
@@ -52,6 +53,7 @@ _DEFAULTS: dict[ErrorCode, tuple[bool, str]] = {
     ErrorCode.ELEMENT_STALE: (True, "The UI element disappeared or was rebuilt. Call ui_elements again to get fresh element ids."),
     ErrorCode.ACTION_NOT_SUPPORTED: (False, "Use another action for this element (see its 'actions') or click it by coordinates."),
     ErrorCode.FOCUS_FAILED: (True, "Windows refused to change focus. Click inside the target window or ask the user to bring it to front."),
+    ErrorCode.FOCUS_LOST: (False, "Another window came to the front during the action, so the rest of the input was not sent (details say how much was). Take a screenshot and ask the user before continuing; pass window_id to aim at the intended window."),
     ErrorCode.PERMISSION_DENIED: (False, "The target is protected by OS permissions (e.g. runs as administrator). Do not try to bypass it; ask the user."),
     ErrorCode.SECURE_DESKTOP: (True, "A secure desktop is active (UAC prompt, lock screen, Ctrl+Alt+Del). Only the user can interact with it; ask them."),
     ErrorCode.TIMEOUT: (True, "The condition was not met in time. Take a screenshot to see the actual state."),

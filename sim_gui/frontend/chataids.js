@@ -47,7 +47,13 @@ window.ChatAids = (function chatAids() {
     result = result.replace(/<a href="([^"]+)"([^>]*)>/g, (whole, href, rest) => {
       const raw = href.replace(/&amp;/g, "&");
       if (/^(https?:|mailto:|#)/i.test(raw)) return whole;
-      const found = pathOf(decodeURIComponent(raw.replace(/^file:\/\/\/?/i, "")));
+      // A stray "%" (reports/50%.md) is no escape: the link stays as written instead of the whole
+      // answer failing to draw.
+      let decoded = raw.replace(/^file:\/\/\/?/i, "");
+      try {
+        decoded = decodeURIComponent(decoded);
+      } catch {}
+      const found = pathOf(decoded);
       return found ? `<a href="#" class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}"${rest}>` : whole;
     });
     return result;

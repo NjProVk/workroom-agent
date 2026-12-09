@@ -7,8 +7,12 @@ the defaults below.
 What it promises:
   * no process-wide changes (never socket.setdefaulttimeout);
   * streamed reads with a memory cap and a hard wall-clock deadline;
-  * an SSRF guard: cloud metadata and link-local addresses are always blocked, private ones by
-    policy, checked again on every redirect hop (and the checked IP is pinned when curl_cffi can);
+  * an SSRF guard: cloud metadata and link-local addresses are always blocked, loopback and
+    private (LAN) ones unless allowed: listed in AGENT_WEB_ALLOW_HOSTS, or in the file
+    AGENT_WEB_ALLOW_FILE names, where the program that asks the user writes what they allowed
+    while this server runs (or the policy is relaxed); every
+    redirect hop and a proxy the agent names are checked too, a name whose address cannot be
+    checked is refused, and the connection goes to the very addresses that were checked;
   * redirects followed by hand: the method changes as HTTP says, and Authorization is dropped
     when the host changes;
   * retries with backoff and Retry-After for idempotent methods only;
@@ -72,7 +76,16 @@ class WebSettings:
     web_max_pre_chars: int = 3000
     web_max_bytes: int = 5 * 1024 * 1024        # the most of a body kept in memory
     web_max_download_mb: int = 200              # the limit for http_download
-    web_ssrf_policy: str = "metadata"           # metadata | private | off
+    # private: the agent reaches only public addresses (a page it reads must not send it to the
+    # router, the NAS or a local model server); metadata: only cloud metadata and link-local
+    # addresses are blocked; off: nothing is checked.
+    web_ssrf_policy: str = "private"            # private | metadata | off
+    # Local services the agent may reach all the same: comma-separated host, host:port,
+    # [IPv6]:port or a network such as 192.168.1.0/24.
+    web_allow_hosts: str = ""
+    # A file with more of them, one per line, read again for every request: the addresses the user
+    # allowed while this server runs (the agent's host program asks and writes them).
+    web_allow_file: str = ""
     web_use_env_proxy: bool = True
     web_proxy: str = ""
     web_retries: int = 2
@@ -264,9 +277,24 @@ def _validate_url(url: str) -> Tuple[bool, str]:
 
 _META_NAMES = {"metadata.google.internal", "metadata", "instance-data"}
 _META_IPS = {"169.254.169.254", "169.254.170.2", "fd00:ec2::254"}
+_POLICIES = {"off": "off", "none": "off", "disabled": "off", "metadata": "metadata",
+             "private": "private", "strict": "private"}
+_PROXY_PORT = 1080  # curl's port for a proxy given without one
+DNS_CHECK_TIMEOUT = 10.0
+
+try:  # makes curl connect to the addresses that were checked instead of resolving the name again
+    from curl_cffi import CurlOpt
+    _CURL_RESOLVE = CurlOpt.RESOLVE
+except Exception:  # pragma: no cover
+    _CURL_RESOLVE = None
 
 
-def _resolve_host(host: str, timeout: float = 3.0) -> List[str]:
+def _policy() -> str:
+    # A value it does not know is taken as the strict one, never as "off".
+    return _POLICIES.get(str(_cfg("web_ssrf_policy") or "").strip().lower(), "private")
+
+
+def _resolve_host(host: str, timeout: float = DNS_CHECK_TIMEOUT) -> List[str]:
     try:
         ipaddress.ip_address(host)
         return [host]
@@ -277,45 +305,176 @@ def _resolve_host(host: str, timeout: float = 3.0) -> List[str]:
         return cached
     infos = _run_with_timeout(
         lambda: socket.getaddrinfo(host, None, type=socket.SOCK_STREAM), timeout)
-    addresses = sorted({info[4][0] for info in infos})
+    # In the resolver's own order (its choice between IPv6 and IPv4), each address once.
+    addresses = list(dict.fromkeys(info[4][0] for info in infos))
     _dns_cache.set(host.lower(), addresses, _num("web_dns_cache_s"))
     return addresses
 
 
-def _ssrf_reason(url: str) -> Optional[str]:
-    """Check a target: metadata and link-local always, private addresses by policy.
+def _allow_file_text() -> str:
+    """What the file AGENT_WEB_ALLOW_FILE names holds now ('' without one)."""
+    path = str(_cfg("web_allow_file") or "").strip()
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read(65536)
+    except OSError:
+        return ""
 
-    What remains: DNS rebinding between the check and the request. When curl_cffi
-    supports `resolve`, the checked IP is pinned; otherwise that window stays open.
+
+# Added to a refusal of a local address when nothing was sent yet: the address as it can be
+# allowed, for the program that asks the user (and then calls again).
+_LOCAL_MARK = re.compile(r"\s*\{\{local-address: [^{}\s]+\}\}")
+
+
+def _local_mark(target: str) -> str:
+    return " {{local-address: " + target + "}}"
+
+
+def _unmarked(problem: str) -> str:
+    """A refusal after something was sent already (a redirect): the call is not to be repeated."""
+    return _LOCAL_MARK.sub("", problem)
+
+
+def _allowed_entries() -> List[Tuple[str, Any, Optional[int]]]:
+    """AGENT_WEB_ALLOW_HOSTS and the allow file as (kind, name or network, port or None) entries."""
+    entries: List[Tuple[str, Any, Optional[int]]] = []
+    listed = str(_cfg("web_allow_hosts") or "") + "," + _allow_file_text()
+    for raw in listed.replace(";", ",").replace("\n", ",").split(","):
+        item = raw.strip().lower()
+        if not item:
+            continue
+        port: Optional[int] = None
+        if item.startswith("["):
+            host, _, rest = item[1:].partition("]")
+            if rest:
+                if not (rest.startswith(":") and rest[1:].isdigit()):
+                    continue
+                port = int(rest[1:])
+        elif item.count(":") == 1:
+            host, _, rest = item.partition(":")
+            if not rest.isdigit():
+                continue
+            port = int(rest)
+        else:
+            host = item  # a name, an address, a network, or an IPv6 address without a port
+        try:
+            entries.append(("net", ipaddress.ip_network(host, strict=False), port))
+        except ValueError:
+            entries.append(("name", host.rstrip("."), port))
+    return entries
+
+
+def _allowed_local(host: str, port: int, ip) -> bool:
+    for kind, value, wanted in _allowed_entries():
+        if wanted is not None and wanted != port:
+            continue
+        if kind == "name" and value == host:
+            return True
+        if kind == "net" and ip.version == value.version and ip in value:
+            return True
+    return False
+
+
+def _address_problem(ip, host: str, port: int, policy: str) -> Optional[str]:
+    """Why this address may not be reached, or None."""
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if mapped is not None:
+        ip = mapped
+    if str(ip) in _META_IPS:
+        return f"cloud metadata address {ip} is blocked"
+    if ip.is_link_local:
+        return f"link-local address {ip} is blocked (SSRF)"
+    if policy == "private" and (not ip.is_global or ip.is_multicast or ip.is_reserved):
+        if _allowed_local(host, port, ip):
+            return None
+        target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        return (f"{target} is on this computer or the local network ({ip}): the agent reaches such an "
+                "address only once the user allows it (or it is listed in AGENT_WEB_ALLOW_HOSTS)"
+                + _local_mark(target))
+    return None
+
+
+def _guard(url: str, what: str = "URL", default_port: Optional[int] = None) -> Tuple[Optional[str], List[str]]:
+    """Check a target (or a proxy) before anything is sent to it.
+
+    -> (why it is refused, or None; the addresses that were checked, to connect to exactly those).
+    A name whose address cannot be checked is refused: the request would otherwise go wherever
+    curl's own lookup leads a moment later, a private address included.
     """
-    policy = str(_cfg("web_ssrf_policy")).strip().lower()
-    if policy in ("off", "none", "disabled"):
-        return None
+    policy = _policy()
+    if policy == "off":
+        return None, []
     parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
+    try:
+        port = parsed.port or default_port or (443 if parsed.scheme.lower() == "https" else 80)
+    except ValueError:
+        return f"invalid port in {what}: {_mask_url(url)}", []
     if host in _META_NAMES:
-        return "cloud metadata endpoint is blocked"
+        return f"blocked {what} (cloud metadata endpoint is blocked): {_mask_url(url)}", []
     try:
         addresses = _resolve_host(host)
-    except Exception:
-        return None  # a DNS failure is no reason to block: the request fails with a clear error
+    except TimeoutError:
+        return (f"DNS lookup for {host!r} timed out (>{DNS_CHECK_TIMEOUT:g}s): nothing was sent, "
+                "because its address could not be checked"), []
+    except Exception as exc:
+        return f"DNS resolution error: could not resolve host {host!r} ({exc}); nothing was sent", []
+    if not addresses:
+        return f"DNS resolution error: no address for {host!r}; nothing was sent", []
     for value in addresses:
         try:
             ip = ipaddress.ip_address(value)
         except ValueError:
-            continue
-        mapped = getattr(ip, "ipv4_mapped", None)
-        if mapped is not None:
-            ip = mapped
-        if str(ip) in _META_IPS:
-            return f"cloud metadata address {ip} is blocked"
-        if ip.is_link_local:
-            return f"link-local address {ip} is blocked (SSRF)"
-        if policy in ("private", "strict"):
-            if ip.is_loopback or ip.is_private or ip.is_reserved or ip.is_multicast:
-                return (f"private/loopback address {ip} is blocked by web_ssrf_policy='{policy}'. "
-                        "Use the console tool for local services, or relax the policy.")
-    return None
+            return f"blocked {what} ({host!r} resolved to an unreadable address {value!r}): {_mask_url(url)}", []
+        problem = _address_problem(ip, host, port, policy)
+        if problem:
+            return f"blocked {what} ({problem}): {_mask_url(url)}", []
+    return None, addresses
+
+
+def _pin_entry(url: str, addresses: List[str], default_port: Optional[int] = None) -> List[str]:
+    """curl's RESOLVE entries (host:port:addresses) for a checked name; none for an address literal."""
+    if not addresses:
+        return []
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").rstrip(".")
+    try:
+        ipaddress.ip_address(host)
+        return []  # nothing to resolve
+    except ValueError:
+        pass
+    try:
+        host = host.encode("idna").decode("ascii")  # the name as curl looks it up
+    except UnicodeError:
+        pass
+    port = parsed.port or default_port or (443 if parsed.scheme.lower() == "https" else 80)
+    listed = ",".join(f"[{a}]" if ":" in a else a for a in addresses)
+    # With and without a final dot: "example.com." is looked up under that very spelling.
+    return [f"{host}:{port}:{listed}", f"{host}.:{port}:{listed}"]
+
+
+def _pin(session: Session, send_kwargs: Dict[str, Any], entries: List[str]) -> bool:
+    """Send this request to the checked addresses only (no second DNS answer to differ)."""
+    entries = [entry for entry in entries if entry]
+    if _SUPPORTS_RESOLVE:
+        if entries:
+            send_kwargs["resolve"] = entries
+        return True
+    # The session's own curl options go with each of its requests: set them for this one.
+    options = getattr(session, "curl_options", None)
+    if _CURL_RESOLVE is not None and isinstance(options, dict):
+        if entries:
+            options[_CURL_RESOLVE] = entries
+        else:
+            options.pop(_CURL_RESOLVE, None)
+        return True
+    return not entries
+
+
+_UNPINNED = ("this curl_cffi cannot pin the checked address, so the request was not sent "
+             "(web_ssrf_policy='private'); update curl_cffi")
 
 
 def _prepare_proxy_url(
@@ -858,8 +1017,10 @@ def http_request(
 
     Behaviour worth knowing:
     - Redirects are followed manually so every hop is safety-checked; the chain is reported.
-    - Cloud metadata endpoints (169.254.169.254 etc.) are always blocked; private/loopback
-      targets depend on the server policy. Use the console tool for your own local dev server.
+    - Cloud metadata endpoints (169.254.169.254 etc.) are always blocked. Loopback and private
+      (LAN) addresses need the user's permission: the app asks the user the first time (in full
+      access it does not ask), and addresses the user listed are reached at once. The same holds
+      for a proxy given here.
     - Responses are capped; when truncated, the FULL body is saved to a file and its path is
       printed - read that file instead of re-fetching.
     - Retries with backoff happen only for idempotent methods (GET/HEAD/OPTIONS/PUT/DELETE).
@@ -922,6 +1083,16 @@ def http_request(
     proxies, proxy_error, explicit_proxy = _resolve_proxies(url, proxy, proxy_username, proxy_password)
     if proxy_error:
         return f"Error: {proxy_error}"
+    # A proxy named in the call gets the same check as a target: through it an http:// request
+    # reaches whatever the proxy host is (a local service, a metadata address). One the user
+    # configured (AGENT_WEB_PROXY, HTTP(S)_PROXY) is theirs and is trusted, a local one included.
+    proxy_pin: List[str] = []
+    if explicit_proxy and proxies:
+        proxy_url = next(iter(proxies.values()))
+        problem, proxy_addresses = _guard(proxy_url, "proxy", _PROXY_PORT)
+        if problem:
+            return f"Error: {problem}"
+        proxy_pin = _pin_entry(proxy_url, proxy_addresses, _PROXY_PORT)
 
     request_headers = dict(DEFAULT_HEADERS)
     if headers:
@@ -957,9 +1128,10 @@ def http_request(
             valid, message = _validate_url(current_url)
             if not valid:
                 return f"Error: {message}"
-            blocked = _ssrf_reason(current_url)
-            if blocked:
-                return f"Error: blocked URL ({blocked}): {_mask_url(current_url)}"
+            problem, addresses = _guard(current_url)
+            if problem:
+                # After a redirect something was sent already: the call is not one to repeat as is.
+                return f"Error: {problem if hop == 0 else _unmarked(problem)}"
 
             parsed = urlparse(current_url)
             send_kwargs: Dict[str, Any] = {
@@ -979,14 +1151,10 @@ def http_request(
                 send_kwargs["data"] = cur_data
             if cur_raw is not None:
                 send_kwargs["data"] = cur_raw
-            if _SUPPORTS_RESOLVE:
-                try:
-                    addresses = _resolve_host(parsed.hostname or "")
-                    if addresses:
-                        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-                        send_kwargs["resolve"] = [f"{parsed.hostname}:{port}:{addresses[0]}"]
-                except Exception:
-                    pass
+            # The addresses just checked, never a second lookup that could answer differently.
+            if not _pin(session, send_kwargs, [*_pin_entry(current_url, addresses), *proxy_pin]) \
+                    and _policy() == "private":
+                return f"Error: {_UNPINNED}: {_mask_url(current_url)}"
 
             response, attempts = _request_with_retries(
                 session, current_method, current_url, send_kwargs, retries, hard_deadline)
@@ -1146,12 +1314,16 @@ def http_download(
     valid, message = _validate_url(url)
     if not valid:
         return f"Error: {message}"
-    blocked = _ssrf_reason(url)
-    if blocked:
-        return f"Error: blocked URL ({blocked}): {_mask_url(url)}"
-    proxies, proxy_error, _explicit = _resolve_proxies(url, proxy, proxy_username, proxy_password)
+    proxies, proxy_error, explicit_proxy = _resolve_proxies(url, proxy, proxy_username, proxy_password)
     if proxy_error:
         return f"Error: {proxy_error}"
+    proxy_pin: List[str] = []
+    if explicit_proxy and proxies:  # checked as in http_request
+        proxy_url = next(iter(proxies.values()))
+        problem, proxy_addresses = _guard(proxy_url, "proxy", _PROXY_PORT)
+        if problem:
+            return f"Error: {problem}"
+        proxy_pin = _pin_entry(proxy_url, proxy_addresses, _PROXY_PORT)
     try:
         destination = _safe_dest(dest_path)
     except Exception as exc:
@@ -1169,13 +1341,38 @@ def http_download(
     temp_path: Optional[Path] = None
     try:
         session = _make_session()
-        kwargs: Dict[str, Any] = {"headers": request_headers, "timeout": float(timeout),
-                                  "allow_redirects": True, "max_redirects": 10,
-                                  "verify": bool(verify_ssl), "stream": True}
-        if proxies:
-            kwargs["proxies"] = proxies
-        response = session.request("GET", url, **kwargs)
-        status = int(response.status_code)
+        current_url = url
+        # Redirects are followed here, not by curl, so that every hop is checked like the first:
+        # a public URL may redirect to a local or a metadata address.
+        for _hop in range(11):
+            valid, message = _validate_url(current_url)
+            if not valid:
+                return f"Error: {message}"
+            problem, addresses = _guard(current_url)
+            if problem:
+                return f"Error: {problem if _hop == 0 else _unmarked(problem)}"
+            kwargs: Dict[str, Any] = {"headers": dict(request_headers), "timeout": float(timeout),
+                                      "allow_redirects": False, "verify": bool(verify_ssl), "stream": True}
+            if proxies:
+                kwargs["proxies"] = proxies
+            if not _pin(session, kwargs, [*_pin_entry(current_url, addresses), *proxy_pin]) \
+                    and _policy() == "private":
+                return f"Error: {_UNPINNED}: {_mask_url(current_url)}"
+            response = session.request("GET", current_url, **kwargs)
+            status = int(response.status_code)
+            location = response.headers.get("Location") if status in _REDIRECT_STATUSES else None
+            if not location:
+                break
+            next_url = urljoin(current_url, str(location).strip())
+            if (urlparse(next_url).hostname or "") != (urlparse(current_url).hostname or ""):
+                for key in list(request_headers):
+                    if key.lower() in ("authorization", "proxy-authorization", "cookie", "host"):
+                        request_headers.pop(key, None)
+            _close_response(response)
+            response = None
+            current_url = next_url
+        else:
+            return f"Error: too many redirects (>10) for {_mask_url(url)}"
         if status >= 400:
             return f"Error: HTTP {status} {_get_status_description(status)} for {_mask_url(url)}"
         declared = response.headers.get("Content-Length")
@@ -1201,7 +1398,8 @@ def http_download(
                 handle.write(chunk)
         temp_path.replace(destination)
         temp_path = None
-        return (f"Saved {_mask_url(url)} -> {destination}\n"
+        moved = f" (redirected to {_mask_url(current_url)})" if current_url != url else ""
+        return (f"Saved {_mask_url(url)}{moved} -> {destination}\n"
                 f"[{_format_size(written)} | sha256: {digest.hexdigest()} "
                 f"| duration: {time.monotonic() - started:.2f}s]")
     except Exception as exc:
@@ -1328,7 +1526,8 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
     means a proxy-only or captive-portal environment. This tool does not use the HTTP proxy.
 
     Args:
-        host: Host to probe (default 8.8.8.8, Google DNS).
+        host: Host to probe (default 8.8.8.8, Google DNS). Loopback and LAN hosts are probed
+            only with the user's permission, as for http_request.
         port: TCP port to probe (default 53).
         timeout: Per-operation timeout in seconds (default 3.0).
         http_probe: Also perform a real HTTPS request to detect captive portals (default True).
@@ -1345,7 +1544,7 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
         return "Error: timeout must be a number and port an integer."
 
     lines: List[str] = []
-    dns_ok = tcp_ok = http_ok = False
+    dns_ok = tcp_ok = http_ok = tcp_refused = False
     address: Optional[str] = None
 
     try:
@@ -1356,6 +1555,19 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
         lines.append(f"✅ DNS: {host} -> {address}")
     except Exception as exc:
         lines.append(f"❌ DNS: cannot resolve {host} ({type(exc).__name__}: {exc})")
+
+    # The TCP probe obeys the same policy as http_request: it would otherwise map which ports
+    # are open on this computer and on the local network.
+    policy = _policy()
+    if address and policy != "off":
+        try:
+            problem = _address_problem(ipaddress.ip_address(address), str(host).strip().lower().rstrip("."),
+                                       port, policy)
+        except ValueError:
+            problem = f"unreadable address {address!r}"
+        if problem:
+            lines.append(f"❌ TCP: {host}:{port} was not probed ({problem})")
+            address, tcp_refused = None, True
 
     if address:
         family = socket.AF_INET6 if ":" in address else socket.AF_INET
@@ -1400,6 +1612,8 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
 
     if http_ok or (dns_ok and tcp_ok):
         verdict = "✅ Internet is available"
+    elif dns_ok and tcp_refused:
+        verdict = "⚠️ DNS works; the TCP probe of that address is not allowed (probe a public host)"
     elif dns_ok:
         verdict = "⚠️ DNS works but traffic is blocked (firewall, proxy-only network?)"
     else:

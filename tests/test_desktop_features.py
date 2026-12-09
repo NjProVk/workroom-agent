@@ -368,6 +368,57 @@ def test_writes_survive_close_and_delete_is_not_overtaken(tmp_path):
     store.close()
 
 
+def test_one_refused_write_does_not_stop_the_later_ones(tmp_path, monkeypatch):
+    # A busy or failing database once used to end the writer: every later save was lost, and the
+    # next settle() waited forever.
+    from sim_gui.services import store as module
+    store = module.Store(tmp_path)
+    chat = store.create(str(tmp_path), {})
+    real, calls = module.Store.write_one, []
+
+    def flaky(self, connection, row):
+        calls.append(row[0])
+        if len(calls) == 1:
+            raise RuntimeError("the disk went away")
+        return real(self, connection, row)
+    monkeypatch.setattr(module.Store, "write_one", flaky)
+    chat["title"] = "first"
+    store.save_later(chat)
+    store.settle()
+    chat["title"] = "kept"
+    store.save_later(chat)
+    store.settle()  # returns: a writer takes the queue again
+    store.close()
+    again = module.Store(tmp_path)
+    assert again.get(chat["id"])["title"] == "kept"
+    again.close()
+
+
+def test_a_busy_database_is_tried_again(tmp_path, monkeypatch):
+    from sim_gui.services import store as module
+    store = module.Store(tmp_path)
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+
+    class Busy:
+        def __init__(self):
+            self.tries = 0
+
+        def execute(self, *args):
+            self.tries += 1
+            if self.tries < 3:
+                raise module.sqlite3.OperationalError("database is locked")
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+    connection = Busy()
+    store.write_one(connection, ("id", "now", "{}"))
+    assert connection.tries == 3 and store.failed == ""
+    store.close()
+
+
 def test_workspace_folders_are_reachable_and_listed_in_context(tmp_path, api):
     app = QCoreApplication.instance() or QCoreApplication([])
     first, second = tmp_path / "first", tmp_path / "second"
@@ -513,6 +564,54 @@ def test_always_allow_reaches_a_running_session_without_restart(tmp_path, api):
         assert "Echo: second" in json.dumps(session["messages"][-1], ensure_ascii=False)
     finally:
         bridge.close()
+
+
+def test_a_local_address_is_asked_about_and_reached_once_allowed(tmp_path, api):
+    """The agent's internet tool asks before it opens an address of the local network: the card
+    names the address, and once allowed the same call goes through, in the same engine."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+    from sim_gui.services.mcp import bundled_servers
+    if "network" not in bundled_servers():
+        pytest.skip("The network server that comes with the app is not set up")
+
+    class Nas(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b"hello from the nas"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    nas = ThreadingHTTPServer(("127.0.0.1", 0), Nas)
+    threading.Thread(target=nas.serve_forever, daemon=True).start()
+    app = QCoreApplication.instance() or QCoreApplication([])
+    project = tmp_path / "project"
+    project.mkdir()
+    settings = Settings(tmp_path / "data")
+    settings.save({"default_project": str(project), "mode": "agent", "model": "desktop-fixture", "use_mcp": True,
+                   "mcp_enabled": ["network"], "ollama_host": f"http://127.0.0.1:{api.server_port}/v1",
+                   "api_provider": "llamacpp", "mcp_approvals": [{"server": "network", "tool": "http_request", "args": None}]})
+    bridge = Bridge(settings)
+    address = f"127.0.0.1:{nas.server_port}"
+    try:
+        api.tool_override = ("http_request", {"method": "GET", "url": f"http://{address}/"})
+        session = bridge.send_message({"text": "Read my NAS"})
+        spin_until(app, lambda: session.get("question"), timeout=90)
+        question = session["question"]
+        # The tool itself is allowed; the address is what is asked about.
+        assert question["local_address"] == address
+        assert ["Address", address] in question["view"]["rows"]
+        call(app, bridge, "answer", id=session["id"], question_id=question["id"], value="y")
+        spin_until(app, lambda: session["status"] == "idle", timeout=60)
+        assert "hello from the nas" in json.dumps(session["messages"], ensure_ascii=False)
+    finally:
+        bridge.close()
+        nas.shutdown()
 
 
 def test_mcp_json_import_and_server_wide_rule():

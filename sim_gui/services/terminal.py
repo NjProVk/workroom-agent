@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,6 +27,7 @@ import uuid
 MARK = "\x01END "
 OUTPUT_KEPT = 200_000  # characters kept of one command's output
 ENTRIES_KEPT = 300
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
 
 # One request per line: {"id": ..., "code": base64 of the command}. The command runs in the loop's
 # own scope, so variables and the current folder carry over; its output streams line by line.
@@ -115,11 +117,15 @@ class Terminal:
                 return
             argv, self.family = shell_command(self.shell)
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            environment = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "TERM": "dumb",
-                           "NO_COLOR": "1"}
+            # The app's own credentials (AGENT_SIM_API_KEY and the like) stay out: the agent types
+            # here too, and printing the environment would show them.
+            environment = {name: value for name, value in os.environ.items()
+                           if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
+            environment.update({"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "TERM": "dumb", "NO_COLOR": "1"})
             self.process = subprocess.Popen(argv, cwd=self.cwd if Path(self.cwd).is_dir() else None,
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                            bufsize=0, creationflags=flags, env=environment)
+                                            bufsize=0, creationflags=flags, env=environment,
+                                            start_new_session=os.name != "nt")
             self.generation += 1
             threading.Thread(target=self.read, args=(self.process, self.generation), daemon=True,
                              name="console-reader").start()
@@ -136,8 +142,8 @@ class Terminal:
                 data = stream.read1(65536) if hasattr(stream, "read1") else os.read(stream.fileno(), 65536)
             except (OSError, ValueError):
                 data = b""
-            if not data:
-                break
+            if not data or generation != self.generation:
+                break  # a shell that was replaced: what it still prints is no newer command's output
             pending += decoder.decode(data)
             pending = self.consume(pending)
         if pending:
@@ -347,6 +353,14 @@ def kill_tree(process):
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=5,
                            creationflags=subprocess.CREATE_NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        # The shell runs in a session of its own: the whole group goes, the command it runs as well,
+        # not the shell alone (which left the command running, its output landing on the next one).
+        import signal
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except (OSError, ProcessLookupError):
             pass
     try:
         process.kill()

@@ -15,7 +15,10 @@ _ALLOWED_CMDS: set[str] = set()
 _ALLOW_ALL: bool = False
 
 # Split chained commands (PowerShell / sh)
-_SEGMENT_SPLIT = re.compile(r"\s*(?:;|\||&&|\|\|)\s*")
+# ; | || && and a single &, and a new line: both shells run what follows as the next command.
+_SEGMENT_SPLIT = re.compile(r"\s*(?:\r?\n|;|\|\||&&|\||&)\s*")
+# What an allow list cannot judge by a command's first word: substitutions, script blocks, redirects.
+_UNJUDGED = re.compile(r"[$`<>(){}]")
 
 
 def list_cmd_allow() -> list[str]:
@@ -143,6 +146,8 @@ def is_cmd_allowed(cmd_command: str) -> bool:
         return True
     if not _ALLOWED_CMDS:
         return False
+    if _UNJUDGED.search(cmd_command or ""):
+        return False
 
     segs = _segments(cmd_command)
     if not segs:
@@ -159,10 +164,7 @@ def skip_cmd_confirmation(ctx: dict) -> bool:
     """Callback for require_confirmation(skip_if=...)."""
 
     from agent_sim.tools import command_needs_human
-    if command_needs_human(cmd_command):
-        return False 
-
     cmd = ctx.get("cmd_command")
-    if not cmd:
+    if not cmd or command_needs_human(str(cmd)):
         return False
     return is_cmd_allowed(str(cmd))

@@ -2612,7 +2612,7 @@
   "updateDownloading": "Téléchargement…",
   "updateStarting": "Le programme d'installation démarre ; l'app se ferme pour se mettre à jour.",
   "settingsMoveTitle": "Paramètres sur un autre ordinateur",
-  "settingsMoveHelp": "Un fichier avec vos paramètres, prompts, thèmes, profils et schémas. Sans clés ni jetons, et sans les chemins de cet ordinateur.",
+  "settingsMoveHelp": "Un fichier avec vos paramètres, prompts, thèmes, profils et schémas. Sans clés ni jetons, et sans les chemins de cet ordinateur. Les hooks, les serveurs MCP, la planification des tâches, les règles d’autorisation et les commandes des schémas restent sur cet ordinateur.",
   "settingsExport": "Exporter les paramètres",
   "settingsImport": "Importer les paramètres",
   "settingsExported": "Paramètres enregistrés dans {path}",
@@ -2681,5 +2681,12 @@
   "schemeDeleteBlockConfirm": "Supprimer le bloc {name} et ses liens ?",
   "schemeDeleteLinkConfirm": "Supprimer ce lien ?",
   "schemeNoMain": "Pas de bloc principal : le schéma se termine quand sa chaîne finit sur un bloc sûr de lui.",
-  "schemeCopyName": "{name} copie"
+  "schemeCopyName": "{name} copie",
+  "checkWaitsAcceptEdits": "La vérification avant la réponse ne s’est pas lancée d’elle-même : en mode « Accepter les modifications », elle exécuterait des changements que personne n’a validés un par un. Lancez-la depuis le menu de la discussion après les avoir regardés.",
+  "phoneRevertStale": "Un autre tour s’est terminé entre-temps, rien n’a donc été annulé : regardez d’abord ses modifications.",
+  "localAddresses": "Adresses locales",
+  "localAddressesHelp": "Services de cet ordinateur ou de votre réseau local (un routeur, un NAS, un serveur de modèles local) que les outils Internet de l’agent ouvrent sans demander : un hôte, hôte:port, [IPv6]:port ou un réseau comme 192.168.1.0/24. Pour toute autre adresse locale, l’agent vous demande d’abord, sauf en Accès complet. Les adresses de métadonnées cloud et link-local restent toujours bloquées.",
+  "allowAddressAlways": "Toujours autoriser cette adresse",
+  "localAddressSaved": "Ajoutée dans Paramètres → Autorisations",
+  "localAddressInvalid": "Indiquez un hôte, hôte:port, [IPv6]:port ou un réseau comme 192.168.1.0/24."
 }

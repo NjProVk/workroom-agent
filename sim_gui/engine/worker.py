@@ -173,6 +173,23 @@ class Worker:
         else:
             emit("background_done", {"task_id": task.id, "text": text, "detail": detail})
 
+    @staticmethod
+    def switched_off(options):
+        """Tools switched off (Settings, a scheme block's MCP tools) as deny rules: the engine reloads
+        its MCP tools whenever a server restarts and must never bring one of them back, nor run it
+        through tool_search or a subagent."""
+        return [str(name) for name in (options or {}).get("disabled_tools") or [] if name and name != "mcp_restart"]
+
+    def answer_all_on_stop(self):
+        """Stop (or the app closing) answers every open question: it refuses an approval, and says
+        nothing to a question that wants words (a guard's card, ask_user), which must never hear "n"
+        as the user's; a request to the app gets no answer."""
+        with self.lock:
+            for pending in self.pending.values():
+                kind = pending.get("kind")
+                pending["value"] = "" if kind == "text" else None if kind == "app" else "n"
+                pending["event"].set()
+
     def guard_note(self, text):
         """A word to the agent from the turn guard (or the user's own words given with a choice):
         it joins the next step without cutting the current one off."""
@@ -205,18 +222,26 @@ class Worker:
         # The oldest checkpoints are dropped past the engine's limit, so the turn's start is found by
         # the checkpoint itself; when even that one was dropped, every one left is newer.
         mark = self.history_mark
+        # The engine keeps a bounded number of copies: when the turn's first one is gone (the mark
+        # was dropped), the earliest writes of this turn have no copy left and the turn cannot be
+        # put back whole.
+        complete = mark is None or mark in snapshots
         if mark is not None:
             snapshots = snapshots[snapshots.index(mark) + 1:] if mark in snapshots else snapshots
         # A console command's changes go where they happened among the file tools' writes: after the
         # write that came last before the command ended (or before all of this turn's writes).
+        if self.command_copies is not None:
+            # A stopped command's changes are copied now, after this turn's last write.
+            self.command_copies.finish(snapshots[-1] if snapshots else None)
         commands = self.command_copies.take() if self.command_copies is not None else []
-        files = [{key: row[key] for key in ("path", "backup", "after_hash")} for row in commands
+        shown = ("path", "backup", "after_hash", "command")
+        files = [{key: row[key] for key in shown if key in row} for row in commands
                  if not any(row["anchor"] is item for item in snapshots)]
         for item in snapshots:
             files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash})
-            files.extend({key: row[key] for key in ("path", "backup", "after_hash")} for row in commands if row["anchor"] is item)
+            files.extend({key: row[key] for key in shown if key in row} for row in commands if row["anchor"] is item)
         if files:
-            emit("turn_files", {"files": files})
+            emit("turn_files", {"files": files, "complete": complete})
 
     def ask_choice(self, message, options, timeout, source):
         """A question with answers to pick; None when nobody answered within timeout seconds."""
@@ -430,10 +455,7 @@ class Worker:
                         self.shutting_down = True
                     if self.control:
                         self.control.request_cancel()
-                    with self.lock:
-                        for pending in self.pending.values():
-                            pending["value"] = "n"
-                            pending["event"].set()
+                    self.answer_all_on_stop()
                     if kind == "shutdown":
                         self.loop.call_soon_threadsafe(self.queue.put_nowait, command)
                 elif kind == "inject_cancel":
@@ -445,6 +467,10 @@ class Worker:
                     for name in ("allow", "ask", "deny"):
                         rules = getattr(self.permission_context, name + "_rules")
                         rules[:] = [str(rule) for rule in command.get(name) or []]
+                    self.permission_context.deny_rules.extend(self.switched_off(self.options))
+                    if "web_allow_hosts" in command:  # a local address allowed always, on a card or in Settings
+                        from agent_sim.mcp_client import local_access
+                        local_access.set_listed(command.get("web_allow_hosts") or [])
                 elif kind == "keep":
                     self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
@@ -492,7 +518,7 @@ class Worker:
     def request(self, kind, payload, timeout=60):
         """Ask the desktop app for something without showing a card, such as starting a session."""
         identifier = uuid.uuid4().hex
-        item = {"event": threading.Event(), "value": None}
+        item = {"event": threading.Event(), "value": None, "kind": "app"}
         with self.lock:
             self.pending[identifier] = item
         emit(kind, {**payload, "id": identifier})
@@ -507,7 +533,7 @@ class Worker:
         """request(), for a wait that may be long (a console command): a stopped turn ends it, and
         on_cancel tells the app to stop what it started."""
         identifier = uuid.uuid4().hex
-        item = {"event": threading.Event(), "value": None}
+        item = {"event": threading.Event(), "value": None, "kind": "app"}
         with self.lock:
             self.pending[identifier] = item
         emit(kind, {**payload, "id": identifier})
@@ -555,18 +581,21 @@ class Worker:
                 return answer
             note = reason or note
         identifier = uuid.uuid4().hex
-        item = {"event": threading.Event(), "value": None}
+        item = {"event": threading.Event(), "value": None, "kind": "text" if kind == "text" else "approval"}
         with self.lock:
             self.pending[identifier] = item
         from sim_gui.engine.desktop_tools import CURRENT_MCP_CALL
+        from agent_sim.core.confirmation import QUESTION_EXTRA
         from agent_sim.core.run_control import get_active_control
+        # What the engine's question carries beside its text (a local address a card can allow always).
+        extra = {**(QUESTION_EXTRA.get() or {}), **(extra or {})}
         active_control = get_active_control() or self.control
-        from sim_gui.engine.turn_support import question_view
+        from sim_gui.engine.turn_support import call_command, question_view
         # A text question's default carries the answers the agent offers (ask_user options).
         options = [str(row)[:120] for row in default][:8] if kind == "text" and isinstance(default, (list, tuple)) else None
         from agent_sim import embed
         current = embed.current_tool_call()
-        call = None
+        call = command = None
         if kind != "text" and current is not None:
             known = (self.recent_calls.get(str(current.call_id)) or self.latest_calls.get(str(current.name))
                      or {"name": current.name, "args": {}})
@@ -576,9 +605,11 @@ class Worker:
                     for key, value in (known.get("args") or {}).items()}
             text = json.dumps(args, ensure_ascii=False, default=str)
             call = {"name": known.get("name") or current.name, "args": args if len(text) <= 12000 else {}}
+            # The command as it will run, uncut, for the card's own line.
+            command = call_command({"args": known.get("args") or {}})
         emit("question", {"id": identifier, "kind": kind, "message": message,
                           "default": None if options else default, "options": options or None,
-                          "view": question_view(message) if kind != "text" else None,
+                          "view": question_view(message, command) if kind != "text" else None,
                           "subagent_id": subagent["id"] if subagent else None, "subagent_name": subagent["name"] if subagent else None,
                           "mcp": CURRENT_MCP_CALL.get(), "note": note or None, "call": call, **(extra or {})})
         asked = time.time()
@@ -640,6 +671,12 @@ class Worker:
         sys.path.insert(0, str(engine.parent))
         os.environ.update(AGENT_SIM_FILES_BASE_PATH=str(project), MCP_FILES_BASE_DIR=str(project),
                           AGENT_SIM_PROJECT_FILE=str(project_file))
+        # Addresses on this computer or the local network the agent's internet tools may reach: the
+        # user's list (Settings -> Permissions) and what the user allows in this chat, in a file the
+        # network server reads for every request (agent_sim/mcp_client/local_access.py).
+        os.environ["AGENT_WEB_ALLOW_FILE"] = str(runtime / "web_allow.txt")
+        from agent_sim.mcp_client import local_access
+        local_access.set_listed(options.get("web_allow_hosts") or [])
         os.chdir(project)
         # Set both environment and cached settings: core versions may differ in config precedence.
         from sim_gui.services.settings import ENGINE_KEYS
@@ -705,6 +742,7 @@ class Worker:
         self.permission_context.allow_rules.extend(options.get("permission_allow", []))
         self.permission_context.ask_rules.extend(options.get("permission_ask", []))
         self.permission_context.deny_rules.extend(options.get("permission_deny", []))
+        self.permission_context.deny_rules.extend(self.switched_off(options))
         self.extra_folders = [Path(folder) for folder in options.get("workspace_folders", [])]
         # The same mechanism as /permissions add-dir; subagents inherit these roots.
         self.permission_context.additional_working_directories.extend(self.extra_folders)
@@ -1453,19 +1491,21 @@ class Worker:
             self.meter = None
             emit("pause", None)
             self.publish_jobs()
+            # What must not be lost comes first: after Stop the app ends a silent engine within
+            # seconds, and hashing a large project for the changes list can take longer than that.
+            try:
+                self.snapshot()
+            except Exception as exc:
+                emit("notice", "Memory snapshot could not be saved: " + str(exc))
+            self.publish_turn_files()
             try:
                 emit("file_changes", await asyncio.to_thread(self.tracker.summary, True))
                 self.changes_dirty = False
             except Exception as exc:
                 emit("notice", "Cannot calculate file changes: " + str(exc))
-            try:
-                self.snapshot()
-            except Exception as exc:
-                emit("notice", "Memory snapshot could not be saved: " + str(exc))
             # Each answer shows what its turn read and wrote: the server's figures when it reported
             # them, otherwise the engine's estimate.
             usage = self.turn_usage
-            self.publish_turn_files()
             slips = self.script_notices()
             from sim_gui.engine.secret_mask import MASK
             hidden = MASK.take()
@@ -1543,6 +1583,13 @@ class Worker:
                 self.prompt_context.__exit__(None, None, None)
             if hasattr(self, "change_watch"):
                 self.change_watch.cancel()
+            try:
+                # Commands the agent left running in the background end with their engine: the
+                # next one (after a revert or a changed setting) could not reach them.
+                from agent_sim.core.background_tasks import background_tasks
+                await asyncio.to_thread(background_tasks.stop_all)
+            except Exception:
+                pass
             try:
                 from agent_sim.mcp_client.client import get_mcp_manager
                 manager = get_mcp_manager()

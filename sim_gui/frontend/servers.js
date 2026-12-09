@@ -58,7 +58,8 @@ window.ModelServers = (function modelServers() {
   const CONTEXTS = [8192, 16384, 32768, 65536, 131072];
   const LABELS = { port: "launchPort", context: "launchContext", gpu: "launchGpu", slots: "launchSlots", extra: "launchExtra" };
   const HOLDERS = { llamacpp: { gpu: "auto", slots: "auto" }, lmstudio: { gpu: "max" }, koboldcpp: { gpu: "-1" }, strata: { slots: "auto" }, ollama: { slots: "1" } };
-  const quote = (value) => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
+  // Quoted also for cmd.exe's own characters, which a launcher (.cmd) would read once more.
+  const quote = (value) => (/[\s"&|<>^()%]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
 
   /* The command, the environment, the commands that stop it and that run once it answers, and the
      address of an engine, from the fields. */

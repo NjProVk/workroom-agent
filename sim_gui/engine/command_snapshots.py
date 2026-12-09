@@ -81,6 +81,9 @@ class CommandSnapshots:
         return self.usable
 
     def record(self):
+        # Every git call here runs under self.lock, one at a time: a lock file found now was left by a
+        # git process that was killed (a stop, the engine closing), and would refuse every later copy.
+        (self.folder / "index.lock").unlink(missing_ok=True)
         self.call("add", "-A", "--ignore-errors", "--", ".")
         return self.call("write-tree").strip()
 
@@ -92,7 +95,8 @@ class CommandSnapshots:
     @staticmethod
     def followed(payload):
         args = payload.get("args") or {}
-        return payload.get("name") == "run_command" and not args.get("background")
+        # The chat's console runs commands too: what they change belongs to the turn as well.
+        return payload.get("name") in ("run_command", "terminal_run") and not args.get("background")
 
     @staticmethod
     def later(work):
@@ -148,6 +152,21 @@ class CommandSnapshots:
             return None
         return self.later(after)
 
+    def finish(self, anchor=None):
+        """At the turn's end: a command that was stopped never reached post_tool_use, yet what it
+        changed until then belongs to the turn too, so that "revert this turn" covers it."""
+        with self.lock:
+            left, self.before = list(self.before.values()), {}
+            for trees in left:
+                if not trees:
+                    continue
+                try:
+                    after = self.record()
+                    if after != trees[0]:
+                        self.keep(trees[0], after, anchor)
+                except (RuntimeError, OSError, subprocess.SubprocessError):
+                    pass
+
     def keep(self, before, after, anchor):
         """The files the command changed, each with its content before (none for a new file)."""
         listing = self.call("diff-tree", "-r", "--no-renames", "--name-status", "-z", before, after)
@@ -162,7 +181,10 @@ class CommandSnapshots:
                 copy.write_bytes(data)
                 backup = str(copy)
             current = path.read_bytes() if path.is_file() else None
-            self.writes.append({"path": str(path), "backup": backup, "after_hash": digest(current), "anchor": anchor})
+            # "command": found by comparing the folder before and after a command, so it may hold a
+            # change someone else made meanwhile (the user's editor, another chat).
+            self.writes.append({"path": str(path), "backup": backup, "after_hash": digest(current), "anchor": anchor,
+                                "command": True})
 
     def take(self):
         writes, self.writes = self.writes, []

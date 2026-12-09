@@ -184,3 +184,22 @@ def test_own_commands_are_offered_and_do_what_they_were_made_for(page):  # noqa:
     page.wait_for_function(f"window.__fixture.calls.filter((row) => row.method === 'send').length > {count}")
     assert "id" not in sends(page)[-1] or sends(page)[-1]["id"] is None
     assert sends(page)[-1]["text"] == "/side the flaky test"
+
+
+def test_a_message_the_app_sends_by_itself_keeps_the_chats_own_mode_and_model(tmp_path, monkeypatch):
+    # A background command's end, a retry or a goal's next step sends a message with no mode: it
+    # once took the app-wide mode (here full access) over the stricter one the user chose for the chat.
+    from sim_gui.engine.process import AgentProcess
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    app, bridge, session = bridge_with_chat(tmp_path, {"permission_mode": "bypassPermissions", "model": "global-model"})
+    session["options"] = {"permission_mode": "default", "model": "chat-model"}
+    try:
+        bridge.send_message({"id": session["id"], "text": "the build finished"})
+        assert session["options"]["permission_mode"] == "default" and session["options"]["model"] == "chat-model"
+        # The user's own message names its mode, and that one counts.
+        bridge.processes[session["id"]].stopping = True
+        session["status"] = "idle"
+        bridge.send_message({"id": session["id"], "text": "go on", "permission_mode": "plan"})
+        assert session["options"]["permission_mode"] == "plan"
+    finally:
+        bridge.close()

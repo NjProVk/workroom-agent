@@ -65,8 +65,8 @@ class RAGManager:
                 model=self._embed_model, base_url=embedding_base_url())
         return self._embedding_instance
 
-    def list_documents(self) -> list[dict[str, Any]]:
-        result = self._chunks.get(include=["metadatas"])
+    @staticmethod
+    def _group(result) -> list[dict[str, Any]]:
         by_doc = {}
         for vec_id, meta in zip(result["ids"], result["metadatas"] or []):
             meta = meta or {}
@@ -80,10 +80,29 @@ class RAGManager:
             record["chunk_count"] += 1
         return sorted(by_doc.values(), key=lambda d: (d["filename"].casefold(), d["doc_id"]))
 
+    def list_documents(self) -> list[dict[str, Any]]:
+        return self._group(self._chunks.get(include=["metadatas"]))
+
+    def _documents(self, where: dict[str, Any]) -> list[dict[str, Any]]:
+        # Chroma finds them by metadata: reading every chunk's metadata for each file imported
+        # into a base of a hundred thousand chunks would take longer than the import.
+        return self._group(self._chunks.get(where=where, include=["metadatas"]))
+
+    def documents_for_source(self, source: str | Path) -> list[dict[str, Any]]:
+        """The documents imported from this file (auto_index can ask this too)."""
+        return self._documents({"source": str(source)})
+
+    def _matching(self, doc_id_or_name: str) -> list[dict[str, Any]]:
+        """Documents with this doc_id, else those with this filename."""
+        exact = self._documents({"doc_id": doc_id_or_name})
+        if not exact:
+            # Older databases: a chunk without a doc_id stands for one under its own vector id.
+            legacy = self._chunks.get(ids=[doc_id_or_name], include=["metadatas"])
+            exact = [d for d in self._group(legacy) if d["doc_id"] == doc_id_or_name]
+        return exact or self._documents({"filename": doc_id_or_name})
+
     def _resolve(self, doc_id_or_name: str) -> dict[str, Any]:
-        docs = self.list_documents()
-        exact = [d for d in docs if d["doc_id"] == doc_id_or_name]
-        matches = exact or [d for d in docs if d["filename"] == doc_id_or_name]
+        matches = self._matching(doc_id_or_name)
         if not matches:
             raise KeyError(f"Document not found: {doc_id_or_name}")
         if len(matches) > 1:
@@ -178,7 +197,7 @@ class RAGManager:
         text = "\n\n".join(d.page_content for d in docs)
         if not text.strip():
             raise ValueError(f"Document is empty: {path}")
-        existing = [d for d in self.list_documents() if d["source"] == str(path)]
+        existing = self.documents_for_source(path)
         doc_id = existing[0]["doc_id"] if existing else str(uuid.uuid4())
         result = self._write(doc_id, text, path.name, str(path), path.name)
         for duplicate in existing[1:]:
@@ -201,11 +220,8 @@ class RAGManager:
         return self._write(record["doc_id"], text, file.name, str(file), record["title"])
 
     def delete(self, doc_id_or_filename: str) -> int:
-        docs = self.list_documents()
-        exact = [d for d in docs if d["doc_id"] == doc_id_or_filename]
-        targets = exact or [d for d in docs if d["filename"] == doc_id_or_filename]
         count = 0
-        for record in targets:
+        for record in self._matching(doc_id_or_filename):
             ids = self._get_chunks(record, include=["metadatas"])["ids"]
             if ids:
                 self._chunks.delete(ids=ids)

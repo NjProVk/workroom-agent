@@ -5,7 +5,8 @@ agent ends a turn in that project, the app runs them in order before it calls th
 All pass: the answer gets a mark saying so. One fails: its output goes to the agent as the next
 message and the agent fixes it, as many times as the project allows; after that the answer stays
 with the failed check on it. The commands are the user's own, run in the chat's folder with the
-user's rights: nothing a model wrote is run here.
+user's rights. They run the project's code, so in "Accept edits" (changes no one approved one by
+one) a check does not start by itself: the user starts it from the chat's menu.
 
 A line that is an http(s) address is a check of the user's own instead of a command: the app posts
 {"project", "chat", "files", "attempt"} to it as JSON, and an answer with a status below 300 passes
@@ -228,6 +229,13 @@ class AnswerChecks:
         fixing = int(session.get("check_fixes") or 0) > 0  # the agent was just sent back by a failed check
         if not manual and not fixing:
             if check["when"] == "manual" or (check["when"] == "changed" and not answer.get("turn_files")):
+                return False
+            if (session.get("options") or {}).get("permission_mode") == "acceptEdits" and answer.get("turn_files"):
+                # Running the tests runs what the agent just wrote, unapproved: that would lift the
+                # approval every command needs in this mode.
+                # A note in the answer itself: a message after it would become the last answer.
+                self.bridge.note_on_answer(session, "checkWaitsAcceptEdits", " · ".join(check["commands"])[:300])
+                self.bridge.mark(session, True)
                 return False
         if manual:
             session["check_fixes"] = 0

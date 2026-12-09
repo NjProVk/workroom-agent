@@ -178,8 +178,35 @@ def test_the_server_is_off_by_default_and_refuses_what_it_does_not_know(tmp_path
         made = bridge.webhooks.save({"name": "Waits", "project": str(tmp_path)})
         status, answer = call(app, f"{base}/hooks/{made['id']}", {"message": "hi", "wait": True, "timeout": "10m"}, token=made["token"])
         assert status == 400 and "timeout" in answer["error"] and not bridge.webhooks.runs
+        # A wrong token is answered before the body is read; a negative length is refused.
+        import socket
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
+            raw.sendall(f"POST /hooks/{made['id']} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer wrong\r\n"
+                        "Content-Length: 99999999\r\n\r\n".encode())
+            assert b" 404 " in raw.recv(4096).split(b"\r\n", 1)[0]
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
+            raw.sendall(f"POST /hooks/{made['id']} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {made['token']}\r\n"
+                        "Content-Length: -1\r\n\r\n".encode())
+            assert b" 400 " in raw.recv(4096).split(b"\r\n", 1)[0]
         bridge.webhooks.configure({"enabled": False, "port": port})
         assert bridge.webhooks.httpd is None
+    finally:
+        bridge.close()
+
+
+def test_a_call_the_window_never_took_up_is_dropped_and_one_it_took_up_is_waited_for(tmp_path):
+    # After 30 s the caller heard "try again" although the run still started: a retrying caller got
+    # two runs of the same task.
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    try:
+        server, started = bridge.webhooks, []
+        server.handle_slow = lambda payload: started.append(payload) or (202, {"ok": True})
+        server.asked.disconnect()
+        server.asked.connect(lambda box: None)  # the window never gets to it
+        assert server.call("slow", {"n": 1}, timeout=0.2)[0] == 503
+        box = {"kind": "slow", "payload": {"n": 1}, "done": threading.Event(), "abandoned": True}
+        server.on_asked(box)
+        assert started == [] and not box["done"].is_set()
     finally:
         bridge.close()
 

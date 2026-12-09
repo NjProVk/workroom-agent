@@ -4520,6 +4520,12 @@ textarea.tall {
   font-family: var(--font-code);
   overflow-wrap: anywhere;
 }
+/* The command as it will run: every line of it, kept as written, never folded into one. */
+.question-facts dd.question-command {
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+}
 .question-body.facts p {
   margin: 9px 0 0;
   color: var(--muted);

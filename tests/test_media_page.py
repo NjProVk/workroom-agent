@@ -130,3 +130,18 @@ def test_media_can_be_switched_off_and_is_set_up_in_appearance(page):  # noqa: F
     saved = wait_call(page, "save_settings", lambda args: "media_remote" in args)
     assert saved["media_inline"] is True and saved["media_gif_autoplay"] is True and saved["media_remote"] == "never"
     assert page.evaluate("window.uiErrors") == []
+
+
+def test_an_answer_cannot_slip_attributes_into_a_link_through_an_image(page):  # noqa: F811
+    # The marks images leave were replaced in the sanitized HTML as text: one inside a link's title
+    # closed the attribute, and the model's own attributes (a full-window invisible button that sets
+    # full access) came through.
+    setting(page, media_inline=False)
+    page.locator('[data-action="session"]').click()
+    answer(page, '![w](<https://a.b/ style=position:fixed;inset:0 data-action=set-permission data-value=bypassPermissions x>) '
+                 '[ok](#a "0") and \uE0000\uE001 typed by the model')
+    body = page.locator('#messages article.message.assistant').last
+    expect(body).to_contain_text('typed by the model')
+    assert body.locator('[data-action="set-permission"]').count() == 0
+    assert body.locator('[style]').count() == 0
+    assert '\uE000' not in body.inner_html() and '\uE001' not in body.inner_html()

@@ -2596,7 +2596,7 @@
   "updateDownloading": "Đang tải xuống…",
   "updateStarting": "Trình cài đặt đang khởi động; ứng dụng sẽ đóng để cập nhật.",
   "settingsMoveTitle": "Cài đặt trên máy khác",
-  "settingsMoveHelp": "Một tệp chứa cài đặt, prompt, chủ đề, hồ sơ và sơ đồ của bạn. Không có khóa hay token, và không có đường dẫn của máy này.",
+  "settingsMoveHelp": "Một tệp chứa cài đặt, prompt, chủ đề, hồ sơ và sơ đồ của bạn. Không có khóa hay token, và không có đường dẫn của máy này. Hook, máy chủ MCP, lịch, quy tắc quyền và lệnh của sơ đồ vẫn ở trên máy này.",
   "settingsExport": "Xuất cài đặt",
   "settingsImport": "Nhập cài đặt",
   "settingsExported": "Đã lưu cài đặt vào {path}",
@@ -2665,5 +2665,12 @@
   "schemeDeleteBlockConfirm": "Xóa khối {name} và các đường nối của nó?",
   "schemeDeleteLinkConfirm": "Xóa đường nối này?",
   "schemeNoMain": "Không có khối chính: sơ đồ kết thúc khi chuỗi kết thúc ở một khối chắc chắn về kết quả.",
-  "schemeCopyName": "{name} bản sao"
+  "schemeCopyName": "{name} bản sao",
+  "checkWaitsAcceptEdits": "Kiểm tra trước khi trả lời không tự chạy: ở chế độ “Chấp nhận chỉnh sửa”, nó sẽ chạy những thay đổi chưa ai duyệt từng cái một. Hãy chạy nó từ menu của cuộc trò chuyện sau khi xem qua các thay đổi.",
+  "phoneRevertStale": "Trong lúc đó một lượt khác đã kết thúc nên chưa có gì được hoàn tác: hãy xem các thay đổi của lượt đó trước.",
+  "localAddresses": "Địa chỉ cục bộ",
+  "localAddressesHelp": "Các dịch vụ trên máy tính này hoặc trong mạng nội bộ của bạn (bộ định tuyến, NAS, máy chủ mô hình cục bộ) mà công cụ internet của tác nhân mở không cần hỏi: host, host:cổng, [IPv6]:cổng hoặc một mạng như 192.168.1.0/24. Với mọi địa chỉ cục bộ khác, tác nhân sẽ hỏi bạn trước, trừ chế độ Toàn quyền truy cập. Địa chỉ siêu dữ liệu đám mây và link-local luôn bị chặn.",
+  "allowAddressAlways": "Luôn cho phép địa chỉ này",
+  "localAddressSaved": "Đã thêm vào Cài đặt → Quyền",
+  "localAddressInvalid": "Nhập host, host:cổng, [IPv6]:cổng hoặc một mạng như 192.168.1.0/24."
 }

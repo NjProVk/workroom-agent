@@ -91,7 +91,10 @@ def bundled_servers(folder=BUNDLED, python=None):
     packages = pilot / "packages"
     supported = sys.platform == "win32" or sys.platform.startswith("linux")
     if supported and (packages / "mcp").is_dir() and (pilot / "src" / "desktop_pilot").is_dir():
-        servers["desktop-pilot"] = {"transport": "stdio", "command": python, "args": ["-m", "desktop_pilot"],
+        # -P: the folder it runs in (the user's project) never goes first on the module path, so a
+        # file there named like one of its modules cannot run in its place.
+        safe = ["-P"] if sys.version_info >= (3, 11) else []
+        servers["desktop-pilot"] = {"transport": "stdio", "command": python, "args": [*safe, "-m", "desktop_pilot"],
                                     "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(pilot / "src")]),
                                             "PYTHONNOUSERSITE": "1"}}
     browser = folder / "browser"

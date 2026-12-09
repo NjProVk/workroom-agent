@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import re
 import subprocess
 import urllib.request
 import urllib.error
@@ -11,8 +12,26 @@ import urllib.error
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "dist", "build", ".idea"}
 MAX_FILE = 512000
 
+# A repository's own configuration can name programs git starts by itself: a file-system monitor run
+# on every status and listing (core.fsmonitor), text conversions and external programs for diffs. The
+# app runs git on its own (the changes list, a file's diff, the files of a turn, a run's commit), and a
+# .git/config the agent wrote, or one that came with a copied folder, must not start a program that way
+# with no approval. Hooks still run where the user asked for a commit or a push.
+SAFE_GIT = ("-c", "core.fsmonitor=false")
+SAFE_DIFF = ("--no-ext-diff", "--no-textconv")
+
+
+def remote_path(text) -> bool:
+    """A path that names another computer: \\\\host\\share, //host/share, \\\\?\\UNC\\host\\share, or the
+    \\\\.\\ device space. Even looking at one (exists, resolve) makes Windows contact the host and offer
+    the user's login (NTLM), so such paths are refused before anything touches them."""
+    drive = PureWindowsPath(str(text)).drive
+    return drive.startswith(("\\\\", "//")) and not re.fullmatch(r"[\\/]{2}[?.][\\/][A-Za-z]:", drive)
+
 
 def inside(project: str, relative: str = "") -> Path:
+    if remote_path(project) or remote_path(relative):
+        raise ValueError("This path is outside the selected project")
     root = Path(project).resolve(strict=True)
     path = (root / relative).resolve(strict=True)
     if not path.is_relative_to(root):
@@ -44,7 +63,7 @@ def read_file(project: str, relative: str) -> dict:
 
 
 def git(project: str, *args: str, timeout: int = 12) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", project, *args], capture_output=True, timeout=timeout,
+    return subprocess.run(["git", "-C", project, *SAFE_GIT, *args], capture_output=True, timeout=timeout,
                           stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
 
@@ -66,7 +85,7 @@ def git_status(project: str) -> dict:
             if "R" in state or "C" in state:
                 index += 1  # -z puts the old name in the next record
             files.append({"path": path, "status": state.strip()})
-        counts = git(project, "diff", "HEAD", "--numstat", "--no-ext-diff").stdout.decode("utf-8", errors="replace")
+        counts = git(project, "diff", "HEAD", "--numstat", *SAFE_DIFF).stdout.decode("utf-8", errors="replace")
         for line in counts.splitlines():
             parts = line.split("\t", 2)
             if len(parts) == 3:
@@ -87,10 +106,10 @@ def diff_file(project: str, relative: str) -> dict:
         raise ValueError("Path outside project")
     if path.exists() and path.stat().st_size > MAX_FILE:
         raise ValueError("File is too large for the diff viewer")
-    result = git(project, "diff", "HEAD", "--no-ext-diff", "--no-color", "--", relative)
+    result = git(project, "diff", "HEAD", *SAFE_DIFF, "--no-color", "--", relative)
     content = result.stdout.decode("utf-8", errors="replace")
     if not content:
-        content = git(project, "diff", "--no-ext-diff", "--no-color", "--", relative).stdout.decode("utf-8", errors="replace")
+        content = git(project, "diff", *SAFE_DIFF, "--no-color", "--", relative).stdout.decode("utf-8", errors="replace")
     if not content and path.is_file():
         text = read_file(project, relative)["content"]
         content = f"--- /dev/null\n+++ b/{relative}\n" + "\n".join("+" + line for line in text.splitlines())
@@ -106,7 +125,8 @@ def discover_models(settings: dict, key: str = "") -> dict:
         headers["Authorization"] = "Bearer " + key
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
+        from .providers import KEYED  # with the key: no redirect is followed
+        with KEYED.open(request, timeout=8) as response:
             data = json.loads(response.read(4000000))
         entries = data.get("data", data.get("models", []))
         models = [str(row.get("id") or row.get("name") or row.get("model")) for row in entries if isinstance(row, dict)]

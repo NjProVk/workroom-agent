@@ -86,6 +86,26 @@ def test_a_turn_that_changed_files_is_checked_before_it_counts_as_finished(tmp_p
         bridge.close()
 
 
+def test_in_accept_edits_the_check_waits_for_the_user(tmp_path):
+    # The check runs the project's code, which then holds edits nobody approved one by one: run by
+    # itself it lifted the approval a command needs in "Accept edits".
+    app, bridge, session, process, events = check_chat(tmp_path, [PASS])
+    try:
+        session["options"] = {**(session.get("options") or {}), "permission_mode": "acceptEdits"}
+        turn(bridge, session)
+        assert session.get("check", {}).get("status") != "running" and session["id"] not in bridge.checks.running
+        notices = [block for message in session["messages"] for block in message.get("blocks") or []
+                   if block.get("type") == "notice" and block.get("key") == "checkWaitsAcceptEdits"]
+        assert notices and PASS[:20] in notices[0]["detail"]
+        # The user starts it, and it runs.
+        replies = []
+        bridge.response.connect(lambda raw: replies.append(json.loads(raw)))
+        bridge.request(json.dumps({"id": "r", "method": "check", "args": {"id": session["id"], "action": "run"}}))
+        assert replies[-1]["error"] is None and len(settled(app, bridge, session)) == 1
+    finally:
+        bridge.close()
+
+
 def test_a_failed_check_goes_back_to_the_agent_until_it_passes(tmp_path):
     app, bridge, session, process, events = check_chat(tmp_path, [PASS, NEEDS_FIX])
     try:

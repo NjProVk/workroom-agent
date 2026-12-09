@@ -97,6 +97,98 @@ def test_restart_isolates_servers_and_existing_wrappers_follow_new_session(monke
     assert sorted(factory.closed) == [("one", 1), ("one", 2), ("two", 1)]
 
 
+def paced_factory(*, together=0, call_delay=0.0):
+    """Servers that start only once `together` of them are starting at the same time (one after
+    another they would wait in vain), and a tool that takes call_delay seconds to answer."""
+    class Client(fake_factory()):
+        starting, configs = set(), []
+
+        async def connect_to_server(self, name, **kwargs):
+            import time
+            self.configs.append(kwargs)
+            self.starting.add(name)
+            deadline = time.monotonic() + 5
+            while len(self.starting) < together:
+                if time.monotonic() > deadline:
+                    raise RuntimeError("the servers started one after another")
+                await asyncio.sleep(0.01)
+            await super().connect_to_server(name, **kwargs)
+
+        def get_tools(self):
+            async def health() -> str:
+                await asyncio.sleep(call_delay)
+                return "answered"
+
+            return [StructuredTool.from_function(coroutine=health, name="server_health", description="Health",
+                    metadata={"annotations": {"readOnlyHint": True}})]
+    return Client
+
+
+def test_servers_start_side_by_side_and_keep_their_order_of_names(monkeypatch):
+    import langchain_mcp_adapters.client as adapters
+    factory = paced_factory(together=3)
+    monkeypatch.setattr(adapters, "MultiServerMCPClient", factory)
+    monkeypatch.setattr(mcp_client, "load_mcp_servers_config", lambda: {"c": {}, "a": {}, "b": {}})
+    tools = asyncio.run(mcp_client.get_mcp_tools(require_confirmation=False))
+    try:
+        assert {tool.name for tool in tools} == {"c__server_health", "a__server_health", "b__server_health",
+                                                 "mcp_restart", "mcp_status"}
+        assert "failed" not in mcp_client.get_mcp_manager().status()
+    finally:
+        mcp_client.get_mcp_manager().close()
+
+
+def test_a_tool_call_that_hangs_is_given_up_with_a_way_out():
+    import time
+    factory = paced_factory(call_delay=30)
+    manager = MCPManager({"stuck": {"call_timeout": 0.2}}, False, client_factory=factory)
+    try:
+        assert "ready" in manager.restart("stuck")
+        manager.finalize_initial_tools()
+        started = time.monotonic()
+        answer = manager.tools()[0].invoke({})
+        assert time.monotonic() - started < 10
+        assert "did not answer within 0.2 s" in answer and "mcp_restart(server_name='stuck')" in answer
+        assert "timed out" in manager.status()
+        # The engine's own setting never reaches the server's transport.
+        assert all("call_timeout" not in config for config in factory.configs)
+    finally:
+        manager.close()
+
+
+def test_the_engines_protected_windows_reach_its_mcp_servers(monkeypatch):
+    # MCP servers get only the environment their configuration names: the engine passes these on.
+    monkeypatch.setenv("DESKTOP_PILOT_PROTECTED_PIDS", "4242,77")
+    prepared = mcp_client._prepare_mcp_servers({
+        "pilot": {"command": "py", "args": ["-m", "desktop_pilot"], "env": {}},
+        "own": {"command": "py", "args": [], "env": {"DESKTOP_PILOT_PROTECTED_PIDS": "5"}}})
+    assert prepared["pilot"]["env"]["DESKTOP_PILOT_PROTECTED_PIDS"] == "4242,77"
+    assert prepared["own"]["env"]["DESKTOP_PILOT_PROTECTED_PIDS"] == "5,4242,77"
+    # Prepared once more when the server starts: nothing doubles.
+    again = mcp_client._prepare_mcp_servers(prepared)
+    assert again["own"]["env"]["DESKTOP_PILOT_PROTECTED_PIDS"] == "5,4242,77"
+
+
+def test_the_local_services_the_user_allows_reach_the_network_server(monkeypatch):
+    monkeypatch.setenv("AGENT_WEB_ALLOW_HOSTS", "127.0.0.1:11434")
+    monkeypatch.setenv("AGENT_WEB_PROXY", "http://user:secret@proxy.example:8080")
+    prepared = mcp_client._prepare_mcp_servers({
+        "network": {"command": "py", "args": ["server.py"], "env": {}},
+        "mine": {"command": "py", "args": [], "env": {"AGENT_WEB_ALLOW_HOSTS": "nas.local"}}})
+    assert prepared["network"]["env"]["AGENT_WEB_ALLOW_HOSTS"] == "127.0.0.1:11434"
+    assert prepared["mine"]["env"]["AGENT_WEB_ALLOW_HOSTS"] == "nas.local"  # its own setting wins
+    assert "AGENT_WEB_PROXY" not in prepared["network"]["env"]
+
+
+def test_mcp_calls_get_an_hour_unless_a_server_or_the_environment_says_otherwise(monkeypatch):
+    from agent_sim.mcp_client.manager import call_timeout
+    monkeypatch.delenv("AGENT_SIM_MCP_CALL_TIMEOUT", raising=False)
+    assert call_timeout({}) == 3600 and call_timeout({"call_timeout": 90}) == 90
+    assert call_timeout({"call_timeout": 0}) is None  # no limit
+    monkeypatch.setenv("AGENT_SIM_MCP_CALL_TIMEOUT", "600")
+    assert call_timeout({}) == 600 and call_timeout({"call_timeout": "45"}) == 45
+
+
 def test_startup_timeout_closes_owner_task_and_returns_error():
     factory = fake_factory(hang=True)
     manager = MCPManager({"slow": {}}, False, client_factory=factory, timeout=0.05)

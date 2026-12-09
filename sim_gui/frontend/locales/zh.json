@@ -2596,7 +2596,7 @@
   "updateDownloading": "正在下载…",
   "updateStarting": "安装程序正在启动；应用将关闭以完成更新。",
   "settingsMoveTitle": "在另一台电脑上使用设置",
-  "settingsMoveHelp": "一个文件，包含你的设置、提示词、主题、配置档和方案。不含密钥和令牌，也不含本机的路径。",
+  "settingsMoveHelp": "一个文件，包含你的设置、提示词、主题、配置档和方案。不含密钥和令牌，也不含本机的路径。 钩子、MCP 服务器、计划任务、权限规则和流程图中的命令都留在这台电脑上。",
   "settingsExport": "导出设置",
   "settingsImport": "导入设置",
   "settingsExported": "设置已保存到 {path}",
@@ -2665,5 +2665,12 @@
   "schemeDeleteBlockConfirm": "删除块 {name} 及其连线？",
   "schemeDeleteLinkConfirm": "删除这条连线？",
   "schemeNoMain": "没有主块：当链条以一个有把握的块结束时，流程图完成。",
-  "schemeCopyName": "{name} 副本"
+  "schemeCopyName": "{name} 副本",
+  "checkWaitsAcceptEdits": "回答前检查没有自动运行：在“接受编辑”模式下，它会运行没有人逐一批准过的更改。请先看过这些更改，再从聊天菜单中运行。",
+  "phoneRevertStale": "这期间另一轮已经结束，所以没有撤销任何内容：请先查看那一轮的更改。",
+  "localAddresses": "本地地址",
+  "localAddressesHelp": "智能体的联网工具无需询问即可访问的本机或局域网服务（路由器、NAS、本地模型服务器）：主机、主机:端口、[IPv6]:端口，或 192.168.1.0/24 这样的网段。访问其他本地地址前，智能体会先问你，完全访问模式除外。云元数据地址和链路本地地址始终被阻止。",
+  "allowAddressAlways": "始终允许此地址",
+  "localAddressSaved": "已添加到 设置 → 权限",
+  "localAddressInvalid": "请填写主机、主机:端口、[IPv6]:端口，或 192.168.1.0/24 这样的网段。"
 }

@@ -90,11 +90,26 @@ OPTION = re.compile(r"^\s*([ynar])(?:\s*/\s*\w+)?\s*(?::|—|–|-)\s*(.{6,})$",
 CALL_ID = re.compile(r"\s*·\s*[^·#\n]{1,24}#\S+")
 
 
-def question_view(message):
+COMMAND_SHOWN = 4000  # characters of a command a card shows; a longer one says how much is left
+
+
+def question_view(message, command=None):
     """The engine writes approvals for a console: key legends, reset commands, call ids.
-    The card keeps the facts; what each key does becomes the matching button's tooltip."""
+    The card keeps the facts; what each key does becomes the matching button's tooltip.
+
+    command: the command the call will really run, from its own arguments. It is taken out of the
+    console text and shown whole as the first fact ("$"): the clean-up below (call ids, the
+    /permissions hint, repeated lines) must never hide a line of what will run."""
+    text = str(message or "")
+    if command:
+        command = str(command)
+        if command in text:
+            text = text.replace(command, "", 1)
+        else:  # shown a little differently: its lines go, wherever they stand
+            parts = {line.strip() for line in command.splitlines() if line.strip()}
+            text = "\n".join(line for line in text.splitlines() if line.strip() not in parts)
     title, lines, options = "", [], {}
-    for raw in str(message or "").splitlines():
+    for raw in text.splitlines():
         line = CALL_ID.sub("", raw).strip()
         if not line or "/permissions" in line:
             continue
@@ -119,7 +134,19 @@ def question_view(message):
             rows.append([key, value])
         else:
             notes.append(line)
+    if command:
+        shown = command if len(command) <= COMMAND_SHOWN else command[:COMMAND_SHOWN] + f"\n… (+{len(command) - COMMAND_SHOWN})"
+        rows.insert(0, ["$", shown])
     return {"title": title, "rows": rows, "notes": notes, "options": options}
+
+
+def call_command(call):
+    """The command a call runs, from its arguments; None for other tools."""
+    if not isinstance(call, dict):
+        return None
+    args = call.get("args") or {}
+    value = args.get("cmd_command", args.get("command"))
+    return str(value) if isinstance(value, str) and value.strip() else None
 
 
 def tool_digest(calls, budget):

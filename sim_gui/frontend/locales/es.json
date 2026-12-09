@@ -2612,7 +2612,7 @@
   "updateDownloading": "Descargando…",
   "updateStarting": "El instalador se está iniciando; la app se cierra para actualizarse.",
   "settingsMoveTitle": "Configuración en otro equipo",
-  "settingsMoveHelp": "Un archivo con tu configuración, prompts, temas, perfiles y esquemas. Sin claves ni tokens, y sin rutas de este equipo.",
+  "settingsMoveHelp": "Un archivo con tu configuración, prompts, temas, perfiles y esquemas. Sin claves ni tokens, y sin rutas de este equipo. Los hooks, los servidores MCP, la programación, las reglas de permisos y los comandos de los esquemas se quedan en este equipo.",
   "settingsExport": "Exportar la configuración",
   "settingsImport": "Importar la configuración",
   "settingsExported": "Configuración guardada en {path}",
@@ -2681,5 +2681,12 @@
   "schemeDeleteBlockConfirm": "¿Eliminar el bloque {name} y sus enlaces?",
   "schemeDeleteLinkConfirm": "¿Eliminar este enlace?",
   "schemeNoMain": "Sin bloque principal: el esquema termina cuando su cadena acaba en un bloque seguro de su resultado.",
-  "schemeCopyName": "{name} copia"
+  "schemeCopyName": "{name} copia",
+  "checkWaitsAcceptEdits": "La comprobación antes de responder no se ejecutó sola: en «Aceptar cambios» ejecutaría cambios que nadie aprobó uno por uno. Ejecútala desde el menú del chat cuando los hayas revisado.",
+  "phoneRevertStale": "Mientras tanto terminó otro turno, así que no se deshizo nada: mira primero sus cambios.",
+  "localAddresses": "Direcciones locales",
+  "localAddressesHelp": "Servicios de este equipo o de tu red local (un router, un NAS, un servidor de modelos local) que las herramientas de internet del agente abren sin preguntar: un host, host:puerto, [IPv6]:puerto o una red como 192.168.1.0/24. Por cualquier otra dirección local el agente te pregunta antes, salvo en Acceso completo. Las direcciones de metadatos de la nube y link-local siguen bloqueadas.",
+  "allowAddressAlways": "Permitir siempre esta dirección",
+  "localAddressSaved": "Añadida en Configuración → Permisos",
+  "localAddressInvalid": "Escribe un host, host:puerto, [IPv6]:puerto o una red como 192.168.1.0/24."
 }

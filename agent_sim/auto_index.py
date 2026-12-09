@@ -28,13 +28,8 @@ SUPPORTED_EXTENSIONS = {
 def is_file_indexed(file_path: str, rag_manager: RAGManager) -> bool:
     """Check if a document with the same source already exists in vector DB."""
     try:
-        docs = rag_manager.list_documents()
-        
-        for doc in docs:
-            if 'source' in doc and doc['source'] == file_path:
-                return True
-        
-        return False
+        # A direct lookup by the file it came from: not every chunk of every document read each time.
+        return bool(rag_manager.documents_for_source(file_path))
     except Exception as e:
         print("  WARNING: Error checking duplicate")
         return False

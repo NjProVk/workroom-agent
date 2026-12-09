@@ -428,3 +428,15 @@ def test_the_real_engine_searches_the_library_through_the_app(tmp_path, api):  #
         assert "This project has a library" in system and "- rules.md (1 pages)\n- contract.docx (48 pages)" in system
     finally:
         client.close()
+
+
+def test_adding_a_file_again_leaves_no_second_copy(tmp_path):
+    # The same folder picked again copied each file the library had once more, and kept the copies.
+    from sim_gui.services import library
+    shelf = library.Shelf(tmp_path / "shelf")
+    source = tmp_path / "notes.md"
+    source.write_text("# Notes\n\nText.", encoding="utf-8")
+    shelf.add_file(source)
+    with pytest.raises(ValueError):
+        shelf.add_file(source)
+    assert len(list(shelf.files.iterdir())) == 1

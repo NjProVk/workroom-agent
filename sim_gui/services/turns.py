@@ -28,6 +28,10 @@ def plan(messages, index, runtime: Path):
     answers = [row for row in messages[index:] if row.get("role") == "assistant" and files_of(row) and not row.get("reverted")]
     if not answers or not files_of(messages[index]) or messages[index].get("reverted"):
         raise ValueError("This turn changed no files with the file tools")
+    if any(answer.get("turn_files_partial") for answer in answers):
+        # Putting back only the later writes would leave the earliest changes and call it done.
+        raise ValueError("This turn changed more files than the app keeps copies of, so it cannot be put back "
+                         "as a whole; use git or your editor's history for it")
     writes = [write for answer in answers for write in files_of(answer)]
     simulated = {}
     for write in reversed(writes):
@@ -43,20 +47,54 @@ def plan(messages, index, runtime: Path):
 
 
 def revert(messages, index, runtime: Path) -> list[str]:
-    """Undo the turn at index and every later one; returns the files put back (or removed)."""
+    """Undo the turn at index and every later one; returns the files put back (or removed).
+
+    All or nothing: each file is copied as it is now before anything is touched (in the chat's
+    folder, under reverted/), and when one file cannot be written the ones already put back return
+    to how they were. The copies stay, so a revert can itself be undone: a command's changes were
+    found by comparing the folder before and after it, and may hold someone else's work."""
+    import uuid
     answers, writes = plan(messages, index, runtime)
-    restored = []
+    keep = Path(runtime) / "reverted" / uuid.uuid4().hex[:12]
+    saved = {}
     for write in writes:
         path = Path(write["path"])
-        if write.get("backup"):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(Path(write["backup"]).read_bytes())
+        if path in saved:
+            continue
+        if path.is_file():
+            keep.mkdir(parents=True, exist_ok=True)
+            copy = keep / (uuid.uuid4().hex + ".bak")
+            copy.write_bytes(path.read_bytes())
+            saved[path] = copy
         else:
-            path.unlink(missing_ok=True)  # the turn created it
-        if str(path) not in restored:
-            restored.append(str(path))
+            saved[path] = None
+    restored = []
+    try:
+        for write in writes:
+            path = Path(write["path"])
+            if write.get("backup"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(Path(write["backup"]).read_bytes())
+            else:
+                path.unlink(missing_ok=True)  # the turn created it
+            if str(path) not in restored:
+                restored.append(str(path))
+    except OSError as exc:
+        for path, copy in saved.items():
+            try:
+                if copy is not None:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(copy.read_bytes())
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise ValueError(f"{getattr(exc, 'filename', None) or 'A file'} could not be put back ({exc.strerror or exc}); "
+                         "nothing was changed") from exc
     for answer in answers:
         answer["reverted"] = True
+        if saved:
+            answer["revert_copies"] = str(keep)
     return restored
 
 
