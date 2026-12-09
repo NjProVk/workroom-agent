@@ -24,6 +24,10 @@ window.Workbench = (function workbench() {
 
     /* -- The agent's task list ---------------------------------------------------------------- */
     let folded = read("todoFolded", false);
+    // While the agent waits for an answer the list folds to its one line, for the question to have
+    // the room; opened by hand then, it stays open until that question is answered.
+    let openFor = "";
+    const asking = () => state.current?.question?.id || "";
     function latestTodos() {
       const messages = state.current?.messages || [];
       // The newest list the agent wrote, in its last few answers.
@@ -65,11 +69,12 @@ window.Workbench = (function workbench() {
       }
       const current = todos.find((row) => row.status === "in_progress");
       const mark = (status) => status === "completed" ? icon("check") : status === "in_progress" ? '<span class="todo-spin"></span>' : '<span class="todo-open"></span>';
+      const shut = asking() ? openFor !== asking() : folded;
       Transcript.markup(panel,
-        `<button class="todo-head" data-action="todo-fold" aria-expanded="${!folded}"><span class="todo-ring" style="--done:${Math.round((100 * done) / todos.length)}%"></span>` +
+        `<button class="todo-head" data-action="todo-fold" aria-expanded="${!shut}"><span class="todo-ring" style="--done:${Math.round((100 * done) / todos.length)}%"></span>` +
         `<strong>${escape(t("todoTitle"))} ${done}/${todos.length}</strong>` +
-        `<span class="todo-now">${current ? escape(current.activeForm || current.content || "") : ""}</span>${icon(folded ? "chevron-right" : "chevron-down")}</button>` +
-        (folded ? "" : `<ol class="todo-list">${todos.map((row) =>
+        `<span class="todo-now">${current ? escape(current.activeForm || current.content || "") : ""}</span>${icon(shut ? "chevron-right" : "chevron-down")}</button>` +
+        (shut ? "" : `<ol class="todo-list">${todos.map((row) =>
           `<li class="todo-item ${escape(row.status || "pending")}">${mark(row.status)}<span>${escape(row.status === "in_progress" ? row.activeForm || row.content || "" : row.content || "")}</span></li>`).join("")}</ol>`));
     }
 
@@ -176,8 +181,12 @@ window.Workbench = (function workbench() {
     async function handle(action, data, button) {
       switch (action) {
         case "todo-fold":
-          folded = !folded;
-          write("todoFolded", folded);
+          if (asking()) {
+            openFor = openFor === asking() ? "" : asking();
+          } else {
+            folded = !folded;
+            write("todoFolded", folded);
+          }
           renderTodo();
           return true;
         case "outline-jump":

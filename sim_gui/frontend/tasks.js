@@ -10,7 +10,7 @@ window.TasksPage = (function tasksPage() {
   const POLL = 2000;
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, openChat, closeModal, plural, duration } = host;
+    const { state, rpc, t, escape, icon, toast, openChat, closeModal, plural, duration, ask } = host;
     const $ = (selector) => document.querySelector(selector);
     const view = { tab: "board", queue: null, board: null, form: null, drawn: {}, timer: 0, drag: "", busy: false };
     const isOpen = () => !!$(".tasks-modal");
@@ -122,7 +122,7 @@ window.TasksPage = (function tasksPage() {
         `<strong>${escape(task.title)}</strong><small>${escape(meta(task))}</small></button>${badge(task)}` +
         `<span class="queue-actions">` + (task.status === "waiting"
           ? `<button class="icon-button small" data-action="queue-edit" data-id="${escape(task.id)}" title="${escape(t("promptEdit"))}" aria-label="${escape(t("promptEdit"))}">${icon("edit")}</button>` : "") +
-        `<button class="icon-button small" data-action="queue-remove" data-id="${escape(task.id)}" title="${escape(t("queueRemove"))}" aria-label="${escape(t("queueRemove"))}">${icon("trash")}</button></span></div>`).join("")
+        `<button class="icon-button small" data-action="queue-remove" data-id="${escape(task.id)}" data-name="${escape(task.title)}" title="${escape(t("queueRemove"))}" aria-label="${escape(t("queueRemove"))}">${icon("trash")}</button></span></div>`).join("")
         : `<div class="tasks-empty">${escape(t("queueEmpty"))}</div>`);
       if (!view.form) part("queue-form", `<button class="queue-add" data-action="queue-new">${icon("plus")}<span>${escape(t("queueAdd"))}</span></button>`);
       const waiting = counts.waiting > 0;
@@ -141,7 +141,7 @@ window.TasksPage = (function tasksPage() {
 
       const range = run.started ? clock(run.started) + (run.state === "running" ? " – …" : run.finished ? " – " + clock(run.finished) : "") : "";
       part("digest-head", `${icon("sun")}<strong>${escape(t("queueDigest"))}</strong><small>${escape(range)}</small>`);
-      const tile = (label, count, kind) => `<div class="digest-tile ${kind}"><small>${escape(t(label))}</small><strong>${count}</strong></div>`;
+      const tile = (label, count, kind) => `<div class="digest-tile ${count ? kind : "none"}"><small>${escape(t(label))}</small><strong>${count}</strong></div>`;
       part("digest-counts", tile("done", counts.done, "ok") + tile("queueAsking", counts.asking, "ask") + tile("queueFailed", counts.failed + counts.stopped, "bad"));
       const glyph = { done: "check", asking: "shield", failed: "alert", stopped: "stop" };
       part("digest-rows", over.length ? over.map((task) =>
@@ -257,7 +257,7 @@ window.TasksPage = (function tasksPage() {
           `<div class="board-bar${row.todo_total ? "" : " busy"}"><i style="width:${row.todo_total ? share : 35}%"></i></div>`;
       } else if (column === "waiting") {
         const question = row.question;
-        body = `<p class="board-ask">${escape(question.title)}</p>${question.detail ? `<small class="board-doing">${escape(question.detail)}</small>` : ""}` +
+        body = `<p class="board-ask">${escape(question.title)}</p>${question.detail ? `<code class="board-command">${escape(question.detail)}</code>` : ""}` +
           `<div class="board-buttons">` + (question.kind === "approval"
             ? `<button class="btn small primary" data-action="board-answer" data-id="${escape(row.id)}" data-question="${escape(question.id)}" data-value="y">${escape(t("approve"))}</button>` +
               `<button class="btn small" data-action="board-answer" data-id="${escape(row.id)}" data-question="${escape(question.id)}" data-value="n">${escape(t("denyAction"))}</button>`
@@ -335,6 +335,7 @@ window.TasksPage = (function tasksPage() {
           break;
         }
         case "queue-remove":
+          if (!await ask({ title: t("queueRemoveConfirm").replace("{name}", data.name || ""), yes: t("queueRemove") })) break;
           await act({ action: "remove", id: data.id });
           break;
         case "queue-retry":

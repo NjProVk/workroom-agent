@@ -75,7 +75,9 @@ window.InlineSelect = (() => {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "inline-select-trigger";
-    trigger.setAttribute("aria-label", select.getAttribute("aria-label") || select.labels[0]?.textContent || "Options");
+    // Its name for a screen reader: the select's own, its field's label, else the app's word for it.
+    trigger.setAttribute("aria-label", select.getAttribute("aria-label") || select.labels[0]?.textContent ||
+      select.closest(".setting-field")?.querySelector("label")?.textContent?.trim() || api.fallbackLabel);
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.append(document.createTextNode(""), document.createElement("i"));
@@ -100,6 +102,7 @@ window.InlineSelect = (() => {
   }, true);
   window.addEventListener("resize", () => close());
   window.addEventListener("blur", () => close());
-  return { attach, refresh, close };
+  const api = { attach, refresh, close, fallbackLabel: "" };
+  return api;
 })();
 

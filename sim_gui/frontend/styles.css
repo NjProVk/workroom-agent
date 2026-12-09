@@ -363,6 +363,9 @@ code {
   color: var(--muted);
   display: block;
   margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .session-row .pin {
   color: var(--muted);
@@ -822,9 +825,46 @@ code {
   margin: 0 auto;
   width: 100%;
   max-width: calc(850px * var(--text-scale, 1));
-  flex-shrink: 0;
   z-index: 2;
   background: var(--bg);
+  /* The cards over the message box (a question, the task list, the goal, the run's state) never
+     push it out of the window: the chat above keeps a few lines, the message box all of itself, and
+     the question card and the task list take what is left, scrolling inside. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.conversation > .conversation-scroll {
+  min-height: 72px;
+}
+.composer-area > * {
+  flex-shrink: 0;
+}
+.composer-area > .question {
+  flex-shrink: 1;
+  min-height: calc(96px * var(--text-scale, 1));
+  overflow: auto;
+}
+/* Its buttons stay in sight while the card scrolls, with a soft edge over what scrolls under them. */
+.composer-area > .question > .question-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 10px;
+  background: var(--card);
+  box-shadow: 0 -10px 10px -10px #0000002e;
+}
+.composer-area > .todo-panel:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 4;
+  min-height: calc(18px + 18px * var(--text-scale, 1));
+}
+.composer-area > .todo-panel > .todo-head {
+  flex: none;
+}
+.composer-area > .todo-panel > .todo-list {
+  min-height: 0;
+  overflow: auto;
 }
 .composer {
   border: 1px solid var(--composer-border, #d5dde7);
@@ -1516,8 +1556,23 @@ code {
 .code-copy-wrap {
   position: relative;
 }
+/* The block's buttons have a strip of their own at the right: a long line scrolls beside them, never
+   under them. The block's look moves to its wrap, the code scrolls inside. */
+.markdown .code-copy-wrap {
+  margin: 16px 0;
+  padding-right: 40px;
+  background: var(--code-block-bg, var(--code));
+  border: 1px solid var(--code-block-border, var(--line));
+  border-radius: 9px;
+}
+.markdown .code-copy-wrap:has(.code-preview) {
+  padding-right: 76px;
+}
 .markdown .code-copy-wrap pre {
-  padding-right: 42px;
+  margin: 0;
+  border: 0;
+  border-radius: 9px 0 0 9px;
+  padding-right: 12px;
 }
 .code-copy-wrap .code-copy {
   position: absolute;
@@ -1570,7 +1625,6 @@ code {
   font-size: calc(14px * var(--text-scale, 1));
   font-weight: 550;
   margin: 0 0 6px;
-  max-width: 560px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1719,6 +1773,23 @@ code {
 .markdown td {
   border: 1px solid var(--line);
   padding: 8px 12px;
+  /* Words stay whole in a table (a long path still breaks): the table scrolls sideways instead. */
+  overflow-wrap: break-word;
+  min-width: 4em;
+}
+/* A task list in an answer: its boxes, ticked or not, in place of the bullets. */
+.markdown li:has(> .task-box),
+.markdown li:has(> p > .task-box) {
+  list-style: none;
+}
+.markdown .task-box {
+  margin-left: -1.25em;
+  display: inline-block;
+  width: 1.25em;
+  color: var(--muted);
+}
+.markdown .task-box.done {
+  color: var(--green);
 }
 .markdown th {
   background: var(--sidebar);
@@ -2033,6 +2104,9 @@ summary::-webkit-details-marker {
   justify-content: space-between;
   min-height: 51px;
 }
+.details-toolbar #pin-panel {
+  margin-left: auto;
+}
 .details-toolbar > span {
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
@@ -2309,7 +2383,8 @@ summary::-webkit-details-marker {
   border-radius: 5px;
   text-align: left;
 }
-.command-picker button:hover {
+.command-picker button:hover,
+.command-picker button.active {
   background: var(--hover);
 }
 /* A skill among the commands: marked, and its description may be long. */
@@ -2375,6 +2450,8 @@ summary::-webkit-details-marker {
   width: 100%;
   min-height: 34px;
   padding: 8px 12px;
+  /* The same size of type as the fields beside it. */
+  font-size: calc(12px * var(--text-scale, 1));
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -2781,7 +2858,8 @@ body.settings-resizing {
 .connection-result.ok {
   color: var(--green);
 }
-.connection-result.fail {
+.connection-result.fail,
+.connection-result.error {
   color: #b96c57;
 }
 .about-brand {
@@ -3048,6 +3126,40 @@ body.settings-resizing {
   .composer-area {
     padding-top: 12px;
     padding-bottom: 12px;
+  }
+}
+/* Shorter still: the greeting smaller again, so the suggestions show above the message box. */
+@container app (max-height: 680px) {
+  .welcome {
+    margin-top: 20px;
+  }
+  .welcome-logo {
+    margin-bottom: 10px;
+  }
+  .welcome-logo svg,
+  .welcome-logo img {
+    width: 38px;
+    height: 38px;
+  }
+  .eyebrow {
+    margin-bottom: 9px;
+  }
+  .welcome h1 {
+    font-size: calc(28px * var(--text-scale, 1));
+    margin-bottom: 9px;
+  }
+  .welcome-description {
+    line-height: 1.55;
+  }
+  .welcome-project {
+    margin-top: 10px;
+  }
+  .suggestions {
+    margin-top: 14px;
+  }
+  .suggestions .suggestion {
+    min-height: 0;
+    padding: 12px 15px 11px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3502,9 +3614,21 @@ body.scrollbar-drag iframe {
 .details-tabs {
   height: auto;
   min-height: 49px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0;
   padding: 0 7px;
+}
+.details {
+  container: details / inline-size;
+}
+@container details (max-width: 460px) {
+  .details-tabs button:not(.active) > span[data-i18n] {
+    display: none;
+  }
+  .details-tabs button {
+    flex: 1 1 auto;
+    min-width: 34px;
+  }
 }
 .details-tabs button {
   min-height: 42px;
@@ -3802,10 +3926,12 @@ body.scrollbar-drag iframe {
 }
 .row-running {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--accent);
+  border: 1.5px solid var(--line);
+  border-top-color: var(--accent);
+  animation: spin 0.8s steps(8) infinite;
 }
 .row-state svg {
   width: 13px;
@@ -4124,6 +4250,12 @@ textarea.tall {
   font-size: calc(12px * var(--text-scale, 1));
   line-height: 1.5;
 }
+/* A message's own words are prose: the chat's font, not code's. */
+textarea.tall.prose {
+  font-family: inherit;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.6;
+}
 .folder-list {
   display: grid;
   gap: 5px;
@@ -4245,6 +4377,21 @@ textarea.tall {
   font-size: calc(11.5px * var(--text-scale, 1));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* A long note shows its first lines; "Show more" opens it whole. */
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.note-row.open p {
+  display: block;
+}
+.note-more {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 0;
+  color: var(--accent);
+  font-size: calc(11px * var(--text-scale, 1));
 }
 .instructions-file {
   display: flex;
@@ -4460,6 +4607,9 @@ textarea.tall {
 }
 .shortcut-field input {
   cursor: pointer;
+}
+.shortcut-field + .btn {
+  margin-top: 4px;
 }
 
 /* Finished answers: the work before the final text folds into one row. */
@@ -5676,6 +5826,8 @@ body.dropping .composer {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+/* What a search found, in the app's own colour (the browser's yellow is harsh in the dark theme). */
+mark,
 .search-snippet mark {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
   color: inherit;
@@ -6100,6 +6252,7 @@ body.dropping .composer {
 /* Several chats chosen in the sidebar. */
 .bulk-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   margin: 0 8px 6px;
@@ -6520,6 +6673,11 @@ body.dropping .composer {
 .sheet dt,
 .sheet dd {
   margin: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.sheet kbd {
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--ink);
 }
 .sheet dd {
   color: var(--muted);
@@ -7490,6 +7648,39 @@ button.armed {
   width: 100%;
   resize: vertical;
   min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid var(--composer-border, var(--line));
+  border-radius: 10px;
+  background: var(--composer-bg, var(--card));
+  color: var(--ink);
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  outline: none;
+}
+.split-foot textarea:focus {
+  border-color: var(--composer-border-focus, var(--accent));
+}
+/* A7: with a second chat beside the first, the right panel opens over the chats' right side as soon
+   as the three no longer fit side by side, instead of running past the window's edge. */
+@container app (max-width: 1260px) {
+  .workspace-body:has(> .split-pane:not(.hidden)) {
+    position: relative;
+    isolation: isolate;
+  }
+  .workspace-body:has(> .split-pane:not(.hidden)) > .details {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    width: min(340px, 92%);
+    min-width: 0;
+    max-width: none;
+    box-shadow: -14px 0 32px rgba(15, 23, 42, 0.18);
+  }
+  .workspace-body:has(> .split-pane:not(.hidden)) > .resize-handle {
+    display: none;
+  }
 }
 .split-actions {
   display: flex;
@@ -8402,7 +8593,17 @@ a.path-link:hover {
   resize: none;
   width: 100% !important;
   height: 100% !important;
-  border-radius: 10px;
+  border-radius: 0;
+}
+.modal-overlay:has(> .schemes-modal.maximized) {
+  padding: 0;
+}
+/* B14: the run's field and the window's buttons wrap as one group, at the right. */
+.scheme-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .schemes-body {
   flex: 1;
@@ -8508,6 +8709,16 @@ body.scheme-resizing iframe {
   stroke-width: 14;
   pointer-events: stroke;
   cursor: pointer;
+}
+/* The links' words, over the blocks too: what a line says is never hidden under a block. */
+.scheme-words {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4000px;
+  height: 3000px;
+  overflow: visible;
+  pointer-events: none;
 }
 /* A link's words, over every line, with the canvas's colour around the letters. */
 .scheme-link-label text {
@@ -8727,6 +8938,16 @@ body.scheme-linking * {
 }
 .scheme-run small {
   color: var(--muted);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+.scheme-run {
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.scheme-run > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @container app (max-width: 900px) {
   .schemes-body {
@@ -9136,6 +9357,12 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   min-height: 0;
   overflow: auto;
   padding: 26px 32px;
+  /* A shadow at the edge with more below (or above) to scroll to; none once there. */
+  background:
+    linear-gradient(var(--bg) 30%, transparent) center top / 100% 36px no-repeat local,
+    linear-gradient(transparent, var(--bg) 70%) center bottom / 100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, #00000024, transparent) center top / 100% 12px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, #00000024, transparent) center bottom / 100% 12px no-repeat scroll;
 }
 .setup-body h2 {
   margin: 0 0 6px;
@@ -9645,6 +9872,64 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
+}
+/* The notebook: its list, or one note being written in the list's place, with room for a long text. */
+.note-browse,
+.note-editor {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+}
+.note-browse[hidden],
+.note-editor[hidden] {
+  display: none;
+}
+.note-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-toolbar .note-scopes {
+  margin-bottom: 0;
+}
+.note-editor h3 {
+  margin: 0;
+  font-size: calc(14px * var(--text-scale, 1));
+}
+/* Writing a note: the window at its full height, the text taking all that is left, the buttons in sight. */
+.notebook-modal:has(#note-editor:not([hidden])) {
+  height: calc(85vh / var(--ui-zoom, 1));
+}
+.notebook-modal .compact-modal-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.note-editor {
+  flex: 1;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.note-editor .setting-field {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.note-editor .setting-field :is(input, textarea) {
+  font-weight: 400;
+}
+.note-editor #note-body {
+  height: 100%;
+  min-height: 120px;
+  resize: none;
+}
+.note-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* The research brief: the agent's understanding of the question and its plan, before it searches. */
@@ -10319,6 +10604,9 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   width: 14px;
   height: 14px;
 }
+.queue-at input[type="time"] {
+  min-width: 7.5em;
+}
 .queue-at {
   display: inline-flex;
   align-items: center;
@@ -10492,6 +10780,21 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   font-size: calc(11.5px * var(--text-scale, 1));
   overflow-wrap: anywhere;
 }
+.board-card .board-command {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 8px;
+  max-height: calc(10.5px * var(--text-scale, 1) * 1.5 * 6 + 12px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-code);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--code);
+  border-radius: 6px;
+}
 .board-buttons {
   display: flex;
   gap: 6px;
@@ -10580,6 +10883,12 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.library-row.failed .library-main small {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 .library-main strong {
   font-size: calc(12.5px * var(--text-scale, 1));

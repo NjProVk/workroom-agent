@@ -74,7 +74,7 @@ window.ProjectLibrary = (function projectLibrary() {
   }
 
   return { cite, footer, cited, create(host) {
-    const { state, rpc, t, escape, icon, toast, openSettings } = host;
+    const { state, rpc, t, escape, icon, toast, openSettings, ask } = host;
     const $ = (selector) => document.querySelector(selector);
     const view = { data: null, drawn: {}, results: null, searching: false, query: "" };
     const isOpen = () => !!$(".library-modal");
@@ -132,8 +132,10 @@ window.ProjectLibrary = (function projectLibrary() {
       if (!isOpen() || !view.data) return;
       const data = view.data;
       $("#library-project").textContent = data.folder ? basename(data.folder) : "";
+      const all = data.docs?.length || 0;
       part("library-head", `${icon("books")}<strong>${escape(t("libraryDocs"))}</strong>` +
-        `<small>${escape(t("libraryStats").replace("{docs}", data.stats.docs).replace("{pages}", data.stats.pages))}</small>`);
+        `<small>${escape(t(all > data.stats.docs ? "libraryStatsPartial" : "libraryStats").replace("{docs}", data.stats.docs)
+          .replace("{total}", all).replace("{pages}", data.stats.pages))}</small>`);
       if (!data.folder) {
         part("library-rows", `<div class="tasks-empty">${escape(t("libraryNoProject"))}</div>`);
         part("library-add", "");
@@ -144,13 +146,13 @@ window.ProjectLibrary = (function projectLibrary() {
       const option = (value, chosen) => `<option value="${value}" ${value === (chosen || "") ? "selected" : ""}>${escape(t("libraryRefresh_" + (value || "never")))}</option>`;
       part("library-rows", data.docs.length ? data.docs.map((doc) =>
         `<div class="library-row ${escape(doc.status)}" data-doc="${escape(doc.id)}"><span class="library-kind">${icon(doc.kind === "url" ? "globe" : "files")}</span>` +
-        `<div class="library-main"><strong title="${escape(doc.kind === "url" ? doc.source : doc.name)}">${escape(doc.name)}</strong><small>${escape(status(doc))}</small>` +
+        `<div class="library-main"><strong title="${escape(doc.kind === "url" ? doc.source : doc.name)}">${escape(doc.name)}</strong><small title="${escape(status(doc))}">${escape(status(doc))}</small>` +
         (doc.status === "parsing" ? `<div class="board-bar"><i style="width:${Math.round((doc.progress || 0) * 100)}%"></i></div>` : "") + `</div>` +
         (doc.kind === "url" ? `<select data-library-refresh="${escape(doc.id)}" aria-label="${escape(t("libraryRefresh"))}">${REFRESH.map((value) => option(value, doc.refresh)).join("")}</select>` : "") +
         (doc.status === "failed" || doc.kind === "url" && doc.status === "ready"
           ? `<button class="icon-button small" data-action="library-retry" data-doc="${escape(doc.id)}" title="${escape(t("libraryAgain"))}" aria-label="${escape(t("libraryAgain"))}">${icon("refresh")}</button>` : "") +
         (doc.status === "ready" ? `<span class="library-ok" aria-hidden="true">${icon("check")}</span>` : doc.status === "failed" ? "" : `<span class="spinner"></span>`) +
-        `<button class="icon-button small" data-action="library-remove" data-doc="${escape(doc.id)}" title="${escape(t("promptDelete"))}" aria-label="${escape(t("promptDelete"))}">${icon("trash")}</button></div>`).join("")
+        `<button class="icon-button small" data-action="library-remove" data-doc="${escape(doc.id)}" data-name="${escape(doc.name)}" title="${escape(t("promptDelete"))}" aria-label="${escape(t("promptDelete"))}">${icon("trash")}</button></div>`).join("")
         : `<div class="tasks-empty">${escape(t("libraryEmpty"))}</div>`);
       part("library-add", data.enabled
         ? `<div class="library-drop" id="library-drop">${icon("upload")}<span>${escape(t("libraryDrop"))}</span><span class="library-buttons">` +
@@ -267,6 +269,8 @@ window.ProjectLibrary = (function projectLibrary() {
           break;
         }
         case "library-remove":
+          // Read again from the start to be searched again: a long document takes a while.
+          if (!await ask({ title: t("libraryRemoveConfirm").replace("{name}", data.name || ""), text: t("libraryRemoveText"), yes: t("promptDelete") })) break;
           await act({ action: "remove", doc: data.doc });
           break;
         case "library-retry":

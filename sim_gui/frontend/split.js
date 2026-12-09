@@ -4,7 +4,7 @@
 window.SplitView = (function splitView() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy } = host;
+    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover } = host;
     const $ = (selector) => document.querySelector(selector);
     const RUNNING = ["running", "starting", "waiting"];
 
@@ -101,9 +101,11 @@ window.SplitView = (function splitView() {
     async function handle(action, data) {
       switch (action) {
         case "split-open":
+          closePopover();  // the chat's menu it was chosen from
           await open("chat", data.id);
           return true;
         case "split-agent":
+          closePopover();
           await open("agent", data.id);
           return true;
         case "split-close":

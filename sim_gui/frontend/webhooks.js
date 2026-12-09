@@ -6,7 +6,7 @@
 window.WebhooksPage = (function webhooksPage() {
   "use strict";
   return { create(host) {
-    const { rpc, t, escape, icon, toast } = host;
+    const { rpc, t, escape, icon, toast, ask } = host;
     const view = { data: null, loading: false, error: "", editing: null, token: null };
 
     function page(indexing) {
@@ -167,7 +167,7 @@ window.WebhooksPage = (function webhooksPage() {
           break;
         case "webhook-delete": {
           const row = view.data.hooks.find((item) => item.id === data.id);
-          if (!row || !confirm(t("webhookDeleteConfirm").replace("{name}", row.name))) return true;
+          if (!row || !await ask({ title: t("webhookDeleteConfirm").replace("{name}", row.name), yes: t("promptDelete") })) return true;
           view.data = await rpc("webhook_delete", { id: data.id });
           break;
         }

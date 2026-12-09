@@ -176,7 +176,7 @@ def test_the_notebook_dialog_shows_both_notebooks(page):  # noqa: F811
     assert page.locator('#note-help').inner_text() != before
     assert wait_call(page, "notes", lambda args: args.get("scope") == "project") == {"query": "", "scope": "project", "id": "fixture-session"}
     # A note added here goes to the project's notebook, not to the shared one.
-    page.locator('#note-editor summary').click()
+    page.locator('[data-action="note-new"]').click()
     page.locator('#note-title').fill('Ветки')
     page.locator('#note-body').fill('Релизы идут из main')
     page.locator('[data-action="note-save"]').click()

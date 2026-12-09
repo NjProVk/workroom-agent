@@ -3,8 +3,6 @@
 window.Transcript = (() => {
   const cache = new WeakMap();
   const codepoints = (text) => Array.from(text || "");
-  const size = (bytes) =>
-    bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
   function toolIcon(name) {
     if (name === "planning") return "plan";
     if (name === "compact_context") return "layers";
@@ -147,6 +145,9 @@ window.Transcript = (() => {
 
   function create(options) {
     const { icon, escape, t, markdown, rpc, error } = options;
+    // Numbers and sizes as the interface's language writes them (31 000, 60,5 KB in Russian).
+    const number = (value, digits = 0) => Number(value).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: digits });
+    const size = (bytes) => bytes < 1024 ? `${number(bytes)} ${t("unitB")}` : `${number(bytes / 1024, 1)} ${t("unitKB")}`;
     if (options.fillPrompt) fillPrompt = options.fillPrompt;
 
     function frameSource(kind, text) {
@@ -393,7 +394,7 @@ window.Transcript = (() => {
             new TextEncoder().encode(view.block.result || "").length) -
             new TextEncoder().encode(view.text).length,
         );
-      view.more.textContent = `${t("showMore")} · ${count.toLocaleString()} ${t("characters")} · ${size(bytes)}`;
+      view.more.textContent = `${t("showMore")} · ${number(count)} ${t("characters")} · ${size(bytes)}`;
     }
     async function moreOutput(view) {
       if (view.more.disabled) return;

@@ -4,7 +4,7 @@
 window.StatsPage = (function statsPage() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, formatNumber, openTurn } = host;
+    const { state, rpc, t, escape, icon, formatNumber, openTurn, plural } = host;
     // day: the bar picked with a click; the cards below then count that day only.
     const view = { days: 30, metric: "tokens", data: null, loading: false, error: "", day: "" };
     const METRICS = ["tokens", "seconds", "turns", "cache"];
@@ -101,7 +101,7 @@ window.StatsPage = (function statsPage() {
       if (!total.turns && !view.day) return head + `<div class="stats-empty">${icon("activity")}<p>${escape(t("statsEmpty"))}</p></div>`;
       const cache = share(total.cached, total.fresh);
       const tiles = [
-        ["statsTurns", formatNumber(total.turns), t("statsChats").replace("{count}", formatNumber(total.chats))],
+        ["statsTurns", formatNumber(total.turns), t("statsChats").replace("{count}", plural("statsChatsCount", total.chats))],
         ["statsRead", short(total.read), t("statsCalls").replace("{count}", formatNumber(total.calls))],
         ["statsWritten", short(total.written), total.seconds ? t("statsSpeed").replace("{speed}", formatNumber(Math.round(total.written / total.seconds * 10) / 10)) : ""],
         ["statsTime", time(total.seconds), total.turns ? t("statsPerTurn").replace("{time}", time(total.seconds / total.turns)) : ""],

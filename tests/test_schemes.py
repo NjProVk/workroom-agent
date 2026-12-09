@@ -3,6 +3,7 @@ sends work back, the checks before a result counts as done, and what happens aft
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 
@@ -534,21 +535,8 @@ def test_a_scheme_is_drawn_linked_and_run_from_its_canvas():
             expect(inspector).to_contain_text("Напиши простыми словами")
             expect(canvas.locator(".scheme-link[data-link]").nth(2)).to_contain_text("“Ревьюер нашёл дыру в плане”")
             expect(canvas.locator("[data-link-label]").nth(2)).to_have_text("3. “Ревьюер нашёл дыру в плане”")
-            # Each link's words: over every line (drawn after all of them), at the middle of their own
-            # line wherever the blocks stand.
-            placed = page.evaluate("""() => {
-              const svg = document.getElementById('scheme-links');
-              const children = [...svg.children];
-              const lastLine = Math.max(...children.map((node, index) => node.matches('.scheme-link') ? index : -1));
-              const firstWords = children.findIndex((node) => node.matches('.scheme-link-label'));
-              const gaps = [...svg.querySelectorAll('[data-link-label]')].map((node) => {
-                const line = svg.querySelector(`.scheme-link[data-link="${node.dataset.linkLabel}"] .line`);
-                const middle = line.getPointAtLength(line.getTotalLength() / 2), text = node.querySelector('text');
-                return Math.hypot(middle.x - Number(text.getAttribute('x')), middle.y - Number(text.getAttribute('y')));
-              });
-              return { above: firstWords > lastLine, farthest: Math.max(...gaps) };
-            }""")
-            assert placed["above"] and placed["farthest"] < 30, placed
+            # The link back goes round the blocks, and each link's words stay on their own line in sight.
+            assert_lines_and_words_clear(canvas_layout(page))
             inspector.locator('[data-scheme-field="link.context"]').select_option("fresh")
             # A block's tools: only the chosen ones.
             blocks.nth(1).locator(".scheme-block-head").click()
@@ -616,6 +604,88 @@ def test_a_scheme_is_drawn_linked_and_run_from_its_canvas():
             page.mouse.move(head["x"] + 20, head["y"] + 220, steps=6)
             page.mouse.up()
             assert blocks.nth(0).bounding_box()["y"] > head["y"] + 150
+            assert page.evaluate("window.uiErrors") == []
+        finally:
+            browser.close()
+
+
+def canvas_layout(page):
+    """The blocks, every line as points along it, and every link's words, as the canvas drew them."""
+    return page.evaluate("""() => {
+      const boxes = [...document.querySelectorAll('#scheme-blocks [data-block]')].map((node) => ({
+        id: node.dataset.block, x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight }));
+      const lines = [...document.querySelectorAll('#scheme-links .scheme-link')].map((group) => {
+        const line = group.querySelector('.line'), total = line.getTotalLength(), points = [];
+        for (let at = 0; at <= total; at += 2) {
+          const point = line.getPointAtLength(at);
+          points.push({ x: point.x, y: point.y });
+        }
+        return { id: group.dataset.link || 'done:' + group.dataset.done, points };
+      });
+      const words = [...document.querySelectorAll('#scheme-words .scheme-link-label')].map((group) => {
+        const text = group.querySelector('text'), box = text.getBBox();
+        return { id: group.dataset.linkLabel || 'done:' + group.dataset.done, text: text.textContent,
+          at: { x: Number(text.getAttribute('x')), y: Number(text.getAttribute('y')) },
+          box: { x: box.x, y: box.y, w: box.width, h: box.height } };
+      });
+      const blocks = document.getElementById('scheme-blocks'), layer = document.getElementById('scheme-words');
+      return { boxes, lines, words, above: !!layer && !!(blocks.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING) };
+    }""")
+
+
+def assert_lines_and_words_clear(layout):
+    """No line runs under a block; each link's words sit on their own line, in sight: over the blocks,
+    clear of every block and of each other."""
+    def inside(point, box):
+        return box["x"] + 2 < point["x"] < box["x"] + box["w"] - 2 and box["y"] + 2 < point["y"] < box["y"] + box["h"] - 2
+
+    def overlap(one, other):
+        return (one["x"] < other["x"] + other["w"] and other["x"] < one["x"] + one["w"]
+                and one["y"] < other["y"] + other["h"] and other["y"] < one["y"] + one["h"])
+
+    for line in layout["lines"]:
+        under = [box["id"] for box in layout["boxes"] if any(inside(point, box) for point in line["points"])]
+        assert not under, f"the line {line['id']} runs under {under}"
+    words = layout["words"]
+    assert layout["above"] and len(words) == len(layout["lines"]), layout["words"]
+    for index, word in enumerate(words):
+        assert not [box["id"] for box in layout["boxes"] if overlap(word["box"], box)], word
+        assert not [other["text"] for other in words[index + 1:] if overlap(word["box"], other["box"])], word
+        line = next(row for row in layout["lines"] if row["id"] == word["id"])
+        assert min(math.hypot(point["x"] - word["at"]["x"], point["y"] - word["at"]["y"]) for point in line["points"]) < 3, word
+
+
+def test_lines_go_round_the_blocks_and_their_words_stay_in_sight():
+    # Two blocks linked both ways, one under the other and then apart on a slant: no line runs under
+    # a block and hides how the work gets there.
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            page.locator('[data-action="schemes-open"]').click()
+            expect(page.locator("#scheme-canvas .scheme-block")).to_have_count(4)
+            page.keyboard.press("Escape")  # the template, not touched: nothing to lose
+            expect(page.locator(".schemes-modal")).to_have_count(0)
+            for planner, coder in (((40, 40), (46, 186)), ((330, 40), (40, 330)), ((40, 330), (330, 40))):
+                page.evaluate("""([planner, coder]) => {
+                  const block = (id, name, [x, y], extra) => ({ id, name, prompt: 'Ты делаешь.', x, y, start: false, main: false,
+                    tools: 'all', tool_list: [], mcp: false, subagents: false, model: '', permission_mode: '', ...extra });
+                  window.__fixture.schemes.schemes = [{ id: 's1', name: 'Два блока', project: '', done_when: 'Готово',
+                    max_steps: 20, permission_mode: 'acceptEdits', close_engines: true, finish: { x: 0, y: 0 },
+                    after: { notify: true, git: 'none', commands: [] }, checks: { commands: [], on_fail: 'stop' },
+                    blocks: [block('p', 'Планировщик', planner, { start: true, tools: 'read' }),
+                             block('c', 'Программист', coder, { main: true, subagents: true })],
+                    links: [{ id: 'l1', from: 'p', to: 'c', kind: 'confident', text: '', context: 'keep' },
+                            { id: 'l2', from: 'c', to: 'p', kind: 'decide', text: 'Для дополнительной оценки планировщика', context: 'keep' }] }];
+                }""", [list(planner), list(coder)])
+                page.locator('[data-action="schemes-open"]').click()
+                expect(page.locator("#scheme-canvas .scheme-link[data-link]")).to_have_count(2)
+                assert_lines_and_words_clear(canvas_layout(page))
+                page.keyboard.press("Escape")
+                expect(page.locator(".schemes-modal")).to_have_count(0)
             assert page.evaluate("window.uiErrors") == []
         finally:
             browser.close()
@@ -703,20 +773,21 @@ def test_the_canvas_has_a_right_click_menu_and_asks_before_deleting():
             # Right-click on a block: its menu; a "no" to the question keeps it.
             blocks.nth(1).locator("p").click(button="right")
             expect(menu).to_contain_text("Сделать главным")
-            answers = []
-            page.once("dialog", lambda dialog: (answers.append(dialog.message), dialog.dismiss()))
             menu.locator('[data-action="scheme-remove"]').click()
+            question = page.locator(".schemes-modal .settings-confirm")
+            expect(question).to_contain_text("Программист")
+            question.locator('[data-confirm="no"]').click()
+            expect(question).to_have_count(0)
             expect(blocks).to_have_count(4)
-            assert answers and "Программист" in answers[0]
-            page.once("dialog", lambda dialog: dialog.accept())
             blocks.nth(1).locator("p").click(button="right")
             menu.locator('[data-action="scheme-remove"]').click()
+            question.locator('[data-confirm="yes"]').click()
             expect(blocks).to_have_count(3)
             expect(canvas.locator(".scheme-link[data-link]")).to_have_count(0)  # its two links went with it
             # Delete on the keyboard asks too.
             blocks.nth(0).locator(".scheme-block-head").click()
-            page.once("dialog", lambda dialog: dialog.accept())
             page.keyboard.press("Delete")
+            question.locator('[data-confirm="yes"]').click()
             expect(blocks).to_have_count(2)
             # The main block's form has no button that only opens the Finish card.
             blocks.nth(0).locator(".scheme-block-head").click()

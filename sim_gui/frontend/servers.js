@@ -113,7 +113,7 @@ window.ModelServers = (function modelServers() {
   }
 
   return { ENGINES, PRESETS, build, mergeEnv, create(host) {
-    const { state, rpc, t, escape, icon, toast, renderSettings } = host;
+    const { state, rpc, t, escape, icon, toast, renderSettings, ask } = host;
     const $ = (selector) => document.querySelector(selector);
     const view = { servers: [], gpu: [], loaded: false };
     let editing = null; // the profile in the editor: a copy, kept with Done
@@ -158,7 +158,7 @@ window.ModelServers = (function modelServers() {
       if (editing && editing.id === row.id) return editor();
       const live = row.state === "starting" || row.state === "ready";
       const button = (action, glyph, label, text = false) =>
-        `<button class="${text ? "btn" : "icon-button small"}" data-action="${action}" data-id="${escape(row.id)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(glyph)}${text ? escape(t(label)) : ""}</button>`;
+        `<button class="${text ? "btn" : "icon-button small"}" data-action="${action}" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(glyph)}${text ? escape(t(label)) : ""}</button>`;
       return `<div class="server-card" data-server="${escape(row.id)}" data-state="${escape(row.state)}"><div class="prompt-card">` +
         `<span class="prompt-card-icon">${row.state === "starting" ? '<span class="spinner"></span>' : icon("cpu")}</span>` +
         `<div class="prompt-card-body"><strong>${escape(row.name)}${row.engine_name ? `<em class="prompt-badge">${escape(row.engine_name)}</em>` : ""}` +
@@ -603,6 +603,7 @@ window.ModelServers = (function modelServers() {
             break;
           }
           case "server-delete":
+            if (!await ask({ title: t("serverDeleteConfirm").replace("{name}", data.name || ""), yes: t("promptDelete") })) break;
             if (shown && shown.id === data.id) shown = null;
             await act("server_delete", { id: data.id });
             break;

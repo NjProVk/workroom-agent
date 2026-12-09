@@ -218,7 +218,7 @@ def test_large_results_are_paged_and_subagent_settings_are_available(page):
     page.locator('.tool-sequence > summary').first.click()
     page.locator('.tool-block > summary').first.click()
     expect(page.locator('.tool-result').first).to_have_text('А' * 4000)
-    expect(page.locator('.tool-more').first).to_contain_text('KB')
+    expect(page.locator('.tool-more').first).to_contain_text('60,5 КБ')  # the interface's language and units
     page.locator('.tool-more').first.click()
     expect(page.locator('.tool-result').first).to_have_text('А' * 28000)
     page.locator('[data-action="settings"]').click()
@@ -365,7 +365,7 @@ def test_workspace_tree_holds_folders_and_chats(page):
     expect(page.locator('#composer-project')).to_contain_text('folder-1')
     page.locator('.workspace-row').click(button='right')
     page.locator('#popover [data-action="workspace-delete"]').click()
-    page.locator('[data-action="workspace-delete-confirm"]').click()
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
     expect(page.locator('.workspace-row')).to_have_count(0)
 
 
@@ -642,19 +642,38 @@ def test_python_errors_are_translated(page):
 def test_notebook_and_instructions_dialogs(page):
     page.locator('[data-action="notebook"]').click()
     expect(page.locator('.note-row')).to_contain_text('Отвечать кратко')
-    page.locator('summary').filter(has_text='Добавить заметку').click()
+    # A new note: the editor takes the window in place of the list, and its heading says what it does.
+    page.locator('[data-action="note-new"]').click()
+    expect(page.locator('#note-editor-title')).to_have_text('Добавить заметку')
+    expect(page.locator('#note-list')).to_be_hidden()
+    expect(page.locator('#note-title')).to_be_focused()
     page.locator('#note-title').fill('Сборка')
     page.locator('#note-body').fill('Использовать pnpm')
     page.locator('[data-action="note-save"]').click()
     expect(page.locator('.note-row')).to_have_count(2)
     page.locator('#note-search').fill('pnpm')
     expect(page.locator('.note-row')).to_have_count(1)
+    # Editing a note says so, and its text has room: most of the window's height.
     page.locator('[data-action="note-edit"]').click()
+    expect(page.locator('#note-editor-title')).to_have_text('Редактировать заметку')
     expect(page.locator('#note-title')).to_have_value('Сборка')
+    expect(page.locator('#note-body')).to_be_focused()
+    assert page.locator('#note-body').bounding_box()["height"] >= page.viewport_size["height"] * 0.4
     page.locator('#note-body').fill('Использовать npm')
     page.locator('[data-action="note-save"]').click()
+    expect(page.locator('#note-list')).to_be_visible()
     page.locator('#note-search').fill('')
     expect(page.locator('.note-row').first).to_contain_text('Использовать npm')
+    # Cancel goes back to the list and leaves the note as it was; a new note after it starts empty.
+    page.locator('[data-action="note-edit"]').first.click()
+    page.locator('#note-body').fill('Не сохранять')
+    page.locator('[data-action="note-cancel"]').click()
+    expect(page.locator('#note-list')).to_be_visible()
+    expect(page.locator('.note-row').first).to_contain_text('Использовать npm')
+    page.locator('[data-action="note-new"]').click()
+    expect(page.locator('#note-editor-title')).to_have_text('Добавить заметку')
+    expect(page.locator('#note-title')).to_have_value('')
+    expect(page.locator('#note-body')).to_have_value('')
     page.locator('.modal-header [data-action="close-modal"]').click()
     page.locator('[data-action="instructions"]').click()
     expect(page.locator('.instructions-file')).to_contain_text('будет создан')
@@ -1689,7 +1708,7 @@ def test_the_trash_lists_deleted_chats_and_daily_copies_and_restores(page):
     # Deleting says where the chat goes.
     page.locator('[data-action="session"]').click(button="right")
     page.locator('[data-action="session-delete"]').click()
-    expect(page.locator('.modal')).to_contain_text('корзину')
+    expect(page.locator('.settings-confirm')).to_contain_text('корзину')
 
 
 def test_notifications_settings_send_a_test_and_the_question_timer_is_chosen(page):

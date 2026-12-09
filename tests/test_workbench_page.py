@@ -112,6 +112,40 @@ def test_the_agents_task_list_shows_above_the_field(page):  # noqa: F811
     expect(panel).to_be_hidden()
 
 
+def test_the_cards_over_the_field_never_push_it_out_of_the_window(page):  # noqa: F811
+    # A question with the task list over it, then a long hunk review, in a small window: the message
+    # field and the card's buttons stay in sight, and the chat keeps some room above them.
+    page.set_viewport_size({"width": 1000, "height": 620})
+    open_chat(page)
+    change(page, """(s) => { s.status = 'waiting'; s.messages.push({ id: 'todo-b', role: 'assistant', complete: false, blocks: [
+      { type: 'tool', name: 'todo_write', state: 'done', args: { todos: Array.from({ length: 8 }, (_, i) =>
+        ({ content: 'Task ' + i, activeForm: 'Doing task ' + i, status: i ? 'pending' : 'in_progress' })) } }] });
+      s.question = { id: 'q-big', kind: 'tool_confirm', message: 'Run this?\\n' + 'one more line\\n'.repeat(30) }; }""")
+
+    def in_window(selector):
+        box = page.locator(selector).bounding_box()
+        return box is not None and box["y"] >= 0 and box["y"] + box["height"] <= 620.5
+
+    expect(page.locator('#question')).to_be_visible()
+    # The list folds to its one line while the agent waits for the answer.
+    expect(page.locator('#todo-panel .todo-list')).to_have_count(0)
+    expect(page.locator('#todo-panel')).to_contain_text('Задачи 0/8')
+    assert in_window('#prompt') and in_window('#send-button'), page.locator('#prompt').bounding_box()
+    assert in_window('#question [data-action="answer"][data-value="y"]')
+    assert page.locator("#conversation-scroll").bounding_box()["height"] >= 70  # a few lines of the chat
+    # Opened by hand it stays open for this question, and the field still stays in sight.
+    page.locator('#todo-panel [data-action="todo-fold"]').click()
+    expect(page.locator('#todo-panel .todo-item')).to_have_count(8)
+    assert in_window('#prompt') and in_window('#question [data-action="answer"][data-value="y"]')
+    change(page, """(s) => { s.question = { id: 'q-h2', kind: 'hunks', message: 'Review', hunks: { path: 'src/a.py', tool: 'write_file',
+      new_file: false, items: Array.from({ length: 4 }, (_, i) => ({ header: '@@ -' + i + ' +' + i + ' @@',
+        lines: Array.from({ length: 12 }, (_, j) => '+line ' + j), added: 12, removed: 0, cut: 0 })) } }; }""")
+    expect(page.locator('#question .hunk')).to_have_count(4)
+    expect(page.locator('#todo-panel .todo-list')).to_have_count(0)  # a new question folds it again
+    assert in_window('[data-action="hunks-apply"]') and in_window('#prompt')
+    assert page.evaluate("window.uiErrors") == []
+
+
 def test_a_long_chat_has_an_outline_to_jump_through(page):  # noqa: F811
     open_chat(page)
     change(page, """(s) => { for (let n = 0; n < 8; n++) {

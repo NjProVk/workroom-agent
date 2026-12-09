@@ -293,6 +293,7 @@ def test_the_library_window_adds_documents_and_tries_the_search(page):  # noqa: 
     assert upload["files"][0]["name"] == "terms.txt" and upload["files"][0]["data"].startswith("data:text/plain;base64,")
     assert page.evaluate("document.querySelector('#prompt').value") == ""  # it did not land in the chat
     row.nth(3).locator('[data-action="library-remove"]').click()
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
     expect(row).to_have_count(3)
     # The search the agent will use, tried by hand.
     expect(window.locator('#library-results')).to_contain_text('Набери вопрос')

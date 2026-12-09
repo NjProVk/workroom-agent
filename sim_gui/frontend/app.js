@@ -274,6 +274,7 @@
     });
     $$("[data-i18n-title]").forEach((element) => { element.title = t(element.dataset.i18nTitle); });
     $$("[data-i18n-label]").forEach((element) => element.setAttribute("aria-label", t(element.dataset.i18nLabel)));
+    InlineSelect.fallbackLabel = t("selectOptions");
     controls.updateShortcutLabels();
     // The sidebar's links to what Settings -> Experimental switches on.
     tasksPage.link();
@@ -539,13 +540,13 @@
       state.attachments
         .map(
           (file, index) =>
-            `<span class="attachment-chip">${icon("files")} ${escape(basename(file.path))}<button data-action="remove-attachment" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
+            `<span class="attachment-chip" title="${escape(file.path)}">${icon("files")} ${escape(basename(file.path))}<button data-action="remove-attachment" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
         )
         .join("") +
         state.images
           .map(
             (image, index) =>
-              `<span class="attachment-chip image-chip"><img src="${escape(image.thumb)}" alt=""><span>${escape(image.name)}</span><button data-action="remove-image" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
+              `<span class="attachment-chip image-chip" title="${escape(image.name)}"><img src="${escape(image.thumb)}" alt=""><span>${escape(image.name)}</span><button data-action="remove-image" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
           )
           .join("") +
         state.files
@@ -656,6 +657,8 @@
     const images = [];
     const renderer = new marked.Renderer();
     renderer.image = (token) => `\uE000${images.push(token) - 1}\uE001`;
+    // A task list's boxes (- [ ] / - [x]): the sanitizer lets no <input> through, so they are signs.
+    renderer.checkbox = ({ checked }) => `<span class="task-box${checked ? " done" : ""}">${checked ? "\u2611" : "\u2610"}</span>`;
     // The marks are the app's own: a model that writes these characters itself gets them taken out.
     let html = DOMPurify.sanitize(
       marked.parse(String(source).replace(/[\uE000\uE001]/g, ""), { gfm: true, breaks: false, renderer }),
@@ -679,12 +682,35 @@
     // Settings -> Appearance: a file path in inline code (or a relative link) opens the file.
     if (links) html = ChatAids.linkPaths(html);
     if (images.length) html = placeImages(html, images, media);
+    if (html.includes("<table")) html = tablePaths(html);
     // Finished answers come back on every chat switch; streaming tails never repeat.
     if (!transient) {
       if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);
       markdownCache.set(key, html);
     }
     return html;
+  }
+  /* In a table the words stay whole, so a long path or address would make its column as wide as
+     itself: it may break after its slashes instead (a <wbr>, which a copy of the text leaves out). */
+  function tablePaths(html) {
+    const box = document.createElement("template");
+    box.innerHTML = html;
+    for (const cell of box.content.querySelectorAll("td, th")) {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const texts = [];
+      while (walker.nextNode()) texts.push(walker.currentNode);
+      for (const node of texts) {
+        if (!/\S{20,}/.test(node.data) || !/[/\\]/.test(node.data)) continue;
+        const parts = node.data.split(/(?<=[/\\])/);
+        const pieces = document.createDocumentFragment();
+        parts.forEach((part, index) => {
+          pieces.append(part);
+          if (index < parts.length - 1) pieces.append(document.createElement("wbr"));
+        });
+        node.replaceWith(pieces);
+      }
+    }
+    return box.innerHTML;
   }
 
   /* The marks images left become the media module's elements, and only where a mark stands in the
@@ -729,7 +755,8 @@
     renderConversation();
   }
   const controls = DesktopControls.create({
-    state, rpc, t, escape, icon, plural, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
+    ask,
+    state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
     refreshDetails, updateSummary, transcript: () => transcript,
   });
@@ -921,15 +948,15 @@
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
-  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, closeModal: () => closeModal(),
+  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
-  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, openSettings: (tab) => settingsModal(tab) });
+  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, checks: answerChecks, phone: phonePage });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
-  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, renderSettings });
+  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast });
   /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
@@ -956,14 +983,14 @@
   const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
-    isBusy: () => false });
+    isBusy: () => false, closePopover: () => closePopover() });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
     key: () => state.current?.id || draftKey(),
     showTab: () => { state.terminalTab = true; renderAgentTray(); } });
   const chatAids = ChatAids.create({ state, t, escape, icon });
-  const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber,
+  const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber, plural,
     openTurn: async (chat, message) => {
       closeModal();
       if (state.current?.id !== chat) await selectSession(chat);
@@ -973,9 +1000,9 @@
   // Answers read aloud: the button under an answer follows what is being read.
   const speech = SpeechOutput.create({ state, rpc, t, toast, changed: () => { if (state.current) renderConversation(); } });
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
-  const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast });
-  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast });
-  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, closeModal: () => closeModal(),
+  const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
+  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab) });
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
   const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, languages: languageList, closeModal: () => closeModal(),
@@ -1146,7 +1173,7 @@
         : `<header class="changes-page-path"><strong title="${escape(shown.path)}">${escape(shown.path)}</strong>` +
           (page.scope === "session" ? `<span class="added">+${shown.added || 0} ${escape(t("lines"))} · +${shown.chars_added || 0} ${escape(t("chars"))}</span><span class="removed">−${shown.removed || 0} ${escape(t("lines"))} · −${shown.chars_removed || 0} ${escape(t("chars"))}</span>` : "") +
           `</header>` + (shown.error ? panelEmpty("info", t("error"), shown.error)
-            : shown.binary ? panelEmpty("files", t("binaryFile"), `${shown.old_bytes || 0} → ${shown.new_bytes || 0} B`)
+            : shown.binary ? panelEmpty("files", t("binaryFile"), `${fileSize(shown.old_bytes || 0)} → ${fileSize(shown.new_bytes || 0)}`)
               : (shown.html ||= diffMarkup(shown.content || "", "changes-page-pre"))));
   }
   async function loadChangesDiff(path) {
@@ -1411,6 +1438,7 @@
     $("#terminal-open").hidden = state.settings.terminal_enabled === false;
     if (session) {
       $("#session-title").textContent = session.title || t("untitled");
+      $("#session-title").title = session.title || "";
       $("#session-subtitle").textContent =
         [basename(session.project), session.worktree ? "⎇ " + session.worktree.branch : "", dateLabel(session.created),
           session.description].filter(Boolean).join(" · ");
@@ -1856,7 +1884,7 @@
      opens with its tools. */
   const MAX_FILES = 8, MAX_FILE_SIZE = 20 * 2 ** 20;
   function fileSize(bytes) {
-    const units = ["B", "KB", "MB"];
+    const units = [t("unitB"), t("unitKB"), t("unitMB")];
     let value = Number(bytes) || 0, unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
     return `${value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
@@ -2114,10 +2142,14 @@
   }
 
   function closePopover() {
-    $("#popover").classList.add("hidden");
-    $("#popover").innerHTML = "";
-    $("#popover")._anchor = null;
+    const target = $("#popover");
+    // A menu that had the keyboard (the model's search field) gives it back to its button.
+    const back = target.contains(document.activeElement) ? target._anchor : null;
+    target.classList.add("hidden");
+    target.innerHTML = "";
+    target._anchor = null;
     placeToasts();
+    back?.focus();
   }
   function popover(anchor, html, point = null) {
     const target = $("#popover");
@@ -2205,7 +2237,9 @@
   function filterModels() {
     const target = $("#model-list");
     if (!target) return;
-    const query = $("#model-search").value.trim();
+    // The field opens with the model in use, chosen for typing over: every model is listed until then.
+    const typed = $("#model-search").value.trim();
+    const query = typed === state.model ? "" : typed;
     const models = [...new Set([state.model, ...state.models].filter(Boolean))]
       .filter((model) => model.toLowerCase().includes(query.toLowerCase()))
       .slice(0, 70);
@@ -2401,6 +2435,16 @@
     } else if (research.sourcesStale()) research.sources($("#details-content"));
   }
 
+  // The project's branch at the panel's foot as soon as it opens, not only once its git view was shown.
+  let branchOf = null;
+  function panelBranch() {
+    const project = state.current?.project || state.settings.default_project || "";
+    if (!project || branchOf === project) return;
+    branchOf = project;
+    rpc("git_status", projectArgs()).then((git) => {
+      if (git?.branch && branchOf === project) $("#git-branch").textContent = git.branch;
+    }).catch(() => {});
+  }
   async function refreshDetails() {
     state.openFile = null;
     if (state.tab === "sources" && !research.hasSources()) state.tab = "changes";
@@ -2422,8 +2466,9 @@
       state.tab === "browser"
         ? "MCP"
         : state.tab === "subagents" || state.tab === "extensions"
-          ? "Live"
+          ? t("panelLive")
           : t("readOnly");
+    panelBranch();
     if (state.tab !== "browser" && !isPinned("browser")) browserPanel.stop();
     if (state.tab === "extensions") {
       $("#details-caption").textContent = t("extensions");
@@ -2697,8 +2742,49 @@
     return Object.keys(draft).some((key) => !SECRET_FIELDS.includes(key) && !same(draft[key], saved[key]));
   }
 
-  function requestCloseModal() {
+  /* A question over what is open (a window stays as it is under it, the page has one of its own):
+     Cancel or Esc answers no. In place of the browser's own confirm box, and of a dialog that would
+     close the window it was asked from. */
+  function ask({ title, text = "", yes, danger = true }) {
+    return new Promise((resolve) => {
+      const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
+      const host = layer || Object.assign(document.createElement("div"), { className: "modal-overlay" });
+      if (!layer) $("#modal-root").append(host);
+      const box = document.createElement("div");
+      box.className = "settings-confirm";
+      box.setAttribute("role", "alertdialog");
+      box.setAttribute("aria-modal", "true");
+      box.innerHTML = `<div class="settings-confirm-box"><h3>${escape(title)}</h3>${text ? `<p>${escape(text)}</p>` : ""}` +
+        `<div class="settings-confirm-actions"><button class="btn" data-confirm="no">${escape(t("cancel"))}</button>` +
+        `<button class="btn ${danger ? "danger" : "primary"}" data-confirm="yes">${escape(yes)}</button></div></div>`;
+      box.answer = (value) => {
+        box.remove();
+        if (!layer) host.remove();
+        resolve(value);
+      };
+      box.addEventListener("click", (event) => {
+        const choice = event.target.closest("[data-confirm]")?.dataset.confirm;
+        if (choice) box.answer(choice === "yes");
+      });
+      host.append(box);
+      box.querySelector('[data-confirm="no"]').focus();
+    });
+  }
+
+  async function requestCloseModal() {
     if (schemesPage.holdsClose()) return;  // a scheme with changes not saved: asked first
+    // Esc in the first start's steps is Skip: the language, look and size chosen so far are kept.
+    if ($(".setup-modal")) {
+      await setup.handle("setup-skip", {});
+      return;
+    }
+    // A window with text typed and not saved (a message being edited, the project's instructions).
+    const open = [...document.querySelectorAll("#modal-root .modal")].pop();
+    if (open?.unsaved?.()) {
+      if (open.querySelector(".settings-confirm")) return;
+      if (await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) closeModal();
+      return;
+    }
     if (!settingsChanged()) {
       closeModal();
       return;
@@ -2993,10 +3079,11 @@
       : "";
     const deep = words.join("").length >= 2 || filtered;
     // With a filter on, only the words inside the chats are looked at.
-    $("#search-results").innerHTML = filtered ? `<div class="search-section">${escape(t("searchInChats"))}</div><div id="search-hits"><div class="sidebar-empty">${escape(t("searchSearching"))}</div></div>` :
-      (deep ? `<div class="search-section">${escape(t("searchTitles"))}</div>` : "") +
+    const inChats = `<div class="search-section" id="search-hits-head">${escape(t("searchInChats"))}</div><div id="search-hits"><div class="sidebar-empty">${escape(t("searchSearching"))}</div></div>`;
+    $("#search-results").innerHTML = filtered ? inChats :
+      (deep && titles ? `<div class="search-section">${escape(t("searchTitles"))}</div>` : "") +
       (titles || (deep ? "" : `<div class="sidebar-empty">${escape(t("noResults"))}</div>`)) +
-      (deep ? `<div class="search-section">${escape(t("searchInChats"))}</div><div id="search-hits"><div class="sidebar-empty">${escape(t("searchSearching"))}</div></div>` : "");
+      (deep ? inChats : "");
     clearTimeout(searchTimer);
     searchAsked = query;
     if (deep) searchTimer = setTimeout(() => searchContents(query), 250);
@@ -3030,6 +3117,8 @@
           return `<button class="search-result search-hit" data-action="search-hit" data-id="${escape(hit.session_id)}" data-message="${escape(hit.message_id)}" data-agent="${escape(hit.agent_id || "")}" data-kind="${escape(hit.kind)}">${icon(hit.kind === "tool" ? "terminal" : hit.kind === "assistant" ? "spark" : "chat")}<span><strong>${escape(hit.title || t("untitled"))}<em>${escape(kind)}${hit.at && messageTime(hit) ? " · " + escape(messageTime(hit)) : ""}</em></strong><small class="search-snippet">${highlighted(hit.snippet, words)}</small></span>${icon("arrow-up-right")}</button>`;
         }).join("") + (found.more ? `<div class="sidebar-empty">${escape(t("searchMore"))}</div>` : "")
       : `<div class="sidebar-empty">${escape(found.error || t("searchNothing"))}</div>`;
+    // Nothing anywhere: one "nothing found", without a heading over it.
+    if (!rows.length && !found.error && !$("#search-results .search-result")) $("#search-hits-head")?.remove();
   }
 
   /* Open the chat of a search hit and bring its message into view. */
@@ -3620,15 +3709,16 @@
   // In groups, so seventeen pages stay easy to find; "About" sits at the bottom on its own.
   const SETTINGS_GROUPS = [
     ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
-      ["icons", "image"], ["profiles", "layers"], ["shortcuts", "settings"], ["voice", "mic"]]],
+      ["icons", "image"], ["profiles", "layers"], ["shortcuts", "keyboard"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
     ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
       ["schedules", "clock"], ["webhooks", "link"]]],
-    ["tools", [["mcp", "plug"], ["builtins", "terminal"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
+    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
+  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
     const tabButton = ([name, ic]) =>
@@ -3639,6 +3729,10 @@
       .map(([group, tabs]) => (group ? `<div class="settings-nav-group">${escape(t("settingsGroup_" + group))}</div>` : "") + shown(tabs).map(tabButton).join(""))
       .join("");
     InlineSelect.close();
+    // A page whose buttons act at once (a webhook added, a server started) says that Cancel at the
+    // bottom does not take those back: it is for the fields.
+    const note = $(".settings-modal .settings-footer > span");
+    if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
     $("#settings-main").innerHTML = settingsPage(state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
     if (state.settingsTab === "skills") renderSkills("");
@@ -4308,6 +4402,43 @@
           `<small>${escape(skill ? description : t(description))}</small></button>`,
       )
       .join("");
+    commandIndex = 0;
+    markCommand();
+  }
+  /* The list from the keyboard: its first row is chosen as it opens, Up and Down move along it, and
+     Enter or Tab puts the chosen command in the field; Enter sends a command already typed whole. */
+  let commandIndex = 0;
+  function markCommand() {
+    const rows = [...$("#command-picker").querySelectorAll('[data-action="command-select"]')];
+    rows.forEach((row, index) => row.classList.toggle("active", index === commandIndex));
+    rows[commandIndex]?.scrollIntoView({ block: "nearest" });
+  }
+  function pickCommand(value) {
+    $("#prompt").value = value;
+    $("#command-picker").classList.add("hidden");
+    resizePrompt();
+    $("#prompt").focus();
+  }
+  function pickerKeys(event) {
+    const picker = $("#command-picker");
+    if (picker.classList.contains("hidden") || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    const rows = [...picker.querySelectorAll('[data-action="command-select"]')];
+    if (!rows.length) return false;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      commandIndex = (commandIndex + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
+      markCommand();
+      return true;
+    }
+    if (event.key !== "Enter" && event.key !== "Tab") return false;
+    const chosen = rows[commandIndex]?.dataset.value || "";
+    if (event.key === "Enter" && $("#prompt").value === chosen.trimEnd()) {
+      picker.classList.add("hidden");
+      return false;
+    }
+    event.preventDefault();
+    pickCommand(chosen);
+    return true;
   }
 
   /* The web engine's own menu is disabled, so text editing needs its replacement here. */
@@ -4648,7 +4779,7 @@
           closePopover();
           const chat = state.sessions.find((row) => row.id === button.dataset.id) || state.current;
           const branch = chat?.worktree?.branch || state.current?.worktree?.branch || "";
-          if (action === "worktree-remove" && !confirm(t("worktreeRemoveConfirm").replace("{branch}", branch))) break;
+          if (action === "worktree-remove" && !await ask({ title: t("worktreeRemoveConfirm").replace("{branch}", branch), yes: t("promptDelete") })) break;
           const result = await rpc(action === "worktree-merge" ? "worktree_merge" : "worktree_remove", { id: button.dataset.id });
           if (Array.isArray(result)) state.sessions = result;
           toast(action === "worktree-merge" ? t("worktreeMergedToast").replace("{branch}", branch).replace("{target}", result?.target || "") : t("worktreeRemovedToast"));
@@ -5278,10 +5409,7 @@
           await rpc("open_data");
           break;
         case "command-select":
-          $("#prompt").value = button.dataset.value;
-          $("#command-picker").classList.add("hidden");
-          resizePrompt();
-          $("#prompt").focus();
+          pickCommand(button.dataset.value);
           break;
       }
     } catch (error) {
@@ -5409,6 +5537,36 @@
     }
   });
 
+  /* An open window keeps the keyboard: Tab goes round its own fields and buttons and never reaches
+     the page behind the backdrop, and a window that opens without taking the keyboard (Schemes,
+     Tasks, the library) gets it, on its first field or else its close button. */
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
+    'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0;
+  function windowLayer() {
+    const root = $("#modal-root");
+    return root.children.length ? [...root.querySelectorAll(".settings-confirm, .modal-overlay")].pop() || null : null;
+  }
+  function keepTabInWindow(event) {
+    const layer = windowLayer();
+    if (!layer || document.activeElement?.closest("#popover, .inline-select-menu")) return false;
+    const items = [...layer.querySelectorAll(FOCUSABLE)].filter(reachable);
+    if (!items.length) return false;
+    const at = items.indexOf(document.activeElement);
+    const next = at === -1 ? (event.shiftKey ? items.length - 1 : 0)
+      : event.shiftKey ? (at === 0 ? items.length - 1 : -1) : (at === items.length - 1 ? 0 : -1);
+    if (next === -1) return false;
+    event.preventDefault();
+    items[next].focus();
+    return true;
+  }
+  new MutationObserver(() => {
+    const layer = windowLayer();
+    if (!layer || layer.contains(document.activeElement)) return;
+    const field = [...layer.querySelectorAll("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])")].find(reachable);
+    (field || layer.querySelector('[data-action="close-modal"]'))?.focus({ preventScroll: true });
+  }).observe($("#modal-root"), { childList: true });
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && voice.recording() && voice.cancel()) {
       event.preventDefault();
@@ -5422,7 +5580,8 @@
     if (event.key === "Escape") {
       closePopover();
       $("#command-picker").classList.add("hidden");
-      if ($(".settings-confirm")) $(".settings-confirm").remove(); // Esc on the question: back to editing
+      const question = [...document.querySelectorAll(".settings-confirm")].pop();
+      if (question) question.answer ? question.answer(false) : question.remove(); // Esc on the question: back to editing
       else if ($("#modal-root").children.length) requestCloseModal();
       else if (state.selected.size) {
         state.selected.clear();
@@ -5430,6 +5589,7 @@
       }
       return;
     }
+    if (event.key === "Tab" && keepTabInWindow(event)) return;
     // Ctrl+F in Settings looks for a setting.
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f" && $("#settings-search")) {
       event.preventDefault();
@@ -5437,6 +5597,7 @@
       $("#settings-search").select();
       return;
     }
+    if (event.target.id === "prompt" && pickerKeys(event)) return;
     if (event.target.id === "prompt" && promptHistory(event)) return;
     if (event.target.id === "palette-search" && paletteKeys(event)) return;
     // 1-9 picks one of the answers the agent offered, unless the user is typing somewhere.

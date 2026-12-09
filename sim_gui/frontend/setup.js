@@ -29,7 +29,7 @@ window.SetupWizard = (function setupWizard() {
         network: { available: false, enabled: false }, browser: { available: false, enabled: false } });
       if (view.language !== state.settings.language) use({ language: view.language });
       document.getElementById("modal-root").innerHTML =
-        `<div class="modal-overlay setup-overlay"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
+        `<div class="modal-overlay setup-overlay" data-backdrop="keep"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
       draw();
       try {
         const answer = await rpc("setup_presets", {});

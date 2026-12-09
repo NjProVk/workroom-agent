@@ -2,7 +2,7 @@
 window.DesktopControls = (function desktopControls() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, plural, closeModal, renderSettings, captureSettings, newSession, showSession,
+    const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask,
       toast, saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, closePopover,
       formatNumber, refreshDetails, updateSummary } = host;
     const $ = selector => document.querySelector(selector);
@@ -31,24 +31,31 @@ window.DesktopControls = (function desktopControls() {
       $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
       ($("#modal-root input:not([type=checkbox]), #modal-root textarea") || $("#modal-root button"))?.focus();
     }
-    function confirm(title, description, action, attributes) {
-      dialog(title, `<p>${escape(t(description))}</p>`, `<span></span><div>${button("close-modal", "cancel")}${button(action, title, attributes, "danger")}</div>`);
+    // A question before something goes for good, over the window it was asked from (the trash), which
+    // stays open under it; Cancel or Esc changes nothing.
+    async function confirm(title, description, action, data) {
+      if (await ask({ title: t(title), text: t(description), yes: t(title) })) await handle(action, data);
     }
 
     /* Trash and daily database copies ------------------------------------------- */
+    // In the middle of a sentence ("deleted today"): today and yesterday in small letters.
+    const inlineDate = (value) => {
+      const label = dateLabel(value);
+      return [t("today"), t("yesterday")].includes(label) ? label.toLocaleLowerCase(state.settings.language || "en") : label;
+    };
     let trashView = null;
     const backupFound = new Map();
     async function trashDialog(view = null) {
       trashView = view || await rpc("trash");
       const chats = trashView.chats.map(row =>
-        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(basename(row.project))} · ${escape(t("trashDeleted"))} ${escape(dateLabel(row.deleted))} · ${row.messages} ${escape(t("trashMessages"))}</small></span>` +
+        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(basename(row.project))} · ${escape(t("trashDeleted"))} ${escape(inlineDate(row.deleted))} · ${escape(plural("messagesCount", row.messages))}</small></span>` +
         `${button("trash-restore", "trashRestore", attr("id", row.id))}${button("trash-purge", "trashDeleteForever", attr("id", row.id), "danger")}</div>`).join("");
       const backups = trashView.backups.map(row => {
         const found = backupFound.get(row.name);
         const list = !found ? "" : found.length
-          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(basename(chat.project))} · ${escape(dateLabel(chat.updated))} · ${chat.messages} ${escape(t("trashMessages"))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
+          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(basename(chat.project))} · ${escape(dateLabel(chat.updated))} · ${escape(plural("messagesCount", chat.messages))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
           : `<p class="settings-description">${escape(t("backupsNothing"))}</p>`;
-        return `<div class="backup-row"><div class="backup-head">${icon("archive")}<strong>${escape(row.date)}</strong><small>${escape(formatNumber(row.size / 1048576))} MB</small>${button("backup-show", "backupsShow", attr("name", row.name))}</div>${list}</div>`;
+        return `<div class="backup-row"><div class="backup-head">${icon("archive")}<strong>${escape(row.date)}</strong><small>${escape(fileSize(row.size))}</small>${button("backup-show", "backupsShow", attr("name", row.name))}</div>${list}</div>`;
       }).join("");
       dialog("trash",
         `<p class="settings-description">${escape(t("trashHelp").replace("{days}", trashView.days))}</p>` +
@@ -101,7 +108,7 @@ window.DesktopControls = (function desktopControls() {
     async function notes(query = "") {
       const rows = await rpc("notes", { query, ...noteArgs() });
       const list = rows.map(note =>
-        `<article class="note-row"><header><strong>${escape(note.title)}</strong><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "close", "deleteNote", attr("title", note.title))}</span></header><p>${escape(note.body)}</p></article>`).join("") ||
+        `<article class="note-row"><header><strong>${escape(note.title)}</strong><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "trash", "deleteNote", attr("title", note.title))}</span></header><p>${escape(note.body)}</p></article>`).join("") ||
         `<div class="sidebar-empty">${escape(t(query ? "noResults" : "notebookEmpty"))}</div>`;
       const scopes = [["global", "notebookScopeGlobal"], ["project", "notebookScopeProject"]].map(([scope, label]) =>
         `<button class="preset-chip small ${scope === noteScope ? "active" : ""}" data-action="note-scope" data-scope="${scope}">${escape(t(label))}</button>`).join("");
@@ -109,12 +116,43 @@ window.DesktopControls = (function desktopControls() {
         $("#note-list").innerHTML = list;
         $("#note-scopes").innerHTML = scopes;
         $("#note-help").textContent = t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp");
+        noteMore();
         return rows;
       }
       noteEditing = "";
-      dialog("notebook", `<div class="note-scopes" id="note-scopes">${scopes}</div><p class="settings-description" id="note-help">${escape(t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp"))}</p><input class="search-input" id="note-search" placeholder="${escape(t("notebookSearch"))}" autocomplete="off"><div class="note-list" id="note-list">${list}</div>` +
-        `<details class="settings-disclosure" id="note-editor"><summary>${escape(t("noteAdd"))}</summary>${field("note-title", "noteTitle")}${field("note-body", "noteBody", "", true)}${button("note-save", "save", "", "primary")}</details>`, "", "wide-modal");
+      // The list, or one note being written in its place: the editor has the window's whole body.
+      dialog("notebook", `<div class="note-browse" id="note-browse"><div class="note-toolbar"><div class="note-scopes" id="note-scopes">${scopes}</div>` +
+        `<button class="btn" data-action="note-new">${icon("plus")}${escape(t("noteAdd"))}</button></div>` +
+        `<p class="settings-description" id="note-help">${escape(t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp"))}</p><input class="search-input" id="note-search" placeholder="${escape(t("notebookSearch"))}" autocomplete="off"><div class="note-list" id="note-list">${list}</div></div>` +
+        `<div class="note-editor" id="note-editor" hidden><h3 id="note-editor-title"></h3>${field("note-title", "noteTitle")}${field("note-body", "noteBody", "", true)}` +
+        `<div class="note-editor-actions">${button("note-cancel", "cancel")}${button("note-save", "save", "", "primary")}</div></div>`, "", "wide-modal notebook-modal");
+      noteMore();
       return rows;
+    }
+    // A note longer than its few lines gets a button that shows it whole.
+    function noteMore() {
+      for (const text of document.querySelectorAll("#note-list .note-row p")) {
+        if (text.scrollHeight > text.clientHeight + 1)
+          text.insertAdjacentHTML("afterend", `<button class="note-more" data-action="note-more">${escape(t("showMore"))}</button>`);
+      }
+    }
+    // A note to write: a new one, or the one given, to change.
+    function noteEditor(note = null) {
+      noteEditing = note ? note.title : "";
+      $("#note-editor-title").textContent = t(note ? "noteEdit" : "noteAdd");
+      $("#note-title").value = note ? note.title : "";
+      $("#note-body").value = note ? note.body : "";
+      $("#note-browse").hidden = true;
+      $("#note-editor").hidden = false;
+      $(note ? "#note-body" : "#note-title").focus();
+      // Esc while writing asks before the text is thrown away.
+      const before = [$("#note-title").value, $("#note-body").value];
+      $("#modal-root .modal").unsaved = () => !$("#note-editor")?.hidden && ($("#note-title").value !== before[0] || $("#note-body").value !== before[1]);
+    }
+    function noteBrowse() {
+      noteEditing = "";
+      $("#note-editor").hidden = true;
+      $("#note-browse").hidden = false;
     }
 
     /* Shortcuts ----------------------------------------------------------------- */
@@ -133,7 +171,10 @@ window.DesktopControls = (function desktopControls() {
     // On a Mac, ⌘ does what Ctrl does elsewhere (⌘N, ⌘K, ⌘,), and the keys are shown as a Mac shows them.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
     const keyText = (text) => mac ? text.replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧").replace(/Meta\+/g, "⌃") : text;
-    const shortcutOf = (action) => keyText((state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "").replace("Comma", ",").replace("Backquote", "`"));
+    // A key as it reads: "Ctrl+," rather than "Ctrl+Comma", the arrows as arrows, a Mac's own signs.
+    const keyName = (text) => keyText(String(text || "").replace(/Comma/g, ",").replace(/Backquote/g, "`").replace(/ArrowUp/g, "↑")
+      .replace(/ArrowDown/g, "↓").replace(/ArrowLeft/g, "←").replace(/ArrowRight/g, "→"));
+    const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
     // For the sheet (F1): every key that can be changed, as it is now.
     const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutOf(action), t(label)]);
     function shortcut(event) {
@@ -151,34 +192,38 @@ window.DesktopControls = (function desktopControls() {
         if (["Escape", "Tab"].includes(press)) return null;
         const action = capture.dataset.shortcut;
         const draft = state.settingsDraft.shortcuts;
-        if (action !== "send" && !/^(Ctrl|Alt|Meta)\+/.test(press) && !/^F([1-9]|1[0-2])$/.test(press)) {
-          toast(t("shortcutNeedsModifier"), true);
+        // Sending is Enter, alone or with a modifier: a plain letter there could no longer be typed.
+        if (action === "send" ? !/^((Ctrl|Alt|Shift|Meta)\+)*Enter$/.test(press)
+          : !/^(Ctrl|Alt|Meta)\+/.test(press) && !/^F([1-9]|1[0-2])$/.test(press)) {
+          toast(t(action === "send" ? "shortcutSendEnter" : "shortcutNeedsModifier"), true);
           return null;
         }
         const other = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
         if (other) toast(`${t("shortcutTaken")}: ${t(keys[other][1])}`, true);
         else {
           draft[action] = press;
-          capture.value = press;
+          capture.value = keyName(press);
         }
         return null;
       }
       return Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) || null;
     }
+    // Each key a field like every other setting's, its name found by the settings search.
     function shortcutSettings() {
-      return `<p class="settings-description">${escape(t("shortcutHelp"))}</p>` + Object.entries(keys).map(([action, [fallback, label]]) =>
-        `<label class="setting-field shortcut-field">${escape(t(label))}<input readonly data-shortcut="${action}" value="${escape(state.settingsDraft.shortcuts[action] ?? fallback)}" placeholder="${escape(t("shortcutCapture"))}"></label>`).join("") +
+      return `<p class="settings-description">${escape(t("shortcutsPageHelp"))}</p>` + Object.entries(keys).map(([action, [fallback, label]]) =>
+        `<div class="setting-field shortcut-field"><label for="shortcut-${action}"><span data-label>${escape(t(label))}</span></label>` +
+        `<input id="shortcut-${action}" readonly data-shortcut="${action}" value="${escape(keyName(state.settingsDraft.shortcuts[action] ?? fallback))}" placeholder="${escape(t("shortcutCapture"))}"></div>`).join("") +
         button("shortcut-reset", "shortcutReset");
     }
     function updateShortcutLabels() {
       const labels = { new: '[data-action="new"] kbd', search: '[data-action="search"] kbd', settings: '[data-action="settings"] kbd' };
       for (const [key, selector] of Object.entries(labels)) {
         const target = $(selector);
-        if (target) target.textContent = keyText((state.settings.shortcuts?.[key] ?? keys[key][0]).replace("Comma", ","));
+        if (target) target.textContent = keyName(state.settings.shortcuts?.[key] ?? keys[key][0]);
       }
       for (const [key, selector] of [["sidebar", "[data-action=toggle-sidebar]"], ["details", "[data-action=toggle-details]"], ["send", "#send-button"]]) {
         const target = $(selector);
-        if (target) target.title = keyText(state.settings.shortcuts?.[key] ?? keys[key][0]);
+        if (target) target.title = keyName(state.settings.shortcuts?.[key] ?? keys[key][0]);
       }
     }
 
@@ -380,7 +425,7 @@ window.DesktopControls = (function desktopControls() {
         }
         case "workspace-delete":
           closePopover();
-          confirm("workspaceDelete", "workspaceDeleteConfirm", "workspace-delete-confirm", attr("id", data.id));
+          await confirm("workspaceDelete", "workspaceDeleteConfirm", "workspace-delete-confirm", { id: data.id });
           return true;
         case "workspace-delete-confirm":
           state.settings = await rpc("workspace", { action: "delete", id: data.id });
@@ -430,7 +475,7 @@ window.DesktopControls = (function desktopControls() {
           return true;
         case "session-delete":
           closePopover();
-          confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", attr("id", data.id || state.current.id));
+          await confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", { id: data.id || state.current.id });
           return true;
         case "session-delete-confirm":
           state.sessions = await rpc("session_action", { id: data.id, action: "delete" });
@@ -458,10 +503,10 @@ window.DesktopControls = (function desktopControls() {
           return true;
         }
         case "trash-purge":
-          confirm("trashDeleteForever", "trashDeleteForeverConfirm", "trash-purge-confirm", attr("id", data.id));
+          await confirm("trashDeleteForever", "trashDeleteForeverConfirm", "trash-purge-confirm", { id: data.id });
           return true;
         case "trash-empty":
-          confirm("trashEmptyAll", "trashEmptyAllConfirm", "trash-purge-confirm", attr("id", ""));
+          await confirm("trashEmptyAll", "trashEmptyAllConfirm", "trash-purge-confirm", { id: "" });
           return true;
         case "trash-purge-confirm":
           await trashDialog(await rpc("trash_purge", { id: data.id || "" }));
@@ -490,13 +535,16 @@ window.DesktopControls = (function desktopControls() {
           const message = state.current.messages.find(row => row.id === data.id);
           const assistant = message.role === "assistant";
           const text = assistant ? message.blocks.filter(block => block.type === "content").map(block => block.text).join("\n\n") : message.text;
-          dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : "messageEditUser"))}</p>` + field("message-edit-text", "messageEdit", text, true, 'class="tall"'),
+          dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : "messageEditUser"))}</p>` +
+            `<textarea id="message-edit-text" class="tall prose" aria-label="${escape(t("messageEdit"))}">${escape(text)}</textarea>`,
             `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), "primary")}</div>`, "wide-modal");
+          // Esc or a click beside it asks before the changed text is thrown away.
+          $("#modal-root .modal").unsaved = () => ($("#message-edit-text")?.value ?? text) !== text;
           return true;
         }
         case "message-delete":
           closePopover();
-          confirm("deleteMessage", "deleteMessageConfirm", "message-delete-confirm", attr("id", data.id));
+          await confirm("deleteMessage", "deleteMessageConfirm", "message-delete-confirm", { id: data.id });
           return true;
         case "message-save":
         case "message-resend":
@@ -533,6 +581,8 @@ window.DesktopControls = (function desktopControls() {
             `<div class="setting-toggle"><span><strong>${escape(t("instructionsUse"))}</strong><small>${escape(t("instructionsHint"))}</small></span><input class="switch" type="checkbox" id="instructions-enabled" ${state.settings.project_instructions ? "checked" : ""} aria-label="${escape(t("instructionsUse"))}"></div>` +
             field("instructions-text", "projectInstructions", file.content, true, 'class="tall" spellcheck="false"'),
             `<span></span><div>${button("instructions-draft", "instructionsDraft")}${button("instructions-save", "save", "", "primary")}</div>`, "wide-modal");
+          const original = file.content || "";
+          $("#modal-root .modal").unsaved = () => ($("#instructions-text")?.value ?? original) !== original;
           return true;
         }
         case "instructions-draft":
@@ -559,25 +609,30 @@ window.DesktopControls = (function desktopControls() {
           }
           return true;
         }
-        case "note-edit": {
-          const row = (await rpc("notes", { query: data.title, ...noteArgs() })).find(note => note.title === data.title);
-          if (!row) return true;
-          noteEditing = row.title;
-          $("#note-editor").open = true;
-          $("#note-title").value = row.title;
-          $("#note-body").value = row.body;
-          $("#note-title").focus();
+        case "note-new":
+          noteEditor();
+          return true;
+        case "note-more": {
+          const row = node.closest(".note-row");
+          row.classList.add("open");
+          node.remove();
           return true;
         }
+        case "note-edit": {
+          const row = (await rpc("notes", { query: data.title, ...noteArgs() })).find(note => note.title === data.title);
+          if (row) noteEditor(row);
+          return true;
+        }
+        case "note-cancel":
+          noteBrowse();
+          return true;
         case "note-save":
           await rpc("notes", { action: "save", title: value("note-title"), body: value("note-body"), previous: noteEditing, ...noteArgs() });
-          noteEditing = "";
-          $("#note-title").value = "";
-          $("#note-body").value = "";
-          $("#note-editor").open = false;
+          noteBrowse();
           await notes(value("note-search"));
           return true;
         case "note-delete":
+          if (!await ask({ title: t("deleteNote"), text: t("deleteNoteConfirm").replace("{title}", data.title), yes: t("deleteNote") })) return true;
           await rpc("notes", { action: "delete", title: data.title, ...noteArgs() });
           await notes(value("note-search"));
           return true;

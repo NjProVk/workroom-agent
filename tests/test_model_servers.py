@@ -386,6 +386,7 @@ def test_a_server_is_made_started_looked_at_and_used_from_its_page(page):  # noq
     expect(page.locator('#setting-ollama_host')).to_have_value('http://127.0.0.1:8090/v1')
     page.locator('[data-action="settings-tab"][data-tab="servers"]').click()
     page.locator('.server-card [data-action="server-delete"]').click()
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
     expect(page.locator('.server-card')).to_have_count(0)
 
 

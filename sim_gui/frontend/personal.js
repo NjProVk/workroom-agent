@@ -41,7 +41,7 @@ window.Personal = (function personal() {
         toggle("tray_enabled", "trayEnabled", "trayEnabledHelp") +
         toggle("tray_close_to_tray", "trayKeepRunning", "trayKeepRunningHelp") +
         toggle("tray_notifications", "trayNotifications", "trayNotificationsHelp") +
-        `<h4 class="settings-subheading">${icon("plus")}${escape(t("trayItems"))}</h4><p class="settings-description">${escape(t("trayItemsHelp"))}</p>` +
+        `<h4 class="settings-subheading">${icon("list")}${escape(t("trayItems"))}</h4><p class="settings-description">${escape(t("trayItemsHelp"))}</p>` +
         `<div class="tray-items">${rows || `<div class="notice-block">${escape(t("trayItemsEmpty"))}</div>`}</div>` +
         `<button class="btn" data-action="tray-add">${icon("plus")}${escape(t("trayAdd"))}</button>`;
     }

@@ -6,6 +6,41 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Lines in Schemes go round the blocks instead of under them, and a link's words sit on a free
+  part of its line, over the blocks: a block no longer hides how the work gets to the next one.
+- The notebook's pencil opens the note under “Edit note” (it said “Add a note”), and a note is
+  written in the window's whole body, with the text taking all of its height, instead of a small
+  form at the bottom of the list.
+- The cards over the message box (a question, the task list, a hunk review) no longer push it out
+  of a small window: the chat keeps a few lines, a card scrolls inside with its buttons in sight,
+  and the task list folds to one line while the agent waits for an answer.
+- The “/” list works from the keyboard (arrows choose, Enter or Tab puts the command in the
+  field), the model list shows every model, and Esc gives the keys back to the menu's button.
+- The send key can only be Enter, alone or with a modifier: a plain letter there could no longer
+  be typed. The Keyboard shortcuts page has its own description, shows keys as they read (Ctrl+,
+  and Alt+↑), and the settings search finds them.
+- A window keeps the keyboard: Tab goes round inside it, and Schemes, Tasks and the library take
+  the focus when they open.
+- Deleting a note, a model server profile, a library document, a queued task, a webhook, a
+  channel, a scheme's block or a worktree asks first, in the window itself. Cancel in the trash's
+  question no longer closes the trash; Esc asks before text typed in a message edit, the
+  project's instructions or a note is thrown away; Esc in the first start keeps the language,
+  look and size chosen.
+- Settings pages whose buttons act at once say that Cancel does not undo them; Keyboard
+  shortcuts and Tools have icons of their own, and the search field's hint fits.
+- With a second chat open, the right panel opens over the chats instead of past the window's
+  edge; its tabs stay on one row and its branch shows from the start. A chat at work spins in the
+  sidebar, told apart from a new answer, and the bar of chosen chats wraps inside the sidebar.
+- Answers show a task list's boxes, tables keep words whole (a long path breaks at its slashes),
+  and a long line of code no longer runs under the copy button.
+- Counts take the right plural forms, sizes are in the interface's units, and the last English
+  labels in the interface are translated.
+- The task board shows a command waiting for approval whole, a library document that failed says
+  why in full, Schemes maximizes to the whole window with a tidy header, errors in webhooks and
+  channels read as errors, and Enter in a scheme's task field starts the run.
+
 ## [0.7.2] - 2026-12-09
 
 ### Changed

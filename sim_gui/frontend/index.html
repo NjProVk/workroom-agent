@@ -119,7 +119,7 @@
           <div class="profile">
             <div class="profile-avatar">WA</div>
             <div>
-              <strong>Local workspace</strong
+              <strong data-i18n="localWorkspace">Local workspace</strong
               ><span
                 ><i class="status-dot"></i>
                 <span data-i18n="onYourComputer"
@@ -141,7 +141,7 @@
           ></button>
           <div class="surface-tabs">
             <button class="surface-tab active" data-action="code-tab" id="code-tab"
-              ><span data-icon="code"></span> Code</button
+              ><span data-icon="code"></span> <span data-i18n="codeTab">Code</span></button
             ><span class="local-badge" data-i18n="local">Local</span>
             <div id="tabs-left" class="fixed-tabs"></div>
             <div id="agent-tabs"></div>
@@ -206,7 +206,7 @@
               ></button>
             </div>
             <div id="agent-tray" class="agent-tray hidden"></div>
-            <nav class="chat-outline hidden" id="chat-outline" aria-label="Outline"></nav>
+            <nav class="chat-outline hidden" id="chat-outline" data-i18n-label="chatOutline" aria-label="Outline"></nav>
             <div class="conversation-scroll" id="conversation-scroll">
               <section class="welcome" id="welcome">
                 <div class="welcome-logo" data-logo="animated"></div>
@@ -330,14 +330,15 @@
                 class="active"
                 data-action="details-tab"
                 data-tab="changes"
+                data-i18n-title="changes"
               >
                 <span data-icon="diff"></span
                 ><span data-i18n="changes">Changes</span
                 ><span class="count-badge" id="changes-count">0</span></button
-              ><button data-action="details-tab" data-tab="files">
+              ><button data-action="details-tab" data-tab="files" data-i18n-title="files">
                 <span data-icon="files"></span
                 ><span data-i18n="files">Files</span></button
-              ><button data-action="details-tab" data-tab="activity">
+              ><button data-action="details-tab" data-tab="activity" data-i18n-title="activity">
                 <span data-icon="activity"></span
                 ><span data-i18n="activity">Activity</span></button
               ><button
@@ -351,16 +352,16 @@
               ><button
                 data-action="details-tab"
                 data-tab="browser"
-                title="MCP Browser"
+                data-i18n-title="browser"
               >
                 <span data-icon="globe"></span
                 ><span data-i18n="browser">Browser</span>
               </button
-              ><button data-action="details-tab" data-tab="sources" hidden>
+              ><button data-action="details-tab" data-tab="sources" data-i18n-title="researchSources" hidden>
                 <span data-icon="search"></span
                 ><span data-i18n="researchSources">Sources</span
                 ><span class="count-badge" id="sources-count">0</span></button
-              ><button data-action="details-tab" data-tab="extensions" hidden>
+              ><button data-action="details-tab" data-tab="extensions" data-i18n-title="extensions" hidden>
                 <span data-icon="layers"></span
                 ><span data-i18n="extensions">Extensions</span>
               </button>

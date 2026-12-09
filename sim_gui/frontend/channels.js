@@ -5,7 +5,7 @@
 window.ChannelsPage = (function channelsPage() {
   "use strict";
   return { create(host) {
-    const { rpc, t, escape, icon, toast } = host;
+    const { rpc, t, escape, icon, toast, ask } = host;
     const view = { data: null, loading: false, error: "", editing: null, result: {} };
 
     function section(indexing) {
@@ -170,7 +170,7 @@ window.ChannelsPage = (function channelsPage() {
         }
         case "channel-delete": {
           const row = view.data.channels.find((item) => item.id === data.id);
-          if (!row || !confirm(t("channelDeleteConfirm").replace("{name}", row.name))) return true;
+          if (!row || !await ask({ title: t("channelDeleteConfirm").replace("{name}", row.name), yes: t("channelDelete") })) return true;
           view.data = await rpc("channel_delete", { id: data.id });
           break;
         }

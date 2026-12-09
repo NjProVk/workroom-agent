@@ -5,11 +5,12 @@
 window.SchemesPage = (function schemesPage() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, openChat, openSettings, closeModal } = host;
+    const { state, rpc, t, escape, icon, toast, openChat, openSettings, closeModal, ask, plural } = host;
     const view = { data: null, scheme: null, selected: { kind: "scheme" }, pan: { x: 40, y: 40 }, zoom: 1, dirty: false, timer: null };
     const W = 210, H = 96;
     const ZOOM = { min: 0.2, max: 2 }, PANEL = { width: 340, min: 260, max: 900 };
     const uid = () => Math.random().toString(36).slice(2, 10);
+    const cut = (text, size) => (text.length > size ? text.slice(0, size - 1) + "…" : text);
     // Keys while the window is open: Escape closes the menu first; Delete asks to delete what is
     // chosen. On the document, since a click on the canvas leaves the focus on the page itself.
     document.addEventListener("keydown", (event) => {
@@ -76,7 +77,7 @@ window.SchemesPage = (function schemesPage() {
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay" data-backdrop="keep"><section class="modal schemes-modal${layout.maximized ? " maximized" : ""}"${size} role="dialog" aria-modal="true" aria-label="${escape(t("schemes"))}">` +
         `<header class="modal-header schemes-head"></header><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" id="scheme-canvas">` +
-        `<div class="scheme-stage" id="scheme-stage"><svg class="scheme-links" id="scheme-links"></svg><div id="scheme-blocks"></div></div>` +
+        `<div class="scheme-stage" id="scheme-stage"><svg class="scheme-links" id="scheme-links"></svg><div id="scheme-blocks"></div><svg class="scheme-words" id="scheme-words"></svg></div>` +
         `<div class="scheme-zoom" role="group" aria-label="${escape(t("schemeZoomHint"))}" title="${escape(t("schemeZoomHint"))}">` +
         `<button class="icon-button" data-action="scheme-zoom-out" aria-label="${escape(t("schemeZoomOut"))}" title="${escape(t("schemeZoomOut"))}">${icon("minus")}</button>` +
         `<button class="scheme-zoom-value" id="scheme-zoom-value" data-action="scheme-zoom-reset" title="${escape(t("schemeZoomReset"))}">100%</button>` +
@@ -215,7 +216,8 @@ window.SchemesPage = (function schemesPage() {
         `<button class="btn" data-action="scheme-new" data-kind="template">${icon("plus")}${escape(t("schemeFromTemplate"))}</button>` +
         `<button class="btn" data-action="scheme-new" data-kind="empty">${escape(t("schemeEmpty"))}</button>` +
         `<button class="btn" data-action="scheme-add-block">${icon("plus")}${escape(t("schemeAddBlock"))}</button>` +
-        `<span class="scheme-spacer"></span>` +
+        // The run and the window's own buttons go together: in a narrow window they move to a row of their own.
+        `<span class="scheme-spacer"></span><div class="scheme-head-actions">` +
         `<input class="scheme-task" id="scheme-task" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
         `<button class="btn" data-action="scheme-run">${icon("zap")}${escape(t("schemeRun"))}</button>` +
         `<button class="btn primary" data-action="scheme-save">${escape(t("schemeSave"))}${view.dirty ? " •" : ""}</button>` +
@@ -224,7 +226,7 @@ window.SchemesPage = (function schemesPage() {
           const label = escape(t(maximized ? "schemeRestore" : "schemeMaximize"));
           return `<button class="icon-button" data-action="scheme-maximize" aria-label="${label}" title="${label}">${icon(maximized ? "unmaximize" : "maximize")}</button>`;
         })() +
-        `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button>`;
+        `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div>`;
     }
     function runOf() {
       const runs = (view.data.runs || []).filter((run) => run.scheme_id === view.scheme.id);
@@ -280,52 +282,191 @@ window.SchemesPage = (function schemesPage() {
     function center(block, side) {
       return { x: block.x + (side === "out" ? W : 0), y: block.y + H / 2 };
     }
-    /* A link's line from one block's out port to another's in port: a curve forward, a loop under
-       both when it goes back to the left. Its middle (the curve at t = 0.5) carries its words. */
-    function shape(a, b, back = false) {
-      const bend = Math.max(60, Math.abs(b.x - a.x) / 2);
-      const c1 = back ? { x: a.x + 120, y: a.y + 140 } : { x: a.x + bend, y: a.y };
-      const c2 = back ? { x: b.x - 120, y: b.y + 140 } : { x: b.x - bend, y: b.y };
-      return {
-        d: `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`,
-        mid: { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 },
-      };
+    /* Lines keep off the blocks. A link forward, with room between its two blocks and no other block
+       in the way, is a curve; any other goes round: out of its block's right-hand dot, along a free row
+       above, below or between the blocks, and into the other's left-hand dot, with rounded corners.
+       Its words then take a free spot on that line, over the blocks, never hidden under one. */
+    const GAP = 24, LANE = 16, ROUND = 12;
+    function bend(a, b) {
+      const reach = Math.max(60, Math.abs(b.x - a.x) / 2);
+      return [{ x: a.x + reach, y: a.y }, { x: b.x - reach, y: b.y }];
     }
     function curve(a, b) {
-      return shape(a, b).d;
+      const [c1, c2] = bend(a, b);
+      return `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`;
+    }
+    // Points along that curve: what it passes over, and where its words can sit.
+    function curvePoints(a, b) {
+      const [c1, c2] = bend(a, b);
+      return Array.from({ length: 33 }, (_, index) => {
+        const s = index / 32, r = 1 - s;
+        return { x: r * r * r * a.x + 3 * r * r * s * c1.x + 3 * r * s * s * c2.x + s * s * s * b.x,
+          y: r * r * r * a.y + 3 * r * r * s * c1.y + 3 * r * s * s * c2.y + s * s * s * b.y };
+      });
+    }
+    // Every block as it is drawn, the Finish card too: its chips can make a block taller than H.
+    function boxes() {
+      const nodes = new Map([...document.querySelectorAll("#scheme-blocks [data-block]")].map((node) => [node.dataset.block, node]));
+      const box = (id, x, y) => ({ id, x, y, w: nodes.get(id)?.offsetWidth || W, h: nodes.get(id)?.offsetHeight || H });
+      const place = finishPos();
+      return [...view.scheme.blocks.map((block) => box(block.id, block.x, block.y)), box("__finish", place.x, place.y)];
+    }
+    const inside = (p, box, pad) => p.x > box.x - pad && p.x < box.x + box.w + pad && p.y > box.y - pad && p.y < box.y + box.h + pad;
+    const meets = (one, other, pad) => one.x < other.x + other.w + pad && other.x < one.x + one.w + pad &&
+      one.y < other.y + other.h + pad && other.y < one.y + one.h + pad;
+    // A straight piece of a way round (level or upright) passing over a box kept `pad` away.
+    const over = (p, q, box, pad) => Math.max(p.x, q.x) > box.x - pad && Math.min(p.x, q.x) < box.x + box.w + pad &&
+      Math.max(p.y, q.y) > box.y - pad && Math.min(p.y, q.y) < box.y + box.h + pad;
+    // Two pieces running side by side, closer than a lane apart.
+    function alongside(p, q, [r, s]) {
+      const shared = (a1, a2, b1, b2) => Math.min(Math.max(a1, a2), Math.max(b1, b2)) - Math.max(Math.min(a1, a2), Math.min(b1, b2)) > 4;
+      if (p.y === q.y && r.y === s.y) return Math.abs(p.y - r.y) < LANE - 2 && shared(p.x, q.x, r.x, s.x);
+      if (p.x === q.x && r.x === s.x) return Math.abs(p.x - r.x) < LANE - 2 && shared(p.y, q.y, r.y, s.y);
+      return false;
+    }
+    // Without repeated corners, or corners in the middle of a straight run.
+    function simplify(points) {
+      const kept = points.filter((p, index) => !index || p.x !== points[index - 1].x || p.y !== points[index - 1].y);
+      return kept.filter((p, index) => {
+        if (!index || index === kept.length - 1) return true;
+        const before = kept[index - 1], after = kept[index + 1];
+        return !((before.x === p.x && p.x === after.x && (before.y - p.y) * (p.y - after.y) > 0) ||
+          (before.y === p.y && p.y === after.y && (before.x - p.x) * (p.x - after.x) > 0));
+      });
+    }
+    /* The way round from the dot a (on the box from) to the dot b (on the box to): of the rows above,
+       below and between the blocks, the one over no block, clear of the lines already drawn, and the
+       shortest; under the blocks rather than over them when it costs little more. */
+    function detour(a, b, from, to, all, taken) {
+      const rows = new Set([a.y, b.y]);
+      if (from.y + from.h + 2 * GAP <= to.y) rows.add((from.y + from.h + to.y) / 2);
+      if (to.y + to.h + 2 * GAP <= from.y) rows.add((to.y + to.h + from.y) / 2);
+      all.forEach((box) => { rows.add(box.y - GAP); rows.add(box.y + box.h + GAP); });
+      const cost = (points, row) => {
+        let sum = 30 * (points.length - 2) + (row < Math.min(from.y, to.y) ? 80 : 0);
+        for (let index = 1; index < points.length; index++) {
+          const p = points[index - 1], q = points[index];
+          sum += Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
+          // The first piece leaves its own block and the last comes into the other: they touch them.
+          all.forEach((box) => {
+            if (!(index === 1 && box === from) && !(index === points.length - 1 && box === to) && over(p, q, box, GAP / 2)) sum += 1e6;
+          });
+          taken.forEach((piece) => { if (alongside(p, q, piece)) sum += 4000; });
+        }
+        return sum;
+      };
+      let best = null;
+      for (const base of rows) {
+        for (const row of [base, base - LANE, base + LANE, base - 2 * LANE, base + 2 * LANE]) {
+          for (const x1 of [a.x + GAP, a.x + GAP + LANE]) {
+            for (const x2 of [b.x - GAP, b.x - GAP - LANE]) {
+              const points = simplify([a, { x: x1, y: a.y }, { x: x1, y: row }, { x: x2, y: row }, { x: x2, y: b.y }, b]);
+              const price = cost(points, row);
+              if (!best || price < best.price) best = { points, price };
+            }
+          }
+        }
+      }
+      return best.points;
+    }
+    function rounded(points) {
+      const length = (p, q) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
+      const toward = (p, q, step) => ({ x: p.x + (q.x - p.x) * step / (length(p, q) || 1), y: p.y + (q.y - p.y) * step / (length(p, q) || 1) });
+      let d = `M ${points[0].x} ${points[0].y}`;
+      for (let index = 1; index < points.length - 1; index++) {
+        const before = points[index - 1], corner = points[index], after = points[index + 1];
+        const radius = Math.min(ROUND, length(before, corner) / 2, length(corner, after) / 2);
+        const start = toward(corner, before, radius), end = toward(corner, after, radius);
+        d += ` L ${start.x} ${start.y} Q ${corner.x} ${corner.y} ${end.x} ${end.y}`;
+      }
+      const last = points[points.length - 1];
+      return `${d} L ${last.x} ${last.y}`;
+    }
+    /* Where a line's words go: on the line, as near its middle as there is room, clear of the blocks
+       and of the words already placed; on a level stretch of a way round rather than an upright one,
+       and off its rounded corners. */
+    function wordsAt(way, width, all, placed) {
+      const { points } = way, lengths = [0];
+      for (let index = 1; index < points.length; index++)
+        lengths.push(lengths[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y));
+      const total = lengths[lengths.length - 1];
+      const at = (share) => {
+        const want = total * share, index = Math.max(1, lengths.findIndex((row) => row >= want));
+        const p = points[index - 1], q = points[index], piece = lengths[index] - lengths[index - 1];
+        const keep = way.round ? Math.min(ROUND, piece / 2) : 0;
+        const along = Math.min(Math.max(want - lengths[index - 1], index > 1 ? keep : 0), piece - (index < points.length - 1 ? keep : 0));
+        const k = piece ? along / piece : 0;
+        return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, upright: way.round && p.x === q.x };
+      };
+      // What the words would cover: nothing, if there is room anywhere; else as little as can be.
+      const covered = (box, row) => Math.max(0, Math.min(box.x + box.w, row.x + row.w) - Math.max(box.x, row.x)) *
+        Math.max(0, Math.min(box.y + box.h, row.y + row.h) - Math.max(box.y, row.y));
+      let best = null;
+      for (let step = 0; step <= 16; step++) {
+        const share = 0.5 + (step % 2 ? -1 : 1) * Math.ceil(step / 2) * 0.05;
+        const point = at(share), box = { x: point.x - width / 2, y: point.y - 8, w: width, h: 16 };
+        const hidden = [...all, ...placed].reduce((sum, row) => sum + covered(box, row), 0);
+        const close = all.filter((row) => meets(box, row, 4)).length + placed.filter((row) => meets(box, row, 3)).length;
+        const price = hidden * 1000 + close * 50 + Math.abs(share - 0.5) * 100 + (point.upright ? 30 : 0);
+        if (!best || price < best.price) best = { point, box, price };
+      }
+      placed.push(best.box);
+      return best.point;
+    }
+    let ruler = null;
+    function textWidth(text, font) {
+      ruler ||= document.createElement("canvas").getContext("2d");
+      ruler.font = font;
+      return ruler.measureText(text).width;
     }
     function drawLinks(extra) {
-      const svg = document.getElementById("scheme-links");
-      if (!svg) return;
+      const svg = document.getElementById("scheme-links"), layer = document.getElementById("scheme-words");
+      if (!svg || !layer) return;
       const byId = Object.fromEntries(view.scheme.blocks.map((block) => [block.id, block]));
-      // Every line first, then every link's words over them: no line crosses another link's words.
-      const labels = [];
-      const words = (mid, text, extra = "") => `<text x="${mid.x}" y="${mid.y}" text-anchor="middle" dominant-baseline="middle"${extra}>${text}</text>`;
+      const all = boxes(), boxOf = Object.fromEntries(all.map((box) => [box.id, box]));
+      const taken = [], placed = [], family = getComputedStyle(layer).fontFamily;
+      // A curve when it goes forward with nothing in the way, else the way round.
+      const route = (from, to) => {
+        const a = center(from, "out"), b = { x: to.x, y: to.y + H / 2 }, start = boxOf[from.id], end = boxOf[to.id];
+        if (b.x - a.x >= 2 * GAP) {
+          const points = curvePoints(a, b);
+          if (!points.some((p) => all.some((box) => box !== start && box !== end && inside(p, box, 6)))) return { d: curve(a, b), points, round: false };
+        }
+        const points = detour(a, b, start, end, all, taken);
+        for (let index = 1; index < points.length; index++) taken.push([points[index - 1], points[index]]);
+        return { d: rounded(points), points, round: true };
+      };
+      // Every line first; then each one's words, placed in turn so that none covers another's.
+      const ways = [], labels = [];
+      const words = (way, text, attributes, bold = false) => {
+        const at = wordsAt(way, textWidth(text, `${bold ? 600 : 400} 11px ${family}`), all, placed);
+        labels.push(`<g ${attributes}><text x="${at.x}" y="${at.y}" text-anchor="middle" dominant-baseline="middle">${escape(text)}</text></g>`);
+      };
       const paths = view.scheme.links.map((link, index) => {
         const from = byId[link.from], to = byId[link.to];
         if (!from || !to) return "";
-        const a = center(from, "out"), b = center(to, "in");
-        const back = to.x <= from.x;
-        const { d, mid } = shape(a, b, back);
+        const back = to.x <= from.x, way = route(from, to);
         const selected = view.selected.kind === "link" && view.selected.id === link.id;
         // The user's own condition shows as its words; a template as its name.
         const said = link.kind === "decide" ? `“${link.text || "…"}”` : t("schemeCondition_" + link.kind) + (link.kind === "contains" && link.text ? `: ${link.text}` : "");
         const label = said + (link.context === "fresh" ? " ↺" : "");
-        labels.push(`<g class="scheme-link-label${selected ? " selected" : ""}" data-link-label="${escape(link.id)}">` +
-          words(mid, `${index + 1}. ${escape(label.length > 40 ? label.slice(0, 39) + "…" : label)}`) + `</g>`);
+        ways.push(() => words(way, `${index + 1}. ${label.length > 40 ? label.slice(0, 39) + "…" : label}`,
+          `class="scheme-link-label${selected ? " selected" : ""}" data-link-label="${escape(link.id)}"`, selected));
         return `<g class="scheme-link${selected ? " selected" : ""}${back ? " back" : ""}" data-link="${escape(link.id)}"><title>${escape(said)}</title>` +
-          `<path class="hit" d="${d}"></path><path class="line" d="${d}" marker-end="url(#scheme-arrow)"></path></g>`;
+          `<path class="hit" d="${way.d}"></path><path class="line" d="${way.d}" marker-end="url(#scheme-arrow)"></path></g>`;
       }).join("");
       const place = finishPos();
       const ends = view.scheme.blocks.some((row) => row.main) ? view.scheme.blocks.filter((row) => row.main)
         : view.scheme.blocks.filter((row) => !view.scheme.links.some((link) => link.from === row.id));
       const done = ends.map((block) => {
-        const { d, mid } = shape(center(block, "out"), { x: place.x, y: place.y + H / 2 });
-        labels.push(`<g class="scheme-link-label done">${words(mid, escape(t("schemeDoneLink")))}</g>`);
-        return `<g class="scheme-link done"><path class="line" d="${d}" marker-end="url(#scheme-arrow)"></path></g>`;
+        const way = route(block, { id: "__finish", x: place.x, y: place.y });
+        ways.push(() => words(way, t("schemeDoneLink"), `class="scheme-link-label done" data-done="${escape(block.id)}"`));
+        return `<g class="scheme-link done" data-done="${escape(block.id)}"><path class="line" d="${way.d}" marker-end="url(#scheme-arrow)"></path></g>`;
       }).join("");
+      ways.forEach((put) => put());
       svg.innerHTML = `<defs><marker id="scheme-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker></defs>` +
-        paths + done + labels.join("") + (extra ? `<path class="scheme-draft" d="${extra}"></path>` : "");
+        paths + done + (extra ? `<path class="scheme-draft" d="${extra}"></path>` : "");
+      layer.innerHTML = labels.join("");
     }
 
     function field(label, input, help = "") {
@@ -337,9 +478,17 @@ window.SchemesPage = (function schemesPage() {
     // Built when drawn: this module is made before the page has its translations.
     const modes = () => ["acceptEdits", "bypassPermissions", "default", "plan"].map((mode) => [mode, t("webhookMode_" + mode)]);
 
+    // Something else chosen (a block, a link, another scheme): its form from the top, not where the
+    // last one was scrolled to.
     function drawInspector() {
       const root = document.getElementById("scheme-inspector");
       if (!root) return;
+      const showing = `${view.scheme.id || view.scheme.name}:${view.selected.kind}:${view.selected.id || ""}`;
+      inspectorForm(root);
+      if (root.dataset.showing !== showing) root.scrollTop = 0;
+      root.dataset.showing = showing;
+    }
+    function inspectorForm(root) {
       const selected = view.selected;
       if (selected.kind === "block") {
         const block = view.scheme.blocks.find((row) => row.id === selected.id);
@@ -570,8 +719,8 @@ window.SchemesPage = (function schemesPage() {
       const runs = (view.data.runs || []).filter((run) => run.scheme_id === view.scheme.id).slice(-5).reverse();
       root.innerHTML = runs.length ? runs.map((run) =>
         `<button class="scheme-run ${escape(run.status)}" data-action="scheme-open-chat" data-chat="${escape(run.chat)}">` +
-        `<strong>${escape(t("schemeRunStatus_" + run.status))}</strong><span>${escape(run.task.split("\n")[0].slice(0, 60))}</span>` +
-        `<small>${escape(run.status !== "running" ? run.reason || "" : run.asking ? `${t("schemeAskedBlock")}: ${run.asking}` : run.current_block)} · ${run.steps.length} ${escape(t("schemeSteps"))}</small></button>` +
+        `<strong>${escape(t("schemeRunStatus_" + run.status))}</strong><span title="${escape(run.task)}">${escape(cut(run.task.split("\n")[0], 60))}</span>` +
+        `<small>${escape(run.status !== "running" ? run.reason || "" : run.asking ? `${t("schemeAskedBlock")}: ${run.asking}` : run.current_block)} · ${escape(plural("stepsCount", run.steps.length))}</small></button>` +
         (run.status === "running" ? `<button class="btn" data-action="scheme-stop" data-run="${escape(run.id)}">${icon("stop")}${escape(t("schemeStop"))}</button>` : "")).join("")
         : `<span class="settings-description">${escape(t("schemeNoRuns"))}</span>`;
     }
@@ -679,6 +828,12 @@ window.SchemesPage = (function schemesPage() {
         if (event.target.id === "scheme-pick") return pick(event.target.value);
         if (event.target.matches("[data-scheme-field], [data-scheme-tool], [data-scheme-mcp], [data-scheme-mcp-tool]")) changed(event.target);
       });
+      // Enter in the task field starts the run, as Enter sends a message.
+      modal.addEventListener("keydown", (event) => {
+        if (event.target.id !== "scheme-task" || event.key !== "Enter" || event.isComposing || event.shiftKey) return;
+        event.preventDefault();
+        handle("scheme-run", {}).catch((error) => toast(error.message, true));
+      });
       // The advanced settings stay open or folded as the user left them ("toggle" does not bubble).
       modal.addEventListener("toggle", (event) => {
         if (event.target.matches?.("[data-advanced]")) view.advancedOpen = event.target.open;
@@ -783,16 +938,16 @@ window.SchemesPage = (function schemesPage() {
       return !!open;
     }
     /* A block (with its links) or a link goes after a yes. */
-    function remove() {
+    async function remove() {
       const { kind, id } = view.selected;
       if (kind === "block") {
         const block = view.scheme.blocks.find((row) => row.id === id);
-        if (!block || !confirm(t("schemeDeleteBlockConfirm").replace("{name}", block.name))) return;
+        if (!block || !await ask({ title: t("schemeDeleteBlockConfirm").replace("{name}", block.name), yes: t("promptDelete") })) return;
         view.scheme.blocks = view.scheme.blocks.filter((row) => row.id !== id);
         view.scheme.links = view.scheme.links.filter((row) => row.from !== id && row.to !== id);
         if (block.start && view.scheme.blocks[0]) view.scheme.blocks[0].start = true;
       } else if (kind === "link") {
-        if (!confirm(t("schemeDeleteLinkConfirm"))) return;
+        if (!await ask({ title: t("schemeDeleteLinkConfirm"), yes: t("promptDelete") })) return;
         view.scheme.links = view.scheme.links.filter((row) => row.id !== id);
       } else {
         return;
@@ -876,7 +1031,7 @@ window.SchemesPage = (function schemesPage() {
       });
     }
     async function pick(id) {
-      if (view.dirty && !confirm(t("schemeDiscard"))) { drawHead(); return; }
+      if (view.edited && !await ask({ title: t("schemeDiscard"), yes: t("discardChanges") })) { drawHead(); return; }
       const row = view.data.schemes.find((item) => item.id === id);
       if (row) view.scheme = copy((row));
       view.selected = { kind: "scheme" };
@@ -893,7 +1048,7 @@ window.SchemesPage = (function schemesPage() {
           await open();
           return true;
         case "scheme-new":
-          if (view.dirty && !confirm(t("schemeDiscard"))) return true;
+          if (view.edited && !await ask({ title: t("schemeDiscard"), yes: t("discardChanges") })) return true;
           view.scheme = template(data.kind);
           view.selected = { kind: "scheme" };
           view.dirty = true;
@@ -972,7 +1127,7 @@ window.SchemesPage = (function schemesPage() {
           }
           return true;
         case "scheme-delete":
-          if (!view.scheme.id || !confirm(t("schemeDeleteConfirm").replace("{name}", view.scheme.name))) return true;
+          if (!view.scheme.id || !await ask({ title: t("schemeDeleteConfirm").replace("{name}", view.scheme.name), yes: t("promptDelete") })) return true;
           view.data = await rpc("scheme_delete", { id: view.scheme.id });
           view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : template("template");
           view.dirty = !view.data.schemes.length;
