@@ -1,4 +1,4 @@
-PySide6>=6.10.3,<6.11
+PySide6>=6.10.3,<6.13
 PyYAML>=6,<7
 # Settings -> Experimental -> Project library reads PDF files with it (Word, text and web pages
 # need nothing more).
