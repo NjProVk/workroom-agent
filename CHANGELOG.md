@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
 ### Security
 
 - A project's own git settings no longer run programs when the app looks at the project: the
@@ -578,7 +580,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/NjProVk/workroom-agent/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/NjProVk/workroom-agent/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/NjProVk/workroom-agent/compare/v0.5.5...v0.6.0
 [0.5.5]: https://github.com/NjProVk/workroom-agent/compare/v0.5.4...v0.5.5
