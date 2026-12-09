@@ -97,7 +97,13 @@ def _stop_tree(process: subprocess.Popen) -> None:
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
-            return
+            # No group of its own (started some other way): the process itself, or it would live on.
+            if process.poll() is not None:
+                return
+            try:
+                process.kill()
+            except ProcessLookupError:
+                return
     try:
         process.wait(timeout=2)
     except subprocess.TimeoutExpired:

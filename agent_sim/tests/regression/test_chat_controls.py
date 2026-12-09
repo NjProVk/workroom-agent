@@ -204,8 +204,10 @@ def test_real_local_command_and_its_child_are_killed(monkeypatch, tmp_path):
 
     monkeypatch.setattr(console_tools.subprocess, "Popen", popen)
     script = "import time; time.sleep(60)"
+    # bash runs a lone command in its own place (exec): "; true" keeps Python a child of the shell,
+    # as in a command line of more than one step.
     command = (f'& "{sys.executable}" -c "{script}"' if os.name == "nt" else
-               f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}")
+               f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}; true")
 
     async def run():
         control = RunControl()

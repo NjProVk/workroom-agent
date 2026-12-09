@@ -15,6 +15,9 @@ updates:
         patterns: ["*"]
   - package-ecosystem: pip
     directories: ["/", "/agent_sim", "/mcp-servers/network"]
+    # The ranges are the oldest versions the app works with, for an install on the user's own
+    # Python: only a version outside a range changes it.
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: weekly
     groups:

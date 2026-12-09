@@ -140,6 +140,8 @@ def test_dependabot_watches_the_actions_and_the_python_packages():
     ecosystems = {row["package-ecosystem"]: row for row in config["updates"]}
     assert set(ecosystems) == {"github-actions", "pip"}
     assert set(ecosystems["pip"]["directories"]) == {"/", "/agent_sim", "/mcp-servers/network"}
+    # A range's lower end is the oldest version that works, not the newest one out.
+    assert ecosystems["pip"]["versioning-strategy"] == "increase-if-necessary"
 
 
 def test_tests_install_what_the_builds_ship():
