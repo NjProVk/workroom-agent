@@ -6,4 +6,4 @@ mcp>=1.26,<2
 dnspython>=2.6,<3
 charset-normalizer>=3.3,<4
 # http_request(render=True), Settings -> Experimental: a hidden Chrome that runs a page's scripts.
-leanpage>=0.8,<0.9
+leanpage>=0.10,<0.11

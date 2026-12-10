@@ -1,4 +1,4 @@
-# inputs sha256:7039f79f33ca66252a223f254b77caca11be8a3aea14101c97a3010667ac3556
+# inputs sha256:d8df2c25eb2b824f5ba6e96210713f66130e51e58ba8772fd4493043bdd9b786
 # mcp-network for macos-x64, Python 3.12: written by packaging/lock.py (do not edit by hand)
 annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
@@ -435,9 +435,9 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via jsonschema
-leanpage==0.8.0 \
-    --hash=sha256:7e14c82d616b5f8f2e252e27300733c8f24223cb8cd35277a64acd52e414dc21 \
-    --hash=sha256:be428be0a13cd2312dc98e200488242e15d14a79d3fb9807d0d097899ece5b7b
+leanpage==0.10.0 \
+    --hash=sha256:cd29a2442a4195e317659323aad45e7d8051e58ec8131df94d79744ef29954cc \
+    --hash=sha256:cfa5099dc03a1deac64f6ea85e165a16e665cf93ebf4fe8640c6e745d89592dd
     # via -r mcp-network.in
 mcp==1.30.0 \
     --hash=sha256:445414625fce5c295faa505bb11bacece661ab6f4028d57c935db57820b7a3e4 \

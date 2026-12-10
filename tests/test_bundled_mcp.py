@@ -181,7 +181,7 @@ def test_the_bundled_browser_opens_a_page_through_the_engines_client(tmp_path):
         await session.call_tool("browser_init", {"headless": True})
         try:
             await session.call_tool("browser_navigate", {"url": "data:text/html,<title>Bundled</title><button>Go</button>"})
-            found = await session.call_tool("browser_get_interactive_elements", {})
+            found = await session.call_tool("browser_find_elements", {})
         finally:
             await session.call_tool("browser_close", {})
         return names, json.loads(found.content[0].text)
@@ -228,11 +228,11 @@ def test_the_bundled_browser_keeps_local_files_outside_the_project_out_of_reach(
             # one that would download a file copies nothing while a local page is open.
             await call("browser_click", selector="#popup")
             await asyncio.sleep(1)
-            replies["context"] = await call("browser_get_context")
-            replies["tabs"] = await call("browser_list_tabs")
+            replies["context"] = await call("browser_get_page_info")
+            replies["tabs"] = await call("browser_tabs")
             await call("browser_click", selector="#wallet")
             await asyncio.sleep(1.5)
-            replies["download"] = await call("browser_download_file", selector="#wallet")
+            replies["download"] = await call("browser_save", selector="#wallet")
             replies["upload_outside"] = await call("browser_upload_file", file_path=str(private / "secret.txt"),
                                                    selector="#up")
             replies["upload_project"] = await call("browser_upload_file", file_path=str(project / "notes.txt"),

@@ -29,7 +29,7 @@ SERVERS = {
     "desktop-pilot": {"repository": "NjProVk/desktop-pilot-mcp", "tag": "v0.2.0",
                       "files": ["LICENSE", "pyproject.toml", "src/desktop_pilot"]},
     # Its browser engine is leanpage, installed from PyPI into its packages (see its requirements).
-    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.2.0",
+    "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.3.1",
                 "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp"]},
 }
 # Servers that run with packages of their own (see above): their requirements.txt comes from

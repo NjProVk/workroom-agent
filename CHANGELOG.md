@@ -29,6 +29,17 @@ All notable changes to Workroom Agent are listed here. The format follows
   (`run_command`, the chat's console): the command is asked about even where commands are
   allowed, and refused when the rule forbids reading. “Never write private/*” used to stop
   `write_file` and let a shell command write the same file.
+- The browser server that comes with the app is browser-mcp 0.3.1, on leanpage 0.10. It has 37
+  tools instead of 41: tools that did parts of one thing are one tool with an `action`
+  (`browser_tabs`, `browser_frames`, `browser_dialog`, `browser_network`, `browser_storage`,
+  `browser_save`), `browser_find_elements` lists a page's controls and `browser_get_page_info`
+  stands in for `browser_get_context`. Every argument came along, but the old names are gone: a
+  tool switched off in Settings → Tools and a permission rule that names one have to be set again
+  under the new name. New tools: `browser_outline` (what can be clicked or filled in, with refs
+  that work as selectors), `browser_fetch_page` (a page or a PDF as Markdown without the browser
+  window), `browser_extract_data`, `browser_get_page_data`, `browser_list_site_urls`,
+  `browser_crawl_site`, `browser_check_changes`, `browser_storage_state`, `browser_emulate` and
+  `browser_route_requests`. `browser_get_page_content` reads only what a visitor of the page sees.
 
 ### Fixed
 

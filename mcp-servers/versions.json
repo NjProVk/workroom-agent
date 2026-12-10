@@ -6,7 +6,7 @@
   },
   "browser": {
     "repository": "NjProVk/browser-mcp",
-    "tag": "v0.2.0",
-    "commit": "b6680c130b75a19dd42aee45e184d9346bdf4194"
+    "tag": "v0.3.1",
+    "commit": "da8bda9e9cfc50e6997362460a6b65d5776376b2"
   }
 }
