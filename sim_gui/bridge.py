@@ -2890,7 +2890,8 @@ class Bridge(QObject):
             last["continued"] = {"block": written[-1], "length": len(last["blocks"][written[-1]]["text"])}
             # The answer so far is in the conversation already; its last lines only show the place.
             prompt = ("Your previous answer was stopped before it was finished. Continue it from the exact place where "
-                      "it stops: your first words are the ones that come next, even in the middle of a sentence. Do "
+                      "it stops: your first words are the ones that come next, even in the middle of a sentence. Begin "
+                      "with a whole word: if the answer stops in the middle of a word, write that word in full. Do "
                       "not repeat what is already written, do not start again from the beginning, and add no heading, "
                       "note or mark about the interruption: write only the continuation.\n\n"
                       f"The request was:\n{request[:4000]}\n\nThe answer so far ends with:\n{partial[-600:]}")

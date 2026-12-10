@@ -222,7 +222,9 @@ def test_what_a_continued_answer_repeats_at_the_seam_is_taken_out():
     from sim_gui.services.store import mend_continuation, seam
     assert seam("Дорогой друг. Если это", "Если это письмо дошло, значит я жива.") == ("Дорогой друг. Если это", " письмо дошло, значит я жива.")
     assert seam("She said it was", " time to go.") is None  # it went on as asked
-    assert seam("in the", "then they left") is None  # a short word alone is no repeat
+    assert seam("in the", "then they left") == ("in the ", "then they left")  # no repeat: two words that met
+    assert seam("почему за", "заводную пружину крутят") == ("почему ", "заводную пружину крутят")  # a word cut in two
+    assert seam("He stopped.", "\n\nThen he went on.") is None and seam("It was 4", "2 degrees") == ("It was 4 ", "2 degrees")
     story = "# The attic clock\n\nIt had not ticked for forty years, and nobody in the house remembered who wound it last."
     assert seam(story, story + " Then, one night, it struck.") == ("", story + " Then, one night, it struck.")
     # The same block went on (a model that does not reason).
@@ -236,6 +238,11 @@ def test_what_a_continued_answer_repeats_at_the_seam_is_taken_out():
     assert mend_continuation(message)
     assert [block["type"] for block in message["blocks"]] == ["thinking", "content"]
     assert message["blocks"][1]["text"] == "Дорогой друг. Если это письмо дошло."
+    # Nothing repeated: the two parts are still one text, after the reasoning.
+    message = {"blocks": [{"type": "content", "text": "На этот чердак"}, {"type": "thinking", "text": "Go on."},
+                          {"type": "content", "text": "не бывает с первого раза."}], "continued": {"block": 0, "length": 14}}
+    assert mend_continuation(message) and [block["type"] for block in message["blocks"]] == ["thinking", "content"]
+    assert message["blocks"][1]["text"] == "На этот чердак не бывает с первого раза."
     # Tools between them: the agent did more than continue, nothing is touched.
     message = {"blocks": [{"type": "content", "text": "Reading it"}, {"type": "tool", "name": "read_file"},
                           {"type": "content", "text": "Reading it again."}], "continued": {"block": 0, "length": 10}}

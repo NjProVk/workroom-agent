@@ -73,14 +73,18 @@ All notable changes to Workroom Agent are listed here. The format follows
   picker shows the mode the agent really has.
 - An MCP tool's result is shown as its text, not as a Python list with quotes and “\n”.
 - “Continue” after “Stop” asks for the next words only, what the continuation repeats at the seam
-  is taken out, and a stopped answer no longer carries a mark that models copied into their own.
+  is taken out, the two parts read as one text, and a stopped answer no longer carries a mark that
+  models copied into their own.
 - Research mode reads Wikipedia again: the app names itself the way Wikimedia's robot policy asks
   (every page was refused with 403).
 - The cache mark no longer says “another chat took the cache” after an answer with reasoning, nor
   “the tool list changed” after a compaction.
-- A turn that begins with a full context is compacted once, not twice with the same request.
-- A short answer shows the server's own speed, or none, instead of “0 tok/s”; the texts of a
-  turn's steps are kept apart in its record.
+- A turn that begins with a full context no longer asks the model for the same summary twice. An
+  attempt that cannot make the context smaller is not repeated by the turn's next steps until the
+  context has grown, and old tool results that can be folded are folded instead of ending in
+  “nothing to compact”.
+- A short answer shows the server's own speed, or none, instead of “0 tok/s”, and a chat's speed
+  counts the reasoning it is timed with; the texts of a turn's steps are kept apart in its record.
 
 ## [0.7.2] - 2026-12-09
 

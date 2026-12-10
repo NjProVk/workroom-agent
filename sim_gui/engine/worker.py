@@ -1541,10 +1541,13 @@ class Worker:
                     self.event("notice", {"key": "researchUnseenLinks", "detail": "\n".join(unseen)})
             if not received_stats:
                 elapsed = max(0.01, time.monotonic() - started)
-                out_tok = count_tokens("".join(partial))
+                # What the server counted for the turn (its reasoning too): the time the speed is
+                # divided by covers the reasoning, so the answer's own few tokens gave "3 tok/s".
+                counted = self.turn_usage["completion"]
+                out_tok = counted or count_tokens("".join(partial))
                 emit("stats", {"in_tok": self.control.ctx_used, "out_tok": out_tok, "ctx_limit": self.control.ctx_limit,
                                "elapsed": round(elapsed, 2), "tps": speed.rate(out_tok or None) or self.turn_speed or 0,
-                               "tps_estimated": True})
+                               "tps_estimated": not counted})
             if self.options.get("keep_turn_tools"):
                 # The whole turn stays in the history: the next one starts where this one ended.
                 self.next_start = round(meter.used) if meter.synced else None

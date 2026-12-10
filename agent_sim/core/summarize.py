@@ -855,9 +855,17 @@ def compact_messages(messages: list[BaseMessage], *, ctx_limit: int | None = Non
     if hook.get("behavior") in ("deny", "ask"):
         return skipped(str(hook.get("reason") or "Compaction declined by pre_compact hook"))
     systems, older, recent = split_for_compaction(messages, keep)
-    if not older:
-        return skipped()
     older, recent = _pin_request(older, recent)
+    if not older:
+        # Nothing older to summarize, but old tool results may be folded (what _can_shrink saw).
+        folded, count = clear_old_tool_results(messages, keep_last=4)
+        folded = _forget_usage(folded)
+        after = estimate_tokens(folded) + overhead
+        if not count or after >= before:
+            return skipped()
+        _hook("post_compact", {"before_tokens": before, "after_tokens": after, "summary": "", "method": "cleared",
+                               "cleared": count, "trigger": trigger})
+        return CompactionResult(folded, True, before, after, "", method="cleared", cleared=count)
     recent, cleared = clear_old_tool_results(recent, keep_last=4)
     summary = extractive_summary(older, summary_budget)
     archive = _archive(older)
@@ -915,17 +923,25 @@ async def acompact_messages(messages: list[BaseMessage], *, model=None, ctx_limi
 async def _pipeline(messages, unchanged, skipped, progress, *, model, context, threshold, keep, summary_budget,
                     before, force, trigger, instructions, overhead) -> CompactionResult:
     started = time.monotonic()
+    folded = None  # the history with its old results folded, when that made it smaller
+
+    async def cleared_result():
+        projected, count, size = folded
+        await _ahook("post_compact", {"before_tokens": before, "after_tokens": size, "summary": "",
+                                      "method": "cleared", "cleared": count, "trigger": trigger,
+                                      "seconds": round(time.monotonic() - started, 1)})
+        return CompactionResult(projected, True, before, size, "", method="cleared", cleared=count)
+
     # Stage 1, automatic only: clearing old results is often enough and costs nothing.
     if not force:
         await progress({"stage": "clearing"})
         cleared_messages, cleared = clear_old_tool_results(messages, keep_last=4)
         cleared_messages = _forget_usage(cleared_messages)
-        after = estimate_tokens(cleared_messages) + overhead
-        if cleared and GAUGE.scale(after) <= threshold * 0.5:
-            await _ahook("post_compact", {"before_tokens": before, "after_tokens": GAUGE.scale(after), "summary": "",
-                                          "method": "cleared", "cleared": cleared, "trigger": trigger,
-                                          "seconds": round(time.monotonic() - started, 1)})
-            return CompactionResult(cleared_messages, True, before, GAUGE.scale(after), "", method="cleared", cleared=cleared)
+        after = GAUGE.scale(estimate_tokens(cleared_messages) + overhead)
+        if cleared and after < before:
+            folded = (cleared_messages, cleared, after)
+        if folded and after <= threshold * 0.5:
+            return await cleared_result()
 
     systems, older, recent = split_for_compaction(messages, keep)
     older, recent = _pin_request(older, recent)
@@ -934,7 +950,9 @@ async def _pipeline(messages, unchanged, skipped, progress, *, model, context, t
         # Nothing older to summarize: only a fresh result too big for the context can be cut.
         projected, cut = _fit_last_resort(_forget_usage(messages), max(1024, round(limit / GAUGE.ratio)))
         if not cut:
-            return await skipped()
+            # The old results that could be folded are folded all the same. Left as they were, the
+            # same attempt came back before every model call and ended in "nothing to compact".
+            return await cleared_result() if folded else await skipped()
         after = GAUGE.scale(estimate_tokens(projected) + overhead)
         await _ahook("post_compact", {"before_tokens": before, "after_tokens": after, "summary": "", "method": "cut",
                                       "cleared": 0, "trigger": trigger, "seconds": round(time.monotonic() - started, 1)})
@@ -972,13 +990,65 @@ async def _pipeline(messages, unchanged, skipped, progress, *, model, context, t
     return CompactionResult(projected, True, before, after, summary, method=method, cleared=cleared)
 
 
+# After an attempt that could not get a conversation under the threshold, the next one waits
+# until the context has grown noticeably, instead of coming back at every chance. The mark is the
+# conversation's (the model object and who speaks: the chat itself or a subagent), so all that
+# compacts it within a turn shares it: the turn's own compaction, the planner's graph and the
+# executor's. Each had a mark of its own, and one turn asked the model for a summary two or three
+# times over.
+_FLOORS: dict[tuple, tuple] = {}
+_FLOOR_FOR = 1800  # seconds a mark holds without being renewed
+
+
+def _floor_key(model) -> tuple:
+    worker = None
+    try:
+        from agent_sim.core.subagents import _definition
+        worker = _definition.get()
+    except Exception:
+        pass
+    return (id(model), id(worker) if worker is not None else 0)
+
+
+def _floor(model) -> int:
+    kept = _FLOORS.get(_floor_key(model)) if model is not None else None
+    if kept and kept[0] is model and time.monotonic() - kept[2] < _FLOOR_FOR:
+        return kept[1]
+    return 0
+
+
+def _next_floor(result, limit: int, floor: int) -> int:
+    """Where the next attempt may start, after this one."""
+    if result.compacted:
+        return result.after_tokens + max(1000, limit // 10) if result.after_tokens >= limit * 0.9 else 0
+    if result.before_tokens >= max(limit, floor):
+        return result.before_tokens + max(1000, limit // 10)
+    return floor
+
+
+def _settle_floor(model, result, limit: int) -> None:
+    if model is None:
+        return
+    key, floor = _floor_key(model), _next_floor(result, limit, _floor(model))
+    if floor:
+        _FLOORS[key] = (model, floor, time.monotonic())
+    else:
+        _FLOORS.pop(key, None)
+    while len(_FLOORS) > 16:
+        _FLOORS.pop(next(iter(_FLOORS)))
+
+
 async def compact_memory(memory, model=None, *, ctx_limit: int | None = None, force: bool = True,
                          trigger: str = "", instructions: str = "", overhead: int = 0) -> CompactionResult:
     """overhead: what every request carries beside the messages (the system prompt, the tools)."""
+    limit = compaction_limits(ctx_limit)[0]
+    floor = 0 if force else _floor(model)
     result = await acompact_messages(memory.get_all(), model=model, ctx_limit=ctx_limit, force=force,
+                                     threshold_tokens=floor if floor > limit else None,
                                      trigger=trigger, instructions=instructions, overhead=overhead)
     if result.compacted:
         memory._messages = result.messages
+    _settle_floor(model, result, limit)
     return result
 
 
@@ -1013,18 +1083,23 @@ class ContextCompactionMiddleware(AgentMiddleware):
         self.threshold_tokens, self.keep_tokens = threshold_tokens, keep_tokens
         self.overhead = overhead
         # After a compaction that could not get under the threshold, the next one waits until
-        # the context has grown noticeably, instead of running again on every call.
-        self.floor = 0
+        # the context has grown noticeably, instead of running again on every call. With a model
+        # the mark is the conversation's (see _FLOORS); without one it is this object's own.
+        self._own_floor = 0
+
+    @property
+    def floor(self) -> int:
+        return self._own_floor if self.model is None else _floor(self.model)
 
     def _threshold(self):
         limit = compaction_limits(self.ctx_limit, threshold_tokens=self.threshold_tokens)[0]
         return limit, max(limit, self.floor)
 
     def _settle(self, result, limit):
-        if result.compacted:
-            self.floor = result.after_tokens + max(1000, limit // 10) if result.after_tokens >= limit * 0.9 else 0
-        elif result.before_tokens >= limit:
-            self.floor = result.before_tokens + max(1000, limit // 10)
+        if self.model is None:
+            self._own_floor = _next_floor(result, limit, self._own_floor)
+        else:
+            _settle_floor(self.model, result, limit)
 
     def before_model(self, state, runtime):
         limit, threshold = self._threshold()

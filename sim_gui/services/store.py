@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import queue
+import re
 import sqlite3
 import threading
 import time
@@ -243,6 +244,9 @@ def backup_sessions(path: Path) -> list[dict]:
     return list(sessions.values())
 
 
+SEAM_WORD_END, SEAM_WORD_START = re.compile(r"[^\W\d_]+$"), re.compile(r"[^\W\d_]+")
+
+
 def seam(before: str, after: str):
     """How a continued answer joins the part before it: (before, after) to keep, or None when they
     join as they are. Asked to go on from the exact place, a model often begins with the last words
@@ -255,6 +259,18 @@ def seam(before: str, after: str):
     for size in range(min(len(held), len(again), 600), 3, -1):
         if held.endswith(again[:size]) and (size == len(held) or not held[-size - 1].isalnum()):
             return held, again[size:]
+    if held != before or again != after or not before or not after:
+        return None  # a space or a line break stands at the seam already
+    # Stopped in the middle of a word, and the word written again whole (the request to continue
+    # asks for that): its first half goes. A whole word followed by a longer one that begins the
+    # same way ("the then") is left alone: the longer word must be longer by two letters or more.
+    half, whole = SEAM_WORD_END.search(before), SEAM_WORD_START.match(after)
+    if half and whole and len(half.group()) >= 2 and len(whole.group()) >= len(half.group()) + 2 \
+            and whole.group().casefold().startswith(half.group().casefold()):
+        return before[:half.start()], after
+    # Two words that met with nothing between them.
+    if before[-1].isalnum() and after[0].isalnum():
+        return before + " ", after
     return None
 
 
@@ -278,9 +294,8 @@ def mend_continuation(message: dict) -> bool:
     # Only reasoning may stand between the two parts: tools mean the agent did more than continue.
     if later is None or any(block.get("type") != "thinking" for block in blocks[mark["block"] + 1:later]):
         return False
-    joined = seam(first["text"], blocks[later]["text"])
-    if joined is None:
-        return False
+    # One answer is one text: the part before the stop joins its continuation, past the reasoning.
+    joined = seam(first["text"], blocks[later]["text"]) or (first["text"], blocks[later]["text"])
     blocks[later]["text"] = joined[0] + joined[1]
     del blocks[mark["block"]]
     return True

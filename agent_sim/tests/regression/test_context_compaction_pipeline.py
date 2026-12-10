@@ -239,3 +239,29 @@ def test_restarts_start_from_the_compacted_history():
                                                                  SystemMessage(content="summary", name=SUMMARY_NAME),
                                                                  HumanMessage(content="request")]}})
     assert [m.content for m in messages] == ["summary", "request"]
+
+
+def test_old_results_are_folded_when_nothing_older_can_be_summarized(quiet_environment):
+    """One long turn with nothing before it: there is no older history to summarize, but its old
+    tool results can be folded. They were left as they were, and the same attempt came back before
+    every model call and ended in "nothing to compact"."""
+    calls = [{"id": f"c{number}", "name": "read_file", "args": {"path": f"part{number}.md"}, "type": "tool_call"} for number in range(7)]
+    # One step that read seven files at once: a single group, which always stays whole.
+    messages = [SystemMessage(content="Policy"), HumanMessage(content="Read the seven parts."), AIMessage(content="", tool_calls=calls)]
+    messages += [ToolMessage(content=f"Part {call['id']}. " + "facts and figures " * 150, tool_call_id=call["id"], name="read_file")
+                 for call in calls]
+    before = measure(messages, 9000)
+    # The system prompt and the tools (9000) fill the context; the turn itself is within what
+    # stays whole, so nothing of it is "older".
+    result = asyncio.run(acompact_messages(messages, threshold_tokens=before - 100, overhead=9000))
+    assert result.compacted and result.method == "cleared" and result.cleared >= 1
+    assert result.after_tokens < result.before_tokens and CLEARED_MARK in str([m.content for m in result.messages])
+    assert [event for event, _payload in quiet_environment if event == "post_compact"] and \
+        not any(payload.get("stage") == "skipped" for event, payload in quiet_environment if event == "compact_progress")
+    # What is left has nothing more to fold: the next attempt starts nothing and shows nothing.
+    quiet_environment.clear()
+    again = asyncio.run(acompact_messages(result.messages, threshold_tokens=before - 100, overhead=9000))
+    assert not again.compacted and quiet_environment == []
+    # The same without the model (what the history does by itself before a turn).
+    plain = summarize.compact_messages(messages, threshold_tokens=before - 100, overhead=9000)
+    assert plain.compacted and plain.method == "cleared" and plain.after_tokens < plain.before_tokens
