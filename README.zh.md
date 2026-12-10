@@ -313,6 +313,8 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 
 **可以用手机回复智能体吗？** 可以。在“设置 → 通知”配置 Telegram、ntfy、Matrix 或 Zulip，就能从对应渠道收到批准请求和智能体的问题，并直接回复。 局域网内的手机还可以打开专属页面（设置 → 实验性功能，“手机页面”）：查看聊天、审批、给智能体发消息和查看改动的文件；用电脑上显示的代码进入。
 
+**用真实模型测试过吗？** 测过，目前一次。2026 年 12 月，应用在本地的 Qwen4 35B-A3B 上跑了一遍（Q6，由 Strata 提供，单张显卡，每秒约 100 个 token）：23 个场景，约一百轮智能体对话，从普通聊天到需要批准的编码任务、子智能体、MCP 服务器、流程图和研究。没有崩溃，但发现了 13 个 bug，已全部修复。其中十二处修复随后在同一模型上复查过，第十三处只有自动化测试。其他模型、Linux、macOS、通知渠道、Webhooks、手机页面、浏览器 MCP 和语音不在这次测试范围内。另外，作者自己每天都在用 Workroom Agent 跑本地模型。
+
 ## 已知限制
 
 - 阿拉伯语和乌尔都语界面尚未镜像，消息文字则按从右到左的顺序显示。
@@ -329,7 +331,7 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-测试使用真实引擎（`agent_sim/`）以及按脚本回复的本地 OpenAI 兼容服务器，不调用真实模型。`scripts/demo/record.py` 用同样的方式录制上面的 GIF，需要 ffmpeg。引擎本身的测试：`.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`。
+测试使用真实引擎（`agent_sim/`）以及按脚本回复的本地 OpenAI 兼容服务器，不调用真实模型。`scripts/demo/record.py` 用同样的方式录制上面的 GIF，需要 ffmpeg。引擎本身的测试：`.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`。用真实模型跑过的情况见 [FAQ](#faq)。
 
 每次提交前都由 `scripts/check_private.py` 检查文件。`setup` 会启用该钩子，也可用 `git config core.hooksPath .githooks` 手动启用。检查会拦截来自引擎文件夹的技能、MCP 工具、`config.ini`、聊天和密钥，也会拦截提到用户主目录的文件。
 

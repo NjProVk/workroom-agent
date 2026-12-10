@@ -313,6 +313,8 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 
 **Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó. Một điện thoại trong mạng của bạn cũng có thể mở trang riêng (Cài đặt → Thử nghiệm, “Trang cho điện thoại”): các cuộc trò chuyện, phê duyệt, tin nhắn cho tác nhân và các tệp đã thay đổi; vào bằng mã hiển thị trên máy tính.
 
+**Đã thử với mô hình thật chưa?** Rồi, đến nay một lần. Tháng 12 năm 2026, ứng dụng được chạy với Qwen4 35B-A3B cục bộ (Q6, qua Strata trên một GPU, khoảng 100 token mỗi giây): 23 kịch bản, khoảng một trăm lượt của tác nhân, từ trò chuyện thường đến việc viết mã có cấp quyền, tác nhân phụ, máy chủ MCP, sơ đồ và nghiên cứu. Không có gì bị treo, nhưng lần chạy tìm ra 13 lỗi. Tất cả đã được sửa. Mười hai bản sửa sau đó được kiểm lại trên chính mô hình ấy. Bản thứ mười ba chỉ có kiểm thử tự động. Các mô hình khác, Linux, macOS, kênh thông báo, webhook, trang cho điện thoại, MCP trình duyệt và giọng nói không nằm trong lần chạy này. Ngoài ra, tác giả dùng Workroom Agent mỗi ngày với các mô hình cục bộ.
+
 ## Hạn chế đã biết
 
 - Bố cục chưa được đảo cho tiếng Ả Rập và Urdu. Văn bản tin nhắn hiển thị từ phải sang trái.
@@ -329,7 +331,7 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-Các bài kiểm thử dùng bộ máy thật (`agent_sim/`) và máy chủ cục bộ tương thích OpenAI trả lời theo kịch bản, không gọi mô hình thật. `scripts/demo/record.py` ghi các GIF ở trên theo cách đó và cần ffmpeg. Kiểm thử riêng của bộ máy: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+Các bài kiểm thử dùng bộ máy thật (`agent_sim/`) và máy chủ cục bộ tương thích OpenAI trả lời theo kịch bản, không gọi mô hình thật. `scripts/demo/record.py` ghi các GIF ở trên theo cách đó và cần ffmpeg. Kiểm thử riêng của bộ máy: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`. Lần chạy với mô hình thật được mô tả trong [FAQ](#faq).
 
 `scripts/check_private.py` kiểm tra trước mỗi commit. `setup` bật hook, hoặc bạn có thể bật bằng `git config core.hooksPath .githooks`. Kiểm tra chặn kỹ năng, công cụ MCP, `config.ini`, cuộc trò chuyện và khóa từ thư mục bộ máy cũng như tệp nhắc đến thư mục cá nhân của bạn.
 

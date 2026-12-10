@@ -313,6 +313,8 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 
 **Kann ich dem Agenten am Handy antworten?** Ja. Wenn Sie Telegram, ntfy, Matrix oder Zulip unter „Einstellungen → Benachrichtigungen“ eingerichtet haben, erhalten Sie dort Genehmigungsanfragen und Fragen des Agenten und können darauf antworten. Ein Telefon in Ihrem Netz kann auch eine eigene Seite öffnen (Einstellungen → Experimentell, „Seite fürs Telefon“): die Chats, Bestätigungen, eine Nachricht an den Agenten und die geänderten Dateien; Zugang über einen Code, den der Computer anzeigt.
 
+**Wurde die App mit einem echten Modell getestet?** Ja, bisher einmal. Im Dezember 2026 lief sie mit einem lokalen Qwen4 35B-A3B (Q6, über Strata auf einer GPU, etwa 100 Token pro Sekunde): 23 Szenarien, rund hundert Durchläufe des Agenten, vom einfachen Chat bis zu Programmieraufgaben mit Genehmigungen, Unteragenten, MCP-Servern, Abläufen und Recherche. Abgestürzt ist nichts, aber der Lauf hat 13 Fehler gefunden. Alle sind behoben. Zwölf der Korrekturen wurden danach mit demselben Modell geprüft. Für die dreizehnte gibt es nur einen automatischen Test. Andere Modelle, Linux, macOS, Benachrichtigungskanäle, Webhooks, die Handy-Seite, das Browser-MCP und Sprache waren nicht Teil dieses Laufs. Davon abgesehen arbeitet der Autor jeden Tag mit Workroom Agent, mit lokalen Modellen.
+
 ## Bekannte Einschränkungen
 
 - Die Oberfläche wird für Arabisch und Urdu noch nicht gespiegelt. Nachrichtentext läuft von rechts nach links.
@@ -329,7 +331,7 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-Die Tests laufen mit der echten Engine (`agent_sim/`) und einem lokalen OpenAI-kompatiblen Server mit vorgegebenen Antworten. Sie rufen kein echtes Modell auf. `scripts/demo/record.py` zeichnet die GIFs oben auf dieselbe Weise auf und benötigt ffmpeg. Die Tests der Engine: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+Die Tests laufen mit der echten Engine (`agent_sim/`) und einem lokalen OpenAI-kompatiblen Server mit vorgegebenen Antworten. Sie rufen kein echtes Modell auf. `scripts/demo/record.py` zeichnet die GIFs oben auf dieselbe Weise auf und benötigt ffmpeg. Die Tests der Engine: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`. Ein Lauf mit einem echten Modell ist in den [FAQ](#faq) beschrieben.
 
 Vor jedem Commit läuft `scripts/check_private.py`. `setup` aktiviert den Hook. Manuell geht das mit `git config core.hooksPath .githooks`. Die Prüfung blockiert Skills, MCP-Werkzeuge, `config.ini`, Chats und Schlüssel aus dem Engine-Ordner sowie Dateien, die Ihren Benutzerordner nennen.
 

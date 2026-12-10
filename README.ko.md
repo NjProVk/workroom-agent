@@ -313,6 +313,8 @@ macOS와 Linux 빌드에서는 실행기에 `--cli`를 붙입니다(`./workroom-
 
 **휴대폰으로 에이전트에게 답할 수 있나요?** 네. “설정 → 알림”에서 Telegram, ntfy, Matrix 또는 Zulip을 설정하면 승인 요청과 에이전트의 질문을 받고 답할 수 있습니다. 내 네트워크의 휴대폰은 전용 페이지도 열 수 있습니다(설정 → 실험 기능, “휴대폰용 페이지”). 채팅, 승인, 에이전트에게 보내는 메시지, 변경된 파일을 볼 수 있으며, 컴퓨터에 표시되는 코드로 들어갑니다.
 
+**실제 모델로 테스트했나요?** 네, 지금까지 한 번 했습니다. 2026년 12월에 로컬 Qwen4 35B-A3B(Q6, Strata, GPU 한 장, 초당 약 100토큰)로 앱을 돌렸습니다. 일반 채팅부터 승인이 필요한 코딩 작업, 서브에이전트, MCP 서버, 워크플로, 조사까지 23개 시나리오, 에이전트 턴으로는 백 번쯤입니다. 멈추거나 죽은 것은 없었지만 버그 13개가 나왔습니다. 모두 고쳤습니다. 그중 열두 개의 수정은 같은 모델로 다시 확인했습니다. 열세 번째는 자동 테스트만 있습니다. 다른 모델, Linux, macOS, 알림 채널, 웹훅, 휴대폰용 페이지, 브라우저 MCP, 음성은 이번 실행에 들어가지 않았습니다. 그와 별개로 만든 사람은 매일 로컬 모델로 Workroom Agent를 씁니다.
+
 ## 알려진 제한 사항
 
 - 아랍어 및 우르두어에서 앱 레이아웃이 아직 반전되지 않습니다. 메시지 내용은 오른쪽에서 왼쪽으로 표시됩니다.
@@ -329,7 +331,7 @@ macOS와 Linux 빌드에서는 실행기에 `--cli`를 붙입니다(`./workroom-
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-테스트는 실제 엔진(`agent_sim/`)과 미리 정해진 답을 보내는 로컬 OpenAI 호환 서버를 사용합니다. 실제 모델은 호출하지 않습니다. `scripts/demo/record.py`는 같은 방식으로 위 GIF를 녹화하며 ffmpeg가 필요합니다. 엔진 자체 테스트: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+테스트는 실제 엔진(`agent_sim/`)과 미리 정해진 답을 보내는 로컬 OpenAI 호환 서버를 사용합니다. 실제 모델은 호출하지 않습니다. `scripts/demo/record.py`는 같은 방식으로 위 GIF를 녹화하며 ffmpeg가 필요합니다. 엔진 자체 테스트: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`. 실제 모델로 돌려 본 내용은 [FAQ](#faq)에 있습니다.
 
 모든 커밋 전에 `scripts/check_private.py`가 검사합니다. `setup`이 훅을 활성화합니다. 수동으로는 `git config core.hooksPath .githooks`를 사용하세요. 엔진 폴더의 스킬, MCP 도구, `config.ini`, 채팅, 키뿐 아니라 사용자 홈 폴더 이름이 들어 있는 파일도 검사에서 차단합니다.
 

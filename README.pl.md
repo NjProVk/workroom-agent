@@ -313,6 +313,8 @@ Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieni
 
 **Czy mogę odpowiadać agentowi z telefonu?** Tak. Po skonfigurowaniu Telegrama, ntfy, Matrixa lub Zulipa w „Ustawienia → Powiadomienia” otrzymasz tam prośby o zgodę i pytania agenta, na które możesz odpowiedzieć. Telefon w twojej sieci może też otworzyć własną stronę (Ustawienia → Eksperymentalne, „Strona dla telefonu”): czaty, potwierdzenia, wiadomość do agenta i zmienione pliki; wchodzi kodem pokazanym na komputerze.
 
+**Czy aplikację testowano z prawdziwym modelem?** Tak, na razie raz. W grudniu 2026 roku uruchomiono ją z lokalnym Qwen4 35B-A3B (Q6, przez Strata na jednej karcie graficznej, około 100 tokenów na sekundę): 23 scenariusze, około stu tur agenta, od zwykłego czatu po zadania z kodem i zgodami, podagentów, serwery MCP, schematy i analizę. Nic się nie wysypało, ale test wykrył 13 błędów. Wszystkie są naprawione. Dwanaście poprawek sprawdzono potem na tym samym modelu. Trzynasta ma tylko test automatyczny. Inne modele, Linux, macOS, kanały powiadomień, webhooki, strona dla telefonu, MCP przeglądarki i głos nie były częścią tego testu. Poza tym autor korzysta z Workroom Agent codziennie, z lokalnymi modelami.
+
 ## Znane ograniczenia
 
 - Układ interfejsu nie jest jeszcze odwrócony dla arabskiego i urdu. Tekst wiadomości czyta się od prawej do lewej.
@@ -329,7 +331,7 @@ Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieni
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-Testy korzystają z rzeczywistego silnika (`agent_sim/`) oraz lokalnego serwera zgodnego z OpenAI z ustalonymi odpowiedziami. Nie wywołują prawdziwego modelu. `scripts/demo/record.py` nagrywa powyższe GIF-y w ten sam sposób i wymaga ffmpeg. Testy silnika: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+Testy korzystają z rzeczywistego silnika (`agent_sim/`) oraz lokalnego serwera zgodnego z OpenAI z ustalonymi odpowiedziami. Nie wywołują prawdziwego modelu. `scripts/demo/record.py` nagrywa powyższe GIF-y w ten sam sposób i wymaga ffmpeg. Testy silnika: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`. Przebieg z prawdziwym modelem jest opisany w [FAQ](#faq).
 
 Przed każdym commitem działa sprawdzenie `scripts/check_private.py`. Hook włącza `setup`, a ręcznie można go włączyć poleceniem `git config core.hooksPath .githooks`. Kontrola blokuje umiejętności, narzędzia MCP, `config.ini`, czaty i klucze z folderu silnika oraz pliki zawierające nazwę Twojego folderu domowego.
 

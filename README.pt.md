@@ -313,6 +313,8 @@ Qualquer recurso que altere o comportamento do agente pode ser desligado em Conf
 
 **Posso responder ao agente pelo celular?** Sim. Configure Telegram, ntfy, Matrix ou Zulip em «Configurações → Notificações» para receber os pedidos de permissão e as perguntas do agente e responder de lá. Um celular da sua rede também pode abrir uma página própria (Configurações → Experimental, “Página para o celular”): os chats, as aprovações, uma mensagem ao agente e os arquivos alterados; ele entra com um código mostrado no computador.
 
+**Já foi testado com um modelo real?** Sim, uma vez até agora. Em dezembro de 2026 o aplicativo rodou com um Qwen4 35B-A3B local (Q6, servido pelo Strata em uma GPU, cerca de 100 tokens por segundo): 23 cenários, uns cem turnos do agente, de um chat simples a tarefas de código com permissões, subagentes, servidores MCP, esquemas e pesquisa. Nada travou, mas o teste encontrou 13 bugs. Todos foram corrigidos. Doze das correções foram depois conferidas no mesmo modelo. A décima terceira tem só um teste automático. Outros modelos, Linux, macOS, canais de notificação, webhooks, a página para celular, o MCP do navegador e a voz não fizeram parte desse teste. Além disso, o autor usa o Workroom Agent todos os dias, com modelos locais.
+
 ## Limitações conhecidas
 
 - O layout ainda não é espelhado para árabe e urdu. O texto das mensagens é lido da direita para a esquerda.
@@ -329,7 +331,7 @@ Qualquer recurso que altere o comportamento do agente pode ser desligado em Conf
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
-Os testes usam o motor real (`agent_sim/`) e um servidor local compatível com OpenAI com respostas predefinidas. Não chamam um modelo real. `scripts/demo/record.py` grava os GIFs acima da mesma forma e precisa de ffmpeg. Testes do motor: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+Os testes usam o motor real (`agent_sim/`) e um servidor local compatível com OpenAI com respostas predefinidas. Não chamam um modelo real. `scripts/demo/record.py` grava os GIFs acima da mesma forma e precisa de ffmpeg. Testes do motor: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`. Uma execução com um modelo real está descrita no [FAQ](#faq).
 
 `scripts/check_private.py` verifica cada commit antes de aceitá-lo. `setup` ativa o hook. Manualmente, use `git config core.hooksPath .githooks`. A verificação bloqueia habilidades, ferramentas MCP, `config.ini`, chats e chaves da pasta do motor, além de arquivos que mencionem sua pasta pessoal.
 

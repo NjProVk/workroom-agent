@@ -430,6 +430,15 @@ phone on your network can also open a page of its own (Settings → Experimental
 phone”): the chats, approvals, a message to the agent and the changed files; it is let in by a code
 shown on the computer.
 
+**Has it been tested with a real model?** Yes, once so far. In December 2026 the app was run against
+a local Qwen4 35B-A3B (Q6, served by Strata on one GPU, about 100 tokens a second): 23 scenarios,
+about a hundred agent turns, from plain chat to coding tasks with approvals, subagents, MCP servers,
+schemes and research. Nothing crashed, but the run found 13 bugs. All of them are fixed. Twelve of
+the fixes were then checked on the same model. The thirteenth has only an automated test. Other
+models, Linux, macOS, notification channels, webhooks, the phone page, the browser MCP and voice
+were not part of that run. Apart from that, the author uses Workroom Agent every day, with local
+models.
+
 ## Known limits
 
 - The layout is not mirrored for Arabic and Urdu yet (text in messages reads right to left).
@@ -450,6 +459,7 @@ shown on the computer.
 The tests use the real engine (`agent_sim/`) and a local scripted OpenAI-compatible server — no
 real model is called. `scripts/demo/record.py` records the GIFs above the same way (it needs ffmpeg).
 The engine's own tests: `.\.venv\Scripts\python.exe -m pytest -q agent_sim/tests/regression --noconftest`.
+A run with a real model is described in the [FAQ](#faq).
 
 Every commit is checked first by `scripts/check_private.py` (`setup` turns the hook on; by hand:
 `git config core.hooksPath .githooks`): no skills, MCP tools, `config.ini`, chats or keys from the
