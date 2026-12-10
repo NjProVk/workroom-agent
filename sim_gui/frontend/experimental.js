@@ -19,9 +19,9 @@ window.ExperimentalSettings = (function experimentalSettings() {
   ];
 
   return { create(host) {
-    const { state, t, escape, icon, field, textArea, checks, phone } = host;
+    const { state, t, escape, icon, field, textArea, toggle, checks, phone } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "task_queue", "task_board", "answer_check", "project_library", "phone_page"];
+    const SWITCHES = ["compact_through_cache", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -100,10 +100,26 @@ window.ExperimentalSettings = (function experimentalSettings() {
       return experiment("phone_page", "phone", "mobileTitle", "mobileHelp", !!draft.phone_page, () => phone.body(indexing));
     }
 
+    /* The agent's web requests may load a page in a hidden Chrome that runs its scripts (every request
+       of the page checked like the agent's own). It works as it comes; only someone with their own
+       server (Firecrawl's API: leanpage serve elsewhere, Firecrawl) opens "Advanced", which is open
+       by itself once such a server is set. */
+    function webRender(draft) {
+      const own = !!(draft.web_render_url || draft.has_web_render_key);
+      return experiment("web_render", "monitor", "renderTitle", "renderHelp", !!draft.web_render, () =>
+        `<details class="settings-disclosure" data-render-more${own ? " open" : ""}><summary>${escape(t("renderMore"))}</summary>` +
+        field("web_render_url", "renderUrl", "renderUrlHelp") +
+        `<div class="setting-field"><label for="setting-web_render_key"><span data-label>${escape(t("renderKey"))}</span></label>` +
+        `<input id="setting-web_render_key" type="password" data-setting="web_render_key" value="${escape(draft.web_render_key || "")}" autocomplete="new-password" spellcheck="false" placeholder="${escape(draft.has_web_render_key ? "•••••• " + t("renderKeySaved") : "")}">` +
+        `<small data-help>${escape(t("renderKeyHelp"))}</small></div>` +
+        (draft.has_web_render_key ? toggle("clear_web_render_key", "renderKeyClear") : "") + `</details>`);
+    }
+
     function page(indexing = false) {
       const draft = state.settingsDraft;
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
-        cacheSummary(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing);
+        cacheSummary(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
+        webRender(draft);
     }
 
     /* What the usual fields do not keep: each experiment's switch, and the guard's choices. */

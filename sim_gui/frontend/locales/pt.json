@@ -702,7 +702,9 @@
     "The queue is running already": "A fila já está em andamento",
     "Wait for the turn to end first": "Espere primeiro o turno terminar",
     "An address starts with http:// or https://": "Um endereço começa com http:// ou https://",
-    "Choose a project folder first: a library belongs to a project": "Escolha primeiro uma pasta de projeto: uma biblioteca pertence a um projeto"
+    "Choose a project folder first: a library belongs to a project": "Escolha primeiro uma pasta de projeto: uma biblioteca pertence a um projeto",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "Renderização de páginas: o endereço do servidor começa com http:// ou https://, sem login nele",
+    "Rendering pages: the key is one line without spaces": "Renderização de páginas: a chave é uma linha sem espaços"
   },
   "channelTexts": {
     "Answer the agent from here": "Responder ao agente daqui",
@@ -1064,6 +1066,15 @@
   "mobileViewOnlyHelp": "Pelo celular não é possível aprovar, escrever, parar nem reverter nada.",
   "mobileSaveFirst": "Salve as configurações: a página inicia com elas.",
   "mobileWarning": "A página usa HTTP simples e é para a sua própria rede, não para a internet. Quem tiver um celular pareado vê os chats e, a menos que os celulares só possam ver, pode responder aprovações.",
+  "renderTitle": "Ler sites por um Chrome oculto",
+  "renderHelp": "As requisições web do agente (o servidor MCP network incluído) podem abrir uma página em um Chrome oculto que executa os scripts dela: para uma página que chega vazia ou pede JavaScript. Cada requisição dessa página passa pela mesma verificação de endereços que as do próprio agente. O Chrome inicia com a primeira página assim, sem a placa de vídeo, e fecha após dois minutos sem nenhuma.",
+  "renderMore": "Avançado: seu próprio servidor de renderização",
+  "renderUrl": "Endereço do servidor",
+  "renderUrlHelp": "Só se você roda leanpage serve ou Firecrawl em outro computador ou servidor: as páginas são renderizadas lá em vez de no Chrome deste computador. Vazio: o Chrome embutido, nada a configurar. Exemplo: http://192.168.1.20:3002. O app verifica o endereço da página; as requisições que a página faz são verificadas por esse servidor.",
+  "renderKey": "Chave do servidor",
+  "renderKeyHelp": "Se o seu servidor pedir uma (Authorization: Bearer). Guardada como a chave de API e entregue só ao servidor de rede.",
+  "renderKeySaved": "salva",
+  "renderKeyClear": "Apagar chave salva",
   "phonePairHelp": "Digite o código mostrado no computador: Configurações → Experimental → Página para o celular.",
   "phonePairButton": "Conectar",
   "phoneChats": "Chats",

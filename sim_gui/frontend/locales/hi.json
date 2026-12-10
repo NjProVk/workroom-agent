@@ -697,7 +697,9 @@
     "The queue is running already": "कतार पहले से चल रही है",
     "Wait for the turn to end first": "पहले टर्न खत्म होने दें",
     "An address starts with http:// or https://": "पता http:// या https:// से शुरू होता है",
-    "Choose a project folder first: a library belongs to a project": "पहले प्रोजेक्ट फ़ोल्डर चुनें: लाइब्रेरी किसी प्रोजेक्ट की होती है"
+    "Choose a project folder first: a library belongs to a project": "पहले प्रोजेक्ट फ़ोल्डर चुनें: लाइब्रेरी किसी प्रोजेक्ट की होती है",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "पेज रेंडरिंग: सर्वर का पता http:// या https:// से शुरू होता है, उसमें लॉगिन नहीं होता",
+    "Rendering pages: the key is one line without spaces": "पेज रेंडरिंग: कुंजी बिना स्पेस की एक पंक्ति है"
   },
   "channelTexts": {
     "Answer the agent from here": "एजेंट को यहीं से उत्तर दें",
@@ -1059,6 +1061,15 @@
   "mobileViewOnlyHelp": "फ़ोन से न कुछ मंज़ूर किया जा सकता है, न लिखा, न रोका, न वापस किया जा सकता है।",
   "mobileSaveFirst": "सेटिंग सहेजें: पेज उन्हीं के साथ शुरू होगा।",
   "mobileWarning": "यह पेज सादे HTTP पर चलता है और आपके अपने नेटवर्क के लिए है, इंटरनेट के लिए नहीं। जिसके पास जोड़ा गया फ़ोन है वह चैट देखता है और, अगर फ़ोन केवल देखने तक सीमित नहीं हैं, तो अनुमतियों का जवाब दे सकता है।",
+  "renderTitle": "छिपे Chrome से साइटें पढ़ना",
+  "renderHelp": "एजेंट के वेब अनुरोध (ऐप के साथ आया MCP सर्वर network) पेज को छिपे हुए Chrome में खोल सकते हैं, जो उसकी स्क्रिप्ट चलाता है: उस पेज के लिए जो खाली आता है या JavaScript माँगता है। ऐसे पेज का हर अनुरोध पतों की उसी जाँच से गुज़रता है जिससे एजेंट के अपने अनुरोध। Chrome पहले ऐसे पेज के साथ, ग्राफ़िक्स कार्ड के बिना शुरू होता है, और दो मिनट तक इस्तेमाल न होने पर बंद हो जाता है।",
+  "renderMore": "उन्नत: आपका अपना रेंडरिंग सर्वर",
+  "renderUrl": "सर्वर का पता",
+  "renderUrlHelp": "सिर्फ़ तब, जब आप leanpage serve या Firecrawl किसी दूसरे कंप्यूटर या सर्वर पर चलाते हैं: तब पेज इस कंप्यूटर के Chrome की जगह वहाँ रेंडर होते हैं। खाली छोड़ें तो बिल्ट-इन Chrome चलता है, कुछ सेट करने की ज़रूरत नहीं। उदाहरण: http://192.168.1.20:3002। ऐप पेज का पता जाँचता है; पेज जो अनुरोध भेजता है, उन्हें वह सर्वर जाँचता है।",
+  "renderKey": "सर्वर कुंजी",
+  "renderKeyHelp": "अगर आपका सर्वर माँगता है (Authorization: Bearer)। API कुंजी की तरह रखी जाती है और सिर्फ़ नेटवर्क सर्वर को दी जाती है।",
+  "renderKeySaved": "सेव हुई",
+  "renderKeyClear": "सेव की कुंजी हटाएँ",
   "phonePairHelp": "कंप्यूटर पर दिखा कोड डालें: सेटिंग → प्रायोगिक → फ़ोन के लिए पेज।",
   "phonePairButton": "जोड़ें",
   "phoneChats": "चैट",

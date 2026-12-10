@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -229,6 +230,11 @@ DEFAULTS = {
     # Experimental: a page for a phone on the local network: its port, and whether a phone may only
     # look. The phones let in are kept apart (protected_phone_devices), by requests of their own.
     "phone_page": False, "phone_port": 8765, "phone_view_only": False,
+    # Experimental: the network server's http_request may load a page in a hidden Chrome that runs
+    # its scripts (render=True), or through the user's own server with Firecrawl's API at this
+    # address; that server's key is kept apart (protected_web_render_key). web_render_key_at: when
+    # the key last changed, so that engines start again with the new one (never the key itself).
+    "web_render": False, "web_render_url": "", "web_render_key_at": 0,
     # /goal: who checks the goal after each turn ("" is the chat's own model, else a model of
     # Settings -> Other models), at most this many turns (0: no limit), and the turns in a row
     # without a tool call after which the goal waits for the user.
@@ -309,12 +315,13 @@ LOCAL_ADDRESS = re.compile(r"\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]
 TELEGRAM_CHAT = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,63}")
 TELEGRAM_TOKEN = re.compile(r"\d{5,20}:[A-Za-z0-9_-]{30,60}")
 TELEGRAM_KEYRING = "telegram_token"
+RENDER_KEYRING = "web_render_key"
 SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
-               "protected_phone_devices"}
+               "protected_phone_devices", "protected_web_render_key"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
 MANAGED_KEYS = {"defaults_seen",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
-                "webhooks_public_url", "model_servers"}
+                "webhooks_public_url", "model_servers", "web_render_key_at"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -551,6 +558,7 @@ class Settings:
                                         "changed": any(current.get(key) != value for key, value in row["values"].items())}
                                        for row in self.values["settings_profiles"]]
         values["has_telegram_token"] = bool(self.values.get("protected_telegram_token"))
+        values["has_web_render_key"] = bool(self.values.get("protected_web_render_key"))
         parser = configparser.ConfigParser(interpolation=None)
         parser.read(Path(values["engine_path"]) / "config.ini", encoding="utf-8")
         inherited = parser.get("agent_sim", "api_key", fallback="")
@@ -577,6 +585,10 @@ class Settings:
 
     def telegram_token(self) -> str:
         return unprotect(self.values.get("protected_telegram_token", ""), TELEGRAM_KEYRING)
+
+    def web_render_key(self) -> str:
+        """The key of the user's own rendering server (Settings -> Experimental), or ""."""
+        return unprotect(self.values.get("protected_web_render_key", ""), RENDER_KEYRING)
 
     def notifications_ready(self) -> bool:
         return bool(self.values.get("notifications_enabled") and self.values.get("protected_telegram_token")
@@ -659,6 +671,12 @@ class Settings:
                                                or not urlparse(candidate["library_embed_url"]).netloc):
             raise ValueError("Library: the embeddings address must start with http:// or https://")
         candidate["library_embed_model"] = str(candidate["library_embed_model"] or "").strip()[:200]
+        candidate["web_render"] = bool(candidate["web_render"])
+        candidate["web_render_url"] = str(candidate["web_render_url"] or "").strip()
+        render = urlparse(candidate["web_render_url"])
+        if candidate["web_render_url"] and (render.scheme not in {"http", "https"} or not render.netloc
+                                            or render.username or render.password):
+            raise ValueError("Rendering pages: the server address starts with http:// or https://, without a login in it")
         # Profiles change only through their own commands (they may hold an encrypted key).
         candidate["settings_profiles"] = self.values["settings_profiles"]
         for key, default in (("thinking_stop_note", THINKING_NOTE), ("thinking_stop_close", THINKING_CLOSE)):
@@ -762,6 +780,15 @@ class Settings:
             if not TELEGRAM_TOKEN.fullmatch(token):
                 raise ValueError("Telegram bot token: the 123456789:ABC… line from @BotFather")
             candidate["protected_telegram_token"] = protect(token, TELEGRAM_KEYRING)
+        render_key = str(updates.get("web_render_key") or "").strip()
+        if render_key and (len(render_key) > 4096 or any(ord(ch) < 33 or ord(ch) == 127 for ch in render_key)):
+            raise ValueError("Rendering pages: the key is one line without spaces")
+        if updates.get("clear_web_render_key") and candidate.get("protected_web_render_key"):
+            forget_key(candidate.pop("protected_web_render_key", ""), RENDER_KEYRING)
+            candidate["web_render_key_at"] = int(time.time())
+        if render_key:
+            candidate["protected_web_render_key"] = protect(render_key, RENDER_KEYRING)
+            candidate["web_render_key_at"] = int(time.time())
         atomic_json(self.path, candidate, keep_previous=True)
         self.values = candidate
         return self.public()

@@ -51,6 +51,10 @@
     phone_page: false,
     phone_port: 8765,
     phone_view_only: false,
+    web_render: false,
+    web_render_url: "",
+    web_render_key_at: 0,
+    has_web_render_key: false,
     compact_instructions: "",
     compact_archive: true,
     ollama_host: "http://localhost:8080/v1",
@@ -718,6 +722,11 @@
         case "save_settings":
           Object.assign(settings, args);
           delete settings.api_key;
+          // Like the app: a saved key comes back only as "there is one".
+          if (args.web_render_key) settings.has_web_render_key = true;
+          if (args.clear_web_render_key) settings.has_web_render_key = false;
+          delete settings.web_render_key;
+          delete settings.clear_web_render_key;
           result = settings;
           break;
         case "theme_check":

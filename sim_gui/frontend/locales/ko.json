@@ -692,7 +692,9 @@
     "The queue is running already": "대기열이 이미 실행 중입니다",
     "Wait for the turn to end first": "먼저 턴이 끝날 때까지 기다리세요",
     "An address starts with http:// or https://": "주소는 http:// 또는 https://로 시작합니다",
-    "Choose a project folder first: a library belongs to a project": "먼저 프로젝트 폴더를 선택하세요. 라이브러리는 프로젝트에 딸려 있습니다"
+    "Choose a project folder first: a library belongs to a project": "먼저 프로젝트 폴더를 선택하세요. 라이브러리는 프로젝트에 딸려 있습니다",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "페이지 렌더링: 서버 주소는 http:// 또는 https://로 시작하고 로그인 정보가 없어야 합니다",
+    "Rendering pages: the key is one line without spaces": "페이지 렌더링: 키는 공백 없는 한 줄입니다"
   },
   "channelTexts": {
     "Answer the agent from here": "여기서 에이전트에게 답하기",
@@ -1054,6 +1056,15 @@
   "mobileViewOnlyHelp": "휴대폰에서는 승인, 메시지 작성, 중지, 되돌리기를 할 수 없습니다.",
   "mobileSaveFirst": "설정을 저장하면 페이지가 시작됩니다.",
   "mobileWarning": "이 페이지는 일반 HTTP로 동작하며 인터넷이 아니라 내 네트워크용입니다. 연결된 휴대폰을 가진 사람은 채팅을 볼 수 있고, 휴대폰이 보기 전용이 아니면 승인 요청에 답할 수 있습니다.",
+  "renderTitle": "숨겨진 Chrome으로 사이트 읽기",
+  "renderHelp": "에이전트의 웹 요청(앱에 포함된 MCP 서버 network)은 페이지를 숨겨진 Chrome에서 열어 스크립트를 실행할 수 있습니다. 빈 페이지가 오거나 JavaScript를 요구하는 페이지에 씁니다. 이런 페이지가 보내는 모든 요청은 에이전트 자신의 요청과 같은 주소 검사를 거칩니다. Chrome은 처음 이런 페이지를 열 때 그래픽 카드 없이 시작되고, 2분 동안 쓰이지 않으면 닫힙니다.",
+  "renderMore": "고급: 자체 렌더링 서버",
+  "renderUrl": "서버 주소",
+  "renderUrlHelp": "다른 컴퓨터나 서버에서 leanpage serve 또는 Firecrawl을 실행하는 경우에만 입력합니다. 그러면 페이지가 이 컴퓨터의 Chrome 대신 그곳에서 렌더링됩니다. 비워 두면 내장 Chrome을 쓰며 따로 설정할 것이 없습니다. 예: http://192.168.1.20:3002. 앱은 페이지 주소를 검사하고, 페이지가 보내는 요청은 그 서버가 검사합니다.",
+  "renderKey": "서버 키",
+  "renderKeyHelp": "서버가 키를 요구하는 경우(Authorization: Bearer). API 키처럼 보관되며 네트워크 서버에만 전달됩니다.",
+  "renderKeySaved": "저장됨",
+  "renderKeyClear": "저장한 키 삭제",
   "phonePairHelp": "컴퓨터에 표시된 코드를 입력하세요: 설정 → 실험 기능 → 휴대폰용 페이지.",
   "phonePairButton": "연결",
   "phoneChats": "채팅",

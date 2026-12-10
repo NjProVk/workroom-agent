@@ -3098,7 +3098,8 @@ class Bridge(QObject):
             if chosen else self.settings.api_key()
         process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
                                secrets={"external_keys": external_models.keys(self.settings.values["external_agents"]),
-                                        "search_keys": research.service_keys(self.settings.values["research_services"])})
+                                        "search_keys": research.service_keys(self.settings.values["research_services"]),
+                                        "render_key": self.settings.web_render_key()})
         self.processes[session["id"]] = process
         self.process_options[session["id"]] = dict(options)
         process.event.connect(lambda event, sid=session["id"], proc=process:

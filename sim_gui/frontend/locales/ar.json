@@ -717,7 +717,9 @@
     "The queue is running already": "القائمة تعمل بالفعل",
     "Wait for the turn to end first": "انتظر انتهاء الدور أولًا",
     "An address starts with http:// or https://": "يبدأ العنوان بـ http:// أو https://",
-    "Choose a project folder first: a library belongs to a project": "اختر مجلد مشروع أولًا: المكتبة تتبع مشروعًا"
+    "Choose a project folder first: a library belongs to a project": "اختر مجلد مشروع أولًا: المكتبة تتبع مشروعًا",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "عرض الصفحات: يبدأ عنوان الخادم بـ http:// أو https://، دون بيانات دخول فيه",
+    "Rendering pages: the key is one line without spaces": "عرض الصفحات: المفتاح سطر واحد بلا مسافات"
   },
   "channelTexts": {
     "Answer the agent from here": "الرد على الوكيل من هنا",
@@ -1079,6 +1081,15 @@
   "mobileViewOnlyHelp": "لا يمكن من الهاتف الرد على طلبات الإذن ولا الكتابة ولا الإيقاف ولا التراجع عن الملفات.",
   "mobileSaveFirst": "احفظ الإعدادات: تبدأ الصفحة معها.",
   "mobileWarning": "تعمل الصفحة عبر HTTP العادي وهي لشبكتك الخاصة لا للإنترنت. كل من يحمل هاتفًا مقترنًا يرى المحادثات، ويستطيع الرد على طلبات الإذن ما لم تكن الهواتف للمشاهدة فقط.",
+  "renderTitle": "قراءة المواقع عبر Chrome مخفي",
+  "renderHelp": "يمكن لطلبات الويب التي يرسلها الوكيل (خادم MCP المرفق network) أن تفتح الصفحة في Chrome مخفي يشغّل نصوصها البرمجية: للصفحة التي تصل فارغة أو تطلب JavaScript. كل طلب ترسله هذه الصفحة يمر بفحص العناوين نفسه الذي تمر به طلبات الوكيل. يبدأ Chrome مع أول صفحة من هذا النوع، دون بطاقة الرسوميات، ويُغلق بعد دقيقتين دون استخدام.",
+  "renderMore": "متقدم: خادم العرض الخاص بك",
+  "renderUrl": "عنوان الخادم",
+  "renderUrlHelp": "فقط إذا كنت تشغّل leanpage serve أو Firecrawl على حاسوب أو خادم آخر: عندها تُعرض الصفحات هناك بدلًا من Chrome على هذا الحاسوب. اتركه فارغًا ليعمل Chrome المدمج دون أي إعداد. مثال: http://192.168.1.20:3002. يفحص التطبيق عنوان الصفحة؛ أما الطلبات التي ترسلها الصفحة فيفحصها ذلك الخادم.",
+  "renderKey": "مفتاح الخادم",
+  "renderKeyHelp": "إذا طلبه خادمك (Authorization: Bearer). يُحفظ كمفتاح API ولا يُعطى إلا لخادم الشبكة.",
+  "renderKeySaved": "محفوظ",
+  "renderKeyClear": "نسيان المفتاح المحفوظ",
   "phonePairHelp": "أدخل الرمز الظاهر على الحاسوب: الإعدادات ← تجريبي ← صفحة للهاتف.",
   "phonePairButton": "اتصال",
   "phoneChats": "المحادثات",

@@ -692,7 +692,9 @@
     "The queue is running already": "队列已在运行",
     "Wait for the turn to end first": "请先等待本轮结束",
     "An address starts with http:// or https://": "地址以 http:// 或 https:// 开头",
-    "Choose a project folder first: a library belongs to a project": "请先选择项目文件夹：资料库属于项目"
+    "Choose a project folder first: a library belongs to a project": "请先选择项目文件夹：资料库属于项目",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "页面渲染：服务器地址以 http:// 或 https:// 开头，且不含登录信息",
+    "Rendering pages: the key is one line without spaces": "页面渲染：密钥是一行不含空格的文本"
   },
   "channelTexts": {
     "Answer the agent from here": "在这里回复智能体",
@@ -1054,6 +1056,15 @@
   "mobileViewOnlyHelp": "在手机上不能授权、发消息、停止或撤回。",
   "mobileSaveFirst": "请保存设置：页面会随之启动。",
   "mobileWarning": "此页面使用普通 HTTP，仅面向你自己的网络，而非互联网。持有已配对手机的人能看到聊天，并且在未设为仅可查看时可以回答授权请求。",
+  "renderTitle": "通过隐藏的 Chrome 读取网站",
+  "renderHelp": "智能体的网页请求（应用自带的 MCP 服务器 network）可以在隐藏的 Chrome 中打开页面并运行其脚本：用于返回空白或要求启用 JavaScript 的页面。这类页面发出的每个请求都要经过与智能体自身请求相同的地址检查。Chrome 在第一次需要时启动，不使用显卡，空闲两分钟后关闭。",
+  "renderMore": "高级：你自己的渲染服务器",
+  "renderUrl": "服务器地址",
+  "renderUrlHelp": "仅当你在另一台电脑或服务器上运行 leanpage serve 或 Firecrawl 时填写：页面将在那里渲染，而不是在本机的 Chrome 中。留空则使用内置 Chrome，无需任何设置。示例：http://192.168.1.20:3002。应用检查页面地址；页面自身发出的请求由该服务器负责检查。",
+  "renderKey": "服务器密钥",
+  "renderKeyHelp": "如果你的服务器需要（Authorization: Bearer）。与 API 密钥一样保存，只交给网络服务器。",
+  "renderKeySaved": "已保存",
+  "renderKeyClear": "移除已保存的密钥",
   "phonePairHelp": "输入电脑上显示的配对码：设置 → 实验性功能 → 手机页面。",
   "phonePairButton": "连接",
   "phoneChats": "聊天",

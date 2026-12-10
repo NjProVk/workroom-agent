@@ -707,7 +707,9 @@
     "The queue is running already": "Kolejka już działa",
     "Wait for the turn to end first": "Najpierw poczekaj na koniec tury",
     "An address starts with http:// or https://": "Adres zaczyna się od http:// lub https://",
-    "Choose a project folder first: a library belongs to a project": "Najpierw wybierz folder projektu: biblioteka należy do projektu"
+    "Choose a project folder first: a library belongs to a project": "Najpierw wybierz folder projektu: biblioteka należy do projektu",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "Renderowanie stron: adres serwera zaczyna się od http:// lub https://, bez loginu",
+    "Rendering pages: the key is one line without spaces": "Renderowanie stron: klucz to jedna linia bez spacji"
   },
   "channelTexts": {
     "Answer the agent from here": "Odpowiadaj agentowi stąd",
@@ -1069,6 +1071,15 @@
   "mobileViewOnlyHelp": "Z telefonu nie da się niczego zatwierdzić, napisać, zatrzymać ani cofnąć.",
   "mobileSaveFirst": "Zapisz ustawienia: strona uruchomi się razem z nimi.",
   "mobileWarning": "Strona działa po zwykłym HTTP i jest przeznaczona dla Twojej własnej sieci, nie dla internetu. Kto ma sparowany telefon, widzi czaty i, o ile telefony nie mogą tylko patrzeć, może odpowiadać na prośby o zgodę.",
+  "renderTitle": "Czytanie stron przez ukryty Chrome",
+  "renderHelp": "Zapytania sieciowe agenta (wbudowany serwer MCP network) mogą otworzyć stronę w ukrytym Chrome, który wykonuje jej skrypty: dla strony, która przychodzi pusta albo prosi o JavaScript. Każde zapytanie takiej strony przechodzi tę samą kontrolę adresów co zapytania samego agenta. Chrome uruchamia się przy pierwszej takiej stronie, bez karty graficznej, i zamyka się po dwóch minutach bez nich.",
+  "renderMore": "Zaawansowane: własny serwer renderowania",
+  "renderUrl": "Adres serwera",
+  "renderUrlHelp": "Tylko jeśli masz uruchomiony leanpage serve albo Firecrawl na innym komputerze lub serwerze: strony są wtedy renderowane tam, a nie w Chrome na tym komputerze. Puste — działa wbudowany Chrome, nic nie trzeba ustawiać. Przykład: http://192.168.1.20:3002. Aplikacja sprawdza adres strony; zapytania, które wysyła strona, sprawdza ten serwer.",
+  "renderKey": "Klucz serwera",
+  "renderKeyHelp": "Jeśli Twój serwer go wymaga (Authorization: Bearer). Przechowywany jak klucz API i przekazywany tylko serwerowi sieciowemu.",
+  "renderKeySaved": "zapisano",
+  "renderKeyClear": "Usuń zapisany klucz",
   "phonePairHelp": "Wpisz kod pokazany na komputerze: Ustawienia → Eksperymentalne → Strona dla telefonu.",
   "phonePairButton": "Połącz",
   "phoneChats": "Czaty",

@@ -183,8 +183,10 @@ class DesktopTools:
         from agent_sim.mcp_client import client
         from agent_sim.mcp_client.manager import MCPManager
         from sim_gui.services.browser import instrument_mcp
+        from sim_gui.services.mcp import instrument_network
 
         instrument_mcp(engine, runtime, self.options)
+        instrument_network(self.options, getattr(self.worker, "render_key", ""))
         client.wrap_mcp_tool = self.mcp_wrapper(client.wrap_mcp_tool)
         configs = dict(self.servers)
         for name, entry in self.owned.items():

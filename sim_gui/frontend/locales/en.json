@@ -628,7 +628,10 @@
   "instructionsPrompt": "Study this project and create an AGENTS.md file: how to build and run the project, how to run tests, its structure and its conventions. Keep it short and include only what cannot be quickly learned from the code.",
   "closeActive": "Active sessions: {count}. Stop them and close the application?",
   "alreadyOpen": "The application is already open with this data folder.",
-  "errors": {},
+  "errors": {
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "Rendering pages: the server address starts with http:// or https://, without a login in it",
+    "Rendering pages: the key is one line without spaces": "Rendering pages: the key is one line without spaces"
+  },
   "channelTexts": {
     "Answer the agent from here": "Answer the agent from here",
     "A JSON POST to your own URL. With the app's webhook server on, your server can answer approvals by posting back to the answer URL in the notification.": "A JSON POST to your own URL. With the app's webhook server on, your server can answer approvals by posting back to the answer URL in the notification.",
@@ -989,6 +992,15 @@
   "mobileViewOnlyHelp": "From a phone, nothing can be approved, written, stopped or put back.",
   "mobileSaveFirst": "Save the settings: the page starts with them.",
   "mobileWarning": "The page speaks plain HTTP and is meant for your own network, not the internet. Whoever holds a paired phone sees the chats and, unless phones may only look, can answer approvals.",
+  "renderTitle": "Reading sites through a hidden Chrome",
+  "renderHelp": "The agent's web requests (the app's network MCP server) may open a page in a hidden Chrome that runs its scripts: for a page that comes back empty or asks for JavaScript. Every request that page makes passes the same address check as the agent's own. Chrome starts with the first such page, without the graphics card, and closes after two minutes without one.",
+  "renderMore": "Advanced: your own rendering server",
+  "renderUrl": "Server address",
+  "renderUrlHelp": "Only if you run leanpage serve or Firecrawl on another computer or server: pages are then rendered there instead of in Chrome on this computer. Empty: the built-in Chrome, nothing to set up. Example: http://192.168.1.20:3002. The app checks the page's address; the requests the page makes are checked by that server.",
+  "renderKey": "Server key",
+  "renderKeyHelp": "If your server asks for one (Authorization: Bearer). Kept like the API key and given only to the network server.",
+  "renderKeySaved": "saved",
+  "renderKeyClear": "Forget the saved key",
   "phonePairHelp": "Enter the code shown on the computer: Settings → Experimental → A page for a phone.",
   "phonePairButton": "Connect",
   "phoneChats": "Chats",

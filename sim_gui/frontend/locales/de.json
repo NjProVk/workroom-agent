@@ -697,7 +697,9 @@
     "The queue is running already": "Die Warteschlange läuft bereits",
     "Wait for the turn to end first": "Warten Sie zuerst das Ende des Durchlaufs ab",
     "An address starts with http:// or https://": "Eine Adresse beginnt mit http:// oder https://",
-    "Choose a project folder first: a library belongs to a project": "Wählen Sie zuerst einen Projektordner: Eine Bibliothek gehört zu einem Projekt"
+    "Choose a project folder first: a library belongs to a project": "Wählen Sie zuerst einen Projektordner: Eine Bibliothek gehört zu einem Projekt",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "Seiten rendern: Die Serveradresse beginnt mit http:// oder https://, ohne Anmeldedaten darin",
+    "Rendering pages: the key is one line without spaces": "Seiten rendern: Der Schlüssel ist eine Zeile ohne Leerzeichen"
   },
   "channelTexts": {
     "Answer the agent from here": "Dem Agenten von hier antworten",
@@ -1059,6 +1061,15 @@
   "mobileViewOnlyHelp": "Vom Telefon aus lässt sich nichts freigeben, schreiben, anhalten oder zurücksetzen.",
   "mobileSaveFirst": "Speichern Sie die Einstellungen: Die Seite startet damit.",
   "mobileWarning": "Die Seite spricht einfaches HTTP und ist für Ihr eigenes Netz gedacht, nicht fürs Internet. Wer ein gekoppeltes Telefon hat, sieht die Chats und kann Freigaben beantworten, sofern Telefone nicht nur zusehen dürfen.",
+  "renderTitle": "Websites über ein verborgenes Chrome lesen",
+  "renderHelp": "Die Webanfragen des Agenten (der mitgelieferte MCP-Server network) können eine Seite in einem verborgenen Chrome öffnen, das ihre Skripte ausführt: für eine Seite, die leer ankommt oder nach JavaScript verlangt. Jede Anfrage dieser Seite durchläuft dieselbe Adressprüfung wie die Anfragen des Agenten selbst. Chrome startet mit der ersten solchen Seite, ohne Grafikkarte, und schließt sich nach zwei Minuten ohne eine.",
+  "renderMore": "Erweitert: eigener Rendering-Server",
+  "renderUrl": "Serveradresse",
+  "renderUrlHelp": "Nur wenn Sie leanpage serve oder Firecrawl auf einem anderen Computer oder Server betreiben: Dann werden die Seiten dort gerendert statt im Chrome auf diesem Computer. Leer: das eingebaute Chrome, nichts einzurichten. Beispiel: http://192.168.1.20:3002. Die App prüft die Adresse der Seite; die Anfragen der Seite prüft dieser Server.",
+  "renderKey": "Serverschlüssel",
+  "renderKeyHelp": "Falls Ihr Server einen verlangt (Authorization: Bearer). Wird wie der API-Schlüssel aufbewahrt und nur an den Netzwerkserver gegeben.",
+  "renderKeySaved": "gespeichert",
+  "renderKeyClear": "Gespeicherten Schlüssel vergessen",
   "phonePairHelp": "Geben Sie den Code vom Computer ein: Einstellungen → Experimentell → Seite fürs Telefon.",
   "phonePairButton": "Verbinden",
   "phoneChats": "Chats",

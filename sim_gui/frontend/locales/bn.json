@@ -697,7 +697,9 @@
     "The queue is running already": "সারি ইতিমধ্যে চলছে",
     "Wait for the turn to end first": "আগে পালা শেষ হতে দিন",
     "An address starts with http:// or https://": "ঠিকানা http:// বা https:// দিয়ে শুরু হয়",
-    "Choose a project folder first: a library belongs to a project": "আগে প্রকল্পের ফোল্ডার বেছে নিন: লাইব্রেরি প্রকল্পের"
+    "Choose a project folder first: a library belongs to a project": "আগে প্রকল্পের ফোল্ডার বেছে নিন: লাইব্রেরি প্রকল্পের",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "পাতা রেন্ডারিং: সার্ভারের ঠিকানা http:// বা https:// দিয়ে শুরু হয়, তাতে লগইন থাকে না",
+    "Rendering pages: the key is one line without spaces": "পাতা রেন্ডারিং: কী হলো ফাঁকা জায়গা ছাড়া এক লাইন"
   },
   "channelTexts": {
     "Answer the agent from here": "এখান থেকেই এজেন্টকে উত্তর দিন",
@@ -1059,6 +1061,15 @@
   "mobileViewOnlyHelp": "ফোন থেকে অনুমতির উত্তর দেওয়া, লেখা, থামানো বা ফাইল ফিরিয়ে আনা যাবে না।",
   "mobileSaveFirst": "সেটিংস সংরক্ষণ করুন: পাতাটি তখন চালু হবে।",
   "mobileWarning": "পাতাটি সাধারণ HTTP-তে চলে এবং আপনার নিজের নেটওয়ার্কের জন্য, ইন্টারনেটের জন্য নয়। যার হাতে জোড়া লাগানো ফোন আছে সে চ্যাট দেখতে পায় এবং, ফোন শুধু দেখার জন্য না হলে, অনুমতির উত্তর দিতে পারে।",
+  "renderTitle": "লুকানো Chrome দিয়ে সাইট পড়া",
+  "renderHelp": "এজেন্টের ওয়েব অনুরোধ (অ্যাপের সঙ্গে আসা MCP সার্ভার network) পাতাটি একটি লুকানো Chrome-এ খুলতে পারে, যা পাতার স্ক্রিপ্ট চালায়: যে পাতা খালি আসে বা JavaScript চায়, তার জন্য। এমন পাতার প্রতিটি অনুরোধ এজেন্টের নিজের অনুরোধের মতোই ঠিকানা যাচাই পেরোয়। প্রথম এমন পাতার সঙ্গে Chrome চালু হয়, গ্রাফিক্স কার্ড ছাড়া, আর দুই মিনিট ব্যবহার না হলে বন্ধ হয়।",
+  "renderMore": "উন্নত: আপনার নিজের রেন্ডারিং সার্ভার",
+  "renderUrl": "সার্ভারের ঠিকানা",
+  "renderUrlHelp": "কেবল যদি আপনি অন্য কোনো কম্পিউটার বা সার্ভারে leanpage serve বা Firecrawl চালান: তখন পাতাগুলো এই কম্পিউটারের Chrome-এর বদলে সেখানে রেন্ডার হয়। খালি রাখলে বিল্ট-ইন Chrome চলে, কিছু সেট করতে হয় না। উদাহরণ: http://192.168.1.20:3002। অ্যাপ পাতার ঠিকানা যাচাই করে; পাতা যে অনুরোধ পাঠায়, তা যাচাই করে ওই সার্ভার।",
+  "renderKey": "সার্ভারের কী",
+  "renderKeyHelp": "আপনার সার্ভার চাইলে (Authorization: Bearer)। API কী-র মতো রাখা হয় এবং শুধু নেটওয়ার্ক সার্ভারকে দেওয়া হয়।",
+  "renderKeySaved": "সংরক্ষিত",
+  "renderKeyClear": "সংরক্ষিত কী সরান",
   "phonePairHelp": "কম্পিউটারে দেখানো কোডটি লিখুন: সেটিংস → পরীক্ষামূলক → ফোনের জন্য পাতা।",
   "phonePairButton": "সংযুক্ত করুন",
   "phoneChats": "চ্যাট",

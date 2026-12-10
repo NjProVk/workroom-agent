@@ -372,8 +372,8 @@ def test_the_phone_pages_section_shows_the_address_the_code_and_the_phones(page)
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
     names = page.eval_on_selector_all('[data-experiment]', "nodes => nodes.map((node) => node.dataset.experiment)")
-    assert names[-5:] == ["task_queue", "task_board", "answer_check", "project_library", "phone_page"]
-    for name in names[-5:]:
+    assert names[-6:] == ["task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"]
+    for name in names[-6:]:
         expect(page.locator(f'#toggle-{name}')).not_to_be_checked()  # every one off as it comes
         expect(page.locator(f'[data-experiment="{name}"] .experiment-body')).to_have_count(0)
     # Switched on but not saved: the server follows what is saved, and the section says so.

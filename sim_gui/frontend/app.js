@@ -961,7 +961,7 @@
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
-  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, checks: answerChecks, phone: phonePage });
+  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
@@ -2733,7 +2733,8 @@
 
   /* Settings changed and not saved: closing asks first (Save and close / Close without saving /
      Keep editing). Other dialogs close at once. */
-  const SECRET_FIELDS = ["api_key", "telegram_token", "clear_api_key", "clear_telegram_token"];
+  const SECRET_FIELDS = ["api_key", "telegram_token", "clear_api_key", "clear_telegram_token",
+    "web_render_key", "clear_web_render_key"];
   // Clicks that do not change the draft; anything else in Settings counts as a change.
   const SETTINGS_SAFE_ACTIONS = new Set(["settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",

@@ -106,6 +106,44 @@ def bundled_servers(folder=BUNDLED, python=None):
     return servers
 
 
+def network_env(options, key=""):
+    """Settings -> Experimental: what the app's network server is told about rendering pages
+    (http_request(render=True)). Off unless switched on; the key of the user's own server only
+    goes with its address."""
+    if not options.get("web_render"):
+        return {"AGENT_WEB_RENDER": "0"}
+    env = {"AGENT_WEB_RENDER": "1"}
+    url = str(options.get("web_render_url") or "").strip()
+    if url:
+        env["AGENT_WEB_RENDER_URL"] = url
+        if key:
+            env["AGENT_WEB_RENDER_KEY"] = key
+    return env
+
+
+def instrument_network(options, key="", folder=BUNDLED):
+    """The app's network server gets network_env() in its own environment: never in the engine's,
+    which the agent's commands copy."""
+    from agent_sim.mcp_client import client
+    original = client._prepare_mcp_servers
+    script = (Path(folder) / "network" / "server.py").resolve()
+
+    def ours(argument):
+        try:
+            return Path(str(argument)).resolve() == script
+        except (OSError, ValueError):
+            return False
+
+    def prepare(servers):
+        prepared = original(servers)
+        for config in prepared.values():
+            if any(ours(argument) for argument in config.get("args") or []):
+                config["env"] = {**(config.get("env") or {}), **network_env(options, key)}
+        return prepared
+
+    client._prepare_mcp_servers = prepare
+
+
 def configured_servers(engine, overrides, bundled=None):
     """The servers there are: the app's own first, then the engine's mcp_servers.json, then the
     user's changes in Settings (None removes one)."""

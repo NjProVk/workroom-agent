@@ -697,7 +697,9 @@
     "The queue is running already": "قطار پہلے سے چل رہی ہے",
     "Wait for the turn to end first": "پہلے باری ختم ہونے دیں",
     "An address starts with http:// or https://": "پتہ http:// یا https:// سے شروع ہوتا ہے",
-    "Choose a project folder first: a library belongs to a project": "پہلے پروجیکٹ فولڈر منتخب کریں: لائبریری کسی پروجیکٹ کی ہوتی ہے"
+    "Choose a project folder first: a library belongs to a project": "پہلے پروجیکٹ فولڈر منتخب کریں: لائبریری کسی پروجیکٹ کی ہوتی ہے",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "صفحات کی رینڈرنگ: سرور کا پتا http:// یا https:// سے شروع ہوتا ہے، اس میں لاگ اِن نہیں ہوتا",
+    "Rendering pages: the key is one line without spaces": "صفحات کی رینڈرنگ: کلید خالی جگہ کے بغیر ایک سطر ہے"
   },
   "channelTexts": {
     "Answer the agent from here": "ایجنٹ کو یہیں سے جواب دیں",
@@ -1059,6 +1061,15 @@
   "mobileViewOnlyHelp": "فون سے نہ کچھ منظور کیا جا سکتا ہے، نہ لکھا، نہ روکا اور نہ واپس کیا جا سکتا ہے۔",
   "mobileSaveFirst": "ترتیبات محفوظ کریں: صفحہ انہی کے ساتھ شروع ہوگا۔",
   "mobileWarning": "یہ صفحہ سادہ HTTP پر چلتا ہے اور آپ کے اپنے نیٹ ورک کے لیے ہے، انٹرنیٹ کے لیے نہیں۔ جس کے پاس جوڑا ہوا فون ہے وہ چیٹس دیکھتا ہے اور، اگر فون صرف دیکھنے تک محدود نہ ہوں، تو اجازتوں کا جواب دے سکتا ہے۔",
+  "renderTitle": "چھپے Chrome کے ذریعے سائٹس پڑھنا",
+  "renderHelp": "ایجنٹ کی ویب درخواستیں (ایپ کے ساتھ آنے والا MCP سرور network) صفحے کو ایک چھپے ہوئے Chrome میں کھول سکتی ہیں جو اس کے اسکرپٹ چلاتا ہے: اس صفحے کے لیے جو خالی آئے یا JavaScript مانگے۔ ایسے صفحے کی ہر درخواست پتوں کی اسی جانچ سے گزرتی ہے جس سے ایجنٹ کی اپنی درخواستیں۔ Chrome پہلے ایسے صفحے کے ساتھ، گرافکس کارڈ کے بغیر شروع ہوتا ہے، اور دو منٹ استعمال نہ ہونے پر بند ہو جاتا ہے۔",
+  "renderMore": "اعلیٰ: آپ کا اپنا رینڈرنگ سرور",
+  "renderUrl": "سرور کا پتا",
+  "renderUrlHelp": "صرف تب، جب آپ leanpage serve یا Firecrawl کسی دوسرے کمپیوٹر یا سرور پر چلاتے ہیں: تب صفحات اس کمپیوٹر کے Chrome کے بجائے وہاں رینڈر ہوتے ہیں۔ خالی چھوڑیں تو بلٹ اِن Chrome چلتا ہے، کچھ سیٹ کرنے کی ضرورت نہیں۔ مثال: http://192.168.1.20:3002۔ ایپ صفحے کا پتا جانچتی ہے؛ صفحہ جو درخواستیں بھیجتا ہے انہیں وہ سرور جانچتا ہے۔",
+  "renderKey": "سرور کی کلید",
+  "renderKeyHelp": "اگر آپ کا سرور مانگے (Authorization: Bearer)۔ API کلید کی طرح رکھی جاتی ہے اور صرف نیٹ ورک سرور کو دی جاتی ہے۔",
+  "renderKeySaved": "محفوظ ہو گئی",
+  "renderKeyClear": "محفوظ کلید ہٹائیں",
   "phonePairHelp": "کمپیوٹر پر دکھایا گیا کوڈ درج کریں: ترتیبات ← تجرباتی ← فون کے لیے صفحہ۔",
   "phonePairButton": "جوڑیں",
   "phoneChats": "چیٹس",

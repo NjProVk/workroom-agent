@@ -18,13 +18,19 @@ What it promises:
   * retries with backoff and Retry-After for idempotent methods only;
   * the encoding found from headers, then <meta>, a BOM, UTF-8, then a guess;
   * HTML turned into clean text with <pre> blocks kept; long bodies cut head and tail, the whole
-    body saved to a file.
+    body saved to a file;
+  * with AGENT_WEB_RENDER on, http_request(render=True) loads a page in a hidden Chrome that runs
+    its scripts, and every connection that page makes passes the same guard (see RENDERING).
 
 Needs: curl_cffi, beautifulsoup4, html2text, mcp
-Optional: dnspython (every DNS record type), charset-normalizer (better encoding guesses)
+Optional: dnspython (every DNS record type), charset-normalizer (better encoding guesses),
+leanpage (render=True)
 """
 from __future__ import annotations
 
+import asyncio
+import base64
+import contextlib
 import hashlib
 import inspect
 import ipaddress
@@ -33,6 +39,7 @@ import os
 import random
 import re
 import socket
+import ssl
 import tempfile
 import threading
 import time
@@ -41,7 +48,7 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import quote, urljoin, urlparse, urlunparse
+from urllib.parse import quote, unquote, urlencode, urljoin, urlparse, urlunparse
 from urllib.request import getproxies, proxy_bypass_environment
 
 from bs4 import BeautifulSoup, NavigableString
@@ -96,6 +103,14 @@ class WebSettings:
     web_log_ttl_hours: int = 72
     web_impersonate: str = "safari15_5"
     web_dns_cache_s: int = 30
+    # http_request(render=True): a hidden Chrome runs the page's scripts. Off unless turned on
+    # (the parameter is not even in the tool's description then).
+    web_render: bool = False
+    # Instead of that Chrome, the user's own server with Firecrawl's API (leanpage serve,
+    # Firecrawl), e.g. http://127.0.0.1:3002, and its key when it needs one.
+    web_render_url: str = ""
+    web_render_key: str = ""
+    web_render_idle_s: int = 120                # the hidden Chrome closes after this long unused
 
 
 settings = WebSettings()
@@ -801,7 +816,13 @@ def _extract_text(html: str, url: str, max_chars: Optional[int] = None) -> str:
     converter.ignore_tables = False
     converter.pad_tables = True
     converter.baseurl = url
-    text = converter.handle(str(root))
+    try:
+        text = converter.handle(str(root))
+    except IndexError:  # html2text's table padding breaks on some tables (Wikipedia's): unpadded then
+        converter = HTML2Text()
+        converter.ignore_links, converter.ignore_images, converter.body_width = False, True, 0
+        converter.ignore_tables, converter.pad_tables, converter.baseurl = False, False, url
+        text = converter.handle(str(root))
 
     lines: List[str] = []
     previous, repeated = None, 0
@@ -828,6 +849,20 @@ def _extract_text(html: str, url: str, max_chars: Optional[int] = None) -> str:
 
     if limit and len(text) > int(limit):
         text = _truncate_text(text, int(limit), None)
+    return text
+
+
+def _format_body(text: str, content_type: str, url: str) -> str:
+    """A text body as the model reads it: HTML as clean text, JSON indented, the rest as it is."""
+    lowered_type = content_type.lower()
+    stripped = text.lstrip()
+    if "html" in lowered_type or (not content_type and stripped[:1] == "<"):
+        return _extract_text(text, url, None)
+    if "json" in lowered_type or (stripped[:1] in ("{", "[") and stripped[-1:] in ("}", "]")):
+        try:
+            return json.dumps(json.loads(text), indent=2, ensure_ascii=False)
+        except (json.JSONDecodeError, ValueError):
+            return text
     return text
 
 
@@ -987,9 +1022,8 @@ def _request_with_retries(session: Session, method: str, url: str, send_kwargs: 
 
 
 # ======================================================================================
-# TOOL: HTTP
+# TOOL: HTTP (registered at the end of the file, with render only while it is on)
 # ======================================================================================
-@mcp.tool()
 def http_request(
     method: str,
     url: str,
@@ -1008,6 +1042,7 @@ def http_request(
     include_headers: bool = False,
     session_id: Optional[str] = None,
     max_chars: Optional[int] = None,
+    render: bool = False,
 ) -> str:
     """PRIMARY TOOL for internet access, web search and API interaction.
 
@@ -1093,6 +1128,26 @@ def http_request(
         if problem:
             return f"Error: {problem}"
         proxy_pin = _pin_entry(proxy_url, proxy_addresses, _PROXY_PORT)
+
+    if render:
+        if not bool(_cfg("web_render")):
+            return "Error: render is switched off for this server (AGENT_WEB_RENDER)."
+        if method_upper != "GET" or json_data is not None or data is not None or raw_body is not None:
+            return "Error: render=True loads a page with GET and no body; send other requests without it."
+        target = url
+        if params:
+            parsed = urlparse(url)
+            query = urlencode([(str(k), str(v)) for k, v in params.items()])
+            target = urlunparse(parsed._replace(query=f"{parsed.query}&{query}" if parsed.query else query))
+        # The page's address is checked as for a request: refused before anything was sent, it
+        # carries the mark the program that asks the user calls again after.
+        problem, _addresses = _guard(target)
+        if problem:
+            return f"Error: {problem}"
+        char_budget = int(_cfg("web_max_chars") or 20000) if max_chars is None else int(max_chars)
+        return _render_page(target, headers, timeout, bool(allow_redirects), max_redirects, bool(verify_ssl),
+                            next(iter(proxies.values())) if explicit_proxy and proxies else None,
+                            bool(include_headers), str(session_id) if session_id else None, char_budget, started)
 
     request_headers = dict(DEFAULT_HEADERS)
     if headers:
@@ -1204,20 +1259,7 @@ def http_request(
                     "Note: use http_download (if enabled) or a specialized reader for this format.")
         else:
             text = _decode_body(raw, content_type, "html" in content_type.lower())
-            lowered_type = content_type.lower()
-            stripped = text.lstrip()
-            looks_json = ("json" in lowered_type
-                          or (stripped[:1] in ("{", "[") and stripped[-1:] in ("}", "]")))
-            if "html" in lowered_type or (not content_type and stripped[:1] == "<"):
-                body = _extract_text(text, current_url, None)
-            elif looks_json:
-                try:
-                    body = json.dumps(json.loads(text), indent=2, ensure_ascii=False)
-                except (json.JSONDecodeError, ValueError):
-                    body = text
-            else:
-                body = text
-
+            body = _format_body(text, content_type, current_url)
             if capped or read_timeout or len(body) > char_budget:
                 log_path = _spill(current_url, raw)
             body = _truncate_text(body, char_budget, log_path)
@@ -1265,6 +1307,575 @@ def http_request(
                 session.close()
             except Exception:
                 pass
+
+
+# ======================================================================================
+# RENDERING: http_request(render=True)
+# ======================================================================================
+# The page loads through leanpage in a hidden Chrome, started by the first such call without the
+# GPU (a local model may be using it) and closed after web_render_idle_s without one. Every
+# connection the page makes (its scripts, frames, their requests, each redirect) goes through a
+# SOCKS5 relay on 127.0.0.1 that checks it with the guard, as http_request checks a request, and
+# connects to the very addresses it checked: Chrome never looks a name up itself, so a name cannot
+# answer one address to the check and another to the browser. With web_render_url the user's own
+# server renders instead (Firecrawl's API); the page's address is checked here, its requests by it.
+
+# No GPU. WebRTC's UDP only through the proxy, which takes none: no other way out.
+_CHROME_ARGS = ("--disable-gpu", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
+_SOCKS_OK, _SOCKS_FAILED, _SOCKS_NOT_ALLOWED, _SOCKS_UNREACHABLE = 0, 1, 2, 4
+_SOCKS_BAD_COMMAND, _SOCKS_BAD_ADDRESS = 7, 8
+_RELAY_CONNECT_TIMEOUT = 15.0
+_HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?\.?")
+
+_relay_loop: Optional[asyncio.AbstractEventLoop] = None
+_relay_loop_lock = threading.Lock()
+
+
+def _relay_event_loop() -> asyncio.AbstractEventLoop:
+    """The relays' own event loop, in a background thread of its own."""
+    global _relay_loop
+    with _relay_loop_lock:
+        if _relay_loop is None:
+            # A selector loop: Windows' proactor reports every connection Chrome resets as an error.
+            loop = asyncio.SelectorEventLoop()
+
+            def quiet(loop_, context) -> None:  # a connection that broke off is no news
+                if not isinstance(context.get("exception"), (OSError, ConnectionError)):
+                    loop_.default_exception_handler(context)
+
+            loop.set_exception_handler(quiet)
+            threading.Thread(target=loop.run_forever, name="network-relay", daemon=True).start()
+            _relay_loop = loop
+        return _relay_loop
+
+
+def _endpoint_url(host: str, port: int, scheme: str = "http") -> str:
+    return f"{scheme}://[{host}]:{port}/" if ":" in host else f"{scheme}://{host}:{port}/"
+
+
+async def _open_first(addresses: List[str], port: int, tls_host: Optional[str] = None):
+    """A connection to the first of these addresses that answers (TLS for an https:// proxy)."""
+    last: Optional[BaseException] = None
+    for address in addresses:
+        try:
+            context = ssl.create_default_context() if tls_host else None
+            return await asyncio.wait_for(asyncio.open_connection(
+                address, port, ssl=context, server_hostname=tls_host if tls_host else None), _RELAY_CONNECT_TIMEOUT)
+        except (OSError, asyncio.TimeoutError) as exc:
+            last = exc
+    raise ConnectionError(f"cannot connect to port {port} of {', '.join(addresses)}: {last}")
+
+
+async def _through_http_proxy(reader, writer, host: str, port: int, user: Optional[str], password: Optional[str]) -> None:
+    target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    lines = [f"CONNECT {target} HTTP/1.1", f"Host: {target}"]
+    if user is not None:
+        login = base64.b64encode(f"{user}:{password or ''}".encode("utf-8")).decode("ascii")
+        lines.append(f"Proxy-Authorization: Basic {login}")
+    writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("utf-8"))
+    await writer.drain()
+    head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), _RELAY_CONNECT_TIMEOUT)
+    first = head.split(b"\r\n", 1)[0]
+    status = first.split()
+    if len(status) < 2 or status[1] != b"200":
+        raise ConnectionError(f"the proxy refused CONNECT {target}: {first.decode('latin-1')}")
+
+
+async def _through_socks5(reader, writer, host: str, port: int, user: Optional[str], password: Optional[str]) -> None:
+    writer.write(b"\x05\x02\x00\x02" if user is not None else b"\x05\x01\x00")
+    await writer.drain()
+    version, method = await reader.readexactly(2)
+    if method == 2 and user is not None:
+        name, secret = user.encode("utf-8")[:255], (password or "").encode("utf-8")[:255]
+        writer.write(b"\x01" + bytes([len(name)]) + name + bytes([len(secret)]) + secret)
+        await writer.drain()
+        if (await reader.readexactly(2))[1] != 0:
+            raise ConnectionError("the SOCKS5 proxy refused the login")
+    elif method != 0:
+        raise ConnectionError("the SOCKS5 proxy wants a login this call did not give")
+    try:
+        address = ipaddress.ip_address(host)
+        kind = b"\x01" if address.version == 4 else b"\x04"
+        packed = address.packed
+    except ValueError:
+        kind, packed = b"\x03", bytes([len(host)]) + host.encode("idna")
+    writer.write(b"\x05\x01\x00" + kind + packed + port.to_bytes(2, "big"))
+    await writer.drain()
+    head = await reader.readexactly(4)
+    if head[1] != 0:
+        raise ConnectionError(f"the SOCKS5 proxy could not connect to port {port} of {host} (code {head[1]})")
+    rest = {1: 4, 4: 16}.get(head[3])
+    rest = rest if rest is not None else (await reader.readexactly(1))[0]
+    await reader.readexactly(rest + 2)
+
+
+async def _through_socks4(reader, writer, host: str, port: int, user: Optional[str], by_name: bool) -> None:
+    name = (user or "").encode("utf-8") + b"\x00"
+    if by_name:
+        request = b"\x04\x01" + port.to_bytes(2, "big") + b"\x00\x00\x00\x01" + name + host.encode("idna") + b"\x00"
+    else:
+        request = b"\x04\x01" + port.to_bytes(2, "big") + ipaddress.IPv4Address(host).packed + name
+    writer.write(request)
+    await writer.drain()
+    if (await reader.readexactly(8))[1] != 0x5A:
+        raise ConnectionError(f"the SOCKS4 proxy could not connect to port {port} of {host}")
+
+
+async def _pipe(reader, writer, other_reader, other_writer) -> None:
+    async def copy(source, target) -> None:
+        try:
+            while True:
+                chunk = await source.read(65536)
+                if not chunk:
+                    break
+                target.write(chunk)
+                await target.drain()
+        except (OSError, ConnectionError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            with contextlib.suppress(Exception):
+                if target.can_write_eof():
+                    target.write_eof()
+                else:
+                    target.close()
+
+    await asyncio.gather(copy(reader, other_writer), copy(other_reader, writer))
+
+
+class _GuardRelay:
+    """A SOCKS5 server on 127.0.0.1 for one rendering session: each connection the page asks
+    for is checked with the guard and made to the addresses that were checked, directly or
+    through the proxy of the call (checked too) or the configured one. What it refused is
+    kept in `blocked` for the call to report."""
+
+    def __init__(self) -> None:
+        self.proxy: Optional[str] = None     # the proxy named in the current call
+        self.blocked: List[str] = []
+        self.port = 0
+        self._server = None
+        self._connections: set = set()       # held here, and ended with the relay
+
+    def start(self) -> "_GuardRelay":
+        loop = _relay_event_loop()
+        self._server = asyncio.run_coroutine_threadsafe(
+            asyncio.start_server(self._serve, "127.0.0.1", 0), loop).result(10)
+        self.port = self._server.sockets[0].getsockname()[1]
+        return self
+
+    @property
+    def address(self) -> str:
+        return f"socks5://127.0.0.1:{self.port}"
+
+    def close(self) -> None:
+        server, self._server = self._server, None
+        if server is None:
+            return
+
+        def end() -> None:
+            server.close()
+            for task in list(self._connections):
+                task.cancel()
+
+        _relay_event_loop().call_soon_threadsafe(end)
+
+    def take_blocked(self) -> List[str]:
+        found, self.blocked = self.blocked, []
+        return found
+
+    async def _reply(self, writer, code: int) -> None:
+        writer.write(bytes([5, code, 0, 1, 0, 0, 0, 0, 0, 0]))
+        await writer.drain()
+
+    async def _target(self, reader, writer) -> Optional[Tuple[str, int]]:
+        version, count = await reader.readexactly(2)
+        methods = await reader.readexactly(count)
+        if version != 5 or 0 not in methods:
+            writer.write(b"\x05\xff")
+            await writer.drain()
+            return None
+        writer.write(b"\x05\x00")
+        await writer.drain()
+        version, command, _reserved, kind = await reader.readexactly(4)
+        if kind == 1:
+            host = socket.inet_ntop(socket.AF_INET, await reader.readexactly(4))
+        elif kind == 4:
+            host = socket.inet_ntop(socket.AF_INET6, await reader.readexactly(16))
+        elif kind == 3:
+            host = (await reader.readexactly((await reader.readexactly(1))[0])).decode("ascii", "replace")
+        else:
+            await self._reply(writer, _SOCKS_BAD_ADDRESS)
+            return None
+        port = int.from_bytes(await reader.readexactly(2), "big")
+        if version != 5 or command != 1:
+            await self._reply(writer, _SOCKS_BAD_COMMAND)
+            return None
+        if kind == 3 and not _HOST_NAME.fullmatch(host):
+            await self._reply(writer, _SOCKS_BAD_ADDRESS)
+            return None
+        return host, port
+
+    async def _connect(self, host: str, port: int, addresses: List[str]):
+        loop = asyncio.get_running_loop()
+        proxy = self.proxy
+        if not proxy:
+            found, _error, _explicit = _resolve_proxies(_endpoint_url(host, port, "https" if port == 443 else "http"),
+                                                        None, None, None)
+            proxy = next(iter(found.values())) if found else None
+        if not proxy:
+            return await _open_first(addresses or [host], port)
+        parsed = urlparse(proxy)
+        scheme = parsed.scheme.lower()
+        proxy_addresses: List[str] = []
+        if self.proxy:  # named in the call: checked like a target, reached at what was checked
+            problem, proxy_addresses = await loop.run_in_executor(None, _guard, proxy, "proxy", _PROXY_PORT)
+            if problem:
+                self.blocked.append(_unmarked(problem))
+                raise ConnectionError(problem)
+        reader, writer = await _open_first(proxy_addresses or [parsed.hostname or ""], parsed.port or _PROXY_PORT,
+                                           tls_host=parsed.hostname if scheme == "https" else None)
+        user = unquote(parsed.username) if parsed.username is not None else None
+        password = unquote(parsed.password) if parsed.password is not None else None
+        try:
+            if scheme in ("http", "https"):
+                await _through_http_proxy(reader, writer, host, port, user, password)
+            elif scheme == "socks5h" or (scheme == "socks5" and not addresses):
+                await _through_socks5(reader, writer, host, port, user, password)
+            elif scheme == "socks5":  # as curl does: the name is looked up here, the address sent
+                await _through_socks5(reader, writer, addresses[0], port, user, password)
+            elif scheme == "socks4a" or (scheme == "socks4" and not addresses):
+                await _through_socks4(reader, writer, host, port, user, True)
+            else:
+                ipv4 = [address for address in addresses if ":" not in address]
+                if not ipv4:
+                    raise ConnectionError(f"a SOCKS4 proxy needs an IPv4 address for {host}")
+                await _through_socks4(reader, writer, ipv4[0], port, user, False)
+        except BaseException:
+            writer.close()
+            raise
+        return reader, writer
+
+    async def _serve(self, reader, writer) -> None:
+        other_writer = None
+        task = asyncio.current_task()
+        self._connections.add(task)
+        try:
+            target = await asyncio.wait_for(self._target(reader, writer), 10)
+            if target is None:
+                return
+            host, port = target
+            loop = asyncio.get_running_loop()
+            problem, addresses = await loop.run_in_executor(None, _guard, _endpoint_url(host, port),
+                                                            "request of the page")
+            if problem:
+                self.blocked.append(_unmarked(problem))
+                await self._reply(writer, _SOCKS_NOT_ALLOWED)
+                return
+            try:
+                other_reader, other_writer = await asyncio.wait_for(
+                    self._connect(host, port, addresses), _RELAY_CONNECT_TIMEOUT * 2)
+            except (OSError, ConnectionError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError):
+                await self._reply(writer, _SOCKS_UNREACHABLE)
+                return
+            await self._reply(writer, _SOCKS_OK)
+            await _pipe(reader, writer, other_reader, other_writer)
+        except (OSError, ConnectionError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError,
+                asyncio.CancelledError):
+            pass
+        finally:
+            self._connections.discard(task)
+            for stream in (other_writer, writer):
+                if stream is not None:
+                    with contextlib.suppress(Exception):
+                        stream.close()
+
+
+@dataclass
+class _RenderEntry:
+    session: Any
+    relay: _GuardRelay
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    last_used: float = field(default_factory=time.time)
+
+
+_render_lock = threading.RLock()
+_render_sessions: Dict[str, _RenderEntry] = {}
+_render_cookies: Dict[str, Tuple[float, list]] = {}  # session_id -> (when, cookies), over a restart
+_render_keeper: Any = None                              # keeps Chrome running between calls
+_render_busy = 0
+_render_last = 0.0
+
+
+def _render_new_entry(cookies: Optional[list] = None) -> _RenderEntry:
+    from leanpage import Session as PageSession
+    relay = _GuardRelay().start()
+    try:
+        options: Dict[str, Any] = {"proxy": relay.address, "mode": "fast"}
+        if cookies:
+            options["cookies"] = cookies
+        return _RenderEntry(session=PageSession(**options), relay=relay)
+    except BaseException:
+        relay.close()
+        raise
+
+
+def _render_close_entry(entry: _RenderEntry) -> None:
+    with contextlib.suppress(Exception):
+        entry.session.close()
+    entry.relay.close()
+
+
+def _render_start_locked() -> None:
+    """Chrome, started by the first rendering: a session that only keeps it running."""
+    global _render_keeper
+    if _render_keeper is not None:
+        return
+    import leanpage
+    # Its own number of tabs: a smaller one made a page wait for the tabs of finished calls.
+    leanpage.configure(args=list(_CHROME_ARGS))
+    keeper = leanpage.Session()
+    try:
+        keeper.warm()
+    except BaseException:
+        with contextlib.suppress(Exception):
+            keeper.close()
+        raise
+    _render_keeper = keeper
+    threading.Thread(target=_render_watch, name="network-render-idle", daemon=True).start()
+
+
+def _render_stop_locked() -> None:
+    """Chrome closes: the sessions' cookies are kept for their next call (as long as an HTTP
+    session would live), then each session and the keeper close."""
+    global _render_keeper
+    now = time.time()
+    for key, entry in list(_render_sessions.items()):
+        with contextlib.suppress(Exception):
+            _render_cookies[key] = (now, entry.session.get_cookies())
+        _render_close_entry(entry)
+    _render_sessions.clear()
+    keeper, _render_keeper = _render_keeper, None
+    if keeper is not None:
+        with contextlib.suppress(Exception):
+            keeper.close()
+
+
+def _render_watch() -> None:
+    while True:
+        idle = max(5.0, _num("web_render_idle_s"))
+        time.sleep(min(5.0, idle / 4))
+        with _render_lock:
+            if _render_keeper is None:
+                return
+            if _render_busy or time.time() - _render_last < idle:
+                continue
+            _render_stop_locked()
+            return
+
+
+def _render_take(session_id: Optional[str]) -> Tuple[_RenderEntry, bool]:
+    """-> (the session to render with, whether it is this call's alone)."""
+    global _render_busy
+    with _render_lock:
+        _render_start_locked()
+        _render_busy += 1
+        try:
+            if not session_id:
+                return _render_new_entry(), True
+            entry = _render_sessions.get(session_id)
+            if entry is None:
+                kept = _render_cookies.pop(session_id, None)
+                fresh = kept is not None and time.time() - kept[0] < _num("web_session_ttl_s")
+                entry = _render_sessions[session_id] = _render_new_entry(kept[1] if fresh else None)
+        except BaseException:
+            _render_busy -= 1
+            raise
+    entry.lock.acquire()
+    return entry, False
+
+
+def _render_give_back(entry: _RenderEntry, alone: bool) -> None:
+    global _render_busy, _render_last
+    if alone:
+        _render_close_entry(entry)
+    else:
+        entry.last_used = time.time()
+        entry.lock.release()
+    with _render_lock:
+        _render_busy -= 1
+        _render_last = time.time()
+
+
+def _render_clear(session_id: Optional[str]) -> int:
+    """http_session_clear: the rendering sessions (and their kept cookies) go too."""
+    removed = 0
+    with _render_lock:
+        for key in [session_id] if session_id else list(_render_sessions):
+            entry = _render_sessions.get(key)
+            if entry is not None and entry.lock.acquire(blocking=False):
+                _render_sessions.pop(key, None)
+                entry.lock.release()
+                _render_close_entry(entry)
+                removed += 1
+        for key in [session_id] if session_id else list(_render_cookies):
+            _render_cookies.pop(key, None)
+    return removed
+
+
+def _rendered_reply(status: int, final_url: str, chain: List[str], content_type: str, text: str,
+                    headers: Optional[Dict[str, str]], notes: List[str], char_budget: int, started: float) -> str:
+    raw_size = len(text.encode("utf-8", "replace"))
+    body = _format_body(text, content_type, final_url)
+    log_path = _spill(final_url, text.encode("utf-8", "replace")) if len(body) > char_budget else None
+    body = _truncate_text(body, char_budget, log_path)
+    lines = [f"HTTP {status} {_get_status_description(status)}", f"URL: {_mask_url(final_url)}"]
+    if chain:
+        lines.append("Redirects: " + " | ".join(chain))
+    lines.append(f"Content-Type: {content_type or 'unknown'} | Size: {_format_size(raw_size)} "
+                 f"| Time: {time.monotonic() - started:.2f}s")
+    if headers is not None:
+        lines.append("[response headers]")
+        lines.extend(f"  {key}: {value}" for key, value in headers.items())
+    lines.extend(f"[{note}]" for note in notes)
+    if log_path:
+        lines.append(f"[Full rendered page: {log_path}]")
+    lines.append(f"Body: {body}")
+    return "\n".join(lines)
+
+
+def _blocked_notes(blocked: List[str]) -> List[str]:
+    """What the relay refused, in short: where and why; names that did not resolve only counted."""
+    unresolved = [item for item in blocked if item.startswith("DNS")]
+    refused = [item for item in blocked if not item.startswith("DNS")]
+    notes: List[str] = []
+    if refused:
+        shown = []
+        for item in refused[:6]:
+            found = re.search(r": (\S+://\S+)$", item)
+            where = urlparse(found.group(1)).netloc if found else item
+            reason = ("cloud metadata" if "metadata" in item else "link-local" if "link-local" in item
+                      else "this computer or the local network" if "local network" in item else item)
+            shown.append(f"{where} ({reason})")
+        more = f" and {len(refused) - 6} more" if len(refused) > 6 else ""
+        notes.append("not loaded, the agent may not reach them: " + ", ".join(shown) + more)
+    if unresolved:
+        notes.append(f"{len(unresolved)} request(s) of the page went to names that do not resolve")
+    return notes
+
+
+def _render_page(url: str, headers: Optional[Dict[str, str]], timeout: float, allow_redirects: bool,
+                 max_redirects: int, verify_ssl: bool, proxy_url: Optional[str], include_headers: bool,
+                 session_id: Optional[str], char_budget: int, started: float) -> str:
+    own = str(_cfg("web_render_url") or "").strip()
+    if own:
+        if proxy_url:  # never dropped quietly: the user's server goes where it goes
+            return ("Error: render=True goes through the user's own rendering server here, which takes no "
+                    "proxy; call without render to use the proxy.")
+        reply = _render_remote(own, url, headers, timeout, verify_ssl, include_headers, char_budget, started)
+        if session_id and not reply.startswith("Error:"):
+            reply = reply.replace("\nBody: ", "\n[session_id does not apply to the rendering server: no cookies "
+                                  "were kept]\nBody: ", 1)
+        return reply
+    try:
+        import leanpage  # noqa: F401
+    except ImportError:
+        return "Error: render=True needs the leanpage package in this server's packages."
+    try:
+        entry, alone = _render_take(session_id)
+    except Exception as exc:
+        return (f"Error: the hidden Chrome did not start ({type(exc).__name__}: {exc}). "
+                "Rendering needs Chrome, Edge or Chromium installed.")
+    try:
+        entry.relay.proxy = proxy_url
+        entry.relay.take_blocked()
+        options: Dict[str, Any] = {"timeout": timeout, "verify": verify_ssl, "allow_redirects": allow_redirects}
+        if headers:
+            options["headers"] = {str(key): str(value) for key, value in headers.items()}
+        try:
+            response = entry.session.get(url, **options)
+        except Exception as exc:
+            blocked = entry.relay.take_blocked()
+            if blocked:  # the page went (or was sent) somewhere the agent may not reach
+                more = f" (and {len(blocked) - 1} more request(s) of the page)" if len(blocked) > 1 else ""
+                return f"Error: {blocked[0]}{more}"
+            message = str(exc).strip() or type(exc).__name__
+            return f"Error: the page could not be rendered: {type(exc).__name__}: {message}"
+        blocked = entry.relay.take_blocked()
+        history = list(getattr(response, "history", None) or [])
+        if len(history) > max_redirects:
+            return (f"Error: too many redirects (>{max_redirects}). "
+                    f"Last hop: {history[-1].status_code} -> {_mask_url(response.url)}")
+        hops = [hop.url for hop in history[1:]] + [response.url]
+        chain = [f"{hop.status_code} -> {_mask_url(nxt)}" for hop, nxt in zip(history, hops)]
+        notes = ["rendered in a hidden Chrome: the page's scripts ran"]
+        if getattr(response, "complete", True) is False:
+            notes.append("the page was still loading at the timeout; content may be partial")
+        notes.extend(_blocked_notes(blocked))
+        if not verify_ssl:
+            notes.append("TLS verification was DISABLED for this request")
+        response_headers = dict(response.headers) if include_headers else None
+        return _rendered_reply(int(response.status_code), str(response.url), chain,
+                               str(response.headers.get("content-type", "") or ""), response.text or "",
+                               response_headers, notes, char_budget, started)
+    except Exception as exc:  # as http_request answers: an error the model reads, never a crash
+        return f"Error: {type(exc).__name__}: {exc}"
+    finally:
+        _render_give_back(entry, alone)
+
+
+def _render_remote(base: str, url: str, headers: Optional[Dict[str, str]], timeout: float, verify_ssl: bool,
+                   include_headers: bool, char_budget: int, started: float) -> str:
+    """The user's own rendering server, through Firecrawl's API (POST /v2/scrape)."""
+    endpoint = base.rstrip("/")
+    if not endpoint.endswith("/scrape"):
+        endpoint += "/v2/scrape"
+    payload: Dict[str, Any] = {"url": url, "formats": ["rawHtml"], "timeout": int(timeout * 1000)}
+    if headers:
+        payload["headers"] = {str(key): str(value) for key, value in headers.items()}
+    if not verify_ssl:
+        payload["skipTlsVerification"] = True
+    sent = {"Content-Type": "application/json", "Accept": "application/json"}
+    key = str(_cfg("web_render_key") or "").strip()
+    if key:
+        sent["Authorization"] = f"Bearer {key}"
+    session = Session()
+    try:
+        answer = session.post(endpoint, json=payload, headers=sent, timeout=timeout + 15)
+        status_code = int(answer.status_code)
+        try:
+            data = answer.json()
+        except Exception:
+            data = None
+    except Exception as exc:
+        return f"Error: the rendering server {_mask_url(base)} did not answer: {type(exc).__name__}: {exc}"
+    finally:
+        with contextlib.suppress(Exception):
+            session.close()
+    if not isinstance(data, dict):
+        return f"Error: the rendering server {_mask_url(base)} answered HTTP {status_code} without JSON."
+    if not data.get("success") or not isinstance(data.get("data"), dict):
+        reason = str(data.get("error") or data.get("message") or "no reason given")[:500]
+        return f"Error: the rendering server {_mask_url(base)} could not load the page (HTTP {status_code}): {reason}"
+    page = data["data"]
+    meta = page.get("metadata") if isinstance(page.get("metadata"), dict) else {}
+    final_url = str(meta.get("url") or meta.get("sourceURL") or url)
+    if final_url != url:
+        # The server went where the page sent it: what it brought from an address the agent may
+        # not reach is not passed on.
+        valid, _message = _validate_url(final_url)
+        problem = _guard(final_url)[0] if valid else f"the page went to {final_url!r}, not an http(s) address"
+        if problem:
+            return f"Error: {_unmarked(problem)}"
+    try:
+        status = int(meta.get("statusCode") or 200)
+    except (TypeError, ValueError):
+        status = 200
+    text = str(page.get("rawHtml") or page.get("html") or page.get("markdown") or "")
+    content_type = str(meta.get("contentType") or ("text/html" if page.get("rawHtml") or page.get("html") else "text/plain"))
+    notes = [f"rendered by {_mask_url(base)}; the page's own requests were checked by that server, not here"]
+    if include_headers:
+        notes.append("the rendering server passes no response headers on")
+    chain = [f"-> {_mask_url(final_url)}"] if final_url != url else []
+    return _rendered_reply(status, final_url, chain, content_type, text, None, notes, char_budget, started)
 
 
 # ======================================================================================
@@ -1638,15 +2249,53 @@ def http_session_clear(session_id: Optional[str] = None) -> str:
     Returns:
         How many sessions were closed (busy sessions are skipped).
     """
+    rendered = _render_clear(str(session_id) if session_id else None)
     with _sessions_lock:
         if session_id:
-            removed = _evict_sessions_locked(force_id=str(session_id))
+            removed = _evict_sessions_locked(force_id=str(session_id)) + rendered
             return f"Cleared {removed} session(s) for id '{session_id}'."
-        removed = 0
+        removed = rendered
         for key in list(_sessions.keys()):
             removed += _evict_sessions_locked(force_id=key)
         return f"Cleared {removed} idle session(s); {len(_sessions)} busy session(s) left."
 
+
+# What http_request says about render while it is on; while it is off the parameter is not in its
+# description at all (a schema that changes with a setting would change every prompt's start).
+_RENDER_ARG = ("render: True loads the page in a hidden Chrome that runs its scripts (GET only, slower).",
+               "    Call without it first; use it only when the page came back empty or asks for",
+               "    JavaScript. Its cookies (session_id) are kept apart from those of other calls.")
+# With the user's own rendering server instead of Chrome: what does not apply there.
+_RENDER_REMOTE_ARG = ("render: True has the page rendered by a server that runs its scripts (GET only, slower).",
+                      "    Call without it first; use it only when the page came back empty or asks for",
+                      "    JavaScript. proxy and session_id do not apply to it.")
+_MAX_CHARS_ARG = re.compile(r"^([ \t]*)max_chars: .*\n", re.M)
+
+
+def _register_http_request() -> None:
+    # As the function's own: Python 3.13 takes the indentation off a docstring, 3.12 does not.
+    description = http_request.__doc__ or ""
+    signature = inspect.signature(http_request, eval_str=True)
+    if bool(_cfg("web_render")):
+        found = _MAX_CHARS_ARG.search(description)
+        assert found is not None
+        lines = _RENDER_REMOTE_ARG if str(_cfg("web_render_url") or "").strip() else _RENDER_ARG
+        added = "".join(found.group(1) + line + "\n" for line in lines)
+        mcp.tool(name="http_request", description=description[:found.end()] + added
+                 + description[found.end():])(http_request)
+        return
+
+    def without_render(**arguments: Any) -> str:
+        return http_request(**arguments)
+
+    # The schema's title comes from the name: the same as without the setting.
+    without_render.__name__ = without_render.__qualname__ = "http_request"
+    without_render.__signature__ = signature.replace(   # type: ignore[attr-defined]
+        parameters=[value for name, value in signature.parameters.items() if name != "render"])
+    mcp.tool(name="http_request", description=description)(without_render)
+
+
+_register_http_request()
 
 # http_download writes to disk: offered only when turned on
 if bool(_cfg("web_allow_download")):

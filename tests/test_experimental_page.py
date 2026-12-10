@@ -85,6 +85,49 @@ def test_the_summary_through_the_cache_is_a_switch_off_as_it_comes(page):  # noq
     assert page.evaluate("window.uiErrors") == []
 
 
+
+def test_reading_sites_through_chrome_is_a_section_off_as_it_comes(page):  # noqa: F811
+    """The network server's rendering: a switch and nothing to set up (leanpage comes with the app);
+    the user's own server and its key wait under "Advanced", a key that never comes back to the page."""
+    open_experimental(page)
+    section = page.locator('[data-experiment="web_render"]')
+    expect(section).to_contain_text('Чтение сайтов через скрытый Chrome')
+    expect(section).to_contain_text('проходит ту же проверку адресов')
+    switch = page.locator('#toggle-web_render')
+    expect(switch).not_to_be_checked()
+    expect(page.locator('#setting-web_render_url, #setting-web_render_key')).to_have_count(0)
+    switch.check()
+    expect(section.locator('.experiment-body')).to_be_visible()
+    # Switched on, it works as it is: the own server's fields stay folded away.
+    more = section.locator('[data-render-more]')
+    expect(more.locator('summary')).to_have_text('Дополнительно: свой сервер отрисовки')
+    expect(more).not_to_have_attribute('open', '')
+    expect(page.locator('#setting-web_render_url')).not_to_be_visible()
+    more.locator('summary').click()
+    expect(page.locator('#setting-web_render_url')).to_have_value('')
+    expect(more).to_contain_text('Пусто — работает встроенный Chrome')
+    expect(page.locator('#setting-web_render_key')).to_have_attribute('type', 'password')
+    expect(page.locator('#toggle-clear_web_render_key')).to_have_count(0)  # nothing saved to forget
+    page.locator('#setting-web_render_url').fill('http://192.168.1.20:3002')
+    page.locator('#setting-web_render_key').fill('fc-key')
+    page.locator('[data-action="save-settings"]').click()
+    saved = wait_call(page, "save_settings", lambda args: args.get("web_render") is True)
+    assert saved["web_render_url"] == "http://192.168.1.20:3002" and saved["web_render_key"] == "fc-key"
+    assert saved["script_guard"] == "off" and saved["compact_through_cache"] is False
+    # A server is set: "Advanced" opens by itself and shows it.
+    open_experimental(page)
+    expect(page.locator('#toggle-web_render')).to_be_checked()
+    expect(page.locator('[data-render-more]')).to_have_attribute('open', '')
+    expect(page.locator('#setting-web_render_url')).to_have_value('http://192.168.1.20:3002')
+    expect(page.locator('#setting-web_render_key')).to_have_value('')
+    expect(page.locator('#setting-web_render_key')).to_have_attribute('placeholder', '•••••• сохранён')
+    page.locator('#toggle-clear_web_render_key').check()
+    page.locator('[data-action="save-settings"]').click()
+    saved = wait_call(page, "save_settings", lambda args: args.get("clear_web_render_key") is True)
+    assert saved["web_render"] is True
+    assert page.evaluate("window.uiErrors") == []
+
+
 def test_what_was_taken_out_is_told_under_the_answer(page):  # noqa: F811
     page.locator('[data-action="session"]').click()
     page.evaluate("""() => { const s = window.__fixture.session;

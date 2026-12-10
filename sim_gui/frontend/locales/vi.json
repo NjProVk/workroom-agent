@@ -692,7 +692,9 @@
     "The queue is running already": "Hàng đợi đang chạy rồi",
     "Wait for the turn to end first": "Hãy đợi lượt kết thúc trước",
     "An address starts with http:// or https://": "Địa chỉ bắt đầu bằng http:// hoặc https://",
-    "Choose a project folder first: a library belongs to a project": "Hãy chọn thư mục dự án trước: thư viện thuộc về một dự án"
+    "Choose a project folder first: a library belongs to a project": "Hãy chọn thư mục dự án trước: thư viện thuộc về một dự án",
+    "Rendering pages: the server address starts with http:// or https://, without a login in it": "Kết xuất trang: địa chỉ máy chủ bắt đầu bằng http:// hoặc https:// và không chứa thông tin đăng nhập",
+    "Rendering pages: the key is one line without spaces": "Kết xuất trang: khóa là một dòng không có dấu cách"
   },
   "channelTexts": {
     "Answer the agent from here": "Trả lời tác tử từ đây",
@@ -1054,6 +1056,15 @@
   "mobileViewOnlyHelp": "Từ điện thoại không thể duyệt, viết, dừng hay hoàn tác gì cả.",
   "mobileSaveFirst": "Hãy lưu cài đặt: trang sẽ bắt đầu chạy cùng với chúng.",
   "mobileWarning": "Trang dùng HTTP thường và dành cho mạng riêng của bạn, không phải cho internet. Ai cầm điện thoại đã ghép nối đều thấy các cuộc trò chuyện và, trừ khi điện thoại chỉ được xem, có thể trả lời yêu cầu cấp quyền.",
+  "renderTitle": "Đọc trang web qua Chrome ẩn",
+  "renderHelp": "Yêu cầu web của tác nhân (máy chủ MCP network đi kèm ứng dụng) có thể mở trang trong một Chrome ẩn chạy các script của trang: dành cho trang trả về trống hoặc đòi JavaScript. Mọi yêu cầu mà trang đó gửi đều qua cùng bước kiểm tra địa chỉ như yêu cầu của chính tác nhân. Chrome khởi động khi có trang đầu tiên như vậy, không dùng card đồ họa, và đóng sau hai phút không dùng.",
+  "renderMore": "Nâng cao: máy chủ kết xuất của riêng bạn",
+  "renderUrl": "Địa chỉ máy chủ",
+  "renderUrlHelp": "Chỉ khi bạn chạy leanpage serve hoặc Firecrawl trên máy tính hoặc máy chủ khác: khi đó trang được kết xuất ở đó thay vì trong Chrome trên máy này. Để trống: dùng Chrome tích hợp, không cần thiết lập gì. Ví dụ: http://192.168.1.20:3002. Ứng dụng kiểm tra địa chỉ trang; các yêu cầu do trang gửi sẽ do máy chủ đó kiểm tra.",
+  "renderKey": "Khóa máy chủ",
+  "renderKeyHelp": "Nếu máy chủ của bạn yêu cầu (Authorization: Bearer). Được lưu như khóa API và chỉ đưa cho máy chủ mạng.",
+  "renderKeySaved": "đã lưu",
+  "renderKeyClear": "Xóa khóa đã lưu",
   "phonePairHelp": "Nhập mã hiện trên máy tính: Cài đặt → Thử nghiệm → Trang cho điện thoại.",
   "phonePairButton": "Kết nối",
   "phoneChats": "Trò chuyện",

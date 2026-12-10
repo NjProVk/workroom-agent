@@ -6,6 +6,19 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Experimental, “Reading sites through a hidden Chrome” (off): the network server's
+  `http_request` gets `render`, which opens a page in a hidden Chrome that runs its scripts
+  (leanpage). Every connection the page makes goes through a relay on this computer that checks
+  it as the agent's own requests are checked and connects to the addresses it checked: scripts,
+  frames and redirects reach neither cloud metadata nor this computer and the local network
+  without the user's permission, and a name cannot answer differently to the browser. Chrome
+  starts with the first such page, without the GPU, and closes after two minutes idle; while the
+  setting is off the tool's description is the same as before. Nothing to set up: leanpage comes
+  with the app. Under “Advanced”, instead of that Chrome, the user's own server with Firecrawl's
+  API (`leanpage serve` on another machine, Firecrawl) and its key.
+
 ### Changed
 
 - A finished agent turn stays in the history whole by default (Settings → Agent, “Do not shrink the
@@ -19,6 +32,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- The network server read a page with a table inside a table (any Wikipedia article) as
+  “Error: IndexError”; such tables are now read without the column padding.
 - Lines in Schemes go round the blocks instead of under them, and a link's words sit on a free
   part of its line, over the blocks: a block no longer hides how the work gets to the next one.
 - The notebook's pencil opens the note under “Edit note” (it said “Add a note”), and a note is

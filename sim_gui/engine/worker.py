@@ -717,6 +717,9 @@ class Worker:
         # A chat on a branch of its own works in another folder: its notebook is the project's.
         self.home_project = Path(command.get("home_project") or project)
         self.search_keys = (command.get("secrets") or {}).get("search_keys") or {}
+        # Settings -> Experimental: the key of the user's own page-rendering server, for the
+        # network server's environment only (sim_gui/services/mcp.py, network_env).
+        self.render_key = str((command.get("secrets") or {}).get("render_key") or "")
         from sim_gui.services.changes import ChangeTracker
         from sim_gui.services.outputs import Outputs
         self.outputs = Outputs(runtime, project)
