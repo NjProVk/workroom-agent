@@ -244,8 +244,11 @@ def usage_of(data):
         prompt = timings["prompt_n"] + (cached or 0)
         completion = timings.get("predicted_n")
         if prompt > 0:
+            speed = timings.get("predicted_per_second")
             return {"prompt": prompt, "completion": completion if isinstance(completion, int) else 0,
-                    "cached": cached, "fresh": timings["prompt_n"] if cached is not None else None}
+                    "cached": cached, "fresh": timings["prompt_n"] if cached is not None else None,
+                    # The server's own speed of writing: the only figure there is for a short answer.
+                    **({"speed": round(float(speed), 1)} if isinstance(speed, (int, float)) and speed > 0 else {})}
     usage = data.get("usage")
     if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int) and usage["prompt_tokens"] > 0:
         completion = usage.get("completion_tokens")
@@ -331,6 +334,17 @@ def cache_facts(body):
 def cache_cause(body):
     """Why this request may not find the server's cache (see cache_facts)."""
     return cache_facts(body)["cause"]
+
+
+def call_facts(body):
+    """Whose call this is and why its cache may be gone; the goal check is the app's own."""
+    if GOAL_CHECK.get():
+        return {"agent": agent_key(), "check": True}
+    if summarizing():
+        # A compaction's summary is a request of its own (no tools, its own system prompt). Taken
+        # for the agent's last request, it made the next one say "the tool list changed".
+        return {"agent": agent_key(), "summary": True}
+    return {"agent": agent_key(), **cache_facts(body)}
 
 
 def settled_cause(cause, kept, cached):
@@ -433,10 +447,12 @@ class StreamState:
         self.reported = False
 
     def report(self):
-        """The call's token counts, handed on once."""
+        """The call's token counts, handed on once. reasoned: the answer began with reasoning, which
+        the next turn does not send back, so the server finds nothing of this answer in its cache."""
         if self.usage and self.url is not None and not self.reported:
             self.reported = True
-            USAGE.report(self.url, self.usage, self.meta)
+            reasoned = bool(self.reasoning) or self.content.lstrip().startswith("<think>")
+            USAGE.report(self.url, {**self.usage, "reasoned": reasoned}, self.meta)
 
     def mark(self, name, now):
         self.marks.setdefault(name + "_start", now)
@@ -798,11 +814,7 @@ def patch(httpx, gate):
         except Exception:
             pass
 
-    def facts(body):
-        """Whose call this is and why its cache may be gone; the goal check is the app's own."""
-        if GOAL_CHECK.get():
-            return {"agent": agent_key(), "check": True}
-        return {"agent": agent_key(), **cache_facts(body)}
+    facts = call_facts
 
     def send(self, request, *args, **kwargs):
         if not generation(request) or not is_main(request) or side_request():

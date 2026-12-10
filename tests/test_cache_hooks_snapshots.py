@@ -262,8 +262,11 @@ def test_the_hunk_review_sees_patches_and_dry_run_as_the_tool_reads_it(tmp_path,
     # dry_run="false" skipped the review although the tool wrote the file; apply_patch was never
     # reviewed at all.
     from agent_sim.core import config
+    from agent_sim.tools import file_tools
     from sim_gui.engine.hunk_review import HunkReview
     monkeypatch.setattr(config, "get_files_base_path", lambda: tmp_path)
+    # The file tools keep their own name for it, taken when they were first imported.
+    monkeypatch.setattr(file_tools, "get_files_base_path", lambda: tmp_path)
     (tmp_path / "a.py").write_text("one\ntwo\n", encoding="utf-8")
     asked = []
 

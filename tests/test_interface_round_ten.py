@@ -524,3 +524,80 @@ def test_a_dropdown_reads_in_the_size_of_the_fields_beside_it(page):  # noqa: F8
     size = lambda node: node.evaluate("node => parseFloat(getComputedStyle(node).fontSize)")  # noqa: E731
     assert abs(size(trigger) - size(field)) < 0.5
     assert trigger.get_attribute('aria-label')
+
+
+MCP_ARGS = {"title": "Парсер падает на пустом файле", "body": "Шаг 1: создать пустой файл.\nШаг 2: запустить парсер.\n" + "Подробности. " * 60,
+            "labels": ["bug", "parser", "regression"], "assignee": "elena", "priority": 1}
+
+
+def test_an_mcp_approval_shows_what_is_approved_whole(page):  # noqa: F811
+    # As the worker sends it (tests/test_turn_support.py): the call's arguments are the card's last rows.
+    from sim_gui.engine.turn_support import question_view
+    call = {"server": "tracker", "tool": "create_ticket", "args": MCP_ARGS}
+    message = ("MCP: подтверждение\nИнструмент: create_ticket · вызов #call_05\n\nMCP: tracker / create_ticket\n" + str(MCP_ARGS)[:300] +
+               "\n\ny — выполнить один раз · n — отказать\na / allowed — разрешить этот инструмент до конца сессии\nr — отказать и написать причину для агента")
+    open_chat(page)
+    page.evaluate("""(q) => { const s = window.__fixture.session; s.status = 'waiting'; s.question = q; window.__fixture.emit(); }""",
+                  {"id": "q-mcp", "kind": "tool_confirm", "message": message, "view": question_view(message, None, call), "mcp": call})
+    card = page.locator('#question')
+    names = card.locator('.question-facts .question-arg dt')
+    expect(names).to_have_text(list(MCP_ARGS))
+    values = card.locator('.question-facts .question-arg dd')
+    assert values.nth(1).evaluate("node => node.textContent") == MCP_ARGS["body"]  # every line of it, to the end
+    assert values.nth(1).evaluate("node => getComputedStyle(node).whiteSpace") == "pre-wrap"
+    expect(values.nth(3)).to_have_text('elena')
+    expect(values.nth(4)).to_have_text('1')
+    assert "{'title'" not in card.inner_text()
+    # Nothing runs past the card's edge, and the buttons stay in sight.
+    assert card.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    expect(card.locator('[data-action="answer"][data-value="y"]')).to_be_in_viewport()
+
+
+def test_a_typed_questions_second_button_says_what_it_does(page):  # noqa: F811
+    open_chat(page)
+    ask = "(q) => { const s = window.__fixture.session; s.status = 'waiting'; s.question = q; window.__fixture.emit(); }"
+    page.evaluate(ask, {"id": "q-ask", "kind": "text", "message": "Удалить old_config.ini?", "options": ["Удалить", "Оставить"]})
+    card = page.locator('#question')
+    skip = card.locator('[data-action="answer"][data-value=""]')
+    expect(skip).to_have_text('Не отвечать')
+    assert 'продолжит сам' in skip.get_attribute('title')
+    expect(card).not_to_contain_text('Отмена')
+    skip.click()
+    answer = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'answer').at(-1).args")
+    assert answer["question_id"] == "q-ask" and answer["value"] == ""
+    # A guard's card: no answer does what the settings say for nobody answering in time.
+    page.evaluate(ask, {"id": "q-guard", "kind": "text", "message": "Ход идёт 30 минут.", "options": ["Продолжить", "Остановить"],
+                        "source": "turn_limit", "timeout": 120})
+    expect(page.locator('#question[data-id="q-guard"]')).to_be_visible()
+    assert 'без ответа вовремя' in card.locator('[data-action="answer"][data-value=""]').get_attribute('title')
+    # The reason of a refusal is the app's own question: named so, with buttons that say what they do.
+    page.evaluate(ask, {"id": "q-reason", "kind": "text", "message": "Причина отказа для агента (Enter — без пояснения)", "purpose": "deny_reason"})
+    expect(page.locator('#question[data-id="q-reason"]')).to_be_visible()
+    expect(card.locator('.question-header')).to_contain_text('Отклонить с пояснением')
+    expect(card.locator('.question-body')).to_have_text('Напиши агенту, почему нет и что сделать вместо этого.')
+    expect(card.locator('[data-action="answer"][data-value="text"]')).to_have_text('Отклонить')
+    expect(card.locator('[data-action="answer"][data-value=""]')).to_have_text('Без пояснения')
+    card.locator('#question-answer').fill('используй тестовую базу')
+    card.locator('#question-answer').press('Enter')
+    answer = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'answer').at(-1).args")
+    assert answer["question_id"] == "q-reason" and answer["value"] == "используй тестовую базу"
+
+
+def test_a_board_card_that_shows_only_part_is_opened_not_approved(page):  # noqa: F811
+    from test_interface_additions import setting
+    setting(page, task_queue=True, task_board=True)
+    page.evaluate("""() => { const id = window.__fixture.session.id; window.__fixture.board = { queue_on: true, queue: [], working: [], done: [],
+      waiting: [{ id: 'q1', title: 'Короткая', project: 'shop-api', branch: '',
+          question: { id: 'qa', kind: 'approval', title: 'Выполнить команду?', detail: 'git push', partial: false } },
+        { id: id, title: 'Тикет', project: 'shop-api', branch: '',
+          question: { id: 'qb', kind: 'approval', title: 'MCP: подтверждение', detail: 'tracker / create_ticket · Парсер падает', partial: true } }] }; }""")
+    page.locator('#tasks-link').click()
+    cards = page.locator('.board-card.ask')
+    expect(cards).to_have_count(2)
+    expect(cards.nth(0).locator('[data-action="board-answer"][data-value="y"]')).to_have_text('Разрешить')
+    # Part of the call is out of sight: no approving from here; the chat shows it all, refusing stays.
+    expect(cards.nth(1).locator('[data-action="board-answer"][data-value="y"]')).to_have_count(0)
+    expect(cards.nth(1).locator('[data-action="board-answer"][data-value="n"]')).to_have_text('Отклонить')
+    cards.nth(1).locator('button[data-action="tasks-open"]').click()
+    expect(page.locator('.tasks-modal, .modal-overlay')).to_have_count(0)
+    expect(page.locator('#session-topline')).to_be_visible()

@@ -29,6 +29,12 @@ _session_scoped_calls: set[tuple[Callable[..., Any], str]] = set()
 _active_prompts = 0
 
 DENIED = "The user declined this action."
+# After every refusal: it is about the result, not about the one tool that asked. Without this a
+# model takes "declined" for an obstacle and writes the same file with a shell command.
+NO_WORKAROUND = ("This is the user's decision, not an error. Do not get the same result another way: not with "
+                 "another tool, a shell command, a script, a patch, a background task or a subagent. Go on with "
+                 "the rest of the task without it; if the task cannot be done without it, tell the user what is "
+                 "left undone or ask them how to proceed.")
 # Facts a question carries for the host program beside its text: the local address a card can
 # allow always ({"local_address": "host:port"}).
 QUESTION_EXTRA: ContextVar[dict | None] = ContextVar("question_extra", default=None)
@@ -55,19 +61,26 @@ def prompt_transaction():
 class ConfirmationDecision:
     approved: bool
     reason: str = ""
+    # The question never reached the user (a background subagent, a console that cannot ask):
+    # the reason is the program's, not the user's.
+    unasked: bool = False
 
     def __bool__(self) -> bool:
         return self.approved
 
 
 def denial_message(decision, message: str) -> str:
-    """A plain n leaves the message as it is; a reason (r) goes back to the model with it."""
+    """What the model reads after a refusal: a plain n says the result is not wanted by any other
+    way either; a reason (r) goes back to the model with it."""
     reason = getattr(decision, "reason", "").strip()
+    if getattr(decision, "unasked", False):
+        return f"The action was not carried out: {reason}" if reason else message
     if not reason:
-        return message
+        return f"{message}\n{NO_WORKAROUND}"
     return (f"{message}\nThe user's reason or instruction: {reason}\n"
-            "The action was not carried out. Take this instruction into account as you continue the "
-            "original task; do not repeat the refused call unchanged.")
+            "The action was not carried out. Follow this instruction as you continue the original task. Do not "
+            "repeat the refused call unchanged, and do not get its result another way unless the instruction "
+            "asks for that.")
 
 
 def text_of(value: str | None, **params) -> str:
@@ -137,7 +150,7 @@ def _confirm_action(message, title, default, is_allowed, allow_session, session_
     from agent_sim.core.permissions import get_permission_context
 
     if get_permission_context().avoid_permission_prompts:
-        return ConfirmationDecision(False, "A background subagent cannot ask the user for permission.")
+        return ConfirmationDecision(False, "A background subagent cannot ask the user for permission.", unasked=True)
 
     choices = ["y", "n", "a", "r"] if allow_session else ["y", "n", "r"]
     legend = t("confirm.legendOnce")
@@ -165,7 +178,13 @@ def _confirm_action(message, title, default, is_allowed, allow_session, session_
                                   f"{title}\n{message}\n\n{legend}", default, check=is_allowed)
         if handled:
             def read_reason():
-                _, reason = request("text", t("confirm.reasonForAgent"))
+                # The host hears what this typed question is for: the reason of a refusal, not a
+                # question of the agent's.
+                token = QUESTION_EXTRA.set({"purpose": "deny_reason"})
+                try:
+                    _, reason = request("text", t("confirm.reasonForAgent"))
+                finally:
+                    QUESTION_EXTRA.reset(token)
                 return str(reason or "")
             return decide(answer, read_reason)
         from agent_sim.ui.console import suspend_stream_ui
@@ -180,7 +199,7 @@ def _confirm_action(message, title, default, is_allowed, allow_session, session_
     except (KeyboardInterrupt, EOFError):
         return ConfirmationDecision(False)
     except OSError as exc:
-        return ConfirmationDecision(False, f"The confirmation could not be shown: {exc}")
+        return ConfirmationDecision(False, f"The confirmation could not be shown: {exc}", unasked=True)
 
 
 def ask_text(message: str, options=None) -> str:
@@ -278,8 +297,9 @@ def require_confirmation(
             ctx = dict(bound.arguments)
             permission = check_tool_permission(tool_name, ctx)
             if permission.behavior == "deny":
+                # A rule or the mode refused it, not the user at a card.
                 get_permission_context().denial_count += 1
-                return denial_message(ConfirmationDecision(False, permission.reason), deny_result)
+                return f"Tool call denied: {permission.reason}"
             if is_call_granted(tool_name, ctx) or (permission.behavior == "allow" and permission.explicit):
                 return func(*args, **kwargs)
             # 'a' for normal file editing means the tool for this session, as

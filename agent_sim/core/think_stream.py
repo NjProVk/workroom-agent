@@ -158,6 +158,10 @@ class ThinkStream:
                 self._content(events, self.buffer)
             self.buffer = ""
         self._reset_flags()
+        # What the next step writes is another paragraph of the turn's answer. The record of the
+        # turn used to run the steps together ("...a test run first:All 4 tests pass now.").
+        if self.answer and not self.answer.endswith("\n"):
+            self.answer += "\n\n"
         return events
 
     def feed(self, text: str) -> list:

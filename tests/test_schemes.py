@@ -879,9 +879,10 @@ def test_ask_previous_block_answers_the_tool_or_sends_it_to_the_user(tmp_path, n
 @pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 @pytest.mark.parametrize("slots,cause", [("own", "turn"), ("shared", "")])
 def test_a_blocks_answer_to_a_question_says_why_the_server_read_anew(tmp_path, api, slots, cause):  # noqa: F811
-    """The block asked answers in its own chat, after a turn with a tool call. Only that turn's answer
-    stays in its history, so the new request no longer has the tool call: its answer says so. With
-    one slot for every chat, the asking block's turn took the server's cache meanwhile: it says that."""
+    """The block asked answers in its own chat, after a turn with a tool call. With "Do not shrink
+    the context between messages" off, only that turn's answer stays in its history, so the new
+    request no longer has the tool call: its answer says so. With one slot for every chat, the
+    asking block's turn took the server's cache meanwhile: it says that."""
     held = {}
 
     def usage(request):
@@ -913,7 +914,7 @@ def test_a_blocks_answer_to_a_question_says_why_the_server_read_anew(tmp_path, a
     project.mkdir()
     (project / "notes.txt").write_text("The notes.\n", encoding="utf-8")
     app, bridge, _session = bridge_with_chat(tmp_path, {
-        "language": "en", "mode": "agent", "model": "desktop-fixture", "planning_enabled": False,
+        "language": "en", "mode": "agent", "model": "desktop-fixture", "planning_enabled": False, "keep_turn_tools": False,
         "ollama_host": f"http://127.0.0.1:{api.server_port}/v1", "api_provider": "llamacpp"})
     try:
         saved = bridge.schemes.save({"name": "Notes", "project": str(project), "permission_mode": "bypassPermissions",

@@ -86,15 +86,33 @@ def doing(session) -> dict:
     return {"phase": "thinking" if kind == "thinking" else "writing" if kind == "content" else "starting", "tool": "", "target": ""}
 
 
+PLAN_SHOWN = 2800  # characters of a plan a card away from the computer carries
+
+
+def plan_text(question, limit=PLAN_SHOWN) -> str:
+    """The plan a plan-approval card asks about, for a card away from the computer (the phone, a
+    messenger): as it is written; a longer one says how much of it is left out."""
+    plan = str((question or {}).get("plan") or "").strip()
+    return plan if len(plan) <= limit else plan[:limit] + f"\n… (+{len(plan) - limit})"
+
+
 def asked(question) -> dict:
-    """A chat's open question, as a card shows it."""
+    """A chat's open question, as a card shows it: an approval by its first two facts.
+
+    partial: the card does not show the whole of what would run (a long command is cut; of an MCP
+    call's arguments only the first fit). Such a card is opened in its chat, not approved from here."""
     view = question.get("view") or {}
     text = question.get("kind") == "text"
     title = str(question.get("message") or "") if text else str(view.get("title") or question.get("message") or "")
     rows = view.get("rows") or []
-    detail = "" if text else " · ".join(str(value) for _key, value in rows[:2])
+    detail = "" if text else " ".join(" · ".join(str(value) for _key, value in rows[:2]).split())
+    arguments = int(view.get("args") or 0)
+    unseen = arguments > max(0, 2 - (len(rows) - arguments))
+    # A plan is read whole before it is approved, and the card has no room for it.
+    partial = not text and (len(detail) > 200 or unseen or bool(str(question.get("plan") or "").strip()))
     return {"id": question.get("id"), "kind": "text" if text else "approval", "title": " ".join(title.split())[:200],
-            "detail": " ".join(detail.split())[:200], "subagent": str(question.get("subagent_name") or "")[:80]}
+            "detail": detail[:200] + ("…" if len(detail) > 200 else ""), "partial": partial,
+            "subagent": str(question.get("subagent_name") or "")[:80]}
 
 
 def board(bridge) -> dict:

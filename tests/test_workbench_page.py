@@ -132,7 +132,7 @@ def test_the_cards_over_the_field_never_push_it_out_of_the_window(page):  # noqa
     expect(page.locator('#todo-panel')).to_contain_text('Задачи 0/8')
     assert in_window('#prompt') and in_window('#send-button'), page.locator('#prompt').bounding_box()
     assert in_window('#question [data-action="answer"][data-value="y"]')
-    assert page.locator("#conversation-scroll").bounding_box()["height"] >= 70  # a few lines of the chat
+    assert page.locator("#conversation-scroll").bounding_box()["height"] >= 38  # the chat keeps a strip; the card is what is read
     # Opened by hand it stays open for this question, and the field still stays in sight.
     page.locator('#todo-panel [data-action="todo-fold"]').click()
     expect(page.locator('#todo-panel .todo-item')).to_have_count(8)

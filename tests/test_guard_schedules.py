@@ -58,6 +58,24 @@ def test_the_same_call_in_a_row_gets_a_hint_then_a_question():
     assert call(watch, args={"path": "b.py"}) is None and len(worker.asked) == 1
 
 
+def test_a_command_run_again_is_the_same_call_whatever_its_label_says():
+    # A model that numbers its attempts in the description ran one failing command thirty times.
+    worker = FakeWorker(answers=[1])  # "Stop the turn"
+    watch = guard(worker, loop_guard_warn=3, loop_guard_ask=5)
+    run = [call(watch, "run_command", {"cmd_command": "python flaky.py", "description": f"Run flaky.py (attempt {number})",
+                                       "cwd": None}) for number in range(1, 6)]
+    assert run[:4] == [None] * 4 and "3 times in a row" in worker.notes[0]
+    assert run[4]["behavior"] == "deny" and worker.stopped == 1 and len(worker.asked) == 1
+    # Spaces do not make another command; another command, folder or way of running does.
+    same = turn_guard.signature("run_command", {"cmd_command": "python  flaky.py ", "description": "again"})
+    assert same == turn_guard.signature("run_command", {"cmd_command": "python flaky.py", "background": False})
+    assert same != turn_guard.signature("run_command", {"cmd_command": "python flaky.py --verbose"})
+    assert same != turn_guard.signature("run_command", {"cmd_command": "python flaky.py", "cwd": "sub"})
+    assert same != turn_guard.signature("run_command", {"cmd_command": "python flaky.py", "background": True})
+    # Any other tool's description is what the call is about.
+    assert turn_guard.signature("create_ticket", {"description": "a"}) != turn_guard.signature("create_ticket", {"description": "b"})
+
+
 def test_stop_on_an_open_guard_card_is_not_taken_for_the_users_words():
     # Stop answered every open card with "n"; the guard heard it as words of the user's own and the
     # agent went on with a new turn after Stop.
@@ -359,3 +377,20 @@ def test_a_live_engine_hears_the_hint_and_stops_when_stuck(tmp_path, api):
         assert usage["exact"] and usage["read"] == 1200 and usage["calls"] >= 3 and usage["written"] == 30 * usage["calls"]
     finally:
         client.close()
+
+
+def test_the_reason_of_a_refusal_is_asked_as_such(monkeypatch):
+    # "Deny with a reason" asks for the reason with a typed question; the host hears what it is for,
+    # so its card is not drawn as a question of the agent's.
+    from agent_sim.core import confirmation
+    from agent_sim.ui import prompt_bridge
+    asked = []
+
+    def request(kind, message, default=None, check=None):
+        asked.append((kind, dict(confirmation.QUESTION_EXTRA.get() or {})))
+        return True, "r" if kind != "text" else "use the staging database"
+    monkeypatch.setattr(prompt_bridge, "request", request)
+    decision = confirmation._confirm_action("Run it?", "Approval", False, None, lambda: None, "this tool", "red", None)
+    assert not decision and decision.reason == "use the staging database"
+    assert asked == [("tool_confirm", {}), ("text", {"purpose": "deny_reason"})]
+    assert confirmation.QUESTION_EXTRA.get() is None

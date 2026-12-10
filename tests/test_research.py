@@ -368,6 +368,43 @@ def test_only_addresses_the_agent_has_seen_are_opened(tmp_path, monkeypatch):
     assert "excluded in the research settings" in asyncio.run(tool.read_pages(["https://docs.example.org/home"]))
 
 
+def test_a_site_that_wants_the_programs_own_name_gets_it(tmp_path, monkeypatch):
+    # Wikimedia answers 403 to a browser's name sent by a program, and to a tool that does not say
+    # where its makers are found.
+    assert research.TOOL_AGENT.startswith("WorkroomAgent/") and "+https://github.com/" in research.TOOL_AGENT
+    assert research.agent_for("https://sv.wikipedia.org/wiki/Bro") == research.TOOL_AGENT
+    assert research.agent_for("https://upload.wikimedia.org/a.png") == research.TOOL_AGENT
+    assert research.agent_for("https://notwikipedia.org.example.com/") == research.AGENT
+
+    class Strict(Web):
+        def answer(self, request):
+            url = str(request.url)
+            named = request.headers.get("user-agent", "").startswith("WorkroomAgent/")
+            if ("wikipedia.org" in url or "strict.example.org" in url) and not named:
+                self.asked.append(url)
+                return httpx.Response(403, text="Please respect our robot policy")
+            return super().answer(request)
+
+    web = Strict(monkeypatch, {
+        "http://search.lan/": results(("Bridge", "https://en.wikipedia.org/wiki/Bridge", "…"),
+                                      ("Strict", "https://strict.example.org/page", "…"),
+                                      ("Closed", "https://closed.example.org/page", "…")),
+        "https://en.wikipedia.org/wiki/Bridge": "<main><h1>Bridge</h1><p>" + "The bridge opened on 1 July 2000. " * 12 + "</p></main>",
+        "https://strict.example.org/page": "<main><p>" + "A strict site that reads the program's name. " * 12 + "</p></main>",
+        "https://closed.example.org/page": 403})
+    tool = agent(tmp_path)
+    asyncio.run(tool.web_search(["bridge"]))
+    asked = len(web.asked)
+    text = asyncio.run(tool.read_pages(["https://en.wikipedia.org/wiki/Bridge"]))
+    # Asked once, under the app's own name from the start.
+    assert "opened on 1 July 2000" in text and len(web.asked) == asked + 1
+    # Any other site hears a browser's name first, and the app's own after a 403.
+    text = asyncio.run(tool.read_pages(["https://strict.example.org/page"]))
+    assert "A strict site" in text and web.asked.count("https://strict.example.org/page") == 2
+    # A site that refuses both stays refused.
+    assert "Not read: HTTP 403" in asyncio.run(tool.read_pages(["https://closed.example.org/page"]))
+
+
 def test_research_notes_check_quotes_and_outlive_compaction(tmp_path, monkeypatch):
     Web(monkeypatch, {"http://search.lan/": results(("Docs", "https://docs.example.org/timeouts/", "…")),
                       "https://docs.example.org/timeouts": ARTICLE})

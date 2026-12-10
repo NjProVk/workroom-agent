@@ -62,8 +62,14 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
         messages = request.get("messages", [])
         is_plan = any("PLANNING PHASE" in str(message.get("content", "")) for message in messages)
         has_tools = bool(request.get("tools"))
-        has_result = any(message.get("role") == "tool" for message in messages)
-        results = sum(message.get("role") == "tool" for message in messages)
+        # The scripted model acts on the user's latest message: the tool results it counts are the
+        # ones that came after it. Earlier turns stay in the history whole, calls and results (the
+        # default); a subagent's conversation is one task, counted whole.
+        asked = max((index for index, message in enumerate(messages) if message.get("role") == "user"), default=-1)
+        alone = any("You have a separate conversation" in str(message.get("content", "")) for message in messages)
+        turn = messages if alone else messages[asked + 1:]
+        has_result = any(message.get("role") == "tool" for message in turn)
+        results = sum(message.get("role") == "tool" for message in turn)
         # Several tool rounds in one turn, for compaction tests.
         has_result = has_result and results >= getattr(self.server, "tool_rounds", 1)
         if any("handoff summar" in str(message.get("content", "")) for message in messages):
@@ -408,7 +414,10 @@ def test_cancel_stalled_model_keeps_partial_response(tmp_path, api):
         assert time.monotonic() - start < 4
         assert any(event["type"] == "cancelled" for event in client.seen)
         snapshot = json.loads((client.runtime / "memory.json").read_text(encoding="utf-8"))
-        assert any("Interrupted by user" in str(message.get("content")) for message in snapshot["messages"])
+        # The stopped answer stays as it was written, with no mark put inside it.
+        answers = [str(message.get("content")) for message in snapshot["messages"] if message.get("role") in {"assistant", "ai"}
+                   or message.get("type") == "ai"]
+        assert answers and "Interrupted" not in answers[-1]
     finally:
         client.close()
 
@@ -451,8 +460,9 @@ def test_full_access_skips_sandbox_prompts_and_next_message_gets_tool_results(tm
     outside.parent.mkdir(parents=True)
     outside.write_text("заметка снаружи песочницы", encoding="utf-8")
     api.tool_override = ("read_file", {"path": str(outside)})
+    # The digest is for a history that keeps only each turn's answer.
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions",
-                    extra_options={"carry_tool_results": True})
+                    extra_options={"carry_tool_results": True, "keep_turn_tools": False})
     try:
         ready = next(event for event in client.seen if event["type"] == "ready")["payload"]
         assert ready["ctx_limit"] == 32768 and ready["ctx_source"] == "api"
@@ -624,9 +634,9 @@ def test_context_comes_from_the_server_count(tmp_path, api):
         client.send(type="send", text="Again")
         client.until("turn_finished")
         start = next(event["payload"] for event in client.seen if event["type"] == "telemetry" and "ctx_limit" in event["payload"])
-        # The first request of the last turn (1234) plus its answer and the new message; the
-        # last turn's tool results are not in the next request.
-        assert 1234 < start["context_used"] < 1290 and start["context_exact"] is False
+        # The turn stays in the history whole (the default), so the next one starts where the
+        # server counted the last one's end (1290), plus the new message.
+        assert 1290 <= start["context_used"] < 1300 and start["context_exact"] is False
     finally:
         client.close()
 

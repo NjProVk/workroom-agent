@@ -30,10 +30,17 @@ def get_plan_state() -> PlanState:
         return context._plan_state
 
 
-def enter_plan_mode(plan: str = "") -> str:
-    """Enter read-only planning; optional plan text is saved in the session directory."""
+def _begin(state: PlanState) -> None:
+    """A new plan record: its id and its file in the session directory (the caller holds the lock)."""
     from agent_sim.core.tool_results import get_session_dir
 
+    state.identifier = uuid.uuid4().hex[:12]
+    state.path = get_session_dir() / "plans" / f"{state.identifier}.md"
+    state.content = ""
+
+
+def enter_plan_mode(plan: str = "") -> str:
+    """Enter read-only planning; optional plan text is saved in the session directory."""
     context, state = get_permission_context(), get_plan_state()
     if context.avoid_permission_prompts:
         return "Subagents cannot enter plan mode. Return your proposal to the parent."
@@ -41,10 +48,8 @@ def enter_plan_mode(plan: str = "") -> str:
         if context.mode != "plan":
             context.pre_plan_mode = context.mode
         context.mode = "plan"
-        if state.status not in {"draft", "pending_approval"}:
-            state.identifier = uuid.uuid4().hex[:12]
-            state.path = get_session_dir() / "plans" / f"{state.identifier}.md"
-            state.content = ""
+        if state.status not in {"draft", "pending_approval"} or state.path is None:
+            _begin(state)
         if plan.strip():
             state.content = plan.strip()
         state.status = "draft"
@@ -66,21 +71,31 @@ def _approve(state: PlanState) -> str:
 
 def exit_plan_mode(approved_plan: str) -> str:
     """Save finished plan text and request explicit human approval before allowing changes."""
-    from agent_sim.core.confirmation import confirm_action, denial_message
+    from agent_sim.core.confirmation import QUESTION_EXTRA, confirm_action, denial_message
 
     context, state = get_permission_context(), get_plan_state()
-    if context.mode != "plan" or state.path is None:
+    if context.mode != "plan":
         return "Enter plan mode before submitting a plan."
     if context.avoid_permission_prompts:
         return "Subagents cannot request plan approval. Return the plan to the parent."
     if not approved_plan.strip():
         return "The plan must contain a concrete proposal before requesting approval."
     with _lock:
+        if state.path is None or state.status not in {"draft", "pending_approval"}:
+            # The host program switched plan mode on itself (a mode picker): nothing began a record.
+            _begin(state)
         state.content = approved_plan.strip()
+        state.path.parent.mkdir(parents=True, exist_ok=True)
         state.path.write_text(state.content + "\n", encoding="utf-8")
         state.status = "pending_approval"
-    decision = confirm_action(t("plan.approve", id=state.identifier, path=state.path, plan=state.content),
-                              title=t("plan.approveTitle"), default=False)
+    # A host program shows the plan as it is written (lists, code), not as lines of a console text.
+    token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "purpose": "plan", "plan": state.content,
+                                "plan_id": state.identifier})
+    try:
+        decision = confirm_action(t("plan.approve", id=state.identifier, path=state.path, plan=state.content),
+                                  title=t("plan.approveTitle"), default=False)
+    finally:
+        QUESTION_EXTRA.reset(token)
     if not decision:
         return denial_message(decision, f"Plan {state.identifier} was not approved. Plan mode remains active; no changes are permitted.")
     with _lock:

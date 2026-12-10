@@ -18,6 +18,9 @@ import time
 from urllib.parse import parse_qsl, quote, urljoin, urlsplit, urlunsplit
 import uuid
 
+from sim_gui.services.updates import REPOSITORY
+from sim_gui.version import VERSION
+
 FRESH = ("day", "week", "month", "year")
 TOKEN = re.compile(r"\{(query|count|freshness|lang|key)\}")
 # A query parameter whose whole value is one placeholder: left out when that value is empty.
@@ -26,8 +29,11 @@ LANG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z]{2,4})?")
 URL_IN_TEXT = re.compile(r"https?://[^\s<>\"'`\]\[)(}{|\\^]+")
 AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
          "Chrome/126.0 Safari/537.36")
-# Sites that turn away a browser's name from a program ask for the program's own.
-TOOL_AGENT = "WorkroomAgent/1.0 (desktop research tool)"
+# Sites that turn away a browser's name from a program ask for the program's own: what it is and
+# where its makers are found. Wikimedia answers 403 to everything else, a browser's name included.
+TOOL_AGENT = f"WorkroomAgent/{VERSION} (+https://github.com/{REPOSITORY}; desktop research tool)"
+OWN_NAME_SITES = ("wikipedia.org", "wikimedia.org", "wiktionary.org", "wikidata.org", "wikibooks.org", "wikiquote.org",
+                  "wikisource.org", "wikivoyage.org", "wikinews.org", "wikiversity.org", "mediawiki.org")
 MAX_SERVICES = 12
 MAX_PROFILES = 20
 PAGE_BYTES = 3_000_000
@@ -656,6 +662,22 @@ class Blocked(Exception):
 
 
 PLAIN_HEADERS = {"user-agent", "accept", "accept-language"}
+
+
+def agent_for(url) -> str:
+    """The name the app gives when it asks a site for a page or a file."""
+    host = (urlsplit(str(url)).hostname or "").lower()
+    return TOOL_AGENT if any(host == site or host.endswith("." + site) for site in OWN_NAME_SITES) else AGENT
+
+
+async def fetch_page(client, url, accept, **options):
+    """A page or a file for the reader. A site that refuses a browser's name from a program (403) is
+    asked once more under the program's own name; that is saying who asks, not a way around a refusal."""
+    agent = agent_for(url)
+    answer = await fetch(client, url, headers={"User-Agent": agent, "Accept": accept}, **options)
+    if answer["status"] == 403 and agent != TOOL_AGENT:
+        answer = await fetch(client, url, headers={"User-Agent": TOOL_AGENT, "Accept": accept}, **options)
+    return answer
 
 
 async def fetch(client, url, *, method="GET", headers=None, content=None, limit=PAGE_BYTES, allowed=None):

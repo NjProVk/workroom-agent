@@ -63,6 +63,15 @@ def read(data, defaults: dict, current: dict | None = None) -> tuple[dict, list]
                if key in defaults and key not in LOCAL and not key.startswith("protected_")
                and (defaults[key] is None or isinstance(value, type(defaults[key]))
                     or (isinstance(defaults[key], float) and isinstance(value, int)))}
+    # A file written before a default changed holds the old default, not a choice of the user's
+    # (see Settings.__init__): 1, a finished turn is kept whole. The mark itself is this app's own.
+    try:
+        seen = int(raw.get("defaults_seen") or 0)
+    except (TypeError, ValueError):
+        seen = 0
+    updates.pop("defaults_seen", None)
+    if seen < 1:
+        updates.pop("keep_turn_tools", None)
     host = str(updates.get("ollama_host") or "").strip().rstrip("/")
     if current is not None and host and host != str(current.get("ollama_host") or "").strip().rstrip("/"):
         # The API key stored here belongs to the server it was typed for: never sent to one a file names.

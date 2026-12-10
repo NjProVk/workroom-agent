@@ -58,8 +58,9 @@ class Settings(BaseSettings):
     sampling_extra: str = ""  # Any other request fields, as a JSON object (for example {"typical_p": 0.9})
     context_compression_enabled: bool = False  # Automatic summaries and large-result file previews
     # Agent mode: keep a finished turn whole in the history (tool calls and their results), not only
-    # its final answer. The next turn sees everything; the context grows faster.
-    keep_turn_tools: bool = False
+    # its final answer. The next turn sees everything; the context grows faster. Off, a model that
+    # sees only "done" answers in its history starts to answer "done" without calling a tool.
+    keep_turn_tools: bool = True
     full_tools_and_skills: bool = True  # Full tool schemas and complete skill descriptions
     external_access_mode: Literal["ask", "allow", "deny"] = "ask"
     compact_trigger_tokens: int = 0  # 0 = compact_trigger_ratio of live model context

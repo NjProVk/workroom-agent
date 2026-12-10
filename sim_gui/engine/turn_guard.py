@@ -39,7 +39,18 @@ DEFAULTS = {"turn_limit_enabled": False, "turn_limit_minutes": 30, "turn_limit_c
             "loop_guard_timeout": 300, "language": "en"}
 
 
+# Tools that run a command line, and their argument that only labels the call for the reader. A
+# model that numbers its attempts there ("attempt 7") never repeated itself, and thirty runs of
+# one failing command went by unnoticed.
+COMMAND_TOOLS = {"run_command", "terminal_run", "ssh_run_command"}
+LABELS = {"description"}
+
+
 def signature(name, args):
+    """What makes two calls the same call: the tool and what it is asked to do."""
+    if name in COMMAND_TOOLS and isinstance(args, dict):
+        args = {key: " ".join(value.split()) if key in {"cmd_command", "command"} and isinstance(value, str) else value
+                for key, value in args.items() if key not in LABELS and value not in (None, "", False)}
     try:
         return name, json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
     except (TypeError, ValueError):

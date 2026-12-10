@@ -24,7 +24,7 @@ from .channel_hub import ChannelHub
 from .webhooks import WebhookServer
 from .schemes import SchemeRunner
 from .services.settings import DEFAULTS, Settings, atomic_json
-from .services.store import Store, now, apply_event, backup_sessions
+from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
 from .services import workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
@@ -2885,8 +2885,15 @@ class Bridge(QObject):
         last["complete"] = False
         prompt = request
         if partial:
-            prompt = ("Your previous answer was interrupted. Continue exactly where it stopped, without repeating "
-                      f"finished parts.\n\nOriginal request:\n{request[:4000]}\n\nThe answer so far ended with:\n{partial[-4000:]}")
+            # Where the answer stood: what the continuation repeats at the seam is taken out at its end.
+            written = [index for index, block in enumerate(last["blocks"]) if block["type"] == "content"]
+            last["continued"] = {"block": written[-1], "length": len(last["blocks"][written[-1]]["text"])}
+            # The answer so far is in the conversation already; its last lines only show the place.
+            prompt = ("Your previous answer was stopped before it was finished. Continue it from the exact place where "
+                      "it stops: your first words are the ones that come next, even in the middle of a sentence. Do "
+                      "not repeat what is already written, do not start again from the beginning, and add no heading, "
+                      "note or mark about the interruption: write only the continuation.\n\n"
+                      f"The request was:\n{request[:4000]}\n\nThe answer so far ends with:\n{partial[-600:]}")
         return self.send_message({**args, "text": prompt or "Continue.", "continuation": True})
 
     def live_tools(self, args):
@@ -3334,6 +3341,9 @@ class Bridge(QObject):
         lines += [f"{key}: {str(value)[:2500 if key == '$' else 400]}" for key, value in rows]
         if not rows:
             lines.append(str(question.get("message") or "").strip()[:2000])
+        from .task_queue import plan_text
+        if plan_text(question):
+            lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
         sid, qid, key = session["id"], question.get("id"), secrets.token_urlsafe(6)
         self.telegram_buttons[key] = {"sid": sid, "qid": qid, "choices": None, "message_id": None}
         markup = notifications.buttons([[(text("telegramApprove"), f"a:{key}:y"), (text("telegramDeny"), f"a:{key}:n")]])
@@ -3526,6 +3536,16 @@ class Bridge(QObject):
                                    "version": int((session.get("research") or {}).get("version") or 0) + 1}
             self.mark(session)
             return
+        if event["type"] == "permission_mode":
+            # The engine changed the mode itself (a plan approved, the agent entered plan mode): the
+            # chat's own mode follows, for its picker and for the messages the app sends by itself.
+            mode = event.get("payload")
+            if mode in {"default", "plan", "acceptEdits", "bypassPermissions"} and session["options"].get("permission_mode") != mode:
+                session["options"]["permission_mode"] = mode
+                if identifier in self.process_options:
+                    self.process_options[identifier]["permission_mode"] = mode
+                self.mark(session, True)
+            return
         if event["type"] == "turn_usage":
             # What this turn read and wrote: shown beside its answer.
             payload = event.get("payload") or {}
@@ -3533,6 +3553,8 @@ class Bridge(QObject):
             if answer is not None:
                 answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache", "slips")
                                    if key not in ("cache", "slips") or payload.get(key)}
+                if isinstance(payload.get("tools"), int):
+                    answer["usage"]["tools"] = payload["tools"]  # 0: the answer came without one tool call
                 # The model that wrote it, for the statistics by model.
                 model = (session.get("stats") or {}).get("model")
                 if model:
@@ -3652,6 +3674,10 @@ class Bridge(QObject):
                               str(payload.get("reason") or ""), str(payload.get("error") or ""))
             return
         retrying = False
+        if event["type"] == "turn_finished":
+            continued = next((row for row in reversed(session["messages"]) if row.get("continued")), None)
+            if continued is not None and mend_continuation(continued):
+                self.published.pop(identifier, None)  # text the page already has changed: it takes the chat whole
         if event["type"] == "turn_finished":
             failure = self.network_failed.pop(identifier, None)
             if failure:

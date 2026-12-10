@@ -93,14 +93,72 @@ CALL_ID = re.compile(r"\s*·\s*[^·#\n]{1,24}#\S+")
 COMMAND_SHOWN = 4000  # characters of a command a card shows; a longer one says how much is left
 
 
-def question_view(message, command=None):
+def shown_argument(value):
+    """One argument of a call as the card shows it: text as written, anything else as JSON; a very
+    long one is cut, with how much is left said."""
+    if isinstance(value, str):
+        text = value or '""'
+    else:
+        text = json.dumps(value, ensure_ascii=False, default=str)
+        if len(text) > 80 and isinstance(value, (dict, list)):
+            text = json.dumps(value, ensure_ascii=False, indent=2, default=str)
+    return text if len(text) <= COMMAND_SHOWN else text[:COMMAND_SHOWN] + f"\n… (+{len(text) - COMMAND_SHOWN})"
+
+
+def question_view(message, command=None, mcp=None, call=None, reason="", plan=None, plan_id=""):
     """The engine writes approvals for a console: key legends, reset commands, call ids.
     The card keeps the facts; what each key does becomes the matching button's tooltip.
 
     command: the command the call will really run, from its own arguments. It is taken out of the
     console text and shown whole as the first fact ("$"): the clean-up below (call ids, the
-    /permissions hint, repeated lines) must never hide a line of what will run."""
+    /permissions hint, repeated lines) must never hide a line of what will run.
+
+    mcp: the MCP call being approved ({"server", "tool", "args"}). The console text shows its
+    arguments as one line cut at 300 characters; the card gets every argument whole, one fact each
+    (the last "args" rows), so nothing of what is approved stays out of sight.
+
+    call: the call ({"name", "args"}) the engine's own card asks about, for a tool with no card of its
+    own (a patch, a console command, a deletion). The card names the tool in its title and shows
+    every argument whole, as the MCP card does; reason: why it is asked, when the engine said.
+
+    plan: the plan a plan-approval card asks about. The page shows it as written; here it only
+    leaves the text, so that its lines are not taken for facts, notes and repeated lines. plan_id:
+    its id, whose line ("Plan 1a2b…") says nothing to the reader and goes too."""
     text = str(message or "")
+    arguments = None
+    own = isinstance(call, dict) and bool(call.get("name"))
+    if own:
+        given = [line for line in text.splitlines() if line.strip()]
+        legend = [line for line in given[1:]
+                  if all(OPTION.match(piece.strip()) for piece in CALL_ID.sub("", line).strip().split(" · "))]
+        text = "\n".join([*given[:1], *legend])
+        # The command is the card's first fact, and what the agent says it is for stands above it.
+        arguments = {key: value for key, value in (call.get("args") if isinstance(call.get("args"), dict) else {}).items()
+                     if not (command and (key == "description" or (key in {"cmd_command", "command"} and str(value) == str(command))))}
+    if plan and str(plan).strip():
+        whole = str(plan).strip()
+        if whole in text:
+            text = text.replace(whole, "", 1)
+        else:  # shown a little differently: its lines go, the first time each stands there
+            left = [line.strip() for line in whole.splitlines() if line.strip()]
+            kept = []
+            for line in text.splitlines():
+                if line.strip() in left:
+                    left.remove(line.strip())
+                else:
+                    kept.append(line)
+            text = "\n".join(kept)
+    if isinstance(mcp, dict) and mcp.get("tool"):
+        # The tool's own approval names the call; another card asked during the call (a local
+        # address) does not, and keeps its own facts.
+        marker = f"MCP: {mcp.get('server') or '?'} / {mcp['tool']}"
+        given = text.splitlines()
+        at = next((index for index, line in enumerate(given) if line.strip() == marker), None)
+        if at is not None:
+            arguments = mcp.get("args") if isinstance(mcp.get("args"), dict) else {}
+            if at + 1 < len(given) and given[at + 1].lstrip().startswith("{"):
+                del given[at + 1]  # the arguments as the console shows them
+            text = "\n".join(given)
     if command:
         command = str(command)
         if command in text:
@@ -137,7 +195,19 @@ def question_view(message, command=None):
     if command:
         shown = command if len(command) <= COMMAND_SHOWN else command[:COMMAND_SHOWN] + f"\n… (+{len(command) - COMMAND_SHOWN})"
         rows.insert(0, ["$", shown])
-    return {"title": title, "rows": rows, "notes": notes, "options": options}
+    if plan_id:
+        notes = [note for note in notes if not note.endswith(str(plan_id))]
+    if own:
+        title = f"{title}: {call['name']}" if title else str(call["name"])
+        if reason:
+            notes.insert(0, str(reason))
+    elif arguments is not None:
+        # The call is named once, by its server and tool; the tool's name alone says nothing more.
+        tool = str(mcp["tool"])
+        rows = [row for row in rows if row[1] != tool and not row[1].endswith("__" + tool)]
+    if arguments is not None:
+        rows += [[str(name), shown_argument(value)] for name, value in arguments.items()]
+    return {"title": title, "rows": rows, "notes": notes, "options": options, "args": len(arguments or ())}
 
 
 def call_command(call):

@@ -332,6 +332,16 @@ code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A plan to approve: every line as written. */
+.ask pre.plan {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--code);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .ask > button {
   display: block;
   width: 100%;

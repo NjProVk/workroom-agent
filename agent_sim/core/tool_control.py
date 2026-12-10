@@ -130,8 +130,9 @@ def cancellation_message(request, call: ToolCallControl):
         content=(
             f"SYSTEM EVENT: Tool '{call.name}' was cancelled by the user.\n"
             f"Reason: {call.reason}\n"
-            "The original task is still active. Do not retry this same tool call automatically. "
-            "Continue using another approach, or explain what is blocked. "
+            "The user stopped it on purpose. Do not run it again: not unchanged, not in the background, and "
+            "not as the same command through another tool. The original task is still active: go on with the "
+            "rest of it without this result, or tell the user what is blocked and ask how to proceed. "
             "Cancellation does not roll back changes already made.\n"
             + (notes or "Client-side waiting was cancelled. External servers or non-cooperative "
                "workers may still be finishing the operation.")

@@ -232,3 +232,44 @@ def test_the_engines_memory_is_cut_at_a_message_not_rebuilt(tmp_path):
     assert cut_memory(path, "continue", 2) is None and cut_memory(path, "never said") is None
     assert cut_memory(path, "task") is None  # a part of a message is not the message
     assert cut_memory(tmp_path / "missing.json", "continue") is None and cut_memory(path, "") is None
+
+
+MCP_PROMPT = """MCP: подтверждение
+Инструмент: create_ticket · вызов #call_051988d809f64e65b0e5ff37
+
+MCP: tracker / create_ticket
+{shown}
+
+y — выполнить один раз · n — отказать
+a / allowed — разрешить этот инструмент до конца сессии (с любыми аргументами)
+r — отказать и написать причину для агента"""
+
+
+def test_an_mcp_approval_shows_every_argument_whole():
+    # The engine's console text carries the arguments as a dict cut at 300 characters; read as a
+    # fact it became a row named "{'title'", and the rest of the call was not shown at all.
+    args = {"title": "Парсер падает на пустом файле", "body": "Шаг 1: создать пустой файл.\nШаг 2: запустить парсер. " + "Подробности. " * 40,
+            "labels": ["bug", "parser"], "assignee": "elena", "priority": 1, "draft": False}
+    call = {"server": "tracker", "tool": "create_ticket", "args": args}
+    view = question_view(MCP_PROMPT.format(shown=str(args)[:300]), None, call)
+    assert view["title"] == "MCP: подтверждение"
+    assert view["rows"][0] == ["MCP", "tracker / create_ticket"]
+    assert view["args"] == 6 and [row[0] for row in view["rows"][1:]] == list(args)
+    shown = dict(view["rows"][1:])
+    assert shown["body"] == args["body"] and shown["assignee"] == "elena"
+    assert shown["priority"] == "1" and shown["draft"] == "false"
+    assert json.loads(shown["labels"]) == ["bug", "parser"]
+    assert not any(key.startswith("{") for key, _value in view["rows"]) and view["notes"] == []
+    assert set(view["options"]) == {"y", "n", "a", "r"}
+    # A very long value is cut with what is left said, like a command; a call with no arguments has none.
+    long = question_view(MCP_PROMPT.format(shown="{'body': '" + "a" * 290), None, {**call, "args": {"body": "a" * 5000}})
+    assert long["rows"][1][1].endswith("… (+1000)") and len(long["rows"][1][1]) < 4100
+    empty = question_view(MCP_PROMPT.format(shown="{}"), None, {**call, "args": {}})
+    assert empty["rows"] == [["MCP", "tracker / create_ticket"]] and empty["args"] == 0
+
+
+def test_another_card_of_an_mcp_call_keeps_its_own_facts():
+    # The local address card is asked during an MCP call too: it is about the address, not the arguments.
+    call = {"server": "network", "tool": "http_request", "args": {"url": "http://192.168.1.20:8080/", "method": "GET"}}
+    view = question_view("Allow a local address?\nAddress: 192.168.1.20:8080\nRequest: GET http://192.168.1.20:8080/", None, call)
+    assert view["rows"] == [["Address", "192.168.1.20:8080"], ["Request", "GET http://192.168.1.20:8080/"]] and not view.get("args")

@@ -243,6 +243,49 @@ def backup_sessions(path: Path) -> list[dict]:
     return list(sessions.values())
 
 
+def seam(before: str, after: str):
+    """How a continued answer joins the part before it: (before, after) to keep, or None when they
+    join as they are. Asked to go on from the exact place, a model often begins with the last words
+    again ("If this" + "If this letter reached you"), and now and then writes the whole answer anew."""
+    start = before.strip()
+    again = after.lstrip()
+    if len(start) >= 40 and again.startswith(start[:300]):
+        return "", again  # written anew from its start: the part it repeats goes
+    held = before.rstrip()
+    for size in range(min(len(held), len(again), 600), 3, -1):
+        if held.endswith(again[:size]) and (size == len(held) or not held[-size - 1].isalnum()):
+            return held, again[size:]
+    return None
+
+
+def mend_continuation(message: dict) -> bool:
+    """An answer the user stopped and then continued (the bridge marks where it stood): what the
+    continuation repeats at the seam is taken out. True when the text before the seam changed."""
+    mark = message.pop("continued", None)
+    blocks = message.get("blocks") or []
+    if not isinstance(mark, dict) or not isinstance(mark.get("block"), int) or not 0 <= mark["block"] < len(blocks):
+        return False
+    first, length = blocks[mark["block"]], int(mark.get("length") or 0)
+    if first.get("type") != "content" or len(first["text"]) < length:
+        return False
+    if len(first["text"]) > length:  # it went on in the same block
+        joined = seam(first["text"][:length], first["text"][length:])
+        if joined is None:
+            return False
+        first["text"] = joined[0] + joined[1]
+        return True
+    later = next((index for index in range(mark["block"] + 1, len(blocks)) if blocks[index].get("type") == "content"), None)
+    # Only reasoning may stand between the two parts: tools mean the agent did more than continue.
+    if later is None or any(block.get("type") != "thinking" for block in blocks[mark["block"] + 1:later]):
+        return False
+    joined = seam(first["text"], blocks[later]["text"])
+    if joined is None:
+        return False
+    blocks[later]["text"] = joined[0] + joined[1]
+    del blocks[mark["block"]]
+    return True
+
+
 def apply_event(session: dict, event: dict) -> None:
     """Project core stream events into a serializable transcript, in stream order."""
     kind, payload = event.get("type"), event.get("payload")

@@ -134,8 +134,11 @@ DEFAULTS = {
     # A message sent while the agent works waits for its current step to end instead of
     # cutting its reasoning off.
     "steering_wait": True,
-    # Agent mode keeps a finished turn whole (tool calls and results), not only its answer.
-    "keep_turn_tools": False,
+    # Agent mode keeps a finished turn whole (tool calls and results), not only its answer: a model
+    # that sees only "done" answers in its history starts to answer "done" without doing the work.
+    "keep_turn_tools": True,
+    # The changes of these defaults that the saved settings have taken in (Settings.__init__).
+    "defaults_seen": 1,
     # The user's blocks from <data folder>/extensions that are switched on (Settings -> Extensions).
     "extensions_enabled": [],
     # The app's own extensions (sim_gui/builtin_extensions) are on; these were switched off.
@@ -309,7 +312,8 @@ TELEGRAM_KEYRING = "telegram_token"
 SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
                "protected_phone_devices"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
-MANAGED_KEYS = {"notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
+MANAGED_KEYS = {"defaults_seen",  # the app's own bookkeeping (Settings.__init__)
+                "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
@@ -518,6 +522,18 @@ class Settings:
         engine = Path(engine_path) if engine_path else saved_engine(str(saved.get("engine_path") or ""))
         self.values.update(engine_defaults(engine))
         self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
+        # A default that changed reaches the settings saved before it, once; what the user
+        # chooses after that stays. 1: a finished turn is kept whole.
+        try:
+            seen = int(saved.get("defaults_seen") or 0) if saved else DEFAULTS["defaults_seen"]
+        except (TypeError, ValueError):
+            seen = 0
+        if seen < 1 and "keep_turn_tools" not in engine_defaults(engine):
+            self.values["keep_turn_tools"] = True
+            for row in self.values["settings_profiles"] if isinstance(self.values["settings_profiles"], list) else []:
+                if isinstance(row, dict) and isinstance(row.get("values"), dict) and "keep_turn_tools" in row["values"]:
+                    row["values"]["keep_turn_tools"] = True
+        self.values["defaults_seen"] = DEFAULTS["defaults_seen"]
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
             self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
         self.values["engine_path"] = str(engine.resolve())

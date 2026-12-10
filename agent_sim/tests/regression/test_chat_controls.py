@@ -99,7 +99,7 @@ def test_cancel_only_most_recent_tool_from_keyboard_thread_and_keep_other_tools(
         assert "second" in text
         result = await asyncio.wait_for(second, 2)
         assert result.status == "error" and result.tool_call_id == "b"
-        assert "The command hung" in result.content and "Do not retry" in result.content
+        assert "The command hung" in result.content and "Do not run it again" in result.content
         assert not first.done() and not control.cancel.is_set()
         await asyncio.wait_for(second_stopped.wait(), 2)
         release.set()

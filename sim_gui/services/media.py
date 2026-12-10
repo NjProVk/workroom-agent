@@ -174,8 +174,8 @@ def fetch(url: str, folder: Path) -> Path:
 
     async def ask():
         async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=10), follow_redirects=False) as client:
-            return await research.fetch(client, url, headers={"User-Agent": research.AGENT, "Accept": "image/*,video/*,audio/*"},
-                                        limit=IMAGE_BYTES, allowed=research.public_host)
+            return await research.fetch_page(client, url, "image/*,video/*,audio/*", limit=IMAGE_BYTES,
+                                             allowed=research.public_host)
 
     try:
         answer = asyncio.run(ask())

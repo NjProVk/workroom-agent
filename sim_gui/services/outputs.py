@@ -110,7 +110,11 @@ class Outputs:
         inspect(structured)
         if isinstance(structured, dict) and structured.get("is_vision_content"):
             content = "[Image: " + str(structured.get("url", "image")) + "]"
-        if isinstance(structured, list) and any(isinstance(item, dict) and item.get("type") == "image" for item in structured):
+        # An MCP tool's result is a list of blocks: shown as their text, each line on its own, not as
+        # the list itself (quotes, "\n" for line breaks, the blocks' ids).
+        blocks = isinstance(structured, list) and bool(structured) and all(
+            isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str) for item in structured)
+        if blocks or (isinstance(structured, list) and any(isinstance(item, dict) and item.get("type") == "image" for item in structured)):
             for item in structured:
                 if isinstance(item, dict) and item.get("type") == "image":
                     text.append("[Image]")

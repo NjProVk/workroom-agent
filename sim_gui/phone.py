@@ -468,6 +468,7 @@ class PhoneServer(QObject):
             view = question.get("view") or {}
             card = {**task_queue.asked(question), "rows": [[str(key), str(value)[:4100 if key == "$" else 600]] for key, value in (view.get("rows") or [])[:6]],
                     "notes": [str(note)[:400] for note in (view.get("notes") or [])[:3]],
+                    "plan": task_queue.plan_text(question, 6000),
                     "options": [str(option)[:200] for option in (question.get("options") or [])[:6]]}
         errors = [block.get("text") for block in blocks if block.get("type") == "error"]
         # A turn's files put back (from here or on the computer): which ones.

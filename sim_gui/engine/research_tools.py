@@ -280,8 +280,7 @@ class Research:
             self.pages.move_to_end(key)
             return self.pages[key]
         try:
-            answer = await research.fetch(client, url, headers={"User-Agent": research.AGENT, "Accept": "text/html,*/*"},
-                                          allowed=self.allowed)
+            answer = await research.fetch_page(client, url, "text/html,*/*", allowed=self.allowed)
         except research.Blocked as exc:
             return {"url": url, "error": str(exc)}
         except Exception as exc:

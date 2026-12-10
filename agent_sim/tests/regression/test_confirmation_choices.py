@@ -82,11 +82,12 @@ def test_plain_n_stays_one_question_and_r_returns_reason_to_local_tool(menu):
         calls.append(True)
 
     answers.extend(["n", "r", "Do not overwrite the file, add a new section"])
-    assert write() == "Refused."
+    # A plain no: the tool's own words, and that the result is not wanted another way either.
+    assert write() == "Refused.\n" + confirmation.NO_WORKAROUND
     assert len(prompts) == 1
     result = write()
     assert "Do not overwrite the file, add a new section" in result
-    assert "do not repeat" in result and not calls
+    assert "Do not repeat" in result and not calls
     assert len(prompts) == 3
 
 

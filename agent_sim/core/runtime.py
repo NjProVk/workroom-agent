@@ -246,11 +246,35 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         return result
 
     @staticmethod
-    def _ask(request, reason):
-        from agent_sim.core.confirmation import confirm_action
+    def _declined(decision):
+        """What the model reads when the user said no at the runtime's own card."""
+        from agent_sim.core.confirmation import DENIED, denial_message
 
-        return confirm_action(f"{request.tool_call['name']}\n{request.tool_call['args']}\n{reason}",
-                              default=False, title=t("confirm.toolPermission"))
+        return denial_message(decision, DENIED)
+
+    @staticmethod
+    def _ask(request, reason):
+        """The runtime's own card, for a tool that has none: the tool, each argument on its own
+        lines, and why it is asked when that says more than "it needs your approval"."""
+        from agent_sim.core.confirmation import QUESTION_EXTRA, confirm_action
+        from agent_sim.core.permissions import NEEDS_CONFIRMATION
+
+        name, args = request.tool_call["name"], request.tool_call.get("args") or {}
+        lines = [name]
+        for key, value in (args.items() if isinstance(args, dict) else [("arguments", args)]):
+            text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2, default=str)
+            if len(text) > 6000:
+                text = text[:6000] + f"\n… (+{len(text) - 6000})"
+            lines.append(f"{key}: {text}" if "\n" not in text else f"{key}:\n" + "\n".join("  " + row for row in text.split("\n")))
+        said = reason if reason and reason != NEEDS_CONFIRMATION else ""
+        if said:
+            lines.append(said)
+        # A host program draws its own card from the call; it hears what kind of card this is.
+        token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "purpose": "tool_permission", "reason": said})
+        try:
+            return confirm_action("\n".join(lines), default=False, title=t("confirm.toolPermission"))
+        finally:
+            QUESTION_EXTRA.reset(token)
 
     @staticmethod
     def _finish(result, name, args, started, warning):
@@ -285,7 +309,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             if behavior == "ask" and not legacy:
                 decision = self._ask(request, reason)
                 if not decision:
-                    return self._denial(request, getattr(decision, "reason", "") or reason)
+                    return self._denial(request, self._declined(decision))
             name, args = request.tool_call["name"], request.tool_call["args"]
             started, warning = session_metrics.begin(name, args)
             try:
@@ -320,7 +344,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             if behavior == "ask" and not legacy:
                 decision = await asyncio.to_thread(self._ask, request, reason)
                 if not decision:
-                    return self._denial(request, getattr(decision, "reason", "") or reason)
+                    return self._denial(request, self._declined(decision))
             name, args = request.tool_call["name"], request.tool_call["args"]
             started, warning = session_metrics.begin(name, args)
             try:

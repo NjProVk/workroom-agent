@@ -239,6 +239,9 @@ class ChannelHub(QObject):
             lines += [f"{key}: {str(value)[:2500 if key == '$' else 400]}" for key, value in rows_view] or [str(question.get("message") or "").strip()[:2000]]
             diff = [str(line) for line in view.get("notes") or [] if re.match(r"^(\+\+\+ |--- |@@ |[+-])", str(line))]
             lines += [""] + diff[:30] if diff else []
+            from sim_gui.task_queue import plan_text
+            if plan_text(question):
+                lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
         options = [str(row) for row in question.get("options") or []][:8]
         if asking:
             choices = [(option, option) for option in options]

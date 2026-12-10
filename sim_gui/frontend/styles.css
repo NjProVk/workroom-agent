@@ -837,6 +837,11 @@ code {
 .conversation > .conversation-scroll {
   min-height: 72px;
 }
+/* While a card waits for an answer, the card is what is read: in a short window the chat leaves it
+   more of the room, so that what is approved shows in more than one line. */
+.conversation:has(> .composer-area > .question:not(.hidden)) > .conversation-scroll {
+  min-height: 40px;
+}
 .composer-area > * {
   flex-shrink: 0;
 }
@@ -4676,9 +4681,36 @@ textarea.tall.prose {
   max-height: 260px;
   overflow: auto;
 }
+/* An MCP call's arguments: each by its name, whole, with its lines kept; a long one scrolls. */
+.question-facts .question-arg dt {
+  font-family: var(--font-code);
+}
+.question-facts .question-arg dd {
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+}
 .question-body.facts p {
   margin: 9px 0 0;
   color: var(--muted);
+}
+/* The plan a plan-approval card asks about, as the agent wrote it. */
+.question-plan {
+  margin-top: 9px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* The card's text scrolls as one; with a plan in it there is more room before it does. */
+.question-body:has(.question-plan) {
+  max-height: min(52vh, 520px);
+}
+.question-body.facts .question-plan p {
+  margin: 0 0 8px;
+  color: inherit;
+}
+.question-plan > :last-child {
+  margin-bottom: 0;
 }
 /* In a language other than the engine's: its own words, one click away. */
 .question-engine {
@@ -7242,8 +7274,10 @@ svg.custom-icon {
   height: 13px;
 }
 
-/* An answer's cache: from the server's cache, read anew; marked when a lot was lost. */
-.cache-chip {
+/* An answer's cache: from the server's cache, read anew; marked when a lot was lost. And an
+   agent's answer that came without one tool call. */
+.cache-chip,
+.tools-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;

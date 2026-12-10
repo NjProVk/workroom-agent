@@ -205,6 +205,22 @@ class AgentModel(BaseModel):
             "and not permission to wrap up. Apply it and keep using tools until the original task is done."
         )
 
+    def _request_overhead(self) -> int:
+        """Tokens every request of a turn carries beside its messages: the system prompt and the tools."""
+        try:
+            from agent_sim.core.summarize import SUMMARY_NAME, overhead_of
+            # The history as it stands: get_messages_for_llm() would compact it by code right here,
+            # before the model is asked for the summary.
+            system = next((str(message.content) for message in self.memory.get_all()
+                           if isinstance(message, SystemMessage) and message.name != SUMMARY_NAME), "")
+            mark = (len(system), len(self._tools or []))
+            if getattr(self, "_overhead_for", None) != mark:
+                # The execution rules and the project's block that _execution_system adds: about 300.
+                self._overhead_for, self._overhead = mark, overhead_of(system, self._tools) + 300
+            return self._overhead
+        except Exception:
+            return 0
+
     def _build_agent(self, system_with_plan: str):
         """Build agent using the new langchain v1.0 create_agent."""
         from agent_sim.core.tool_errors import catch_tool_errors_middleware
@@ -577,6 +593,17 @@ class AgentModel(BaseModel):
         return out
 
     @staticmethod
+    def _result_text(content: Any) -> str:
+        """A tool's result as text. An MCP tool returns a list of blocks; str() of it is a Python
+        list, with quotes, backslash-n for line breaks and the blocks' ids. A list that carries
+        anything but text (an image) stays as it was: a host program takes the picture out of it."""
+        if isinstance(content, list) and content and all(
+                isinstance(block, str) or (isinstance(block, dict) and block.get("type") == "text"
+                                           and isinstance(block.get("text"), str)) for block in content):
+            return "\n".join(block if isinstance(block, str) else block["text"] for block in content)
+        return str(content)
+
+    @staticmethod
     def _compose_memory_summary(
         content: str,
         *,
@@ -684,8 +711,11 @@ class AgentModel(BaseModel):
         self.memory.add_user(user_message)
         if get_settings().context_compression_enabled:
             # Compacted here with the model, the summary stays in memory; the graph's own
-            # compaction then only handles what one long turn adds.
-            await self.memory.acompact(self._llm, force=False, trigger="auto")
+            # compaction then only handles what one long turn adds. Counted as the graph counts:
+            # with the system prompt and the tools every request carries. Without them this one
+            # stayed idle while the planner's graph and then the executor's each compacted the
+            # same history, and nothing of it reached the memory.
+            await self.memory.acompact(self._llm, force=False, trigger="auto", overhead=self._request_overhead())
         control = get_active_control()
         if control:
             control.update_stats(model_name=self._display_name, ctx_limit=self._ctx_limit)
@@ -885,7 +915,7 @@ class AgentModel(BaseModel):
 
                                     for msg in update.get("messages", []):
                                         name = getattr(msg, "name", "tool") if hasattr(msg, "name") else msg.get("name", "tool")
-                                        content = getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", "")
+                                        content = self._result_text(getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", ""))
 
                                         turn_tool_trace.append({"name": name, "content": str(content)})
                                         if name != "recall_past_tools":
@@ -935,7 +965,7 @@ class AgentModel(BaseModel):
                                     if node_name == "tools":
                                         for msg in update.get("messages", []):
                                             name = getattr(msg, "name", "tool") if hasattr(msg, "name") else msg.get("name", "tool")
-                                            content = getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", "")
+                                            content = self._result_text(getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", ""))
 
                                             turn_tool_trace.append({"name": name, "content": str(content)})
                                             if name != "recall_past_tools":

@@ -162,6 +162,8 @@
     const box = add(el("section", "ask"), el("strong", "", card.title));
     if (card.subagent) box.append(el("small", "", card.subagent));
     for (const [name, value] of card.rows) box.append(add(el("div", "fact"), el("small", "", name), el("code", "", value)));
+    // A plan to approve, as the agent wrote it.
+    if (card.plan) box.append(el("pre", "plan", card.plan));
     for (const text of card.notes) box.append(el("p", "", text));
     if (state.viewOnly) return box;
     // Answered here: the card stays until the agent has taken the answer, with nothing more to press.

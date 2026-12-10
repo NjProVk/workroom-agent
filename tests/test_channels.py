@@ -300,6 +300,10 @@ def test_an_approval_is_answered_from_ntfy_once(tmp_path, server):
         assert [action["label"] for action in card["actions"]] == ["✅ Approve", "❌ Deny"]
         key, token, _value = card["actions"][0]["body"].split(":", 2)
         assert card["actions"][0]["url"].endswith("/agent-x-answers") and "pytest -q" in card["message"]
+        # A plan to approve travels with its card: it is never approved unseen.
+        from sim_gui.task_queue import plan_text
+        assert plan_text({"plan": "1. Read data.csv\n2. Write count.py"}) == "1. Read data.csv\n2. Write count.py"
+        assert plan_text({"plan": "x" * 3000}).endswith("… (+200)") and plan_text({}) == ""
         channel_id = bridge.settings.values["notify_channels"][0]["id"]
         bridge.channels.received.emit((channel_id, Reply(key=key, token=token, value="maybe")))  # not one of its answers
         # The key alone, or with a wrong token, approves nothing: it could be guessed.

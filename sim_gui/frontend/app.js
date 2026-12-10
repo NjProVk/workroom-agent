@@ -355,8 +355,14 @@
     return `<span class="variant-switch" title="${escape(t(live ? "variantsHelp" : "variantsOld"))}">${button(current - 1, "variantPrevious", "arrow-left")}` +
       `<span>${current + 1}/${total}</span>${button(current + 1, "variantNext", "arrow-right")}</span>`;
   }
+  /* An agent's answer that came without one tool call says so: the turn changed no file and ran
+     no command, whatever the answer tells (a model can report work it never did). */
+  function toolsChip(message) {
+    if (message?.usage?.tools !== 0) return "";
+    return `<small class="tools-chip" title="${escape(t("noToolsHelp"))}">${escape(t("noTools"))}</small>`;
+  }
   function answerExtras(message, context) {
-    return cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
+    return toolsChip(message) + cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
   }
   function shortNumber(value) {
     const number = Number(value) || 0;
@@ -791,7 +797,8 @@
         indicator.classList.toggle("warn", percent >= 80);
       }
       const text = (exact || !used ? "" : "≈") + formatNumber(used) + " / " + formatNumber(limit);
-      const speed = `${stats?.tps_estimated ? "≈" : ""}${formatNumber(stats?.tps || 0)} ${t("tokenSecond")}`;
+      // No figure when there is none (nothing written yet, or an answer too short to time): not "0".
+      const speed = stats?.tps ? `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps)} ${t("tokenSecond")}` : "";
       if (indicator.children[1].textContent !== text) indicator.children[1].textContent = text;
       if (indicator.children[2].textContent !== speed) indicator.children[2].textContent = speed;
     }
@@ -1535,10 +1542,17 @@
     // facts apart from the key legend, whose lines become the buttons' tips.
     const view = isText ? null : question.view;
     const tip = (key) => view?.options?.[key] ? ` title="${escape(view.options[key])}"` : "";
+    // The reason of a refusal ("Deny with a reason") is the app's own question, not the agent's.
+    const reason = isText && question.purpose === "deny_reason";
+    // The last rows of an MCP call's card are its arguments: each whole, with its lines kept.
+    const argsFrom = view ? view.rows.length - (view.args || 0) : 0;
     const body = view
-      ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+      ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value], index) =>
+          `<div${index >= argsFrom ? ' class="question-arg"' : ""}><dt>${escape(key)}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+        // A plan to approve is shown as it is written: its lists, its code, every line in its place.
+        (question.plan ? `<div class="question-plan markdown">${safeMarkdown(question.plan)}</div>` : "") +
         view.notes.map((note) => `<p>${escape(note)}</p>`).join("")
-      : escape(question.message);
+      : escape(reason ? t("denyReasonAsk") : question.message);
     // What the agent says the command is for: a line above the command, which stays the main thing.
     const purpose = !isText ? Transcript.commandPurpose(question.call) : "";
     const said = purpose ? `<p class="question-purpose">${icon("chat")}<span>${escape(t("commandPurpose").replace("{text}", purpose))}</span></p>` : "";
@@ -1550,7 +1564,11 @@
       ? `<div class="question-options" role="group" aria-label="${escape(t("questionOptions"))}">${question.options.map((option, index) =>
         `<button class="btn question-option" data-action="answer" data-value="option" data-index="${index}"><kbd>${index + 1}</kbd><span>${escape(option)}</span></button>`).join("")}</div>`
       : "";
-    target.innerHTML = `<div class="question-header">${icon(isText ? "chat" : "shield")}${escape(view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t("answer"))}</button><button class="btn" data-action="answer" data-value="">${escape(t("cancel"))}</button>` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    // A typed question's second button sends no answer: the agent goes on by itself (a guard's card
+    // then does what it does when nobody answers in time), a refusal goes without its reason.
+    const skip = reason ? `<button class="btn" data-action="answer" data-value="">${escape(t("denyNoReason"))}</button>`
+      : `<button class="btn" data-action="answer" data-value="" title="${escape(t(question.source ? "questionSkipGuardHelp" : "questionSkipHelp"))}">${escape(t("questionSkip"))}</button>`;
+    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
   }
 
@@ -2695,7 +2713,7 @@
       `<div class="stat-context"><span class="context-ring large ${percent >= 80 ? "warn" : ""}" style="--fill:${percent}%"><b>${percent}%</b></span><div><strong>${escape(t("contextUsed"))}</strong><span>${exact || !used ? "" : "≈"}${escape(formatNumber(used))} / ${escape(formatNumber(limit))}</span><small>${escape([stats.model || state.model || "—", source, used ? t(exact ? "contextFromServer" : "contextEstimated") : ""].filter(Boolean).join(" · "))}</small>${engine ? `<small>${escape(engine)}</small>` : ""}</div></div>` +
       `<div class="stat-grid">` +
       metric("elapsedTotal", duration(workSeconds(stats)), running ? escape(t("running")) : "") +
-      metric("speed", `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps || 0)} ${t("tokenSecond")}`, escape(t("speedHint"))) +
+      metric("speed", stats.tps ? `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps)} ${t("tokenSecond")}` : "—", escape(t("speedHint"))) +
       metric("tokensIn", formatNumber(stats.in_tok || 0)) +
       metric("tokensOut", (running ? "≈" : "") + formatNumber(stats.out_tok || 0)) +
       metric("tokensTotal", (stats.total_estimated || live ? "≈" : "") + formatNumber((stats.total_tok || 0) + live)) +
@@ -5787,7 +5805,13 @@
         const catalogChanged = (state.current.tool_catalog !== event.payload.tool_catalog &&
           JSON.stringify(state.current.tool_catalog) !== JSON.stringify(event.payload.tool_catalog)) ||
           state.current.mcp_state !== event.payload.mcp_state;
+        // The engine changed the chat's mode itself (a plan approved, the agent entered plan mode):
+        // the picker follows, and the next message goes with the mode the agent really has.
+        const mode = event.payload.options?.permission_mode;
+        const modeChanged = mode && mode !== state.current.options?.permission_mode && mode !== state.permission;
+        if (modeChanged) state.permission = mode;
         state.current = event.payload;
+        if (modeChanged) renderComposer();
         queueRender();
         if (catalogChanged) controls.refreshToolPages();
         if (

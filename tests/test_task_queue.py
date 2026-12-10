@@ -273,3 +273,25 @@ def test_the_board_shows_the_chats_by_what_they_are_doing(queue_app):
     # Without the queue, the board has no column for it.
     bridge.settings.save({"task_queue": False})
     assert task_queue.board(bridge)["queue_on"] is False and task_queue.board(bridge)["queue"] == []
+
+
+def test_a_card_says_when_it_does_not_show_the_whole_of_what_is_approved():
+    # The board's card holds a summary: a short command whole, but a long one cut, and of an MCP
+    # call only its first argument. Such a card is not to be approved from: the chat shows it all.
+    from sim_gui.engine.turn_support import question_view
+
+    def card(message, command=None, call=None):
+        return task_queue.asked({"id": "q", "kind": "tool_confirm", "message": message, "view": question_view(message, command, call)})
+
+    short = card("Run a command?\ngit push origin review", "git push origin review")
+    assert short["detail"] == "git push origin review" and short["partial"] is False
+    long_command = "git push --force-with-lease origin " + "feature/very-long-branch-name-" * 8
+    cut = card("Run a command?\n" + long_command, long_command)
+    assert cut["partial"] is True and cut["detail"].endswith("…") and len(cut["detail"]) <= 201
+    call = {"server": "tracker", "tool": "create_ticket", "args": {"title": "Parser", "body": "Steps", "assignee": "elena"}}
+    hidden = card("MCP: approval\nMCP: tracker / create_ticket\n" + str(call["args"]), None, call)
+    assert hidden["detail"] == "tracker / create_ticket · Parser" and hidden["partial"] is True
+    one = {**call, "args": {"title": "Parser"}}
+    assert card("MCP: approval\nMCP: tracker / create_ticket\n" + str(one["args"]), None, one)["partial"] is False
+    # A question in words is shown by its text alone.
+    assert task_queue.asked({"id": "t", "kind": "text", "message": "Which version?"})["partial"] is False

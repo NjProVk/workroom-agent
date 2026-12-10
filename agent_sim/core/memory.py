@@ -71,12 +71,13 @@ class ChatMemory:
             self.last_compaction = result
         return result
 
-    async def acompact(self, model=None, *, force: bool = True, instructions: str = "", trigger: str = ""):
+    async def acompact(self, model=None, *, force: bool = True, instructions: str = "", trigger: str = "",
+                       overhead: int = 0):
         """With the model writing the summary; falls back to compact()'s summary on failure."""
         from agent_sim.core.summarize import compact_memory
 
         result = await compact_memory(self, model, ctx_limit=self._context_token_limit, force=force,
-                                      instructions=instructions, trigger=trigger)
+                                      instructions=instructions, trigger=trigger, overhead=overhead)
         if result.compacted:
             self.last_compaction = result
         return result

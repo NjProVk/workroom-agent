@@ -198,6 +198,11 @@ def test_a_phone_sees_the_chats_answers_an_approval_writes_and_stops(phone_app):
     assert chat["state"] == "waiting" and chat["asked"] == "fix the parser"
     assert chat["steps"] == [{"name": "read_file", "target": "parser.py", "state": "done"}, {"name": "run_command", "target": "git push origin review", "state": "running"}]
     assert chat["question"]["kind"] == "approval" and chat["question"]["rows"] == [["Команда", "git push origin review"]] and chat["question"]["notes"] == ["Отправит ветку."]
+    assert chat["question"]["plan"] == ""
+    # A plan to approve comes as it is written, not as facts of the card.
+    session["question"] = {**session["question"], "plan": "1. Читать `data.csv`\n2. Написать count.py"}
+    assert call("GET", "/api/chat?id=" + sid, cookie=key)["json"]["question"]["plan"] == "1. Читать `data.csv`\n2. Написать count.py"
+    session["question"].pop("plan")
     # The approval, answered from the phone: yes or no and nothing else; an old card answers nothing.
     assert call("POST", "/api/answer", {"id": sid, "question": "q1", "value": "always"}, cookie=key)["status"] == 400
     assert call("POST", "/api/answer", {"id": sid, "question": "old", "value": "y"}, cookie=key)["json"]["error"] == "Этот вопрос уже закрыт."

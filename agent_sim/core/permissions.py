@@ -34,6 +34,10 @@ _PATH_KEYS = ("path", "file_path", "cwd", "other_path")
 # Tools that run a command line. A rule written for run_command holds for all of them: the chat's
 # console (terminal_run) must not be a way around "Deny always" on a command.
 _COMMAND_TOOLS = frozenset({"run_command", "terminal_run"})
+# What the model reads with a rule's refusal: without it a model writes the file with a shell command.
+RULE_STANDS = ("The user set this rule. Do not get around it: not with another tool, a shell command, a script "
+               "or a subagent. Leave this step and tell the user that the rule stopped it.")
+NEEDS_CONFIRMATION = "This action requires confirmation."
 
 
 @dataclass
@@ -256,6 +260,59 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
     return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
 
 
+def _command_words(command: str) -> list[str]:
+    """What a command line names, word by word: quoted pieces whole, the rest cut at spaces and the
+    shell's own signs, and the value of -Name:value and --name=value on its own."""
+    words = []
+    for double, single, bare in re.findall(r'"([^"]*)"|\'([^\']*)\'|([^\s;|&<>()=,`"\']+)', str(command)):
+        word = double or single or bare
+        named = re.fullmatch(r"-{1,2}[A-Za-z][\w-]*:(.+)", word)
+        word = (named.group(1) if named else word).strip()
+        if word and not word.startswith("-"):
+            words.append(word)
+    return list(dict.fromkeys(words))[:400]
+
+
+def _folder_of(pattern: str) -> str:
+    """The folder a pattern such as private/* or config/** is about, or "" when it names no folder whole."""
+    head = re.split(r"[*?\[]", pattern.replace("\\", "/"), maxsplit=1)[0]
+    return head.rstrip("/") if head.endswith("/") and head.strip("/") else ""
+
+
+def command_path_rule(name: str, arguments: dict[str, Any]) -> tuple[str, str, str] | None:
+    """A rule about files that a command line runs into: (behavior, rule, the word that matched).
+
+    Rules written for file tools say nothing to a shell, so "never write private/*" used to stop
+    write_file and let `Set-Content private/x` through once commands were allowed. A command is
+    not parsed as a program: every word of it is tried as a path. A command that names a file or
+    folder nobody may read is refused; one that names a file nobody may change is asked about (it
+    may only read it), whatever else allows commands."""
+    if name not in _COMMAND_TOOLS:
+        return None
+    context = get_permission_context()
+    words = _command_words(str(arguments.get("cmd_command", arguments.get("command", ""))))
+    cwd = arguments.get("cwd")
+    if cwd not in (None, ""):
+        words.append(str(cwd))
+    found, names = None, {}  # each word as the paths it may name, worked out once
+    fold = (lambda text: text.casefold()) if os.name == "nt" else (lambda text: text)
+    for behavior, rules in (("deny", context.deny_rules), ("ask", context.ask_rules)):
+        for rule in rules:
+            tool, pattern = _split_rule(rule)
+            if pattern in (None, "", "*") or not (tool in _READ_TOOLS or tool in _WRITE_TOOLS):
+                continue
+            wanted, folder = fold(pattern.replace("\\", "/")), fold(_folder_of(pattern))
+            for word in words:
+                if word not in names:
+                    names[word] = [fold(candidate) for candidate in _path_candidates(word)]
+                if any(fnmatchcase(name, wanted) or (folder and name.rstrip("/") == folder) for name in names[word]):
+                    if behavior == "deny" and tool in _READ_TOOLS:
+                        return "deny", rule, word
+                    found = found or ("ask", rule, word)
+                    break
+    return found
+
+
 def path_is_blocked(path, operation: str = "read") -> bool:
     """Whether a deny or ask rule of the user's covers this file, for a tool that walks a folder
     (grep_search, find_files, list_directory) and must leave such files out of what it reads."""
@@ -308,7 +365,11 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
     context = get_permission_context()
     for rule in context.deny_rules:
         if rule_matches(rule, name, arguments):
-            return PermissionDecision("deny", f"Denied by rule: {rule}", explicit=True)
+            return PermissionDecision("deny", f"Denied by rule: {rule}. {RULE_STANDS}", explicit=True)
+    guarded = command_path_rule(name, arguments)
+    if guarded and guarded[0] == "deny":
+        return PermissionDecision("deny", f"Denied by rule: {guarded[1]} (the command names {guarded[2]}). {RULE_STANDS}",
+                                  explicit=True)
     if read_only is None:
         from agent_sim.core.tool_meta import get_tool_meta
         read_only = get_tool_meta(name).read_only
@@ -320,6 +381,11 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
         if rule_matches(rule, name, arguments):
             return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
                                       f"Confirmation required by rule: {rule}", explicit=True)
+    if guarded:
+        # Asked even where commands are allowed (a rule, the session, full access): the rule is the user's.
+        return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
+                                  f"Confirmation required by rule: {guarded[1]} (the command names {guarded[2]})",
+                                  explicit=True)
     for rule in context.allow_rules:
         if rule_matches(rule, name, arguments, for_allow=True):
             return PermissionDecision("allow", f"Allowed by rule: {rule}", explicit=True)
@@ -332,7 +398,7 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
         return PermissionDecision("allow", f"Allowed by mode: {context.mode}", explicit=True)
     if context.avoid_permission_prompts:
         return PermissionDecision("deny", "Background subagent cannot request permission. Add a scoped allow rule or perform the action in the parent.", explicit=True)
-    return PermissionDecision("ask", "This action requires confirmation.")
+    return PermissionDecision("ask", NEEDS_CONFIRMATION)
 
 
 evaluate_permission = check_tool_permission

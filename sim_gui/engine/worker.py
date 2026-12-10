@@ -22,6 +22,9 @@ _output_lock = threading.Lock()
 
 
 PLANNING_OFF = ("Planning is off for this turn: no separate plan was made. Work out the steps yourself as you go.")
+CACHE_SLACK = 32  # tokens of a prompt's end that a server never finds in its cache
+STOPPED_ANSWER = ("The user stopped your previous answer before it was finished: the history holds what you had "
+                  "written until then.")
 PLAN_MODE_OVER = ("Permission mode is no longer PLAN: you may make changes again (tools ask for approval as the "
                   "rules say).")
 
@@ -74,6 +77,8 @@ class Worker:
         self.lock = threading.RLock()
         self.shutting_down = False
         self.permission_context = None
+        # The permission mode as the app knows it; the engine changes it too (a plan approved).
+        self.mode_told = None
         self.subagent_managers = []
         self.changes_dirty = False
         self.job_states = {}
@@ -119,6 +124,10 @@ class Worker:
         # what the server held after the agent's last call (None: no call yet in this engine).
         self.turn_cache = []
         self.cache_held = None
+        # Of that, the last call's prompt alone, and whether its answer began with reasoning.
+        self.cache_prompt, self.cache_reasoned = None, False
+        # How fast the server says it wrote the turn's last answer (tokens a second), when it says.
+        self.turn_speed = 0
         # The turn's timeline (Settings -> Extensions, "Turn timeline"); None when it is off.
         self.timeline = None
         # The user's hooks, the hunk review and the copies before console commands (Settings).
@@ -367,6 +376,8 @@ class Worker:
         if self.timeline is not None:
             self.on_timeline(kind, payload, inner)
         emit(kind, payload)
+        if kind == "tool_result":
+            self.sync_mode()
         if kind == "tool_result" and self.hook_notes:
             self.flush_hook_notes()
 
@@ -430,14 +441,23 @@ class Worker:
             # What the server held after the last call (its prompt and answer) but did not use now:
             # read again for nothing. New text (the user's message, a tool's result) is not lost.
             cached = usage.get("cached") or 0
-            lost = max(0, self.cache_held - cached) if self.cache_held is not None else 0
+            held = self.cache_held
+            if held is not None and self.cache_reasoned and self.turn_usage["calls"] <= 1:
+                # A new turn does not send the last answer's reasoning back, and the answer came
+                # after it: the server can find the last prompt in its cache, nothing of the answer.
+                held = self.cache_prompt
+            lost = max(0, held - cached) if held is not None else 0
+            if lost < CACHE_SLACK:
+                lost = 0  # the few tokens a chat template ends a prompt with
             row = {"cached": cached, "fresh": usage.get("fresh") or 0, "lost": lost,
                    "prompt": usage.get("prompt") or 0, "cause": usage.get("cause") or ""}
             restored = (usage.get("slot_cache") or {}).get("restored")
             if restored:
                 row["restored"] = restored  # loaded back from the server's disk before this call
             self.turn_cache.append(row)
+        self.turn_speed = usage.get("speed") or self.turn_speed
         self.cache_held = (usage.get("prompt") or 0) + (usage.get("completion") or 0)
+        self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
 
     def read_commands(self):
         for line in sys.stdin:
@@ -492,7 +512,7 @@ class Worker:
                     self.desktop_tools.rules[:] = command.get("rules", [])
                 elif kind == "permission" and self.permission_context:
                     if command.get("mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
-                        self.permission_context.mode = command["mode"]
+                        self.set_mode(command["mode"])
                 elif kind == "subagent_cancel":
                     for manager in self.subagent_managers:
                         if command.get("id") in manager.jobs:
@@ -552,6 +572,35 @@ class Worker:
             with self.lock:
                 self.pending.pop(identifier, None)
 
+    def set_mode(self, mode):
+        """The mode the user chose in the app. Plan mode keeps the mode it was entered from, so an
+        approved plan goes back to that one (the engine's own enter_plan_mode does the same)."""
+        context = self.permission_context
+        if mode == "plan" and context.mode != "plan":
+            context.pre_plan_mode = context.mode
+        elif mode != "plan":
+            context.pre_plan_mode = None
+        context.mode = self.mode_told = mode
+
+    def sync_mode(self):
+        """The engine changed the mode itself (the user approved a plan, the agent entered plan
+        mode): the app hears of it, or its picker would say "Plan" while the agent edits files."""
+        context = getattr(self, "permission_context", None)
+        if context is not None and context.mode != getattr(self, "mode_told", None):
+            self.mode_told = context.mode
+            emit("permission_mode", context.mode)
+
+    def card_reason(self, reason):
+        """Why the engine's own card asks, in the interface's language where the app knows the
+        reason: a rule of the user's (the engine writes its reasons in English, for the model)."""
+        import re
+        found = re.fullmatch(r"Confirmation required by rule: (.+?)(?: \(the command names (.+)\))?", str(reason or ""), re.S)
+        if not found:
+            return str(reason or "")
+        from sim_gui.i18n import text
+        return text(self.options.get("language"), "ruleAsksCommand" if found.group(2) else "ruleAsks",
+                    rule=found.group(1), word=found.group(2) or "")
+
     def full_access(self, kind):
         """Full access means no approvals, including paths outside the sandbox, which the engine
         checks apart from the permission mode. The user's explicit ask rules still ask."""
@@ -607,9 +656,15 @@ class Worker:
             call = {"name": known.get("name") or current.name, "args": args if len(text) <= 12000 else {}}
             # The command as it will run, uncut, for the card's own line.
             command = call_command({"args": known.get("args") or {}})
+        # The engine's own card of a tool with no card of its own: drawn from the call itself.
+        asked_call = ({"name": known.get("name") or current.name, "args": known.get("args") or {}}
+                      if call is not None and extra.get("purpose") == "tool_permission" else None)
         emit("question", {"id": identifier, "kind": kind, "message": message,
                           "default": None if options else default, "options": options or None,
-                          "view": question_view(message, command) if kind != "text" else None,
+                          "view": question_view(message, command, CURRENT_MCP_CALL.get(), call=asked_call,
+                                                reason=self.card_reason(extra.get("reason") or ""),
+                                                plan=extra.get("plan"), plan_id=extra.get("plan_id") or "")
+                          if kind != "text" else None,
                           "subagent_id": subagent["id"] if subagent else None, "subagent_name": subagent["name"] if subagent else None,
                           "mcp": CURRENT_MCP_CALL.get(), "note": note or None, "call": call, **(extra or {})})
         asked = time.time()
@@ -738,7 +793,7 @@ class Worker:
         background_tasks.notifies = True
         background_tasks.listeners.append(self.background_finished)
         self.permission_context = get_permission_context()
-        self.permission_context.mode = options.get("permission_mode", "default")
+        self.permission_context.mode = self.mode_told = options.get("permission_mode", "default")
         self.permission_context.allow_rules.extend(options.get("permission_allow", []))
         self.permission_context.ask_rules.extend(options.get("permission_ask", []))
         self.permission_context.deny_rules.extend(options.get("permission_deny", []))
@@ -1314,6 +1369,7 @@ class Worker:
         self.guard.start_turn()
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
         self.turn_cache = []
+        self.turn_speed = 0
         self.script_notes = []
         if self.timeline is not None:
             self.timeline.begin(text)
@@ -1363,6 +1419,8 @@ class Worker:
                     if self.held and (plan["open"] or event.type == "tool_result"):
                         for message in self.take_held():
                             self.control.push_inject(message)
+                    if event.type == "tool_result" and partial and not partial[-1].endswith("\n"):
+                        partial.append("\n\n")  # the next step's text is another paragraph, not this word's end
                     if event.type == "content":
                         partial.append(str(event.payload or ""))
                     if event.type in {"content", "thinking"}:
@@ -1402,12 +1460,17 @@ class Worker:
                         last_telemetry = now
                     if event.type == "stats" and isinstance(event.payload, dict):
                         received_stats = True
-                        reported = event.payload.get("out_tok")
+                        # What the server counted for the turn's answers, their reasoning included,
+                        # before the engine's own count of the answer's text alone.
+                        reported = self.turn_usage["completion"] or event.payload.get("out_tok")
+                        if reported:
+                            event.payload["out_tok"] = reported
                         event.payload["tps_estimated"] = not reported and bool(streamed_chars)
                         if event.payload["tps_estimated"]:
                             event.payload["out_tok"] = round(speed.chars / 4)
-                        # The engine divides by the whole turn, waits included.
-                        event.payload["tps"] = speed.rate(reported or None)
+                        # The engine divides by the whole turn, waits included. An answer too short
+                        # to time here (a word or two) has the server's own figure, or none at all.
+                        event.payload["tps"] = speed.rate(reported or None) or self.turn_speed or 0
                     if event.type == "cancelled":
                         cancelled_event = True
                     if event.type == "error":
@@ -1435,7 +1498,10 @@ class Worker:
                     # Some simple/custom modes do not implement the core cancellation plane.
                     memory = self.model.memory.get_all()
                     if partial and memory and getattr(memory[-1], "type", "") == "human":
-                        self.model.memory.add_assistant("".join(partial) + "\n[Interrupted by user]")
+                        # As it was written, with no mark inside it: a model that finds "[Interrupted
+                        # by user]" in its own answer ends the next one with a mark of its own making.
+                        self.model.memory.add_assistant("".join(partial))
+                        self.app_notes.append(STOPPED_ANSWER)
             else:
                 await producer
             if self.control.cancel.is_set() and not cancelled_event:
@@ -1465,6 +1531,7 @@ class Worker:
             if failed and partial and memory and memory[-1].type == "human":
                 self.model.memory.add_assistant("".join(partial))
             self.previous_tools = calls
+            self.sync_mode()
             if plan["open"]:
                 close_plan()
             if self.desktop_tools.research is not None and partial and not failed:
@@ -1476,7 +1543,8 @@ class Worker:
                 elapsed = max(0.01, time.monotonic() - started)
                 out_tok = count_tokens("".join(partial))
                 emit("stats", {"in_tok": self.control.ctx_used, "out_tok": out_tok, "ctx_limit": self.control.ctx_limit,
-                               "elapsed": round(elapsed, 2), "tps": speed.rate(out_tok or None), "tps_estimated": True})
+                               "elapsed": round(elapsed, 2), "tps": speed.rate(out_tok or None) or self.turn_speed or 0,
+                               "tps_estimated": True})
             if self.options.get("keep_turn_tools"):
                 # The whole turn stays in the history: the next one starts where this one ended.
                 self.next_start = round(meter.used) if meter.synced else None
@@ -1514,7 +1582,11 @@ class Worker:
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),
-                                **({"slips": slips} if slips else {})})
+                                **({"slips": slips} if slips else {}),
+                                # How many tools the agent called: an answer that reports work after
+                                # none is marked on the page (a model can make such a report up).
+                                **({"tools": sum(1 for row in calls if row["name"] != "user_steering")}
+                                   if self.plans() and partial and not failed and not self.control.cancel.is_set() else {})})
             if self.timeline is not None:
                 self.timeline.end()
             if self.hook_notes:
@@ -1564,7 +1636,7 @@ class Worker:
                 elif kind == "permission" and self.permission_context:
                     from agent_sim.core.permissions import MODES
                     if command.get("mode") in MODES:
-                        self.permission_context.mode = command["mode"]
+                        self.set_mode(command["mode"])
                 elif kind == "command" and self.model:
                     self.brief_texts = None
                     if command.get("compact_cache") is not None:

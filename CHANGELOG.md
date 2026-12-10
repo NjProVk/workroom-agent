@@ -6,6 +6,17 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A finished agent turn stays in the history whole by default (Settings → Agent, “Do not shrink the
+  context between messages”): its tool calls, their results and the answer. With only answers in
+  the history, a model began to report work it never did after a few turns. Settings saved
+  earlier take the new default once; switched off after that, it stays off.
+- A `deny` or `ask` rule about a file also holds for a command that names the file or its folder
+  (`run_command`, the chat's console): the command is asked about even where commands are
+  allowed, and refused when the rule forbids reading. “Never write private/*” used to stop
+  `write_file` and let a shell command write the same file.
+
 ### Fixed
 
 - Lines in Schemes go round the blocks instead of under them, and a link's words sit on a free
@@ -40,6 +51,36 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The task board shows a command waiting for approval whole, a library document that failed says
   why in full, Schemes maximizes to the whole window with a tidy header, errors in webhooks and
   channels read as errors, and Enter in a scheme's task field starts the run.
+- An MCP tool's approval shows every argument of the call whole, one row each. It showed them as
+  one line cut at 300 characters, so the rest of what was approved stayed out of sight. The phone
+  page and the notification channels get the same rows.
+- A card of the task board that cannot show the whole of what would run (a long command, an MCP
+  call's arguments) opens its chat instead of approving from the board.
+- A typed question's second button says “Don't answer”: it said “Cancel”, while the agent went on
+  without the answer. “Deny with a reason” asks for the reason in a card of its own, with “Deny”
+  and “No reason”.
+- An agent's answer that came without a single tool call is marked “no tool calls”: a model can
+  report work it never did, and nothing told such an answer from a real one.
+- After “Deny”, a deny rule or “Stop tool” the agent is told that this is the user's decision and
+  that the same result is not wanted another way. A refusal at the engine's own card (a patch, a
+  console command, a deletion) reached the model as “This action requires confirmation”.
+- The loop guard takes a command run again for the same call whatever its description says: a
+  model that numbered its attempts there ran one failing command thirty times unnoticed.
+- A plan to approve is shown as it is written (its lists, its code, every line in its place), not
+  as lines taken apart into facts. The engine's own approval card names the tool and shows each
+  argument whole; a patch used to be one line with “\n” in it.
+- Plan mode chosen in the app takes the agent's plan at once, and after a plan is approved the mode
+  picker shows the mode the agent really has.
+- An MCP tool's result is shown as its text, not as a Python list with quotes and “\n”.
+- “Continue” after “Stop” asks for the next words only, what the continuation repeats at the seam
+  is taken out, and a stopped answer no longer carries a mark that models copied into their own.
+- Research mode reads Wikipedia again: the app names itself the way Wikimedia's robot policy asks
+  (every page was refused with 403).
+- The cache mark no longer says “another chat took the cache” after an answer with reasoning, nor
+  “the tool list changed” after a compaction.
+- A turn that begins with a full context is compacted once, not twice with the same request.
+- A short answer shows the server's own speed, or none, instead of “0 tok/s”; the texts of a
+  turn's steps are kept apart in its record.
 
 ## [0.7.2] - 2026-12-09
 

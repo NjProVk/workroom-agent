@@ -258,8 +258,12 @@ window.TasksPage = (function tasksPage() {
       } else if (column === "waiting") {
         const question = row.question;
         body = `<p class="board-ask">${escape(question.title)}</p>${question.detail ? `<code class="board-command">${escape(question.detail)}</code>` : ""}` +
+          // A card that does not show the whole of what would run (a long command, an MCP call's
+          // arguments) is not approved from here: its chat shows it all. Refusing is always safe.
           `<div class="board-buttons">` + (question.kind === "approval"
-            ? `<button class="btn small primary" data-action="board-answer" data-id="${escape(row.id)}" data-question="${escape(question.id)}" data-value="y">${escape(t("approve"))}</button>` +
+            ? (question.partial
+              ? `<button class="btn small primary" data-action="tasks-open" data-id="${escape(row.id)}">${escape(t("boardSeeWhole"))}</button>`
+              : `<button class="btn small primary" data-action="board-answer" data-id="${escape(row.id)}" data-question="${escape(question.id)}" data-value="y">${escape(t("approve"))}</button>`) +
               `<button class="btn small" data-action="board-answer" data-id="${escape(row.id)}" data-question="${escape(question.id)}" data-value="n">${escape(t("denyAction"))}</button>`
             : `<button class="btn small primary" data-action="tasks-open" data-id="${escape(row.id)}">${escape(t("answer"))}</button>`) + `</div>`;
       } else {

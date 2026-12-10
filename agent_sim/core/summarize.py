@@ -657,6 +657,34 @@ def _usable(text: str) -> str:
     return text if len(text) >= 80 else ""
 
 
+# The summaries written last, by what they were written from. A turn's planner and executor are
+# two graphs, and each compacts the history it is given: the same history, when the turn began with
+# it too long. The second one takes the summary the first one got instead of asking the model again:
+# the same model, the same rules and history, within a few minutes.
+_WRITTEN: dict[str, tuple] = {}
+_WRITTEN_FOR = 600  # seconds
+
+
+def _written_key(rules: str, budget: int, older: list[BaseMessage]) -> str:
+    import hashlib
+    rows = [[type(message).__name__, getattr(message, "name", None) or "", message_text(message)] for message in older]
+    return hashlib.sha1(json.dumps([rules, budget, rows], ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+
+
+def _remember_written(key: str, model, summary: str) -> str:
+    _WRITTEN[key] = (model, summary, time.monotonic())
+    while len(_WRITTEN) > 4:
+        _WRITTEN.pop(next(iter(_WRITTEN)))
+    return summary
+
+
+def _written_before(key: str, model) -> str:
+    kept = _WRITTEN.get(key)
+    if kept and kept[0] is model and time.monotonic() - kept[2] < _WRITTEN_FOR:
+        return kept[1]
+    return ""
+
+
 async def model_summary(model, older: list[BaseMessage], *, budget: int, ctx_limit: int,
                         instructions: str = "", progress=None) -> str:
     """Folds the older history into the summary part by part (anchored, iterative): a
@@ -664,6 +692,10 @@ async def model_summary(model, older: list[BaseMessage], *, budget: int, ctx_lim
     async def report(payload):
         if progress is not None:
             await progress(payload)
+
+    key = _written_key(SUMMARY_PROMPT.format(focus=_focus(instructions)), budget, older)
+    if _written_before(key, model):
+        return _written_before(key, model)
 
     # The pinned messages are attached by code each time; the model need not carry them over.
     previous = PINNED.sub("", "\n\n".join(_text(m.content) for m in older if isinstance(m, SystemMessage) and m.name == SUMMARY_NAME))
@@ -680,7 +712,7 @@ async def model_summary(model, older: list[BaseMessage], *, budget: int, ctx_lim
         except Exception:
             written = ""
         if written:
-            return _clip_tokens(written, budget)
+            return _remember_written(key, model, _clip_tokens(written, budget))
     # Room for one request: the summary so far, the rules and one part of the history.
     room = max(3000, min(int(ctx_limit * 0.55), 60000) - budget * 2 - count_tokens(rules))
     parts = _chunks(material, room) if material else []
@@ -699,7 +731,7 @@ async def model_summary(model, older: list[BaseMessage], *, budget: int, ctx_lim
         if not written:
             raise ValueError("The model returned no usable summary")
         summary = _clip_tokens(written, budget)
-    return summary
+    return _remember_written(key, model, summary) if parts else summary
 
 
 # ---------------------------------------------------------------------------
@@ -941,9 +973,10 @@ async def _pipeline(messages, unchanged, skipped, progress, *, model, context, t
 
 
 async def compact_memory(memory, model=None, *, ctx_limit: int | None = None, force: bool = True,
-                         trigger: str = "", instructions: str = "") -> CompactionResult:
+                         trigger: str = "", instructions: str = "", overhead: int = 0) -> CompactionResult:
+    """overhead: what every request carries beside the messages (the system prompt, the tools)."""
     result = await acompact_messages(memory.get_all(), model=model, ctx_limit=ctx_limit, force=force,
-                                     trigger=trigger, instructions=instructions)
+                                     trigger=trigger, instructions=instructions, overhead=overhead)
     if result.compacted:
         memory._messages = result.messages
     return result
