@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
 ### Added
 
 - Settings → Experimental, “Reading sites through a hidden Chrome” (off): the network server's
@@ -721,7 +723,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/NjProVk/workroom-agent/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/NjProVk/workroom-agent/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/NjProVk/workroom-agent/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/NjProVk/workroom-agent/compare/v0.6.0...v0.7.0
