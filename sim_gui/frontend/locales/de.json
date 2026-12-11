@@ -2734,5 +2734,15 @@
   "localAddressSaved": "Zu Einstellungen → Berechtigungen hinzugefügt",
   "localAddressInvalid": "Geben Sie einen Host, Host:Port, [IPv6]:Port oder ein Netz wie 192.168.1.0/24 an.",
   "keyHelpKeyring": "Neue Schlüssel werden im Schlüsselbund des Systems (Keychain, GNOME Keyring oder KWallet) gespeichert und nie an die Oberfläche zurückgegeben.",
-  "keyHelpFile": "Dieser Computer hat keinen Schlüsselbund, daher liegen Schlüssel in settings.json, die nur Ihr Benutzerkonto lesen kann. Um sie in einem Schlüsselbund zu speichern, installieren Sie GNOME Keyring oder KWallet und geben Sie den Schlüssel erneut ein."
+  "keyHelpFile": "Dieser Computer hat keinen Schlüsselbund, daher liegen Schlüssel in settings.json, die nur Ihr Benutzerkonto lesen kann. Um sie in einem Schlüsselbund zu speichern, installieren Sie GNOME Keyring oder KWallet und geben Sie den Schlüssel erneut ein.",
+  "subagentsWrite": "Einem Unteragenten schreiben, während er arbeitet",
+  "subagentsWriteHelp": "Ein Feld unter dem Verlauf jedes Unteragenten: in seinem Tab, im Bereich „Unteragenten“ und neben dem Chat. Was Sie schreiben, erreicht diesen Unteragenten, sobald sein aktueller Schritt endet: Ein Werkzeugaufruf ist fertig oder das Modell hat zu Ende geschrieben. Sein Nachdenken wird nicht unterbrochen; schreibt er bereits seinen Bericht, erhält er Ihre Nachricht zusammen mit diesem Entwurf und arbeitet weiter. Solange der Unteragent die Nachricht nicht hat, können Sie sie zurücknehmen. Der Hauptagent erfährt aus dem Ergebnis des Unteragenten, dass Sie ihm geschrieben haben. Schalten Sie es aus, wenn ein Modell mit einer Nachricht mitten im Bericht schlecht zurechtkommt: Das Feld verschwindet.",
+  "subagentWritePlaceholder": "Diesem Unteragenten schreiben",
+  "subagentWriteSend": "Senden: Der Unteragent liest die Nachricht, sobald sein aktueller Schritt endet",
+  "subagentWriteHelp": "Der Unteragent liest Ihre Nachricht, sobald sein aktueller Schritt endet. Bis dahin können Sie sie zurücknehmen.",
+  "subagentWriteFinished": "Dieser Unteragent ist fertig und nimmt keine Nachrichten mehr an. Schreiben Sie dem Hauptagenten im Chat.",
+  "subagentWriteTooLate": "Nicht gesendet: Der Unteragent war bereits fertig",
+  "subagentTakeTooLate": "Der Unteragent hat die Nachricht schon erhalten",
+  "subagentMessagePending": "⏳ wartet bis zum Ende des Schritts des Unteragenten · Rücknahme möglich",
+  "subagentMessageLeft": "Nicht zugestellt: Der Unteragent war fertig, bevor er dies lesen konnte"
 }

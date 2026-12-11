@@ -2723,5 +2723,15 @@
   "localAddressSaved": "설정 → 권한에 추가했습니다",
   "localAddressInvalid": "호스트, 호스트:포트, [IPv6]:포트 또는 192.168.1.0/24 같은 네트워크를 입력하세요.",
   "keyHelpKeyring": "새 키는 시스템 키 저장소(Keychain, GNOME Keyring 또는 KWallet)에 보관되며 UI로 반환되지 않습니다.",
-  "keyHelpFile": "이 컴퓨터에는 시스템 키 저장소가 없어 키를 settings.json에 보관합니다. 이 파일은 내 사용자 계정만 읽을 수 있습니다. 키 저장소에 보관하려면 GNOME Keyring 또는 KWallet을 설치한 뒤 키를 다시 입력하세요."
+  "keyHelpFile": "이 컴퓨터에는 시스템 키 저장소가 없어 키를 settings.json에 보관합니다. 이 파일은 내 사용자 계정만 읽을 수 있습니다. 키 저장소에 보관하려면 GNOME Keyring 또는 KWallet을 설치한 뒤 키를 다시 입력하세요.",
+  "subagentsWrite": "작업 중인 하위 에이전트에게 메시지 보내기",
+  "subagentsWriteHelp": "각 하위 에이전트의 대화 아래에 있는 입력란입니다. 하위 에이전트 탭, 하위 에이전트 패널, 채팅 옆에 표시됩니다. 여기에 쓴 내용은 그 하위 에이전트의 현재 단계가 끝날 때 전달됩니다. 도구 호출이 끝나거나 모델이 쓰기를 마칠 때입니다. 추론을 끊지 않으며, 이미 보고서를 쓰고 있다면 그 초안과 함께 메시지를 받고 작업을 이어갑니다. 하위 에이전트가 메시지를 받기 전에는 되가져올 수 있습니다. 주 에이전트는 하위 에이전트의 결과에서 메시지가 전달되었다는 것을 알게 됩니다. 모델이 보고서를 쓰는 도중에 받은 메시지를 잘 처리하지 못하면 끄세요. 입력란이 사라집니다.",
+  "subagentWritePlaceholder": "이 하위 에이전트에게 보낼 메시지",
+  "subagentWriteSend": "보내기: 하위 에이전트가 현재 단계를 마치면 읽습니다",
+  "subagentWriteHelp": "하위 에이전트는 현재 단계가 끝나면 메시지를 읽습니다. 그 전에는 되가져올 수 있습니다.",
+  "subagentWriteFinished": "이 하위 에이전트는 작업을 마쳐 더 이상 메시지를 받지 않습니다. 채팅에서 주 에이전트에게 쓰세요.",
+  "subagentWriteTooLate": "보내지 못했습니다: 하위 에이전트가 이미 끝났습니다",
+  "subagentTakeTooLate": "하위 에이전트가 이미 메시지를 받았습니다",
+  "subagentMessagePending": "⏳ 하위 에이전트의 단계 종료 대기 중 · 되가져올 수 있음",
+  "subagentMessageLeft": "전달되지 않음: 하위 에이전트가 이 메시지를 읽기 전에 끝났습니다"
 }

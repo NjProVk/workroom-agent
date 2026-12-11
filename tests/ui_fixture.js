@@ -101,6 +101,7 @@
     mcp_background: false,
     can_make_shortcut: true,
     subagents_background: true,
+    subagents_messages: true,
     thinking_stop_mode: "auto",
     thinking_stop_note: "[The user stopped your reasoning. What you had worked out so far: {reasoning}. Act now.]",
     thinking_stop_close: "The user stopped my reasoning here, so I act now on what I have worked out.",
@@ -390,6 +391,29 @@
             setTimeout(emit, 5);
             // What it was sent with comes back with it (the test puts it on the message).
             result = { ok: true, text: message.text, attachments: [], images: message.sent_images || [], files: message.sent_files || [] };
+          } else result = { ok: false };
+          break;
+        }
+        case "subagent_send": {
+          // As the app does: the message waits in the subagent's transcript, above the answer being
+          // written; a subagent that has finished takes none.
+          const agent = (session.subagents || {})[args.subagent_id];
+          if (agent && agent.status === "running") {
+            const row = { id: "to-agent-" + (agent.messages.length + 1), role: "steering", text: args.text, attachments: [], images: [], pending: true };
+            const last = agent.messages.at(-1);
+            agent.messages.splice(last && last.role === "assistant" && !last.complete ? -1 : agent.messages.length, 0, row);
+            setTimeout(emit, 5);
+            result = { ok: true };
+          } else result = { ok: false };
+          break;
+        }
+        case "subagent_take": {
+          const agent = (session.subagents || {})[args.subagent_id];
+          const message = agent && agent.messages.find((row) => row.id === args.message_id);
+          if (message && (message.pending || message.left)) {
+            agent.messages = agent.messages.filter((row) => row !== message);
+            setTimeout(emit, 5);
+            result = { ok: true, text: message.text };
           } else result = { ok: false };
           break;
         }

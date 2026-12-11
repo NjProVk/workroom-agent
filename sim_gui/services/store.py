@@ -375,6 +375,10 @@ def apply_event(session: dict, event: dict) -> None:
                 if agent.get("status") == "running":
                     apply_event(agent, {"type": "turn_finished"})
                     agent["status"] = "interrupted"
+                # What the user wrote to it and it had not read: the engine is gone, it never will.
+                for message in agent.get("messages") or []:
+                    if message.get("role") == "steering" and message.pop("pending", None):
+                        message["left"] = True
         return
     if kind == "question":
         session["question"] = {**payload, "return_status": session.get("status", "idle")}

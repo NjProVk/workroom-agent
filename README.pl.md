@@ -244,7 +244,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Etap planowania przed każdą turą, w którym agent może czytać projekt. Można włączać go dla poszczególnych wiadomości.
 - Aktualizowana na bieżąco lista zadań agenta nad polem wiadomości.
 - `/goal <condition>` prowadzi pracę tura po turze, aż weryfikacja potwierdzi spełnienie warunku.
-- Podagenci w tle lub po kolei, każdy we własnej karcie i z własną rozmową.
+- Podagenci w tle lub po kolei, każdy we własnej karcie i z własną rozmową. Do podagenta można pisać, gdy pracuje: pod jego rozmową jest pole, a wiadomość przeczyta, gdy skończy bieżący krok.
 - Wiadomości wysyłane podczas pracy agenta czekają na koniec jego kroku. Przycisk **Wyślij teraz** wysyła je od razu.
 - „Zatrzymaj rozumowanie” dla modelu, który analizuje zbyt długo. Model kontynuuje na podstawie dotychczasowych ustaleń.
 - Umiejętności: `/skill-name task` uruchamia zainstalowaną umiejętność z Twoją wiadomością, a `/skills` wyświetla listę.

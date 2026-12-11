@@ -2665,5 +2665,15 @@
   "localAddressSaved": "Added to Settings → Permissions",
   "localAddressInvalid": "Write a host, host:port, [IPv6]:port or a network such as 192.168.1.0/24.",
   "keyHelpKeyring": "New keys are kept in the system keyring (Keychain, GNOME Keyring or KWallet) and never returned to the UI.",
-  "keyHelpFile": "This computer has no system keyring, so keys are kept in settings.json, which only your user account can read. To keep them in a keyring, install GNOME Keyring or KWallet and enter the key again."
+  "keyHelpFile": "This computer has no system keyring, so keys are kept in settings.json, which only your user account can read. To keep them in a keyring, install GNOME Keyring or KWallet and enter the key again.",
+  "subagentsWrite": "Write to a subagent while it works",
+  "subagentsWriteHelp": "A field under each subagent's transcript: in its tab, in the Subagents panel and beside the chat. What you write reaches that subagent when its current step ends: a tool call finishes or the model stops writing. Its reasoning is not cut off, and if it is already writing its report, it gets your message with that draft and goes on. Until the subagent has the message you can take it back. The main agent sees in the subagent's result that you wrote to it. Switch it off if a model handles a message in the middle of its report badly: the field goes away.",
+  "subagentWritePlaceholder": "Write to this subagent",
+  "subagentWriteSend": "Send: the subagent reads it when its current step ends",
+  "subagentWriteHelp": "The subagent reads your message when its current step ends. Until then you can take it back.",
+  "subagentWriteFinished": "This subagent has finished and takes no more messages. Write to the main agent in the chat.",
+  "subagentWriteTooLate": "Not sent: the subagent has already finished",
+  "subagentTakeTooLate": "The subagent already has this message",
+  "subagentMessagePending": "⏳ waiting for the subagent's step to end — can be taken back",
+  "subagentMessageLeft": "Not delivered: the subagent finished before it could read this"
 }

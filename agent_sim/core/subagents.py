@@ -24,6 +24,9 @@ _definition: ContextVar = ContextVar("subagent_definition", default=None)
 # hundreds of tool calls), so the default is generous; 0 in SubagentManager.max_turns means none.
 DEFAULT_MAX_TURNS = 1000
 UNLIMITED_RECURSION = 10 ** 9
+# What a subagent reads before the operator's own words: its task came from another agent.
+OPERATOR_NOTE = ("This message is from the human user, who is watching your work; it is not from the agent that "
+                 "gave you the task. Where the two differ, follow the user.")
 
 
 def recursion_limit_for(graph, turns: int) -> int:
@@ -49,8 +52,10 @@ def stopped_report(state, turns: int, earlier: int = 0) -> str:
     earlier: messages from before a follow-up, which this run did not do."""
     messages = list((state or {}).get("messages") or [])
     messages = messages[earlier:] if len(messages) > earlier else messages
-    # Calls that ran: the last call's request for more tools is stopped before they run.
-    calls = [getattr(message, "name", None) or "tool" for message in messages if getattr(message, "type", "") == "tool"]
+    # Calls that ran: the last call's request for more tools is stopped before they run. A message
+    # from the operator arrives in a tool result's place and is no call of the subagent's.
+    calls = [getattr(message, "name", None) or "tool" for message in messages
+             if getattr(message, "type", "") == "tool" and getattr(message, "name", None) != "user_steering"]
     last = next((_text_of(message.content) for message in reversed(messages)
                  if getattr(message, "type", "") == "ai" and _text_of(message.content).strip()), "")
     lines = [f"[The subagent used all {turns} model calls allowed and stopped before finishing. "
@@ -172,6 +177,11 @@ class SubagentManager:
         self.skills_catalog = ""
         # Called with (control, setup) once a run is built: its prompt, tools and limits.
         self.on_setup = None
+        # Called with (job, "delivered" or "left", rows, steering, call_id) when the operator's
+        # messages to a running subagent (steer) join its conversation, or its run ends before they
+        # could. rows are {"key", "text"}; steering is the text the subagent reads and call_id the
+        # id of the tool result that carries it (both empty for messages that were left).
+        self.on_steering = None
         # Finished conversations are kept under the session folder, so a parent can continue one.
         self.store_name = "subagents"
         self.continue_hint = 'continue_subagent(subagent_id="{id}", message=...)'
@@ -249,6 +259,78 @@ class SubagentManager:
             job = self.jobs.get(identifier)
         return bool(job and job.get("messages")) or self._recall(identifier) is not None
 
+    # -- the operator writes to a subagent while it works --------------------------------------
+
+    def steer(self, identifier, text, key=""):
+        """A message from the operator for a running subagent. It waits for the run's next step
+        boundary (its tools returned, the model not asked again yet) and joins the conversation
+        there the way steering joins the main agent's: as a tool result at the end, nothing before
+        it rewritten. False when no run of that subagent takes messages now. key names the
+        message: to take it back (take_back) and to tell which ones on_steering speaks of."""
+        text = str(text or "").strip()
+        with self._lock:
+            job = self.jobs.get(str(identifier or ""))
+            if not text or job is None or job.get("status") != "running" or not job.get("inbox_open"):
+                return False
+            job["inbox"].append({"key": str(key or ""), "text": text})
+        return True
+
+    def take_back(self, identifier, key):
+        """The operator took a waiting message back: True when it had not reached the subagent."""
+        with self._lock:
+            job = self.jobs.get(str(identifier or "")) or {}
+            row = next((row for row in job.get("inbox") or [] if row["key"] == str(key or "")), None)
+            if row is not None:
+                job["inbox"].remove(row)
+        return row is not None
+
+    def _waiting(self, control, closing=False):
+        """The operator's messages waiting for this run, taken for its conversation. closing: the
+        run is about to end; with none waiting it takes no more, so none arrives unnoticed."""
+        with self._lock:
+            job = self._job_for(control)
+            if job is None:
+                return []
+            rows, job["inbox"] = job.get("inbox") or [], []
+            if closing and not rows:
+                job["inbox_open"] = False
+        return rows
+
+    def _tell_steering(self, job, kind, rows, steering="", call_id=""):
+        if self.on_steering is not None:
+            try:
+                self.on_steering(job, kind, rows, steering, call_id)
+            except Exception as error:
+                _ignored("core/subagents.py:steering", error)
+
+    def _steered(self, control, rows, steering, call_id=""):
+        """These messages are in the run's conversation now: kept for the parent's result, and the
+        host is told."""
+        job = self._job_for(control)
+        if job is not None:
+            job.setdefault("steered", []).extend(row["text"] for row in rows)
+            self._tell_steering(job, "delivered", rows, steering, call_id)
+
+    def _join_steering(self, control, messages, rows):
+        """The run's conversation with the operator's messages at its end, and how many assistant
+        messages that added (they are not model calls of the run)."""
+        from agent_sim.core.run_control import apply_user_steering, format_user_steering
+
+        def answers(items):
+            return sum(getattr(message, "type", "") == "ai" for message in items)
+        steering = format_user_steering([OPERATOR_NOTE + "\n\n" + "\n\n".join(row["text"] for row in rows)])
+        conversation = apply_user_steering(list(messages), steering)
+        self._steered(control, rows, _text_of(conversation[-1].content), str(conversation[-1].tool_call_id))
+        return conversation, answers(conversation) - answers(messages)
+
+    def _end_steering(self, job):
+        """The run is over: it takes no more messages, and those still waiting never reached it."""
+        with self._lock:
+            job["inbox_open"] = False
+            rows, job["inbox"] = job.get("inbox") or [], []
+        if rows:
+            self._tell_steering(job, "left", rows)
+
     async def _execute(self, task, control, history=None):
         from agent_sim.core.runtime import create_runtime_agent as create_agent
         from langchain_core.messages import HumanMessage
@@ -306,25 +388,48 @@ class SubagentManager:
                 _ignored("core/subagents.py:304", error)
         earlier = sum(getattr(message, "type", "") == "ai" for message in history)
         control.reset_for_turn()
-        state = None
+        state, made = None, 0
+        conversation = [*history, HumanMessage(content=task)]
         try:
             from langgraph.errors import GraphRecursionError
             with isolated_run_control(control):
-                # The last state is kept, so a run stopped by its limit still reports its progress.
-                stream = graph.astream({"messages": [*history, HumanMessage(content=task)]},
-                                       config={"recursion_limit": limit}, stream_mode="values")
-                try:
-                    async for state in stream:
-                        messages = state.get("messages") or []
-                        # The limit counts this run's model calls, not the ones before a follow-up.
-                        made = sum(getattr(message, "type", "") == "ai" for message in messages) - earlier
-                        if turns > 0 and made >= turns and messages and getattr(messages[-1], "tool_calls", None):
-                            # Its last allowed call asked for more tools: stop before they run.
-                            return stopped_report(state, turns, len(history))
-                except GraphRecursionError:
-                    return stopped_report(state, turns, len(history))
-                finally:
-                    await stream.aclose()
+                # Run until the final answer. A message from the operator (steer) ends the stream at
+                # a step boundary and the graph goes on from the same conversation with it at the end.
+                while True:
+                    rows = []
+                    # The last state is kept, so a run stopped by its limit still reports its progress.
+                    stream = graph.astream({"messages": conversation},
+                                           config={"recursion_limit": limit}, stream_mode="values")
+                    try:
+                        async for state in stream:
+                            messages = state.get("messages") or []
+                            # The limit counts this run's model calls, not the ones before a follow-up
+                            # (nor the operator's messages: earlier grows with each).
+                            made = sum(getattr(message, "type", "") == "ai" for message in messages) - earlier
+                            if turns > 0 and made >= turns and messages and getattr(messages[-1], "tool_calls", None):
+                                # Its last allowed call asked for more tools: stop before they run.
+                                return stopped_report(state, turns, len(history))
+                            if messages and getattr(messages[-1], "type", "") != "ai":
+                                # A step boundary: the tools returned (or the run only begins) and
+                                # the model is not asked yet. Nothing is cut off by a message here.
+                                rows = self._waiting(control)
+                                if rows:
+                                    break
+                    except GraphRecursionError:
+                        return stopped_report(state, turns, len(history))
+                    finally:
+                        await stream.aclose()
+                    if not rows:
+                        # The final answer. A message that came while it was written is answered
+                        # before the run ends; one that finds no model call left is not delivered.
+                        if turns > 0 and made >= turns:
+                            break
+                        rows = self._waiting(control, closing=True)
+                        if not rows:
+                            break
+                    conversation, added = self._join_steering(control, state["messages"], rows)
+                    earlier += added
+                    state = {**state, "messages": conversation}
             content = state["messages"][-1].content
             text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
             from agent_sim.core.config import get_settings
@@ -358,9 +463,11 @@ class SubagentManager:
                     return await self._execute(task, control)
             finally:
                 _definition.reset(token)
+                self._end_steering(job)
 
         job.pop("user_cancelled", None)
-        job.update(status="running", control=control, loop=asyncio.get_running_loop(), followup=task if history else "")
+        job.update(status="running", control=control, loop=asyncio.get_running_loop(), followup=task if history else "",
+                   inbox=[], inbox_open=True, steered=[])
         operation = asyncio.create_task(execute())
         job["task"] = operation
         return operation
@@ -424,6 +531,10 @@ class SubagentManager:
         try:
             result = await asyncio.wait_for(operation, self.timeout or None)
             job["status"] = "completed"
+            if job.get("steered"):
+                # The parent gave the task and did not see this: the report may differ from it.
+                result += ("\n\n[While this subagent worked, the user wrote to it directly: "
+                           + " | ".join(json.dumps(text[:1000], ensure_ascii=False) for text in job["steered"][-10:]) + "]")
             job["result"] = result
             hint = ("\n\n[This subagent keeps its conversation: to ask it more or give it the next step, call "
                     + self.continue_hint.format(id=identifier) + ".]") if job.get("messages") else ""

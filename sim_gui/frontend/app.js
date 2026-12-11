@@ -990,7 +990,7 @@
   const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
-    isBusy: () => false, closePopover: () => closePopover() });
+    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
@@ -1384,6 +1384,77 @@
     const context = (stats.context_exact || !used ? "" : "≈") + formatNumber(used) + (limit ? ` / ${formatNumber(limit)} · ${percent}%` : "");
     return `<div class="subagent-stats"><span class="subagent-stat context-indicator${percent >= 80 ? " warn" : ""}" title="${escape(t(stats.context_exact ? "contextFromServer" : "contextEstimated"))}"><span class="context-ring" style="--fill:${percent}%"></span>${escape(t("subagentContext"))}: ${escape(context)}</span><span class="subagent-stat">${escape(t("subagentCalls"))}: ${formatNumber(stats.model_calls || 0)}${escape(turns)}</span><span class="subagent-stat">${escape(t("subagentToolCalls"))}: ${formatNumber(stats.tool_calls || 0)}</span>${stats.total_tok ? `<span class="subagent-stat">${escape(t("subagentTokens"))}: ${formatNumber(stats.total_tok)}</span>` : ""}</div>`;
   }
+  /* Writing to a subagent while it works (Settings -> Subagents, on): a field under its transcript.
+     The message joins the subagent's own conversation when its current step ends; until then it
+     waits under the transcript and can be taken back. A finished subagent takes none, and its
+     field says so. What is typed is kept by subagent, so another tab or panel loses nothing. */
+  const subagentDrafts = new Map();
+  const subagentWrite = {
+    markup: () =>
+      `<div class="subagent-compose" hidden><div class="subagent-compose-row"><textarea rows="2" data-subagent-prompt></textarea>` +
+      `<button class="btn primary small" type="button" data-action="subagent-send">${icon("arrow-up")}<span></span></button></div>` +
+      `<small class="subagent-compose-note"></small></div>`,
+    on: (agent) => !!state.settings.subagents_messages && agent?.status === "running",
+    /* The transcript as it is read: a message still waiting stands under the answer being written. */
+    messages(agent) {
+      const all = agent.messages || [], waiting = all.filter((message) => message.role === "steering" && message.pending);
+      return waiting.length ? [...all.filter((message) => !waiting.includes(message)), ...waiting] : all;
+    },
+    update(root, agent) {
+      const shown = !!state.settings.subagents_messages && !!agent;
+      root.hidden = !shown;
+      if (!shown) return;
+      const field = root.querySelector("textarea"), running = agent.status === "running";
+      if (root.dataset.agent !== agent.id) {
+        root.dataset.agent = agent.id;
+        field.value = subagentDrafts.get(agent.id) || "";
+      }
+      root.classList.toggle("finished", !running);
+      field.disabled = !running || root.classList.contains("sending");
+      field.placeholder = running ? t("subagentWritePlaceholder") : "";
+      field.setAttribute("aria-label", t("subagentWritePlaceholder"));
+      const button = root.querySelector("button");
+      button.disabled = !running;
+      button.title = t("subagentWriteSend");
+      button.lastElementChild.textContent = t("splitSend");
+      root.querySelector(".subagent-compose-note").textContent = t(running ? "subagentWriteHelp" : "subagentWriteFinished");
+    },
+    /* What the field of a subagent holds, in every panel that shows it. */
+    fill(agent, text) {
+      if (text) subagentDrafts.set(agent, text);
+      else subagentDrafts.delete(agent);
+      for (const root of document.querySelectorAll(".subagent-compose"))
+        if (root.dataset.agent === agent) root.querySelector("textarea").value = text;
+    },
+    async send(root) {
+      const field = root?.querySelector("textarea"), agent = root?.dataset.agent, text = field?.value.trim();
+      if (!text || !agent || !state.current || field.disabled) return;
+      root.classList.add("sending");
+      field.disabled = true;
+      try {
+        const result = await rpc("subagent_send", { id: state.current.id, subagent_id: agent, text });
+        if (result?.ok) subagentWrite.fill(agent, "");
+        else toast(t("subagentWriteTooLate"), true);
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        root.classList.remove("sending");
+        field.disabled = state.current?.subagents?.[agent]?.status !== "running";
+        if (!field.disabled) field.focus();
+      }
+    },
+    async take(button) {
+      const agent = button.dataset.agent;
+      const result = await rpc("subagent_take", { id: state.current.id, subagent_id: agent, message_id: button.dataset.id });
+      if (!result?.ok) {
+        toast(t("subagentTakeTooLate"), true);
+        return;
+      }
+      const typed = (subagentDrafts.get(agent) || "").replace(/\s+$/, "");
+      subagentWrite.fill(agent, typed ? typed + "\n\n" + result.text : result.text);
+      toast(t("steeringTaken"));
+    },
+  };
   function renderSubagents(container = $("#details-content"), surface = false) {
     const agents = Object.values(state.current?.subagents || {});
     const selected = surface ? state.surfaceAgent : state.selectedSubagent;
@@ -1398,7 +1469,8 @@
     if (!surface) state.selectedSubagent = agent.id;
     if (!container.querySelector(".subagent-panel")) {
       container.innerHTML =
-        '<section class="subagent-panel"><div class="subagent-selector"></div><div class="subagent-header"></div><div class="subagent-messages"></div></section>';
+        '<section class="subagent-panel"><div class="subagent-selector"></div><div class="subagent-header"></div><div class="subagent-messages"></div>' +
+        subagentWrite.markup() + '</section>';
       container._markup = null;
     }
     setMarkup(
@@ -1419,9 +1491,10 @@
         scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
     transcript.update(
       container.querySelector(".subagent-messages"),
-      agent.messages || [],
-      { id: state.current.id, name: agent.name },
+      subagentWrite.messages(agent),
+      { id: state.current.id, name: agent.name, agent: agent.id, writable: subagentWrite.on(agent) },
     );
+    subagentWrite.update(container.querySelector(".subagent-compose"), agent);
     if (stick) scroll.scrollTop = scroll.scrollHeight;
   }
 
@@ -4102,6 +4175,8 @@
           toggle("subagents_allow_mcp", "subagentsMcp", "subagentsMcpHelp") +
           toggle("subagents_can_ask", "subagentsAsk", "subagentsAskHelp") +
           toggle("subagents_parent_answers", "subagentsParentAnswers", "subagentsParentAnswersHelp") +
+          // The field under a subagent's transcript, to write to it while it works.
+          toggle("subagents_messages", "subagentsWrite", "subagentsWriteHelp") +
           '<div style="height:18px"></div>' +
           field("subagents_max_turns", "subagentsMaxTurns", "subagentsMaxTurnsHelp", null, "number") +
           field("subagents_timeout", "subagentsTimeout", "subagentsTimeoutHelp", null, "number") +
@@ -4840,6 +4915,13 @@
           renderSearchFilters();
           renderSearch($("#session-search")?.value || "");
           break;
+        case "subagent-send":
+          await subagentWrite.send(button.closest(".subagent-compose"));
+          break;
+        case "subagent-steering-take":
+          // Taken back before the subagent read it: out of its transcript, back into its field.
+          await subagentWrite.take(button);
+          break;
         case "steering-now":
           // Not waiting for the agent's step to end: it reads the message now, its reasoning cut short.
           await rpc("steering_now", { id: state.current.id, message_id: button.dataset.id });
@@ -5442,6 +5524,12 @@
       setup.input(target);
       return;
     }
+    if (target.matches?.("[data-subagent-prompt]")) {
+      // Kept by subagent: the same text is there in its tab, in the panel and beside the chat.
+      const agent = target.closest(".subagent-compose")?.dataset.agent;
+      if (agent) subagentDrafts.set(agent, target.value);
+      return;
+    }
     if (target.id === "settings-search") {
       // The page being edited keeps its values while the results are shown.
       if (!target.dataset.searching) captureSettings();
@@ -5648,6 +5736,12 @@
         if (isRunning()) stopRun().catch(error => toast(error.message, true));
       },
     };
+    if (command === "send" && event.target.matches?.("[data-subagent-prompt]")) {
+      // The field under a subagent's transcript sends with the same key as the main one.
+      event.preventDefault();
+      subagentWrite.send(event.target.closest(".subagent-compose"));
+      return;
+    }
     if (command === "send" && event.target.id === "prompt") {
       event.preventDefault();
       $("#command-picker").classList.add("hidden");

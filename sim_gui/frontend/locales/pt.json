@@ -2745,5 +2745,15 @@
   "localAddressSaved": "Adicionado em Configurações → Permissões",
   "localAddressInvalid": "Informe um host, host:porta, [IPv6]:porta ou uma rede como 192.168.1.0/24.",
   "keyHelpKeyring": "As novas chaves ficam no chaveiro do sistema (Keychain, GNOME Keyring ou KWallet) e nunca são enviadas à interface.",
-  "keyHelpFile": "Este computador não tem chaveiro do sistema, então as chaves ficam no settings.json, que só a sua conta de usuário pode ler. Para guardá-las em um chaveiro, instale o GNOME Keyring ou o KWallet e digite a chave de novo."
+  "keyHelpFile": "Este computador não tem chaveiro do sistema, então as chaves ficam no settings.json, que só a sua conta de usuário pode ler. Para guardá-las em um chaveiro, instale o GNOME Keyring ou o KWallet e digite a chave de novo.",
+  "subagentsWrite": "Escrever a um subagente enquanto ele trabalha",
+  "subagentsWriteHelp": "Um campo abaixo da conversa de cada subagente: na aba dele, no painel Subagentes e ao lado do chat. O que você escreve chega a esse subagente quando a etapa atual dele termina: uma chamada de ferramenta acaba ou o modelo para de escrever. O raciocínio não é interrompido e, se ele já estiver escrevendo o relatório, recebe sua mensagem junto com esse rascunho e continua. Enquanto o subagente não tiver a mensagem, você pode recuperá-la. O agente principal vê no resultado do subagente que você escreveu para ele. Desative se um modelo lidar mal com uma mensagem no meio do relatório: o campo some.",
+  "subagentWritePlaceholder": "Escreva para este subagente",
+  "subagentWriteSend": "Enviar: o subagente lê quando a etapa atual dele termina",
+  "subagentWriteHelp": "O subagente lê sua mensagem quando a etapa atual dele termina. Até lá, você pode recuperá-la.",
+  "subagentWriteFinished": "Este subagente terminou e não aceita mais mensagens. Escreva para o agente principal no chat.",
+  "subagentWriteTooLate": "Não enviada: o subagente já tinha terminado",
+  "subagentTakeTooLate": "O subagente já recebeu esta mensagem",
+  "subagentMessagePending": "⏳ aguardando o fim da etapa do subagente · você pode recuperar a mensagem",
+  "subagentMessageLeft": "Não entregue: o subagente terminou antes de poder ler isto"
 }

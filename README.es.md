@@ -244,7 +244,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Un paso de planificación antes de cada turno que puede leer el proyecto. Puedes activarlo o desactivarlo para cada mensaje.
 - Lista de tareas del agente actualizada en directo sobre el cuadro de texto.
 - `/goal <condition>` mantiene al chat trabajando turno tras turno hasta que una comprobación confirma que se cumple la condición.
-- Subagentes en segundo plano o uno por uno, cada uno en su pestaña y con su propia conversación.
+- Subagentes en segundo plano o uno por uno, cada uno en su pestaña y con su propia conversación. Puedes escribir a un subagente mientras trabaja: hay un campo bajo su conversación y lee el mensaje cuando termina su paso actual.
 - Los mensajes que envías mientras trabaja el agente esperan a que termine su paso actual. Con **Enviar ahora** llegan enseguida.
 - «Detener razonamiento» si un modelo tarda demasiado en razonar. A continuación actúa con lo que ya ha averiguado.
 - Habilidades: `/skill-name task` ejecuta una habilidad instalada con tu mensaje y `/skills` muestra la lista.

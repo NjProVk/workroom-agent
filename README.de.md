@@ -244,7 +244,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Ein Planungsschritt vor jeder Runde, der das Projekt lesen darf und pro Nachricht ein- oder ausgeschaltet werden kann.
 - Aktuelle Aufgabenliste des Agenten direkt über dem Eingabefeld.
 - `/goal <condition>` lässt den Chat Runde für Runde weiterarbeiten, bis eine Prüfung bestätigt, dass die Bedingung erfüllt ist.
-- Unteragenten im Hintergrund oder einer nach dem anderen, jeweils mit eigenem Tab und Chat.
+- Unteragenten im Hintergrund oder einer nach dem anderen, jeweils mit eigenem Tab und Chat. Einem Unteragenten können Sie schreiben, während er arbeitet: Unter seinem Verlauf steht ein Feld, und er liest die Nachricht, sobald sein aktueller Schritt endet.
 - Nachrichten, die Sie während der Arbeit senden, warten auf den aktuellen Schritt. Mit **Jetzt senden** gehen sie sofort an den Agenten.
 - „Nachdenken stoppen“ für ein Modell, das zu lange nachdenkt. Danach arbeitet es auf Grundlage seiner bisherigen Erkenntnisse weiter.
 - Skills: `/skill-name task` startet einen installierten Skill mit Ihrer Nachricht. `/skills` listet die verfügbaren Skills.

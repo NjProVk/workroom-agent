@@ -302,6 +302,23 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
             observer.setup({**details, "task": (CURRENT_SUBAGENT.get() or {}).get("task", "")})
     manager.on_setup = setup
 
+    def steering(job, kind, rows, text, call):
+        """What the user wrote to a running subagent joined its conversation ("delivered"), or its
+        run ended first ("left"). A delivered message is shown among the subagent's steps as in the
+        main chat: a user_steering call with what the subagent read as its result."""
+        observer = job.get("observer")
+        # First what became of the messages: the app ends the subagent's answer so far there, and
+        # the step below begins what it writes next.
+        emit("subagent_steering", {"id": job["id"], "kind": kind, "ids": [row["key"] for row in rows if row.get("key")]})
+        if kind == "delivered" and call and observer is not None:
+            from agent_sim.core.summarize import count_tokens
+            observer.results.add(call)  # the graph reports that tool result too: shown once
+            observer.send("tool_call", {"name": "user_steering", "args": {"source": "user"}, "call_id": call})
+            observer.send("tool_result", {"name": "user_steering", "call_id": call, "content": text})
+            observer.meter.grow(count_tokens(text))
+            observer.report(True)
+    manager.on_steering = steering
+
     async def observed(self, task, control, *more, _original=original):
         job = next((job for job in self.jobs.values() if job.get("control") is control), None)
         identifier = job["id"] if job else __import__("uuid").uuid4().hex[:12]

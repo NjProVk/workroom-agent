@@ -2745,5 +2745,15 @@
   "localAddressSaved": "Ajoutée dans Paramètres → Autorisations",
   "localAddressInvalid": "Indiquez un hôte, hôte:port, [IPv6]:port ou un réseau comme 192.168.1.0/24.",
   "keyHelpKeyring": "Les nouvelles clés sont conservées dans le trousseau du système (Keychain, GNOME Keyring ou KWallet) et ne sont jamais transmises à l’interface.",
-  "keyHelpFile": "Cet ordinateur n’a pas de trousseau système : les clés sont donc conservées dans settings.json, que seul votre compte utilisateur peut lire. Pour les garder dans un trousseau, installez GNOME Keyring ou KWallet et saisissez à nouveau la clé."
+  "keyHelpFile": "Cet ordinateur n’a pas de trousseau système : les clés sont donc conservées dans settings.json, que seul votre compte utilisateur peut lire. Pour les garder dans un trousseau, installez GNOME Keyring ou KWallet et saisissez à nouveau la clé.",
+  "subagentsWrite": "Écrire à un sous-agent pendant qu’il travaille",
+  "subagentsWriteHelp": "Un champ sous le fil de chaque sous-agent : dans son onglet, dans le panneau Sous-agents et à côté du chat. Ce que vous écrivez parvient à ce sous-agent à la fin de son étape en cours : un appel d’outil se termine ou le modèle cesse d’écrire. Sa réflexion n’est pas interrompue et, s’il rédige déjà son rapport, il reçoit votre message avec ce brouillon et poursuit. Tant que le sous-agent n’a pas le message, vous pouvez le récupérer. L’agent principal voit dans le résultat du sous-agent que vous lui avez écrit. Désactivez-le si un modèle gère mal un message reçu au milieu de son rapport : le champ disparaît.",
+  "subagentWritePlaceholder": "Écrire à ce sous-agent",
+  "subagentWriteSend": "Envoyer : le sous-agent lit le message à la fin de son étape en cours",
+  "subagentWriteHelp": "Le sous-agent lit votre message à la fin de son étape en cours. D’ici là, vous pouvez le récupérer.",
+  "subagentWriteFinished": "Ce sous-agent a terminé et n’accepte plus de messages. Écrivez à l’agent principal dans le chat.",
+  "subagentWriteTooLate": "Non envoyé : le sous-agent avait déjà terminé",
+  "subagentTakeTooLate": "Le sous-agent a déjà reçu ce message",
+  "subagentMessagePending": "⏳ en attente de la fin de l’étape du sous-agent · vous pouvez récupérer le message",
+  "subagentMessageLeft": "Non remis : le sous-agent a terminé avant de pouvoir le lire"
 }

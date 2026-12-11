@@ -549,6 +549,10 @@ class Worker:
                     self.stop_subagent_tool(str(command.get("id", "")), str(command.get("reason") or ""))
                 elif kind == "subagent_answer_now":
                     self.subagent_answer_now(str(command.get("id", "")))
+                elif kind == "subagent_inject":
+                    self.subagent_message(str(command.get("id", "")), str(command.get("text") or ""), str(command.get("message") or ""))
+                elif kind == "subagent_inject_cancel":
+                    self.subagent_take_back(str(command.get("id", "")), str(command.get("message") or ""))
                 elif kind == "background_stop":
                     threading.Thread(target=self.stop_background, args=(str(command.get("task_id", "")),),
                                      daemon=True, name="background-stop").start()
@@ -1222,6 +1226,22 @@ class Worker:
             break
         notice = {"key": "subagentAnswerNow" if asked else "subagentNotRunning", "detail": ""}
         emit("subagent_event", {"id": identifier, "event": {"type": "notice", "payload": notice}})
+
+    def subagent_message(self, identifier, text, message):
+        """The user writes to a subagent while it works (Settings -> Subagents). The engine keeps
+        the message until the subagent's step ends and then adds it to the end of the subagent's own
+        conversation, as it does for the main agent; its manager reports the delivery (observe()).
+        A subagent that is not running takes none, and the app hears that this one was left."""
+        taken = any(manager.steer(identifier, text, message) for manager in self.subagent_managers
+                    if identifier in getattr(manager, "jobs", {}))
+        if not taken:
+            emit("subagent_steering", {"id": identifier, "kind": "left", "ids": [message]})
+
+    def subagent_take_back(self, identifier, message):
+        """The user took a message back before the subagent had it: it never will."""
+        taken = any(manager.take_back(identifier, message) for manager in self.subagent_managers
+                    if identifier in getattr(manager, "jobs", {}))
+        emit("subagent_steering", {"id": identifier, "kind": "taken", "ids": [message], "ok": taken})
 
     def stop_background(self, task_id):
         """The user pressed Stop on a background command in the app (runs on its own thread)."""

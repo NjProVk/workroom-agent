@@ -3793,6 +3793,71 @@ body.scrollbar-drag iframe {
   min-height: 0;
   overflow: auto;
 }
+/* Writing to a subagent while it works (Settings -> Subagents): the field under its transcript. */
+.subagent-compose {
+  flex-shrink: 0;
+  display: grid;
+  gap: 5px;
+  padding: 10px 15px;
+  border-top: 1px solid var(--line);
+}
+.subagent-compose[hidden],
+.split-foot[hidden] {
+  display: none;
+}
+.subagent-compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.subagent-compose textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  min-height: 44px;
+  max-height: 40vh;
+  padding: 9px 11px;
+  border: 1px solid var(--composer-border, var(--line));
+  border-radius: 10px;
+  background: var(--composer-bg, var(--card));
+  color: var(--ink);
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  outline: none;
+}
+.subagent-compose textarea:focus {
+  border-color: var(--composer-border-focus, var(--accent));
+}
+/* A finished subagent takes no messages: the field is there, plainly out of use, and the line under it says why. */
+.subagent-compose textarea:disabled {
+  resize: none;
+  background: var(--hover);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.subagent-compose .btn {
+  flex: none;
+}
+.subagent-compose-note {
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  line-height: 1.4;
+}
+/* Beside the chat, the pane's own footer frames it. */
+.split-foot > .subagent-compose {
+  padding: 0;
+  border-top: 0;
+}
+/* Written to a subagent whose run ended before it could read the message: not the accent of a
+   message that was read, so it is told apart at a glance. */
+.message.steering.undelivered {
+  border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--ink);
+}
+.message.steering .pending-label.left-label {
+  color: var(--warn);
+}
 .question-agent {
   display: inline-flex;
   align-items: center;

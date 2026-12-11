@@ -23,6 +23,10 @@ ACCESS_LABELS = {"none": "answers only, no tools", "read": "can read files", "to
 PLAIN_PROMPT = ("You are an AI model another AI agent consulted about one task. You have no tools and no access "
                 "to files: answer from the information in the message. Give the result itself, what it rests on, "
                 "and what you could not check or would need to know.")
+# What a model without tools reads before the words the user wrote to it while it answered.
+PLAIN_STEERING = ("This message is from the human user, who is watching your work; it is not from the agent that "
+                  "consulted you. It arrived while you were writing your answer. Take it into account and give your "
+                  "answer again, complete.")
 
 
 def plain_manager():
@@ -44,12 +48,21 @@ def plain_manager():
             control.reset_for_turn()
             try:
                 with isolated_run_control(control):
-                    message = await self.llm.ainvoke([SystemMessage(content=PLAIN_PROMPT), *history, HumanMessage(content=task)])
-                content = message.content
-                text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
-                text = text.strip() or str(message.additional_kwargs.get("reasoning_content") or "").strip() or "(empty answer)"
+                    while True:
+                        message = await self.llm.ainvoke([SystemMessage(content=PLAIN_PROMPT), *history, HumanMessage(content=task)])
+                        content = message.content
+                        text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+                        text = text.strip() or str(message.additional_kwargs.get("reasoning_content") or "").strip() or "(empty answer)"
+                        history = [*history, HumanMessage(content=task), AIMessage(content=text)]
+                        # One request has no step to wait for: what the user wrote to this model
+                        # meanwhile is asked next, in the same conversation, before the run ends.
+                        rows = self._waiting(control, closing=True)
+                        if not rows:
+                            break
+                        task = PLAIN_STEERING + "\n\n" + "\n\n".join(row["text"] for row in rows)
+                        self._steered(control, rows, task)
                 # Kept, so the agent can ask this model a follow-up in the same conversation.
-                self._remember(control, [*history, HumanMessage(content=task), AIMessage(content=text)])
+                self._remember(control, history)
                 return text
             finally:
                 control.finish()

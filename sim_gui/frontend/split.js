@@ -4,7 +4,7 @@
 window.SplitView = (function splitView() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover } = host;
+    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover } = host;  // and subagentWrite()
     const $ = (selector) => document.querySelector(selector);
     const RUNNING = ["running", "starting", "waiting"];
 
@@ -65,18 +65,25 @@ window.SplitView = (function splitView() {
       const list = pane.querySelector(".split-messages");
       const scroller = pane.querySelector(".split-body");
       const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-      transcript.update(list, (session ? session.messages : agent.messages) || [],
-        { id: session ? session.id : state.current.id, name: session ? "Workroom Agent" : agent.name, editable: false });
+      // A subagent beside the chat is written to as in its own tab (Settings -> Subagents).
+      const write = host.subagentWrite();
+      transcript.update(list, (session ? session.messages : write.messages(agent)) || [],
+        { id: session ? session.id : state.current.id, name: session ? "Workroom Agent" : agent.name, editable: false,
+          ...(agent ? { agent: agent.id, writable: write.on(agent) } : {}) });
       if (stick) scroller.scrollTop = scroller.scrollHeight;
       const foot = pane.querySelector(".split-foot");
       if (session) {
-        if (!foot.querySelector("textarea"))
+        if (!foot.querySelector("#split-prompt"))
           foot.innerHTML = `<textarea id="split-prompt" rows="2" placeholder="${escape(t("splitPlaceholder"))}"></textarea>` +
             `<div class="split-actions"><button class="btn small hidden" data-action="split-stop">${icon("stop")}${escape(t("splitStop"))}</button>` +
             `<button class="btn primary small" data-action="split-send">${icon("arrow-up")}${escape(t("splitSend"))}</button></div>`;
         foot.querySelector('[data-action="split-stop"]').classList.toggle("hidden", !running);
         foot.hidden = false;
-      } else foot.hidden = true;
+      } else {
+        if (!foot.querySelector(".subagent-compose")) foot.innerHTML = write.markup();
+        write.update(foot.querySelector(".subagent-compose"), agent);
+        foot.hidden = foot.querySelector(".subagent-compose").hidden;
+      }
     }
 
     async function send() {

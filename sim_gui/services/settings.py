@@ -204,6 +204,10 @@ DEFAULTS = {
     # Subagents may run in the background (the main agent goes on meanwhile). Off: each one is
     # waited for, as a server with a single slot serves one model at a time anyway.
     "subagents_background": True,
+    # A field under a subagent's transcript: what the user writes there joins the subagent's own
+    # conversation when its current step ends (sim_gui/bridge.py, subagent_send). Off: no field,
+    # for a model that takes a message in the middle of its report badly.
+    "subagents_messages": True,
     # "Stop thinking" (the main agent or a subagent): how the answer goes on, and the words the
     # model reads (see sim_gui/engine/model_gate.py, STOP).
     "thinking_stop_mode": "auto", "thinking_stop_note": THINKING_NOTE, "thinking_stop_close": THINKING_CLOSE,

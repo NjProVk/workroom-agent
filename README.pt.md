@@ -244,7 +244,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Uma etapa de planejamento antes de cada turno que pode ler o projeto. Você pode ativá-la ou desativá-la a cada mensagem.
 - Lista de tarefas do agente atualizada em tempo real acima do campo de mensagem.
 - `/goal <condition>` mantém o chat trabalhando turno após turno até uma verificação confirmar que a condição foi atendida.
-- Subagentes em segundo plano ou um por vez, cada um com sua aba e conversa.
+- Subagentes em segundo plano ou um por vez, cada um com sua aba e conversa. Você pode escrever a um subagente enquanto ele trabalha: há um campo abaixo da conversa dele, e ele lê a mensagem quando o passo atual termina.
 - Mensagens enviadas enquanto o agente trabalha esperam o passo atual terminar. **Enviar agora** envia de imediato.
 - «Parar raciocínio» para um modelo que está demorando muito para raciocinar. Depois ele age com base no que já descobriu.
 - Habilidades: `/skill-name task` executa uma habilidade instalada com sua mensagem e `/skills` mostra a lista.

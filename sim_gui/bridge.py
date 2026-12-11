@@ -224,7 +224,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "workt
     # Sent with each message, or the app's own: none of them needs a new engine.
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache",
-    "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words",
+    "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "library_mode", "library_embed_url", "library_embed_model",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
@@ -317,6 +317,7 @@ class Bridge(QObject):
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
         self.pending_steering = {}  # chat id -> the user's mid-turn messages its last turn did not take ({id, text})
         self.takes = {}  # message id -> (rpc id, chat id): a message being taken back from the engine
+        self.subagent_takes = {}  # the same for a message to a subagent: (rpc id, chat id, subagent id)
         self.steering_files = {}  # message id -> the pictures and dropped files it was sent with, while it waits
         self.network_failed = {}  # chat id -> the network or server error that ended its turn
         self.retries = {}  # chat id -> automatic retries made since the last turn that went through
@@ -1417,6 +1418,11 @@ class Bridge(QObject):
                 if process:
                     process.write({"type": "subagent_answer_now", "id": str(args["subagent_id"])})
                 self.reply(identifier, True)
+            elif method == "subagent_send":
+                self.reply(identifier, self.subagent_send(args))
+            elif method == "subagent_take":
+                self.subagent_take(identifier, args)
+                return
             elif method in {"research_sources", "research_export"}:
                 # The Sources tab of a chat that researched: what it read, noted and asked.
                 session = self.session(args["id"])
@@ -2256,6 +2262,96 @@ class Bridge(QObject):
                 files.append({"name": row["name"], "size": row["size"], "data": data})
         self.reply(rpc, {"ok": True, "text": message.get("text", ""), "images": images, "files": files,
                          "attachments": [row for row in message.get("attachments") or [] if not row.get("copy")]})
+
+    # Writing to a subagent while it works (Settings -> Subagents) ---------------------------------
+    def subagent_send(self, args):
+        """The user's message to a running subagent. It is shown in the subagent's transcript as
+        waiting and handed to the chat's engine, which adds it to the subagent's own conversation
+        when the subagent's current step ends. A subagent that has finished takes none."""
+        if not self.settings.values.get("subagents_messages"):
+            raise ValueError("Writing to subagents is off (Settings -> Subagents)")
+        session = self.session(args["id"])
+        text = str(args.get("text") or "").strip()
+        if not text:
+            raise ValueError("Message is empty")
+        if len(text) > 100000:
+            raise ValueError("Message is too long")
+        agent = (session.get("subagents") or {}).get(str(args.get("subagent_id") or ""))
+        process = self.processes.get(session["id"])
+        if agent is None or agent.get("status") != "running" or process is None:
+            return {"ok": False}
+        message_id = uuid.uuid4().hex
+        process.write({"type": "subagent_inject", "id": agent["id"], "text": text, "message": message_id})
+        messages = agent["messages"]
+        messages.append({"id": message_id, "role": "steering", "text": text, "attachments": [], "images": [],
+                         "at": now(), "pending": True})
+        # The answer being written stays the last message, so the stream's events go on joining it
+        # (the page shows a waiting message under it all the same).
+        if len(messages) >= 2 and messages[-2]["role"] == "assistant" and not messages[-2].get("complete"):
+            messages[-2], messages[-1] = messages[-1], messages[-2]
+        self.mark(session, True)
+        return {"ok": True}
+
+    def subagent_take(self, rpc, args):
+        """A message the subagent has not read goes back to the user: out of its transcript, never
+        delivered. One its run left behind comes back the same way, with no engine to ask."""
+        session = self.session(args["id"])
+        agent = (session.get("subagents") or {}).get(str(args.get("subagent_id") or "")) or {}
+        identifier = str(args.get("message_id") or "")
+        message = next((row for row in agent.get("messages") or [] if row["id"] == identifier and row["role"] == "steering"), None)
+        process = self.processes.get(session["id"])
+        if message is None or not (message.get("pending") or message.get("left")) or (message.get("pending") and process is None):
+            self.reply(rpc, {"ok": False})
+            return
+        self.subagent_takes[identifier] = (rpc, session["id"], agent["id"])
+        if message.get("left"):
+            self.finish_subagent_take(identifier, True)
+            return
+        process.write({"type": "subagent_inject_cancel", "id": agent["id"], "message": identifier})
+        QTimer.singleShot(3000, lambda: self.finish_subagent_take(identifier, False))
+
+    def finish_subagent_take(self, identifier, ok):
+        rpc, sid, agent_id = self.subagent_takes.pop(identifier, (None, None, None))
+        if rpc is None:
+            return
+        session = self.sessions.get(sid)
+        messages = (((session or {}).get("subagents") or {}).get(agent_id) or {}).get("messages") or []
+        message = next((row for row in messages if row["id"] == identifier), None)
+        if not ok or message is None:
+            self.reply(rpc, {"ok": False})
+            return
+        messages.remove(message)
+        self.mark(session, True)
+        self.reply(rpc, {"ok": True, "text": message.get("text", "")})
+
+    def subagent_steering(self, session, payload):
+        """What became of the user's messages to a subagent, as its engine tells: "delivered" (the
+        subagent reads them now), "left" (its run ended before it could) or "taken" (back by the user)."""
+        ids = [str(identifier) for identifier in payload.get("ids") or []]
+        kind = payload.get("kind")
+        if kind == "taken":
+            for identifier in ids:
+                self.finish_subagent_take(identifier, bool(payload.get("ok")))
+            return
+        agent = (session.get("subagents") or {}).get(str(payload.get("id") or ""))
+        messages = (agent or {}).get("messages") or []
+        rows = [row for row in messages if row["id"] in ids and row.get("role") == "steering" and row.get("pending")]
+        if not rows:
+            return
+        for row in rows:
+            row.pop("pending", None)
+            if kind == "left":
+                row["left"] = True
+        writing = messages[-1] if messages[-1]["role"] == "assistant" and not messages[-1].get("complete") else None
+        if kind == "delivered" and writing is not None:
+            # The subagent's answer so far ends here and goes on under the message, so its
+            # transcript reads in the order things happened.
+            writing["complete"] = True
+        if kind == "delivered" or writing is None:
+            for row in rows:
+                messages.remove(row)
+                messages.append(row)
+        self.mark(session, True)
 
     @staticmethod
     def data_url(path, kind=None):
@@ -3583,6 +3679,9 @@ class Bridge(QObject):
         if event["type"] == "steering_taken":
             payload = event.get("payload") or {}
             self.finish_take(str(payload.get("id") or ""), bool(payload.get("ok")))
+            return
+        if event["type"] == "subagent_steering":
+            self.subagent_steering(session, event.get("payload") or {})
             return
         if event["type"] == "turn_files":
             # The files this turn changed with the file tools, with the engine's copies of them before.

@@ -2723,5 +2723,15 @@
   "localAddressSaved": "Đã thêm vào Cài đặt → Quyền",
   "localAddressInvalid": "Nhập host, host:cổng, [IPv6]:cổng hoặc một mạng như 192.168.1.0/24.",
   "keyHelpKeyring": "Khóa mới được lưu trong kho khóa của hệ thống (Keychain, GNOME Keyring hoặc KWallet) và không bao giờ gửi về giao diện.",
-  "keyHelpFile": "Máy tính này không có kho khóa của hệ thống, nên khóa được lưu trong settings.json, chỉ tài khoản người dùng của bạn đọc được. Để lưu chúng trong kho khóa, hãy cài GNOME Keyring hoặc KWallet rồi nhập lại khóa."
+  "keyHelpFile": "Máy tính này không có kho khóa của hệ thống, nên khóa được lưu trong settings.json, chỉ tài khoản người dùng của bạn đọc được. Để lưu chúng trong kho khóa, hãy cài GNOME Keyring hoặc KWallet rồi nhập lại khóa.",
+  "subagentsWrite": "Nhắn cho tác nhân phụ khi nó đang làm việc",
+  "subagentsWriteHelp": "Một ô nhập dưới nhật ký của mỗi tác nhân phụ: trong thẻ của nó, trong bảng Tác nhân phụ và bên cạnh cuộc trò chuyện. Điều bạn viết sẽ đến tác nhân phụ đó khi bước hiện tại của nó kết thúc: một lệnh gọi công cụ xong hoặc mô hình viết xong. Suy luận không bị ngắt; nếu nó đang viết báo cáo, nó nhận tin của bạn kèm bản nháp đó và làm tiếp. Khi tác nhân phụ chưa nhận tin, bạn có thể thu hồi. Tác nhân chính thấy trong kết quả của tác nhân phụ rằng bạn đã nhắn cho nó. Hãy tắt nếu mô hình xử lý kém khi nhận tin giữa lúc viết báo cáo: ô nhập sẽ biến mất.",
+  "subagentWritePlaceholder": "Nhắn cho tác nhân phụ này",
+  "subagentWriteSend": "Gửi: tác nhân phụ sẽ đọc khi hết bước hiện tại",
+  "subagentWriteHelp": "Tác nhân phụ sẽ đọc tin của bạn khi hết bước hiện tại. Trước lúc đó bạn có thể thu hồi.",
+  "subagentWriteFinished": "Tác nhân phụ này đã xong và không nhận tin nữa. Hãy nhắn cho tác nhân chính trong cuộc trò chuyện.",
+  "subagentWriteTooLate": "Chưa gửi: tác nhân phụ đã xong",
+  "subagentTakeTooLate": "Tác nhân phụ đã nhận tin này",
+  "subagentMessagePending": "⏳ chờ hết bước của tác nhân phụ · có thể thu hồi",
+  "subagentMessageLeft": "Chưa đến nơi: tác nhân phụ đã xong trước khi kịp đọc tin này"
 }

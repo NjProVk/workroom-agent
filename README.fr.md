@@ -244,7 +244,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Étape de planification avant chaque tour, qui peut lire le projet et être activée ou désactivée pour chaque message.
 - Liste des tâches de l’agent mise à jour en direct au-dessus de la zone de saisie.
 - `/goal <condition>` fait travailler la discussion tour après tour jusqu’à ce qu’une vérification confirme que la condition est remplie.
-- Sous-agents en arrière-plan ou un par un, chacun dans son onglet avec sa discussion.
+- Sous-agents en arrière-plan ou un par un, chacun dans son onglet avec sa discussion. Vous pouvez écrire à un sous-agent pendant qu’il travaille : un champ se trouve sous son fil, et il lit le message à la fin de son étape en cours.
 - Les messages envoyés pendant que l’agent travaille attendent la fin de l’étape en cours. **Envoyer maintenant** les transmet aussitôt.
 - « Arrêter la réflexion » interrompt un modèle qui raisonne trop longtemps. Il agit ensuite à partir de ce qu’il a déjà trouvé.
 - Compétences : `/skill-name task` lance une compétence installée avec votre message et `/skills` affiche la liste.

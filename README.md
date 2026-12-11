@@ -314,7 +314,9 @@ replaces the app's folder.
 - A planning step before each turn that may read the project, switchable per message.
 - The agent's task list, live, above the message field.
 - `/goal <condition>` — the chat keeps working turn after turn until a check says the condition is met.
-- Subagents in the background or one at a time, each in its own tab with its own conversation.
+- Subagents in the background or one at a time, each in its own tab with its own conversation. A
+  field under a subagent's transcript lets you write to it while it works; it reads the message when
+  its current step ends.
 - Messages sent while the agent works wait for its current step — or go in at once with **Send now**.
 - "Stop thinking" for a model that reasons too long; it then acts on what it has worked out.
 - Skills: `/skill-name task` runs an installed skill with your message; `/skills` lists them.

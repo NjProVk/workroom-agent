@@ -689,15 +689,17 @@ window.Transcript = (() => {
       if (message.role !== "assistant") {
         // Sent by the app itself (a background command ended), not typed by the user.
         article.classList.toggle("automatic", !!message.automatic);
+        article.classList.toggle("undelivered", !!message.left);
         const when = options.time ? options.time(message) : "";
         if (view.time.textContent !== when) view.time.textContent = when;
         view.time.hidden = !when;
         if (view.text !== message.text || view.automatic !== !!message.automatic || view.scheduled !== (message.scheduled || "") ||
-            view.pending !== !!message.pending) {
+            view.pending !== !!message.pending || view.left !== !!message.left) {
           view.text = message.text;
           view.automatic = !!message.automatic;
           view.scheduled = message.scheduled || "";
           view.pending = !!message.pending;
+          view.left = !!message.left;
           view.textNode.textContent = message.text || "";
           // /goal: the goal set, and each turn the app starts toward it.
           if (message.goal) view.textNode.prepend(build("small", "automatic-label goal-label", escape(t(message.automatic ? "goalContinueLabel" : "goalSetLabel"))));
@@ -707,9 +709,13 @@ window.Transcript = (() => {
           // Started by a scheduled task (Settings -> Schedule), not typed just now.
           else if (message.scheduled)
             view.textNode.prepend(build("small", "automatic-label scheduled-label", escape(t("scheduledMessage").replace("{name}", message.scheduled))));
-          // Not with the agent yet: it waits for the agent's current step to end.
+          // Not with the agent yet: it waits for the agent's current step to end (context.agent:
+          // written to a subagent, in its own transcript).
           if (message.role === "steering" && message.pending)
-            view.textNode.prepend(build("small", "automatic-label pending-label", escape(t("steeringPending"))));
+            view.textNode.prepend(build("small", "automatic-label pending-label", escape(t(context.agent ? "subagentMessagePending" : "steeringPending"))));
+          // Written to a subagent whose run ended before it could read it.
+          else if (message.role === "steering" && message.left)
+            view.textNode.prepend(build("small", "automatic-label pending-label left-label", escape(t("subagentMessageLeft"))));
         }
         markup(
           view.attachments,
@@ -726,10 +732,14 @@ window.Transcript = (() => {
         );
         // Still waiting for the agent's step to end: taken back into the field (with what was
         // attached to it), or sent in at once. In the open, not among the icons shown on pointing.
-        const waits = message.role === "steering" && message.pending;
-        markup(view.waitActions, !waits ? "" : [["steering-take", "arrow-left", "steeringTakeShort", "steeringTake"], ["steering-now", "zap", "steeringNowShort", "steeringNow"]]
+        // A message to a subagent waits for its step in any case, so it is only taken back; one its
+        // run left behind goes back into the field while the subagent works again.
+        const waits = message.role === "steering" && (message.pending || (message.left && context.agent && context.writable));
+        const offered = context.agent ? [["subagent-steering-take", "arrow-left", "steeringTakeShort", "steeringTake"]]
+          : [["steering-take", "arrow-left", "steeringTakeShort", "steeringTake"], ["steering-now", "zap", "steeringNowShort", "steeringNow"]];
+        markup(view.waitActions, !waits ? "" : offered
           .map(([action, ic, label, help]) =>
-            `<button class="btn" type="button" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(help))}">${icon(ic)}${escape(t(label))}</button>`).join(""));
+            `<button class="btn" type="button" data-action="${action}" data-id="${escape(message.id)}"${context.agent ? ` data-agent="${escape(context.agent)}"` : ""} title="${escape(t(help))}">${icon(ic)}${escape(t(label))}</button>`).join(""));
         view.waitActions.hidden = !waits;
         renderActions(view, message, context);
         return;
@@ -810,7 +820,7 @@ window.Transcript = (() => {
           records.set(message.id, article);
         }
         const display = [context.id, context.name, context.editable, context.forkable, context.bookmarks, context.continuation === message.id,
-          !!context.speech, context.speaking === message.id,
+          !!context.speech, context.speaking === message.id, context.agent || "", !!context.writable,
           document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
         if (!message.complete || article._message !== message || article._display !== display) {
           article.classList.toggle("bookmarked", !!message.bookmark);

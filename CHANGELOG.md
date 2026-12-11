@@ -18,6 +18,20 @@ All notable changes to Workroom Agent are listed here. The format follows
   setting is off the tool's description is the same as before. Nothing to set up: leanpage comes
   with the app. Under “Advanced”, instead of that Chrome, the user's own server with Firecrawl's
   API (`leanpage serve` on another machine, Firecrawl) and its key.
+- Writing to a subagent while it works: a field under a subagent's transcript, in its tab, in the
+  Subagents panel and beside the chat. The message waits for the subagent's current step to end (its
+  tool call finishes, or the model stops writing) and joins the subagent's own conversation there as
+  the main chat's messages do: at the end, with nothing before it rewritten, so a model server's
+  cache of the earlier request holds. Reasoning is not cut off; a subagent already writing its
+  report gets the message with that draft and goes on. Until the subagent has it, the message can be
+  taken back; one the subagent never read (it finished, was cancelled or ran out of time or of model
+  calls) stays in its transcript marked as not delivered. A message uses none of the subagent's
+  model calls, and the limit still ends the run. The main agent reads in the subagent's result that
+  the user wrote to it. It works for a subagent the main agent waits for, one in the background, and
+  another model called as a subagent (one without tools gets the message after its answer, in the
+  same conversation). It is on as it comes; Settings → Subagents, “Write to a subagent while it
+  works”, switches the field off, for a model that takes a message in the middle of its report
+  badly.
 
 ### Changed
 

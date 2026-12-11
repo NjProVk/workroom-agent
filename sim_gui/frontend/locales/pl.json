@@ -2756,5 +2756,15 @@
   "localAddressSaved": "Dodano w Ustawienia → Uprawnienia",
   "localAddressInvalid": "Wpisz host, host:port, [IPv6]:port albo sieć, np. 192.168.1.0/24.",
   "keyHelpKeyring": "Nowe klucze trafiają do systemowego magazynu kluczy (Keychain, GNOME Keyring lub KWallet). Nie trafiają one do interfejsu.",
-  "keyHelpFile": "Ten komputer nie ma systemowego magazynu kluczy, więc klucze są w settings.json, który może czytać tylko Twoje konto użytkownika. Aby trzymać je w magazynie, zainstaluj GNOME Keyring lub KWallet i wpisz klucz ponownie."
+  "keyHelpFile": "Ten komputer nie ma systemowego magazynu kluczy, więc klucze są w settings.json, który może czytać tylko Twoje konto użytkownika. Aby trzymać je w magazynie, zainstaluj GNOME Keyring lub KWallet i wpisz klucz ponownie.",
+  "subagentsWrite": "Pisanie do podagenta, gdy pracuje",
+  "subagentsWriteHelp": "Pole pod rozmową każdego podagenta: w jego karcie, w panelu Podagenci i obok czatu. To, co napiszesz, dotrze do tego podagenta, gdy skończy się jego bieżący krok: zakończy się wywołanie narzędzia albo model skończy pisać. Rozumowanie nie jest przerywane, a jeśli podagent pisze już raport, dostanie wiadomość razem z tym szkicem i będzie pracować dalej. Dopóki podagent nie ma wiadomości, możesz ją cofnąć. Agent główny zobaczy w wyniku podagenta, że do niego napisano. Wyłącz, jeśli model źle radzi sobie z wiadomością w środku raportu: pole zniknie.",
+  "subagentWritePlaceholder": "Napisz do tego podagenta",
+  "subagentWriteSend": "Wyślij: podagent przeczyta wiadomość, gdy skończy bieżący krok",
+  "subagentWriteHelp": "Podagent przeczyta wiadomość, gdy skończy bieżący krok. Do tego czasu możesz ją cofnąć.",
+  "subagentWriteFinished": "Ten podagent skończył pracę i nie przyjmuje już wiadomości. Napisz do agenta głównego w czacie.",
+  "subagentWriteTooLate": "Nie wysłano: podagent już skończył",
+  "subagentTakeTooLate": "Podagent już odebrał wiadomość",
+  "subagentMessagePending": "⏳ czeka na koniec kroku podagenta · można cofnąć",
+  "subagentMessageLeft": "Nie dostarczono: podagent skończył, zanim mógł to przeczytać"
 }

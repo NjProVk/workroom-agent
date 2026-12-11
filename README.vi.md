@@ -244,7 +244,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Bước lập kế hoạch trước mỗi lượt có thể đọc dự án và có thể bật tắt theo từng tin nhắn.
 - Danh sách việc cần làm của tác nhân cập nhật trực tiếp phía trên ô soạn tin.
 - `/goal <condition>` duy trì công việc qua từng lượt cho tới khi kiểm tra xác nhận điều kiện đã đạt.
-- Tác nhân phụ chạy nền hoặc lần lượt, mỗi tác nhân có tab và cuộc trò chuyện riêng.
+- Tác nhân phụ chạy nền hoặc lần lượt, mỗi tác nhân có tab và cuộc trò chuyện riêng. Bạn có thể nhắn cho tác nhân phụ khi nó đang làm việc: dưới nhật ký của nó có một ô nhập, và nó đọc tin khi bước hiện tại kết thúc.
 - Tin nhắn gửi trong khi tác nhân làm việc chờ bước hiện tại kết thúc. Chọn **Gửi ngay** để chuyển tin nhắn tức thì.
 - “Dừng suy luận” khi mô hình suy luận quá lâu. Sau đó mô hình làm tiếp dựa trên những gì đã tìm được.
 - Kỹ năng: `/skill-name task` chạy kỹ năng đã cài cùng tin nhắn của bạn, `/skills` liệt kê kỹ năng.
