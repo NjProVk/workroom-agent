@@ -67,6 +67,32 @@ def emit(kind: str, payload=None):
         _output.flush()
 
 
+def command_stream():
+    """The app's commands: a copy of the standard input, which is then pointed at nothing.
+
+    On Windows, whatever looks at the standard input waits while a thread waits for a line on
+    the same pipe, and loading numpy looks at it (the C runtime its libraries bring checks the
+    standard handles as it starts). The reader of the commands is such a thread, so an engine
+    that imported numpy stood still until the app's next command: at "Loading engine
+    configuration" for good, once langchain 1.6 began to import numpy with its agents. Programs
+    the engine starts do not inherit the commands either."""
+    try:
+        number = sys.stdin.fileno()
+        copy = os.dup(number)
+    except (AttributeError, OSError, ValueError):  # no file behind it: read it as it is
+        return sys.stdin
+    try:
+        nothing = os.open(os.devnull, os.O_RDONLY)
+        try:
+            os.dup2(nothing, number)
+        finally:
+            os.close(nothing)
+    except OSError:
+        os.close(copy)
+        return sys.stdin
+    return os.fdopen(copy, "r", encoding=sys.stdin.encoding or "utf-8", errors=sys.stdin.errors or "strict")
+
+
 class Worker:
     def __init__(self):
         self.loop = None
@@ -459,8 +485,8 @@ class Worker:
         self.cache_held = (usage.get("prompt") or 0) + (usage.get("completion") or 0)
         self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
 
-    def read_commands(self):
-        for line in sys.stdin:
+    def read_commands(self, commands):
+        for line in commands:
             try:
                 command = json.loads(line)
                 kind = command.get("type")
@@ -1603,7 +1629,7 @@ class Worker:
     async def run(self):
         self.loop = asyncio.get_running_loop()
         self.queue = asyncio.Queue()
-        threading.Thread(target=self.read_commands, daemon=True).start()
+        threading.Thread(target=self.read_commands, args=(command_stream(),), daemon=True).start()
         try:
             while not self.shutting_down:
                 command = await self.queue.get()

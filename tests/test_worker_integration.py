@@ -1123,3 +1123,39 @@ def test_without_visuals_there_is_no_visual_guide(tmp_path, api):
         assert not any(tool["function"]["name"] == "visual_guide" for tool in api.requests[0].get("tools") or [])
     finally:
         client.close()
+
+
+def test_loading_numpy_does_not_wait_for_the_apps_next_command():
+    """Windows: loading numpy looks at the standard input, and whatever looks at it waits while
+    the reader of the app's commands waits for a line on the same pipe. The engine stood at
+    "Loading engine configuration" once langchain 1.6 imported numpy with its agents."""
+    pytest.importorskip("numpy")
+    code = ("import sys, threading, time\n"
+            "from sim_gui.engine.worker import command_stream\n"
+            "commands, got = command_stream(), []\n"
+            "reader = threading.Thread(target=lambda: got.extend(commands), daemon=True)\n"
+            "reader.start()\n"
+            "time.sleep(.5)\n"  # the reader waits for a line now, as the engine's does
+            "assert 'numpy' not in sys.modules\n"
+            "import numpy\n"
+            "print('loaded', flush=True, file=sys.__stdout__)\n"
+            "reader.join(30)\n"
+            "print(repr(got), repr(sys.stdin.read()), flush=True, file=sys.__stdout__)\n")
+    process = subprocess.Popen([sys.executable, "-u", "-c", code], cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)},
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    lines = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(line) for line in process.stdout], daemon=True).start()
+    try:
+        try:
+            assert lines.get(timeout=30).strip() == "loaded"
+        except queue.Empty:
+            process.kill()
+            raise AssertionError(f"numpy was not loaded while the reader waited: {process.stderr.read()[-2000:]}")
+        process.stdin.write('{"type": "shutdown"}\n')  # the commands still arrive, from the copy
+        process.stdin.close()
+        # ... and the standard input itself is empty: nothing else can take a command from it.
+        assert lines.get(timeout=30).strip() == repr(['{"type": "shutdown"}\n']) + " ''"
+        assert process.wait(timeout=30) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()

@@ -43,6 +43,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- On Windows the agent did not start beside langchain 1.6, which a new install from source gets:
+  the chat stood at “Loading engine configuration”. Loading numpy, which langchain now imports
+  with its agents, waits while a thread waits for a line on the program's standard input, and
+  the engine reads the app's commands in such a thread. The commands are read from a copy of the
+  standard input now, and the standard input itself is pointed at nothing; anything else that
+  loaded numpy inside the engine waited for the app's next command the same way.
 - The network server read a page with a table inside a table (any Wikipedia article) as
   “Error: IndexError”; such tables are now read without the column padding.
 - Lines in Schemes go round the blocks instead of under them, and a link's words sit on a free
