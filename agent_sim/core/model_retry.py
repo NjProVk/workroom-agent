@@ -1,0 +1,196 @@
+"""A model server that says "too many requests" or "busy" is waited for and asked again.
+
+The request is repeated as it was, before any of its answer arrived: nothing goes into the
+conversation, so the model never reads about it and a server's cache of the conversation still
+fits. The OpenAI client's own quick retries are off (chat_client.py): a free model's limit counts
+each of them, so every repeat happens here, after a pause the reader is told about.
+"""
+from __future__ import annotations
+
+import asyncio
+from email.utils import parsedate_to_datetime
+import time
+
+# Seconds before each repeat, by what the server said.
+WAITS = {
+    "rate_limit": (5, 10, 20, 30),   # 429: too many requests for now
+    "busy": (5, 10, 20, 30),         # 5xx, 408, 409, an error the stream reported
+    "unreachable": (2, 5, 10),       # no connection: a local server that is starting again
+}
+# A server that asks for longer than this has a limit for the hour or the day: asking again
+# sooner only spends what is left of it.
+LONGEST_WAIT = 120
+BUSY_CODES = {408, 409, 500, 502, 503, 504, 520, 522, 524, 529}
+SLICE = 0.25
+
+
+def reason_of(exc: BaseException) -> str | None:
+    """rate_limit, busy or unreachable; None for errors a repeat cannot fix."""
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    if names & {"APITimeoutError", "ModelTimeoutError"}:
+        return None  # the model is slow, not refusing: the turn's own handling decides
+    code = _status(exc)
+    if code == 429 or "RateLimitError" in names or "ModelRateLimitError" in names:
+        return "rate_limit"
+    if code in BUSY_CODES or names & {"InternalServerError", "ModelAPIError"}:
+        return "busy"
+    if names & {"APIConnectionError", "ModelConnectionError"}:
+        return "unreachable"
+    return None
+
+
+def _status(exc) -> int | None:
+    for value in (getattr(exc, "status_code", None), getattr(getattr(exc, "response", None), "status_code", None),
+                  getattr(exc, "code", None), (_error_body(exc) or {}).get("code")):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _error_body(exc) -> dict | None:
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        inner = body.get("error")
+        return inner if isinstance(inner, dict) else body
+    return None
+
+
+def _headers(exc) -> dict:
+    """The response's headers, and those a router passes on from the provider (OpenRouter puts
+    them in the error's metadata)."""
+    found = {}
+    response = getattr(exc, "response", None)
+    for key, value in (getattr(response, "headers", None) or {}).items():
+        found[str(key).lower()] = value
+    metadata = (_error_body(exc) or {}).get("metadata")
+    if isinstance(metadata, dict) and isinstance(metadata.get("headers"), dict):
+        for key, value in metadata["headers"].items():
+            found.setdefault(str(key).lower(), value)
+    return found
+
+
+def asked_wait(exc, now: float | None = None) -> float | None:
+    """How long the server asked to wait, in seconds, when it said."""
+    now = time.time() if now is None else now
+    headers = _headers(exc)
+    try:
+        if headers.get("retry-after-ms") is not None:
+            return max(0.0, float(headers["retry-after-ms"]) / 1000)
+    except (TypeError, ValueError):
+        pass
+    value = headers.get("retry-after")
+    if value is not None:
+        try:
+            return max(0.0, float(value))
+        except (TypeError, ValueError):
+            try:
+                return max(0.0, parsedate_to_datetime(str(value)).timestamp() - now)
+            except (TypeError, ValueError, IndexError, OverflowError):
+                pass
+    value = headers.get("x-ratelimit-reset")
+    if value is not None:
+        try:
+            reset = float(value)
+        except (TypeError, ValueError):
+            return None
+        if reset > 1e12:  # milliseconds since 1970
+            return max(0.0, reset / 1000 - now)
+        if reset > 1e9:  # seconds since 1970
+            return max(0.0, reset - now)
+        return max(0.0, reset)
+    return None
+
+
+def detail_of(exc) -> str:
+    """One short line: the code, the server's words and the provider behind a router."""
+    body = _error_body(exc) or {}
+    metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
+    parts = [str(part) for part in (_status(exc), body.get("message"), metadata.get("provider_name")) if part]
+    if len(parts) > 1 or body.get("message"):
+        return " · ".join(parts)[:200]
+    first = (str(exc).splitlines() or [""])[0]
+    return f"{type(exc).__name__}: {first}"[:200]
+
+
+def plan(exc, attempt: int, now: float | None = None) -> dict | None:
+    """What to do about a failed request before any answer arrived: None to give it up as it is,
+    or {"wait": seconds} and what the reader is told."""
+    reason = reason_of(exc)
+    if reason is None:
+        return None
+    waits = WAITS[reason]
+    info = {"reason": reason, "attempt": attempt + 1, "attempts": len(waits), "detail": detail_of(exc)}
+    if attempt >= len(waits):
+        return {**info, "attempt": attempt, "gave_up": True}
+    asked = asked_wait(exc, now)
+    if asked is not None and asked > LONGEST_WAIT:
+        until = time.localtime((time.time() if now is None else now) + asked)
+        return {**info, "long": True, "until": time.strftime("%H:%M", until), "seconds": round(asked)}
+    wait = waits[attempt] if asked is None else min(max(asked, 1.0), LONGEST_WAIT)
+    return {**info, "wait": round(wait)}
+
+
+def _tell(info: dict) -> None:
+    from agent_sim.core.run_control import get_active_control
+    from agent_sim.core.debug import debug
+
+    debug(f"Model request: {info}")
+    control = get_active_control()
+    listener = getattr(control, "on_model_retry", None)
+    if listener is not None:
+        try:
+            listener(dict(info))
+        except Exception as error:
+            debug(f"Model retry notice failed: {error}")
+
+
+def _stopped() -> bool:
+    from agent_sim.core.run_control import get_active_control
+
+    control = get_active_control()
+    return bool(control is not None and (control.cancelled or control.cancel.is_set()))
+
+
+def _give_up(exc, info) -> None:
+    try:
+        exc.agent_sim_gave_up = info  # the turn's loop does not start the step again
+    except AttributeError:
+        pass
+    raise exc
+
+
+async def apause(exc, attempt: int) -> None:
+    """Wait before the next try, or raise exc when there is none."""
+    info = plan(exc, attempt)
+    if info is None:
+        raise exc
+    if "wait" not in info:
+        _tell(info)
+        _give_up(exc, info)
+    _tell(info)
+    deadline = time.monotonic() + info["wait"]
+    while time.monotonic() < deadline:
+        if _stopped():
+            _give_up(exc, {**info, "cancelled": True})
+        await asyncio.sleep(min(SLICE, max(0.0, deadline - time.monotonic())))
+
+
+def pause(exc, attempt: int) -> None:
+    info = plan(exc, attempt)
+    if info is None:
+        raise exc
+    if "wait" not in info:
+        _tell(info)
+        _give_up(exc, info)
+    _tell(info)
+    deadline = time.monotonic() + info["wait"]
+    while time.monotonic() < deadline:
+        if _stopped():
+            _give_up(exc, {**info, "cancelled": True})
+        time.sleep(min(SLICE, max(0.0, deadline - time.monotonic())))
+
+
+def gave_up(exc: BaseException) -> bool:
+    return getattr(exc, "agent_sim_gave_up", None) is not None

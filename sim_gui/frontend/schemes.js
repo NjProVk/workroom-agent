@@ -40,8 +40,8 @@ window.SchemesPage = (function schemesPage() {
         checks: { commands: [], on_fail: code },
         blocks: [
           { id: plan, name: t("schemeTemplatePlanner"), prompt: t("schemeTemplatePlannerPrompt"), x: 40, y: 80, start: true, main: false, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
-          { id: code, name: t("schemeTemplateCoder"), prompt: t("schemeTemplateCoderPrompt"), x: 330, y: 80, start: false, main: false, tools: "all", tool_list: [], mcp: false, subagents: true, model: "", permission_mode: "" },
-          { id: review, name: t("schemeTemplateReviewer"), prompt: t("schemeTemplateReviewerPrompt"), x: 620, y: 80, start: false, main: true, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
+          { id: code, name: t("schemeTemplateCoder"), prompt: t("schemeTemplateCoderPrompt"), x: 420, y: 80, start: false, main: false, tools: "all", tool_list: [], mcp: false, subagents: true, model: "", permission_mode: "" },
+          { id: review, name: t("schemeTemplateReviewer"), prompt: t("schemeTemplateReviewerPrompt"), x: 800, y: 80, start: false, main: true, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
         ],
         links: [{ id: uid(), from: plan, to: code, kind: "confident", text: "", context: "keep" },
                 { id: uid(), from: code, to: review, kind: "always", text: "", context: "keep" }] };
@@ -62,7 +62,8 @@ window.SchemesPage = (function schemesPage() {
       if (scheme.finish.x || scheme.finish.y) return scheme.finish;
       const blocks = scheme.blocks;
       const main = blocks.find((row) => row.main) || blocks[blocks.length - 1] || { x: 0, y: 60 };
-      return { x: Math.max(0, ...blocks.map((row) => row.x)) + W + 90, y: main.y };
+      // Room between the blocks for a line's words ("1. if sure"), as in the template.
+      return { x: Math.max(0, ...blocks.map((row) => row.x)) + W + 130, y: main.y };
     }
     async function open() {
       view.data = await rpc("schemes", {});
@@ -167,15 +168,23 @@ window.SchemesPage = (function schemesPage() {
       view.zoom = zoom;
       placeStage();
     }
-    function fit() {
+    // whole: the Fit button, all of the scheme in view whatever its size. Otherwise (a scheme opened
+    // or made) a readable size from its start, all of it when it fits so.
+    function fit(whole = false) {
       const canvas = document.getElementById("scheme-canvas");
       if (!canvas) return;
       const rows = [...view.scheme.blocks, finishPos()];
       const left = Math.min(...rows.map((row) => row.x)), top = Math.min(...rows.map((row) => row.y));
       const width = Math.max(...rows.map((row) => row.x)) + W - left, height = Math.max(...rows.map((row) => row.y)) + H - top;
-      const zoom = Math.min(1, ZOOM.max, Math.max(ZOOM.min, Math.min((canvas.clientWidth - 80) / width, (canvas.clientHeight - 80) / height)));
+      // The whole scheme when it fits at a readable size; in a narrow window it opens at that size
+      // from its start (the rest a drag away) rather than shrunk until no block can be read.
+      const READABLE = whole ? 0 : 0.72;
+      const all = Math.min((canvas.clientWidth - 80) / width, (canvas.clientHeight - 80) / height);
+      const zoom = Math.min(1, ZOOM.max, Math.max(ZOOM.min, READABLE, all));
       view.zoom = zoom;
-      view.pan = { x: (canvas.clientWidth - width * zoom) / 2 - left * zoom, y: (canvas.clientHeight - height * zoom) / 2 - top * zoom };
+      const fits = width * zoom <= canvas.clientWidth - 40;
+      view.pan = { x: fits ? (canvas.clientWidth - width * zoom) / 2 - left * zoom : 40 - left * zoom,
+        y: Math.max(20, (canvas.clientHeight - height * zoom) / 2) - top * zoom };
       placeStage();
     }
     function poll() {
@@ -634,7 +643,8 @@ window.SchemesPage = (function schemesPage() {
     const SWITCHES = { skills: ["enableSkills", "skills_enabled"], memory: ["persistentMemory", "persistent_memory"],
       vision: ["vision", "vision_enabled"], subagents_tools: ["subagentsTools", "subagents_allow_tools"],
       subagents_mcp: ["subagentsMcp", "subagents_allow_mcp"] };
-    const EFFORT = { low: "Low", medium: "Medium", high: "High" };
+    // The depths by their names in the reader's language (as Settings -> Model shows them).
+    const effort = () => ({ low: t("reasoning_low"), medium: t("reasoning_medium"), high: t("reasoning_high") });
     function advancedOf(block) {
       const now = block.advanced || {};
       block.advanced = { profile: "", reasoning: "", mcp_servers: [], mcp_tools_off: [],
@@ -662,12 +672,12 @@ window.SchemesPage = (function schemesPage() {
       };
       const choices = [["", t("schemeProfileMain")], ...profiles.map((row) => [row.id, `${row.name} · ${row.model}`])];
       if (adv.profile && !profile) choices.push([adv.profile, "? " + adv.profile]);  // removed from Settings since
-      const reasoning = inherited.reasoning === "off" ? t("reasoningOff") : EFFORT[inherited.reasoning] || "";
+      const reasoning = inherited.reasoning === "off" ? t("reasoningOff") : effort()[inherited.reasoning] || "";
       const model = heading("cpu", t("schemeSectionModel")) +
         field(t("external"), select("adv.profile", choices, adv.profile), t("schemeProfileHelp")) +
         field(t("webhookModel"), `<input data-scheme-field="block.model" value="${escape(block.model)}" placeholder="${escape(profile ? profile.model : t("webhookModelPlaceholder"))}">`) +
         field(t("reasoning"), select("adv.reasoning", [["", `${t("inherit")}${reasoning ? ` (${reasoning})` : ""}`], ["off", t("reasoningOff")],
-          ...Object.entries(EFFORT)], adv.reasoning)) +
+          ...Object.entries(effort())], adv.reasoning)) +
         `<div class="scheme-grid">${NUMBERS.model.map(number).join("")}</div>`;
       const generation = heading("spark", t("generation")) + `<div class="scheme-grid">` + SAMPLING.map(([key, min, max, step]) =>
         field(t("sampling_" + key), `<input type="number" min="${min}" max="${max}" step="${step}" data-scheme-field="adv.sampling.${key}" ` +
@@ -1037,7 +1047,7 @@ window.SchemesPage = (function schemesPage() {
       view.selected = { kind: "scheme" };
       view.dirty = view.edited = false;
       draw();
-      fit();  // another scheme: all of it in view
+      fit();  // another scheme: from its start, all of it when it fits at a readable size
     }
 
     async function handle(action, data) {
@@ -1070,7 +1080,7 @@ window.SchemesPage = (function schemesPage() {
           zoomTo(1);
           return true;
         case "scheme-zoom-fit":
-          fit();
+          fit(true);
           return true;
         case "scheme-maximize":
           maximize();

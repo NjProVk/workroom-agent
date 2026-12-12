@@ -43,7 +43,9 @@ window.StatsPage = (function statsPage() {
       view.error = "";
       draw();
       try {
-        view.data = await rpc("chat_stats", { days: view.days, day: view.day || undefined });
+        const data = await rpc("chat_stats", { days: view.days, day: view.day || undefined });
+        // No figures (nothing counted yet): the page says so, never a script's error.
+        view.data = data && typeof data === "object" && data.total ? data : { total: { turns: 0 }, days: [] };
         view.day = view.data.day || "";
       } catch (error) {
         view.error = error.message;

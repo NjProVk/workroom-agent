@@ -11,6 +11,13 @@
     />
     <style>
       html, body { margin: 0; }
+      /* The app's own slim scrollbars: a frame has its own document, which would get the browser's
+         wide light ones, drawn over a list's numbers. */
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { border-radius: 8px; background: var(--line, #d8d1c6); }
+      ::-webkit-scrollbar-thumb:hover { background: var(--subtle, #b9b0a3); }
+      ::-webkit-scrollbar-button { display: none; }
       body {
         background: transparent;
         color: var(--ink, #2b2620);

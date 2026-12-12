@@ -759,6 +759,10 @@ class Worker:
         sys.path.insert(0, str(engine.parent))
         os.environ.update(AGENT_SIM_FILES_BASE_PATH=str(project), MCP_FILES_BASE_DIR=str(project),
                           AGENT_SIM_PROJECT_FILE=str(project_file))
+        # One id for the chat's requests to OpenRouter across engine starts: the chat stays with the
+        # provider that holds it in its cache (a new engine used to start a new session).
+        from sim_gui.engine.turn_support import chat_session_id
+        os.environ["AGENT_SIM_OPENROUTER_SESSION"] = chat_session_id(runtime)
         # Addresses on this computer or the local network the agent's internet tools may reach: the
         # user's list (Settings -> Permissions) and what the user allows in this chat, in a file the
         # network server reads for every request (agent_sim/mcp_client/local_access.py).
@@ -784,6 +788,10 @@ class Worker:
             value = options.get(key)
             if value is not None and value != "":
                 setattr(settings, key, value)
+        # OpenRouter's choice of company (a list, so not through the environment like the keys above).
+        settings.openrouter_sort = str(options.get("openrouter_sort") or "")
+        settings.openrouter_order = [str(tag) for tag in options.get("openrouter_order") or [] if str(tag).strip()]
+        settings.openrouter_fallbacks = options.get("openrouter_fallbacks") is not False
         from sim_gui.services.skills import extra_dir
         folder = extra_dir(runtime.parent.parent, options.get("skills_install_target"), options.get("skills_custom_path", ""))
         if folder is not None:
@@ -818,8 +826,12 @@ class Worker:
         set_session_dir(runtime / "core")
         from agent_sim.core.run_control import RunControl, set_active_control
         from agent_sim.core.permissions import get_permission_context
+        from sim_gui.engine.turn_support import retry_notice
         self.control = RunControl()
         self.control.update_stats(ctx_limit=settings.model_context_tokens)
+        # A model request that waits to be asked again (a limit, a busy server) is one line in the
+        # answer, rewritten at each try.
+        self.control.on_model_retry = lambda info: self.event("notice", retry_notice(info))
         set_active_control(self.control)
         # The agent hears when a command it left running in the background ends.
         from agent_sim.core.background_tasks import background_tasks
@@ -1665,6 +1677,10 @@ class Worker:
                     self.watch_scripts(command.get("scripts"), str(command.get("text", "")))
                     if command.get("compact_cache") is not None:
                         self.summary_writer.enabled = bool(command["compact_cache"])
+                    if command.get("cache_marks") is not None:
+                        # Settings -> Experimental: cache marks for Claude and Qwen through OpenRouter.
+                        from agent_sim.core.config import get_settings
+                        get_settings().prompt_cache_marks = bool(command["cache_marks"])
                     self.compaction_keep(command.get("keep"))
                     self.mask_secrets(command.get("mask"))
                     await self.use_slots(command.get("slots"))

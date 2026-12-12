@@ -125,7 +125,7 @@ window.ResearchSettings = (function researchSettings() {
         `<div class="field-pair"><div class="setting-field"><label for="rs-api_key-${index}">${escape(t("apiKey"))}</label><input id="rs-api_key-${index}" type="password" data-rs="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : "researchKeyOptional"))}"></div>` +
         input("about", "researchServiceAbout", row.about, `maxlength="300" placeholder="${escape(t("researchServiceAboutPlaceholder"))}"`) + `</div>` +
         (row.has_key ? `<span class="ext-clear"><input type="checkbox" data-rs="clear_key" data-index="${index}" ${row.clear_key ? "checked" : ""} aria-label="${escape(t("clearKey"))}"> ${escape(t("clearKey"))}</span>` : "") +
-        `<details class="settings-disclosure" ${row.open ? "open" : ""} data-rs-more="${index}"><summary>${escape(t("researchServiceMore"))}</summary>` +
+        `<details class="settings-disclosure" ${row.open ? "open" : ""} data-rs-more="${index}"><summary>${icon("sliders")}${escape(t("researchServiceMore"))}</summary>` +
         `<div class="field-pair">${choice(`data-rs="method" data-index="${index}"`, "researchServiceMethod", [["GET", "GET"], ["POST", "POST"]], row.method || "GET")}` +
         choice(`data-rs="kind" data-index="${index}"`, "researchServiceKind", [["auto", t("researchKind_auto")], ["json", "JSON"], ["html", t("researchKind_html")], ["feed", "Atom / RSS"]], row.kind || "auto") + `</div>` +
         area(`data-rs="headers" data-index="${index}"`, "researchServiceHeaders", row.headers, "researchServiceHeadersHelp", 2, "Authorization: Bearer {key}") +

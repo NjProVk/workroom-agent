@@ -64,6 +64,24 @@ def planning_refusal(name, meta):
     return PLANNING_TOOLS_REFUSED
 
 
+
+def similar_tool_names(name, names, limit=3):
+    """Tools the model probably meant: the same name with or without a prefix ("browser_",
+    "server__"), in another case or with dashes, or a close spelling."""
+    import difflib
+    import re
+
+    def bare(value):
+        return re.sub(r"[-\s]+", "_", str(value).casefold())
+
+    wanted, known = bare(name), [str(item) for item in names]
+    found = [item for item in known if bare(item) == wanted]
+    found += [item for item in known if item not in found and (
+        bare(item).endswith("_" + wanted) or wanted.endswith("_" + bare(item))) and len(bare(item)) > 3]
+    if not found:  # a close spelling only when no name is the same one with a prefix
+        found = difflib.get_close_matches(name, known, n=limit, cutoff=0.8)
+    return found[:limit]
+
 class ToolResultRoom(AgentMiddleware):
     """Without context compaction nothing makes a conversation shorter. So before each model call
     the tool results that came since the last one are fitted into what is left of the context: the
@@ -168,9 +186,11 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         from agent_sim.mcp_client.client import get_mcp_manager
         manager = get_mcp_manager()
         detail = manager.status() if manager is not None else "MCP is not enabled in this session."
+        near = similar_tool_names(name, self.catalog.tools)
+        hint = f"Did you mean: {', '.join(near)}? " if near else ""
         result = ToolMessage(name=name, tool_call_id=request.tool_call["id"], status="error",
             content=f"Error: tool '{name}' is unknown or unavailable in this agent. No action was executed.\n"
-                    f"{detail}\nUse tool_search to find available tools; if a selected MCP failed, use mcp_restart(server_name).")
+                    f"{hint}{detail}\nUse tool_search to find available tools; if a selected MCP failed, use mcp_restart(server_name).")
         from agent_sim.core.session_history import record_tool_result
         record_tool_result(result, name, request.tool_call.get("args", {}))
         return request, result

@@ -6,6 +6,101 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Model, with OpenRouter (chosen as the provider, or recognised by its address): which of
+  the companies that serve the model get the request. “Show who serves this model” lists them from
+  OpenRouter, each with its quantization, context, price, uptime and, with a key, its speed; ticked
+  ones are tried in the order of ticking, and a company's tag can be typed in. How OpenRouter picks
+  among the rest: its own balance, fastest, cheapest or the quickest first token; and whether others
+  may serve when the ticked ones cannot. The engine sends it as the request's `provider` object, and
+  a profile keeps it.
+- A subagent's header shows its speed (its last model call, in tokens a second) and what its model
+  is doing now: waiting for its first token, writing (about how many tokens so far, how fast), or no
+  new token for a while, with the seconds counting. A long answer is told from one that hangs.
+- Settings → Experimental: cache marks for Claude and Qwen through OpenRouter, the models that keep a
+  conversation's start in their cache only when the request asks (without them every request was
+  read, and paid for, in full). Told apart by the model's ID: `anthropic/…` gets one
+  `cache_control` at the top of the request, which its provider moves on with the conversation;
+  `qwen/…` (Alibaba) gets a mark at the end of the system prompt and of the newest message. Other
+  models, which cache by themselves, get nothing. Off as it comes, until checked on a paid model.
+
+### Fixed
+
+- A model server's refusal is waited out instead of argued with. A request refused for too many
+  requests (429), for a busy or failing server (5xx) or for no connection is asked again as it was,
+  after 5, 10, 20 and 30 seconds, or as long as the server asks for. The answer shows one line,
+  rewritten at each try, with the wait and the attempt; a provider that asks to wait longer than two
+  minutes (a limit for the hour or the day) is not asked again, and the line says until when.
+  Before, each refusal was told to the model as a broken step (“no tool ran”), written into the
+  conversation and repeated at once up to eight times, after the client's own two quick retries:
+  a free model's limit was spent in seconds. Subagents and context compaction wait the same way.
+- `mcp_restart` finds a server named with dashes for underscores or the other way round
+  (“system-master-server” for system_master_server).
+- A call to a tool that does not exist names the tool meant when one is close: the same name
+  without or with a prefix (“browser_get_page_screenshot” for get_page_screenshot), in another case
+  or a close spelling.
+- A screenshot a tool returned no longer breaks the calls made with it once the chat goes on: the
+  picture was put right after its own result when the history was read again, so the results after
+  it answered no call. It is laid out after all the results of its step, and only for a model that
+  takes images.
+- A picture the agent shows from a path with a space in it (`![shot](C:\…\Agent Sim\…\shot.png)`,
+  as the browser's screenshots in the app's data folder) is drawn, not left as the line it was
+  written in; so is a link to such a file. Code shows such a line as written.
+- With OpenRouter, a chat keeps one session id across engine starts (kept in its engine folder,
+  random, nothing of the chat in it), so its requests stay with the provider that holds the chat in
+  its cache; each engine start used to begin a new session.
+- The browser tells the agent why `headless` is always true in the app (its pages are shown in the
+  Browser panel), instead of seeming to ignore `headless=false`.
+- Settings → MCP servers: the fields of the server and rule forms have their labels above them, in
+  the size of every other settings page, instead of the page's larger text pressed onto the input;
+  Save and Cancel stand in a row apart from the frame's edge. Editing a server says which one, and
+  Cancel (or its pencil again) closes the form, which then adds a server again; there was no way to
+  close it but its “Add server” heading. Hidden servers are listed by name, each with its own
+  Restore, instead of identical “Restore CLI configuration” buttons side by side; a server only
+  Settings added goes for good when removed, rather than leaving a Restore that did nothing.
+- Extension blocks, the context breakdown among them, have the app's slim scrollbars: a block's
+  frame got the browser's wide light one, drawn over the numbers of a long list.
+- With OpenRouter, the reasoning depth chosen in Settings → Model is sent; it was always “high”.
+- In a short window a card over the message box (an approval, a question, a plan, a hunk review)
+  shows what it is about: its buttons stand in one row that scrolls sideways, its frame is
+  slimmer, and the message box keeps to a line or two while the card waits. At 1000×620 the
+  command being approved lay under the buttons.
+- A hunk review's long line can be scrolled to (its end was cut off by the frame); the background
+  commands window cuts a long command with an ellipsis instead of pushing its buttons out of the
+  window; the Changes tab shows each file's name whole with its folder under it, cut at its start,
+  so files deep in one folder are told apart; prompt cards fit a small Settings window.
+- A tool group (and a finished answer's folded work log) shows a failed or stopped call instead of
+  a check mark, and “Stopped” is no longer green. A subagent's tab over the chat shows when it
+  failed, ran out of time or was stopped, and turns amber when no token came for a while; two
+  subagents of one name have a tab each (pinning one pinned both).
+- A long address or path breaks inside an error box instead of running out of it and widening the
+  chat. The tab strip over the chat, the list of Settings pages and the console have the app's
+  slim scrollbars (a wide grey one with arrows covered the active tab's line and broke a page's
+  name in two). The chat's outline no longer lies on its scrollbar.
+- A chat beside the open one says when it waits for an answer, with a button to answer it; a
+  subagent beside the chat shows its figures, what its model does now and its buttons, as in its
+  tab; the pane takes at most about a third of a narrow window.
+- A new interface language redraws an open question, the side panel and the chat beside, not only
+  the fixed labels. “Stop tool” shows only while a tool works. An answer cut off by the engine
+  going away says “Cut off”. The main chat's status line says when no new token came for a while.
+- Settings: Esc closes an open form (a server, a prompt, a webhook…) before the window, and an
+  empty form opened and closed is not counted as a change. The webhook and channel forms say
+  whether they add or edit, use the app's own lists and switches, and a form left open is gone
+  after “Close without saving”. The modes on the Permissions page choose the default mode. The
+  agent modes, “Auto” and the reasoning depths are shown in the interface's language, and the
+  German, Ukrainian and French texts address the reader formally throughout. The list of pages is
+  one Tab stop with the arrow keys inside; Enter in the search opens the first setting found and
+  Enter in a new profile's name saves it.
+- Smaller fixes on screen: labels and switches in the size of the rest of Settings (Permissions,
+  webhooks, channels, Statistics, Appearance, Icons, Tray, About), select menus in the size of their
+  fields, a chevron on every disclosure, the Agent page's last switches under a heading of their
+  own, empty lists in one look, the setup's summary read whole, the Schemes template with room for
+  its lines' words and opened readable in a narrow window (from its start; Fit still shows it
+  whole), the narrow sidebar's name, icons and chosen-chats bar in one row, a workspace name using
+  its whole row, the composer's permission name not cut, no empty band between the last message and
+  the changed-files card, and a key asked for when another model is on the internet.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

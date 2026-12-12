@@ -9,7 +9,7 @@ window.DesktopControls = (function desktopControls() {
     const field = (id, label, value = "", multiline = false, extra = "") => {
       const input = multiline ? `<textarea id="${id}" ${extra}>${escape(value)}</textarea>`
         : `<input id="${id}" value="${escape(value)}" autocomplete="off" spellcheck="false" ${extra}>`;
-      return `<label class="setting-field" for="${id}">${escape(t(label))}${input}</label>`;
+      return `<div class="setting-field"><label for="${id}">${escape(t(label))}</label>${input}</div>`;
     };
     const button = (action, label, attributes = "", kind = "") =>
       `<button class="btn ${kind}" data-action="${action}" ${attributes}>${escape(t(label))}</button>`;
@@ -19,6 +19,7 @@ window.DesktopControls = (function desktopControls() {
     const value = id => $("#" + id).value;
     const sessionArgs = () => ({ id: state.current?.id });
     let workspaceDraft;
+    let mcpEditing = "";  // the server the MCP form edits; "" while it adds one
     let cliSessions = [];
     let noteEditing = "";
     // Which notebook the window shows: the one shared by all projects, or the open chat's project's.
@@ -249,19 +250,24 @@ window.DesktopControls = (function desktopControls() {
 
     /* MCP ----------------------------------------------------------------------- */
     function serverForm() {
-      return `<details class="settings-disclosure" id="mcp-config-editor" data-keep="editor"><summary>${icon("plus")}${escape(t("mcpAdd"))}</summary>
+      // Editing a server: the form says which one, and Cancel (or its pencil again) closes it. A
+      // page drawn anew without the open form (Settings closed, another page) adds a server again;
+      // a redraw while it is open (a background result) keeps it as it was.
+      if (!document.querySelector("#mcp-config-editor")?.open) mcpEditing = "";
+      const title = mcpEditing ? t("mcpEditing").replace("{name}", mcpEditing) : t("mcpAdd");
+      return `<details class="settings-disclosure" id="mcp-config-editor" data-keep="editor"><summary>${icon(mcpEditing ? "edit" : "plus")}${escape(title)}</summary>
         ${field("mcp-name", "mcpName")}
-        <label class="setting-field" for="mcp-transport">${escape(t("mcpTransport"))}
+        <div class="setting-field"><label for="mcp-transport">${escape(t("mcpTransport"))}</label>
           <select id="mcp-transport"><option value="stdio">stdio</option><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select>
-        </label>
+        </div>
         <div id="mcp-stdio">${field("mcp-command", "mcpCommand", "python")}${field("mcp-arguments", "mcpArguments", "server.py", true)}
           ${field("mcp-env", "mcpEnvironment", "{}", true)}</div>
         <div id="mcp-http" hidden>${field("mcp-url", "mcpUrl")}${field("mcp-headers", "mcpHeaders", "{}", true)}</div>
-        ${button("mcp-save", "save", "", "primary")}</details>
+        <div class="form-actions">${button("mcp-save", "save", "", "primary")}${button("mcp-cancel", "cancel")}</div></details>
         <details class="settings-disclosure" data-keep="json"><summary>${icon("code")}${escape(t("mcpPaste"))}</summary>
         <p class="settings-description">${escape(t("mcpPasteHelp"))}</p>
         ${field("mcp-json", "mcpJson", "", true, 'placeholder=\'{"mcpServers": {"name": {"command": "python", "args": ["server.py"]}}}\'')}
-        ${button("mcp-import", "mcpImport", "", "primary")}</details>`;
+        <div class="form-actions">${button("mcp-import", "mcpImport", "", "primary")}</div></details>`;
     }
     function transportChanged() {
       const transport = $("#mcp-transport");
@@ -269,6 +275,22 @@ window.DesktopControls = (function desktopControls() {
       const stdio = transport.value === "stdio";
       $("#mcp-stdio").hidden = !stdio;
       $("#mcp-http").hidden = stdio;
+    }
+    /* The server form closed and emptied, back to adding a server. */
+    function closeServerForm() {
+      mcpEditing = "";
+      const form = $("#mcp-config-editor");
+      if (!form) return;
+      form.open = false;
+      for (const id of ["mcp-name", "mcp-command", "mcp-arguments", "mcp-url"]) if ($("#" + id)) $("#" + id).value = "";
+      for (const id of ["mcp-env", "mcp-headers"]) if ($("#" + id)) $("#" + id).value = "{}";
+      const transport = $("#mcp-transport");
+      if (transport) {
+        transport.value = "stdio";
+        InlineSelect.refresh(transport);
+        transportChanged();
+      }
+      form.querySelector(":scope > summary").innerHTML = icon("plus") + escape(t("mcpAdd"));
     }
     function serverState(name) {
       const live = (state.current?.tool_catalog?.mcp || []).find(row => row.name === name);
@@ -297,7 +319,7 @@ window.DesktopControls = (function desktopControls() {
         (current?.error ? `<p class="mcp-error">${escape(current.error)}</p>` : "") +
         (tools.length
           ? `<details class="mcp-tool-list" data-keep="${escape("tools-" + server.name)}"><summary>${escape(t("mcpTools"))} · ${formatNumber(tools.length)}</summary><div class="mcp-tool-row all"><span>${escape(t("mcpAllowAll"))}${everything ? `<small>${escape(t("mcpAllowAllHint"))}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="*" ${everything ? "checked" : ""} aria-label="${escape(t("mcpAllowAll"))}"></div><div class="mcp-tool-head"><span>${escape(t("mcpTool"))}</span><span>${escape(t("mcpNoAsk"))}</span></div><div class="mcp-tool-rows">${rows}</div></details>`
-          : `<button class="link-button" data-action="mcp-load" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
+          : `<button class="mcp-tools-load" data-action="mcp-load" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
         `</article>`;
     }
     function mcpSettings() {
@@ -310,14 +332,16 @@ window.DesktopControls = (function desktopControls() {
         ${state.current?.mcp_state ? `<p class="notice-block">${escape(state.current.mcp_state)}</p>` : ""}
         <div class="mcp-list">${state.catalog.mcp.map(serverCard).join("")}</div>
         ${owned.length ? `<h4>${escape(t("mcpOwnedTitle"))}</h4><div class="mcp-list">${owned.map(row => serverCard({ ...row, owned: true })).join("")}</div>` : ""}
-        ${(state.catalog.removed_mcp || []).map(name => button("mcp-restore", "mcpRestore", attr("name", name))).join("")}
+        ${(state.catalog.removed_mcp || []).length ? `<h4>${escape(t("mcpRemovedTitle"))}</h4><p class="settings-description">${escape(t("mcpRemovedHelp"))}</p>
+          <div class="rule-list">${state.catalog.removed_mcp.map(name =>
+            `<div class="rule-row"><code>${escape(name)}</code>${button("mcp-restore", "mcpRestore", attr("name", name), "small")}</div>`).join("")}</div>` : ""}
         ${serverForm()}
         <h4>${escape(t("mcpRules"))}</h4><p class="settings-description">${escape(t("mcpRulesHelp"))}</p>
         <div class="rule-list">${exact.map(({ rule, index }) =>
           `<div class="rule-row"><code>${escape(rule.server + " / " + rule.tool)}</code><small>${escape(JSON.stringify(rule.args))}</small>${iconButton("mcp-rule-remove", "close", "mcpRuleRemove", attr("index", index))}</div>`).join("") || `<small class="settings-description">${escape(t("mcpRulesEmpty"))}</small>`}</div>
         <details class="settings-disclosure" id="mcp-rule-editor" data-keep="rule"><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>
         ${field("rule-server", "mcpName")}${field("rule-tool", "mcpTool")}${field("rule-args", "mcpExact", "", true)}
-        ${button("mcp-rule-save", "mcpRuleAdd")}</details>`;
+        <div class="form-actions">${button("mcp-rule-save", "mcpRuleAdd", "", "primary")}</div></details>`;
     }
 
     /* Permission rules ---------------------------------------------------------- */
@@ -327,7 +351,7 @@ window.DesktopControls = (function desktopControls() {
           `<div class="rule-row"><code>${escape(rule)}</code>${iconButton("rule-remove", "close", "mcpRuleRemove", attr("list", key) + " " + attr("index", index))}</div>`).join("")}</div>
         <div class="settings-toolbar"><input class="search-input" data-rule-input="${key}" placeholder="${escape(placeholder)}" autocomplete="off" spellcheck="false">${button("rule-add", "add", attr("list", key))}</div>`;
       return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` + lists.map(([key, label]) =>
-        `<div class="setting-field"><span>${escape(t(label))}</span>${list(key, "run_command(git status*)")}</div>`).join("") +
+        `<div class="setting-field"><label>${escape(t(label))}</label>${list(key, "run_command(git status*)")}</div>`).join("") +
         // Addresses on this computer or the local network the agent's internet tools reach without
         // asking; another one is asked about on a card (not in full access).
         `<h4>${escape(t("localAddresses"))}</h4><p class="settings-description">${escape(t("localAddressesHelp"))}</p>` +
@@ -651,7 +675,14 @@ window.DesktopControls = (function desktopControls() {
           return true;
         }
         case "mcp-edit": {
+          if (mcpEditing === data.name && $("#mcp-config-editor")?.open) {
+            closeServerForm();
+            return true;
+          }
           const config = await rpc("mcp_config", { action: "get", name: data.name });
+          mcpEditing = data.name;
+          const summary = $("#mcp-config-editor > summary");
+          if (summary) summary.innerHTML = icon("edit") + escape(t("mcpEditing").replace("{name}", data.name));
           $("#mcp-config-editor").open = true;
           $("#mcp-name").value = data.name;
           const transport = $("#mcp-transport");
@@ -667,6 +698,9 @@ window.DesktopControls = (function desktopControls() {
           $("#mcp-name").focus();
           return true;
         }
+        case "mcp-cancel":
+          closeServerForm();
+          return true;
         case "mcp-save":
         case "mcp-remove":
         case "mcp-restore": {
@@ -684,6 +718,7 @@ window.DesktopControls = (function desktopControls() {
           state.catalog = await rpc("mcp_config", { action: action.replace("mcp-", ""), name, config });
           if (action === "mcp-remove") state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(server => server !== name);
           if (saving && !state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
+          if (saving || name === mcpEditing) mcpEditing = "";
           renderSettings();
           if (saving) await rpc("mcp_live", { server: name });
           return true;

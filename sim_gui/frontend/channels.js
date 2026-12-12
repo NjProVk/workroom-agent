@@ -9,6 +9,8 @@ window.ChannelsPage = (function channelsPage() {
     const view = { data: null, loading: false, error: "", editing: null, result: {} };
 
     function section(indexing) {
+      // Drawn anew (Settings opened again, another page before): no half-made form from before.
+      if (!indexing && !document.getElementById("channels-root")) view.editing = null;
       if (!indexing && !view.data && !view.loading) setTimeout(load, 0);
       return `<h4 class="settings-subheading">${icon("bell")}${escape(t("channelsTitle"))}</h4>` +
         `<p class="settings-description">${escape(t("channelsDescription"))}</p><div id="channels-root" class="channels">${body()}</div>`;
@@ -26,15 +28,20 @@ window.ChannelsPage = (function channelsPage() {
     }
     function draw() {
       const root = document.getElementById("channels-root");
-      if (root) root.innerHTML = body();
+      if (!root) return;
+      root.innerHTML = body();
+      root.querySelectorAll("select").forEach(InlineSelect.attach); // the app's own lists, as on every page
     }
+    /* A switch with its text, as the rest of Settings has them (not a bare checkbox). */
+    const flag = (attributes, text, on) =>
+      `<label class="channel-flag"><span>${escape(text)}</span><input class="switch" type="checkbox" ${attributes}${on ? " checked" : ""}></label>`;
     const kindOf = (kind) => (view.data?.kinds || []).find((row) => row.kind === kind);
 
     function body() {
       if (view.error) return `<div class="connection-result error">${escape(view.error)}</div>`;
       if (!view.data) return `<p class="settings-description">${escape(t("loading"))}</p>`;
       if (view.editing) return editor(view.editing);
-      const rows = view.data.channels.map(channelRow).join("") || `<p class="settings-description">${escape(t("channelsEmpty"))}</p>`;
+      const rows = view.data.channels.map(channelRow).join("") || `<div class="settings-empty">${escape(t("channelsEmpty"))}</div>`;
       const errors = view.data.plugin_errors.length
         ? `<div class="connection-result error"><strong>${escape(t("channelsPluginErrors"))}</strong><br>${view.data.plugin_errors.map(escape).join("<br>")}</div>` : "";
       return `<div class="channel-list">${rows}</div>${errors}` +
@@ -75,11 +82,12 @@ window.ChannelsPage = (function channelsPage() {
       const answers = kind.interactive && kind.kind === "webhook" && !view.data.answer_url
         ? `<p class="settings-description">${escape(t("channelAnswersNeedServer"))}</p>` : "";
       return `<div class="channel-editor">` +
+        `<h4 class="settings-subheading">${icon(draft.id ? "edit" : "plus")}${escape(draft.id ? t("channelEditing").replace("{name}", draft.name || kind.title) : t("channelNew"))}</h4>` +
         (kind.description ? `<p class="settings-description">${escape(kind.description)}</p>` : "") + service +
         `<div class="setting-field"><label for="channel-name">${escape(t("channelName"))}</label><input id="channel-name" data-channel-name value="${escape(draft.name || kind.title)}" maxlength="60"></div>` +
         `<div class="setting-field"><label>${escape(t("channelEvents"))}</label><div class="channel-checks">${events}</div></div>` +
-        `<label class="channel-check"><input type="checkbox" data-channel-flag="enabled"${draft.enabled ? " checked" : ""}>${escape(t("channelEnabled"))}</label>` +
-        `<label class="channel-check"><input type="checkbox" data-channel-flag="background_only"${draft.background_only ? " checked" : ""}>${escape(t("channelBackgroundOnly"))}</label>` +
+        flag('data-channel-flag="enabled"', t("channelEnabled"), draft.enabled) +
+        flag('data-channel-flag="background_only"', t("channelBackgroundOnly"), draft.background_only) +
         fields + answers +
         `<div class="channel-actions"><button class="btn primary" data-action="channel-save">${escape(t("channelSave"))}</button>` +
         `<button class="btn" data-action="channel-cancel">${escape(t("cancel"))}</button></div>` +
@@ -92,7 +100,7 @@ window.ChannelsPage = (function channelsPage() {
       const help = field.help ? `<small>${escape(field.help)}</small>` : "";
       const saved = draft.saved_secrets.includes(field.name);
       if (field.kind === "toggle")
-        return `<label class="channel-check"><input type="checkbox" id="${id}" data-channel-field="${escape(field.name)}" data-kind="toggle"${value ? " checked" : ""}>${escape(field.label)}</label>${help}`;
+        return flag(`id="${id}" data-channel-field="${escape(field.name)}" data-kind="toggle"`, field.label, value) + `${help}`;
       if (field.kind === "select")
         return `<div class="setting-field">${label}<select id="${id}" data-channel-field="${escape(field.name)}">` +
           field.choices.map(([choice, text]) => `<option value="${escape(choice)}"${String(value) === choice ? " selected" : ""}>${escape(text)}</option>`).join("") + `</select>${help}</div>`;

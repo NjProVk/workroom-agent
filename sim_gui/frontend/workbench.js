@@ -151,7 +151,7 @@ window.Workbench = (function workbench() {
         `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
         `<input id="profile-new-name" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
         `<small>${escape(t("profileSaveHelp"))}</small></div>` +
-        `<div class="profile-list">${rows || `<div class="sidebar-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
+        `<div class="profile-list">${rows || `<div class="settings-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
         `<h4 class="settings-subheading">${icon("export")}${escape(t("settingsMoveTitle"))}</h4><p class="settings-description">${escape(t("settingsMoveHelp"))}</p>` +
         `<div class="setup-row"><button class="btn" data-action="settings-export">${icon("export")}${escape(t("settingsExport"))}</button>` +
         `<button class="btn" data-action="settings-import">${icon("import")}${escape(t("settingsImport"))}</button></div>`;

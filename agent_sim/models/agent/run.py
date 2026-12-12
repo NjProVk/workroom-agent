@@ -548,32 +548,12 @@ class AgentModel(BaseModel):
         out = []
         for m in all_msgs:
             if isinstance(m, ToolMessage):
-                try:
-                    data = json.loads(m.content)
-                    if isinstance(data, dict) and data.get("is_vision_content"):
-                        b64 = data.get("screenshot_base64")
-                        url = data.get("url", "")
-
-                        # 1. Replace the huge JSON in the ToolMessage with a short note
-                        out.append(ToolMessage(
-                            content="[Screenshot attached as image]",
-                            tool_call_id=m.tool_call_id,
-                            name=m.name
-                        ))
-
-                        # 2. Add a HumanMessage with the image in the Ollama/LangChain format
-                        out.append(HumanMessage(
-                            content=[
-                                {"type": "text", "text": f"Screenshot: {url}"},
-                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
-                            ]
-                        ))
-                        continue
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-                # Plain tool results must be added too:
-                # (once they were dropped, and the model never saw what its tool returned)
+                # An image a tool returned stays in its result here: each request lays it out
+                # (vision.prepare_vision_messages) after all the results of its step, and only for
+                # a model that takes images. Put here as a user message right after its own result,
+                # it came between the results of calls made together, and those after it answered
+                # no call any more. (Results were once dropped here, and the model never saw
+                # what its tools returned.)
                 out.append(m)
                 continue
 
@@ -993,8 +973,13 @@ class AgentModel(BaseModel):
                 except Exception as e:
                     recover_exc = e
 
+                if recover_exc is not None and control and control.cancel.is_set():
+                    cancelled = True  # stopped while the request waited to be repeated
                 if recover_exc is not None and not cancelled:
-                    if tool_error_restarts >= 8:
+                    from agent_sim.core.model_retry import gave_up
+                    # The request was repeated already, after pauses (model_retry): starting
+                    # the step again would only repeat all of that.
+                    if tool_error_restarts >= 8 or gave_up(recover_exc):
                         raise recover_exc
                     err, messages = self._handle_leaked_tool_error(
                         recover_exc, messages, turn_tool_trace

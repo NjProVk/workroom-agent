@@ -127,7 +127,9 @@ svg {
 .ctx-list {
   max-height: 220px;
   overflow: auto;
-  padding: 0 0 6px 18px;
+  /* Room for the scrollbar, so it never lies over the numbers. */
+  scrollbar-gutter: stable;
+  padding: 0 6px 6px 18px;
 }
 .ctx-list div {
   display: flex;

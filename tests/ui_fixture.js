@@ -102,6 +102,9 @@
     can_make_shortcut: true,
     subagents_background: true,
     subagents_messages: true,
+    openrouter_sort: "",
+    openrouter_order: [],
+    openrouter_fallbacks: true,
     thinking_stop_mode: "auto",
     thinking_stop_note: "[The user stopped your reasoning. What you had worked out so far: {reasoning}. Act now.]",
     thinking_stop_close: "The user stopped my reasoning here, so I act now on what I have worked out.",
@@ -1067,6 +1070,14 @@
         }
         case "channel_docs":
           result = "# Workroom Agent: notification channels of your own";
+          break;
+        case "openrouter_endpoints":
+          // Who serves a model on OpenRouter (Settings -> Model); a test may set its own answer.
+          result = window.__fixtureOpenRouter ? { ok: true, endpoints: window.__fixtureOpenRouter } : {
+            ok: true, endpoints: [
+              { tag: "google-vertex", name: "Google Vertex", quantization: "", context: 131072, prompt: 0, completion: 0, uptime: 99.6, throughput: 102, latency: 7.5, tools: true },
+              { tag: "meta", name: "Meta", quantization: "fp8", context: 128000, prompt: 0, completion: 0, uptime: 97.2, throughput: 186, latency: 2.3, tools: true },
+            ] };
           break;
         case "voice_transcribe":
           result = { text: window.__fixture.voiceText || "распознанный текст" };

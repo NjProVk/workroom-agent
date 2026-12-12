@@ -34,6 +34,8 @@ class RunControl:
     injected_count: int = 0
     ui_mode: str = "classic"
     runtime_command_handler: Callable[[str], str | None] | None = field(default=None, repr=False)
+    # Told when a model request waits to be repeated (model_retry): the server's limit or trouble.
+    on_model_retry: Callable[[dict], None] | None = field(default=None, repr=False)
     _tool_calls: dict = field(default_factory=dict, repr=False)
     _tool_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)

@@ -19,6 +19,9 @@ _REASONING_FIELDS = ("reasoning_content", "reasoning", "reasoning_details")
 
 
 class ChatOpenAI(_ChatOpenAI):
+    # Repeats happen in model_retry, after a pause the reader sees; the client's own quick ones
+    # would each count against a free model's limit.
+    max_retries: int | None = 0
     _vision_state: VisionState = PrivateAttr(default_factory=VisionState)
     _subagent_policy: Any = PrivateAttr(default=None)
 
@@ -57,67 +60,87 @@ class ChatOpenAI(_ChatOpenAI):
         return True
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        sent_images = self.vision_available and has_images(messages)
-        try:
+        from agent_sim.core import model_retry
+        if self.streaming:  # _stream owns recovery and partial-output handling
             return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
-        except Exception as exc:
-            # In streaming=True mode, _stream owns recovery and partial-output handling.
-            if self.streaming or not self._recover_without_vision(exc, sent_images):
-                raise
-        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        tries, without_vision = 0, False
+        while True:
+            sent_images = self.vision_available and has_images(messages)
+            try:
+                return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+            except Exception as exc:
+                if not without_vision and self._recover_without_vision(exc, sent_images):
+                    without_vision = True
+                    continue
+                model_retry.pause(exc, tries)
+                tries += 1
 
     async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
-        sent_images = self.vision_available and has_images(messages)
-        try:
+        from agent_sim.core import model_retry
+        if self.streaming:
             return await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
-        except Exception as exc:
-            if self.streaming or not self._recover_without_vision(exc, sent_images):
-                raise
-        return await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        tries, without_vision = 0, False
+        while True:
+            sent_images = self.vision_available and has_images(messages)
+            try:
+                return await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+            except Exception as exc:
+                if not without_vision and self._recover_without_vision(exc, sent_images):
+                    without_vision = True
+                    continue
+                await model_retry.apause(exc, tries)
+                tries += 1
 
     def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        from agent_sim.core import model_retry
         from agent_sim.core.tool_call_parsing import ToolCallStreamRepair
-        repair = ToolCallStreamRepair(kwargs.get("tools"))
-        sent_images = self.vision_available and has_images(messages)
-        emitted = False
-        try:
-            for chunk in super()._stream(messages, stop=stop, run_manager=run_manager, **kwargs):
-                emitted = True
-                yield from repair.feed(chunk)
-            yield from repair.finish()
-            return
-        except Exception as exc:
-            recovered = self._recover_without_vision(exc, sent_images)
-            if emitted or not recovered:
-                raise
-        repair = ToolCallStreamRepair(kwargs.get("tools"))
-        for chunk in super()._stream(messages, stop=stop, run_manager=run_manager, **kwargs):
-            yield from repair.feed(chunk)
-        yield from repair.finish()
+        tries, without_vision = 0, False
+        while True:
+            repair = ToolCallStreamRepair(kwargs.get("tools"))
+            sent_images = self.vision_available and has_images(messages)
+            emitted = False
+            try:
+                for chunk in super()._stream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                    emitted = True
+                    yield from repair.feed(chunk)
+                yield from repair.finish()
+                return
+            except Exception as exc:
+                # A server that refuses images is remembered even when part of the answer is out.
+                recovered = not without_vision and self._recover_without_vision(exc, sent_images)
+                if emitted:  # part of the answer is out: asking again would write it twice
+                    raise
+                if recovered:
+                    without_vision = True
+                    continue
+                model_retry.pause(exc, tries)
+                tries += 1
 
     async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        from agent_sim.core import model_retry
         from agent_sim.core.tool_call_parsing import ToolCallStreamRepair
-        repair = ToolCallStreamRepair(kwargs.get("tools"))
-        sent_images = self.vision_available and has_images(messages)
-        emitted = False
-        try:
-            async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
-                emitted = True
-                for repaired in repair.feed(chunk):
+        tries, without_vision = 0, False
+        while True:
+            repair = ToolCallStreamRepair(kwargs.get("tools"))
+            sent_images = self.vision_available and has_images(messages)
+            emitted = False
+            try:
+                async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                    emitted = True
+                    for repaired in repair.feed(chunk):
+                        yield repaired
+                for repaired in repair.finish():
                     yield repaired
-            for repaired in repair.finish():
-                yield repaired
-            return
-        except Exception as exc:
-            recovered = self._recover_without_vision(exc, sent_images)
-            if emitted or not recovered:
-                raise
-        repair = ToolCallStreamRepair(kwargs.get("tools"))
-        async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
-            for repaired in repair.feed(chunk):
-                yield repaired
-        for repaired in repair.finish():
-            yield repaired
+                return
+            except Exception as exc:
+                recovered = not without_vision and self._recover_without_vision(exc, sent_images)
+                if emitted:
+                    raise
+                if recovered:
+                    without_vision = True
+                    continue
+                await model_retry.apause(exc, tries)
+                tries += 1
 
     def _convert_chunk_to_generation_chunk(self, chunk, *args, **kwargs):
         result = super()._convert_chunk_to_generation_chunk(chunk, *args, **kwargs)
@@ -158,6 +181,8 @@ class ChatOpenAI(_ChatOpenAI):
                 for key in _REASONING_FIELDS:
                     if key in message.additional_kwargs:
                         raw[key] = message.additional_kwargs[key]
+        from agent_sim.core.prompt_cache import mark_payload
+        mark_payload(payload, self.model_name, self.openai_api_base)
         return payload
 
 

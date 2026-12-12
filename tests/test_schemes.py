@@ -430,12 +430,14 @@ def test_the_schemes_window_resizes_and_its_canvas_zooms():
             canvas = page.locator("#scheme-canvas")
             blocks = canvas.locator(".scheme-block:not(.scheme-finish)")
             zoom = page.locator("#scheme-zoom-value")
-            # It opens with all of the scheme in view (the window is narrower than the scheme here).
+            # The window is narrower than the scheme here: it opens at a readable size from its start,
+            # the rest a drag away, rather than shrunk until no block can be read.
             box = canvas.bounding_box()
-            for card in canvas.locator(".scheme-block").all():
-                inside = card.bounding_box()
-                assert box["x"] <= inside["x"] and inside["x"] + inside["width"] <= box["x"] + box["width"]
-            expect(zoom).not_to_have_text("100%")
+            cards = [card.bounding_box() for card in canvas.locator(".scheme-block").all()]
+            start = min(cards, key=lambda card: card["x"])
+            assert box["x"] <= start["x"] and start["x"] + start["width"] <= box["x"] + box["width"]
+            assert all(box["y"] <= card["y"] and card["y"] + card["height"] <= box["y"] + box["height"] for card in cards)
+            expect(zoom).to_have_text("72%")
             # The Finish card stays where the blocks put it, whatever the zoom or the canvas's position.
             finish = canvas.locator(".scheme-finish")
             placed = finish.evaluate("node => node.style.left + ' ' + node.style.top")

@@ -17,6 +17,16 @@ window.ExternalModels = (function externalModels() {
     const results = {};
 
     const profiles = () => (state.settingsDraft.external_agents ||= []);
+    /* A server on the internet (OpenRouter, OpenAI and the like) asks for a key; one on this computer
+       or the local network does not. */
+    const cloudHost = (host) => {
+      try {
+        const name = new URL(String(host || "")).hostname;
+        return !!name && !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)/.test(name) && !name.endsWith(".local");
+      } catch {
+        return false;
+      }
+    };
     const option = (value, label, chosen) => `<option value="${escape(value)}" ${value === chosen ? "selected" : ""}>${escape(label)}</option>`;
     const input = (index, key, label, value, attributes = "") =>
       `<div class="setting-field"><label for="ext-${key}-${index}">${escape(t(label))}</label><input id="ext-${key}-${index}" data-ext="${key}" data-index="${index}" value="${escape(value || "")}" autocomplete="off" spellcheck="false" ${attributes}></div>`;
@@ -34,10 +44,10 @@ window.ExternalModels = (function externalModels() {
       return `<section class="ext-card" data-ext-card="${escape(row.id)}">` +
         `<header>${icon("link")}<strong>${escape(row.name || t("externalUnnamed"))}</strong><span>${escape(row.model || "")}</span>` +
         `<button class="icon-button small" data-action="ext-remove" data-index="${index}" title="${escape(t("externalRemove"))}" aria-label="${escape(t("externalRemove"))}">${icon("trash")}</button></header>` +
-        `<div class="field-pair">${input(index, "name", "externalName", row.name, 'maxlength="80"')}${select(index, "api_provider", "providerType", PROVIDERS, row.api_provider || "auto")}</div>` +
+        `<div class="field-pair">${input(index, "name", "externalName", row.name, 'maxlength="80"')}${select(index, "api_provider", "providerType", PROVIDERS.map(([key, name]) => [key, key === "auto" ? t("providerAuto") : name]), row.api_provider || "auto")}</div>` +
         input(index, "host", "baseUrl", row.host, 'placeholder="https://openrouter.ai/api/v1"') +
         `<div class="field-pair">${input(index, "model", "modelId", row.model, 'list="ext-models-' + index + '"')}` +
-        `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : "externalKeyOptional"))}"></div></div>` +
+        `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : cloudHost(row.host) ? "externalKeyNeeded" : "externalKeyOptional"))}"></div></div>` +
         `<datalist id="ext-models-${index}">${models.map((name) => `<option value="${escape(name)}">`).join("")}</datalist>` +
         `<div class="field-pair">${select(index, "reasoning", "reasoning", [["default", t("externalReasoningDefault")], ["off", t("reasoningOff")], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], row.reasoning || "default")}` +
         select(index, "access", "externalModelAccess", [["none", t("externalAccessNone")], ["read", t("externalAccessRead")], ["tools", t("externalAccessTools")], ["all", t("externalAccessAll")]], row.access || "none") + `</div>` +
@@ -54,7 +64,7 @@ window.ExternalModels = (function externalModels() {
         toggle("external_agents_enabled", "externalEnable", "externalEnableHelp") +
         toggle("external_agents_can_ask", "externalCanAsk", "externalCanAskHelp") +
         field("external_agents_timeout", "externalTimeout", "externalTimeoutHelp", null, "number") +
-        `<div class="ext-list">${rows.map(card).join("") || `<div class="notice-block">${escape(t("externalEmpty"))}</div>`}</div>` +
+        `<div class="ext-list">${rows.map(card).join("") || `<div class="settings-empty">${escape(t("externalEmpty"))}</div>`}</div>` +
         `<div class="ext-add"><span>${escape(t("externalAdd"))}</span>` +
         Object.entries(PRESETS).map(([name, preset]) => `<button class="btn" data-action="ext-add" data-preset="${name}">${icon("plus")}${escape(preset.name === "Local" ? t("externalLocal") : preset.name)}</button>`).join("") +
         `<button class="btn" data-action="ext-add" data-preset="main">${icon("copy")}${escape(t("externalCopyMain"))}</button></div>`;

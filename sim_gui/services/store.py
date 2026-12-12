@@ -433,9 +433,19 @@ def apply_event(session: dict, event: dict) -> None:
         blocks.append({"type": "error", "text": str(payload)})
     elif kind == "notice":
         if isinstance(payload, dict):
-            # A notice in the reader's language (key) with the raw detail beside it.
-            blocks.append({"type": "notice", "text": str(payload.get("detail") or ""), "key": payload.get("key"),
-                           "detail": str(payload.get("detail") or "")})
+            # A notice in the reader's language (key) with the raw detail beside it, and numbers
+            # its words take (params).
+            block = {"type": "notice", "text": str(payload.get("detail") or ""), "key": payload.get("key"),
+                     "detail": str(payload.get("detail") or "")}
+            if isinstance(payload.get("params"), dict):
+                block["params"] = payload["params"]
+            if payload.get("group"):
+                block["group"] = str(payload["group"])
+            # One of a group (each try of a waiting request) takes the place of the one before it.
+            if block.get("group") and blocks and blocks[-1].get("type") == "notice" and blocks[-1].get("group") == block["group"]:
+                blocks[-1] = block
+            else:
+                blocks.append(block)
         else:
             blocks.append({"type": "notice", "text": str(payload)})
     elif kind == "thinking_stopped":

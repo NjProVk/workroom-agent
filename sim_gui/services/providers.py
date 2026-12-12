@@ -8,7 +8,9 @@ saved. The key travels from the page to Python only, as the Settings window's ke
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -95,6 +97,63 @@ def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
     rows = data.get("data", data.get("models", [])) if isinstance(data, dict) else []
     models = sorted({str(row.get("id") or row.get("name") or row.get("model")) for row in rows if isinstance(row, dict)} - {"None"})
     return {"ok": True, "models": models}
+
+
+OPENROUTER = "https://openrouter.ai/api/v1"
+# author/model, with a variant after a colon (":free"), as OpenRouter names its models.
+OPENROUTER_MODEL = re.compile(r"[A-Za-z0-9][\w.-]{0,80}/[\w.:-]{1,120}")
+
+
+def _number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number else None  # NaN stays out
+
+
+def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> dict:
+    """The companies OpenRouter routes one model to, for Settings -> Model: each one's tag (what the
+    request's provider.order and provider.only take), name, quantization, context, price per million
+    tokens in and out, uptime, and with a key its speed and latency. error: "model" (not an OpenRouter
+    model name), "unknown" (OpenRouter has no such model), "network" (with detail). The key goes to
+    OpenRouter only, never into the answer."""
+    model = str(model or "").strip()
+    if not OPENROUTER_MODEL.fullmatch(model):
+        return {"ok": False, "endpoints": [], "error": "model"}
+    headers = {"Accept": "application/json", "User-Agent": "WorkroomAgent"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    url = f"{OPENROUTER}/models/{urllib.parse.quote(model, safe='/:._-')}/endpoints"
+    try:
+        with KEYED.open(urllib.request.Request(url, headers=headers), timeout=timeout) as answer:
+            data = json.loads(answer.read(4_000_000))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return {"ok": False, "endpoints": [], "error": "unknown"}
+        return {"ok": False, "endpoints": [], "error": "network", "detail": f"HTTP {exc.code}"}
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "endpoints": [], "error": "network", "detail": str(getattr(exc, "reason", exc))[:200]}
+    body = data.get("data") if isinstance(data, dict) else None
+    rows = body.get("endpoints") if isinstance(body, dict) else None
+    endpoints = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not str(row.get("tag") or "").strip():
+            continue
+        pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
+        per_token = {part: _number(pricing.get(part)) for part in ("prompt", "completion")}
+        speed = row.get("throughput_last_30m") if isinstance(row.get("throughput_last_30m"), dict) else {}
+        delay = row.get("latency_last_30m") if isinstance(row.get("latency_last_30m"), dict) else {}
+        parameters = row.get("supported_parameters")
+        endpoints.append({
+            "tag": str(row["tag"]).strip(), "name": str(row.get("provider_name") or "")[:80],
+            "quantization": str(row.get("quantization") or "")[:20],
+            "context": int(_number(row.get("context_length")) or 0),
+            **{part: None if value is None else round(value * 1_000_000, 4) for part, value in per_token.items()},
+            "uptime": _number(row.get("uptime_last_30m")), "throughput": _number(speed.get("p50")),
+            "latency": _number(delay.get("p50")),
+            "tools": "tools" in parameters if isinstance(parameters, list) else None})
+    return {"ok": True, "endpoints": endpoints}
 
 
 def detect_provider(url: str, timeout: float = 1.5) -> str:

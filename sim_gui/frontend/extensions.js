@@ -207,7 +207,7 @@ window.Extensions = (function extensions() {
       return `<p class="settings-description">${escape(t("extensionsDescription"))}</p>` +
         (builtins ? `<h4 class="settings-subheading">${icon("activity")}${escape(t("extensionsBuiltin"))}</h4><div class="ext-list">${builtins}</div>` +
           `<h4 class="settings-subheading">${icon("layers")}${escape(t("extensionsOwn"))}</h4>` : "") +
-        `<div class="ext-list">${rows || `<div class="sidebar-empty">${escape(t("extensionsEmpty"))}</div>`}</div>` +
+        `<div class="ext-list">${rows || `<div class="settings-empty">${escape(t("extensionsEmpty"))}</div>`}</div>` +
         `<div class="theme-actions"><button class="btn" data-action="extensions-folder">${icon("folder")}${escape(t("extensionsFolder"))}</button>` +
         `<button class="btn" data-action="extensions-reload">${icon("refresh")}${escape(t("extensionsReload"))}</button>` +
         `<button class="btn" data-action="extension-docs-copy">${icon("book")}${escape(t("extensionDocsCopy"))}</button>` +

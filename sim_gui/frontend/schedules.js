@@ -67,7 +67,7 @@ window.Schedules = (function schedules() {
       if (!view && !indexing) load();
       return `<p class="settings-description">${escape(t("schedulesDescription"))}</p>` +
         toggle("schedules_enabled", "schedulesEnabled", "schedulesEnabledHelp") +
-        `<div class="schedule-list">${tasks().map(card).join("") || `<div class="notice-block">${escape(t("schedulesEmpty"))}</div>`}</div>` +
+        `<div class="schedule-list">${tasks().map(card).join("") || `<div class="settings-empty">${escape(t("schedulesEmpty"))}</div>`}</div>` +
         `<button class="btn" data-action="schedule-add">${icon("plus")}${escape(t("scheduleAdd"))}</button>`;
     }
 

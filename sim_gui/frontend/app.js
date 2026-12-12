@@ -265,7 +265,47 @@
     }
   }
 
+  /* Esc in a form of Settings (adding a server, a prompt, a webhook…) closes that form, as its Cancel
+     does, not the whole window; Esc again closes the window. */
+  const FORM_CANCEL = '[data-action="mcp-cancel"], [data-action="channel-cancel"], [data-action="command-cancel"], ' +
+    '[data-action="prompt-cancel"], [data-action="server-cancel"], [data-action="webhook-cancel"]';
+  function closeSettingsForm(target) {
+    const main = $("#settings-main");
+    if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
+    for (let node = target.parentElement; node && node !== main; node = node.parentElement) {
+      const cancel = node.querySelector(FORM_CANCEL);
+      if (cancel && !cancel.closest("[hidden]")) {
+        cancel.click();
+        return true;
+      }
+      if (node.matches("details[open]")) {
+        node.open = false;
+        node.querySelector(":scope > summary")?.focus();
+        return true;
+      }
+    }
+    return false;
+  }
+  /* The interface's language changed: what was drawn with the old one's words is drawn again (an
+     open question card, the side panel's tabs, the chat beside, its field), not only the static
+     labels. */
+  let shownLanguage = null; // the language of the last drawing of the static labels (translateStatic)
+  function relabel() {
+    const language = state.settings.language;
+    if (shownLanguage === null || language === shownLanguage) return;
+    const question = $("#question");
+    if (question) question.dataset.id = "";
+    const foot = $("#split-pane .split-foot");
+    if (foot) foot.innerHTML = "";
+    renderSidebar();
+    renderAgentTray();
+    renderConversation();
+    renderQuestion();
+    split.render();
+    if (state.details) refreshDetails();
+  }
   function translateStatic() {
+    shownLanguage = state.settings.language;
     $$("[data-i18n]").forEach(element => {
       const text = t(element.dataset.i18n);
       if (element.dataset.i18n === "welcomeDescription")
@@ -405,7 +445,9 @@
     const pinned = chosen.length && chosen.every((session) => session.pinned);
     const action = (name, ic, label, extra = "") =>
       `<button class="icon-button small" data-action="${name}" ${extra} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
-    setMarkup(bar, `<span class="bulk-count">${escape(plural("chatsChosen", count))}</span>` +
+    // The number and its words apart: a narrow sidebar shows the number alone (the words in its tooltip).
+    const chosenText = plural("chatsChosen", count), number = formatNumber(count);
+    setMarkup(bar, `<span class="bulk-count" title="${escape(chosenText)}"><b>${escape(number)}</b><span class="bulk-words">${escape(chosenText.slice(number.length))}</span></span>` +
       action("bulk-action", "archive", archived ? "unarchive" : "archive", `data-bulk="${archived ? "unarchive" : "archive"}"`) +
       action("bulk-action", "pin", pinned ? "unpin" : "pin", `data-bulk="${pinned ? "unpin" : "pin"}"`) +
       ((state.settings.workspaces || []).length ? action("bulk-move", "folder", "moveToWorkspace") : "") +
@@ -570,6 +612,31 @@
     renderQuestion();
   }
 
+  /* How much the open answer has written: when it stops growing while the model should be writing
+     (no tool at work), the status line says for how long, so a model writing a huge text is told
+     from one that hangs. */
+  let streamSeen = { id: "", size: -1, at: 0 };
+  function streamSize() {
+    const last = state.current?.messages?.at(-1);
+    if (!last || last.role !== "assistant") return 0;
+    return (last.blocks || []).reduce((sum, block) => sum + String(block.text || "").length + String(block.result || "").length, 0)
+      + Number(state.current.stats?.out_tok || 0);
+  }
+  function silentText() {
+    const id = state.current?.id || "", size = streamSize();
+    if (streamSeen.id !== id || streamSeen.size !== size) streamSeen = { id, size, at: Date.now() };
+    const quiet = Date.now() - streamSeen.at;
+    return state.current?.status === "running" && !toolRunning() && quiet > 15000
+      ? t("subagentSilent").replace("{seconds}", formatNumber(Math.round(quiet / 1000))) : "";
+  }
+  function renderSilent() {
+    const node = document.querySelector("[data-run-silent]");
+    if (!node) return;
+    const text = silentText();
+    node.hidden = !text;
+    node.textContent = text ? " · " + text : "";
+  }
+  setInterval(renderSilent, 1000);
   function renderRunStatus() {
     const running = isRunning();
     // The turn is over, but its project's check still runs (Settings -> Experimental).
@@ -584,7 +651,8 @@
       ? `<button data-action="stop-thinking" title="${escape(t("stopThinkingHelp"))}">${escape(t("stopThinking"))}</button>` : "";
     const anim = status !== "running" ? "" : thinkingNow() ? "thinking" : toolRunning() ? "tool" : "";
     setMarkup($("#run-status"),
-      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${state.current.activity ? " · " + escape(state.current.activity) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
+      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${state.current.activity ? " · " + escape(state.current.activity) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" && toolRunning() ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}<em class="run-silent" data-run-silent hidden></em>${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
+    renderSilent();
   }
 
   /* A tool of the open answer works right now. */
@@ -638,6 +706,17 @@
   }
 
   const markdownCache = new Map();
+  /* A file path with a space in an image or a link (![shot](C:\Users\me\Agent Sim\shot.png)) is
+     not one to Markdown, which then shows the line as it was written: the path goes in <...>, as
+     Markdown takes such a path. Code is left as written; so are addresses and a link with a title. */
+  const SPACED_TARGET = /(!?\[[^\]\n]*\]\()((?:[^()\n<>]|\([^()\n]*\))*\s(?:[^()\n<>]|\([^()\n]*\))*)\)/g;
+  const LOCAL_PATH = /^\s*(?:[A-Za-z]:[\\/]|\\\\|\/|~[\\/]|\.{1,2}[\\/]|file:)/;
+  function spacedPaths(source) {
+    if (!/\]\([^)\n]*\s/.test(source)) return source;
+    return source.split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/).map((part, index) =>
+      index % 2 ? part : part.replace(SPACED_TARGET, (whole, open, target) =>
+        LOCAL_PATH.test(target) && !/\s+(?:"[^"]*"|'[^']*')\s*$/.test(target) ? `${open}<${target.trim()}>)` : whole)).join("");
+  }
   function safeMarkdown(text, transient = false) {
     if (!window.marked || !window.DOMPurify)
       return `<p>${escape(text).replace(/\n/g, "<br>")}</p>`;
@@ -667,7 +746,7 @@
     renderer.checkbox = ({ checked }) => `<span class="task-box${checked ? " done" : ""}">${checked ? "\u2611" : "\u2610"}</span>`;
     // The marks are the app's own: a model that writes these characters itself gets them taken out.
     let html = DOMPurify.sanitize(
-      marked.parse(String(source).replace(/[\uE000\uE001]/g, ""), { gfm: true, breaks: false, renderer }),
+      marked.parse(spacedPaths(String(source).replace(/[\uE000\uE001]/g, "")), { gfm: true, breaks: false, renderer }),
       {
         FORBID_TAGS: [
           "img",
@@ -962,6 +1041,7 @@
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage });
+  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, rpc, renderSettings, captureSettings, formatNumber, toast });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
@@ -990,7 +1070,8 @@
   const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
-    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite });
+    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite,
+    subagentInfo: (agent) => subagentStats(agent) + subagentActions(agent) });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
@@ -1171,7 +1252,10 @@
             : !files.length ? panelEmpty("check", t(page.scope === "git" ? "noChanges" : "noSessionChanges"), "")
               : files.map((file) =>
                 `<button class="changes-page-file${file.path === page.path ? " active" : ""}" data-action="changes-tab-file" data-path="${escape(file.path)}" title="${escape(file.path)}">` +
-                `${icon(file.status === "A" || file.status === "??" ? "plus" : "edit")}<span class="filename">${escape(file.path)}</span>` +
+                // The file's own name first, whole; its folder under it, cut at its start when long,
+                // so files deep in one folder are told apart (the whole path cut at its end was not).
+                `${icon(file.status === "A" || file.status === "??" ? "plus" : "edit")}<span class="filename"><b>${escape(String(file.path).split(/[\\/]/).pop())}</b>` +
+                `${/[\\/]/.test(file.path) ? `<small class="file-dir"><bdi>${escape(String(file.path).replace(/[\\/][^\\/]*$/, ""))}</bdi></small>` : ""}</span>` +
                 `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span><b class="file-status">${escape(file.status || "")}</b></button>`).join("")));
     const shown = page.file;
     setMarkup(diff, !page.path
@@ -1289,10 +1373,19 @@
         add("ext:" + row.id, state.surfaceExtension === row.id,
           `<button data-action="extension-tab" data-id="${escape(row.id)}" title="${escape(row.descriptions?.[state.settings.language] || row.description || row.name)}">` +
           `${icon(row.builtin ? "activity" : "layers")}<span>${escape(row.names?.[state.settings.language] || row.name)}</span></button>`, "", "ext-tab");
-    for (const agent of open)
-      add("agent:" + agent.name, state.surfaceAgent === agent.id,
-        `<button data-action="agent-tab" data-id="${escape(agent.id)}" title="${escape(agent.task || agent.name)}">${agent.status === "running" ? '<span class="spinner"></span>' : icon("agents")}<span>${escape(agent.name)}</span></button>`,
-        closeButton("agent-tab-close", agent.id));
+    // A tab is kept (pinned, dragged) by the subagent's name, so the same reviewer keeps its place
+    // run after run; a second one of the same name in the chat is a tab of its own ("name#2").
+    const named = new Map();
+    for (const agent of open) {
+      const seen = (named.get(agent.name) || 0) + 1;
+      named.set(agent.name, seen);
+      // Its state at a glance: working, failed or out of time, stopped, or done.
+      const failed = ["error", "timeout"].includes(agent.status), stopped = ["cancelled", "interrupted"].includes(agent.status);
+      const mark = agent.status === "running" ? '<span class="spinner"></span>' : icon(failed ? "alert" : stopped ? "stop" : "agents");
+      add("agent:" + agent.name + (seen > 1 ? "#" + seen : ""), state.surfaceAgent === agent.id,
+        `<button data-action="agent-tab" data-id="${escape(agent.id)}" title="${escape((agent.task || agent.name) + (failed || stopped ? " · " + t(agent.status) : ""))}">${mark}<span>${escape(agent.name)}</span></button>`,
+        closeButton("agent-tab-close", agent.id), failed ? "agent-failed" : stopped ? "agent-stopped" : "");
+    }
     // At a side: the tool tabs at the outer edge (next to Code, or the far right), pins inside.
     const order = (key) => tabPins().findIndex((row) => row.key === key);
     // Within each group, the order the user dragged the tabs to (Settings -> Appearance).
@@ -1374,6 +1467,52 @@
       && Date.now() > (subagentThinkingStopped[agent.id] || 0) + 3000;
   }
 
+  /* What a working subagent's model is doing now, so a long answer is told from one that hangs:
+     waiting for its first word (the server reads the prompt), writing (about how many tokens so far
+     and how fast), or no new token for a while. The page notes when the count last grew; a timer
+     brings the seconds up to date between the engine's reports. */
+  const subagentLive = new Map(); // id -> { tokens, state, since }
+  const SILENT_AFTER = 15000;
+  function subagentLiveText(agent) {
+    const stats = agent.stats || {};
+    const state_ = agent.status === "running" ? stats.live || "" : "";
+    const seen = subagentLive.get(agent.id);
+    const tokens = Number(stats.live_tokens || 0);
+    if (!seen || seen.state !== state_ || seen.tokens !== tokens) subagentLive.set(agent.id, { tokens, state: state_, since: Date.now() });
+    const since = subagentLive.get(agent.id).since;
+    const seconds = Math.max(0, Math.round((Date.now() - since) / 1000));
+    if (!state_) return { text: "", warn: false };
+    if (state_ === "waiting") return { text: t("subagentWaiting").replace("{seconds}", formatNumber(seconds)), warn: false };
+    if (Date.now() - since > SILENT_AFTER) return { text: t("subagentSilent").replace("{seconds}", formatNumber(seconds)), warn: true };
+    const speed = Number(stats.live_speed || 0);
+    return { text: t("subagentWriting").replace("{count}", formatNumber(tokens)) + (speed ? ` · ${formatNumber(Math.round(speed))} ${t("tokenSecond")}` : ""), warn: false };
+  }
+  function subagentLiveMarkup(agent) {
+    const live = subagentLiveText(agent);
+    return `<span class="subagent-stat subagent-live${live.warn ? " warn" : ""}" data-subagent-live="${escape(agent.id)}" ${live.text ? "" : "hidden"}>` +
+      `<i class="subagent-live-dot"></i><span>${escape(live.text)}</span></span>`;
+  }
+  setInterval(() => {
+    for (const node of document.querySelectorAll("[data-subagent-live]")) {
+      const agent = state.current?.subagents?.[node.dataset.subagentLive];
+      if (!agent) continue;
+      const live = subagentLiveText(agent);
+      node.hidden = !live.text;
+      node.classList.toggle("warn", live.warn);
+      node.querySelector("span").textContent = live.text;
+    }
+    // Its tab over the chat too: a subagent with no new token for a while is marked there.
+    for (const button of document.querySelectorAll('#agent-tabs [data-action="agent-tab"], #tabs-left [data-action="agent-tab"], #tabs-right [data-action="agent-tab"]')) {
+      const agent = state.current?.subagents?.[button.dataset.id];
+      button.closest(".surface-tab")?.classList.toggle("agent-silent", !!agent && agent.status === "running" && subagentLiveText(agent).warn);
+    }
+  }, 1000);
+
+  /* A working subagent's buttons: stop its thought or its tool, have it answer now, stop it. In its
+     tab and beside the chat. */
+  function subagentActions(agent) {
+    return agent.status === "running" ? `<div class="subagent-actions">${subagentThinking(agent) ? `<button class="btn" data-action="subagent-stop-thinking" data-id="${escape(agent.id)}" title="${escape(t("subagentStopThinkingHelp"))}">${icon("zap")}${escape(t("stopThinking"))}</button>` : ""}${subagentTool(agent) ? `<button class="btn" data-action="subagent-stop-tool" data-id="${escape(agent.id)}" data-tool="${escape(subagentTool(agent))}" title="${escape(t("subagentStopToolHelp"))}">${icon("close")}${escape(t("subagentStopTool"))}: ${escape(subagentTool(agent))}</button>` : ""}<button class="btn" data-action="subagent-answer-now" data-id="${escape(agent.id)}" data-key="${escape(answerKey(agent))}" title="${escape(t("subagentAnswerNowHelp"))}"${subagentAnswerAsked.has(answerKey(agent)) ? " disabled" : ""}>${icon("arrow-right")}${escape(t("subagentAnswerNowButton"))}</button><button class="btn" data-action="cancel-subagent" data-id="${escape(agent.id)}">${icon("stop")}${escape(t("cancelSubagent"))}</button></div>` : "";
+  }
   function subagentStats(agent) {
     const stats = agent.stats || {};
     if (stats.context_used == null && stats.model_calls == null) return "";
@@ -1382,7 +1521,9 @@
     const percent = limit ? Math.min(100, Math.round(100 * used / limit)) : 0;
     const turns = stats.turn_limit == null ? "" : " / " + (Number(stats.turn_limit) ? formatNumber(stats.turn_limit) : "∞");
     const context = (stats.context_exact || !used ? "" : "≈") + formatNumber(used) + (limit ? ` / ${formatNumber(limit)} · ${percent}%` : "");
-    return `<div class="subagent-stats"><span class="subagent-stat context-indicator${percent >= 80 ? " warn" : ""}" title="${escape(t(stats.context_exact ? "contextFromServer" : "contextEstimated"))}"><span class="context-ring" style="--fill:${percent}%"></span>${escape(t("subagentContext"))}: ${escape(context)}</span><span class="subagent-stat">${escape(t("subagentCalls"))}: ${formatNumber(stats.model_calls || 0)}${escape(turns)}</span><span class="subagent-stat">${escape(t("subagentToolCalls"))}: ${formatNumber(stats.tool_calls || 0)}</span>${stats.total_tok ? `<span class="subagent-stat">${escape(t("subagentTokens"))}: ${formatNumber(stats.total_tok)}</span>` : ""}</div>`;
+    return `<div class="subagent-stats"><span class="subagent-stat context-indicator${percent >= 80 ? " warn" : ""}" title="${escape(t(stats.context_exact ? "contextFromServer" : "contextEstimated"))}"><span class="context-ring" style="--fill:${percent}%"></span>${escape(t("subagentContext"))}: ${escape(context)}</span><span class="subagent-stat">${escape(t("subagentCalls"))}: ${formatNumber(stats.model_calls || 0)}${escape(turns)}</span><span class="subagent-stat">${escape(t("subagentToolCalls"))}: ${formatNumber(stats.tool_calls || 0)}</span>${stats.total_tok ? `<span class="subagent-stat">${escape(t("subagentTokens"))}: ${formatNumber(stats.total_tok)}</span>` : ""}` +
+      (Number(stats.speed) ? `<span class="subagent-stat" title="${escape(t("subagentSpeedHelp"))}">${escape(t("subagentSpeed"))}: ${formatNumber(Math.round(Number(stats.speed)))} ${escape(t("tokenSecond"))}</span>` : "") +
+      subagentLiveMarkup(agent) + `</div>`;
   }
   /* Writing to a subagent while it works (Settings -> Subagents, on): a field under its transcript.
      The message joins the subagent's own conversation when its current step ends; until then it
@@ -1484,7 +1625,7 @@
     );
     setMarkup(
       container.querySelector(".subagent-header"),
-      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>${subagentStats(agent)}<p>${escape(agent.task || "")}</p>${agent.status === "running" ? `<div class="subagent-actions">${subagentThinking(agent) ? `<button class="btn" data-action="subagent-stop-thinking" data-id="${escape(agent.id)}" title="${escape(t("subagentStopThinkingHelp"))}">${icon("zap")}${escape(t("stopThinking"))}</button>` : ""}${subagentTool(agent) ? `<button class="btn" data-action="subagent-stop-tool" data-id="${escape(agent.id)}" data-tool="${escape(subagentTool(agent))}" title="${escape(t("subagentStopToolHelp"))}">${icon("close")}${escape(t("subagentStopTool"))}: ${escape(subagentTool(agent))}</button>` : ""}<button class="btn" data-action="subagent-answer-now" data-id="${escape(agent.id)}" data-key="${escape(answerKey(agent))}" title="${escape(t("subagentAnswerNowHelp"))}"${subagentAnswerAsked.has(answerKey(agent)) ? " disabled" : ""}>${icon("arrow-right")}${escape(t("subagentAnswerNowButton"))}</button><button class="btn" data-action="cancel-subagent" data-id="${escape(agent.id)}">${icon("stop")}${escape(t("cancelSubagent"))}</button></div>` : ""}`,
+      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>${subagentStats(agent)}<p>${escape(agent.task || "")}</p>${subagentActions(agent)}`,
     );
     const scroll = container.querySelector(".subagent-messages"),
       stick =
@@ -1589,7 +1730,9 @@
   function renderQuestion() {
     const question = state.current?.question;
     const target = $("#question");
+    const shown = !target.classList.contains("hidden");
     target.classList.toggle("hidden", !question);
+    if (shown !== !!question) resizePrompt(); // the message box keeps to a line while a card waits (short windows)
     if (!question) {
       target.dataset.id = "";
       return;
@@ -2227,8 +2370,10 @@
   function resizePrompt() {
     const prompt = $("#prompt");
     prompt.style.height = "auto";
-    prompt.style.height =
-      Math.min(210, Math.max(86, prompt.scrollHeight)) + "px";
+    // Its bounds come from the styles: in a short window with a card waiting it keeps to a line or two.
+    const style = getComputedStyle(prompt);
+    const low = parseFloat(style.minHeight) || 86, high = parseFloat(style.maxHeight) || 210;
+    prompt.style.height = Math.min(high, Math.max(low, prompt.scrollHeight)) + "px";
     renderComposer();
   }
 
@@ -2814,7 +2959,10 @@
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
-    "check-add", "check-edit", "phone-code", "phone-revoke", "phone-refresh"]);
+    "check-add", "check-edit", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel", "or-load",
+    // Opening an empty form changes nothing yet: closing Settings then asks nothing.
+    "server-new", "prompt-new", "command-new", "webhook-add", "channel-add", "server-cancel", "prompt-cancel",
+    "command-cancel", "webhook-cancel", "channel-cancel"]);
   let pressedOn = null;
   document.addEventListener("pointerdown", (event) => { pressedOn = event.target; }, true);
   // "Reset" keeps the focus where it is: leaving a field applies it (a new text size moves the
@@ -2980,7 +3128,7 @@
     else body = `<p class="settings-description">${escape(t("goalNone"))}</p>`;
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal goal-modal" role="dialog" aria-modal="true" aria-label="${escape(t("goalTitle"))}">` +
-      `<div class="modal-header"><h2>◎ ${escape(t("goalTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div>` +
+      `<div class="modal-header"><h2>${escape(t("goalTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div>` +
       `<div class="goal-body">${body}<p class="goal-hint">${escape(t("goalHint"))}</p></div>` +
       `<footer class="settings-footer"><span></span><div>${goal ? `<button class="btn" data-action="goal-clear">${escape(t("goalClear"))}</button>` : ""}` +
       `<button class="btn primary" data-action="close-modal">${escape(t("close"))}</button></div></footer></section></div>`;
@@ -3593,7 +3741,7 @@
       `<button class="icon-button small" data-action="hook-remove" data-index="${index}" title="${escape(t("hookRemove"))}" aria-label="${escape(t("hookRemove"))}">${icon("trash")}</button></div></section>`).join("");
     return `<p class="settings-description">${escape(t("hooksDescription"))}</p>` +
       toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") +
-      `<div class="hook-list">${rows || `<div class="sidebar-empty">${escape(t("hooksEmpty"))}</div>`}</div>` +
+      `<div class="hook-list">${rows || `<div class="settings-empty">${escape(t("hooksEmpty"))}</div>`}</div>` +
       `<button class="btn" data-action="hook-add">${icon("plus")}${escape(t("hookAdd"))}</button>` +
       `<details class="hook-help"><summary>${escape(t("hookProtocolTitle"))}</summary><pre>${escape(t("hookProtocol"))}</pre></details>`;
   }
@@ -3813,8 +3961,9 @@
   const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
+    // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
     const tabButton = ([name, ic]) =>
-      `<button class="${state.settingsTab === name && !settingsQuery() ? "active" : ""}" data-action="settings-tab" data-tab="${name}">${icon(ic)}${escape(t(name))}</button>`;
+      `<button class="${state.settingsTab === name && !settingsQuery() ? "active" : ""}" data-action="settings-tab" data-tab="${name}" tabindex="${state.settingsTab === name ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`;
     // Statistics can be switched off (Settings -> Appearance); its page goes with it.
     const shown = (tabs) => tabs.filter(([name]) => name !== "statistics" || state.settings.stats_page !== false);
     $("#settings-nav-tabs").innerHTML = SETTINGS_GROUPS
@@ -3921,7 +4070,8 @@
             (state.catalog.modes.length
               ? state.catalog.modes
               : ["agent", "chat", "orchestrator", "debug"]
-            ).map((mode) => [mode, mode]),
+            // The engine's own modes by their names in the reader's language; another one by its id.
+            ).map((mode) => [mode, t("modeName_" + mode) === "modeName_" + mode ? mode : t("modeName_" + mode)]),
           ) +
           field("send_delay_ms", "sendDelay", "sendDelayHelp", [
             [0, t("sendDelayOff")], [500, "0,5 " + t("secondsShort")], [1000, "1 " + t("secondsShort")],
@@ -4017,21 +4167,29 @@
           `<div class="setup-again"><span>${escape(t("setupAgainHelp"))}</span><button class="btn" data-action="setup-open">${icon("spark")}${escape(t("setupAgain"))}</button></div>` +
           `<p class="settings-description">${escape(t("baseUrlHelp"))}</p>` +
           field("ollama_host", "baseUrl", "") +
+          // The key under the address it goes to (at the page's end, past every other field, it was not found).
+          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(draft.has_api_key ? "keyStored" : "keyPlaceholder"))}">${
+            // Where the key is kept on this computer; without a keyring the page says so plainly.
+            draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
+              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
+          toggle("clear_api_key", "clearKey") +
           `<div class="field-pair">` +
           field("api_provider", "providerType", "", [
-            ["auto", "Auto"],
+            ["auto", t("providerAuto")],
             ["llamacpp", "llama.cpp"],
             ["ollama", "Ollama"],
             ["openrouter", "OpenRouter"],
             ["strata", "Strata"],
           ]) +
           field("reasoning_effort", "reasoning", "", [
-            ["low", "Low"],
-            ["medium", "Medium"],
-            ["high", "High"],
+            ["low", t("reasoning_low")],
+            ["medium", t("reasoning_medium")],
+            ["high", t("reasoning_high")],
           ]) +
           `</div>` +
           field("model", "modelId", "modelIdHelp") +
+          // With OpenRouter: which company serves the model, and how OpenRouter picks one.
+          openRouter.section() +
           field("model_silence_timeout", "modelSilence", "modelSilenceHelp", null, "number") +
           toggle("single_model_stream", "singleStream", "singleStreamHelp") +
           toggle("llama_slots", "llamaSlots", "llamaSlotsHelp") +
@@ -4046,11 +4204,6 @@
           `</div>` +
           field("fallback_model", "fallbackModel", "fallbackModelHelp", [["", t("fallbackOff")],
             ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
-          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(draft.has_api_key ? "keyStored" : "keyPlaceholder"))}">${
-            // Where the key is kept on this computer; without a keyring the page says so plainly.
-            draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
-              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
-          toggle("clear_api_key", "clearKey") +
           `<div style="height:18px"></div><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button><div id="connection-result" class="connection-result">${escape(t("testSaved"))}</div>`;
         break;
       case "agent":
@@ -4131,7 +4284,7 @@
           toggle("mode_in_system_prompt", "modeInSystemPrompt", "modeInSystemPromptHelp") +
           toggle("notebook_titles_in_prompt", "notebookTitlesInPrompt", "notebookTitlesInPromptHelp") +
           // /goal: who checks after each turn, and when the goal waits for the user.
-          `<h4 class="settings-subheading">◎ ${escape(t("goalSettingsTitle"))}</h4>` +
+          `<h4 class="settings-subheading">${icon("target")}${escape(t("goalSettingsTitle"))}</h4>` +
           `<p class="settings-description">${escape(t("goalSettingsHelp"))}</p>` +
           field("goal_judge", "goalJudge", "goalJudgeHelp", [["", t("goalJudgeChat")],
             ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
@@ -4146,7 +4299,8 @@
             ["message", t("thinkingStop_message")], ["disable", t("thinkingStop_disable")]]) +
           textArea("thinking_stop_note", "thinkingStopNote", "thinkingStopNoteHelp", 5) +
           textArea("thinking_stop_close", "thinkingStopClose", "thinkingStopCloseHelp", 2) +
-          `<div style="height:12px"></div>` +
+          // What the agent is given besides its tools' names: under a heading of their own.
+          `<h4 class="settings-subheading">${icon("layers")}${escape(t("agentGivenTitle"))}</h4>` +
           toggle("full_tools_and_skills", "fullTools", "fullToolsHelp") +
           toggle("tools_memory", "toolsMemory", "toolsMemoryHelp") +
           toggle(
@@ -4218,7 +4372,10 @@
             ["allow", t("allow")],
             ["deny", t("deny")],
           ]) +
-          `<div class="catalog-list">${permissions.map(([value, label, ic, desc]) => `<div class="catalog-item">${icon(ic)}<div><strong>${escape(t(label))}</strong><small>${escape(t(desc))}</small></div></div>`).join("")}</div>` +
+          // The modes, each with what it does: a click chooses it, as the list above does.
+          `<div class="catalog-list mode-cards" role="radiogroup" aria-label="${escape(t("permissionDefault"))}">${permissions.map(([value, label, ic, desc]) =>
+            `<button type="button" class="catalog-item mode-card${draft.permission_mode === value ? " chosen" : ""}" role="radio" aria-checked="${draft.permission_mode === value}" data-action="permission-card" data-value="${escape(value)}">` +
+            `${icon(ic)}<div><strong>${escape(t(label))}</strong><small>${escape(t(desc))}</small></div></button>`).join("")}</div>` +
           controls.permissionRules();
         break;
       case "profiles":
@@ -4431,6 +4588,7 @@
       phonePage.reset(); // its server was started, stopped or moved by what was saved
       iconsChanged();
       applyTheme();
+      relabel();
       translateStatic();
       state.extensionsView = null;
       // Blocks switched on or off appear or go at once.
@@ -4628,6 +4786,7 @@
         return;
       }
       if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
+          await openRouter.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
@@ -5065,6 +5224,12 @@
           break;
         case "background-tasks":
           backgroundDialog();
+          break;
+        case "permission-card":
+          captureSettings();
+          state.settingsDraft.permission_mode = button.dataset.value;
+          renderSettings();
+          $(`[data-action="permission-card"][data-value="${CSS.escape(button.dataset.value)}"]`)?.focus();
           break;
         case "settings-maximize":
           $(".settings-modal")?._toggle?.();
@@ -5520,6 +5685,7 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target.dataset?.setting === "model") openRouter.typed();
     if (target.dataset?.setup) {
       setup.input(target);
       return;
@@ -5583,14 +5749,16 @@
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
+    if (openRouter.change(event.target)) return;
     // An experiment's switch shows or hides its settings.
     if (event.target.dataset?.experimentSwitch) {
       captureSettings();
       renderSettings();
       $(`[data-experiment-switch="${event.target.dataset.experimentSwitch}"]`)?.focus();
     }
-    // The library's way of searching shows the fields of its embeddings address.
-    if (event.target.dataset?.setting === "library_mode") {
+    // The library's way of searching shows the fields of its embeddings address; the model's
+    // provider and address show OpenRouter's choices when they name it.
+    if (["library_mode", "api_provider", "ollama_host"].includes(event.target.dataset?.setting)) {
       captureSettings();
       renderSettings();
     }
@@ -5689,6 +5857,7 @@
       $("#command-picker").classList.add("hidden");
       const question = [...document.querySelectorAll(".settings-confirm")].pop();
       if (question) question.answer ? question.answer(false) : question.remove(); // Esc on the question: back to editing
+      else if (closeSettingsForm(event.target)) return;
       else if ($("#modal-root").children.length) requestCloseModal();
       else if (state.selected.size) {
         state.selected.clear();
@@ -5697,6 +5866,33 @@
       return;
     }
     if (event.key === "Tab" && keepTabInWindow(event)) return;
+    // Settings: the arrow keys go through the list of pages; Enter in the search opens the first
+    // setting found; Enter in a new profile's name saves it.
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && event.target.closest?.("#settings-nav-tabs")) {
+      const pages = [...document.querySelectorAll("#settings-nav-tabs [data-action='settings-tab']")];
+      const at = pages.indexOf(event.target.closest("button"));
+      const next = event.key === "Home" ? 0 : event.key === "End" ? pages.length - 1 : at + (event.key === "ArrowDown" ? 1 : -1);
+      if (pages[next]) {
+        event.preventDefault();
+        pages.forEach((page) => { page.tabIndex = -1; });
+        pages[next].tabIndex = 0;
+        pages[next].focus();
+      }
+      return;
+    }
+    if (event.key === "Enter" && event.target.id === "settings-search") {
+      const hit = document.querySelector("#settings-main .settings-hit");
+      if (hit) {
+        event.preventDefault();
+        hit.click();
+      }
+      return;
+    }
+    if (event.key === "Enter" && event.target.id === "profile-new-name") {
+      event.preventDefault();
+      document.querySelector('[data-action="profile-save"]')?.click();
+      return;
+    }
     // Ctrl+F in Settings looks for a setting.
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f" && $("#settings-search")) {
       event.preventDefault();
@@ -5921,6 +6117,7 @@
       const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
       state.settings = event.payload;
       applyTheme();
+      relabel();
       translateStatic();
       if (icons !== JSON.stringify([state.settings.custom_icons, state.settings.app_logo])) iconsChanged();
       renderAgentTray();  // the tabs above the chat: their sides and pins

@@ -49,9 +49,11 @@ window.SplitView = (function splitView() {
       const shown = !!(session || agent);
       pane.classList.toggle("hidden", !shown);
       if (!shown) return;
-      pane.style.width = Math.max(320, Number(state.settings.split_width) || 520) + "px";
+      // The width chosen, but never more than about a third of the window: in a narrow window the
+      // open chat keeps room to be read and written in.
+      pane.style.width = `min(${Math.max(320, Number(state.settings.split_width) || 520)}px, max(300px, 36vw))`;
       if (!pane.querySelector(".split-body")) {
-        pane.innerHTML = `<header class="split-head"></header><div class="split-body"><div class="split-messages"></div></div><footer class="split-foot"></footer>`;
+        pane.innerHTML = `<header class="split-head"></header><div class="split-info"></div><div class="split-body"><div class="split-messages"></div></div><footer class="split-foot"></footer>`;
         pane.querySelector(".split-messages")._markup = null;
       }
       const running = session ? RUNNING.includes(session.status) : agent?.status === "running";
@@ -62,6 +64,16 @@ window.SplitView = (function splitView() {
         `<span><strong title="${escape(title)}">${escape(title)}</strong><small>${escape(where)}</small></span></span>` +
         (session ? `<button class="icon-button small" data-action="split-main" title="${escape(t("splitOpenHere"))}" aria-label="${escape(t("splitOpenHere"))}">${icon("arrow-left")}</button>` : "") +
         `<button class="icon-button small" data-action="split-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button>`);
+      // Under the title: a subagent's figures, what its model does now and its buttons (as in its
+      // tab); a chat's question waiting for the user, which is answered where the chat is open.
+      const question = session?.question;
+      const info = agent ? host.subagentInfo(agent)
+        : question ? `<div class="split-waiting">${icon("shield")}<span><strong>${escape(t("splitWaiting"))}</strong>` +
+          `<small>${escape(question.view?.title || question.message || "")}</small></span>` +
+          `<button class="btn primary small" data-action="split-main">${escape(t("splitAnswer"))}</button></div>` : "";
+      const infoNode = pane.querySelector(".split-info");
+      Transcript.markup(infoNode, info);
+      infoNode.hidden = !info;
       const list = pane.querySelector(".split-messages");
       const scroller = pane.querySelector(".split-body");
       const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;

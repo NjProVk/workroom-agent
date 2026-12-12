@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     ollama_host: str = "http://localhost:11434"
     api_provider: Literal["auto", "llamacpp", "strata", "openrouter", "ollama"] = "auto"
     reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    # OpenRouter: how it picks the company that serves the model. sort: "" (its own balance),
+    # "throughput", "price" or "latency"; order: provider tags to try first; fallbacks: whether others
+    # may serve when those cannot. Sent as the request's `provider` object (build_chat_extra_body).
+    openrouter_sort: str = ""
+    openrouter_order: list[str] = []
+    openrouter_fallbacks: bool = True
+    # Cache marks for Claude and Qwen through OpenRouter, the models that cache only where they are
+    # told (agent_sim/core/prompt_cache.py).
+    prompt_cache_marks: bool = False
     vision_enabled: bool = True  # Auto-fallback on unsupported images; false skips image requests
     language: str = ""  # The console's interface language (agent_sim/locales); empty: the system's
     ui_mode: Literal["classic", "tui"] = "classic"
@@ -247,6 +256,22 @@ def llm_api_key(host: str | None = None) -> str:
     return "sk-no-key-required"
 
 
+def openrouter_provider(settings: Any = None) -> dict[str, Any]:
+    """The request's `provider` object for OpenRouter, or {} for its own choice: the companies to
+    try first (in that order), only those when fallbacks are off, and how to sort the rest."""
+    settings = settings or get_settings()
+    provider: dict[str, Any] = {}
+    order = [str(tag).strip() for tag in (getattr(settings, "openrouter_order", None) or []) if str(tag).strip()]
+    if order:
+        provider["order"] = order
+        if getattr(settings, "openrouter_fallbacks", True) is False:
+            provider["allow_fallbacks"] = False
+    sort = str(getattr(settings, "openrouter_sort", "") or "")
+    if sort in ("throughput", "price", "latency"):
+        provider["sort"] = sort
+    return provider
+
+
 def build_chat_extra_body(
     use_think: bool,
     host: str | None = None,
@@ -256,11 +281,16 @@ def build_chat_extra_body(
     if get_api_provider(host) == "strata":
         return {"reasoning_effort": get_settings().reasoning_effort if use_think else "none"}
     if get_api_provider(host) == "openrouter":
+        settings = get_settings()
         extra_body: dict[str, Any] = {"usage": {"include": True}}
         if use_think:
-            extra_body["reasoning"] = {"effort": "high"}
+            # The chosen depth (it was always "high", whatever Settings said).
+            extra_body["reasoning"] = {"effort": settings.reasoning_effort or "medium"}
         else:
             extra_body["reasoning"] = {"enabled": False}
+        provider = openrouter_provider(settings)
+        if provider:
+            extra_body["provider"] = provider
         sid = (session_id or "").strip()
         if sid:
             extra_body["session_id"] = sid

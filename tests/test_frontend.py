@@ -298,7 +298,7 @@ def test_dropdown_keyboard_code_copy_and_docked_activity(page):
         page.keyboard.press("Escape")
         expect(page.get_by_role("listbox")).to_have_count(0)
     chooser.press("ArrowDown")
-    page.get_by_role("option", name="chat", exact=True).click()
+    page.get_by_role("option", name="Чат", exact=True).click()  # the mode by its name in the interface's language
     expect(page.locator('#setting-mode')).to_have_value("chat")
     page.locator('.modal-header [data-action="close-modal"]').click()
     # The mode was changed and not saved: closing asks first.

@@ -409,10 +409,11 @@ window.ModelServers = (function modelServers() {
       }
       const memory = view.gpu.map((card) => `${card.name}: ${(card.used / 1024).toFixed(1)} / ${(card.total / 1024).toFixed(1)} GB`).join(" · ");
       return `<p class="settings-description">${escape(t("serversDescription"))}</p>` +
-        `<div class="prompt-section-head server-head"><div><small data-server-gpu>${memory ? escape(t("serverVram") + ": " + memory) : view.servers.length || editing ? "" : escape(t("serversEmpty"))}</small></div>` +
+        `<div class="prompt-section-head server-head"><div><small data-server-gpu>${memory ? escape(t("serverVram") + ": " + memory) : ""}</small></div>` +
         `<span class="inline-actions"><button class="icon-button small" data-action="server-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button>` +
         `<button class="btn" data-action="server-new">${icon("plus")}${escape(t("launchNew"))}</button></span></div>` +
-        (editing && !editing.id ? editor() : "") + `<div class="prompt-list">${view.servers.map(card).join("")}</div>`;
+        (editing && !editing.id ? editor() : "") +
+        `<div class="prompt-list">${view.servers.map(card).join("") || (editing ? "" : `<div class="settings-empty">${escape(t("serversEmpty"))}</div>`)}</div>`;
     }
 
     /* The fields' command and what goes with it, into the copy being edited. */

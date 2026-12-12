@@ -58,7 +58,16 @@ class MCPManager:
         return asyncio.run_coroutine_threadsafe(coroutine, self._loop)
 
     def resolve(self, name):
-        return next((key for key in self.servers if key.casefold() == name.strip().casefold()), None)
+        """A server by its name, in any case. A model often writes "system-master" for
+        "system_master" (or the other way round), so dashes, underscores and spaces count as one
+        when that leaves a single server."""
+        wanted = str(name or "").strip().casefold()
+        exact = next((key for key in self.servers if key.casefold() == wanted), None)
+        if exact is not None:
+            return exact
+        loose = re.sub(r"[-_\s]+", "_", wanted)
+        found = [key for key in self.servers if re.sub(r"[-_\s]+", "_", key.casefold()) == loose]
+        return found[0] if len(found) == 1 else None
 
     def status(self):
         with self._snapshot_lock:

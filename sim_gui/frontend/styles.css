@@ -223,6 +223,13 @@ code {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* A narrow sidebar: the name a little smaller, whole rather than cut. */
+@container sidebar (max-width: 250px) {
+  .brand {
+    font-size: calc(15.5px * var(--text-scale, 1));
+    letter-spacing: -0.6px;
+  }
+}
 .brand-symbol {
   flex: none;
   color: var(--accent);
@@ -317,7 +324,8 @@ code {
   }
   .sidebar-bottom .sidebar-link {
     width: auto;
-    padding: 9px;
+    /* Six icons in one row even in a narrow sidebar (at 9px the sixth wrapped). */
+    padding: 8px 7px;
   }
   .sidebar-bottom .sidebar-link > span + span,
   .sidebar-bottom .sidebar-link kbd {
@@ -502,7 +510,12 @@ code {
   min-width: 0;
   height: 100%;
   overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-y: hidden;
+}
+/* The tab strip's own sideways scrollbar: the app's style, hair-thin, under the active tab's line
+   rather than over it (scrollbar-width here gave a wide grey one with arrows). */
+#agent-tabs::-webkit-scrollbar {
+  height: 3px;
 }
 #agent-tabs .surface-tab {
   flex: 0 0 auto;
@@ -858,6 +871,47 @@ code {
   background: var(--card);
   box-shadow: 0 -10px 10px -10px #0000002e;
 }
+/* The card scrolls as one: what it shows has no scroll box of its own inside it. */
+.composer-area > .question .question-body {
+  max-height: none;
+  overflow: visible;
+}
+/* A short window with a card waiting: the card is what is read, so that what is approved shows in
+   more than a line or two. Its frame, its buttons (one row, scrolled sideways when they do not fit)
+   and the message box (one line until the card is answered) take less of the room. */
+@media (max-height: 760px) {
+  .composer-area:has(> .question:not(.hidden)) {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .composer-area > .question {
+    margin-bottom: 8px;
+  }
+  .composer-area > .question .question-header {
+    padding: 8px 14px;
+  }
+  .composer-area > .question .question-body {
+    padding: 10px 14px;
+  }
+  .composer-area > .question > .question-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding: 8px 14px 9px;
+  }
+  .composer-area > .question > .question-actions > * {
+    flex: none;
+  }
+  .composer-area > .question > .question-actions .btn {
+    padding: 5px 10px;
+    font-size: calc(11px * var(--text-scale, 1));
+  }
+  .composer-area:has(> .question:not(.hidden)) #prompt {
+    min-height: calc(44px * var(--text-scale, 1));
+    max-height: calc(68px * var(--text-scale, 1));
+    padding-top: 11px;
+  }
+}
 .composer-area > .todo-panel:not(.hidden) {
   display: flex;
   flex-direction: column;
@@ -918,6 +972,7 @@ code {
   align-items: center;
   justify-content: space-between;
   margin-top: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
 }
 .theme-preview-actions {
   display: inline-flex;
@@ -1250,7 +1305,9 @@ code {
 }
 .theme-section h3 {
   margin: 0 0 4px;
-  font-size: calc(14px * var(--text-scale, 1));
+  /* A section's heading, the size of the other pages' subheadings, not of the page's title. */
+  font-size: calc(12.5px * var(--text-scale, 1));
+  font-weight: 600;
 }
 .theme-actions {
   display: flex;
@@ -1476,7 +1533,10 @@ code {
   width: 10px;
 }
 .permission-button {
-  max-width: 150px;
+  /* Room for the longer names ("Um Erlaubnis fragen"); it still gives way in a crowded row. */
+  max-width: 200px;
+  min-width: 0;
+  flex-shrink: 1;
 }
 .permission-button > span {
   white-space: nowrap;
@@ -1642,6 +1702,10 @@ code {
   max-width: calc(820px * var(--text-scale, 1));
   margin: 0 auto;
   padding: 22px 36px 50px;
+}
+/* With the changed-files card under it, the chat's end is the card's place, not an empty band. */
+.messages:has(+ .change-card:not(.hidden)) {
+  padding-bottom: 8px;
 }
 .message {
   margin-bottom: 28px;
@@ -1887,6 +1951,30 @@ summary::-webkit-details-marker {
 .tool-state.error {
   color: var(--tool-call-error, #bf6453);
 }
+/* A working subagent with no new token for a while: its tab's spinner turns amber. */
+.agent-tab.agent-silent .spinner {
+  border-top-color: var(--warn, #b7791f);
+}
+/* A subagent's tab over the chat: failed or out of time in red, stopped in amber. */
+.agent-tab.agent-failed > button > svg:first-child {
+  color: var(--tool-call-error, #bf6453);
+}
+.agent-tab.agent-stopped > button > svg:first-child {
+  color: var(--warn, #b7791f);
+}
+/* Stopped by the user or cut off by the engine: not done, not an error either. */
+.tool-state.interrupted {
+  color: var(--warn, #b7791f);
+}
+.sequence-failed, .sequence-stopped {
+  display: inline-flex;
+}
+.sequence-failed svg {
+  color: var(--tool-call-error, #bf6453);
+}
+.sequence-stopped svg {
+  color: var(--warn, #b7791f);
+}
 .tool-body {
   border-top: 1px solid var(--tool-call-border, var(--line));
   padding: 12px;
@@ -1913,6 +2001,8 @@ summary::-webkit-details-marker {
   padding: 12px 14px;
   font-size: calc(12px * var(--text-scale, 1));
   white-space: pre-wrap;
+  /* A long address, path or hash breaks inside the box rather than running out of it. */
+  overflow-wrap: anywhere;
   line-height: 1.7;
   margin: 10px 0;
 }
@@ -2488,6 +2578,8 @@ summary::-webkit-details-marker {
   padding: 8px 10px;
   text-align: left;
   border-radius: 4px;
+  /* The size of the field it opens from, not the page's larger text. */
+  font-size: calc(12px * var(--text-scale, 1));
 }
 .inline-select-menu button[aria-selected=true] {
   background: var(--accent-soft);
@@ -2601,7 +2693,8 @@ summary::-webkit-details-marker {
   overflow-y: auto;
   border-right: 1px solid var(--line);
   background: var(--sidebar);
-  scrollbar-width: thin;
+  /* The app's slim scrollbar (scrollbar-width gave a wide one with arrows, which narrowed the list
+     so far that a long name broke in two). */
 }
 .settings-nav button {
   display: flex;
@@ -2888,6 +2981,10 @@ body.settings-resizing {
   color: var(--muted);
   line-height: 1.8;
   overflow-wrap: anywhere;
+}
+/* A switch on the About page reads as one, not as muted text that looks switched off. */
+.about-detail .setting-toggle strong {
+  color: var(--ink);
 }
 .search-modal {
   height: auto;
@@ -3558,6 +3655,41 @@ body.scrollbar-drag iframe {
   width: 14px;
   height: 14px;
 }
+/* A working subagent's model: a pulsing dot while it writes or waits, amber when no token came for a while. */
+/* The main chat's status line: no new token for a while while the model should be writing. */
+.run-silent {
+  font-style: normal;
+  color: var(--warn, #b7791f);
+}
+.run-silent[hidden] {
+  display: none;
+}
+.subagent-live {
+  color: var(--ink);
+}
+.subagent-live[hidden] {
+  display: none;
+}
+.subagent-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: subagent-live 1.4s ease-in-out infinite;
+}
+.subagent-live.warn {
+  color: var(--warn, #b7791f);
+}
+.subagent-live.warn .subagent-live-dot {
+  background: var(--warn, #b7791f);
+  animation: none;
+}
+@keyframes subagent-live {
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .subagent-live-dot { animation: none; }
+}
 .subagent-stat .context-ring::after {
   width: 9px;
   height: 9px;
@@ -3900,10 +4032,16 @@ body.scrollbar-drag iframe {
 .workspace-row > .icon-button {
   flex: none;
   opacity: 0;
+  /* Hidden buttons take no room: the name has the whole row until the pointer comes. */
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
 }
 .workspace-row:hover > .icon-button,
 .workspace-row:focus-within > .icon-button {
   opacity: 1;
+  width: 26px;
 }
 .workspace-toggle {
   flex: 1;
@@ -4292,6 +4430,9 @@ button.stat-changes:hover {
 }
 .compact-modal-body {
   display: grid;
+  /* One column as wide as the window: a long line in a row (a command) is cut with an ellipsis
+     there, instead of widening every row past the window's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
 }
@@ -4489,6 +4630,30 @@ textarea.tall.prose {
   gap: 10px;
   margin: 10px 0;
 }
+/* Settings -> Permissions: the modes as a choice; the chosen one framed. */
+.mode-card {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.mode-card.chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* A list of Settings with nothing in it yet: one look on every page. */
+.settings-empty {
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: 1.6;
+  text-align: center;
+}
+/* A field with its button: the button as tall as the field. */
+.settings-toolbar:has(> .search-input) > .btn {
+  align-self: stretch;
+}
 .settings-toolbar .search-input {
   flex: 1;
   min-width: 0;
@@ -4590,6 +4755,26 @@ textarea.tall.prose {
 .mcp-tool-list summary {
   color: var(--muted);
 }
+/* A server whose tools are not listed yet: the same row as the list of a server beside it. */
+.mcp-tools-load {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+.mcp-tools-load::before {
+  content: "▸ ";
+}
+.mcp-tools-load:hover:not(:disabled) {
+  color: var(--accent);
+}
 .mcp-tool-head {
   display: flex;
   justify-content: space-between;
@@ -4642,10 +4827,98 @@ textarea.tall.prose {
   gap: 7px;
   font-size: calc(12px * var(--text-scale, 1));
 }
+/* A chevron after the heading: it opens and closes (without one a disclosure read as a filled field). */
+.settings-disclosure > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.settings-disclosure[open] > summary::after {
+  transform: rotate(45deg);
+}
+.settings-disclosure > summary {
+  list-style: none;
+}
+.settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
 .settings-disclosure summary svg {
   width: 14px;
   height: 14px;
   color: var(--accent);
+}
+/* A form's buttons: in one row, apart from each other and from the frame's edge. */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+/* OpenRouter's companies for a model (Settings -> Model): a tick, its place in the order, its name
+   and tag, and what OpenRouter says of it. */
+.or-toolbar {
+  justify-content: flex-start;
+}
+.or-toolbar .or-needs {
+  color: var(--warn, #b7791f);
+}
+.or-list {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 6px;
+}
+.setting-field label.or-row {
+  display: grid;
+  grid-template-columns: auto 16px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 3px;
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  font-weight: 400;
+  cursor: pointer;
+}
+.setting-field label.or-row.chosen {
+  border-color: var(--accent);
+}
+.or-place {
+  color: var(--accent);
+  font-weight: 650;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.or-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  min-width: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.or-name code {
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.setting-field label.or-row small {
+  grid-column: 3;
+  margin: 0;
+}
+.rule-row .or-place {
+  min-width: 16px;
+}
+/* A row with a name and its button (a server taken out of the configuration): the button at the end. */
+.rule-row > .btn {
+  margin-left: auto;
+  flex: none;
 }
 .rule-list {
   display: grid;
@@ -5567,6 +5840,8 @@ body.dropping .composer {
 }
 .prompt-list {
   display: grid;
+  /* As wide as the page: a card's one-line description is cut, not the card pushed past the edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .prompt-card {
@@ -5663,8 +5938,9 @@ body.dropping .composer {
   border-color: var(--accent);
 }
 .prompt-icons {
-  display: flex;
-  flex-wrap: wrap;
+  /* Twenty-two icons in two even rows of eleven (wrapped freely, two were left on a row of their own). */
+  display: grid;
+  grid-template-columns: repeat(11, max-content);
   gap: 4px;
   margin: 4px 0 12px;
 }
@@ -6206,7 +6482,9 @@ mark,
   background: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 .settings-confirm-box {
-  max-width: 460px;
+  /* Wide enough for its three buttons in one row in every language. */
+  width: min(560px, 100%);
+  max-width: 560px;
   background: var(--card, var(--bg));
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -6345,6 +6623,12 @@ mark,
   height: 15px;
   color: var(--accent);
 }
+/* The first field under a subheading stands apart from it. */
+.settings-subheading + .setting-field,
+.settings-subheading + .setting-toggle,
+.settings-subheading + .field-pair {
+  margin-top: 12px;
+}
 
 /* Several chats chosen in the sidebar. */
 .bulk-bar {
@@ -6361,11 +6645,47 @@ mark,
 .bulk-bar.hidden {
   display: none;
 }
+.bulk-count b {
+  font-weight: inherit;
+}
 .bulk-count {
   margin-right: 4px;
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 550;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* A narrow sidebar: the count and its buttons in one row (two rows left room for two chats). */
+@container sidebar (max-width: 250px) {
+  .bulk-bar {
+    flex-wrap: nowrap;
+    padding-left: 8px;
+  }
+  .bulk-bar .icon-button.small {
+    width: 24px;
+    height: 24px;
+    flex: none;
+  }
+  .bulk-count {
+    flex: 1 1 auto;
+  }
+  .bulk-count b {
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--accent);
+    color: var(--on-accent, #fff);
+    text-align: center;
+  }
+  .bulk-words {
+    display: none;
+  }
+  .bulk-gap {
+    display: none;
+  }
 }
 .bulk-gap {
   flex: 1;
@@ -6552,8 +6872,9 @@ mark,
   text-overflow: ellipsis;
 }
 .server-sizes {
-  display: flex;
-  flex-wrap: wrap;
+  /* The five sizes in one row, each an equal share (wrapped, the last one stood alone). */
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   margin-top: 6px;
 }
@@ -6958,6 +7279,7 @@ mark,
   background: var(--card);
   color: var(--ink);
   font: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
   resize: vertical;
 }
 .tray-remove {
@@ -6996,6 +7318,7 @@ mark,
   gap: 12px;
   margin: 6px 0 10px;
   color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
 }
 .icon-tools .link-button {
   margin: 0;
@@ -7164,6 +7487,21 @@ svg.custom-icon {
 .changes-page-file .filename {
   flex: 1;
   min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.changes-page-file .filename b {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The folder, cut at its start: its end, nearest the file, is what tells two files apart. */
+.changes-page-file .file-dir {
+  color: var(--muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  direction: rtl;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7455,6 +7793,15 @@ svg.custom-icon {
   max-height: 280px;
   overflow: auto;
   padding: 6px 0;
+  /* The diff is the scroll box, sideways too: as wide as the hunk, its lines as wide as they are
+     (a file preview is as wide as its longest line, and the hunk's frame cut the rest off). */
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.hunk-diff .code-line {
+  width: max-content;
+  min-width: 100%;
 }
 #hunk-note {
   width: calc(100% - 28px);
@@ -7554,7 +7901,8 @@ svg.custom-icon {
 /* The chat's outline at its right edge. */
 .chat-outline {
   position: absolute;
-  right: 3px;
+  /* Beside the chat's scrollbar (6px), not on it: a mark there took the click that should grab it. */
+  right: 9px;
   width: 12px;
   z-index: 3;
   pointer-events: none;
@@ -7695,13 +8043,60 @@ button.armed {
 .split-pane {
   display: flex;
   flex-direction: column;
-  min-width: 320px;
+  min-width: 300px;
   max-width: calc(60vw / var(--ui-zoom, 1));
   border-left: 1px solid var(--line);
   background: var(--chat-bg, var(--bg));
 }
 .split-pane.hidden {
   display: none;
+}
+/* Under the pane's title: a subagent's figures and buttons, or a chat's question waiting. */
+.split-info {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.split-info[hidden] {
+  display: none;
+}
+.split-info .subagent-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+}
+.split-info .subagent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.split-info .subagent-actions .btn {
+  padding: 4px 9px;
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.split-waiting {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--accent);
+}
+.split-waiting > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.split-waiting > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.split-waiting small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .split-head {
   display: flex;
@@ -7879,6 +8274,10 @@ button.armed {
   color: var(--term-ink);
   background: #ffffff14;
 }
+/* The console's scrollbar keeps the console's dark colours. */
+.term-out::-webkit-scrollbar-thumb {
+  background: #4a4740;
+}
 .term-out {
   flex: 1;
   min-height: 0;
@@ -7887,7 +8286,6 @@ button.armed {
   font-family: var(--font-code);
   font-size: calc(12.5px * var(--text-scale, 1));
   line-height: 1.5;
-  scrollbar-color: #4a4740 transparent;
   outline: none;
 }
 .term-empty {
@@ -8305,6 +8703,8 @@ button.armed {
   background: transparent;
   text-align: left;
   font: inherit;
+  /* The rows' type, as in the other lists of Settings (inherited, it was the page's 15px). */
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--ink);
   padding: 7px 9px;
   border-radius: 8px;
@@ -8330,7 +8730,7 @@ button.armed {
 }
 .stats-turn-meta {
   color: var(--muted);
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: calc(11px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -8609,6 +9009,20 @@ a.path-link:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+/* A form's own switch (on, background only, notify…): its text, and the switch at the row's end. */
+.channel-flag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  cursor: pointer;
+}
+.channel-flag > .switch {
+  flex: none;
 }
 .channel-check.small {
   font-size: calc(12px * var(--text-scale, 1));
@@ -9774,9 +10188,12 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   font-size: calc(12px * var(--text-scale, 1));
 }
 .setup-fact strong {
+  /* Up to two lines: a phrase ("you will choose later in Settings") is read whole, not cut. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 .setup-options {
@@ -9820,6 +10237,12 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   margin-bottom: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.setup-again .btn {
+  flex: none;
+  white-space: nowrap;
 }
 @container app (max-width: 720px) {
   .setup-summary,

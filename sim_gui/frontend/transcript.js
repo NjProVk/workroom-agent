@@ -511,7 +511,10 @@ window.Transcript = (() => {
         // A project's check that ran when the turn ended: what ran, how it went, what was done.
         markup(node, options.check ? options.check(block) : escape(block.text || ""));
       } else {
-        const text = (block.key ? t(block.key) : block.text || "") + (block.key && block.detail ? " — " + block.detail : "");
+        let label = block.key ? t(block.key) : block.text || "";
+        // Numbers the words take: how long a waiting request waits, which try it is.
+        if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, String(value));
+        const text = label + (block.key && block.detail ? " — " + block.detail : "");
         if (node.textContent !== text) node.textContent = text;
       }
     }
@@ -648,7 +651,11 @@ window.Transcript = (() => {
         const latest = tools.at(-1)?.block;
         markup(
           node.firstElementChild,
-          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>` : icon("check")}</span>${icon("chevron-down")}`,
+          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
+            // Finished: a check only when every call went through; a failed or cut-off call shows here.
+            : tools.some((item) => item.block.state === "error") ? `<span class="sequence-failed" title="${escape(t("toolGroupFailed"))}">${icon("alert")}</span>`
+              : tools.some((item) => item.block.state === "interrupted") ? `<span class="sequence-stopped" title="${escape(t("toolGroupStopped"))}">${icon("stop")}</span>`
+                : icon("check")}</span>${icon("chevron-down")}`,
         );
         node._pending = { group, message, context };
         fillSequence(node);
@@ -746,7 +753,9 @@ window.Transcript = (() => {
       }
       markup(
         view.label,
-        `${icon("spark")}<span>${escape(context.name || "Workroom Agent")}</span>${message.cancelled ? `<small>${escape(t("interrupted"))}</small>` : ""}` +
+        `${icon("spark")}<span>${escape(context.name || "Workroom Agent")}</span>${message.cancelled ? `<small>${escape(t("interrupted"))}</small>`
+          // Cut off without a stop by the user (the engine went away): said too, with no error block.
+          : message.interrupted && message.complete !== false ? `<small class="cut-off">${escape(t("answerCutOff"))}</small>` : ""}` +
           ((when) => (when ? `<small class="message-time">${escape(when)}</small>` : ""))(options.time ? options.time(message, true) : "") +
           // The app's own additions to the answer's line (already escaped): its cache, its variants.
           (options.labelExtra ? options.labelExtra(message, context) : ""),
@@ -768,7 +777,11 @@ window.Transcript = (() => {
         const parts = [t("workLog")];
         if (message.elapsed && options.duration) parts.push(options.duration(message.elapsed));
         if (tools) parts.push(toolCount(tools));
-        markup(work.firstElementChild, `${icon("activity")}<span class="work-label">${escape(parts.join(" · "))}</span>${icon("chevron-down")}`);
+        // Folded, it still says when a call failed or was stopped (as the open groups do).
+        const states = early.flatMap((group) => group.type === "sequence" ? group.blocks.filter((item) => item.block.type === "tool").map((item) => item.block.state) : []);
+        const trouble = states.includes("error") ? `<span class="sequence-failed" title="${escape(t("toolGroupFailed"))}">${icon("alert")}</span>`
+          : states.includes("interrupted") ? `<span class="sequence-stopped" title="${escape(t("toolGroupStopped"))}">${icon("stop")}</span>` : "";
+        markup(work.firstElementChild, `${icon("activity")}<span class="work-label">${escape(parts.join(" · "))}</span>${trouble}${icon("chevron-down")}`);
         work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
         fillWork(work);
         nodes.push(work);

@@ -135,7 +135,7 @@ def _markdown_messages(messages, labels, level):
                 out.append("\n".join(body))
             elif kind == "notice":
                 text = str(block.get("detail") or block.get("text") or "").strip()
-                label = labels["notices"].get(block.get("key") or "", "")
+                label = notice_label(labels, block)
                 if label or text:
                     out.append(f"> ℹ️ {' — '.join(part for part in (label, text) if part)}\n")
             elif kind == "error":
@@ -259,7 +259,7 @@ def _html_messages(messages, labels):
                 parts.append("".join(body) + "</details>")
             elif kind == "notice":
                 text = str(block.get("detail") or block.get("text") or "").strip()
-                label = labels["notices"].get(block.get("key") or "", "")
+                label = notice_label(labels, block)
                 if label or text:
                     parts.append(f'<div class="notice">ℹ️ {e(" — ".join(part for part in (label, text) if part))}</div>')
             elif kind == "error":
@@ -308,5 +308,14 @@ def labels_from(text) -> dict:
                                                     "goalAchieved", "goalFailed", "goalCleared", "goalNotYet", "goalUnclear",
                                                     "goalResumed", "goalPaused_stopped", "goalPaused_error",
                                                     "goalPaused_stalled", "goalPaused_limit", "goalPaused_unclear",
-                                                    "hookFailed", "hookFeedback")}
+                                                    "hookFailed", "hookFeedback", "modelRetryLimit", "modelRetryBusy",
+                                                    "modelRetryOffline", "modelRetryGaveUp", "modelRetryLong")}
     return labels
+
+
+def notice_label(labels, block):
+    """A notice's words in the export's language, with its numbers (a wait, a try) put in."""
+    label = labels["notices"].get(block.get("key") or "", "")
+    for name, value in (block.get("params") or {}).items():
+        label = label.replace("{" + str(name) + "}", str(value))
+    return label

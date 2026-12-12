@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"];
+    const SWITCHES = ["compact_through_cache", "prompt_cache_marks", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -58,6 +58,12 @@ window.ExperimentalSettings = (function experimentalSettings() {
        has the conversation in its cache; the usual way stays as the fallback. A switch and nothing else. */
     function cacheSummary(draft) {
       return experiment("compact_through_cache", "layers", "cacheSummaryTitle", "cacheSummaryHelp", !!draft.compact_through_cache, () => "");
+    }
+
+    /* Cache marks for the models that cache only where they are told: Claude and Qwen through
+       OpenRouter. A switch and nothing else. */
+    function cacheMarks(draft) {
+      return experiment("prompt_cache_marks", "layers", "cacheMarksTitle", "cacheMarksHelp", !!draft.prompt_cache_marks, () => "");
     }
 
     /* Keys, tokens and passwords replaced by placeholders in what a model is sent and put back in
@@ -118,7 +124,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
     function page(indexing = false) {
       const draft = state.settingsDraft;
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
-        cacheSummary(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
+        cacheSummary(draft) + cacheMarks(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
         webRender(draft);
     }
 

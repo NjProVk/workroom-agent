@@ -167,6 +167,12 @@ def observer_class(emit, outputs):
             self.model_calls = self.tool_calls = self.turn_limit = 0
             self.sent_at = 0.0
             self.answer_now = False  # set by the user's "Answer now": no more tool calls in this run
+            # Its model calls under way (run -> when asked, first and last piece, pieces so far): the
+            # page shows one that writes and how fast, or that waits for its first word, so a long
+            # answer is told from one that hangs. speed: the last finished call's tokens a second.
+            self.calls = {}
+            self.speed = 0.0
+            self.written = 0
 
         def send(self, kind, payload):
             if kind == "tool_result":
@@ -178,9 +184,17 @@ def observer_class(emit, outputs):
             if not force and now - self.sent_at < 0.4:
                 return
             self.sent_at = now
+            live = next(iter(self.calls.values()), None)
+            pieces, first = (live["pieces"], live["first"]) if live else (0, 0.0)
             self.send("telemetry", {"context_used": self.meter.used, "context_exact": self.meter.synced,
                                     "ctx_limit": self.context_limit, "model_calls": self.model_calls,
-                                    "tool_calls": self.tool_calls, "turn_limit": self.turn_limit})
+                                    "tool_calls": self.tool_calls, "turn_limit": self.turn_limit,
+                                    "speed": round(self.speed, 1), "written": self.written,
+                                    # "waiting": asked, no word yet (the server reads the prompt);
+                                    # "writing": words coming, about live_tokens of them so far.
+                                    "live": ("writing" if pieces else "waiting") if live else "",
+                                    "live_tokens": pieces,
+                                    "live_speed": round(pieces / (now - first), 1) if pieces > 3 and now - first > 0.5 else 0})
 
         def usage(self, prompt, completion):
             """The server's count after one of the subagent's model calls."""
@@ -213,10 +227,21 @@ def observer_class(emit, outputs):
             self.send("tool_result", {"name": "subagent_setup", "call_id": call, "content": body})
             self.report(True)
 
+        async def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
+            self.calls[run_id] = {"asked": time.monotonic(), "first": 0.0, "last": 0.0, "pieces": 0}
+            self.report(True)
+
         async def on_llm_new_token(self, token, *, run_id, chunk=None, **kwargs):
             from agent_sim.core.llm_stream import extract_reasoning_delta
             message = getattr(chunk, "message", None)
             reasoning = extract_reasoning_delta(message) if message else ""
+            if token or reasoning:
+                # A streamed piece is about one token on llama.cpp, Strata and OpenAI-style servers.
+                call = self.calls.setdefault(run_id, {"asked": time.monotonic(), "first": 0.0, "last": 0.0, "pieces": 0})
+                now = time.monotonic()
+                call["first"] = call["first"] or now
+                call["last"] = now
+                call["pieces"] += 1
             if reasoning:
                 self.send("thinking", reasoning)
                 self.meter.grow(len(reasoning) / 4)
@@ -229,6 +254,7 @@ def observer_class(emit, outputs):
 
         async def on_llm_end(self, response, *, run_id, **kwargs):
             self.model_calls += 1
+            call = self.calls.pop(run_id, None)
             held = self.think.pop(run_id, None)
             if held and held["held"].strip():
                 self.send("thinking" if held["mode"] == "think" else "content", held["held"])
@@ -238,9 +264,21 @@ def observer_class(emit, outputs):
                     if run_id not in self.streamed and getattr(message, "content", None):
                         self.send("content", message.content if isinstance(message.content, str) else json.dumps(message.content, ensure_ascii=False))
                     usage = getattr(message, "usage_metadata", None)
+                    written = int((usage or {}).get("output_tokens") or 0) or (call["pieces"] if call else 0)
+                    if call and call["first"] and written:
+                        self.written += written
+                        # The server's own figure when it gives one (llama.cpp, Strata), else the
+                        # tokens over the time they came in.
+                        timings = (getattr(message, "response_metadata", None) or {}).get("timings") or {}
+                        spent = call["last"] - call["first"]
+                        self.speed = float(timings.get("predicted_per_second") or 0) or (written / spent if spent > 0.3 else self.speed)
                     if usage:
                         self.send("stats", {"in_tok": usage.get("input_tokens", 0), "out_tok": usage.get("output_tokens", 0)})
                         self.usage(usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0)
+            self.report(True)
+
+        async def on_llm_error(self, error, *, run_id, **kwargs):
+            self.calls.pop(run_id, None)
             self.report(True)
 
         async def on_tool_start(self, serialized, input_str, *, run_id, inputs=None, **kwargs):
@@ -340,6 +378,8 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
         observer_token = CURRENT_OBSERVER.set(observer)
         if job is not None:
             job["observer"] = observer  # this run's: "Answer now" reaches it through the job
+        from sim_gui.engine.turn_support import retry_notice
+        control.on_model_retry = lambda details: observer.send("notice", retry_notice(details))
         context = get_permission_context()
         if permission_mode != "inherit" and LEVELS[permission_mode] < LEVELS[context.mode]:
             context.mode = permission_mode

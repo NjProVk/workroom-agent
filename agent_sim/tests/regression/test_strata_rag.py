@@ -57,7 +57,8 @@ def test_openrouter_profile_stays_compatible(settings):
     settings.api_provider = "auto"
     settings.ollama_host = "https://openrouter.ai/api/v1"
     body = config.build_chat_extra_body(True, session_id="session-test")
-    assert body["reasoning"] == {"effort": "high"}
+    # The depth chosen in Settings ("low" here); it used to be "high" whatever was chosen.
+    assert body["reasoning"] == {"effort": "low"}
     assert body["prompt_cache_key"] == "session-test"
     assert config.llm_api_key() == "test-key"
 

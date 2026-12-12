@@ -73,6 +73,34 @@ async def send_input(page, kind, arguments):
                                                      "nativeVirtualKeyCode": KEYS[key], "modifiers": int(arguments.get("modifiers", 0)) & 15})
 
 
+def embedded_session(base, registry):
+    """The browser server's own Session, run inside the app: no window of its own (the app's
+    Browser panel shows the pages), and the app's relay finds it in registry."""
+
+    class Session(base):
+        def __init__(self):
+            super().__init__()
+            self.settings["headless"] = True
+            registry.update(session=self, loop=asyncio.get_running_loop())
+
+        async def initialize(self, *positional, **kwargs):
+            # The embedded GUI view replaces a separate visible Chromium window.
+            asked = positional[1] if len(positional) >= 2 else kwargs.get("headless", False)
+            if len(positional) >= 2:
+                positional = (*positional[:1], True, *positional[2:])
+            else:
+                kwargs["headless"] = True
+            result = await super().initialize(*positional, **kwargs)
+            if isinstance(result, dict) and asked is False:
+                # Said, so that the agent does not take "headless": true for a broken argument.
+                result["window"] = ("This browser has no window of its own: the app shows its pages in its "
+                                    "Browser panel, where the user sees them and can click and type. "
+                                    "headless=false changes nothing here.")
+            return result
+
+    return Session
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", required=True)
@@ -86,21 +114,7 @@ def main():
     access_token = secrets.token_urlsafe(32)
     manifest = Path(os.environ["AGENT_SIM_GUI_BROWSER_MANIFEST"])
 
-    class Session(original.Session):
-        def __init__(self):
-            super().__init__()
-            self.settings["headless"] = True
-            registry.update(session=self, loop=asyncio.get_running_loop())
-
-        async def initialize(self, *positional, **kwargs):
-            # The embedded GUI view replaces a separate visible Chromium window.
-            if len(positional) >= 2:
-                positional = (*positional[:1], True, *positional[2:])
-            else:
-                kwargs["headless"] = True
-            return await super().initialize(*positional, **kwargs)
-
-    original.Session = Session
+    original.Session = embedded_session(original.Session, registry)
 
     async def action(kind, arguments):
         session = registry["session"]

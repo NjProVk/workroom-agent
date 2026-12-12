@@ -10,6 +10,12 @@ window.WebhooksPage = (function webhooksPage() {
     const view = { data: null, loading: false, error: "", editing: null, token: null };
 
     function page(indexing) {
+      // The page drawn anew (Settings opened again, another page before): no half-made form is left
+      // open from before; "Close without saving" means it.
+      if (!indexing && !document.getElementById("webhooks-root")) {
+        view.editing = null;
+        view.token = null;
+      }
       if (!indexing && !view.data && !view.loading) setTimeout(load, 0);
       return `<p class="settings-description">${escape(t("webhooksDescription"))}</p><div id="webhooks-root" class="channels">${body()}</div>`;
     }
@@ -26,8 +32,13 @@ window.WebhooksPage = (function webhooksPage() {
     }
     function draw() {
       const root = document.getElementById("webhooks-root");
-      if (root) root.innerHTML = body();
+      if (!root) return;
+      root.innerHTML = body();
+      root.querySelectorAll("select").forEach(InlineSelect.attach); // the app's own lists, as on every page
     }
+    /* A switch with its text, as the rest of Settings has them (not a bare checkbox). */
+    const flag = (attributes, text, on) =>
+      `<label class="channel-flag"><span>${escape(text)}</span><input class="switch" type="checkbox" ${attributes}${on ? " checked" : ""}></label>`;
 
     function body() {
       if (view.error && !view.data) return `<div class="connection-result error">${escape(view.error)}</div>`;
@@ -35,7 +46,7 @@ window.WebhooksPage = (function webhooksPage() {
       if (view.editing) return editor(view.editing);
       return server() + (view.token ? tokenBox(view.token) : "") +
         `<h4 class="settings-subheading">${icon("link")}${escape(t("webhooksList"))}</h4>` +
-        `<div class="channel-list">${view.data.hooks.map(hookRow).join("") || `<p class="settings-description">${escape(t("webhooksEmpty"))}</p>`}</div>` +
+        `<div class="channel-list">${view.data.hooks.map(hookRow).join("") || `<div class="settings-empty">${escape(t("webhooksEmpty"))}</div>`}</div>` +
         `<div class="channel-actions"><button class="btn primary" data-action="webhook-add">${icon("plus")}${escape(t("webhooksAdd"))}</button></div>` +
         `<p class="settings-description">${escape(t("webhooksServerMode"))}</p>`;
     }
@@ -45,7 +56,7 @@ window.WebhooksPage = (function webhooksPage() {
         ? `<div class="connection-result ok">${escape(t("webhooksListening").replace("{url}", data.base_url))}</div>`
         : data.error ? `<div class="connection-result error">${escape(data.error)}</div>` : "";
       return `<div class="channel-editor">` +
-        `<label class="channel-check"><input type="checkbox" data-hook-server="enabled"${data.enabled ? " checked" : ""}>${escape(t("webhooksEnabled"))}</label>` +
+        flag('data-hook-server="enabled"', t("webhooksEnabled"), data.enabled) +
         `<div class="webhook-grid"><div class="setting-field"><label for="webhooks-host">${escape(t("webhooksHost"))}</label><input id="webhooks-host" data-hook-server="host" value="${escape(data.host || "127.0.0.1")}"><small>${escape(t("webhooksHostHelp"))}</small></div>` +
         `<div class="setting-field"><label for="webhooks-port">${escape(t("webhooksPort"))}</label><input id="webhooks-port" type="number" data-hook-server="port" value="${escape(data.port || 8787)}"></div></div>` +
         `<div class="setting-field"><label for="webhooks-public">${escape(t("webhooksPublicUrl"))}</label><input id="webhooks-public" data-hook-server="public_url" value="${escape(data.public_url || "")}" placeholder="https://agent.example.com"><small>${escape(t("webhooksPublicUrlHelp"))}</small></div>` +
@@ -90,6 +101,7 @@ window.WebhooksPage = (function webhooksPage() {
       // own folder, blocks, checks and steps after the work (CSS hides what does not apply).
       const runs = [["", t("webhookRunsAgent")], ...(view.data.schemes || []).map((row) => [row.id, t("webhookRunsScheme").replace("{name}", row.name)])];
       return `<div class="channel-editor webhook-editor">` +
+        `<h4 class="settings-subheading">${icon(draft.id ? "edit" : "plus")}${escape(draft.id ? t("webhookEditing").replace("{name}", draft.name) : t("webhookNew"))}</h4>` +
         `<div class="setting-field"><label for="hook-name">${escape(t("channelName"))}</label><input id="hook-name" data-hook="name" value="${escape(draft.name)}" maxlength="60" placeholder="${escape(t("webhookNamePlaceholder"))}"></div>` +
         `<div class="setting-field"><label for="hook-scheme">${escape(t("webhookRuns"))}</label>${select("scheme", runs, draft.scheme || "")}</div>` +
         `<p class="settings-description webhook-scheme-only">${escape(t("webhookSchemeHelp"))}</p>` +
@@ -101,11 +113,11 @@ window.WebhooksPage = (function webhooksPage() {
         `<h4 class="settings-subheading">${icon("check")}${escape(t("webhookAfter"))}</h4>` +
         `<div class="setting-field"><label for="hook-git">${escape(t("webhookGit"))}</label>${select("git", [["none", t("webhookGit_none")], ["commit", t("webhookGit_commit")], ["push", t("webhookGit_push")]], draft.git)}</div>` +
         `<div class="setting-field"><label for="hook-after_command">${escape(t("webhookCommand"))}</label><input id="hook-after_command" data-hook="after_command" value="${escape(draft.after_command)}" spellcheck="false" placeholder="python parser.py --once"><small>${escape(t("webhookCommandHelp"))}</small></div>` +
-        `<label class="channel-check"><input type="checkbox" data-hook="notify"${draft.notify ? " checked" : ""}>${escape(t("webhookNotify"))}</label>` +
-        `<label class="channel-check"><input type="checkbox" data-hook="close_engine"${draft.close_engine ? " checked" : ""}>${escape(t("webhookCloseEngine"))}</label>` +
-        `<label class="channel-check"><input type="checkbox" data-hook="worktree"${draft.worktree ? " checked" : ""}>${escape(t("webhookWorktree"))}</label></div>` +
-        `<label class="channel-check"><input type="checkbox" data-hook="enabled"${draft.enabled ? " checked" : ""}>${escape(t("channelEnabled"))}</label>` +
-        (draft.id ? `<label class="channel-check"><input type="checkbox" data-hook="new_token">${escape(t("webhookNewToken"))}</label>` : "") +
+        flag('data-hook="notify"', t("webhookNotify"), draft.notify) +
+        flag('data-hook="close_engine"', t("webhookCloseEngine"), draft.close_engine) +
+        flag('data-hook="worktree"', t("webhookWorktree"), draft.worktree) + `</div>` +
+        flag('data-hook="enabled"', t("channelEnabled"), draft.enabled) +
+        (draft.id ? flag('data-hook="new_token"', t("webhookNewToken"), false) : "") +
         `<div class="channel-actions"><button class="btn primary" data-action="webhook-save">${escape(t("webhookSave"))}</button>` +
         `<button class="btn" data-action="webhook-cancel">${escape(t("cancel"))}</button></div><div id="webhook-form-result" class="connection-result"></div></div>`;
     }

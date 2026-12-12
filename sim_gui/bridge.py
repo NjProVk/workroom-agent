@@ -223,7 +223,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "workt
     "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
     # Sent with each message, or the app's own: none of them needs a new engine.
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
-    "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache",
+    "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "library_mode", "library_embed_url", "library_embed_model",
     "phone_page", "phone_port", "phone_view_only",
@@ -1081,7 +1081,10 @@ class Bridge(QObject):
                 if old == block:
                     continue
                 text, known = block.get("text"), (old or {}).get("text")
-                if isinstance(text, str) and isinstance(known, str) and block["type"] == old["type"] and text.startswith(known):
+                # Only the text grew: the rest of the block is as it was (a notice rewritten in place
+                # can keep its text and change its numbers).
+                same_rest = {k: v for k, v in block.items() if k != "text"} == {k: v for k, v in (old or {}).items() if k != "text"}
+                if isinstance(text, str) and isinstance(known, str) and same_rest and text.startswith(known):
                     changed.append((index, {"append": text[len(known):]}))
                 else:
                     changed.append((index, block))
@@ -1281,7 +1284,12 @@ class Bridge(QObject):
                 if action == "restore":
                     overrides.pop(name, None)
                 elif action == "remove":
-                    overrides[name] = None
+                    # One from the engine's file or the app's own is hidden, and Restore brings it
+                    # back; one only Settings added goes for good (it had nothing to restore).
+                    if name in configured_servers(self.settings.values["engine_path"], {}):
+                        overrides[name] = None
+                    else:
+                        overrides.pop(name, None)
                 else:
                     config = server_config(args["config"])
                     stored = servers.get(name) or {}
@@ -1729,6 +1737,13 @@ class Bridge(QObject):
                 self.reply(identifier, {"presets": providers.PRESETS, "has_api_key": self.settings.public().get("has_api_key"),
                                         "host": self.settings.values.get("ollama_host", ""),
                                         "network": self.setup_server("network"), "browser": self.setup_server("browser")})
+            elif method == "openrouter_endpoints":
+                # Who serves the model on OpenRouter. The saved key goes along only when the saved
+                # address is OpenRouter's (with it OpenRouter adds each company's speed).
+                host = self.settings.values.get("ollama_host", "")
+                key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
+                model = str(args.get("model") or self.settings.values.get("model") or "")
+                self.background(identifier, lambda: providers.openrouter_endpoints(model, key))
             elif method == "setup_detect":
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":
@@ -2116,6 +2131,8 @@ class Bridge(QObject):
                                   "way": values.get("script_guard_way", "auto")},
                       # Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
                       "compact_cache": bool(values.get("compact_through_cache", False)),
+                      # Settings -> Experimental: cache marks for Claude and Qwen through OpenRouter.
+                      "cache_marks": bool(values.get("prompt_cache_marks", False)),
                       # What a compaction keeps: standing instructions, pinned messages, the archive.
                       "keep": self.compaction_keep(session),
                       # Settings -> Experimental: secrets kept from a model on someone else's server.

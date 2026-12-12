@@ -53,6 +53,17 @@ class TestBuildChatExtraBody:
         body = build_chat_extra_body(True, host=OPENROUTER)
         assert "session_id" not in body
 
+    def test_a_host_program_keeps_one_session_id_for_its_chat(self, monkeypatch):
+        """An app that keeps a chat across engine starts names its id; the CLI gets a new one."""
+        from agent_sim.core.llm_stream import SESSION_ENV, new_openrouter_session_id
+        monkeypatch.delenv(SESSION_ENV, raising=False)
+        first, second = new_openrouter_session_id(), new_openrouter_session_id()
+        assert first != second and first.startswith("agent-sim-")
+        monkeypatch.setenv(SESSION_ENV, "agent-sim-0123456789abcdef0123456789abcdef")
+        assert new_openrouter_session_id() == "agent-sim-0123456789abcdef0123456789abcdef"
+        monkeypatch.setenv(SESSION_ENV, "my chat title")  # not an id: a new one instead
+        assert new_openrouter_session_id().startswith("agent-sim-")
+
 
 class TestLlmApiKey:
     def test_openrouter_uses_configured_key(self):

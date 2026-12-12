@@ -167,7 +167,19 @@ def format_cache_stats_suffix(stats: dict[str, Any]) -> str:
     return "  |  " + t("cache.miss")
 
 
+# A host program that keeps a chat across engine starts names the chat's id here (a random one of
+# its own, never the chat's title or words): OpenRouter keeps the chat with the provider that has
+# it in its cache, and an engine started again does not begin a new one.
+SESSION_ENV = "AGENT_SIM_OPENROUTER_SESSION"
+
+
 def new_openrouter_session_id() -> str:
+    import os
+    import re
+
+    fixed = os.environ.get(SESSION_ENV, "").strip()
+    if re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", fixed):
+        return fixed
     return f"agent-sim-{uuid.uuid4().hex}"
 
 

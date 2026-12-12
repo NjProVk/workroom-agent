@@ -189,3 +189,17 @@ def test_the_list_of_settings_pages_is_dragged_wider(page):  # noqa: F811
     page.locator('[data-action="settings"]').click()
     assert abs(nav_width(page) - 150) < 2
     assert page.evaluate("window.uiErrors") == []
+
+
+def test_cache_marks_for_claude_and_qwen_are_a_switch_off_as_it_comes(page):  # noqa: F811
+    open_experimental(page)
+    section = page.locator('[data-experiment="prompt_cache_marks"]')
+    switch = page.locator('#toggle-prompt_cache_marks')
+    expect(section).to_contain_text('Метки кэша для Claude и Qwen (OpenRouter)')
+    expect(section).to_contain_text('anthropic/ или qwen/')
+    expect(switch).not_to_be_checked()
+    switch.check()
+    expect(section.locator('.experiment-body')).to_have_count(0)
+    page.locator('[data-action="save-settings"]').click()
+    wait_call(page, "save_settings", lambda args: args.get("prompt_cache_marks") is True)
+    assert page.evaluate("window.uiErrors") == []

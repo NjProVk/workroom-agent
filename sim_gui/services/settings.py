@@ -59,6 +59,10 @@ DEFAULTS = {
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
     "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",
+    # With OpenRouter: how it picks the company that serves the model ("" its own balance, or by
+    # throughput, price or latency), the companies to try first (their tags), and whether others may
+    # take the request when those cannot (the request's `provider` object).
+    "openrouter_sort": "", "openrouter_order": [], "openrouter_fallbacks": True,
     "model_context_tokens": 200000, "max_tool_concurrency": 10,
     "embedded_browser": True, "browser_privacy": True, "interface_gpu": True, "composer_markdown": False,
     # A command the agent left running in the background ends after its answer: start the next turn with it.
@@ -218,6 +222,8 @@ DEFAULTS = {
     "script_guard": "off", "script_guard_scripts": [], "script_guard_words": "", "script_guard_way": "auto",
     # Experimental: a compaction's summary is asked at the end of the chat's own last request.
     "compact_through_cache": False,
+    # Experimental: cache marks for Claude and Qwen through OpenRouter (agent_sim/core/prompt_cache.py).
+    "prompt_cache_marks": False,
     # Experimental: keys, tokens and passwords are replaced by placeholders in what a model is sent,
     # and put back in what it answers. "off", "cloud" (models outside this computer and its local
     # network) or "all" (local models too); the user's own words to hide, one per line.
@@ -298,6 +304,7 @@ DEFAULTS = {
     "anim_thinking": "", "anim_tool": "", "anim_size": 18,
 }
 HOOK_EVENTS = {"pre_tool_use", "post_tool_use"}
+OPENROUTER_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,80}")
 # What a settings profile holds: how the chat reaches its model and how the agent works. Not the
 # user's own things (workspaces, prompts, themes, schedules, icons), and not other profiles.
 PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use_think", "model_context_tokens",
@@ -309,7 +316,8 @@ PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use
                 "full_tools_and_skills", "tools_memory", "vision_enabled", "use_mcp", "mcp_enabled", "mcp_background",
                 "turn_limit_enabled", "turn_limit_minutes", "turn_limit_calls", "loop_guard_enabled",
                 "thinking_stop_mode", "goal_judge", "goal_max_turns", "hunk_review", "command_snapshots",
-                "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens")
+                "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens",
+                "openrouter_sort", "openrouter_order", "openrouter_fallbacks")
 PROFILE_PREFIXES = ("subagents_",)
 TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
 # A local address the agent may reach (Settings -> Permissions): host, host:port, [IPv6]:port, an
@@ -619,6 +627,7 @@ class Settings:
             "worktree_mode": {"off", "chat", "shared"},
             "api_provider": {"auto", "llamacpp", "ollama", "openrouter", "strata"},
             "reasoning_effort": {"low", "medium", "high"}, "external_access_mode": {"ask", "allow", "deny"},
+            "openrouter_sort": {"", "throughput", "price", "latency"},
             "skills_install_target": {"test", "user", "engine", "custom"},
             "subagents_permission_mode": {"inherit", "plan", "default", "acceptEdits", "bypassPermissions"},
             "turn_limit_default": {"continue", "stop", "answer"},
@@ -731,6 +740,12 @@ class Settings:
         for key in ("permission_allow", "permission_ask", "permission_deny", "collapsed_workspaces"):
             if not isinstance(candidate[key], list) or not all(isinstance(row, str) and len(row) <= 400 for row in candidate[key]):
                 raise ValueError(f"Invalid {key}")
+        # OpenRouter's provider tags, as its endpoint list names them ("deepinfra/turbo", "groq").
+        order = candidate["openrouter_order"]
+        if not isinstance(order, list) or len(order) > 30 or not all(
+                isinstance(row, str) and OPENROUTER_TAG.fullmatch(row.strip()) for row in order):
+            raise ValueError("Invalid OpenRouter providers")
+        candidate["openrouter_order"] = list(dict.fromkeys(row.strip().lower() for row in order))
         hosts = candidate["web_allow_hosts"]
         if not isinstance(hosts, list) or len(hosts) > 200 or not all(
                 isinstance(row, str) and LOCAL_ADDRESS.fullmatch(row.strip()) for row in hosts):
@@ -876,8 +891,10 @@ class Settings:
                     "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf}
                    for name, conf in mcp.items() if isinstance(conf, dict)] if isinstance(mcp, dict) else []
         skills = list_skills(engine, self.directory, self.values["skills_install_target"], self.values["skills_custom_path"])
+        # Hidden servers that Restore can bring back: those the engine's file or the app itself has.
+        base = configured_servers(engine, {}, bundled)
         return {"modes": self.modes(engine), "mcp": servers, "skills": skills,
-                "removed_mcp": [name for name, conf in self.values["mcp_overrides"].items() if conf is None]}
+                "removed_mcp": [name for name, conf in self.values["mcp_overrides"].items() if conf is None and name in base]}
 
     def text(self, key: str) -> str:
         """A native dialog's text in the interface language."""

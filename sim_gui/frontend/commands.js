@@ -47,10 +47,10 @@ window.OwnCommands = (function ownCommands() {
     function page() {
       const rows = list(state.settingsDraft);
       return `<p class="settings-description">${escape(t("commandsDescription"))}</p>` +
-        `<div class="prompt-section-head"><div><small>${rows.length || editing ? "" : escape(t("commandsEmpty"))}</small></div>` +
+        `<div class="prompt-section-head"><div></div>` +
         `<button class="btn" data-action="command-new">${icon("plus")}${escape(t("commandNew"))}</button></div>` +
         (editing && editing.index < 0 ? editor() : "") +
-        `<div class="prompt-list">${rows.map(card).join("")}</div>`;
+        `<div class="prompt-list">${rows.map(card).join("") || (editing ? "" : `<div class="settings-empty">${escape(t("commandsEmpty"))}</div>`)}</div>`;
     }
 
     function read() {

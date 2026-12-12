@@ -85,6 +85,44 @@ def step_notice(content):
     return {"key": "stepStalled" if stalled else "stepFailed", "detail": detail}
 
 
+def chat_session_id(runtime):
+    """The id OpenRouter groups this chat's requests by (agent_sim.core.llm_stream.SESSION_ENV):
+    made once, at random, and kept in the chat's engine folder, so the chat keeps it when its engine
+    starts again. Nothing of the chat (title, folder, words) is in it."""
+    import uuid
+    from pathlib import Path
+    path = Path(runtime) / "openrouter-session.txt"
+    try:
+        kept = path.read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"agent-sim-[0-9a-f]{32}", kept):
+            return kept
+    except OSError:
+        pass
+    made = f"agent-sim-{uuid.uuid4().hex}"
+    try:
+        path.write_text(made, encoding="utf-8")
+    except OSError:
+        pass
+    return made
+
+
+RETRY_KEYS = {"rate_limit": "modelRetryLimit", "busy": "modelRetryBusy", "unreachable": "modelRetryOffline"}
+
+
+def retry_notice(info):
+    """A model request that waits to be repeated (agent_sim.core.model_retry), as one line in the
+    reader's language. The group makes each try rewrite the line instead of adding another."""
+    info = info or {}
+    if info.get("gave_up"):
+        key, params = "modelRetryGaveUp", {"attempts": info.get("attempt", 0)}
+    elif info.get("long"):
+        key, params = "modelRetryLong", {"until": info.get("until", "")}
+    else:
+        key = RETRY_KEYS.get(info.get("reason"), "modelRetryBusy")
+        params = {name: info.get(name, 0) for name in ("wait", "attempt", "attempts")}
+    return {"key": key, "detail": str(info.get("detail") or "")[:300], "params": params, "group": "model-retry"}
+
+
 OPTION = re.compile(r"^\s*([ynar])(?:\s*/\s*\w+)?\s*(?::|—|–|-)\s*(.{6,})$", re.IGNORECASE)
 # "· call #12" after the tool's name, in whatever language the engine writes ("· Aufruf #12", "· lần gọi #12").
 CALL_ID = re.compile(r"\s*·\s*[^·#\n]{1,24}#\S+")
