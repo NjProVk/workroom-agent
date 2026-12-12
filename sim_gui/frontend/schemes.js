@@ -11,6 +11,11 @@ window.SchemesPage = (function schemesPage() {
     const ZOOM = { min: 0.2, max: 2 }, PANEL = { width: 340, min: 260, max: 900 };
     const uid = () => Math.random().toString(36).slice(2, 10);
     const cut = (text, size) => (text.length > size ? text.slice(0, size - 1) + "…" : text);
+    // The team mode (Settings -> Experimental): helpers, their form, and a team's run on the canvas.
+    const team = SchemeTeam.create({ t, escape, icon, uid, field: (...args) => field(...args), select: (...args) => select(...args),
+      check: (...args) => check(...args), modes: () => modes() });
+    const isTeam = () => view.scheme?.mode === "team";
+    const live = (run) => ["running", "waiting", "checking"].includes(run?.status);
     // Keys while the window is open: Escape closes the menu first; Delete asks to delete what is
     // chosen. On the document, since a click on the canvas leaves the focus on the page itself.
     document.addEventListener("keydown", (event) => {
@@ -51,7 +56,7 @@ window.SchemesPage = (function schemesPage() {
       scheme.checks = { commands: [], on_fail: "stop", ...(scheme.checks || {}) };
       scheme.after = { notify: true, git: "none", commands: [], ...(scheme.after || {}) };
       scheme.finish = { x: 0, y: 0, ...(scheme.finish || {}) };
-      return scheme;
+      return team.normal(scheme);
     }
     const copy = (row) => normal(JSON.parse(JSON.stringify(row)));
     /* Where the Finish card stands: where it was put, else right of the last block, level with the
@@ -67,7 +72,7 @@ window.SchemesPage = (function schemesPage() {
     }
     async function open() {
       view.data = await rpc("schemes", {});
-      view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : template("template");
+      view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : normal(template("template"));
       view.selected = { kind: "scheme" };
       view.dirty = !view.data.schemes.length;
       view.edited = false;  // a template not touched yet is nothing to lose
@@ -192,7 +197,7 @@ window.SchemesPage = (function schemesPage() {
       view.timer = setInterval(async () => {
         if (!document.querySelector(".schemes-modal")) { clearInterval(view.timer); return; }
         const awaiting = view.awaiting && Date.now() - view.awaiting < 180000;
-        if (!awaiting && !(view.data?.runs || []).some((run) => run.status === "running")) return;
+        if (!awaiting && !(view.data?.runs || []).some(live)) return;
         view.data = await rpc("schemes", {});
         if (view.awaiting && (view.data.runs || []).some((run) => run.scheme_id === view.scheme.id && run.started * 1000 >= view.awaiting - 2000))
           view.awaiting = 0;
@@ -227,8 +232,9 @@ window.SchemesPage = (function schemesPage() {
         `<button class="btn" data-action="scheme-add-block">${icon("plus")}${escape(t("schemeAddBlock"))}</button>` +
         // The run and the window's own buttons go together: in a narrow window they move to a row of their own.
         `<span class="scheme-spacer"></span><div class="scheme-head-actions">` +
-        `<input class="scheme-task" id="scheme-task" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
-        `<button class="btn" data-action="scheme-run">${icon("zap")}${escape(t("schemeRun"))}</button>` +
+        (isTeam() && !view.data.team ? "" :
+          `<input class="scheme-task" id="scheme-task" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
+          `<button class="btn" data-action="scheme-run">${icon("zap")}${escape(t("schemeRun"))}</button>`) +
         `<button class="btn primary" data-action="scheme-save">${escape(t("schemeSave"))}${view.dirty ? " •" : ""}</button>` +
         (() => {
           const maximized = document.querySelector(".schemes-modal")?.classList.contains("maximized");
@@ -260,19 +266,23 @@ window.SchemesPage = (function schemesPage() {
       const hooked = !!view.scheme.id && (view.hooks?.hooks || []).some((row) => row.scheme === view.scheme.id && row.enabled);
       const webhook = hooked ? `<span class="scheme-hook-chip">${icon("link")}${escape(t("schemeChipWebhook"))}</span>` : "";
       const blocks = view.scheme.blocks.map((block) => {
-        const state = blockState(block, run);
+        const state = isTeam() ? team.blockState(block, run).cls : blockState(block, run);
         const tools = t("schemeTools_" + block.tools) + (block.tools === "chosen" ? ` (${block.tool_list.length})` : "");
         const selected = view.selected.kind === "block" && view.selected.id === block.id;
-        const steps = run ? run.steps.filter((step) => step.block === block.id) : [];
-        return `<div class="scheme-block${selected ? " selected" : ""}${state ? " " + state : ""}${block.main ? " main" : ""}" data-block="${escape(block.id)}" style="left:${block.x}px;top:${block.y}px">` +
-          `<div class="scheme-block-head" data-drag="${escape(block.id)}">${block.start ? `<span class="scheme-tag start">${escape(t("schemeStart"))}</span>` : ""}` +
-          `${block.main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong></div>` +
+        const steps = run && !isTeam() ? run.steps.filter((step) => step.block === block.id) : [];
+        const main = block.main && !isTeam();  // a team has its leader instead
+        const start = !block.start ? "" : isTeam() ? `<span class="scheme-tag leader">${escape(t("schemeTeamLeader"))}</span>`
+          : `<span class="scheme-tag start">${escape(t("schemeStart"))}</span>`;
+        return `<div class="scheme-block${selected ? " selected" : ""}${state ? " " + state : ""}${main ? " main" : ""}${isTeam() ? " team" : ""}" data-block="${escape(block.id)}" style="left:${block.x}px;top:${block.y}px">` +
+          `<div class="scheme-block-head" data-drag="${escape(block.id)}">${start}` +
+          `${main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong></div>` +
           `<p>${escape(block.prompt.split("\n")[0] || t("schemeNoPrompt"))}</p>` +
           `<div class="scheme-chips">${block.start ? webhook : ""}<span>${icon("terminal")}${escape(tools)}</span>${block.mcp ? `<span>${icon("plug")}MCP</span>` : ""}` +
           `${block.subagents ? `<span>${icon("agents")}${escape(t("schemeSubagents"))}</span>` : ""}` +
           // Its own model, or settings of its own, in sight on the canvas.
           `${customized(block) ? `<span>${icon("settings")}${escape((view.data.profiles || []).find((row) => row.id === block.advanced.profile)?.name || t("schemeChipAdvanced"))}</span>` : ""}` +
           `${steps.length ? `<button class="scheme-open" data-action="scheme-open-chat" data-chat="${escape(steps[steps.length - 1].chat)}" title="${escape(t("schemeOpenChat"))}">${icon("chat")}${steps.length}</button>` : ""}</div>` +
+          (isTeam() ? team.tray(block, run, view.selected.kind === "helper" ? view.selected.id : "") : "") +
           `<span class="scheme-port in"></span><span class="scheme-port out" data-port="${escape(block.id)}" title="${escape(t("schemeDragToLink"))}"></span></div>`;
       }).join("");
       const scheme = view.scheme, place = finishPos();
@@ -282,7 +292,7 @@ window.SchemesPage = (function schemesPage() {
       const finish = `<div class="scheme-block scheme-finish${view.selected.kind === "finish" ? " selected" : ""}${finished === "done" ? " sure" : finished === "checking" ? " running" : ""}" data-block="__finish" style="left:${place.x}px;top:${place.y}px">` +
         `<div class="scheme-block-head" data-drag="__finish">${icon("check")}<strong>${escape(t("schemeFinish"))}</strong></div>` +
         `<p>${scheme.done_when ? escape(scheme.done_when) : `<em>${escape(t("schemeFinishHint"))}</em>`}</p>` +
-        (scheme.blocks.some((row) => row.main) ? "" : `<p class="scheme-finish-note">${escape(t("schemeNoMain"))}</p>`) +
+        (isTeam() || scheme.blocks.some((row) => row.main) ? "" : `<p class="scheme-finish-note">${escape(t("schemeNoMain"))}</p>`) +
         `<div class="scheme-chips">${checks ? `<span>${icon("flask")}${escape(t("schemeCardChecks"))}: ${checks}</span>` : ""}` +
         `${then.length ? `<span>${icon("zap")}${escape(then.join(" · "))}</span>` : ""}</div><span class="scheme-port in"></span></div>`;
       document.getElementById("scheme-blocks").innerHTML = blocks + finish;
@@ -394,7 +404,7 @@ window.SchemesPage = (function schemesPage() {
     /* Where a line's words go: on the line, as near its middle as there is room, clear of the blocks
        and of the words already placed; on a level stretch of a way round rather than an upright one,
        and off its rounded corners. */
-    function wordsAt(way, width, all, placed) {
+    function wordsAt(way, width, all, placed, height = 16) {
       const { points } = way, lengths = [0];
       for (let index = 1; index < points.length; index++)
         lengths.push(lengths[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y));
@@ -413,7 +423,7 @@ window.SchemesPage = (function schemesPage() {
       let best = null;
       for (let step = 0; step <= 16; step++) {
         const share = 0.5 + (step % 2 ? -1 : 1) * Math.ceil(step / 2) * 0.05;
-        const point = at(share), box = { x: point.x - width / 2, y: point.y - 8, w: width, h: 16 };
+        const point = at(share), box = { x: point.x - width / 2, y: point.y - height / 2, w: width, h: height };
         const hidden = [...all, ...placed].reduce((sum, row) => sum + covered(box, row), 0);
         const close = all.filter((row) => meets(box, row, 4)).length + placed.filter((row) => meets(box, row, 3)).length;
         const price = hidden * 1000 + close * 50 + Math.abs(share - 0.5) * 100 + (point.upright ? 30 : 0);
@@ -448,7 +458,9 @@ window.SchemesPage = (function schemesPage() {
       // Every line first; then each one's words, placed in turn so that none covers another's.
       const ways = [], labels = [];
       const words = (way, text, attributes, bold = false) => {
-        const at = wordsAt(way, textWidth(text, `${bold ? 600 : 400} 11px ${family}`), all, placed);
+        // The words' own size (Settings -> Appearance makes them larger with the rest of the text).
+        const size = 12 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-scale")) || 1);
+        const at = wordsAt(way, textWidth(text, `${bold ? 600 : 500} ${size}px ${family}`), all, placed, Math.ceil(size * 1.4));
         labels.push(`<g ${attributes}><text x="${at.x}" y="${at.y}" text-anchor="middle" dominant-baseline="middle">${escape(text)}</text></g>`);
       };
       const paths = view.scheme.links.map((link, index) => {
@@ -456,6 +468,17 @@ window.SchemesPage = (function schemesPage() {
         if (!from || !to) return "";
         const back = to.x <= from.x, way = route(from, to);
         const selected = view.selected.kind === "link" && view.selected.id === link.id;
+        if (isTeam()) {
+          // A team's link: what the two talk about, both ways; lit, with an arrow to the one waited
+          // for, while a message along it is being answered.
+          const calls = runOf()?.team?.calls || [];
+          const call = calls.find((row) => (row.from === link.from && row.to === link.to) || (row.from === link.to && row.to === link.from));
+          const arrow = !call ? "" : call.to === link.to ? ' marker-end="url(#scheme-arrow)"' : ' marker-start="url(#scheme-arrow)"';
+          if (link.about) ways.push(() => words(way, link.about.length > 40 ? link.about.slice(0, 39) + "…" : link.about,
+            `class="scheme-link-label${selected ? " selected" : ""}" data-link-label="${escape(link.id)}"`, selected));
+          return `<g class="scheme-link team${selected ? " selected" : ""}${call ? " waiting" : ""}" data-link="${escape(link.id)}"><title>${escape(link.about)}</title>` +
+            `<path class="hit" d="${way.d}"></path><path class="line" d="${way.d}"${arrow}></path></g>`;
+        }
         // The user's own condition shows as its words; a template as its name.
         const said = link.kind === "decide" ? `“${link.text || "…"}”` : t("schemeCondition_" + link.kind) + (link.kind === "contains" && link.text ? `: ${link.text}` : "");
         const label = said + (link.context === "fresh" ? " ↺" : "");
@@ -465,7 +488,7 @@ window.SchemesPage = (function schemesPage() {
           `<path class="hit" d="${way.d}"></path><path class="line" d="${way.d}" marker-end="url(#scheme-arrow)"></path></g>`;
       }).join("");
       const place = finishPos();
-      const ends = view.scheme.blocks.some((row) => row.main) ? view.scheme.blocks.filter((row) => row.main)
+      const ends = isTeam() ? view.scheme.blocks.filter((row) => row.start) : view.scheme.blocks.some((row) => row.main) ? view.scheme.blocks.filter((row) => row.main)
         : view.scheme.blocks.filter((row) => !view.scheme.links.some((link) => link.from === row.id));
       const done = ends.map((block) => {
         const way = route(block, { id: "__finish", x: place.x, y: place.y });
@@ -507,6 +530,10 @@ window.SchemesPage = (function schemesPage() {
         const link = view.scheme.links.find((row) => row.id === selected.id);
         if (link) { root.innerHTML = linkForm(link); return; }
       }
+      if (selected.kind === "helper") {
+        const { block, helper } = team.find(view.scheme, selected.id);
+        if (helper) { root.innerHTML = team.helperForm(block, helper, view.scheme, view.data); return; }
+      }
       if (selected.kind === "finish") { root.innerHTML = finishForm(view.scheme); return; }
       root.innerHTML = schemeForm(view.scheme);
     }
@@ -516,6 +543,9 @@ window.SchemesPage = (function schemesPage() {
     function schemeForm(scheme) {
       return `<h3>${escape(t("schemeSettings"))}</h3>` +
         field(t("channelName"), `<input data-scheme-field="name" value="${escape(scheme.name)}" maxlength="60">`) +
+        (view.data.team || scheme.mode === "team" ? field(t("schemeMode"), select("mode", [["chain", t("schemeMode_chain")], ["team", t("schemeMode_team")]], scheme.mode),
+          t(scheme.mode === "team" ? "schemeModeHelp_team" : "schemeModeHelp_chain")) : "") +
+        (scheme.mode === "team" && !view.data.team ? `<p class="settings-description scheme-team-off">${escape(t("schemeTeamOff"))}</p>` : "") +
         field(t("webhookFolder"), `<div class="webhook-folder"><input data-scheme-field="project" value="${escape(scheme.project)}" spellcheck="false"><button class="btn" data-action="scheme-folder">${icon("folder")}</button></div>`) +
         check("worktree", t("schemeWorktree"), scheme.worktree) +
         `<small class="scheme-hint">${escape(t("schemeWorktreeHelp"))}</small>` +
@@ -528,7 +558,10 @@ window.SchemesPage = (function schemesPage() {
         finishSummary(scheme) +
         `<button class="btn" data-action="scheme-show-finish">${icon("check")}${escape(t("schemeOpenFinish"))}</button>` +
         `<h4 class="settings-subheading">${icon("settings")}${escape(t("schemeLimits"))}</h4>` +
-        field(t("schemeMaxSteps"), `<input type="number" min="1" max="100" data-scheme-field="max_steps" value="${escape(scheme.max_steps)}">`, t("schemeMaxStepsHelp")) +
+        (scheme.mode === "team"
+          ? field(t("schemeMaxTurns"), `<input type="number" min="1" max="500" data-scheme-field="max_turns" value="${escape(scheme.max_turns)}">`, t("schemeMaxTurnsHelp")) +
+            field(t("schemeCostLimit"), `<input type="number" min="0" max="1000" step="0.01" data-scheme-field="cost_limit" value="${escape(scheme.cost_limit || "")}" placeholder="0">`, t("schemeCostLimitHelp"))
+          : field(t("schemeMaxSteps"), `<input type="number" min="1" max="100" data-scheme-field="max_steps" value="${escape(scheme.max_steps)}">`, t("schemeMaxStepsHelp"))) +
         field(t("webhookPermission"), select("permission_mode", modes(), scheme.permission_mode)) +
         (scheme.id ? `<button class="btn danger" data-action="scheme-delete">${icon("trash")}${escape(t("schemeDelete"))}</button>` : "") +
         `<p class="settings-description">${escape(t("schemeHelp"))}</p>`;
@@ -617,13 +650,18 @@ window.SchemesPage = (function schemesPage() {
       return `<h3>${escape(t("schemeBlock"))}</h3>` +
         field(t("channelName"), `<input data-scheme-field="block.name" value="${escape(block.name)}" maxlength="40">`) +
         field(t("schemePrompt"), `<textarea data-scheme-field="block.prompt" rows="9" spellcheck="false" placeholder="${escape(t("schemePromptPlaceholder"))}">${escape(block.prompt)}</textarea>`, t("schemePromptHelp")) +
-        check("block.start", t("schemeStartHelp"), block.start) + check("block.main", t("schemeMainHelp"), block.main) +
-        (block.main ? `<p class="settings-description">${escape(t("schemeMainDoneHint"))}</p>` : "") +
+        (isTeam() ? check("block.start", t("schemeTeamLeaderHelp"), block.start)
+          : check("block.start", t("schemeStartHelp"), block.start) + check("block.main", t("schemeMainHelp"), block.main) +
+            (block.main ? `<p class="settings-description">${escape(t("schemeMainDoneHint"))}</p>` : "")) +
         field(t("schemeToolsLabel"), select("block.tools", ["all", "read", "chosen", "none"].map((mode) => [mode, t("schemeTools_" + mode)]), block.tools)) + list +
         check("block.mcp", t("schemeMcp"), block.mcp) + check("block.subagents", t("schemeSubagentsHelp"), block.subagents) +
         field(t("webhookPermission"), select("block.permission_mode", [["", t("schemeInherit")], ...modes()], block.permission_mode)) +
-        field(t("schemeAsks"), select("block.asks", [["sender", t("schemeAsks_sender")], ["user", t("schemeAsks_user")]], block.asks || "sender"),
-          t("schemeAsksHelp")) +
+        (isTeam() ? `<h4 class="settings-subheading">${icon("agents")}${escape(t("schemeHelpers"))}</h4>` +
+          `<p class="settings-description">${escape(t("schemeHelpersHelp"))}</p><div class="scheme-helper-list">` +
+          block.helpers.map((row) => `<button class="btn" data-action="scheme-helper-select" data-helper="${escape(block.id + "/" + row.id)}">${escape(row.name)} · ${escape(t("schemeHelperKind_" + row.kind))}</button>`).join("") +
+          `<button class="btn" data-action="scheme-helper-add" data-helper-block="${escape(block.id)}">${icon("plus")}${escape(t("schemeHelperAdd"))}</button></div>`
+          : field(t("schemeAsks"), select("block.asks", [["sender", t("schemeAsks_sender")], ["user", t("schemeAsks_user")]], block.asks || "sender"),
+            t("schemeAsksHelp"))) +
         advancedForm(block) +
         `<button class="btn danger" data-action="scheme-remove">${icon("trash")}${escape(t("schemeRemoveBlock"))}</button>`;
     }
@@ -710,6 +748,13 @@ window.SchemesPage = (function schemesPage() {
     const words = (link) => link.kind === "decide" ? link.text : t("schemeConditionText_" + link.kind);
     function linkForm(link) {
       const name = (id) => view.scheme.blocks.find((row) => row.id === id)?.name || "?";
+      if (isTeam()) {
+        // In a team a link lets the two blocks write to each other: only what they talk about.
+        return `<h3>${escape(t("schemeLink"))}</h3><p class="scheme-link-title">${escape(name(link.from))} — ${escape(name(link.to))}</p>` +
+          field(t("schemeLinkAbout"), `<input data-scheme-field="link.about" value="${escape(link.about || "")}" maxlength="200" placeholder="${escape(t("schemeLinkAboutPlaceholder"))}">`,
+            t("schemeLinkAboutHelp")) +
+          `<button class="btn danger" data-action="scheme-remove">${icon("trash")}${escape(t("schemeRemoveLink"))}</button>`;
+      }
       // Every condition but "mentions" is a sentence the user may change: the template's words
       // fill it, and changing them makes it the user's own, which the block judges itself.
       const text = link.kind === "contains"
@@ -730,9 +775,18 @@ window.SchemesPage = (function schemesPage() {
       root.innerHTML = runs.length ? runs.map((run) =>
         `<button class="scheme-run ${escape(run.status)}" data-action="scheme-open-chat" data-chat="${escape(run.chat)}">` +
         `<strong>${escape(t("schemeRunStatus_" + run.status))}</strong><span title="${escape(run.task)}">${escape(cut(run.task.split("\n")[0], 60))}</span>` +
-        `<small>${escape(run.status !== "running" ? run.reason || "" : run.asking ? `${t("schemeAskedBlock")}: ${run.asking}` : run.current_block)} · ${escape(plural("stepsCount", run.steps.length))}</small></button>` +
-        (run.status === "running" ? `<button class="btn" data-action="scheme-stop" data-run="${escape(run.id)}">${icon("stop")}${escape(t("schemeStop"))}</button>` : "")).join("")
+        `<small>${escape(run.team ? teamLine(run) : (run.status !== "running" ? run.reason || "" : run.asking ? `${t("schemeAskedBlock")}: ${run.asking}` : run.current_block) + " · " + plural("stepsCount", run.steps.length))}</small></button>` +
+        (live(run) ? `<button class="btn" data-action="scheme-stop" data-run="${escape(run.id)}">${icon("stop")}${escape(t("schemeStop"))}</button>` : "")).join("")
         : `<span class="settings-description">${escape(t("schemeNoRuns"))}</span>`;
+    }
+
+    /* A team run in the strip: its reason when over, its turns of the limit, and what it cost. */
+    function teamLine(run) {
+      const parts = [];
+      if (!live(run) && run.reason) parts.push(run.reason);
+      parts.push(t("schemeTeamTurns").replace("{count}", run.team.turns).replace("{max}", run.team.max_turns));
+      if (typeof run.team.cost === "number") parts.push("$" + run.team.cost.toFixed(run.team.cost < 0.1 ? 4 : 2));
+      return parts.join(" · ");
     }
 
     /* Editing ---------------------------------------------------------------------------------- */
@@ -743,6 +797,21 @@ window.SchemesPage = (function schemesPage() {
     }
     function changed(target) {
       const name = target.dataset.schemeField;
+      if (view.selected.kind === "helper" && (target.dataset.schemeHelperTool || target.dataset.schemeHelperMcp || (name || "").startsWith("helper."))) {
+        if (!target.isConnected) return;
+        const result = team.changed(target, view.scheme, view.selected.id);
+        if (!result) return;
+        touched();
+        if (result.redraw) drawInspector();
+        drawBlocks();
+        return;
+      }
+      if (name === "mode") {
+        view.scheme.mode = target.value === "team" ? "team" : "chain";
+        touched();
+        draw();
+        return;
+      }
       if (target.dataset.schemeTool) {
         const block = view.scheme.blocks.find((row) => row.id === view.selected.id);
         block.tool_list = block.tool_list.filter((tool) => tool !== target.dataset.schemeTool);
@@ -836,7 +905,7 @@ window.SchemesPage = (function schemesPage() {
       });
       modal.addEventListener("change", (event) => {
         if (event.target.id === "scheme-pick") return pick(event.target.value);
-        if (event.target.matches("[data-scheme-field], [data-scheme-tool], [data-scheme-mcp], [data-scheme-mcp-tool]")) changed(event.target);
+        if (event.target.matches("[data-scheme-field], [data-scheme-tool], [data-scheme-mcp], [data-scheme-mcp-tool], [data-scheme-helper-tool], [data-scheme-helper-mcp]")) changed(event.target);
       });
       // Enter in the task field starts the run, as Enter sends a message.
       modal.addEventListener("keydown", (event) => {
@@ -893,6 +962,13 @@ window.SchemesPage = (function schemesPage() {
         const link = event.target.closest("[data-link]");
         if (event.target.closest("button")) return;
         if (port) return linkDrag(event, port.dataset.port);
+        const helperRow = event.target.closest("[data-helper]");
+        if (helperRow) {
+          view.selected = { kind: "helper", id: helperRow.dataset.helper };
+          drawBlocks();
+          drawInspector();
+          return;
+        }
         if (head || block) {
           const id = (head || block).dataset.drag || block.dataset.block;
           view.selected = id === "__finish" ? { kind: "finish" } : { kind: "block", id };
@@ -1059,7 +1135,7 @@ window.SchemesPage = (function schemesPage() {
           return true;
         case "scheme-new":
           if (view.edited && !await ask({ title: t("schemeDiscard"), yes: t("discardChanges") })) return true;
-          view.scheme = template(data.kind);
+          view.scheme = normal(template(data.kind));
           view.selected = { kind: "scheme" };
           view.dirty = true;
           view.edited = false;
@@ -1139,7 +1215,7 @@ window.SchemesPage = (function schemesPage() {
         case "scheme-delete":
           if (!view.scheme.id || !await ask({ title: t("schemeDeleteConfirm").replace("{name}", view.scheme.name), yes: t("promptDelete") })) return true;
           view.data = await rpc("scheme_delete", { id: view.scheme.id });
-          view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : template("template");
+          view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : normal(template("template"));
           view.dirty = !view.data.schemes.length;
           view.edited = false;
           draw();
@@ -1174,6 +1250,45 @@ window.SchemesPage = (function schemesPage() {
           if (holdsClose(() => openChat(data.chat))) return true;
           closeModal();
           await openChat(data.chat);
+          return true;
+        case "scheme-helper-add": {
+          // data-helper-block, not data-block: the canvas takes [data-block] for a block card.
+          const block = view.scheme.blocks.find((row) => row.id === data.helperBlock);
+          if (!block) return true;
+          const helper = team.fresh(block.helpers.length);
+          block.helpers.push(helper);
+          view.selected = { kind: "helper", id: `${block.id}/${helper.id}` };
+          touched();
+          draw();
+          return true;
+        }
+        case "scheme-helper-select":
+          view.selected = { kind: "helper", id: data.helper };
+          drawBlocks();
+          drawInspector();
+          return true;
+        case "scheme-helper-remove": {
+          const { block, helper } = team.find(view.scheme, view.selected.id);
+          if (!helper || !await ask({ title: t("schemeHelperDeleteConfirm").replace("{name}", helper.name), yes: t("promptDelete") })) return true;
+          block.helpers = block.helpers.filter((row) => row.id !== helper.id);
+          view.selected = { kind: "block", id: block.id };
+          touched();
+          draw();
+          return true;
+        }
+        case "scheme-open-browser":
+          if (holdsClose(() => host.openBrowser?.(data.chat))) return true;
+          closeModal();
+          await host.openBrowser?.(data.chat);
+          return true;
+        case "scheme-stop-turn":
+          await rpc("cancel", { id: data.chat });
+          return true;
+        case "scheme-stop-thinking":
+          await rpc("stop_thinking", { id: data.chat, ...(data.subagent ? { subagent_id: data.subagent } : {}) });
+          return true;
+        case "scheme-stop-subagent":
+          await rpc("subagent_cancel", { id: data.chat, subagent_id: data.subagent });
           return true;
         case "scheme-show-finish":
           view.selected = { kind: "finish" };

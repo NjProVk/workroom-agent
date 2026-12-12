@@ -22,6 +22,7 @@ from .engine.process import AgentProcess
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
 from .webhooks import WebhookServer
+from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
@@ -180,7 +181,9 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                "plan_read", "ollama_host", "api_provider", "model", "model_profile", "use_think", "reasoning_effort",
                "sampling", "model_context_tokens", "context_auto", "max_tool_concurrency", "model_silence_timeout",
                "subagents_max_concurrent", "subagents_max_turns", "subagents_timeout", "subagents_allow_tools",
-               "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block"}
+               "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block",
+               # A team block's role, links and helpers (sim_gui/scheme_team.py), and its turns unlimited.
+               "scheme_team", "turn_limit_enabled"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline"}
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
 VOLATILE_KEYS = ("question", "pause", "activity", "goal")
@@ -210,7 +213,7 @@ class Task(QRunnable):
 PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
-PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "font_size", "ui_scale", "worktree_mode", "render_fps",
+PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers",
@@ -606,6 +609,7 @@ class Bridge(QObject):
             return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
         session["updated"] = now()
         self.mark(session, True)
+        self.schemes.withdrawn(sid)  # a team chat's turn ends here: its message never reached the model
         return {"withdrawn": True, "deleted": False}
 
     def require_idle(self, session):
@@ -2150,6 +2154,7 @@ class Bridge(QObject):
             process = self.start_process(session, current)
         else:
             session["status"] = "running"
+        self.schemes.turn_started(session["id"])  # a team run waiting for the user goes on
         values = self.settings.values
         process.send({"type": "command" if text.startswith("/") and not goal and not skill and not own else "send", "text": prompt,
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
@@ -3796,6 +3801,10 @@ class Bridge(QObject):
         if event["type"] in {"spawn_session", "session_status", "proxy_list"}:
             self.agent_request(session, event)
             return
+        if event["type"] in TEAM_EVENTS:
+            # A team block's ask_block, finish_scheme or helper (sim_gui/scheme_team.py).
+            self.schemes.team_event(identifier, event)
+            return
         if event["type"] == "scheme_ask":
             # A scheme block's ask_previous_block: the block before it answers, or the tool asks the user.
             payload = event.get("payload") or {}
@@ -4018,7 +4027,7 @@ class Bridge(QObject):
             self.channels.forget(sid=identifier)
         if event["type"] == "worker_exit" and identifier in self.webhooks.runs:
             self.webhooks.finished(identifier, failed=True)
-        if event["type"] == "worker_exit" and session.get("scheme_block"):
+        if event["type"] == "worker_exit" and (session.get("scheme_block") or session.get("scheme_helper")):
             self.schemes.finished(identifier, failed=True)
         if event["type"] in {"subagent_status", "subagent_event"}:
             self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
@@ -4045,7 +4054,7 @@ class Bridge(QObject):
         if identifier in self.webhooks.runs:
             last = session["messages"][-1] if session["messages"] else {}
             self.webhooks.finished(identifier, bool(last.get("interrupted") or last.get("cancelled")))
-        if session.get("scheme_block"):
+        if session.get("scheme_block") or session.get("scheme_helper"):
             self.schemes.finished(identifier)
         # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
         if identifier != self.visible and self.settings.values.get("mark_unread", True):
@@ -4054,7 +4063,9 @@ class Bridge(QObject):
         self.mark(session)
 
     def trim_idle_processes(self):
+        kept = self.schemes.team.busy_chats()  # a team run's chats keep their engines while it goes on
         idle = sorted((s for s in self.sessions.values() if s["status"] == "idle" and s["id"] in self.processes
+                       and s["id"] not in kept
                        and not s.get("browser_connected") and not s.get("background_running")
                        and not any(a.get("status") == "running" for a in s.get("subagents", {}).values())),
                       key=lambda s: s["updated"], reverse=True)

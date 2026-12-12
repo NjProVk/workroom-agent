@@ -30,6 +30,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject
 
+from .scheme_team import EVENTS as TEAM_EVENTS, TEAM_OFF, TEAM_TOOLS, TeamRunner, clean_helpers, clean_money
 from .services.store import apply_event
 
 TOOL_MODES = {"all", "read", "chosen", "none"}
@@ -118,7 +119,9 @@ def clean_scheme(raw: dict) -> dict:
             "permission_mode": mode, "advanced": clean_advanced(row.get("advanced"), block_name),
             # Its questions: to the block that handed it the work first (the user when that one does
             # not know), or straight to the user.
-            "asks": "user" if row.get("asks") == "user" else "sender"})
+            "asks": "user" if row.get("asks") == "user" else "sender",
+            # The team mode: its helpers (subagents, subsessions, sessions); a chain keeps them unused.
+            "helpers": clean_helpers(row.get("helpers"), block_name)})
     if not blocks:
         raise ValueError("A scheme needs at least one block")
     ids = {block["id"] for block in blocks}
@@ -145,7 +148,9 @@ def clean_scheme(raw: dict) -> dict:
         if kind in WORDED and not text:
             raise ValueError("A link that checks the text or has its own condition needs its words")
         links.append({"id": str(row.get("id") or secrets.token_hex(4))[:20], "from": source, "to": target, "kind": kind,
-                      "text": text, "context": "fresh" if row.get("context") == "fresh" else "keep"})
+                      "text": text, "context": "fresh" if row.get("context") == "fresh" else "keep",
+                      # The team mode: what the two blocks talk about (their link works both ways).
+                      "about": " ".join(str(row.get("about") or "").split())[:200]})
     after = raw.get("after") if isinstance(raw.get("after"), dict) else {}
     git = str(after.get("git") or "none")
     if git not in GIT:
@@ -159,8 +164,15 @@ def clean_scheme(raw: dict) -> dict:
     def lines(value):
         rows = value if isinstance(value, list) else str(value or "").splitlines()
         return [str(row).strip()[:2000] for row in rows if str(row).strip()][:10]
+    try:
+        turns = int(float(raw.get("max_turns") or 60))
+    except (TypeError, ValueError):
+        turns = 60
     return {
         "id": str(raw.get("id") or secrets.token_hex(5))[:20], "name": name,
+        # "team" (Settings -> Experimental): the start block leads a team; "chain": block after block.
+        "mode": "team" if raw.get("mode") == "team" else "chain",
+        "max_turns": max(1, min(500, turns)) if turns > 0 else 60, "cost_limit": clean_money(raw.get("cost_limit")),
         "project": str(Path(project).expanduser().resolve()) if project else "",
         "done_when": str(raw.get("done_when") or "")[:5000],
         "max_steps": max(1, min(100, int(raw.get("max_steps") or 20))),
@@ -218,6 +230,7 @@ class SchemeRunner(QObject):
         self.runs: dict[str, dict] = {}
         self.by_chat: dict[str, str] = {}
         self.waiting: list[tuple] = []  # runs that start once the engine's tool list is known
+        self.team = TeamRunner(self)  # the runs of schemes in the team mode
 
     @property
     def settings(self):
@@ -229,7 +242,8 @@ class SchemeRunner(QObject):
 
     def public(self) -> dict:
         tools = [{"name": row.get("name"), "read_only": bool(row.get("read_only")), "destructive": bool(row.get("destructive")),
-                  "description": str(row.get("description") or "")[:160]} for row in self.bridge.tool_cache.get("builtins") or []]
+                  "description": str(row.get("description") or "")[:160]} for row in self.bridge.tool_cache.get("builtins") or []
+                 if row.get("name") not in TEAM_TOOLS]  # a team block's own tools are never a choice
         values = self.settings.values
         cache = self.bridge.tool_cache.get("mcp") or {}
         mcp = sorted(set(values.get("mcp_enabled") or []) | set(cache.keys()))
@@ -244,6 +258,8 @@ class SchemeRunner(QObject):
         inherited.update(sampling=values.get("sampling") or {}, mcp_enabled=list(values.get("mcp_enabled") or []),
                          reasoning=values.get("reasoning_effort") if values.get("use_think") else "off")
         return {"schemes": self.rows(), "runs": [self.run_view(run) for run in list(self.runs.values())[-20:]],
+                # Settings -> Experimental: whether the team mode may be chosen and run.
+                "team": bool(values.get("scheme_team_mode")),
                 "tools": tools, "mcp": mcp, "mcp_tools": mcp_tools, "profiles": profiles, "inherited": inherited,
                 "default_project": values.get("default_project", "")}
 
@@ -251,7 +267,9 @@ class SchemeRunner(QObject):
         return {**{key: run[key] for key in ("id", "scheme_id", "name", "task", "status", "chat", "steps", "started",
                                              "finished", "result", "reason", "current_block")},
                 # A block asking the one before it, while that one answers.
-                "asking": ", ".join(f'{row["asker"]} → {row["answerer"]}' for row in (run.get("consults") or {}).values())}
+                "asking": ", ".join(f'{row["asker"]} → {row["answerer"]}' for row in (run.get("consults") or {}).values()),
+                # A team: who works, who waits for whom, the helpers at work (sim_gui/scheme_team.py).
+                **({"team": self.team.view(run)} if run.get("team") is not None else {})}
 
     def save(self, raw: dict) -> dict:
         scheme = clean_scheme(raw)
@@ -282,6 +300,8 @@ class SchemeRunner(QObject):
         task = task.strip()
         if not task:
             raise ValueError("Describe the task for the scheme")
+        if scheme.get("mode") == "team" and not self.settings.values.get("scheme_team_mode"):
+            raise ValueError(TEAM_OFF)
         project = scheme.get("project") or self.settings.values.get("default_project", "")
         if not project or not Path(project).is_dir():
             raise ValueError("Choose a folder for the scheme to work in")
@@ -289,6 +309,10 @@ class SchemeRunner(QObject):
         for block in scheme["blocks"]:
             if (block.get("advanced") or {}).get("profile") and block["advanced"]["profile"] not in known:
                 raise ValueError(f"Block {block['name']}: its model is no longer in Settings -> Other models; choose another")
+            for helper in block.get("helpers") or [] if scheme.get("mode") == "team" else []:
+                if helper.get("profile") and helper["profile"] not in known:
+                    raise ValueError(f"Block {block['name']}, helper {helper['name']}: its model is no longer in "
+                                     "Settings -> Other models; choose another")
         if any(block["tools"] != "all" for block in scheme["blocks"]) and not self.bridge.tool_cache.get("builtins"):
             # A block with chosen tools needs the engine's tool list: a short-lived engine reports it
             # (the first time only), and the run starts when it is in.
@@ -323,9 +347,12 @@ class SchemeRunner(QObject):
         self.runs[run_id] = run
         if callable((origin or {}).get("started")):
             origin["started"](run)
-        start = next(block for block in scheme["blocks"] if block["start"])
-        self.note(run, "schemeStarted", scheme["name"])
-        self.run_block(run, start, task)
+        if scheme.get("mode") == "team":
+            self.team.start(run)
+        else:
+            start = next(block for block in scheme["blocks"] if block["start"])
+            self.note(run, "schemeStarted", scheme["name"])
+            self.run_block(run, start, task)
         self.bridge.mark(parent, True)
         # An open schemes window shows a run started anywhere (a webhook, a schedule) at once.
         public = self.public()
@@ -583,6 +610,9 @@ class SchemeRunner(QObject):
     def finished(self, chat: str, failed: bool = False):
         """A block's turn is over (Bridge.receive): its handoff decides what runs next."""
         run = self.runs.get(self.by_chat.get(chat, ""))
+        if run is not None and run.get("team") is not None:
+            self.team.finished(run, chat, failed)
+            return
         if run is not None and chat in (run.get("consults") or {}):
             self.consulted(run, chat, failed)
             return
@@ -652,9 +682,24 @@ class SchemeRunner(QObject):
         finishes. One fails: the work goes back to the block the Finish card names, with the
         check's output, or the run stops."""
         checks = run["scheme"].get("checks") or {}
-        commands = checks.get("commands") or []
+
+        def failed(row):
+            target = self.block(run, checks.get("on_fail") or "")
+            if target is None:
+                self.finish(run, "failed", output, f"check failed: {row['step']}")
+                return
+            self.note(run, "schemeCheckFailed", f"{row['step']} → {target['name']}")
+            feedback = (f"The scheme called the task done, but the check `{row['step']}` failed. Fix what it shows, "
+                        f"then hand your work on again.\n\n{row['output'][-6000:]}")
+            self.run_block(run, target, run["inputs"].get(target["id"], run["task"]), feedback, sender="checks")
+        self.run_checks(run, lambda: self.finish(run, "done", output), failed)
+
+    def run_checks(self, run: dict, passed, failed):
+        """The Finish card's checks (its commands, all must succeed): passed() when they do, or
+        failed(row) with the first one that did not. No checks: passed() at once."""
+        commands = (run["scheme"].get("checks") or {}).get("commands") or []
         if not commands:
-            self.finish(run, "done", output)
+            passed()
             return
         run.update(status="checking", current_block="", current=None)
         self.note(run, "schemeChecking", " · ".join(commands)[:300])
@@ -674,19 +719,12 @@ class SchemeRunner(QObject):
             results = results or [{"step": "checks", "ok": False, "output": str(error)}]
             run["checks"] = results
             run["status"] = "running"
-            failed = next((row for row in results if not row["ok"]), None)
-            if failed is None:
+            row = next((row for row in results if not row["ok"]), None)
+            if row is None:
                 self.note(run, "schemeCheckPassed", " · ".join(commands)[:300])
-                self.finish(run, "done", output)
+                passed()
                 return
-            target = self.block(run, checks.get("on_fail") or "")
-            if target is None:
-                self.finish(run, "failed", output, f"check failed: {failed['step']}")
-                return
-            self.note(run, "schemeCheckFailed", f"{failed['step']} → {target['name']}")
-            feedback = (f"The scheme called the task done, but the check `{failed['step']}` failed. Fix what it shows, "
-                        f"then hand your work on again.\n\n{failed['output'][-6000:]}")
-            self.run_block(run, target, run["inputs"].get(target["id"], run["task"]), feedback, sender="checks")
+            failed(row)
         self.bridge.run_task(work, done)
 
     def next_link(self, run: dict, block: dict, handoff: dict) -> dict | None:
@@ -756,10 +794,35 @@ class SchemeRunner(QObject):
                 origin["done"](run)
         self.bridge.run_task(steps, done)
 
+    def team_event(self, chat: str, event: dict):
+        """A team block's tool asks the app (team_ask, team_finish...): a run that is over refuses."""
+        run = self.runs.get(self.by_chat.get(chat, ""))
+        if run is None or run.get("team") is None or run["status"] not in {"running", "waiting", "checking"}:
+            process = self.bridge.processes.get(chat)
+            identifier = (event.get("payload") or {}).get("id")
+            if process is not None and identifier and event["type"] != "team_cancel":
+                process.write({"type": "answer", "id": identifier, "value": {"error": "Refused: the scheme run is over."}})
+            return
+        self.team.event(run, chat, event)
+
+    def withdrawn(self, chat: str):
+        """Stop pressed while a team chat's engine was starting (Bridge.withdraw)."""
+        run = self.runs.get(self.by_chat.get(chat, ""))
+        if run is not None and run.get("team") is not None:
+            self.team.withdrawn(run, chat)
+
+    def turn_started(self, chat: str):
+        run = self.runs.get(self.by_chat.get(chat, ""))
+        if run is not None and run.get("team") is not None:
+            self.team.turn_started(run, chat)
+
     def stop(self, run_id: str) -> dict:
         run = self.runs.get(run_id)
-        if run is None or run["status"] not in {"running", "checking"}:
+        if run is None or run["status"] not in {"running", "checking", "waiting"}:
             raise ValueError("This run is not working")
+        if run.get("team") is not None:
+            self.team.stop(run)
+            return self.public()
         chat = (run["current"] or {}).get("chat")
         run["status"] = "running"
         self.finish(run, "stopped", run.get("last_output", ""), "")

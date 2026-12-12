@@ -129,3 +129,82 @@ Describe the task above the canvas and press **Run**. The block at work pulses; 
 sure turn green, the unsure ones amber; the strip below lists the runs, and each block opens its
 chat. A **step limit** (20 by default, rounds back included) stops a scheme that would go round for
 ever. The Finish card turns green when the run is done, and its checks and commands run as set there.
+
+## The team mode (Settings → Experimental)
+
+A scheme has a second mode for work that a chain does not fit: a **team**. Turn on **Schemes: the team
+mode** in Settings → Experimental, then choose **Mode → Advanced: a team** in the scheme's panel.
+Simple schemes stay as they are.
+
+### Roles
+
+- The **start block is the leader**. It gets the task, shares the work out, and is the only one that
+  can end the run, with its tool `finish_scheme(answer)`. A team has no main block.
+- Every other block is a **member**. Its chat is made with the first message to it and lasts the whole
+  run: each new message continues the same conversation. A member knows the team's task, and its part
+  is what it is asked.
+
+### Links
+
+In a team a link means "these two may write to each other", both ways, with no condition. Its only
+setting is **what they talk about** ("checking the site"), which both blocks read. A block writes only
+to the blocks it is linked to.
+
+### Messages
+
+A block writes with `ask_block(block, message)` and waits for the answer; while it waits its model is
+not called. The block written to gets the message as a turn of its own, and its last message of that
+turn comes back as the answer. A block works on one message at a time: a message to a busy block waits
+in its queue, behind whatever turn it is in (one the user started in its chat included). To ask several
+blocks at once, a block calls `ask_block` for each in the same step: they work at the same time.
+
+A block cannot write to one that is waiting for its own answer (that would be a circle): it is told so
+at once, and puts its question at the end of its turn instead; the other answers by writing again.
+
+### Helpers
+
+Under each block are its helpers, which it starts itself with `run_helper(helper, task)`:
+
+| kind | where it lives | the block | model and access |
+|---|---|---|---|
+| subagent | in the block's own engine | waits for its result | at most what its block has (tools, MCP, permissions) |
+| subsession | a chat and an engine of its own, under the block | waits for its answer; `instance` continues the same one | any: its own server from Settings → Other models, tools, MCP, permissions |
+| session | a chat of its own in the list | goes on at once; `helper_result` reads it (`wait` waits for it), `stop_helper` stops it | any |
+
+Each helper says **when to call it** (the block reads it), and **how many at once** it may run.
+
+### The end of a run
+
+`finish_scheme` is accepted once nobody else in the team works: no block busy, no message waiting for
+an answer, no subsession or session of the run at work (it says who, when it refuses). When
+the leader's turn ends, the Finish card's checks run: all pass, and the run is done with the leader's
+answer (then the Finish card's steps); one fails, and its output comes to the leader as a new message.
+
+When the whole team is quiet (no chat working, no message waiting) and the leader has not finished, the
+leader is reminded once; quiet again, the run **waits for you**, with a notification. Write in any chat
+of the team (to the leader, say "finish with what you have") and the run goes on, or press **Stop**. A
+Stop you press in the leader's own chat puts the run straight to waiting. With **Run without me**, the
+run ends instead of waiting.
+
+### Limits
+
+- **Turn limit** (60 by default): messages to blocks and helper tasks in one run. At the limit, new
+  ones are refused and the leader is told to finish with what there is.
+- **Cost limit, $** (empty: none): the run stops once its chats cost more, by the prices OpenRouter
+  gives; local models cost nothing here.
+- A team's chats have no turn limit of their own (Settings → Agent): waiting for another block is no
+  work. Their engines stay while the run goes on, with their browsers.
+
+### What a run shows
+
+Each block says whether it works, waits for whom, or has messages queued; a link lights up, with an
+arrow, while a message along it is answered. Under each helper are its instances (working, done,
+failed, stopped), each opening its chat, and its browser when it opened one. **Stop** and **Stop
+thinking** show only on what works now, and stop only that turn and the work started for it. The strip
+of runs shows the turns used and what the run cost.
+
+### The model's cache
+
+Each chat of a team keeps the same system prompt and the same tools for the whole run, and every chat,
+and every subagent conversation, has an OpenRouter conversation id of its own. Who is busy and who
+waits is said only in messages and tool results, so a model server keeps each chat in its cache.

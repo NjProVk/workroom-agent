@@ -39,6 +39,7 @@ Mistral · Together AI · Fireworks · xAI — 或任意 OpenAI-compatible 地�
 
 - **本地运行。** 聊天、设置和 API 密钥都保存在你的磁盘上。应用只连接你选择的模型服务器（llama.cpp、Ollama、Strata 或任何兼容 OpenAI 的 API），以及你自己开启的服务，例如通知。
 - **单张 GPU 也够快。** 智能体常常让模型服务器重新读取整段对话。Workroom Agent 让每次请求的提示词开头保持一致：规划步骤共用这个开头，工具列表也不变，历史记录则按服务器读到的样子保存每条消息。llama.cpp 和 Strata 都能复用缓存，每条回答都会显示有多少 token 来自缓存。
+- **云端也能用上缓存。** 2026 年 12 月 12 日，通过 OpenRouter 工作一天，输入 token 中有 97.8% 来自缓存：6900 万，重新读取的为 154 万。原因与本地模型相同：历史记录按服务商读到的样子保存每条消息，系统提示词也保持不变。此外，每个聊天都会向 OpenRouter 发送自己的 `session_id`，让聊天留在持有其缓存的服务商那里。Claude 以及由 Alibaba 提供的 Qwen 只有在请求要求时才会缓存；设置 → 实验性功能 中的开关会加上这些标记。
 - **审批与撤销。** 编辑和命令可以先等你批准。你可以逐块查看改动，撤销整轮操作（包括其命令所做的更改），并为每个工具设置规则：允许、询问或拒绝。
 - **可自定义。** 主题、图标、带独立标签页和面板的扩展，以及工具调用前后的钩子。界面已翻译成 15 种语言。
 - **通知。** Telegram、ntfy、Matrix、Zulip、Slack、Discord、Gotify、Pushover、电子邮件、Lark、飞书、Mattermost 或 Webhook。审批和问题可以在 ntfy、Matrix、Zulip、Telegram 或你自己的服务器上直接回复。新增一个服务只需一个 Python 文件。

@@ -20,6 +20,8 @@ ALL_AGENT_DISALLOWED_TOOLS = DELEGATION_TOOLS | {
     "ask_user", "enter_plan_mode", "exit_plan_mode", "task_stop", "task_output", "task_wait",
 }
 _definition: ContextVar = ContextVar("subagent_definition", default=None)
+# The OpenRouter conversation id of the subagent run going on (see with_session).
+_job_session: ContextVar = ContextVar("subagent_session_id", default="")
 # Model calls a subagent may make before it is stopped. A subagent does real work (dozens or
 # hundreds of tool calls), so the default is generous; 0 in SubagentManager.max_turns means none.
 DEFAULT_MAX_TURNS = 1000
@@ -27,6 +29,29 @@ UNLIMITED_RECURSION = 10 ** 9
 # What a subagent reads before the operator's own words: its task came from another agent.
 OPERATOR_NOTE = ("This message is from the human user, who is watching your work; it is not from the agent that "
                  "gave you the task. Where the two differ, follow the user.")
+
+
+def with_session(llm, session_id: str):
+    """The client for one subagent conversation: its own OpenRouter id (session_id, prompt_cache_key
+    and the X-Session-Id header) in place of its parent's, so the provider keeps each conversation's
+    cache apart. A client that sends no such id (another server) is returned as it is."""
+    body = dict(getattr(llm, "extra_body", None) or {})
+    headers = dict(getattr(llm, "default_headers", None) or {})
+    if not session_id or not (body.get("session_id") or headers.get("X-Session-Id")):
+        return llm
+    for key in ("session_id", "prompt_cache_key"):
+        if key in body:
+            body[key] = session_id
+    if "X-Session-Id" in headers:
+        headers["X-Session-Id"] = session_id
+    own = llm.model_copy(update={"extra_body": body, "default_headers": headers or None})
+    if "X-Session-Id" in headers and hasattr(own, "validate_environment"):
+        # The OpenAI clients keep the headers they were made with: new ones carry the new id.
+        for name in ("client", "async_client", "root_client", "root_async_client"):
+            if hasattr(own, name):
+                setattr(own, name, None)
+        own.validate_environment()
+    return own
 
 
 def recursion_limit_for(graph, turns: int) -> int:
@@ -236,6 +261,7 @@ class SubagentManager:
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps({"id": job["id"], "name": job["name"], "agent": job.get("agent", ""),
                                              "brief": job.get("brief", ""), "run": job.get("run", 1),
+                                             "session_id": job.get("session_id", ""),
                                              "messages": messages_to_dict(job["messages"])}, ensure_ascii=False, default=str),
                                  encoding="utf-8")
             temporary.replace(path)
@@ -337,7 +363,7 @@ class SubagentManager:
         from agent_sim.core.run_control import isolated_run_control
         from agent_sim.core.tool_errors import catch_tool_errors_middleware
 
-        worker = self.llm.model_copy()
+        worker = with_session(self.llm.model_copy(), _job_session.get())
         worker._subagent_policy = None
         definition = _definition.get()
         if definition and definition.model != "inherit":
@@ -453,15 +479,20 @@ class SubagentManager:
 
         policy = get_permission_context().for_worker(definition.permission_mode if definition else None)
         control = RunControl()
+        if not job.get("session_id"):
+            # Its own conversation id, made at random (never from the parent's); a follow-up keeps it.
+            job["session_id"] = f"agent-sim-{uuid.uuid4().hex}"
 
         async def execute():
             token = _definition.set(definition)
+            session_token = _job_session.set(job["session_id"])
             try:
                 with isolated_permissions(policy), isolated_hooks(definition.hooks if definition else {}):
                     if history:
                         return await self._execute(task, control, history)
                     return await self._execute(task, control)
             finally:
+                _job_session.reset(session_token)
                 _definition.reset(token)
                 self._end_steering(job)
 
@@ -517,7 +548,8 @@ class SubagentManager:
                 history = saved["messages"]
                 if job is None:
                     job = {"id": identifier, "name": saved.get("name") or identifier, "agent": saved.get("agent", ""),
-                           "brief": saved.get("brief", ""), "run": saved.get("run", 1), "status": "completed"}
+                           "brief": saved.get("brief", ""), "run": saved.get("run", 1), "status": "completed",
+                           "session_id": saved.get("session_id", "")}
                     self.jobs[identifier] = job
             if sum(item["status"] == "running" for item in self.jobs.values()) >= self.max_concurrent:
                 return "Subagent concurrency limit reached. Wait for an existing delegated call to finish."

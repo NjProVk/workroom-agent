@@ -8,6 +8,17 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Schemes, the team mode (Settings → Experimental): the start block leads a team. Linked blocks write
+  to each other with `ask_block` and wait for the answer (a busy block takes messages in turn; a wait
+  that would close a circle is refused with the reason); each block can have helpers of its own —
+  subagents in its engine, subsessions with a chat and a model of their own, and sessions that work
+  while the block goes on. Only the leader's `finish_scheme` ends a run, after which the Finish card's
+  checks run (a failed one goes back to the leader). A quiet team reminds the leader once, then the
+  run waits for the user; a turn limit and an optional cost limit hold it. On the canvas: each block's
+  state, who waits for whom, every helper's instances with their chats and browsers, and Stop and Stop
+  thinking only on what works. Simple schemes are unchanged.
+- Each subagent conversation has an OpenRouter id of its own (session_id, prompt_cache_key and
+  X-Session-Id), made at random and kept when it is continued, instead of its parent chat's.
 - Settings → Model, with OpenRouter (chosen as the provider, or recognised by its address): which of
   the companies that serve the model get the request. “Show who serves this model” lists them from
   OpenRouter, each with its quantization, context, price, uptime and, with a key, its speed; ticked
@@ -56,6 +67,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- The words on a scheme's lines are in the colour of text, a size larger, and grow with the text size
+  of Settings → Appearance: grey words on a grey line were hard to read.
 - A file name in an answer is a link only when the project has that file (or the chat changed it):
   names an answer only mentions, such as files on another server, are plain code, not links that
   led nowhere.

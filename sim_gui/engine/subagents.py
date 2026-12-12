@@ -75,6 +75,10 @@ def attach_subagents(mode, options: dict, emit, outputs, context_limit=None, ext
         if not options.get("subagents_background", True):
             foreground_only(manager, owners[id(manager)])
         manager.max_concurrent = options.get("subagents_max_concurrent", 2)
+        # A team block's subagent helpers (sim_gui/scheme_team.py), over the built-in definitions.
+        if options.get("scheme_team"):
+            from sim_gui.engine.team_tools import helper_definitions
+            manager.definitions = {**manager.definitions, **helper_definitions(options["scheme_team"])}
         limits(manager, options)
         manager.set_enabled(bool(options.get("subagents_enabled")))
         native, mcp = split_tools(manager.tools)

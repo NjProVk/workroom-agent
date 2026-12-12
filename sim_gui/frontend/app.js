@@ -1182,7 +1182,9 @@
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
   const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, closeModal: () => closeModal(),
-    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab) });
+    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab),
+    // A team helper that opened a browser: its chat, on the browser's tab.
+    openBrowser: async (chat) => { await selectSession(chat); openBrowserTab(); } });
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
   const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, languages: languageList, closeModal: () => closeModal(),
     applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), rerender: () => { renderConversation(); renderPinned(true); } });

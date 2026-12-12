@@ -231,10 +231,13 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
                     tool_name,arguments=getattr(self.server,"child_tool",("read_file",{"path":"input.txt"}))
                 else:
                     tool_name,arguments="delegate_task",{"task":"Inspect input.txt and report","name":"Live worker","agent":"general-purpose"}
-            if move:
+            if move and not isinstance(move, list):
                 tool_name, arguments = move
-            delta = {"role": "assistant", "content": "", "tool_calls": [{"index": 0, "id": f"write-fixture-{results}", "type": "function",
-                "function": {"name": tool_name, "arguments": json.dumps(arguments)}}]}
+            # A list of moves: several tool calls in one answer, as a model asks for things at once.
+            calls = move if isinstance(move, list) else [(tool_name, arguments)]
+            delta = {"role": "assistant", "content": "", "tool_calls": [
+                {"index": index, "id": f"write-fixture-{results}" + (f"-{index}" if index else ""), "type": "function",
+                 "function": {"name": name, "arguments": json.dumps(args)}} for index, (name, args) in enumerate(calls)]}
             finish = "tool_calls"
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream" if request.get("stream") else "application/json")
@@ -1138,6 +1141,95 @@ def test_proxies_are_a_tool_that_asks_the_app_and_never_words_in_the_system_prom
             system = "\n".join(str(message.get("content")) for message in request["messages"] if message["role"] == "system")
             assert "47920" not in system and "us-1" not in system
         assert any(tool["function"]["name"] == "proxy_list" for tool in api.requests[0].get("tools") or [])
+    finally:
+        client.close()
+
+
+def test_a_team_block_asks_another_block_and_the_leader_can_finish(tmp_path, api):
+    """A scheme in the team mode: ask_block waits for the app's answer (another block's), and only the
+    leader has finish_scheme; nothing of it asks the user for an approval."""
+    def main(messages):
+        calls = sum(message.get("role") == "tool" for message in messages)
+        if calls == 0:
+            return "ask_block", {"block": "Dev", "message": "Build the page"}
+        if calls == 1:
+            return "finish_scheme", {"answer": "The page is ready"}
+        return None
+    api.main_script = main
+    team = {"role": "leader", "block": "Lead", "contacts": [{"name": "Dev", "about": "the code"}], "helpers": []}
+    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"scheme_team": team})
+    try:
+        client.send(type="send", text="Build a landing page", planning=False)
+        asked = client.until("team_ask", timeout=60)
+        assert asked["payload"]["block"] == "Dev" and asked["payload"]["message"] == "Build the page"
+        client.send(type="answer", id=asked["payload"]["id"], value={"answer": "index.html is done"})
+        finish = client.until("team_finish", timeout=60)
+        assert finish["payload"]["answer"] == "The page is ready"
+        client.send(type="answer", id=finish["payload"]["id"], value={"answer": "Accepted."})
+        client.until("turn_finished", timeout=60)
+        result = next(event["payload"]["content"] for event in client.seen
+                      if event["type"] == "tool_result" and event["payload"].get("name") == "ask_block")
+        assert "Answer from Dev" in result and "index.html is done" in result
+        names = {tool["function"]["name"] for tool in api.requests[0].get("tools") or []}
+        assert {"ask_block", "finish_scheme"} <= names
+        assert not names & {"ask_previous_block", "run_helper", "helper_result", "stop_helper"}
+        assert not any(event["type"] == "question" for event in client.seen)
+    finally:
+        client.close()
+
+
+def test_two_ask_block_calls_in_one_step_work_at_once(tmp_path, api):
+    """The leader asks two blocks in one step: both messages leave at once, before either answers
+    (the engine runs the two calls side by side, not one after the other)."""
+    def main(messages):
+        if not any(message.get("role") == "tool" for message in messages):
+            return [("ask_block", {"block": "Dev", "message": "Code it"}), ("ask_block", {"block": "Test", "message": "Plan the tests"})]
+        return None
+    api.main_script = main
+    team = {"role": "leader", "block": "Lead", "contacts": [{"name": "Dev", "about": ""}, {"name": "Test", "about": ""}], "helpers": []}
+    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"scheme_team": team})
+    try:
+        client.send(type="send", text="Build a landing page", planning=False)
+        first = client.until("team_ask", timeout=60)
+        second = client.until("team_ask", timeout=20)  # while the first still waits for its answer
+        assert {first["payload"]["block"], second["payload"]["block"]} == {"Dev", "Test"}
+        for asked in (first, second):
+            client.send(type="answer", id=asked["payload"]["id"], value={"answer": asked["payload"]["block"] + " is done"})
+        client.until("turn_finished", timeout=60)
+        results = [event["payload"]["content"] for event in client.seen
+                   if event["type"] == "tool_result" and event["payload"].get("name") == "ask_block"]
+        assert any("Dev is done" in row for row in results) and any("Test is done" in row for row in results)
+    finally:
+        client.close()
+
+
+def test_a_member_with_helpers_gets_their_tools_and_its_subagent_definitions(tmp_path, api):
+    """A member has no finish_scheme; its helpers come with run_helper (and helper_result and stop_helper
+    for a session), and a subagent helper is one of its engine's agent definitions."""
+    def main(messages):
+        if not any(message.get("role") == "tool" for message in messages):
+            return "run_helper", {"helper": "Search", "task": "Find three icon sets"}
+        return None
+    api.main_script = main
+    api.tool_override = ("read_file", {"path": "notes.txt"})  # the subagent reads one file, then answers
+    team = {"role": "member", "block": "Dev", "contacts": [{"name": "Lead", "about": ""}],
+            "helpers": [{"name": "Search", "kind": "subagent", "when": "to look things up", "max_parallel": 1,
+                         "definition": "helper-srch", "prompt": "You look things up.", "tools": [], "mcp_servers": ["__none__"],
+                         "model": "", "reasoning": "", "permission_mode": ""},
+                        {"name": "Reviews", "kind": "session", "when": "", "max_parallel": 1, "definition": "helper-rev"}]}
+    # As the app sets a block with subagent helpers (sim_gui/scheme_team.py, TeamRunner.overrides).
+    client = Client(tmp_path, api, mode="agent", permission="default",
+                    extra_options={"scheme_team": team, "subagents_enabled": True})
+    try:
+        client.send(type="send", text="Code the page", planning=False)
+        asked = client.until("team_helper", timeout=60)
+        assert asked["payload"]["helper"] == "Search"
+        client.send(type="answer", id=asked["payload"]["id"], value={"ok": True, "name": "Search #1", "definition": "helper-srch"})
+        status = client.until("subagent_status", timeout=60)
+        assert status["payload"]["agent"] == "helper-srch" and status["payload"]["name"] == "Search #1"
+        client.until("turn_finished", timeout=90)
+        names = {tool["function"]["name"] for tool in api.requests[0].get("tools") or []}
+        assert {"ask_block", "run_helper", "helper_result", "stop_helper"} <= names and "finish_scheme" not in names
     finally:
         client.close()
 

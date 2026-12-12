@@ -1026,6 +1026,7 @@
               subagents_allow_tools: true, subagents_allow_mcp: false, sampling: { temperature: 0.7 }, mcp_enabled: ["github"], reasoning: "medium" },
             tools: [{ name: "read_file", read_only: true, destructive: false, description: "Read a file" },
                     { name: "write_file", read_only: false, destructive: true, description: "Write a file" }] });
+          view.team = !!window.__fixture.settings.scheme_team_mode;  // Settings -> Experimental
           if (method === "scheme_save") {
             const id = args.id || "s" + (view.schemes.length + 1);
             view.schemes = view.schemes.filter((row) => row.id !== id).concat([{ ...JSON.parse(JSON.stringify(args)), id }]);

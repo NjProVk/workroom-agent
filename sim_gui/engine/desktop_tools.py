@@ -120,6 +120,13 @@ class DesktopTools:
             "terminal_read": {"read_only": True},
             # A scheme block asking the block before it: a question, like ask_parent_agent; no approval.
             "ask_previous_block": {"read_only": True},
+            # A team block's messages, finish and helpers (team_tools.py): the run itself is the user's
+            # choice; what the other chats do is approved in those chats.
+            "ask_block": {"read_only": True, "concurrency_safe": True},  # several blocks asked in one step work at once
+            "finish_scheme": {"read_only": True},
+            "run_helper": {"read_only": True, "concurrency_safe": True},
+            "helper_result": {"read_only": True, "concurrency_safe": True},
+            "stop_helper": {"read_only": True},
             # Only returns the rules for drawing a visual in the answer.
             "visual_guide": {"read_only": True},
             # Deep research: reading the web and the chat's own research notes.
@@ -533,8 +540,12 @@ class DesktopTools:
             answer = self.worker.question("text", text)
             return f"The user answered: {answer}" if answer else "No answer came; go on with what you know, and say what was missing."
 
-        if self.options.get("scheme_block"):
+        if self.options.get("scheme_block") and not self.options.get("scheme_team"):
             additions.append(StructuredTool.from_function(ask_previous_block, name="ask_previous_block"))
+        # A scheme in the team mode: messages to the other blocks, the leader's finish, the helpers.
+        if self.options.get("scheme_team"):
+            from sim_gui.engine.team_tools import team_tools
+            additions.extend(team_tools(self, StructuredTool))
 
         def send_notification(text: str, format: str = "text", silent: bool = False) -> str:
             reply = self.worker.request("notify_send", {"text": str(text)[:4096], "format": str(format or "text"),

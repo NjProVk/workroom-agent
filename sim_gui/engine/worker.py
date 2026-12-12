@@ -610,7 +610,7 @@ class Worker:
             while not item["event"].wait(0.25):
                 if self.control is not None and self.control.cancel.is_set():
                     if on_cancel:
-                        emit(on_cancel, {})
+                        emit(on_cancel, {"id": identifier})  # which of the waits ended
                         item["event"].wait(15)
                     break
                 if time.monotonic() > deadline:

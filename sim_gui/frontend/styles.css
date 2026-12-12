@@ -9237,14 +9237,16 @@ body.scheme-resizing iframe {
   overflow: visible;
   pointer-events: none;
 }
-/* A link's words, over every line, with the canvas's colour around the letters. */
+/* A link's words, over every line, with the canvas's colour around the letters: in the colour of
+   text, not of the line (grey words on a grey line were hard to read), and as large as the text. */
 .scheme-link-label text {
-  fill: var(--muted);
-  font-size: 11px;
+  fill: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 500;
   pointer-events: none;
   paint-order: stroke;
   stroke: var(--bg);
-  stroke-width: 5px;
+  stroke-width: 6px;
   stroke-linejoin: round;
 }
 .scheme-link-label.selected text {
@@ -11921,4 +11923,204 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .sequence-partial svg {
   width: 12px;
   height: 12px;
+}
+
+/* Schemes in the team mode: the leader's tag, a block's state and its buttons in a run, its helpers
+   (inside its card, so lines go round them), and a link lit while a message along it is answered. */
+.scheme-tag.leader {
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: var(--green);
+}
+.scheme-block.waiting {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+.scheme-team-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.scheme-team-state > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scheme-team-buttons {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.scheme-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+}
+.scheme-mini:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.scheme-mini svg {
+  width: 12px;
+  height: 12px;
+}
+.scheme-helpers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+.scheme-helper {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--hover);
+  font-size: calc(11px * var(--text-scale, 1));
+  cursor: pointer;
+}
+.scheme-helper.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.scheme-helper-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scheme-kind {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.scheme-kind.subagent {
+  background: color-mix(in srgb, #7f77dd 20%, transparent);
+  color: #8c85e6;
+}
+.scheme-kind.subsession {
+  background: color-mix(in srgb, #1d9e75 20%, transparent);
+  color: #1f9f78;
+}
+.scheme-kind.session {
+  background: color-mix(in srgb, #d85a30 20%, transparent);
+  color: #d4612f;
+}
+/* A helper's instances on a line of their own, under its name, so the name always shows. */
+.scheme-helper {
+  flex-wrap: wrap;
+}
+.scheme-instances {
+  display: inline-flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.scheme-instances:empty {
+  display: none;
+}
+.scheme-instance {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.scheme-instance-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 10px;
+  cursor: pointer;
+}
+.scheme-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.scheme-instance.working .scheme-dot {
+  background: var(--accent);
+  animation: scheme-blink 1.2s ease-in-out infinite;
+}
+.scheme-instance.done .scheme-dot {
+  background: var(--green);
+}
+.scheme-instance.failed .scheme-dot,
+.scheme-instance.stopped .scheme-dot {
+  background: var(--warn);
+}
+@keyframes scheme-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.scheme-helper-add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.scheme-helper-add svg {
+  width: 11px;
+  height: 11px;
+}
+.scheme-helper-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.scheme-link.waiting .line {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+  animation: scheme-flow 1s linear infinite;
+}
+.scheme-link.waiting marker path,
+.scheme-links .scheme-link.waiting + marker path {
+  fill: var(--accent);
+}
+@keyframes scheme-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.scheme-team-off {
+  color: var(--warn);
+}
+@media (prefers-reduced-motion: reduce) {
+  .scheme-instance.working .scheme-dot,
+  .scheme-link.waiting .line {
+    animation: none;
+  }
 }

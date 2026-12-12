@@ -69,6 +69,8 @@ DEFAULTS = {
     "background_auto_continue": True,
     # The user's own themes over the built-in light and dark ones (Settings -> Appearance).
     "custom_themes": [],
+    # Settings -> Experimental: schemes in the team mode (a leader, members writing to each other, helpers).
+    "scheme_team_mode": False,
     # Following the system (theme "system"): the theme for its light look and for its dark one.
     "theme_light": "light", "theme_dark": "dark",
     "render_fps": 30, "project_instructions": False, "global_notebook": True, "notebook_confirm": False,
