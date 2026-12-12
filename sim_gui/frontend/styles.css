@@ -4246,6 +4246,8 @@ body.has-pinned .conversation {
 .stat-tile {
   min-width: 0;
   display: grid;
+  /* At the top, whatever the tile beside it holds: values of one row stay on one line. */
+  align-content: start;
   gap: 3px;
   padding: 11px 13px;
   background: var(--panel);
@@ -7680,7 +7682,8 @@ svg.custom-icon {
 /* An answer's cache: from the server's cache, read anew; marked when a lot was lost. And an
    agent's answer that came without one tool call. */
 .cache-chip,
-.tools-chip {
+.tools-chip,
+.provider-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;

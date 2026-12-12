@@ -7,7 +7,13 @@ window.StatsPage = (function statsPage() {
     const { state, rpc, t, escape, icon, formatNumber, openTurn, plural } = host;
     // day: the bar picked with a click; the cards below then count that day only.
     const view = { days: 30, metric: "tokens", data: null, loading: false, error: "", day: "" };
-    const METRICS = ["tokens", "seconds", "turns", "cache"];
+    // "cost" shows once an answer in the period has OpenRouter's price.
+    const METRICS = ["tokens", "seconds", "turns", "cache", "cost"];
+    const metrics = (data) => METRICS.filter((metric) => metric !== "cost" || data.total.priced);
+    // Dollars: cents and more with two decimals, a fraction of a cent with three significant digits.
+    const money = (usd) => new Intl.NumberFormat(state.settings.language || "en", Math.abs(usd) < 1
+      ? { style: "currency", currency: "USD", maximumSignificantDigits: 3 }
+      : { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(usd) || 0);
 
     const short = (value) => {
       const number = Number(value) || 0;
@@ -80,7 +86,8 @@ window.StatsPage = (function statsPage() {
         const cache = share(day.cached, day.fresh);
         const rows = [[t("statsRead"), formatNumber(day.read)], [t("statsWritten"), formatNumber(day.written)],
           [t("statsTurns"), formatNumber(day.turns)], [t("statsTime"), time(day.seconds)],
-          [t("statsCache"), cache === null ? "—" : cache + "%"]];
+          [t("statsCache"), cache === null ? "—" : cache + "%"],
+          ...(view.data.total.priced ? [[t("statsCost"), money(day.cost || 0)]] : [])];
         tip.innerHTML = `<strong>${escape(dayLabel(day.day, true))}</strong>` +
           rows.map(([label, value]) => `<span><em>${escape(label)}</em><b>${escape(value)}</b></span>`).join("") +
           `<small>${escape(t(view.day === day.day ? "statsDayAgain" : "statsDayClick"))}</small>`;
@@ -108,6 +115,8 @@ window.StatsPage = (function statsPage() {
         ["statsWritten", short(total.written), total.seconds ? t("statsSpeed").replace("{speed}", formatNumber(Math.round(total.written / total.seconds * 10) / 10)) : ""],
         ["statsTime", time(total.seconds), total.turns ? t("statsPerTurn").replace("{time}", time(total.seconds / total.turns)) : ""],
         ["statsCache", cache === null ? "—" : cache + "%", cache === null ? t("statsCacheNone") : t("statsLost").replace("{lost}", short(total.lost))],
+        // What OpenRouter charged, for the answers it priced (none before prices were kept).
+        ...(total.priced ? [["statsCost", money(total.cost), t("statsCostNote").replace("{count}", formatNumber(total.priced))]] : []),
       ];
       // A picked day: the cards count it alone, and say so.
       const picked = view.day ? `<div class="stats-picked">${icon("clock")}<span>${escape(t("statsDayOnly").replace("{day}", dayLabel(view.day, true)))}</span>` +
@@ -120,12 +129,13 @@ window.StatsPage = (function statsPage() {
 
     /* One bar per day for the chosen measure; tokens are read and written, stacked. */
     function chart(data) {
-      const tabs = METRICS.map((metric) =>
+      if (view.metric === "cost" && !data.total.priced) view.metric = "tokens";
+      const tabs = metrics(data).map((metric) =>
         `<button class="segment${view.metric === metric ? " active" : ""}" data-action="stats-metric" data-metric="${metric}">${escape(t("statsMetric_" + metric))}</button>`).join("");
       const days = data.by_day;
       const value = (day) => view.metric === "tokens" ? day.read + day.written : view.metric === "seconds" ? day.seconds
-        : view.metric === "turns" ? day.turns : share(day.cached, day.fresh) ?? 0;
-      const top = Math.max(1, ...days.map(value));
+        : view.metric === "turns" ? day.turns : view.metric === "cost" ? day.cost || 0 : share(day.cached, day.fresh) ?? 0;
+      const top = view.metric === "cost" ? Math.max(1e-9, ...days.map(value)) : Math.max(1, ...days.map(value));
       const width = 640, height = 168, base = 140, gap = days.length > 60 ? 1 : 3;
       const bar = (width - 40) / days.length;
       let marks = "";
@@ -135,6 +145,7 @@ window.StatsPage = (function statsPage() {
         const label = `${dayLabel(day.day, true)}: ` + (view.metric === "tokens"
           ? `${t("statsRead")} ${formatNumber(day.read)}, ${t("statsWritten")} ${formatNumber(day.written)}`
           : view.metric === "seconds" ? time(day.seconds) : view.metric === "turns" ? `${t("statsTurns")} ${day.turns}`
+          : view.metric === "cost" ? money(day.cost || 0)
           : (share(day.cached, day.fresh) === null ? t("statsCacheNone") : `${share(day.cached, day.fresh)}%`));
         let body = "";
         if (view.metric === "tokens" && full) {
@@ -149,7 +160,8 @@ window.StatsPage = (function statsPage() {
       const step = Math.ceil(days.length / 8);
       const labels = days.map((day, index) => index % step ? "" :
         `<text x="${36 + index * bar + bar / 2}" y="${base + 18}" text-anchor="middle">${escape(dayLabel(day.day))}</text>`).join("");
-      const axis = view.metric === "cache" ? ["100%", "50%"] : view.metric === "seconds" ? [time(top), time(top / 2)] : [short(top), short(top / 2)];
+      const axis = view.metric === "cache" ? ["100%", "50%"] : view.metric === "seconds" ? [time(top), time(top / 2)]
+        : view.metric === "cost" ? [money(top), money(top / 2)] : [short(top), short(top / 2)];
       const legend = view.metric === "tokens"
         ? `<div class="stats-legend"><span><i class="bar-a"></i>${escape(t("statsRead"))}</span><span><i class="bar-b"></i>${escape(t("statsWritten"))}</span></div>` : "";
       return `<section class="stats-card"><header><h4>${escape(t("statsByDay"))}</h4><div class="segmented small">${tabs}</div></header>` +
@@ -166,17 +178,20 @@ window.StatsPage = (function statsPage() {
       if (!data.by_model.length) return "";
       // Words in a script the reader does not use (Settings -> Experimental): a column once there are any.
       const slips = data.by_model.some((row) => row.slips);
+      const priced = !!data.total.priced;
       const rows = data.by_model.map((row) => {
         const cache = share(row.cached, row.fresh);
         return `<tr><td class="stats-name" title="${escape(row.model)}">${escape(row.model)}</td><td>${formatNumber(row.turns)}</td>` +
           `<td>${short(row.read)}</td><td>${short(row.written)}</td><td>${escape(time(row.seconds))}</td>` +
           `<td>${row.speed ? formatNumber(row.speed) : "—"}</td><td>${cache === null ? "—" : cache + "%"}</td>` +
-          `${slips ? `<td data-slips>${row.slips ? formatNumber(row.slips) : "—"}</td>` : ""}</tr>`;
+          `${slips ? `<td data-slips>${row.slips ? formatNumber(row.slips) : "—"}</td>` : ""}` +
+          `${priced ? `<td data-cost>${row.cost ? escape(money(row.cost)) : "—"}</td>` : ""}</tr>`;
       }).join("");
       return `<section class="stats-card"><header><h4>${escape(t("statsByModel"))}</h4></header><div class="stats-table-wrap"><table class="stats-table">` +
         `<thead><tr><th>${escape(t("statsModel"))}</th><th>${escape(t("statsTurns"))}</th><th>${escape(t("statsRead"))}</th>` +
         `<th>${escape(t("statsWritten"))}</th><th>${escape(t("statsTime"))}</th><th title="${escape(t("statsSpeedHelp"))}">${escape(t("statsSpeedShort"))}</th>` +
         `<th>${escape(t("statsCache"))}</th>${slips ? `<th title="${escape(t("statsSlipsHelp"))}">${escape(t("statsSlips"))}</th>` : ""}` +
+        `${priced ? `<th>${escape(t("statsCost"))}</th>` : ""}` +
         `</tr></thead><tbody>${rows}</tbody></table></div></section>`;
     }
 
@@ -197,7 +212,8 @@ window.StatsPage = (function statsPage() {
         `<button class="stats-turn" data-action="stats-open" data-chat="${escape(row.id)}" data-message="">` +
         `<span class="stats-turn-bar" style="--fill:${Math.round((100 * (row.read + row.written)) / top)}%"></span>` +
         `<span class="stats-turn-title">${escape(row.title || t("untitled"))}</span>` +
-        `<span class="stats-turn-meta">${short(row.read + row.written)} · ${escape(t("statsTurnsCount").replace("{count}", row.turns))} · ${escape(time(row.seconds))}</span></button>`).join("");
+        `<span class="stats-turn-meta">${short(row.read + row.written)} · ${escape(t("statsTurnsCount").replace("{count}", row.turns))} · ${escape(time(row.seconds))}` +
+        `${row.cost ? " · " + escape(money(row.cost)) : ""}</span></button>`).join("");
       return `<section class="stats-card"><header><h4>${escape(t("statsChatsTop"))}</h4></header><div class="stats-turns">${rows}</div></section>`;
     }
 

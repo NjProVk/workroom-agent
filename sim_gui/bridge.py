@@ -127,6 +127,8 @@ QUESTION_TIMEOUT = ("SYSTEM EVENT: The user did not answer within {minutes} min 
                     "yourself from what you know, continue the task, and say in your final answer which assumption you made.")
 # An automatic notification is skipped when the agent sent one this recently.
 NOTIFIED_RECENTLY = 90
+# How long OpenRouter's list of a model's companies and prices is used before it is asked again (s).
+PRICE_LIST_AGE = 1800
 # Several chats at once from the sidebar: what can be done to them.
 BULK_ACTIONS = {"archive", "unarchive", "pin", "unpin", "move", "trash"}
 # Engine events that add to the newest message (and may begin it).
@@ -321,6 +323,10 @@ class Bridge(QObject):
         self.steering_files = {}  # message id -> the pictures and dropped files it was sent with, while it waits
         self.network_failed = {}  # chat id -> the network or server error that ended its turn
         self.retries = {}  # chat id -> automatic retries made since the last turn that went through
+        # OpenRouter's companies for a model, with their prices and quantization: model -> (when, list).
+        # The chat's figures (an answer's precision, the next message's price) ask often; the list
+        # changes slowly.
+        self.price_lists = {}
         self.fallback_chats = set()  # chats on the fallback model until the main server answers again
         # Commands for the page (from the tray) while no window is open: they wait for it.
         self.page_queue = []
@@ -1743,7 +1749,12 @@ class Bridge(QObject):
                 host = self.settings.values.get("ollama_host", "")
                 key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
                 model = str(args.get("model") or self.settings.values.get("model") or "")
-                self.background(identifier, lambda: providers.openrouter_endpoints(model, key))
+                kept = self.price_lists.get((model, bool(key)))
+                if kept and not args.get("fresh") and time.time() - kept[0] < PRICE_LIST_AGE:
+                    self.reply(identifier, kept[1])
+                else:
+                    self.background(identifier, lambda: providers.openrouter_endpoints(model, key),
+                                    lambda found: self.keep_price_list((model, bool(key)), found))
             elif method == "setup_detect":
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":
@@ -2601,6 +2612,45 @@ class Bridge(QObject):
             return True
         self.retries.pop(sid, None)
         return False
+
+    def keep_price_list(self, kept_as, found):
+        """kept_as: (model, whether the key went along: with it the list has each company's speed)."""
+        if isinstance(found, dict) and found.get("ok"):
+            self.price_lists[kept_as] = (time.time(), found)
+
+    def add_precision(self, session, answer):
+        """The quantization the company that served an answer runs the model at ("fp8"), from
+        OpenRouter's list of its companies: kept on the answer, as the company and the price are."""
+        model = str(answer.get("model_id") or answer.get("model") or "")
+        provider = str(answer["usage"].get("provider") or "")
+
+        def put(found):
+            rows = (found or {}).get("endpoints") or []
+            row = next((row for row in rows if str(row.get("name") or "").casefold() == provider.casefold()), None)
+            precision = str((row or {}).get("quantization") or "").strip()
+            if precision and precision.lower() != "unknown":
+                answer["usage"]["quantization"] = precision[:20]
+                self.mark(session)
+
+        host = self.settings.values.get("ollama_host", "")
+        key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
+        kept = self.price_lists.get((model, bool(key)))
+        if kept and time.time() - kept[0] < PRICE_LIST_AGE:
+            put(kept[1])
+            return
+        if not providers.OPENROUTER_MODEL.fullmatch(model):
+            return
+        task = Task(lambda: providers.openrouter_endpoints(model, key))
+        self.tasks.add(task)
+
+        def done(found, error):
+            self.tasks.discard(task)
+            if error is None:
+                self.keep_price_list((model, bool(key)), found)
+                put(found)
+
+        task.signals.done.connect(done)
+        self.pool.start(task)
 
     @staticmethod
     def note_on_answer(session, key, detail):
@@ -3661,19 +3711,37 @@ class Bridge(QObject):
                     self.process_options[identifier]["permission_mode"] = mode
                 self.mark(session, True)
             return
+        if event["type"] == "extra_cost":
+            # A model call that ended after its turn (a subagent still at work): its price joins the
+            # last answer's.
+            answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
+            usd = (event.get("payload") or {}).get("usd")
+            if answer is not None and isinstance(usd, (int, float)):
+                usage = answer.setdefault("usage", {})
+                usage["cost"] = round(float(usage.get("cost") or 0) + float(usd), 8)
+                self.mark(session)
+            return
         if event["type"] == "turn_usage":
             # What this turn read and wrote: shown beside its answer.
             payload = event.get("payload") or {}
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None:
-                answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache", "slips")
-                                   if key not in ("cache", "slips") or payload.get(key)}
+                answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache", "slips",
+                                                                     "cost", "provider")
+                                   if key not in ("cache", "slips", "cost", "provider") or payload.get(key) is not None}
                 if isinstance(payload.get("tools"), int):
                     answer["usage"]["tools"] = payload["tools"]  # 0: the answer came without one tool call
                 # The model that wrote it, for the statistics by model.
                 model = (session.get("stats") or {}).get("model")
                 if model:
                     answer["model"] = str(model)[:200]
+                # The model's full id as the chat asked for it ("meta/muse-ember-1.1:free"); the name
+                # above is the engine's short one, which OpenRouter's lists do not know.
+                model_id = (session.get("options") or {}).get("model") or self.settings.values.get("model")
+                if model_id:
+                    answer["model_id"] = str(model_id)[:200]
+                if answer["usage"].get("provider"):
+                    self.add_precision(session, answer)
                 self.mark(session)
             return
         if event["type"] == "steering_left":

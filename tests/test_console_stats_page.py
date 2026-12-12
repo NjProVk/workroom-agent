@@ -396,3 +396,25 @@ def test_deep_research_is_switched_in_the_mode_menu(page):  # noqa: F811
     expect(page.locator('#popover [data-action="toggle-research"]')).to_have_attribute('aria-checked', 'true')
     expect(page.locator('#mode-button .mode-count')).to_have_text('1')
     expect(page.locator('#mode-button')).to_have_attribute('title', re.compile('Исследование'))
+
+
+def test_the_statistics_page_shows_what_openrouter_charged(page):  # noqa: F811
+    import copy
+    priced = copy.deepcopy(STATS)
+    priced["total"].update(cost=0.4213, priced=3)
+    for index, day in enumerate(priced["by_day"]):
+        day["cost"] = 0.1 if index == len(priced["by_day"]) - 1 else 0
+    for row in priced["by_model"]:
+        row["cost"] = 0.4213
+    page.evaluate("(stats) => { window.__fixture.stats = stats; }", priced)
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="statistics"]').click()
+    root = page.locator('#stats-root')
+    expect(root.locator('.stats-tile')).to_have_count(6)
+    expect(root.locator('.stats-tile').last).to_contain_text('Стоимость')
+    expect(root.locator('.stats-tile').last).to_contain_text('0,421')
+    expect(root.locator('.stats-tile').last).to_contain_text('по 3 ответам с ценой OpenRouter')
+    expect(root.locator('.stats-table [data-cost]').first).to_contain_text('0,421')
+    root.locator('[data-action="stats-metric"][data-metric="cost"]').click()
+    expect(root.locator('[data-action="stats-metric"][data-metric="cost"]')).to_have_class(re.compile(r"\bactive\b"))
+    assert page.evaluate("window.uiErrors") == []

@@ -94,7 +94,7 @@ def test_openrouter_shows_who_serves_the_model_and_the_choice_is_saved(page):  #
     model.press("Tab")
     page.locator('[data-action="or-load"]').click()
     expect(page.locator('[data-or-tag]')).to_have_count(2)
-    assert calls(page, "openrouter_endpoints") == [{"model": "meta-llama/llama-4-scout:free"}]
+    assert calls(page, "openrouter_endpoints") == [{"model": "meta-llama/llama-4-scout:free", "fresh": True}]
     expect(page.locator('label.or-row', has_text='Meta')).to_contain_text('бесплатно / бесплатно · 186 ток/с · доступность 97%')
     # Ticked in this order: Meta first, then Google Vertex, then one typed in.
     page.locator('[data-or-tag="meta"]').check()
@@ -418,7 +418,7 @@ def test_the_companies_button_follows_the_model_id_as_it_is_typed(page):  # noqa
     expect(page.locator('.or-toolbar .inline-status')).to_have_text('meta/muse-ember-1.1:free')
     button.click()
     expect(page.locator('[data-or-tag]')).to_have_count(2)
-    assert calls(page, "openrouter_endpoints")[-1] == {"model": "meta/muse-ember-1.1:free"}
+    assert calls(page, "openrouter_endpoints")[-1] == {"model": "meta/muse-ember-1.1:free", "fresh": True}
     # Emptied again: off, and it says why.
     page.locator('[data-setting="model"]').fill("")
     expect(button).to_be_disabled()
@@ -445,3 +445,62 @@ def test_a_screenshot_whose_path_has_a_space_is_shown_as_an_image(page):  # noqa
     assert media.get_attribute("data-src") == "C:\\Users\\me\\AppData\\Local\\AgentSim\\Agent Sim\\runtime\\a1\\screen_1.png"
     assert "![reCAPTCHA" not in answer.inner_text()
     expect(answer.locator('code')).to_have_text("![код](C:\\a b\\c.png)")  # code stays as written
+
+
+def test_an_openrouter_chat_shows_what_it_cost_and_what_the_next_request_will(page):  # noqa: F811
+    page.evaluate("""() => { window.__fixtureOpenRouter = [
+      { tag: 'google-vertex', name: 'Google', quantization: 'fp8', prompt: 1.0, completion: 4.0, cache_read: 0.1, cache_write: null }]; }""")
+    open_chat(page)
+    change(page, """(s) => { s.stats = { ...(s.stats || {}), provider: 'openrouter', model: 'meta/muse-ember-1.1' };
+      s.messages.push(
+        { id: 'old1', role: 'assistant', complete: true, at: '2026-12-01T10:00:00Z', elapsed: 5, model: 'meta/muse-ember-1.1',
+          usage: { read: 30000, written: 100, calls: 1, exact: true, cache: { calls: 1, cached: 0, fresh_first: 30000, fresh: 30000,
+            rows: [{ cached: 0, fresh: 30000 }] } }, blocks: [{ type: 'content', text: 'Старый ответ' }] },
+        { id: 'new1', role: 'assistant', complete: true, at: new Date().toISOString(), elapsed: 4, model: 'meta/muse-ember-1.1',
+          usage: { read: 30200, written: 44, calls: 1, exact: true, cost: 0.0031, provider: 'Google', quantization: 'fp8' },
+          blocks: [{ type: 'content', text: 'Привет!' }] }); }""")
+    money = lambda usd: page.evaluate("(usd) => new Intl.NumberFormat('ru', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 }).format(usd)", usd)
+    last, old = page.locator('.message').last, page.locator('.message').nth(-2)
+    expect(last.locator('.message-time')).to_contain_text(money(0.0031))
+    expect(last.locator('.provider-chip')).to_have_text('Google · FP8')
+    # An answer from before prices were kept: worked out from its tokens, and marked so.
+    expect(old.locator('.message-time')).to_contain_text('≈' + money(0.0304))
+    if not page.locator('[data-action="details-tab"][data-tab="activity"]').is_visible():
+        page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="activity"]').click()
+    tiles = page.locator('#details-content .cost-tile')
+    expect(tiles).to_have_count(2)
+    expect(tiles.first).to_contain_text('Стоимость чата')
+    expect(tiles.first).to_contain_text('≈' + money(0.0335))
+    # The last answer is a minute old: the cache is still warm, and the cold price is said beside it.
+    expect(tiles.last).to_contain_text('Следующий запрос')
+    expect(tiles.last).to_contain_text('с кэшем; заново')
+    assert page.evaluate("window.uiErrors") == []
+
+
+def test_values_of_one_row_of_the_side_figures_stand_on_one_line(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { s.stats = { ...(s.stats || {}), provider: 'openrouter', model: 'muse-ember-1.1:free' }; }""")
+    if not page.locator('[data-action="details-tab"][data-tab="activity"]').is_visible():
+        page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="activity"]').click()
+    tops = page.evaluate("""() => [...document.querySelectorAll('#details-content .stat-tile strong')]
+      .map((node) => Math.round(node.getBoundingClientRect().top))""")
+    assert len(tops) >= 8
+    for left, right in zip(tops[0::2], tops[1::2]):
+        assert left == right, tops
+
+
+def test_prices_are_found_by_the_chats_full_model_id_not_its_short_name(page):  # noqa: F811
+    page.evaluate("""() => { window.__fixtureOpenRouter = [
+      { tag: 'google-vertex', name: 'Google', quantization: 'fp8', prompt: 0, completion: 0 }]; }""")
+    open_chat(page)
+    page.evaluate("() => { window.__fixture.settings.model = 'meta/muse-ember-1.1:free'; window.__fixture.send('settings', window.__fixture.settings); }")
+    change(page, """(s) => { s.options = { ...(s.options || {}), model: 'meta/muse-ember-1.1:free' };
+      s.stats = { ...(s.stats || {}), provider: 'openrouter', model: 'muse-ember-1.1:free' }; }""")
+    if not page.locator('[data-action="details-tab"][data-tab="activity"]').is_visible():
+        page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="activity"]').click()
+    expect(page.locator('#details-content .cost-tile').last).to_contain_text('бесплатно')
+    asked = page.evaluate("() => window.__fixture.calls.filter((c) => c.method === 'openrouter_endpoints').map((c) => c.args.model)")
+    assert "meta/muse-ember-1.1:free" in asked and "muse-ember-1.1:free" not in asked

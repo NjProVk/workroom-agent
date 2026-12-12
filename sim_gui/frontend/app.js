@@ -363,6 +363,9 @@
     if (usage && state.settings.show_message_tokens !== false && (usage.read || usage.written))
       parts.push(t("tokensUsage").replace("{read}", (usage.exact ? "" : "≈") + shortNumber(usage.read))
         .replace("{written}", shortNumber(usage.written)));
+    // What the answer cost on OpenRouter (worked out from its tokens for one from before prices were kept).
+    const cost = usage && state.settings.show_message_tokens !== false ? costs.answerCost(message) : null;
+    if (cost) parts.push(cost.exact && cost.usd === 0 ? t("costFree") : (cost.exact ? "" : "≈") + costs.money(cost.usd));
     return parts.join(" · ");
   }
   /* How much of the turn's prompts the server took from its cache and how much it read anew
@@ -401,8 +404,19 @@
     if (message?.usage?.tools !== 0) return "";
     return `<small class="tools-chip" title="${escape(t("noToolsHelp"))}">${escape(t("noTools"))}</small>`;
   }
+  /* The company that served the answer on OpenRouter and the precision it runs the model at ("FP8"). */
+  function providerChip(message) {
+    const usage = message?.usage;
+    if (!usage?.provider || state.settings.show_message_tokens === false) return "";
+    const precision = String(usage.quantization || "").toUpperCase();
+    const cost = costs.answerCost(message);
+    const lines = [t("providerChipTitle").replace("{provider}", usage.provider)];
+    if (precision) lines.push(t("precisionTitle").replace("{precision}", precision));
+    if (cost && !cost.exact) lines.push(t("costEstimatedTitle"));
+    return `<small class="provider-chip" title="${escape(lines.join("\n"))}">${escape([usage.provider, precision].filter(Boolean).join(" · "))}</small>`;
+  }
   function answerExtras(message, context) {
-    return toolsChip(message) + cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
+    return toolsChip(message) + providerChip(message) + cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
   }
   function shortNumber(value) {
     const number = Number(value) || 0;
@@ -826,6 +840,9 @@
   }
 
   const chatMedia = ChatMedia.create({ state, rpc, t, escape, icon });
+  // What a chat on OpenRouter costs: each answer, the chat, the next request (costs.js). Prices that
+  // arrive redraw the answers' lines and the side panel.
+  const costs = ChatCosts.create({ state, rpc, onPrices: () => { renderConversation(); renderActivity(); } });
 
   const numberFormats = new Map();
   function formatNumber(value) {
@@ -1004,7 +1021,7 @@
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
       state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool,
-      chatMedia.key(), state.current?.status].join(),
+      chatMedia.key(), state.current?.status, costs.version()].join(),
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
     media: (root, chat) => chatMedia.enhance(root, chat),
@@ -2897,6 +2914,36 @@
     }, 1000);
   }
 
+  /* The chat's cost so far (this turn's while it runs) and what the next request will cost: with
+     the server's cache still warm and read anew. Only for a chat on OpenRouter. */
+  function costTiles(context, running, stats) {
+    const chat = costs.chatCost();
+    if (!costs.openRouterChat() && !chat) return "";
+    const tile = (label, value, note, title = "") =>
+      `<div class="stat-tile cost-tile"${title ? ` title="${escape(title)}"` : ""}><span>${escape(t(label))}</span><strong>${escape(value)}</strong>${note ? `<small>${escape(note)}</small>` : ""}</div>`;
+    // While a turn runs its calls are priced as they end; the answer keeps the sum when it is done.
+    const live = running && typeof stats.cost_turn === "number" ? stats.cost_turn : null;
+    const turn = live != null ? t("costTurnNote").replace("{cost}", costs.money(live)) : "";
+    const total = chat || live != null ? (chat?.estimated ? "≈" : "") + costs.money((chat?.usd || 0) + (live || 0)) : "—";
+    const next = costs.nextRequest(context);
+    let nextValue = "—", nextNote = t("costNoPrices");
+    if (next?.free) {
+      nextValue = t("costFree");
+      nextNote = "";
+    } else if (next) {
+      const cold = costs.span(next.cold);
+      if (next.cached && next.warm) {
+        nextValue = "≈" + costs.span(next.cached);
+        nextNote = t("costNextWarm").replace("{cold}", cold);
+      } else {
+        nextValue = "≈" + cold;
+        nextNote = next.cached ? t("costNextCold").replace("{cached}", costs.span(next.cached)) : t("costNextNoCache");
+      }
+    }
+    return tile("costChat", total, turn || (chat?.estimated ? t("costEstimatedNote") : ""), chat?.estimated ? t("costEstimatedTitle") : "") +
+      tile("costNext", nextValue, nextNote, t("costNextHelp") + (next?.provider ? "\n" + t("providerChipTitle").replace("{provider}", next.provider) : ""));
+  }
+
   function renderActivity(target = $("#details-content")) {
     const stats = state.current?.stats || {};
     const changes = state.current?.changes;
@@ -2936,6 +2983,7 @@
       metric("tokensOut", (running ? "≈" : "") + formatNumber(stats.out_tok || 0)) +
       metric("tokensTotal", (stats.total_estimated || live ? "≈" : "") + formatNumber((stats.total_tok || 0) + live)) +
       metric("toolCallsTotal", formatNumber(toolCallCount())) +
+      costTiles(used, running, stats) +
       `</div>`);
     setMarkup(rest,
       serverSection() +

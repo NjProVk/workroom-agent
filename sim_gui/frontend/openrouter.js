@@ -99,7 +99,7 @@ window.OpenRouterSettings = (function openRouterSettings() {
       loading = true;
       renderSettings();
       try {
-        const answer = await rpc("openrouter_endpoints", { model });
+        const answer = await rpc("openrouter_endpoints", { model, fresh: true });  // asked for: a new list
         found = { model, endpoints: answer.endpoints || [], error: answer.ok ? "" : answer.error || "network", detail: answer.detail || "" };
       } catch (error) {
         found = { model, endpoints: [], error: "network", detail: error.message };

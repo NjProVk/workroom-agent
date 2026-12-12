@@ -24,6 +24,13 @@ All notable changes to Workroom Agent are listed here. The format follows
   `cache_control` at the top of the request, which its provider moves on with the conversation;
   `qwen/…` (Alibaba) gets a mark at the end of the system prompt and of the newest message. Other
   models, which cache by themselves, get nothing. Off as it comes, until checked on a paid model.
+- With OpenRouter, each answer says what it cost (OpenRouter's own figure, with the cache and the
+  provider's price counted, and the calls of subagents at work for it) and which company served
+  it, at what precision it runs the model (FP8, FP4…). An answer from before costs were kept is
+  worked out from its tokens and the model's prices, marked ≈. The side panel shows the chat's cost
+  (a running turn's as it grows) and what the next request will cost with the provider's cache
+  still warm and read anew. Settings → Statistics counts the cost by day, model and chat, from the
+  answers OpenRouter priced.
 
 ### Fixed
 

@@ -115,7 +115,7 @@ def _number(value):
 def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> dict:
     """The companies OpenRouter routes one model to, for Settings -> Model: each one's tag (what the
     request's provider.order and provider.only take), name, quantization, context, price per million
-    tokens in and out, uptime, and with a key its speed and latency. error: "model" (not an OpenRouter
+    tokens in and out (and read from or written to its cache), uptime, and with a key its speed and latency. error: "model" (not an OpenRouter
     model name), "unknown" (OpenRouter has no such model), "network" (with detail). The key goes to
     OpenRouter only, never into the answer."""
     model = str(model or "").strip()
@@ -141,7 +141,10 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
         if not isinstance(row, dict) or not str(row.get("tag") or "").strip():
             continue
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
-        per_token = {part: _number(pricing.get(part)) for part in ("prompt", "completion")}
+        # Per million tokens: in, out, read from the cache, written to it (None: not charged apart).
+        per_token = {name: _number(pricing.get(part)) for name, part in (
+            ("prompt", "prompt"), ("completion", "completion"),
+            ("cache_read", "input_cache_read"), ("cache_write", "input_cache_write"))}
         speed = row.get("throughput_last_30m") if isinstance(row.get("throughput_last_30m"), dict) else {}
         delay = row.get("latency_last_30m") if isinstance(row.get("latency_last_30m"), dict) else {}
         parameters = row.get("supported_parameters")

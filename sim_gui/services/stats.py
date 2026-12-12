@@ -2,8 +2,9 @@
 by day and by model, with the longest turns and the chats that used the most.
 
 Only what each answer already keeps is read: its time ("at"), how long the turn took ("elapsed"),
-and what the server counted ("usage": read, written, model calls, the cache). Answers from before
-these figures were kept count for time only. The main agent's turns are counted; subagents' own
+and what the server counted ("usage": read, written, model calls, the cache, and on OpenRouter the
+price, "cost", in dollars). Answers from before these figures were kept count for time only; a price
+is counted only where OpenRouter gave it (no estimate here). The main agent's turns are counted; subagents' own
 conversations are not.
 """
 from __future__ import annotations
@@ -37,9 +38,11 @@ def compute(sessions, days=30, today=None, top=10, day=None):
     local = (today or datetime.now().astimezone()).astimezone()
     start = (local - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
     keys = [(start + timedelta(days=offset)).date().isoformat() for offset in range(days)]
-    by_day = {key: {"day": key, "turns": 0, "read": 0, "written": 0, "seconds": 0.0, "cached": 0, "fresh": 0} for key in keys}
+    by_day = {key: {"day": key, "turns": 0, "read": 0, "written": 0, "seconds": 0.0, "cached": 0, "fresh": 0, "cost": 0.0}
+              for key in keys}
     by_model, by_chat, turns = {}, {}, []
-    total = {"chats": 0, "turns": 0, "read": 0, "written": 0, "seconds": 0.0, "calls": 0, "cached": 0, "fresh": 0, "lost": 0}
+    total = {"chats": 0, "turns": 0, "read": 0, "written": 0, "seconds": 0.0, "calls": 0, "cached": 0, "fresh": 0, "lost": 0,
+             "cost": 0.0, "priced": 0}
     for session in sessions:
         counted = False
         fallback_model = str((session.get("stats") or {}).get("model") or "")
@@ -56,13 +59,15 @@ def compute(sessions, days=30, today=None, top=10, day=None):
                 continue
             cached, fresh = cache_of(usage)
             lost = int(((usage.get("cache") or {}).get("lost")) or 0)
+            cost = usage.get("cost")
+            cost = float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
             model = str(message.get("model") or fallback_model or "—")
             key = moment.astimezone().date().isoformat()
             if day and key != day:
                 bar = by_day.get(key)
                 if bar is not None:  # the bars show the whole period
                     for name, amount in (("turns", 1), ("read", read), ("written", written), ("seconds", seconds),
-                                         ("cached", cached), ("fresh", fresh)):
+                                         ("cached", cached), ("fresh", fresh), ("cost", cost or 0.0)):
                         bar[name] += amount
                 continue
             for row in [total, by_day.get(key)]:
@@ -74,17 +79,20 @@ def compute(sessions, days=30, today=None, top=10, day=None):
                 row["seconds"] += seconds
                 row["cached"] += cached
                 row["fresh"] += fresh
+                row["cost"] += cost or 0.0
             total["calls"] += int(usage.get("calls") or 0)
+            total["priced"] += cost is not None
             total["lost"] += lost
             entry = by_model.setdefault(model, {"model": model, "turns": 0, "read": 0, "written": 0, "seconds": 0.0,
-                                                "cached": 0, "fresh": 0, "slips": 0})
+                                                "cached": 0, "fresh": 0, "slips": 0, "cost": 0.0})
             chat = by_chat.setdefault(session["id"], {"id": session["id"], "title": session.get("title") or "",
-                                                      "turns": 0, "read": 0, "written": 0, "seconds": 0.0})
+                                                      "turns": 0, "read": 0, "written": 0, "seconds": 0.0, "cost": 0.0})
             for row in (entry, chat):
                 row["turns"] += 1
                 row["read"] += read
                 row["written"] += written
                 row["seconds"] += seconds
+                row["cost"] += cost or 0.0
             entry["cached"] += cached
             entry["fresh"] += fresh
             # Words in a script the reader does not use (Settings -> Experimental), found or taken out.
@@ -97,6 +105,7 @@ def compute(sessions, days=30, today=None, top=10, day=None):
             total["chats"] += 1
     for row in [total, *by_day.values(), *by_model.values(), *by_chat.values()]:
         row["seconds"] = round(row["seconds"], 1)
+        row["cost"] = round(row["cost"], 6)
     for row in by_model.values():
         # Written tokens per second of the turns' wall-clock time: tools and waits included.
         row["speed"] = round(row["written"] / row["seconds"], 1) if row["seconds"] else 0

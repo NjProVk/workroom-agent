@@ -254,8 +254,18 @@ def usage_of(data):
         completion = usage.get("completion_tokens")
         details = usage.get("prompt_tokens_details")
         cached = details.get("cached_tokens") if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int) else None
-        return {"prompt": usage["prompt_tokens"], "completion": completion if isinstance(completion, int) else 0,
-                "cached": cached, "fresh": usage["prompt_tokens"] - cached if cached is not None else None}
+        found = {"prompt": usage["prompt_tokens"], "completion": completion if isinstance(completion, int) else 0,
+                 "cached": cached, "fresh": usage["prompt_tokens"] - cached if cached is not None else None}
+        # OpenRouter: what the call cost (in dollars, its cache and the provider's price counted),
+        # what it wrote into the cache, and the company that served it.
+        if isinstance(usage.get("cost"), (int, float)) and not isinstance(usage.get("cost"), bool):
+            found["cost"] = float(usage["cost"])
+        written = details.get("cache_write_tokens") if isinstance(details, dict) else None
+        if isinstance(written, int) and written > 0:
+            found["cache_write"] = written
+        if isinstance(data.get("provider"), str) and data["provider"].strip():
+            found["provider"] = data["provider"].strip()[:80]
+        return found
     return None
 
 

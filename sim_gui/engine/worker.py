@@ -146,6 +146,10 @@ class Worker:
         self.guard = TurnGuard(self)
         # What the main agent's model calls of this turn read and wrote, as the server counted it.
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
+        # What this turn's model calls cost, as OpenRouter counts it (dollars; subagents and the
+        # compactor too), how many it priced, and the company that served the main agent.
+        self.turn_cost = {"usd": 0.0, "calls": 0}
+        self.turn_provider = ""
         # Each of this turn's model calls: how much of its prompt came from the server's cache, and
         # what the server held after the agent's last call (None: no call yet in this engine).
         self.turn_cache = []
@@ -458,6 +462,7 @@ class Worker:
     def on_usage(self, usage):
         """The server's counts for one model call: the context meter, and how much of the prompt it
         took from its cache (the chat's own agent only; each answer shows it)."""
+        self.add_cost(usage.get("cost"))
         self.server_context(usage["prompt"], usage["completion"])
         from sim_gui.engine.subagents import CURRENT_SUBAGENT, SIDE_REQUEST
         from agent_sim.core.summarize import SUMMARIZING
@@ -482,8 +487,21 @@ class Worker:
                 row["restored"] = restored  # loaded back from the server's disk before this call
             self.turn_cache.append(row)
         self.turn_speed = usage.get("speed") or self.turn_speed
+        self.turn_provider = usage.get("provider") or self.turn_provider
         self.cache_held = (usage.get("prompt") or 0) + (usage.get("completion") or 0)
         self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
+
+    def add_cost(self, cost):
+        """One model call's price (OpenRouter's figure): the turn's sum while a turn runs, shown as it
+        grows; a call after the turn (a subagent still at work) is added to the last answer."""
+        if not isinstance(cost, (int, float)) or isinstance(cost, bool) or cost < 0:
+            return
+        if self.meter is None:
+            emit("extra_cost", {"usd": round(float(cost), 8)})
+            return
+        self.turn_cost["usd"] += float(cost)
+        self.turn_cost["calls"] += 1
+        emit("telemetry", {"cost_turn": round(self.turn_cost["usd"], 8)})
 
     def read_commands(self, commands):
         for line in commands:
@@ -1429,6 +1447,9 @@ class Worker:
         self.set_planning(planning)
         self.guard.start_turn()
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
+        self.turn_cost = {"usd": 0.0, "calls": 0}
+        self.turn_provider = ""
+        emit("telemetry", {"cost_turn": None})
         self.turn_cache = []
         self.turn_speed = 0
         self.script_notes = []
@@ -1646,6 +1667,9 @@ class Worker:
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),
+                                # What the turn cost, as OpenRouter counted it, and who served it.
+                                **({"cost": round(self.turn_cost["usd"], 8)} if self.turn_cost["calls"] else {}),
+                                **({"provider": self.turn_provider} if self.turn_provider else {}),
                                 **({"slips": slips} if slips else {}),
                                 # How many tools the agent called: an answer that reports work after
                                 # none is marked on the page (a model can make such a report up).
