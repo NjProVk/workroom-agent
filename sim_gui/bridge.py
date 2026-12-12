@@ -25,7 +25,7 @@ from .webhooks import WebhookServer
 from .schemes import SchemeRunner
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
-from .services import workspace, worktrees
+from .services import answer_extras, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
@@ -127,6 +127,8 @@ QUESTION_TIMEOUT = ("SYSTEM EVENT: The user did not answer within {minutes} min 
                     "yourself from what you know, continue the task, and say in your final answer which assumption you made.")
 # An automatic notification is skipped when the agent sent one this recently.
 NOTIFIED_RECENTLY = 90
+# What a proxy is checked with (Settings -> Proxies): a small page that says the address it saw.
+PROXY_CHECK_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 # How long OpenRouter's list of a model's companies and prices is used before it is asked again (s).
 PRICE_LIST_AGE = 1800
 # Several chats at once from the sidebar: what can be done to them.
@@ -327,6 +329,10 @@ class Bridge(QObject):
         # The chat's figures (an answer's precision, the next message's price) ask often; the list
         # changes slowly.
         self.price_lists = {}
+        self.proxy_error = ""
+        # The user's proxies on 127.0.0.1 (Settings -> Proxies): listening from the start, so a chat's
+        # engine and the browser find them.
+        self.start_proxies()
         self.fallback_chats = set()  # chats on the fallback model until the main server answers again
         # Commands for the page (from the tray) while no window is open: they wait for it.
         self.page_queue = []
@@ -555,6 +561,8 @@ class Bridge(QObject):
         # Keys of other models travel apart from the options, which chats save.
         options["external_agents"] = external_models.for_worker(options.get("external_agents"))
         options["research_services"] = research.services_for_worker(options.get("research_services"))
+        # The proxies by name and address on this computer: their logins stay with the app.
+        options["proxies"] = proxies.for_engine(self.settings.values.get("proxies") or [])
         return options
 
     def restart_options(self):
@@ -1719,6 +1727,11 @@ class Bridge(QObject):
                     file = workspace.read_file(str(root), relative)
                     results.append({"path": relative, "size": file["size"]})
                 self.reply(identifier, results)
+            elif method == "paths_exist":
+                # Inline code in an answer that names a file is a link only when the file is there.
+                project = self.session(args["id"])["project"]
+                paths = [str(path)[:300] for path in (args.get("paths") or [])[:200]]
+                self.background(identifier, lambda: workspace.existing(project, paths))
             elif method in {"files", "read_file", "diff", "git_status"}:
                 project = self.session(args["id"])["project"] if args.get("id") else args["project"]
                 if not args.get("id") and str(Path(project).resolve()) != str(Path(self.settings.values["default_project"]).resolve()):
@@ -1755,6 +1768,12 @@ class Bridge(QObject):
                 else:
                     self.background(identifier, lambda: providers.openrouter_endpoints(model, key),
                                     lambda found: self.keep_price_list((model, bool(key)), found))
+            elif method == "proxy_save":
+                self.reply(identifier, self.proxy_save(args))
+            elif method == "proxy_remove":
+                self.reply(identifier, self.proxy_remove(args))
+            elif method == "proxy_check":
+                self.background(identifier, lambda: self.proxy_check(args))
             elif method == "setup_detect":
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":
@@ -2612,6 +2631,94 @@ class Bridge(QObject):
             return True
         self.retries.pop(sid, None)
         return False
+
+    # The user's proxies -------------------------------------------------------------------------
+    def start_proxies(self):
+        """Each saved proxy listens on its port of 127.0.0.1; a port that was taken meanwhile is
+        replaced, and the new one kept (the engines then start again with it)."""
+        from sim_gui.services.proxy_relay import RELAY
+        from sim_gui.services import terminal
+        rows = self.settings.values.get("proxies") or []
+        try:
+            ports = RELAY.apply(proxies.relay_rows(rows)) if rows or RELAY.loop is not None else {}
+        except Exception as exc:
+            self.proxy_error = str(exc)[:300]
+            ports = {}
+        changed = False
+        for entry in rows:
+            port = ports.get(entry["id"], 0)
+            if port and port != entry.get("local_port"):
+                entry["local_port"], changed = port, True
+        if changed:
+            self.settings.keep()
+        # The app's own console follows the proxy chosen for commands, as the agent's commands do.
+        terminal.EXTRA_ENV.clear()
+        terminal.EXTRA_ENV.update(proxies.console_env(proxies.for_engine(rows)))
+
+    def proxy_change(self, change):
+        before = self.restart_options()
+        rows = [dict(row) for row in self.settings.values.get("proxies") or []]
+        result = change(rows)
+        self.settings.values["proxies"] = rows
+        self.settings.keep()
+        self.start_proxies()
+        if before != self.restart_options():
+            self.configuration_revision += 1  # engines start again with the new addresses
+        public = self.settings.public()
+        self.notify("settings", public)
+        return {**(result or {}), "proxies": public["proxies"]}
+
+    def proxy_save(self, args):
+        """A proxy added or changed (Settings -> Proxies). A line pasted whole fills its parts; a
+        login left empty keeps the saved one."""
+        entry = dict(args.get("proxy") or {})
+        pasted = proxies.parse(args.get("paste") or "")
+        username, password = args.get("username"), args.get("password")
+        if pasted:
+            entry.update({key: pasted[key] for key in ("kind", "host", "port") if pasted.get(key)})
+            if pasted.get("username") or pasted.get("password"):
+                username, password = pasted["username"], pasted["password"]
+
+        def change(rows):
+            from sim_gui.services.proxy_relay import RELAY
+            kept = proxies.clean(entry, rows, RELAY.ports.values())
+            proxies.set_login(kept, username, password, bool(args.get("clear_login")))
+            index = next((i for i, row in enumerate(rows) if row["id"] == kept["id"]), None)
+            if index is None:
+                rows.append(kept)
+            else:
+                rows[index] = kept
+            for row in rows:  # one default for each use
+                if row is not kept:
+                    row["defaults"] = [use for use in row.get("defaults") or [] if use not in kept["defaults"]]
+            return {"id": kept["id"]}
+        return self.proxy_change(change)
+
+    def proxy_remove(self, args):
+        def change(rows):
+            gone = next((row for row in rows if row["id"] == args.get("id")), None)
+            if gone is not None:
+                proxies.forget(gone)
+                rows.remove(gone)
+        return self.proxy_change(change)
+
+    def proxy_check(self, args):
+        """Whether a proxy works: a request through its relay, and the address the sites see."""
+        import urllib.request
+        entry = next((row for row in self.settings.values.get("proxies") or [] if row["id"] == args.get("id")), None)
+        if entry is None or not entry.get("local_port"):
+            return {"ok": False, "error": "proxyNotRunning"}
+        url = proxies.local_url(entry)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": url, "https": url}))
+        try:
+            with opener.open(urllib.request.Request(PROXY_CHECK_URL, headers={"User-Agent": "WorkroomAgent"}), timeout=20) as answer:
+                text = answer.read(4096).decode("utf-8", "replace")
+        except Exception as exc:
+            reason = getattr(exc, "read", None)
+            detail = (reason().decode("utf-8", "replace") if callable(reason) else str(getattr(exc, "reason", exc)))
+            return {"ok": False, "error": "proxyFailed", "detail": detail.strip()[:300]}
+        found = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+        return {"ok": True, "ip": found.get("ip", ""), "country": found.get("loc", "")}
 
     def keep_price_list(self, kept_as, found):
         """kept_as: (model, whether the key went along: with it the list has each company's speed)."""
@@ -3864,6 +3971,11 @@ class Bridge(QObject):
             continued = next((row for row in reversed(session["messages"]) if row.get("continued")), None)
             if continued is not None and mend_continuation(continued):
                 self.published.pop(identifier, None)  # text the page already has changed: it takes the chat whole
+            # What the agent added for the user at the answer's end (a suggested next message, a
+            # choice): taken out of the text, kept on the answer (Settings -> Experimental).
+            answer = session["messages"][-1] if session["messages"] and session["messages"][-1]["role"] == "assistant" else None
+            if answer is not None and answer_extras.apply(answer):
+                self.published.pop(identifier, None)
         if event["type"] == "turn_finished":
             failure = self.network_failed.pop(identifier, None)
             if failure:
@@ -4069,6 +4181,8 @@ class Bridge(QObject):
                                           day=str(args.get("day") or "")[:10] or None)
 
     def close(self):
+        from sim_gui.services.proxy_relay import RELAY
+        RELAY.close()
         self.flush_timer.stop()
         self.ui_timer.stop()
         self.storage_timer.stop()

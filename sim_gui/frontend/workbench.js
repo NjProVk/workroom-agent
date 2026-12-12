@@ -122,15 +122,10 @@ window.Workbench = (function workbench() {
         const kind = ["error", "goal", "bookmark", "user"].find((name) => marks.includes(name));
         rows.push(`<button class="outline-mark ${kind}" style="top:${at}%" data-action="outline-jump" data-message="${escape(message.id)}" title="${escape(t("outline_" + kind) + (snippetOf(message) ? ": " + snippetOf(message) : ""))}" aria-label="${escape(t("outline_" + kind))}"></button>`);
       }
-      const view = `<span class="outline-view" style="top:${(100 * scroller.scrollTop) / total}%;height:${Math.max(3, (100 * height) / total)}%"></span>`;
-      Transcript.markup(strip, view + rows.join(""));
+      // Marks only: the chat's own scrollbar beside them shows where the view is (a band of the
+      // outline's own there looked like a second scrollbar).
+      Transcript.markup(strip, rows.join(""));
     }
-    document.addEventListener("scroll", (event) => {
-      if (event.target?.id === "conversation-scroll" && !$("#chat-outline").classList.contains("hidden")) {
-        const view = $("#chat-outline .outline-view"), scroller = event.target;
-        if (view) view.style.top = (100 * scroller.scrollTop) / Math.max(1, scroller.scrollHeight) + "%";
-      }
-    }, true);
     addEventListener("resize", renderOutline);
 
     /* -- Settings profiles --------------------------------------------------------------------- */

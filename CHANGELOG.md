@@ -31,9 +31,31 @@ All notable changes to Workroom Agent are listed here. The format follows
   (a running turn's as it grows) and what the next request will cost with the provider's cache
   still warm and read anew. Settings → Statistics counts the cost by day, model and chat, from the
   answers OpenRouter priced.
+- Settings → Proxies (under Tools): the user's proxies (HTTP, HTTPS or SOCKS5), each with its login
+  kept like the API key and an address on this computer (127.0.0.1) that the agent, the browser and
+  commands use with no password; the app's relay logs in to the real proxy. The agent knows each
+  proxy by its name, note and local address only. A proxy can be the default for the agent's HTTP
+  tools, for the browser, and for commands and the Console tab (HTTP_PROXY and HTTPS_PROXY for
+  commands only, never for the app's own requests to its model). A proxy line pasted whole fills
+  the form, and Check shows the address sites see. The browser gets the relay as a plain HTTP proxy
+  with no login, so its own relay is not started, and a relay never leads back to one of the app's
+  own: no circle of connections.
+- Settings → Experimental: at an answer's end the agent may suggest the message you will probably
+  send next, shown greyed out in the empty message box, where Tab puts it in to send or change; and
+  it may offer a choice (a short question with two to four answers) as a card of buttons over the
+  message box, where a click sends the answer as your message and any message you send takes the
+  card away. Both come in the same answer, with no extra request; the marks never show in the
+  answer, nor while it is written. Off as they come.
 
 ### Fixed
 
+- A file name in an answer is a link only when the project has that file (or the chat changed it):
+  names an answer only mentions, such as files on another server, are plain code, not links that
+  led nowhere.
+- The chat's outline draws only its marks beside the chat's scrollbar: its own band of the view
+  beside the scrollbar looked like a second one. The context breakdown block keeps its figures when
+  a count fails or is not there yet (the failure is said under them) and is drawn anew only when its
+  own figures change: it folded to one line and opened again while the agent worked.
 - A model server's refusal is waited out instead of argued with. A request refused for too many
   requests (429), for a busy or failing server (5xx) or for no connection is asked again as it was,
   after 5, 10, 20 and 30 seconds, or as long as the server asks for. The answer shows one line,
@@ -77,8 +99,10 @@ All notable changes to Workroom Agent are listed here. The format follows
   commands window cuts a long command with an ellipsis instead of pushing its buttons out of the
   window; the Changes tab shows each file's name whole with its folder under it, cut at its start,
   so files deep in one folder are told apart; prompt cards fit a small Settings window.
-- A tool group (and a finished answer's folded work log) shows a failed or stopped call instead of
-  a check mark, and “Stopped” is no longer green. A subagent's tab over the chat shows when it
+- A tool group (and a finished answer's folded work log) says how its calls went: a check when all
+  went through; when some failed or were stopped, how many went through and how many did not, side
+  by side (“✓ 28 ⚠ 1”); the warning alone only when no call went through. “Stopped” is no longer
+  green. A subagent's tab over the chat shows when it
   failed, ran out of time or was stopped, and turns amber when no token came for a while; two
   subagents of one name have a tab each (pinning one pinned both).
 - A long address or path breaks inside an error box instead of running out of it and widening the

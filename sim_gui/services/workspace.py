@@ -39,6 +39,18 @@ def inside(project: str, relative: str = "") -> Path:
     return path
 
 
+def existing(project: str, paths: list[str]) -> dict[str, bool]:
+    """Which of these paths are files in the project (the chat's file links: a name an answer only
+    mentions, such as a file on another server, is no link). A path outside it is not one."""
+    found = {}
+    for path in paths[:200]:
+        try:
+            found[path] = inside(project, str(path)).is_file()
+        except (OSError, ValueError, RuntimeError):
+            found[path] = False
+    return found
+
+
 def list_directory(project: str, relative: str = "") -> list[dict]:
     root = Path(project).resolve(strict=True)
     directory = inside(project, relative)

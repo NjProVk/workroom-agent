@@ -224,6 +224,12 @@ DEFAULTS = {
     "compact_through_cache": False,
     # Experimental: cache marks for Claude and Qwen through OpenRouter (agent_sim/core/prompt_cache.py).
     "prompt_cache_marks": False,
+    # Experimental: at an answer's end the agent may suggest the user's next message (Tab puts it in
+    # the message box) and offer a choice as buttons (sim_gui/services/answer_extras.py).
+    "suggest_next": False, "answer_choices": False,
+    # Settings -> Proxies: the user's proxies, each with its login in the system's store and a port on
+    # this computer the agent uses instead (sim_gui/services/proxies.py, proxy_relay.py).
+    "proxies": [],
     # Experimental: keys, tokens and passwords are replaced by placeholders in what a model is sent,
     # and put back in what it answers. "off", "cloud" (models outside this computer and its local
     # network) or "all" (local models too); the user's own words to hide, one per line.
@@ -333,7 +339,7 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
 MANAGED_KEYS = {"defaults_seen",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
-                "webhooks_public_url", "model_servers", "web_render_key_at"}
+                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -569,6 +575,8 @@ class Settings:
                                         "has_key": bool(row.get("protected_key")),
                                         "changed": any(current.get(key) != value for key, value in row["values"].items())}
                                        for row in self.values["settings_profiles"]]
+        from sim_gui.services import proxies
+        values["proxies"] = proxies.public(self.values.get("proxies") or [])
         values["has_telegram_token"] = bool(self.values.get("protected_telegram_token"))
         values["has_web_render_key"] = bool(self.values.get("protected_web_render_key"))
         parser = configparser.ConfigParser(interpolation=None)

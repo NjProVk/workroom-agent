@@ -1039,6 +1039,11 @@ def without_secrets(environment) -> Dict[str, str]:
             if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
 
 
+# What a host program adds to every command's environment (a desktop app: the proxy the user chose
+# for commands, as an address on this computer). Commands only: not the engine's own requests.
+COMMAND_ENV: Dict[str, str] = {}
+
+
 def _build_env(extra: Optional[Dict[str, str]]) -> Dict[str, str]:
     env = without_secrets(os.environ)
     env.update({
@@ -1070,6 +1075,7 @@ def _build_env(extra: Optional[Dict[str, str]]) -> Dict[str, str]:
         "HF_HUB_DISABLE_PROGRESS_BARS": "1",
     })
     # CI=1 is deliberately NOT set: Yarn Berry turns on immutable installs and `yarn add` breaks.
+    env.update(COMMAND_ENV)
     if extra:
         for key, value in extra.items():
             if value is None:

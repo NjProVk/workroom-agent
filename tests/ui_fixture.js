@@ -1079,6 +1079,34 @@
               { tag: "meta", name: "Meta", quantization: "fp8", context: 128000, prompt: 0, completion: 0, uptime: 97.2, throughput: 186, latency: 2.3, tools: true },
             ] };
           break;
+        case "proxy_save": {
+          // Settings -> Proxies: kept like the app keeps it, with an address on 127.0.0.1 and no login shown.
+          const rows = window.__fixture.settings.proxies = window.__fixture.settings.proxies || [];
+          const entry = { ...args.proxy };
+          const pasted = (args.paste || "").match(/^(\w+):\/\/(?:([^:@]+):([^@]+)@)?([^:]+):(\d+)$/);
+          if (pasted) Object.assign(entry, { kind: pasted[1].replace("socks5h", "socks5"), host: pasted[4], port: Number(pasted[5]) });
+          if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(entry.name || "")) throw new Error("proxyBadName");
+          const old = rows.find((row) => row.id === entry.id);
+          const kept = { ...old, ...entry, id: entry.id || "p" + (rows.length + 1), port: Number(entry.port),
+            url: old?.url || `http://127.0.0.1:${47920 + rows.length}`,
+            has_login: !!(old?.has_login || args.username || args.password || pasted?.[2]) && !args.clear_login,
+            username: pasted?.[2] || args.username || old?.username || "" };
+          if (old) rows[rows.indexOf(old)] = kept; else rows.push(kept);
+          for (const row of rows) if (row !== kept) row.defaults = (row.defaults || []).filter((use) => !kept.defaults.includes(use));
+          result = { id: kept.id, proxies: rows };
+          break;
+        }
+        case "paths_exist":
+          // Which named files the project has: all of them, but those a test lists as missing.
+          result = Object.fromEntries((args.paths || []).map((path) => [path, !(window.__fixtureMissingFiles || []).includes(path)]));
+          break;
+        case "proxy_remove":
+          window.__fixture.settings.proxies = (window.__fixture.settings.proxies || []).filter((row) => row.id !== args.id);
+          result = { proxies: window.__fixture.settings.proxies };
+          break;
+        case "proxy_check":
+          result = { ok: true, ip: "203.0.113.7", country: "US" };
+          break;
         case "voice_transcribe":
           result = { text: window.__fixture.voiceText || "распознанный текст" };
           break;

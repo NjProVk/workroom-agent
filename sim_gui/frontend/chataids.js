@@ -36,13 +36,16 @@ window.ChatAids = (function chatAids() {
   }
   const attr = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-  /* Inline code that names a file, and links to a relative path, become links into the project. */
-  function linkPaths(html) {
+  /* Inline code that names a file, and links to a relative path, become links into the project.
+     known(path): true when the file is there (or the chat changed it), false when it is not, null
+     while that is asked (shown as plain code until then): a name an answer only mentions, such as
+     a file on another server, is no link. */
+  function linkPaths(html, known = () => true) {
     let result = html.replace(/(<pre[^>]*>)?<code>([^<]{1,300})<\/code>/g, (whole, pre, inner) => {
       if (pre) return whole;
       const text = inner.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
       const found = pathOf(text);
-      return found ? `<code class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}" title="${attr(found.path)}">${inner}</code>` : whole;
+      return found && known(found.path) ? `<code class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}" title="${attr(found.path)}">${inner}</code>` : whole;
     });
     result = result.replace(/<a href="([^"]+)"([^>]*)>/g, (whole, href, rest) => {
       const raw = href.replace(/&amp;/g, "&");
@@ -54,7 +57,7 @@ window.ChatAids = (function chatAids() {
         decoded = decodeURIComponent(decoded);
       } catch {}
       const found = pathOf(decoded);
-      return found ? `<a href="#" class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}"${rest}>` : whole;
+      return found && known(found.path) ? `<a href="#" class="path-link" data-action="open-path" data-path="${attr(found.path)}" data-line="${found.line}"${rest}>` : whole;
     });
     return result;
   }
@@ -137,6 +140,33 @@ window.ChatAids = (function chatAids() {
         return value.slice(project.length + 1);
       return value;
     }
+    /* Whether a path an answer names is a file of the project: asked of the app in batches, kept
+       per chat folder; an answer is drawn again once the answers are in. */
+    const present = new Map();
+    let asking = new Set(), askTimer = 0, version = 0;
+    function known(path) {
+      if (changed(path)) return true;
+      const project = String(state.current?.project || "");
+      const key = project + "\n" + relative(path);
+      if (present.has(key)) return present.get(key);
+      if (state.current?.id) {
+        asking.add(relative(path));
+        if (!askTimer) askTimer = setTimeout(ask, 60);
+      }
+      return null;
+    }
+    function ask() {
+      askTimer = 0;
+      const paths = [...asking], session = state.current;
+      asking = new Set();
+      if (!paths.length || !session?.id) return;
+      host.rpc("paths_exist", { id: session.id, paths }).then((found) => {
+        for (const path of paths) present.set(String(session.project || "") + "\n" + path, !!found?.[path]);
+        version += 1;
+        host.redraw?.();
+      }).catch(() => {});
+    }
+
     /* The chat's change of that file, if it made one: its path as the changes list has it. */
     function changed(path) {
       const want = relative(path).replace(/\\/g, "/").toLowerCase();
@@ -243,6 +273,6 @@ window.ChatAids = (function chatAids() {
       }
     }
 
-    return { quote, hideQuote, relative, changed, key, ordered, bindDrag, pathOf, linkPaths };
+    return { quote, hideQuote, relative, changed, key, ordered, bindDrag, pathOf, linkPaths, known, pathsVersion: () => version };
   } };
 })();

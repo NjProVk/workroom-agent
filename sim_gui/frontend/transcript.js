@@ -519,6 +519,22 @@ window.Transcript = (() => {
       }
     }
 
+    /* How a group's calls went: a check when they all went through; when some failed or were
+       stopped, how many went through and how many did not, side by side ("✓ 28 ⚠ 1": one failed
+       call of 29 is not a failed group); the warning, or the stop, alone when none went through.
+       check: false leaves a lone check out (a folded log says nothing when all went well). */
+    function outcome(states, check = true) {
+      const total = states.length, failed = states.filter((state) => state === "error").length;
+      const stopped = states.filter((state) => state === "interrupted").length;
+      if (total && failed === total) return `<span class="sequence-failed" title="${escape(t("toolGroupAllFailed"))}">${icon("alert")}</span>`;
+      if (total && stopped === total) return `<span class="sequence-stopped" title="${escape(t("toolGroupStopped"))}">${icon("stop")}</span>`;
+      const count = (kind, number, key, glyph) => number
+        ? `<span class="sequence-partial ${kind}" title="${escape(t(key).replace("{count}", number).replace("{total}", total))}">${icon(glyph)}${number}</span>` : "";
+      if (!failed && !stopped) return check ? icon("check") : "";
+      return count("ok", total - failed - stopped, "toolGroupSomeOk", "check") +
+        count("failed", failed, "toolGroupSomeFailed", "alert") + count("stopped", stopped, "toolGroupSomeStopped", "stop");
+    }
+
     /* Steps the app adds itself are named in the reader's language; tools keep their names. */
     function toolTitle(name) {
       const title = t("tool_" + name);
@@ -652,10 +668,8 @@ window.Transcript = (() => {
         markup(
           node.firstElementChild,
           `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
-            // Finished: a check only when every call went through; a failed or cut-off call shows here.
-            : tools.some((item) => item.block.state === "error") ? `<span class="sequence-failed" title="${escape(t("toolGroupFailed"))}">${icon("alert")}</span>`
-              : tools.some((item) => item.block.state === "interrupted") ? `<span class="sequence-stopped" title="${escape(t("toolGroupStopped"))}">${icon("stop")}</span>`
-                : icon("check")}</span>${icon("chevron-down")}`,
+            // Finished: how its calls went (all through, some failed or stopped, or none through).
+            : outcome(tools.map((item) => item.block.state))}</span>${icon("chevron-down")}`,
         );
         node._pending = { group, message, context };
         fillSequence(node);
@@ -779,8 +793,7 @@ window.Transcript = (() => {
         if (tools) parts.push(toolCount(tools));
         // Folded, it still says when a call failed or was stopped (as the open groups do).
         const states = early.flatMap((group) => group.type === "sequence" ? group.blocks.filter((item) => item.block.type === "tool").map((item) => item.block.state) : []);
-        const trouble = states.includes("error") ? `<span class="sequence-failed" title="${escape(t("toolGroupFailed"))}">${icon("alert")}</span>`
-          : states.includes("interrupted") ? `<span class="sequence-stopped" title="${escape(t("toolGroupStopped"))}">${icon("stop")}</span>` : "";
+        const trouble = states.some((state) => state === "error" || state === "interrupted") ? outcome(states, false) : "";
         markup(work.firstElementChild, `${icon("activity")}<span class="work-label">${escape(parts.join(" · "))}</span>${trouble}${icon("chevron-down")}`);
         work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
         fillWork(work);

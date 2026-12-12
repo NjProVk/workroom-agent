@@ -84,6 +84,13 @@ def embedded_session(base, registry):
             registry.update(session=self, loop=asyncio.get_running_loop())
 
         async def initialize(self, *positional, **kwargs):
+            # The proxy chosen for the browser in Settings -> Proxies, when the agent names none.
+            chosen = os.environ.get("AGENT_SIM_BROWSER_PROXY", "")
+            if chosen:
+                if positional and not str(positional[0] or "").strip():
+                    positional = (chosen, *positional[1:])
+                elif not positional and not str(kwargs.get("proxy_string") or "").strip():
+                    kwargs["proxy_string"] = chosen
             # The embedded GUI view replaces a separate visible Chromium window.
             asked = positional[1] if len(positional) >= 2 else kwargs.get("headless", False)
             if len(positional) >= 2:

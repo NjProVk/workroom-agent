@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "prompt_cache_marks", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"];
+    const SWITCHES = ["compact_through_cache", "prompt_cache_marks", "suggest_next", "answer_choices", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -64,6 +64,12 @@ window.ExperimentalSettings = (function experimentalSettings() {
        OpenRouter. A switch and nothing else. */
     function cacheMarks(draft) {
       return experiment("prompt_cache_marks", "layers", "cacheMarksTitle", "cacheMarksHelp", !!draft.prompt_cache_marks, () => "");
+    }
+
+    /* At an answer's end: the user's next message suggested (Tab puts it in), and a choice as buttons. */
+    function answerExtras(draft) {
+      return experiment("suggest_next", "edit", "suggestNextTitle", "suggestNextHelp", !!draft.suggest_next, () => "") +
+        experiment("answer_choices", "check", "answerChoicesTitle", "answerChoicesHelp", !!draft.answer_choices, () => "");
     }
 
     /* Keys, tokens and passwords replaced by placeholders in what a model is sent and put back in
@@ -124,7 +130,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
     function page(indexing = false) {
       const draft = state.settingsDraft;
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
-        cacheSummary(draft) + cacheMarks(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
+        cacheSummary(draft) + cacheMarks(draft) + answerExtras(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
         webRender(draft);
     }
 

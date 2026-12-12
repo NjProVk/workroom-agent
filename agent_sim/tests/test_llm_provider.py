@@ -20,10 +20,12 @@ class TestIsOpenrouterHost:
 
 class TestBuildChatExtraBody:
     def test_openrouter_think_uses_object(self):
-        body = build_chat_extra_body(True, host=OPENROUTER)
-        assert body["reasoning"] == {"effort": "high"}
-        assert isinstance(body["reasoning"], dict)
-        assert body["usage"] == {"include": True}
+        # The depth chosen in the settings goes out (it was always "high"), whatever the machine's config says.
+        for effort in ("high", "low"):
+            with patch("agent_sim.core.config.get_settings", return_value=Settings(ollama_host=OPENROUTER, reasoning_effort=effort)):
+                body = build_chat_extra_body(True, host=OPENROUTER)
+            assert body["reasoning"] == {"effort": effort}
+            assert body["usage"] == {"include": True}
 
     def test_openrouter_no_think(self):
         body = build_chat_extra_body(False, host=OPENROUTER)

@@ -777,6 +777,11 @@ class Worker:
         sys.path.insert(0, str(engine.parent))
         os.environ.update(AGENT_SIM_FILES_BASE_PATH=str(project), MCP_FILES_BASE_DIR=str(project),
                           AGENT_SIM_PROJECT_FILE=str(project_file))
+        # Settings -> Proxies: the agent's commands go through the proxy chosen for them.
+        from agent_sim.tools import console_tools
+        from sim_gui.services.proxies import console_env
+        console_tools.COMMAND_ENV.clear()
+        console_tools.COMMAND_ENV.update(console_env(options.get("proxies") or []))
         # One id for the chat's requests to OpenRouter across engine starts: the chat stays with the
         # provider that holds it in its cache (a new engine used to start a new session).
         from sim_gui.engine.turn_support import chat_session_id
@@ -1341,6 +1346,14 @@ class Worker:
         if self.options.get("project_notes", True) and self.desktop_tools.has_tools:
             parts.append(("memory:notes", notes_hint(self.project, included)))
         parts.append(("memory:notebook", self.desktop_tools.notebook_hint()))
+        from sim_gui.services.answer_extras import CHOICES_NOTE, SUGGEST_NOTE
+        if self.options.get("suggest_next"):
+            parts.append(("system", SUGGEST_NOTE))
+        if self.options.get("answer_choices"):
+            parts.append(("system", CHOICES_NOTE))
+        from sim_gui.services.proxies import agent_note
+        if agent_note(self.options.get("proxies") or []):
+            parts.append(("system", agent_note(self.options.get("proxies") or [])))
         if self.desktop_tools.research is not None:
             parts.append(("system", self.desktop_tools.research.prompt()))
         if self.desktop_tools.library_hint():

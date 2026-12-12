@@ -97,6 +97,10 @@ def shell_command(kind="auto"):
     return [found, "-c", BASH_LOOP], "bash"
 
 
+# Added to a console's environment when it starts: the proxy chosen for commands, as an address on
+# this computer (sim_gui/services/proxies.py). The app sets it; no login is ever in it.
+EXTRA_ENV: dict = {}
+
 class Terminal:
     def __init__(self, cwd, shell="auto", on_event=None):
         self.cwd = str(Path(cwd))
@@ -122,6 +126,7 @@ class Terminal:
             environment = {name: value for name, value in os.environ.items()
                            if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
             environment.update({"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "TERM": "dumb", "NO_COLOR": "1"})
+            environment.update(EXTRA_ENV)  # the proxy chosen for commands (Settings -> Proxies)
             self.process = subprocess.Popen(argv, cwd=self.cwd if Path(self.cwd).is_dir() else None,
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                             bufsize=0, creationflags=flags, env=environment,

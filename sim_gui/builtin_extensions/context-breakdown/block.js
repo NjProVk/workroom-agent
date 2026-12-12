@@ -61,12 +61,19 @@
   const root = node("div", "ctx");
   document.body.append(root);
 
+  // What the block shows, as a key: the same data draws nothing anew (the panel sends the block
+  // every few hundred milliseconds while a turn runs, for figures it does not show).
+  let shownKey = "";
+  const stateKey = () => JSON.stringify([latest?.context, latest?.session?.id, latest?.session?.status,
+    latest?.stats?.llama_slots, latest?.stats?.llama_slot, error, [...open]]);
+
   function render() {
+    shownKey = stateKey();
     const data = latest?.context;
     const head = node("div", "ctx-total");
     root.replaceChildren(head);
     const refresh = button("ctx-icon", text("refresh"), "context_refresh", "refresh");
-    if (!data || data.error || !data.parts) {
+    if (!data || !data.parts) {  // nothing counted yet (a failure with a count kept is said at the foot)
       head.append(node("p", "ctx-empty", data?.error || text("noData")), refresh);
       if (error) root.append(node("p", "ctx-error", error));
       return;
@@ -150,11 +157,19 @@
     buttons.append(button("ctx-button", text("countExact"), "context_exact"), compact);
     foot.append(buttons);
     if (error) foot.append(node("p", "ctx-error", error));
+    // A count that failed while the last one is kept on show: said here, under it.
+    if (data.error) foot.append(node("p", "ctx-error", data.error));
     root.append(foot);
   }
 
   Workroom.onData((data) => {
+    // A count that failed (or is not there) in the same chat keeps the last one in place: the block
+    // does not fold to one line and open again, which blinked while the agent worked.
+    const before = latest?.context;
+    const now = data?.context;
+    if (before?.parts && !now?.parts && latest?.session?.id && latest.session.id === data?.session?.id)
+      data = { ...data, context: { ...before, error: now?.error || "" } };
     latest = data;
-    render();
+    if (stateKey() !== shownKey) render();
   });
 })();

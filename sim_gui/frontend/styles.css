@@ -7913,13 +7913,6 @@ svg.custom-icon {
 .chat-outline.hidden {
   display: none;
 }
-.outline-view {
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--muted) 14%, transparent);
-}
 .outline-mark {
   position: absolute;
   left: 2px;
@@ -11834,4 +11827,90 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .digest-tile small::first-letter {
   text-transform: uppercase;
+}
+
+/* Settings -> Proxies: the login and its password side by side, each as wide as the other; what a
+   check found, in the colours of a connection's result. */
+.webhook-grid.proxy-login {
+  grid-template-columns: 1fr 1fr;
+}
+.channel-main small.proxy-ok {
+  color: var(--green);
+}
+.channel-main small.proxy-failed {
+  color: #b96c57;
+}
+.channel-flag > span > small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  line-height: 1.4;
+}
+
+/* The agent's choice over the message box (Settings -> Experimental): its question and a button
+   for each answer; it goes when the user sends anything. */
+.answer-choices {
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 11px;
+  background: var(--card);
+  margin-bottom: 12px;
+  padding: 10px 12px 12px;
+}
+.answer-choices.hidden {
+  display: none;
+}
+.choices-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.choices-head > span {
+  flex: 1;
+  min-width: 0;
+}
+.choices-head svg {
+  color: var(--accent);
+  flex: none;
+}
+.choices-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}
+.choices-buttons .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+/* The agent's suggestion for the next message, greyed out in the empty box until Tab puts it in. */
+#prompt.suggested::placeholder {
+  font-style: italic;
+  color: color-mix(in srgb, var(--accent) 55%, var(--muted));
+}
+
+/* A group where some calls failed or were stopped: its check, and beside it how many, small. */
+.sequence-partial {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  /* Amber, not the red of a failed group: most of its calls went through. */
+  color: #c79a1e;
+}
+.sequence-partial.stopped {
+  color: var(--muted);
+}
+/* Those that went through: green, as a group's check is when all of them did. */
+.sequence-partial.ok {
+  color: var(--green);
+}
+.sequence-partial svg {
+  width: 12px;
+  height: 12px;
 }

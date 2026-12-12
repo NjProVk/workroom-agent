@@ -107,17 +107,31 @@ def bundled_servers(folder=BUNDLED, python=None):
 
 
 def network_env(options, key=""):
-    """Settings -> Experimental: what the app's network server is told about rendering pages
-    (http_request(render=True)). Off unless switched on; the key of the user's own server only
-    goes with its address."""
+    """What the app's network server is told: rendering pages (Settings -> Experimental:
+    http_request(render=True)), off unless switched on, the key of the user's own server only with
+    its address; and the user's proxies (Settings -> Proxies): the one for HTTP tools by default,
+    and every proxy's address on this computer allowed as a proxy the agent names."""
+    env = proxy_env(options)
     if not options.get("web_render"):
-        return {"AGENT_WEB_RENDER": "0"}
-    env = {"AGENT_WEB_RENDER": "1"}
+        return {**env, "AGENT_WEB_RENDER": "0"}
+    env["AGENT_WEB_RENDER"] = "1"
     url = str(options.get("web_render_url") or "").strip()
     if url:
         env["AGENT_WEB_RENDER_URL"] = url
         if key:
             env["AGENT_WEB_RENDER_KEY"] = key
+    return env
+
+
+def proxy_env(options):
+    rows = options.get("proxies") or []
+    env = {}
+    chosen = next((row for row in rows if "http" in (row.get("defaults") or []) and row.get("url")), None)
+    if chosen is not None:
+        env["AGENT_WEB_PROXY"] = chosen["url"]
+    hosts = [row["url"].split("://", 1)[-1] for row in rows if row.get("url")]
+    if hosts:
+        env["AGENT_WEB_ALLOW_HOSTS"] = ",".join(hosts)
     return env
 
 

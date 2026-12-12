@@ -268,7 +268,7 @@
   /* Esc in a form of Settings (adding a server, a prompt, a webhook…) closes that form, as its Cancel
      does, not the whole window; Esc again closes the window. */
   const FORM_CANCEL = '[data-action="mcp-cancel"], [data-action="channel-cancel"], [data-action="command-cancel"], ' +
-    '[data-action="prompt-cancel"], [data-action="server-cancel"], [data-action="webhook-cancel"]';
+    '[data-action="prompt-cancel"], [data-action="server-cancel"], [data-action="webhook-cancel"], [data-action="proxy-cancel"]';
   function closeSettingsForm(target) {
     const main = $("#settings-main");
     if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
@@ -549,6 +549,29 @@
       .join("");
   }
 
+  /* The last answer's suggestion and choice (sim_gui/services/answer_extras.py): for the newest
+     answer only, while nothing runs; the user's next message ends them. */
+  function newestAnswer() {
+    const last = state.current?.messages?.at(-1);
+    return !isRunning() && last?.role === "assistant" && last.complete !== false ? last : null;
+  }
+  function answerSuggestion() {
+    return newestAnswer()?.suggestion || "";
+  }
+  let dismissedChoice = "";
+  function renderChoices() {
+    const box = $("#answer-choices");
+    if (!box) return;
+    const answer = newestAnswer();
+    const choices = answer?.choices && !state.current?.question && dismissedChoice !== answer.id ? answer.choices : null;
+    box.classList.toggle("hidden", !choices);
+    if (!choices) return box.replaceChildren();
+    setMarkup(box, `<div class="choices-head">${icon("spark")}<span>${escape(choices.question || t("choicesTitle"))}</span>` +
+      `<button class="icon-button small" data-action="choices-dismiss" title="${escape(t("choicesDismiss"))}" aria-label="${escape(t("choicesDismiss"))}">${icon("close")}</button></div>` +
+      `<div class="choices-buttons">${choices.options.map((option, index) =>
+        `<button class="btn" data-action="choice-pick" data-index="${index}">${escape(option)}</button>`).join("")}</div>`);
+  }
+
   function renderComposer() {
     voice.render();
     const permission =
@@ -596,7 +619,13 @@
       ? t("sendPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : t(running ? "steerHint" : "composerHint")
       .replace(/^Enter/, state.settings.shortcuts?.send || "Enter");
-    $("#prompt").placeholder = t(running ? "steerPlaceholder" : "placeholder");
+    // The agent's suggestion for the next message (Settings -> Experimental): greyed out in the empty
+    // box; Tab puts it in.
+    const suggestion = !$("#prompt").value ? answerSuggestion() : "";
+    $("#prompt").placeholder = suggestion || t(running ? "steerPlaceholder" : "placeholder");
+    $("#prompt").classList.toggle("suggested", !!suggestion);
+    if (suggestion) $("#composer-hint").textContent = t("suggestionHint");
+    renderChoices();
     setMarkup(
       $("#attachments"),
       state.attachments
@@ -731,12 +760,18 @@
       index % 2 ? part : part.replace(SPACED_TARGET, (whole, open, target) =>
         LOCAL_PATH.test(target) && !/\s+(?:"[^"]*"|'[^']*')\s*$/.test(target) ? `${open}<${target.trim()}>)` : whole)).join("");
   }
+  function answerMarks(source) {
+    if (!/<(?:s|c)/i.test(source)) return source;
+    return source.split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$))/).map((part, index) => index % 2 ? part
+      : part.replace(/<suggest>[\s\S]*?(?:<\/suggest>|$)/gi, "").replace(/<choices>[\s\S]*?(?:<\/choices>|$)/gi, "")
+        .replace(/<(?:s(?:u(?:g(?:g(?:e(?:st?)?)?)?)?)?|c(?:h(?:o(?:i(?:c(?:es?)?)?)?)?)?)$/i, "")).join("");
+  }
   function safeMarkdown(text, transient = false) {
     if (!window.marked || !window.DOMPurify)
       return `<p>${escape(text).replace(/\n/g, "<br>")}</p>`;
     // A scheme block ends its answer with a handoff for the app (<handoff>{json}</handoff>): the
     // chat shows what it passed on, as a quote, not the JSON.
-    const source = String(text || "").replace(/<handoff>\s*([\s\S]*?)\s*<\/handoff>/gi, (whole, raw) => {
+    let source = String(text || "").replace(/<handoff>\s*([\s\S]*?)\s*<\/handoff>/gi, (whole, raw) => {
       try {
         const data = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
         const said = String(data.feedback || data.output || "").trim();
@@ -746,9 +781,13 @@
         return whole;
       }
     });
+    // What the agent adds for the user at the answer's end (a suggestion, a choice): shown in the
+    // message box and over it, never in the answer; one still being written is hidden as it comes.
+    source = answerMarks(source);
     const links = state.settings.clickable_paths !== false;
     const media = state.settings.media_inline !== false;
-    const key = (links ? "1" : "0") + (media ? "m" : "-") + source;
+    // Which named files are there changes as the app answers: drawn again then.
+    const key = (links ? "1" + chatAids.pathsVersion() + ":" : "0") + (media ? "m" : "-") + source;
     const cached = markdownCache.get(key);
     if (cached !== undefined) return cached;
     // An image (![words](path or address)) is media the agent shows: the sanitizer lets no <img>
@@ -779,7 +818,7 @@
       },
     );
     // Settings -> Appearance: a file path in inline code (or a relative link) opens the file.
-    if (links) html = ChatAids.linkPaths(html);
+    if (links) html = ChatAids.linkPaths(html, chatAids.known);
     if (images.length) html = placeImages(html, images, media);
     if (html.includes("<table")) html = tablePaths(html);
     // Finished answers come back on every chat switch; streaming tails never repeat.
@@ -1021,8 +1060,8 @@
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
       state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool,
-      chatMedia.key(), state.current?.status, costs.version()].join(),
-    markdownKey: () => (state.settings.clickable_paths !== false ? "paths" : "") + chatMedia.key(),
+      chatMedia.key(), state.current?.status, costs.version(), chatAids.pathsVersion()].join(),
+    markdownKey: () => (state.settings.clickable_paths !== false ? "paths" + chatAids.pathsVersion() : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
     media: (root, chat) => chatMedia.enhance(root, chat),
     // A project's check at the end of an answer (Settings -> Experimental).
@@ -1094,7 +1133,9 @@
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
     key: () => state.current?.id || draftKey(),
     showTab: () => { state.terminalTab = true; renderAgentTray(); } });
-  const chatAids = ChatAids.create({ state, t, escape, icon });
+  // rpc: which file names in an answer are files of the project (a link only for those); redraw:
+  // the answers once that is known.
+  const chatAids = ChatAids.create({ state, t, escape, icon, rpc, redraw: () => renderConversation() });
   const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber, plural,
     openTurn: async (chat, message) => {
       closeModal();
@@ -1107,6 +1148,8 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
+  // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
+  const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
   const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab) });
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
@@ -3002,7 +3045,8 @@
   const SECRET_FIELDS = ["api_key", "telegram_token", "clear_api_key", "clear_telegram_token",
     "web_render_key", "clear_web_render_key"];
   // Clicks that do not change the draft; anything else in Settings counts as a change.
-  const SETTINGS_SAFE_ACTIONS = new Set(["settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
+  const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
+    "proxy-copy", "settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
@@ -4001,12 +4045,12 @@
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
     ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
       ["schedules", "clock"], ["webhooks", "link"]]],
-    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["skills", "book"],
+    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
-  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental"]);
+  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
@@ -4435,6 +4479,9 @@
       case "webhooks":
         html += webhooksPage.page(indexing);
         break;
+      case "proxies":
+        html += proxiesPage.page(indexing);
+        break;
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
@@ -4843,7 +4890,7 @@
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
-          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) ||
+          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) ||
           await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
@@ -5328,6 +5375,19 @@
           break;
         case "toggle-sidebar":
           document.body.classList.toggle("sidebar-hidden");
+          break;
+        case "choice-pick": {
+          // The answer chosen goes to the agent as the user's message.
+          const option = newestAnswer()?.choices?.options?.[Number(button.dataset.index)];
+          if (!option) break;
+          $("#prompt").value = option;
+          $("#prompt").dispatchEvent(new Event("input", { bubbles: true }));
+          send();
+          break;
+        }
+        case "choices-dismiss":
+          dismissedChoice = newestAnswer()?.id || "";
+          renderChoices();
           break;
         case "toggle-details":
           toggleDetails();
@@ -5911,6 +5971,14 @@
         state.selected.clear();
         renderSidebar();
       }
+      return;
+    }
+    if (event.key === "Tab" && !event.shiftKey && event.target.id === "prompt" && !event.target.value && answerSuggestion()) {
+      // The agent's suggestion goes into the box, to send as it is or to change first.
+      event.preventDefault();
+      event.target.value = answerSuggestion();
+      event.target.setSelectionRange(event.target.value.length, event.target.value.length);
+      event.target.dispatchEvent(new Event("input", { bubbles: true }));
       return;
     }
     if (event.key === "Tab" && keepTabInWindow(event)) return;

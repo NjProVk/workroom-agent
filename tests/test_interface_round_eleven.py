@@ -247,11 +247,23 @@ def test_a_failed_call_is_not_shown_as_done_in_its_group(page):  # noqa: F811
       { type: 'tool', id: 't1', name: 'read_file', state: 'done', args: { path: 'a' }, result: 'ok' },
       { type: 'tool', id: 't2', name: 'run_command', state: 'error', args: { cmd_command: 'x' }, result: 'Error: boom' },
       { type: 'content', text: 'Готово.' }] }); }""")
-    # Folded under "Work log", and in its group once opened.
+    # One call of two failed: not a failed group, but how many is said (folded and opened).
     message = page.locator('.message').last
-    expect(message.locator('.work-summary .sequence-failed')).to_have_count(1)
+    expect(message.locator('.work-summary .sequence-partial.failed')).to_have_text('1')
+    expect(message.locator('.work-summary .sequence-failed')).to_have_count(0)
     message.locator('.work-summary').click()
-    expect(message.locator('.sequence-status .sequence-failed')).to_have_count(1)
+    status = message.locator('.sequence-status')
+    expect(status.locator('.sequence-partial.failed')).to_have_attribute('title', 'Не удалось: 1 из 2')
+    expect(status.locator('.sequence-partial.ok')).to_have_attribute('title', 'Прошли: 1 из 2')
+    expect(status.locator('.sequence-partial.ok')).to_have_text('1')
+    expect(status.locator('.sequence-failed')).to_have_count(0)
+    # Every call failed: the warning alone.
+    change(page, """(s) => { s.messages.push({ id: 'g2', role: 'assistant', complete: true, blocks: [
+      { type: 'tool', id: 't3', name: 'run_command', state: 'error', args: { cmd_command: 'x' }, result: 'Error: boom' },
+      { type: 'content', text: 'Не вышло.' }] }); }""")
+    last = page.locator('.message').last
+    last.locator('.work-summary').click()
+    expect(last.locator('.sequence-status .sequence-failed')).to_have_count(1)
 
 
 def test_long_words_stay_inside_an_error_box(page):  # noqa: F811
@@ -504,3 +516,118 @@ def test_prices_are_found_by_the_chats_full_model_id_not_its_short_name(page):  
     expect(page.locator('#details-content .cost-tile').last).to_contain_text('бесплатно')
     asked = page.evaluate("() => window.__fixture.calls.filter((c) => c.method === 'openrouter_endpoints').map((c) => c.args.model)")
     assert "meta/muse-ember-1.1:free" in asked and "muse-ember-1.1:free" not in asked
+
+
+def test_proxies_have_a_page_of_their_own_and_the_login_never_comes_back(page):  # noqa: F811
+    open_tab(page, "proxies")
+    main = page.locator('#settings-main')
+    expect(main).to_contain_text('логины от которых хранит приложение')
+    page.locator('[data-action="proxy-add"]').click()
+    page.locator('#proxy-paste').fill('socks5://buyer:s3cret@proxy.example.com:1080')
+    page.locator('#proxy-name').fill('us-1')
+    page.locator('#proxy-note').fill('США')
+    page.locator('[data-proxy-use="browser"]').check()
+    page.locator('[data-action="proxy-save"]').click()
+    row = page.locator('[data-proxy-row]')
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text('SOCKS5 · proxy.example.com:1080 · с логином')
+    expect(row).to_contain_text('http://127.0.0.1:47920')
+    expect(row.locator('.channel-badge')).to_have_text('Браузер')
+    saved = calls(page, "proxy_save")[-1]
+    assert saved["paste"].startswith("socks5://") and saved["proxy"]["defaults"] == ["browser"]
+    # Editing: the password field is empty (the page never has it) and says so.
+    page.locator('[data-action="proxy-edit"]').click()
+    expect(page.locator('#proxy-password')).to_have_value('')
+    assert "сохранён" in page.locator('#proxy-password').get_attribute("placeholder")
+    page.keyboard.press("Escape")  # Esc closes the form first
+    expect(page.locator('.proxy-editor')).to_have_count(0)
+    page.locator('[data-action="proxy-check"]').click()
+    expect(row).to_contain_text('Работает: сайты видят 203.0.113.7 (US)')
+    # A wrong name is said in the reader's language, and the form stays.
+    page.locator('[data-action="proxy-add"]').click()
+    page.locator('#proxy-name').fill('bad name')
+    page.locator('[data-action="proxy-save"]').click()
+    expect(page.locator('#proxy-form-result')).to_contain_text('латиница, цифры')
+    assert page.evaluate("window.uiErrors") == []
+
+
+def test_the_agents_suggestion_waits_in_the_box_and_tab_puts_it_in(page):  # noqa: F811
+    open_chat(page)
+    # While the answer streams, a mark being written is never seen.
+    change(page, """(s) => { s.status = 'running'; s.messages.push({ id: 'sg1', role: 'assistant', complete: false,
+      blocks: [{ type: 'content', text: 'Готово.\\n<sugg' }] }); }""")
+    expect(page.locator('.message').last.locator('.markdown')).to_have_text('Готово.')
+    change(page, """(s) => { s.messages.at(-1).blocks[0].text = 'Готово.\\n<suggest>Запусти те'; }""")
+    expect(page.locator('.message').last.locator('.markdown')).to_have_text('Готово.')
+    change(page, """(s) => { s.status = 'idle'; Object.assign(s.messages.at(-1), { complete: true, suggestion: 'Запусти тесты',
+      blocks: [{ type: 'content', text: 'Готово.' }] }); }""")
+    prompt = page.locator('#prompt')
+    expect(prompt).to_have_attribute('placeholder', 'Запусти тесты')
+    expect(page.locator('#composer-hint')).to_contain_text('Tab — вставить подсказку агента')
+    prompt.focus()
+    page.keyboard.press('Tab')
+    expect(prompt).to_have_value('Запусти тесты')
+    expect(prompt).to_be_focused()
+
+
+def test_a_choice_is_a_card_whose_button_sends_and_it_goes_with_the_next_message(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { s.messages.push({ id: 'ch1', role: 'assistant', complete: true, blocks: [{ type: 'content', text: 'Есть два пути.' }],
+      choices: { question: 'Как сделать отчёт?', options: ['Таблицей', 'Текстом'] } }); }""")
+    card = page.locator('#answer-choices')
+    expect(card).to_be_visible()
+    expect(card).to_contain_text('Как сделать отчёт?')
+    card.locator('[data-action="choice-pick"]').nth(1).click()
+    sent = page.evaluate("() => window.__fixture.calls.filter((c) => c.method === 'send').map((c) => c.args.text)")
+    assert sent[-1] == 'Текстом'
+    # The user's message is in: the card is gone.
+    change(page, """(s) => { s.messages.push({ id: 'u9', role: 'user', text: 'Текстом', blocks: [] }); }""")
+    expect(card).to_be_hidden()
+
+
+def test_the_chat_outline_draws_marks_only_beside_the_scrollbar(page):  # noqa: F811
+    open_chat(page)
+    change(page, """(s) => { for (let i = 0; i < 8; i++) s.messages.push({ id: 'o' + i, role: i % 2 ? 'assistant' : 'user', complete: true,
+      text: 'вопрос ' + i, blocks: i % 2 ? [{ type: 'content', text: 'ответ ' + i }] : [] }); }""")
+    expect(page.locator('#chat-outline')).not_to_have_class(re.compile(r"\\bhidden\\b"))
+    expect(page.locator('#chat-outline .outline-mark').first).to_be_attached()
+    expect(page.locator('#chat-outline .outline-view')).to_have_count(0)  # no second scrollbar of its own
+
+
+def test_the_context_block_keeps_its_figures_when_a_count_fails(page):  # noqa: F811
+    import tempfile
+    from pathlib import Path
+    from sim_gui.services import extensions
+    view = {"extensions": extensions.list_extensions(Path(tempfile.mkdtemp()), [], []), "examples": [], "folder": "x"}
+    page.evaluate("(view) => sessionStorage.setItem('fixtureExtensions', JSON.stringify(view))", view)
+    page.reload()
+    open_chat(page)
+    if not page.locator('[data-action="details-tab"][data-tab="activity"]').is_visible():
+        page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="activity"]').click()
+    change(page, """(s) => { s.context_breakdown = { limit: 100000, used: 30000, buffer: 0, free: 70000, method: 'server',
+      parts: [{ key: 'messages', tokens: 20000 }, { key: 'system_tools', tokens: 10000 }] }; }""")
+    block = page.frame_locator('iframe.ext-frame').first
+    expect(block.locator('.ctx-row').first).to_be_visible()
+    rows = block.locator('.ctx-row').count()
+    # The next count fails: the figures stay, and the failure is said under them.
+    change(page, """(s) => { s.context_breakdown = { error: 'count failed' }; }""")
+    expect(block.locator('.ctx-error')).to_have_text('count failed')
+    assert block.locator('.ctx-row').count() == rows
+    page.evaluate("() => sessionStorage.removeItem('fixtureExtensions')")
+
+
+def test_a_file_name_is_a_link_only_when_the_project_has_the_file(page):  # noqa: F811
+    page.evaluate("() => { window.__fixtureMissingFiles = ['Begun.png', '8f455c2a.jpg']; }")
+    open_chat(page)
+    change(page, """(s) => { s.messages.push({ id: 'fl1', role: 'assistant', complete: true, blocks: [{ type: 'content',
+      text: 'Сервер отдаёт имена (`8f455c2a.jpg`, `Begun.png`), а поиск лежит в `src/search.py`.' }] }); }""")
+    answer = page.locator('.message').last
+    expect(answer.locator('.path-link')).to_have_count(1)
+    expect(answer.locator('.path-link')).to_have_text('src/search.py')
+    expect(answer.locator('code', has_text='Begun.png')).not_to_have_class(re.compile(r"path-link"))
+    page.wait_for_function("() => window.__fixture.calls.some((c) => c.method === 'paths_exist')")
+    asked = page.evaluate("() => window.__fixture.calls.filter((c) => c.method === 'paths_exist').flatMap((c) => c.args.paths)")
+    # Asked of the app; the file the chat changed needs no asking.
+    assert {"Begun.png", "8f455c2a.jpg"} <= set(asked)
+    page.evaluate("() => { window.__fixtureMissingFiles = []; }")

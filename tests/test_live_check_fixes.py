@@ -286,6 +286,7 @@ def worker_for_usage():
     worker.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
     worker.turn_cache, worker.cache_held, worker.cache_prompt, worker.cache_reasoned = [], None, None, False
     worker.turn_speed, worker.meter, worker.turn_prompt, worker.server_tokens = 0, None, None, 0
+    worker.turn_cost, worker.turn_provider = {"usd": 0.0, "calls": 0}, ""  # what the turn cost, who served it
     return worker
 
 

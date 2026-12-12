@@ -63,6 +63,11 @@ def instrument_mcp(engine: Path, runtime: Path, options: dict):
             # Fingerprint protection: on unless switched off in Settings -> Browser.
             config["env"] = {**config.get("env", {}), "BROWSER_MCP_DATA_DIR": str(runtime / "browser-data"),
                              "BROWSER_MCP_PRIVACY": "standard" if options.get("browser_privacy", True) else "off"}
+            # Settings -> Proxies: the proxy chosen for the browser, as a plain HTTP proxy on
+            # 127.0.0.1 (leanpage then needs no relay of its own: no circle of relays).
+            chosen = next((row for row in options.get("proxies") or [] if "browser" in (row.get("defaults") or []) and row.get("url")), None)
+            if chosen is not None:
+                config["env"]["AGENT_SIM_BROWSER_PROXY"] = chosen["url"]
             if not options.get("embedded_browser", True):
                 continue
             source = browser_source(arguments[source_index])
