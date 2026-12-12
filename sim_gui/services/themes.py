@@ -36,6 +36,24 @@ PATHS = [f"colors.{key}" for key in COLORS] + [f"fonts.{key}" for key in FONTS] 
     f"{block}.{key}" for block, keys in BLOCKS.items() for key in keys] + list(FIELDS)
 
 
+def in_use(values: dict, dark_system: bool) -> str:
+    """The theme shown now: the one chosen or, following the system, the one picked for its light
+    or dark look (Settings -> Appearance)."""
+    theme = str(values.get("theme") or "light")
+    if theme == "system":
+        theme = str(values.get("theme_dark" if dark_system else "theme_light") or ("dark" if dark_system else "light"))
+    return theme
+
+
+def base_of(values: dict, dark_system: bool) -> str:
+    """"light" or "dark": the built-in theme under the one shown now (the window's first paint)."""
+    theme = in_use(values, dark_system)
+    if theme.startswith("custom:"):
+        row = next((row for row in values.get("custom_themes") or [] if row.get("id") == theme[7:]), None)
+        return "dark" if (row or {}).get("base") == "dark" else "light"
+    return "dark" if theme == "dark" else "light"
+
+
 def words(path):
     """A key's words in any order, so focus-border is found as border-focus."""
     head, _, tail = path.rpartition(".")

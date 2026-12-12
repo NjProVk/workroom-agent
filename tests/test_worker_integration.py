@@ -1115,6 +1115,33 @@ def test_the_visual_guide_is_offered_and_gives_the_rules_when_the_agent_draws(tm
         client.close()
 
 
+def test_proxies_are_a_tool_that_asks_the_app_and_never_words_in_the_system_prompt(tmp_path, api):
+    """Settings -> Proxies: nothing about them in the system prompt (a proxy switched on or off would
+    make the model read the whole chat anew); proxy_list asks the app for them as they are now."""
+    def main(messages):
+        if not any(message.get("role") == "tool" for message in messages):
+            return "proxy_list", {}
+        return None
+    api.main_script = main
+    rows = [{"name": "us-1", "kind": "socks5", "note": "США", "url": "http://127.0.0.1:47920", "defaults": ["browser"], "enabled": True}]
+    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"proxies": rows})
+    try:
+        client.send(type="send", text="Open the site through us-1", planning=False)
+        asked = client.until("proxy_list", timeout=60)
+        client.send(type="answer", id=asked["payload"]["id"], value={"proxies": [{**rows[0], "enabled": False}]})
+        client.until("turn_finished", timeout=60)
+        result = next(event["payload"]["content"] for event in client.seen
+                      if event["type"] == "tool_result" and event["payload"].get("name") == "proxy_list")
+        assert "us-1 (США): switched off by the user" in result
+        assert not any(event["type"] == "question" for event in client.seen)
+        for request in api.requests:
+            system = "\n".join(str(message.get("content")) for message in request["messages"] if message["role"] == "system")
+            assert "47920" not in system and "us-1" not in system
+        assert any(tool["function"]["name"] == "proxy_list" for tool in api.requests[0].get("tools") or [])
+    finally:
+        client.close()
+
+
 def test_without_visuals_there_is_no_visual_guide(tmp_path, api):
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions", extra_options={"visuals": False})
     try:

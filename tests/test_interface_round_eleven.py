@@ -262,6 +262,7 @@ def test_a_failed_call_is_not_shown_as_done_in_its_group(page):  # noqa: F811
       { type: 'tool', id: 't3', name: 'run_command', state: 'error', args: { cmd_command: 'x' }, result: 'Error: boom' },
       { type: 'content', text: 'Не вышло.' }] }); }""")
     last = page.locator('.message').last
+    expect(last).to_contain_text('Не вышло.')
     last.locator('.work-summary').click()
     expect(last.locator('.sequence-status .sequence-failed')).to_have_count(1)
 
@@ -543,11 +544,47 @@ def test_proxies_have_a_page_of_their_own_and_the_login_never_comes_back(page): 
     expect(page.locator('.proxy-editor')).to_have_count(0)
     page.locator('[data-action="proxy-check"]').click()
     expect(row).to_contain_text('Работает: сайты видят 203.0.113.7 (US)')
+    # Its switch turns it off for a while (nothing uses it, no check), and back on at its address.
+    row.locator('[data-proxy-switch]').uncheck()
+    expect(row).to_have_class(re.compile(r"\boff\b"))
+    expect(row).to_contain_text('Выключен: агент, браузер и команды его не используют')
+    expect(row.locator('[data-action="proxy-check"]')).to_have_count(0)
+    assert calls(page, "proxy_switch")[-1]["on"] is False
+    row.locator('[data-proxy-switch]').check()
+    expect(row).to_contain_text('http://127.0.0.1:47920')
+    expect(row).not_to_have_class(re.compile(r"\boff\b"))
     # A wrong name is said in the reader's language, and the form stays.
     page.locator('[data-action="proxy-add"]').click()
     page.locator('#proxy-name').fill('bad name')
     page.locator('[data-action="proxy-save"]').click()
     expect(page.locator('#proxy-form-result')).to_contain_text('латиница, цифры')
+    assert page.evaluate("window.uiErrors") == []
+
+
+def test_the_theme_can_follow_the_system_with_a_theme_for_each_look(page):  # noqa: F811
+    page.emulate_media(color_scheme="light")
+    open_tab(page, "appearance")
+    html = page.locator('html')
+    expect(page.locator('[data-setting="theme"]')).to_be_visible()
+    page.locator('#theme-follow-system').check()
+    expect(page.locator('[data-setting="theme"]')).to_have_count(0)
+    expect(page.locator('[data-setting="theme_light"]')).to_have_value('light')
+    expect(page.locator('[data-setting="theme_dark"]')).to_have_value('dark')
+    expect(html).to_have_attribute('data-theme', 'light')
+    # The system turns dark while Settings is open (nothing saved yet): the theme picked for that look.
+    page.emulate_media(color_scheme="dark")
+    expect(html).to_have_attribute('data-theme', 'dark')
+    page.locator('[data-setting="theme_dark"]').select_option('light')
+    expect(html).to_have_attribute('data-theme', 'light')
+    page.locator('[data-action="save-settings"]').click()
+    saved = page.evaluate("window.__fixture.settings")
+    assert (saved["theme"], saved["theme_light"], saved["theme_dark"]) == ("system", "light", "light")
+    # Off again: the theme shown stays chosen.
+    open_tab(page, "appearance")
+    page.locator('[data-setting="theme_dark"]').select_option('dark')
+    page.locator('#theme-follow-system').uncheck()
+    expect(page.locator('[data-setting="theme"]')).to_have_value('dark')
+    expect(html).to_have_attribute('data-theme', 'dark')
     assert page.evaluate("window.uiErrors") == []
 
 

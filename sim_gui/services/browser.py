@@ -65,7 +65,8 @@ def instrument_mcp(engine: Path, runtime: Path, options: dict):
                              "BROWSER_MCP_PRIVACY": "standard" if options.get("browser_privacy", True) else "off"}
             # Settings -> Proxies: the proxy chosen for the browser, as a plain HTTP proxy on
             # 127.0.0.1 (leanpage then needs no relay of its own: no circle of relays).
-            chosen = next((row for row in options.get("proxies") or [] if "browser" in (row.get("defaults") or []) and row.get("url")), None)
+            from sim_gui.services.proxies import in_use
+            chosen = next((row for row in options.get("proxies") or [] if in_use(row, "browser")), None)
             if chosen is not None:
                 config["env"]["AGENT_SIM_BROWSER_PROXY"] = chosen["url"]
             if not options.get("embedded_browser", True):

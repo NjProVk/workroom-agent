@@ -537,8 +537,6 @@ def windows_brand(directory: Path, icon: QIcon):
 
 
 def resolved_theme(settings):
-    theme = settings.values.get("theme", "light")
-    if theme != "system":
-        return theme
-    dark = QApplication.instance().palette().window().color().lightness() < 128
-    return "dark" if dark else "light"
+    """The built-in theme under the one shown at start (a theme of the user's own lies over it)."""
+    from .services.themes import base_of
+    return base_of(settings.values, QApplication.instance().palette().window().color().lightness() < 128)

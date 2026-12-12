@@ -195,6 +195,18 @@ def test_no_circle_of_relays(servers):
         proxies.clean({"name": "loop", "kind": "http", "host": "localhost", "port": first}, saved)
 
 
+def test_a_proxy_switched_off_keeps_its_port_and_says_it_is_off(servers):
+    _, ports, relay = servers
+    row = {"id": "a", "kind": "http", "host": "127.0.0.1", "port": ports["http"], "username": USER, "password": PASSWORD}
+    port = relay.apply([row])["a"]
+    assert relay.apply([{**row, "local_port": port, "off": True}])["a"] == port
+    refused = connect_through(port, ports["site"])
+    assert "503" in refused["status"] and "switched off by the user" in refused["body"]
+    assert connect_through(port, ports["site"], socks=True) == {"socks_error": 2}
+    relay.apply([{**row, "local_port": port}])
+    assert connect_through(port, ports["site"])["line"] == "GET /page HTTP/1.1"
+
+
 def test_a_relay_keeps_its_port_and_takes_a_new_login_at_once(servers):
     _, ports, relay = servers
     port = relay.apply([{"id": "a", "kind": "http", "host": "127.0.0.1", "port": ports["http"], "username": USER, "password": "old"}])["a"]
@@ -235,8 +247,9 @@ def test_the_login_is_kept_apart_never_shown_and_never_exported(tmp_path):
                           else settings_transfer.scrub(settings.values))
     assert PASSWORD not in exported and "protected_login" not in exported
     rows = proxies.for_engine([entry])
-    assert rows == [{"name": "us-1", "kind": "http", "note": "", "url": "http://127.0.0.1:47920", "defaults": ["http", "console"]}]
-    note = proxies.agent_note(rows)
+    assert rows == [{"name": "us-1", "kind": "http", "note": "", "url": "http://127.0.0.1:47920", "defaults": ["http", "console"],
+                     "enabled": True}]
+    note = proxies.listing(rows)
     assert "http://127.0.0.1:47920" in note and PASSWORD not in note and USER not in note
     env = proxies.console_env(rows)
     assert env["HTTPS_PROXY"] == "http://127.0.0.1:47920" and "127.0.0.1" in env["NO_PROXY"]
@@ -266,6 +279,36 @@ def test_saving_a_proxy_starts_its_relay_and_the_engine_learns_only_its_address(
             bridge.proxy_save({"proxy": {"name": "us-1", "kind": "http", "host": "x.example", "port": 80}})
         bridge.proxy_remove({"id": entry["id"]})
         assert [row["name"] for row in bridge.settings.public()["proxies"]] == ["eu-1"] and "HTTPS_PROXY" not in terminal.EXTRA_ENV
+    finally:
+        bridge.close()
+
+
+def test_a_proxy_switched_off_is_used_by_nothing_and_comes_back_at_its_address(tmp_path):
+    from test_qt_bridge import bridge_with_chat
+    from sim_gui.services import terminal
+    from sim_gui.services.proxy_relay import RELAY
+    app, bridge, session = bridge_with_chat(tmp_path)
+    try:
+        saved = bridge.proxy_save({"proxy": {"name": "us-1", "kind": "http", "host": "us.example.com", "port": 8080,
+                                             "defaults": ["browser", "console"]}})
+        entry = saved["proxies"][0]
+        url, revision = entry["url"], bridge.configuration_revision
+        off = bridge.proxy_switch({"id": entry["id"], "on": False})["proxies"][0]
+        assert off["enabled"] is False and off["url"] == url and off["defaults"] == ["browser", "console"]
+        # Its port stays (answering that it is off); the engine starts again, nothing uses it by default.
+        assert RELAY.ports[entry["id"]] == int(url.rsplit(":", 1)[1]) and RELAY.upstreams[entry["id"]].off
+        assert bridge.configuration_revision == revision + 1 and "HTTPS_PROXY" not in terminal.EXTRA_ENV
+        engine_rows = bridge.worker_options()["proxies"]
+        assert engine_rows[0]["enabled"] is False
+        from sim_gui.services import mcp
+        assert "AGENT_WEB_PROXY" not in mcp.proxy_env({"proxies": engine_rows})
+        assert "switched off by the user" in proxies.listing(engine_rows)
+        assert bridge.proxy_check({"id": entry["id"]}) == {"ok": False, "error": "proxyIsOff"}
+        # Edited while off, it stays off.
+        bridge.proxy_save({"proxy": {**off, "note": "later"}})
+        assert bridge.settings.public()["proxies"][0]["enabled"] is False
+        on = bridge.proxy_switch({"id": entry["id"], "on": True})["proxies"][0]
+        assert on["enabled"] is True and on["url"] == url and terminal.EXTRA_ENV["HTTPS_PROXY"] == url
     finally:
         bridge.close()
 

@@ -1351,9 +1351,6 @@ class Worker:
             parts.append(("system", SUGGEST_NOTE))
         if self.options.get("answer_choices"):
             parts.append(("system", CHOICES_NOTE))
-        from sim_gui.services.proxies import agent_note
-        if agent_note(self.options.get("proxies") or []):
-            parts.append(("system", agent_note(self.options.get("proxies") or [])))
         if self.desktop_tools.research is not None:
             parts.append(("system", self.desktop_tools.research.prompt()))
         if self.desktop_tools.library_hint():

@@ -3,7 +3,11 @@ the default for. The login is kept like the API key (secrets.protect); the agent
 by its name and its address on this computer (proxy_relay.py), never by its login.
 
 An entry in settings: {"id", "name", "kind", "host", "port", "note", "defaults": [...],
-"local_port", "protected_login"}. protected_login never reaches the page nor an export (the
+"enabled", "local_port", "protected_login"}. A proxy switched off keeps its port, where the relay
+answers that it is off; nothing uses it by default, and it comes back at the same address.
+
+The agent is told nothing of the proxies in its system prompt (a change there would make the model
+read the whole chat anew): it asks the proxy_list tool, whose description never changes. protected_login never reaches the page nor an export (the
 "protected_" fields are left out of both).
 """
 from __future__ import annotations
@@ -21,6 +25,10 @@ KINDS = ("http", "https", "socks5")
 # What a proxy may be the default for: the network server's tools, the browser, the agent's commands.
 USES = ("http", "browser", "console")
 LIMIT = 20  # proxies a user keeps
+
+
+def enabled(entry: dict) -> bool:
+    return entry.get("enabled", True) is not False
 
 
 def keyring_name(identifier: str) -> str:
@@ -83,6 +91,7 @@ def clean(entry: dict, existing: list[dict], relay_ports=()) -> dict:
     defaults = [use for use in USES if use in (entry.get("defaults") or [])]
     kept = {"id": identifier, "name": name, "kind": kind, "host": host.strip("[]") if ":" in host else host, "port": port,
             "note": str(entry.get("note") or "").strip()[:80], "defaults": defaults,
+            "enabled": bool(entry.get("enabled", (previous or {}).get("enabled", True))),
             "local_port": int((previous or {}).get("local_port") or 0)}
     if previous and previous.get("protected_login"):
         kept["protected_login"] = previous["protected_login"]
@@ -120,11 +129,13 @@ def forget(entry: dict) -> None:
 
 
 def relay_rows(proxies: list[dict]) -> list[dict]:
+    """Every proxy listens; one switched off only says so (its login is not even read)."""
     rows = []
     for entry in proxies:
-        user, password = login(entry)
+        on = enabled(entry)
+        user, password = login(entry) if on else ("", "")
         rows.append({"id": entry["id"], "kind": entry["kind"], "host": entry["host"], "port": entry["port"],
-                     "username": user, "password": password, "local_port": entry.get("local_port") or 0})
+                     "username": user, "password": password, "local_port": entry.get("local_port") or 0, "off": not on})
     return rows
 
 
@@ -140,39 +151,55 @@ def public(proxies: list[dict]) -> list[dict]:
     for entry in proxies:
         user, _ = login(entry) if entry.get("protected_login") else ("", "")
         shown.append({**{key: value for key, value in entry.items() if not key.startswith("protected_")},
-                      "has_login": bool(entry.get("protected_login")), "username": user, "url": local_url(entry)})
+                      "has_login": bool(entry.get("protected_login")), "username": user, "url": local_url(entry),
+                      "enabled": enabled(entry)})
     return shown
 
 
 def default_for(proxies: list[dict], use: str) -> dict | None:
-    return next((entry for entry in proxies if use in (entry.get("defaults") or []) and entry.get("local_port")), None)
+    return next((entry for entry in proxies if use in (entry.get("defaults") or []) and local_url(entry) and enabled(entry)), None)
 
 
 def for_engine(proxies: list[dict]) -> list[dict]:
-    """What the chat's engine is told: names, addresses on this computer, notes, defaults."""
+    """What the chat's engine gets: names, addresses on this computer, notes, defaults, on or off."""
     return [{"name": entry["name"], "kind": entry["kind"], "note": entry.get("note", ""), "url": local_url(entry),
-             "defaults": list(entry.get("defaults") or [])} for entry in proxies if entry.get("local_port")]
+             "defaults": list(entry.get("defaults") or []), "enabled": enabled(entry)}
+            for entry in proxies if local_url(entry)]
 
 
-def agent_note(rows: list[dict]) -> str:
-    """The proxies in the agent's system prompt: what to write where, and that no login is needed."""
+def in_use(row: dict, use: str) -> bool:
+    """A row of for_engine() that is on and the default for use ("http", "browser", "console")."""
+    return row.get("enabled", True) is not False and use in (row.get("defaults") or []) and bool(row.get("url"))
+
+
+# The proxy_list tool's description: the same words in every request, whatever the proxies are.
+TOOL_DOC = ("The user's proxies, kept by the app: each one's name, note and address on this computer, and whether it is "
+            "on. Call it when the user asks for a proxy (\"go through us-1\") or a request through one fails. No login "
+            "or password is needed, and none is known here: the app logs in to the real proxy itself. A proxy that is "
+            "the default for HTTP tools, the browser or commands is already used there.")
+
+
+def listing(rows: list[dict]) -> str:
+    """The proxy_list tool's answer: what to write where for each proxy, and which are off."""
     if not rows:
-        return ""
+        return "The user keeps no proxies in the app now (Settings -> Proxies)."
     lines = []
     for row in rows:
-        socks = row["url"].replace("http://", "socks5h://", 1)
         extra = f" ({row['note']})" if row.get("note") else ""
+        if row.get("enabled", True) is False:
+            lines.append(f"- {row['name']}{extra}: switched off by the user; to use it, ask them to switch it on in Settings -> Proxies")
+            continue
+        socks = row["url"].replace("http://", "socks5h://", 1)
         uses = ", ".join({"http": "HTTP tools", "browser": "the browser", "console": "commands"}[use] for use in row["defaults"])
         lines.append(f"- {row['name']}{extra}: {row['url']} (SOCKS5 clients: {socks})" + (f"; used by default for {uses}" if uses else ""))
-    return ("The user's proxies, kept by the app (it logs in to the real proxy itself: no login or password is needed, "
-            "and none is known here). Use one by its address wherever a proxy is asked for: http_request(proxy=...), "
-            "browser_init(proxy_string=...), curl -x ..., or HTTPS_PROXY for a command.\n" + "\n".join(lines))
+    return ("Use a proxy by its address wherever one is asked for: http_request(proxy=...), browser_init(proxy_string=...), "
+            "curl -x ..., or HTTPS_PROXY for a command.\n" + "\n".join(lines))
 
 
 def console_env(rows: list[dict]) -> dict:
     """The environment a command gets for the proxy chosen for commands (only commands: the
     engine's own requests to its model do not go through it)."""
-    row = next((row for row in rows if "console" in row["defaults"]), None)
+    row = next((row for row in rows if in_use(row, "console")), None)
     if row is None:
         return {}
     url = row["url"]

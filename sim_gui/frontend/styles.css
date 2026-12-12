@@ -8942,6 +8942,14 @@ a.path-link:hover {
 .channel-row.off {
   opacity: 0.6;
 }
+/* A proxy switched off: its text dimmed, its switch plain to see (to turn it back on). */
+.channel-row.off[data-proxy-row] {
+  opacity: 1;
+}
+.channel-row.off[data-proxy-row] .channel-main,
+.channel-row.off[data-proxy-row] .icon-button {
+  opacity: 0.6;
+}
 .channel-main {
   flex: 1;
   min-width: 0;

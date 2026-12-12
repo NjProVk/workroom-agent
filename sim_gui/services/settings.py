@@ -69,6 +69,8 @@ DEFAULTS = {
     "background_auto_continue": True,
     # The user's own themes over the built-in light and dark ones (Settings -> Appearance).
     "custom_themes": [],
+    # Following the system (theme "system"): the theme for its light look and for its dark one.
+    "theme_light": "light", "theme_dark": "dark",
     "render_fps": 30, "project_instructions": False, "global_notebook": True, "notebook_confirm": False,
     "notebook_auto": False, "carry_tool_results": False, "tool_preamble": False, "context_auto": True,
     "change_card": True, "planning_enabled": True, "project_notes": True,
@@ -630,6 +632,8 @@ class Settings:
         candidate["custom_themes"] = themes.clean_themes(candidate["custom_themes"])
         for key, choices in {
             "theme": {"light", "dark", "system", *("custom:" + row["id"] for row in candidate["custom_themes"])},
+            "theme_light": {"light", "dark", *("custom:" + row["id"] for row in candidate["custom_themes"])},
+            "theme_dark": {"light", "dark", *("custom:" + row["id"] for row in candidate["custom_themes"])},
             "language": set(self.translations()),
             "permission_mode": {"default", "acceptEdits", "plan", "bypassPermissions"},
             "worktree_mode": {"off", "chat", "shared"},

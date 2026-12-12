@@ -33,13 +33,20 @@ All notable changes to Workroom Agent are listed here. The format follows
   answers OpenRouter priced.
 - Settings → Proxies (under Tools): the user's proxies (HTTP, HTTPS or SOCKS5), each with its login
   kept like the API key and an address on this computer (127.0.0.1) that the agent, the browser and
-  commands use with no password; the app's relay logs in to the real proxy. The agent knows each
-  proxy by its name, note and local address only. A proxy can be the default for the agent's HTTP
+  commands use with no password; the app's relay logs in to the real proxy. The agent learns of
+  them from a tool, proxy_list, which asks the app for each proxy's name, note, local address and
+  whether it is on: nothing about them is in the system prompt, so adding, editing or switching a
+  proxy never makes the model read the chat anew. A proxy can be the default for the agent's HTTP
   tools, for the browser, and for commands and the Console tab (HTTP_PROXY and HTTPS_PROXY for
   commands only, never for the app's own requests to its model). A proxy line pasted whole fills
   the form, and Check shows the address sites see. The browser gets the relay as a plain HTTP proxy
   with no login, so its own relay is not started, and a relay never leads back to one of the app's
-  own: no circle of connections.
+  own: no circle of connections. A switch on each proxy's row turns it off for a while: nothing
+  uses it by default, and its port stays, answering every client that the user switched it off
+  (an agent with its address hears why), so switched on it comes back at the same address.
+- Settings → Appearance: “Follow the system” with a theme for each of the system's looks, the light
+  and the dark, either built-in or one of the user's own. The window starts in the right one, and
+  a change of the system's look while Settings is open shows the theme being chosen there.
 - Settings → Experimental: at an answer's end the agent may suggest the message you will probably
   send next, shown greyed out in the empty message box, where Tab puts it in to send or change; and
   it may offer a choice (a short question with two to four answers) as a card of buttons over the

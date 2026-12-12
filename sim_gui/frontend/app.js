@@ -229,15 +229,9 @@
     promptMarkdown ||= PromptMarkdown.attach(document.getElementById("prompt"));
     promptMarkdown.enable(!!settings.composer_markdown);
     // A theme of the user's own lies over the built-in light or dark one it names.
-    const own = Themes.apply(settings);
-    const theme = own
-      ? own.base
-      : settings.theme === "system"
-        ? matchMedia("(prefers-color-scheme:dark)").matches
-          ? "dark"
-          : "light"
-        : settings.theme;
-    document.documentElement.dataset.theme = theme || "light";
+    const name = themeInUse(settings);
+    const own = Themes.apply({ ...settings, theme: name });
+    document.documentElement.dataset.theme = own ? own.base : name === "dark" ? "dark" : "light";
     document.documentElement.lang = settings.language || "en";
     // Settings → Appearance decides the text size; a theme's own size only fills that field when
     // the theme is chosen (themeChosen), so the user's choice is never overruled by a theme.
@@ -252,12 +246,49 @@
     document.documentElement.style.setProperty("--ui-zoom", String(scale));
   }
 
+  /* The theme shown now: the one chosen or, following the system, the one picked for the
+     system's light or dark look (Settings → Appearance). */
+  function themeInUse(settings = state.settings) {
+    if (settings.theme !== "system") return settings.theme || "light";
+    return matchMedia("(prefers-color-scheme:dark)").matches ? settings.theme_dark || "dark" : settings.theme_light || "light";
+  }
+  /* Settings → Appearance: one theme, or (following the system) a theme for its light look and
+     one for its dark look, each built-in or the user's own. */
+  function themeFields() {
+    const draft = state.settingsDraft;
+    const follow = draft.theme === "system";
+    const choices = [["light", t("light")], ["dark", t("dark")], ...(draft.custom_themes || []).map((row) => ["custom:" + row.id, row.name])];
+    return `<div class="setting-toggle"><span><strong data-label>${escape(t("themeFollowSystem"))}</strong><small data-help>${escape(t("themeFollowSystemHelp"))}</small></span>` +
+      `<input class="switch" type="checkbox" id="theme-follow-system"${follow ? " checked" : ""} aria-label="${escape(t("themeFollowSystem"))}"></div>` +
+      (follow ? field("theme_light", "themeForLight", "", choices) + field("theme_dark", "themeForDark", "", choices) : field("theme", "theme", "", choices));
+  }
+  /* The system followed or not: the theme shown so far stays (following, in the place of the
+     look it is made for). */
+  function themeFollow(on) {
+    captureSettings();
+    const draft = state.settingsDraft;
+    if (on && draft.theme !== "system") {
+      const own = String(draft.theme).startsWith("custom:") && (draft.custom_themes || []).find((row) => "custom:" + row.id === draft.theme);
+      const dark = own ? own.base === "dark" : draft.theme === "dark";
+      if (own) draft[dark ? "theme_dark" : "theme_light"] = draft.theme;
+      draft.theme = "system";
+    } else if (!on && draft.theme === "system") draft.theme = themeInUse(draft);
+    const main = $("#settings-main"), top = main?.scrollTop || 0;
+    renderSettings();
+    if (main) $("#settings-main").scrollTop = top;
+    $("#theme-follow-system")?.focus();
+    applyTheme(draft);
+  }
+
   /* A theme chosen: a theme of the user's own may suggest a text size of its own (15, the
      template's, is no suggestion), which goes into the Text size field, where it can be changed
      like any other. */
   function themeChosen(draft, value) {
-    draft.theme = value;
-    const own = String(value).startsWith("custom:") && (draft.custom_themes || []).find((row) => "custom:" + row.id === value);
+    // Following the system, a theme of one's own takes the place of the look it is made for.
+    const mine = String(value).startsWith("custom:") && (draft.custom_themes || []).find((row) => "custom:" + row.id === value);
+    if (draft.theme === "system" && mine) draft[mine.base === "dark" ? "theme_dark" : "theme_light"] = value;
+    else draft.theme = value;
+    const own = mine;
     if (own?.font_size && Number(own.font_size) !== 15) {
       draft.font_size = own.font_size;
       const field = $("#setting-font_size");
@@ -3865,7 +3896,7 @@
   function themeSection() {
     const draft = state.settingsDraft;
     const rows = (draft.custom_themes || []).map((theme) => {
-      const active = draft.theme === "custom:" + theme.id;
+      const active = (draft.theme === "system" ? [draft.theme_light, draft.theme_dark] : [draft.theme]).includes("custom:" + theme.id);
       const base = Object.fromEntries(Themes.COLORS.map((row) => [row[0], theme.base === "dark" ? row[3] : row[2]]));
       const dots = ["bg", "card", "ink", "accent", "green"].map((key) => {
         const color = theme.colors?.[key] || base[key];
@@ -3992,6 +4023,8 @@
         $(".settings-confirm")?.remove();
         draft.custom_themes = (draft.custom_themes || []).filter((row) => row.id !== id);
         if (draft.theme === "custom:" + id) draft.theme = theme?.base || "light";
+        if (draft.theme_light === "custom:" + id) draft.theme_light = "light";
+        if (draft.theme_dark === "custom:" + id) draft.theme_dark = "dark";
         previewTheme();
         break;
     }
@@ -4208,12 +4241,7 @@
       case "appearance":
         html +=
           `<p class="settings-description">Workroom Agent · Desktop</p>` +
-          field("theme", "theme", "", [
-            ["light", t("light")],
-            ["dark", t("dark")],
-            ["system", t("system")],
-            ...(state.settingsDraft.custom_themes || []).map((row) => ["custom:" + row.id, row.name]),
-          ]) +
+          themeFields() +
           field("language", "language", "", [
             ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || lang]),
           ]) +
@@ -5648,7 +5676,7 @@
           const main = $("#settings-main"), top = main.scrollTop;
           renderSettings();
           main.scrollTop = top;
-          if (["theme", "font_size", "ui_scale"].includes(key)) applyTheme(state.settingsDraft);
+          if (["theme", "theme_light", "theme_dark", "font_size", "ui_scale"].includes(key)) applyTheme(state.settingsDraft);
           toast(t("settingResetDone"));
           break;
         }
@@ -5859,6 +5887,7 @@
     }
     if (openRouter.change(event.target)) return;
     // An experiment's switch shows or hides its settings.
+    if (event.target.id === "theme-follow-system") themeFollow(event.target.checked);
     if (event.target.dataset?.experimentSwitch) {
       captureSettings();
       renderSettings();
@@ -5907,11 +5936,12 @@
     if (event.target.dataset.setting && state.settingsDraft) {
       captureSettings();
       if (event.target.dataset.setting === "theme") themeChosen(state.settingsDraft, event.target.value);
-      if (["theme", "font_size", "ui_scale"].includes(event.target.dataset.setting))
+      if (["theme", "theme_light", "theme_dark", "font_size", "ui_scale"].includes(event.target.dataset.setting))
         applyTheme(state.settingsDraft);
     }
     controls.changed(event);
     channelsPage.changed(event.target);
+    proxiesPage.changed(event.target);
     schedulePage.changed(event);
     personalPages.changed(event);
     if (["search-period", "search-folder"].includes(event.target.id)) {
@@ -6122,8 +6152,9 @@
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", stop);
   });
+  // The system turns light or dark: the theme for that look, the one being chosen while Settings is open.
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () =>
-    applyTheme(),
+    applyTheme($(".settings-modal") && state.settingsDraft ? state.settingsDraft : state.settings),
   );
 
   /* Apply a tail delta to any transcript owner. False means the page lost sync. */

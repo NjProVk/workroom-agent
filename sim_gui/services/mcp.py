@@ -126,7 +126,8 @@ def network_env(options, key=""):
 def proxy_env(options):
     rows = options.get("proxies") or []
     env = {}
-    chosen = next((row for row in rows if "http" in (row.get("defaults") or []) and row.get("url")), None)
+    from sim_gui.services.proxies import in_use
+    chosen = next((row for row in rows if in_use(row, "http")), None)
     if chosen is not None:
         env["AGENT_WEB_PROXY"] = chosen["url"]
     hosts = [row["url"].split("://", 1)[-1] for row in rows if row.get("url")]

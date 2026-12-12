@@ -11,6 +11,10 @@ Only connections from this computer are taken (the ports listen on 127.0.0.1). A
 uses another of the app's relays as its real proxy, and a request that comes back to the relay
 that sent it is refused: no circle of connections, whatever the settings say. The browser gets
 the relay as a plain HTTP proxy with no login, so leanpage starts no relay of its own for it.
+
+A proxy the user switched off keeps its port and answers every client that it is off (HTTP 503,
+or SOCKS5 "not allowed"): an agent that still has its address hears why nothing goes through,
+and the address waits for it unchanged.
 """
 from __future__ import annotations
 
@@ -48,6 +52,7 @@ class Upstream:
     port: int
     username: str = ""
     password: str = field(default="", repr=False)
+    off: bool = False  # switched off by the user: every connection is refused, saying so
 
     def authorization(self) -> str:
         token = base64.b64encode(f"{self.username}:{self.password}".encode("utf-8")).decode("ascii")
@@ -120,7 +125,8 @@ class ProxyRelay:
             self.ports.pop(identifier, None)
         for identifier, row in wanted.items():
             self.upstreams[identifier] = Upstream(str(row["kind"]), str(row["host"]), int(row["port"]),
-                                                  str(row.get("username") or ""), str(row.get("password") or ""))
+                                                  str(row.get("username") or ""), str(row.get("password") or ""),
+                                                  bool(row.get("off")))
             asked = int(row.get("local_port") or 0)
             if identifier in self.servers and (not asked or asked == self.ports.get(identifier)):
                 continue  # listening already: the new login and address apply to the next connection
@@ -226,7 +232,8 @@ class ProxyRelay:
     async def _answer(self, writer, status, text):
         body = (text + "\n").encode("utf-8")
         reason = {400: "Bad Request", 407: "Proxy Authentication Required", 431: "Request Header Fields Too Large",
-                  502: "Bad Gateway", 504: "Gateway Timeout", 508: "Loop Detected"}.get(status, "Error")
+                  502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout",
+                  508: "Loop Detected"}.get(status, "Error")
         writer.write(f"HTTP/1.1 {status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\n"
                      f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode("latin-1") + body)
         with contextlib.suppress(Exception):
@@ -234,6 +241,8 @@ class ProxyRelay:
 
     # The real proxy -----------------------------------------------------------------------------
     async def _open(self, upstream):
+        if upstream.off:
+            raise RelayError("This proxy is switched off by the user (Settings -> Proxies in the app)", 503, 2)
         if loopback(upstream.host) and upstream.port in self.ports.values():
             raise RelayError("The proxy is this app's own relay: that would be a circle", 508, 2)
         try:

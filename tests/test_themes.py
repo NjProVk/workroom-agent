@@ -45,6 +45,20 @@ def test_settings_keep_themes_and_only_select_existing_ones(tmp_path):
         settings.save({"custom_themes": [{**GOOD, "colors": {"bg": "url(x)"}}]})
 
 
+def test_following_the_system_picks_a_theme_for_each_look(tmp_path):
+    from sim_gui.services.themes import base_of, in_use
+    settings = Settings(tmp_path)
+    saved = settings.save({"custom_themes": [GOOD], "theme": "system", "theme_dark": "custom:" + GOOD["id"]})
+    assert (saved["theme_light"], saved["theme_dark"]) == ("light", "custom:" + GOOD["id"])
+    assert in_use(saved, dark_system=True) == "custom:" + GOOD["id"] and in_use(saved, dark_system=False) == "light"
+    assert base_of(saved, dark_system=True) == GOOD["base"] and base_of(saved, dark_system=False) == "light"
+    assert base_of({**saved, "theme": "dark"}, dark_system=False) == "dark"
+    with pytest.raises(ValueError, match="Invalid theme_light"):
+        settings.save({"theme_light": "system"})
+    with pytest.raises(ValueError, match="Invalid theme_dark"):
+        settings.save({"custom_themes": [], "theme": "light", "theme_dark": "custom:" + GOOD["id"]})
+
+
 def css_block(css, selector):
     body = css.split(selector + " {", 1)[1].split("}", 1)[0]
     return dict(re.findall(r"--([\w-]+):\s*([^;]+);", body))

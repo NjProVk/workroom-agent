@@ -210,7 +210,7 @@ class Task(QRunnable):
 PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
-PAGE_ONLY = frozenset({"protected_key", "theme", "font_size", "ui_scale", "worktree_mode", "render_fps",
+PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers",
@@ -922,10 +922,15 @@ class Bridge(QObject):
         self.background(identifier, lambda: {**work(), "path": source}, changed)
 
     def agent_request(self, parent, event):
-        """The agent's start_session and session_status tools; the answer goes straight back."""
+        """The agent's start_session, session_status and proxy_list tools; the answer goes straight back."""
         payload = event.get("payload") or {}
         try:
-            value = self.spawn_session(parent, payload) if event["type"] == "spawn_session" else self.child_status(parent, payload)
+            if event["type"] == "proxy_list":  # the proxies as they are now, switched on or off a moment ago
+                value = {"proxies": proxies.for_engine(self.settings.values.get("proxies") or [])}
+            elif event["type"] == "spawn_session":
+                value = self.spawn_session(parent, payload)
+            else:
+                value = self.child_status(parent, payload)
         except Exception as exc:
             value = {"error": str(exc)}
         process = self.processes.get(parent["id"])
@@ -1772,6 +1777,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.proxy_save(args))
             elif method == "proxy_remove":
                 self.reply(identifier, self.proxy_remove(args))
+            elif method == "proxy_switch":
+                self.reply(identifier, self.proxy_switch(args))
             elif method == "proxy_check":
                 self.background(identifier, lambda: self.proxy_check(args))
             elif method == "setup_detect":
@@ -2702,10 +2709,21 @@ class Bridge(QObject):
                 rows.remove(gone)
         return self.proxy_change(change)
 
+    def proxy_switch(self, args):
+        """A proxy on or off from its row (Settings -> Proxies): off, its port is closed and the
+        agent, the browser and commands stop using it; on, it listens at its old address again."""
+        def change(rows):
+            for row in rows:
+                if row["id"] == args.get("id"):
+                    row["enabled"] = bool(args.get("on"))
+        return self.proxy_change(change)
+
     def proxy_check(self, args):
         """Whether a proxy works: a request through its relay, and the address the sites see."""
         import urllib.request
         entry = next((row for row in self.settings.values.get("proxies") or [] if row["id"] == args.get("id")), None)
+        if entry is not None and not proxies.enabled(entry):
+            return {"ok": False, "error": "proxyIsOff"}
         if entry is None or not entry.get("local_port"):
             return {"ok": False, "error": "proxyNotRunning"}
         url = proxies.local_url(entry)
@@ -3775,7 +3793,7 @@ class Bridge(QObject):
         session = self.session(identifier)
         if self.terminal_host.request(identifier, event):
             return
-        if event["type"] in {"spawn_session", "session_status"}:
+        if event["type"] in {"spawn_session", "session_status", "proxy_list"}:
             self.agent_request(session, event)
             return
         if event["type"] == "scheme_ask":

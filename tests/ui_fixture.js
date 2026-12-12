@@ -4,7 +4,7 @@
   const settings = {
     engine_path: "F:/work/agent_sim",
     python_path: "",
-    theme: "light",
+    theme: "light", theme_light: "light", theme_dark: "dark",
     language: "ru",
     font_size: 15,
     default_project: "F:/work/atlas",
@@ -308,7 +308,7 @@
           Object.assign(settings, JSON.parse(sessionStorage.getItem("fixtureSettings") || "{}"));
           result = { settings, sessions, version: "0.3.0", layout: JSON.parse(sessionStorage.getItem("fixtureLayout") || "{}"),
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
-            defaults: { theme: "light", font_size: 15, ui_scale: 100, use_think: false, render_fps: 30, send_delay_ms: 1000,
+            defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, use_think: false, render_fps: 30, send_delay_ms: 1000,
               show_message_time: true, composer_history: true, desktop_notifications: true, telegram_answers: true,
               model_context_tokens: 200000, ollama_host: "" } };
           break;
@@ -1104,6 +1104,12 @@
           window.__fixture.settings.proxies = (window.__fixture.settings.proxies || []).filter((row) => row.id !== args.id);
           result = { proxies: window.__fixture.settings.proxies };
           break;
+        case "proxy_switch": {
+          const entry = (window.__fixture.settings.proxies || []).find((row) => row.id === args.id);
+          if (entry) entry.enabled = !!args.on; // its address stays (the port says it is off)
+          result = { proxies: window.__fixture.settings.proxies || [] };
+          break;
+        }
         case "proxy_check":
           result = { ok: true, ip: "203.0.113.7", country: "US" };
           break;

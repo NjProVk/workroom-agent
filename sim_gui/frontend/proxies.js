@@ -1,7 +1,8 @@
 /* Settings -> Proxies: the user's proxies. Each gets an address on this computer (127.0.0.1 and a
    port) that the agent, the browser and commands use with no password; the app logs in to the real
    proxy itself, with the login kept in the system's store. The page never has the saved password:
-   a field left empty keeps it. Changes apply at once (and to chats from their next message). */
+   a field left empty keeps it. Changes apply at once (and to chats from their next message). The
+   switch on a row turns a proxy off for a while: its address stays its own for when it is back. */
 window.ProxiesPage = (function proxiesPage() {
   "use strict";
   const USES = ["http", "browser", "console"];
@@ -35,18 +36,21 @@ window.ProxiesPage = (function proxiesPage() {
         `<p class="settings-description">${escape(t("proxiesHow"))}</p>`;
     }
     function row(entry) {
+      const on = entry.enabled !== false;
       const uses = (entry.defaults || []).map((use) => `<span class="channel-badge">${escape(t("proxyUse_" + use))}</span>`).join("");
       const check = view.checks[entry.id];
       const result = !check ? "" : check.busy ? `<small>${escape(t("proxyChecking"))}</small>`
         : check.ok ? `<small class="proxy-ok">${escape(t("proxyWorks").replace("{ip}", check.ip || "?").replace("{country}", check.country || "?"))}</small>`
           : `<small class="proxy-failed">${escape(t(check.error || "proxyFailed"))}${check.detail ? " — " + escape(check.detail) : ""}</small>`;
-      return `<div class="channel-row" data-proxy-row="${escape(entry.id)}"><div class="channel-main"><strong>${escape(entry.name)}</strong>` +
+      return `<div class="channel-row${on ? "" : " off"}" data-proxy-row="${escape(entry.id)}"><div class="channel-main"><strong>${escape(entry.name)}</strong>` +
         `<span class="channel-kind">${escape(entry.kind.toUpperCase())} · ${escape(entry.host)}:${entry.port}${entry.has_login ? " · " + escape(t("proxyWithLogin")) : ""}</span>` +
         uses + (entry.note ? `<small>${escape(entry.note)}</small>` : "") +
-        (entry.url ? `<small>${escape(t("proxyLocal"))} <code>${escape(entry.url)}</code></small>` : `<small class="proxy-failed">${escape(t("proxyNotRunning"))}</small>`) +
-        result + `</div><div class="channel-buttons">` +
-        (entry.url ? `<button class="icon-button small" data-action="proxy-copy" data-url="${escape(entry.url)}" title="${escape(t("proxyCopy"))}" aria-label="${escape(t("proxyCopy"))}">${icon("copy")}</button>` : "") +
-        `<button class="icon-button small" data-action="proxy-check" data-id="${escape(entry.id)}" title="${escape(t("proxyCheck"))}" aria-label="${escape(t("proxyCheck"))}">${icon("activity")}</button>` +
+        (!on ? `<small>${escape(t("proxyIsOff"))}</small>`
+          : entry.url ? `<small>${escape(t("proxyLocal"))} <code>${escape(entry.url)}</code></small>` : `<small class="proxy-failed">${escape(t("proxyNotRunning"))}</small>`) +
+        (on ? result : "") + `</div><div class="channel-buttons">` +
+        `<input class="switch" type="checkbox" data-proxy-switch="${escape(entry.id)}"${on ? " checked" : ""} title="${escape(t(on ? "proxySwitchOff" : "proxySwitchOn"))}" aria-label="${escape(t("proxySwitch").replace("{name}", entry.name))}">` +
+        (on && entry.url ? `<button class="icon-button small" data-action="proxy-copy" data-url="${escape(entry.url)}" title="${escape(t("proxyCopy"))}" aria-label="${escape(t("proxyCopy"))}">${icon("copy")}</button>` : "") +
+        (!on ? "" : `<button class="icon-button small" data-action="proxy-check" data-id="${escape(entry.id)}" title="${escape(t("proxyCheck"))}" aria-label="${escape(t("proxyCheck"))}">${icon("activity")}</button>`) +
         `<button class="icon-button small" data-action="proxy-edit" data-id="${escape(entry.id)}" title="${escape(t("channelEdit"))}" aria-label="${escape(t("channelEdit"))}">${icon("edit")}</button>` +
         `<button class="icon-button small" data-action="proxy-delete" data-id="${escape(entry.id)}" title="${escape(t("channelDelete"))}" aria-label="${escape(t("channelDelete"))}">${icon("trash")}</button></div></div>`;
     }
@@ -87,6 +91,22 @@ window.ProxiesPage = (function proxiesPage() {
         password: value("password").value,
         clear_login: !!value("clear_login")?.checked,
       };
+    }
+
+    /* A row's switch: the proxy off or back on at once. */
+    async function changed(target) {
+      const id = target?.dataset?.proxySwitch;
+      if (!id) return false;
+      target.disabled = true;
+      try {
+        const answer = await rpc("proxy_switch", { id, on: target.checked });
+        state.settings.proxies = answer.proxies;
+        delete view.checks[id];
+      } catch (error) {
+        toast(error.message, true);
+      }
+      draw();
+      return true;
     }
 
     async function handle(action, data) {
@@ -150,6 +170,6 @@ window.ProxiesPage = (function proxiesPage() {
           return false;
       }
     }
-    return { page, handle, draw };
+    return { page, handle, changed, draw };
   } };
 })();

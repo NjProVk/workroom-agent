@@ -111,6 +111,8 @@ class DesktopTools:
             # A new session runs an agent of its own, so starting one asks like any action would.
             "start_session": {"destructive": True},
             "session_status": {"read_only": True},
+            # The user's proxies: names and addresses on this computer, never a login.
+            "proxy_list": {"read_only": True},
             # Goes to the user's own bot, before approvals: asking for approval to send it would defeat it.
             "send_notification": {"read_only": True},
             # The chat's console: running a command there asks like run_command; reading it does not.
@@ -556,6 +558,16 @@ class DesktopTools:
         if self.options.get("visuals", True):
             from sim_gui.engine.visual_guide import VISUAL_TOOL_DOC, visual_guide
             additions.append(StructuredTool.from_function(visual_guide, name="visual_guide", description=VISUAL_TOOL_DOC))
+        # The user's proxies (Settings -> Proxies): a tool, not words in the system prompt, so a
+        # proxy switched on or off changes nothing the model has read (its cache stays).
+        if self.options.get("proxies"):
+            from sim_gui.services.proxies import TOOL_DOC, listing
+
+            def proxy_list() -> str:
+                reply = self.worker.request("proxy_list", {}, timeout=10)
+                rows = reply.get("proxies") if isinstance(reply, dict) and "proxies" in reply else self.options.get("proxies")
+                return listing(rows or [])
+            additions.append(StructuredTool.from_function(proxy_list, name="proxy_list", description=TOOL_DOC))
         if self.options.get("use_mcp"):
             additions.append(StructuredTool.from_function(coroutine=self.change_owned, name="session_mcp",
                              description="Add or update a session MCP using a local Python script or private-IP HTTP endpoint. Actions: add, restart, disable, remove. Only session-owned servers can be changed."))

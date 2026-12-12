@@ -51,8 +51,8 @@ class Window(QMainWindow):
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.profile = QWebEngineProfile(self)  # off the record; all app state is in SQLite
         self.page = LocalPage(self.profile, self.view)
-        theme = settings.values.get("theme", "light")
-        dark = theme == "dark" or theme == "system" and self.palette().window().color().lightness() < 128
+        from .services.themes import base_of
+        dark = base_of(settings.values, self.palette().window().color().lightness() < 128) == "dark"
         self.page.setBackgroundColor(QColor("#0f1521" if dark else "#f7f9fb"))
         # Apply the saved palette before the first page paint, including dark startup.
         initial = QWebEngineScript()
