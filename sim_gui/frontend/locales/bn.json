@@ -2458,7 +2458,7 @@
   "proxyDefault_http": "এজেন্টের HTTP টুল",
   "proxyDefault_browser": "ব্রাউজার",
   "proxyDefault_console": "এজেন্টের কমান্ড ও «কনসোল» ট্যাব",
-  "proxyDefaultHelp_http": "http_request ও নেটওয়ার্ক সার্ভারের অন্য টুল এর মধ্য দিয়ে যায়।",
+  "proxyDefaultHelp_http": "http_request, আপনার নিজের MCP সার্ভার, গভীর গবেষণা ও উত্তরের ছবি এর মধ্য দিয়ে যায়। আপনার সার্ভার HTTP_PROXY থেকে প্রক্সি জানে: সেটি না পড়লে সরাসরি যায়; URL দিয়ে যোগ করা MCP-ও সরাসরি সংযুক্ত হয়।",
   "proxyDefaultHelp_browser": "এজেন্ট যে ব্রাউজার খোলে, যদি সে নিজে প্রক্সি না দেয়।",
   "proxyDefaultHelp_console": "কমান্ডের জন্য HTTP_PROXY ও HTTPS_PROXY (curl, pip, git…); মডেলে অ্যাপের নিজের অনুরোধ এর মধ্য দিয়ে যায় না।",
   "proxySaved": "প্রক্সি সংরক্ষিত",

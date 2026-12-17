@@ -2478,7 +2478,7 @@
   "proxyDefault_http": "Narzędzia HTTP agenta",
   "proxyDefault_browser": "Przeglądarka",
   "proxyDefault_console": "Polecenia agenta i karta „Konsola”",
-  "proxyDefaultHelp_http": "Przez nie idą http_request i inne narzędzia serwera sieci.",
+  "proxyDefaultHelp_http": "Przez nie idą http_request, twoje własne serwery MCP, dogłębna analiza i obrazy w odpowiedziach. Twój serwer poznaje proxy z HTTP_PROXY: jeśli jej nie czyta, łączy się bezpośrednio; tak samo łączy się MCP dodany przez URL.",
   "proxyDefaultHelp_browser": "Przeglądarka, którą otwiera agent, jeśli sam nie poda proxy.",
   "proxyDefaultHelp_console": "HTTP_PROXY i HTTPS_PROXY dla poleceń (curl, pip, git…); własne zapytania aplikacji do modelu przez nie nie idą.",
   "proxySaved": "Zapisano proxy",

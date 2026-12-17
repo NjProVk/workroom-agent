@@ -1042,6 +1042,9 @@ def without_secrets(environment) -> Dict[str, str]:
 # What a host program adds to every command's environment (a desktop app: the proxy the user chose
 # for commands, as an address on this computer). Commands only: not the engine's own requests.
 COMMAND_ENV: Dict[str, str] = {}
+# A PowerShell statement run before each command, for what the environment cannot say there (the
+# same proxy for PowerShell's own web requests). Set by the host with COMMAND_ENV.
+POWERSHELL_SETUP = ""
 
 
 def _build_env(extra: Optional[Dict[str, str]]) -> Dict[str, str]:
@@ -1100,7 +1103,7 @@ _PS_PREAMBLE = (
 def _wrap_powershell(cmd: str) -> str:
     # try/catch, and the real exit code carried out (powershell.exe would always return 0)
     return (
-        _PS_PREAMBLE
+        _PS_PREAMBLE + POWERSHELL_SETUP
         + "\ntry {\n" + cmd + "\n} catch {\n"
         + "  try { [Console]::Error.WriteLine(($_ | Out-String).TrimEnd()) } catch { Write-Output $_ };\n"
         + "  exit 1;\n}\n"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import atexit
 from contextlib import AsyncExitStack
+from contextvars import ContextVar
 import inspect
 import os
 import re
@@ -18,6 +19,23 @@ from langchain_core.tools import StructuredTool
 # "call_timeout" (seconds) in mcp_servers.json, or AGENT_SIM_MCP_CALL_TIMEOUT, sets another;
 # 0 means none.
 CALL_TIMEOUT = 3600.0
+
+
+# What a server is told with a call beside its arguments (the request's _meta): server name -> a
+# function asked in the caller's own context, where it can see which agent calls. Empty by default.
+CALL_META: dict = {}
+_META: ContextVar = ContextVar("mcp_call_meta", default=None)
+
+
+def tell_meta(session):
+    """The session's calls carry the _meta of the call being made."""
+    plain = session.call_tool
+
+    async def call_tool(*args, **kwargs):
+        meta = _META.get()
+        return await plain(*args, **({"meta": meta, **kwargs} if meta else kwargs))
+
+    session.call_tool = call_tool
 
 
 def call_timeout(config) -> float | None:
@@ -119,6 +137,8 @@ class MCPManager:
                     from langchain_mcp_adapters.tools import load_mcp_tools
                     client = factory({name: cfg})
                     session = await stack.enter_async_context(client.session(name))
+                    if name in CALL_META:
+                        tell_meta(session)
                     raw = await load_mcp_tools(session)
                 self._state(name, status="ready", error="", tools={tool.name: tool for tool in raw})
                 self._publish(name, raw)
@@ -164,16 +184,21 @@ class MCPManager:
     def _proxy(self, server, tool):
         original_name = tool.name
 
+        def call(kwargs):
+            meta = CALL_META[server]() if server in CALL_META else None
+            return self.submit(self._invoke(server, original_name, kwargs, meta))
+
         def invoke(**kwargs):
-            return self.submit(self._invoke(server, original_name, kwargs)).result()
+            return call(kwargs).result()
 
         async def ainvoke(**kwargs):
-            return await asyncio.wrap_future(self.submit(self._invoke(server, original_name, kwargs)))
+            return await asyncio.wrap_future(call(kwargs))
 
         return StructuredTool(name=tool.name, description=tool.description, args_schema=tool.args_schema,
                               metadata=tool.metadata, func=invoke, coroutine=ainvoke)
 
-    async def _invoke(self, server, name, args):
+    async def _invoke(self, server, name, args, meta=None):
+        _META.set(meta)  # this call's own task: nothing to set back
         state = self._states[server]
         tool = state["tools"].get(name)
         if state["status"] != "ready" or tool is None:

@@ -138,8 +138,11 @@ def proxy_env(options):
 
 def instrument_network(options, key="", folder=BUNDLED):
     """The app's network server gets network_env() in its own environment: never in the engine's,
-    which the agent's commands copy."""
+    which the agent's commands copy. The user's own servers started here get the proxy chosen for HTTP
+    tools, under what their own settings say; a browser has its own (browser.instrument_mcp)."""
     from agent_sim.mcp_client import client
+    from sim_gui.services.browser import browser_source
+    from sim_gui.services.proxies import server_env
     original = client._prepare_mcp_servers
     script = (Path(folder) / "network" / "server.py").resolve()
 
@@ -154,6 +157,11 @@ def instrument_network(options, key="", folder=BUNDLED):
         for config in prepared.values():
             if any(ours(argument) for argument in config.get("args") or []):
                 config["env"] = {**(config.get("env") or {}), **network_env(options, key)}
+            elif config.get("command") and not any(browser_source(argument) for argument in config.get("args") or []):
+                own = config.get("env") or {}
+                named = {name.upper() for name in own}  # Windows takes HTTP_PROXY and http_proxy for one
+                config["env"] = {**{name: value for name, value in server_env(options.get("proxies") or []).items()
+                                    if name.upper() not in named}, **own}
         return prepared
 
     client._prepare_mcp_servers = prepare

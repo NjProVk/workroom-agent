@@ -2448,7 +2448,7 @@
   "proxyDefault_http": "智能体的 HTTP 工具",
   "proxyDefault_browser": "浏览器",
   "proxyDefault_console": "智能体的命令和“控制台”标签页",
-  "proxyDefaultHelp_http": "http_request 和网络服务器的其他工具都经由它。",
+  "proxyDefaultHelp_http": "http_request、你自己的 MCP 服务器、深度研究和回答中的图片都经由它。你的服务器通过 HTTP_PROXY 得知代理：不读取它的服务器会直接连接，通过 URL 添加的 MCP 也会直接连接。",
   "proxyDefaultHelp_browser": "智能体打开的浏览器，在它自己未指定代理时使用。",
   "proxyDefaultHelp_console": "为命令设置 HTTP_PROXY 和 HTTPS_PROXY（curl、pip、git…）；应用自己发给模型的请求不经过它。",
   "proxySaved": "代理已保存",

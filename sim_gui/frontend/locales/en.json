@@ -2389,7 +2389,7 @@
   "proxyDefault_http": "The agent's HTTP tools",
   "proxyDefault_browser": "The browser",
   "proxyDefault_console": "The agent's commands and the Console tab",
-  "proxyDefaultHelp_http": "http_request and the other tools of the network server go through it.",
+  "proxyDefaultHelp_http": "http_request, your own MCP servers, deep research and the pictures in answers go through it. A server of yours learns the proxy from HTTP_PROXY: one that does not read it goes directly, and so does the connection to an MCP server added by URL.",
   "proxyDefaultHelp_browser": "The browser the agent opens, when it names no proxy of its own.",
   "proxyDefaultHelp_console": "HTTP_PROXY and HTTPS_PROXY for its commands (curl, pip, git…); the app's own requests to the model do not use it.",
   "proxySaved": "Proxy saved",

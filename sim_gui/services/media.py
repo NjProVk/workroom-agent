@@ -153,11 +153,11 @@ def byte_range(header: str, size: int):
     return (first, last) if size and first <= last < size else False
 
 
-def fetch(url: str, folder: Path) -> Path:
-    """A media file from the web in the app's cache (fetched once, kept for a month). Only public
-    hosts are asked, redirects are followed one by one, and nothing but media is kept."""
+def fetch(url: str, folder: Path, proxy: str = "") -> Path:
+    """A media file from the web in the app's cache (fetched once, kept for a month), through the
+    proxy chosen for HTTP tools. Only public hosts are asked, redirects are followed one by one, and
+    nothing but media is kept."""
     import asyncio
-    import httpx
     from sim_gui.services import research
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -173,7 +173,7 @@ def fetch(url: str, folder: Path) -> Path:
             pass
 
     async def ask():
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=10), follow_redirects=False) as client:
+        async with research.web_client(proxy, 30) as client:
             return await research.fetch_page(client, url, "image/*,video/*,audio/*", limit=IMAGE_BYTES,
                                              allowed=research.public_host)
 

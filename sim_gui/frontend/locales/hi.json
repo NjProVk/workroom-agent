@@ -2458,7 +2458,7 @@
   "proxyDefault_http": "एजेंट के HTTP टूल",
   "proxyDefault_browser": "ब्राउज़र",
   "proxyDefault_console": "एजेंट के कमांड और «कंसोल» टैब",
-  "proxyDefaultHelp_http": "http_request और नेटवर्क सर्वर के बाकी टूल इसी से जाते हैं।",
+  "proxyDefaultHelp_http": "http_request, आपके अपने MCP सर्वर, गहन शोध और जवाबों की तस्वीरें इसी से जाती हैं। आपका सर्वर प्रॉक्सी HTTP_PROXY से जानता है: जो इसे नहीं पढ़ता वह सीधे जाता है; URL से जोड़ा गया MCP भी सीधे जुड़ता है।",
   "proxyDefaultHelp_browser": "एजेंट जो ब्राउज़र खोलता है, अगर वह खुद कोई प्रॉक्सी न बताए।",
   "proxyDefaultHelp_console": "कमांड के लिए HTTP_PROXY और HTTPS_PROXY (curl, pip, git…); मॉडल को ऐप के अपने अनुरोध इससे नहीं जाते।",
   "proxySaved": "प्रॉक्सी सहेजा गया",

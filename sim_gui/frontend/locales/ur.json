@@ -2458,7 +2458,7 @@
   "proxyDefault_http": "ایجنٹ کے HTTP ٹولز",
   "proxyDefault_browser": "براؤزر",
   "proxyDefault_console": "ایجنٹ کی کمانڈز اور «کنسول» ٹیب",
-  "proxyDefaultHelp_http": "http_request اور نیٹ ورک سرور کے باقی ٹولز اسی سے گزرتے ہیں۔",
+  "proxyDefaultHelp_http": "http_request، آپ کے اپنے MCP سرورز، گہری تحقیق اور جوابات کی تصاویر اسی سے گزرتی ہیں۔ آپ کا سرور پراکسی HTTP_PROXY سے جانتا ہے: جو اسے نہ پڑھے وہ براہ راست جاتا ہے، اور URL سے شامل کیا گیا MCP بھی براہ راست جڑتا ہے۔",
   "proxyDefaultHelp_browser": "وہ براؤزر جو ایجنٹ کھولتا ہے، اگر وہ خود کوئی پراکسی نہ بتائے۔",
   "proxyDefaultHelp_console": "کمانڈز کے لیے HTTP_PROXY اور HTTPS_PROXY (curl، pip، git…)؛ ماڈل کو ایپ کی اپنی درخواستیں اس سے نہیں گزرتیں۔",
   "proxySaved": "پراکسی محفوظ ہو گیا",

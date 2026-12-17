@@ -859,9 +859,10 @@ class Worker:
                           AGENT_SIM_PROJECT_FILE=str(project_file))
         # Settings -> Proxies: the agent's commands go through the proxy chosen for them.
         from agent_sim.tools import console_tools
-        from sim_gui.services.proxies import console_env
+        from sim_gui.services.proxies import console_env, console_setup
         console_tools.COMMAND_ENV.clear()
         console_tools.COMMAND_ENV.update(console_env(options.get("proxies") or []))
+        console_tools.POWERSHELL_SETUP = console_setup(options.get("proxies") or [])
         # One id for the chat's requests to OpenRouter across engine starts: the chat stays with the
         # provider that holds it in its cache (a new engine used to start a new session).
         from sim_gui.engine.turn_support import chat_session_id

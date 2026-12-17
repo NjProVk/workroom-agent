@@ -789,7 +789,7 @@
             height: 600,
             url: "http://localhost/fixture",
             active: "tab",
-            tabs: [
+            tabs: window.__fixture.browserTabs || [
               {
                 id: "tab",
                 title: "Test page",

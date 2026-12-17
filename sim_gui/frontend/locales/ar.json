@@ -2498,7 +2498,7 @@
   "proxyDefault_http": "أدوات HTTP لدى الوكيل",
   "proxyDefault_browser": "المتصفح",
   "proxyDefault_console": "أوامر الوكيل وتبويب «الطرفية»",
-  "proxyDefaultHelp_http": "تمر عبره http_request وبقية أدوات خادم الشبكة.",
+  "proxyDefaultHelp_http": "يمر عبره http_request وخوادم MCP الخاصة بك والبحث المعمّق والصور في الإجابات. يعرف خادمك البروكسي من HTTP_PROXY: إن لم يقرأها فسيتصل مباشرة، وكذلك خادم MCP المضاف بعنوان URL.",
   "proxyDefaultHelp_browser": "المتصفح الذي يفتحه الوكيل، إن لم يحدد بروكسي بنفسه.",
   "proxyDefaultHelp_console": "HTTP_PROXY وHTTPS_PROXY لأوامره (curl وpip وgit…)؛ طلبات التطبيق نفسه إلى النموذج لا تمر عبره.",
   "proxySaved": "تم حفظ البروكسي",

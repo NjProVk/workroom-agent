@@ -172,6 +172,33 @@ def in_use(row: dict, use: str) -> bool:
     return row.get("enabled", True) is not False and use in (row.get("defaults") or []) and bool(row.get("url"))
 
 
+def url_for(rows: list[dict], use: str) -> str:
+    """The address of the proxy chosen for use among for_engine()'s rows, or ""."""
+    return next((row["url"] for row in rows or [] if in_use(row, use)), "")
+
+
+# Reached without a proxy: this computer and the local network. Not every program reads the ranges
+# (Python's urllib does not): there an address of the local network goes to the proxy too.
+NEAR = "localhost,127.0.0.1,::1,.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+
+def server_env(rows: list[dict]) -> dict:
+    """What an MCP server of the user's own gets for the proxy chosen for HTTP tools: the variables
+    programs read by custom (Node only when told to), and the app's network server's own. A server
+    that reads none of them goes around the proxy: nothing here can make it."""
+    url = url_for(rows, "http")
+    return {**variables(url), "AGENT_WEB_PROXY": url} if url else {}
+
+
+def variables(url: str) -> dict:
+    """The variables most programs take a proxy from; Node reads them only when told to."""
+    if not url:
+        return {}
+    names = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
+    return {**{name: url for name in names}, **{name.lower(): url for name in names},
+            "NO_PROXY": NEAR, "no_proxy": NEAR, "NODE_USE_ENV_PROXY": "1"}
+
+
 # The proxy_list tool's description: the same words in every request, whatever the proxies are.
 TOOL_DOC = ("The user's proxies, kept by the app: each one's name, note and address on this computer, and whether it is "
             "on. Call it when the user asks for a proxy (\"go through us-1\") or a request through one fails. No login "
@@ -199,10 +226,20 @@ def listing(rows: list[dict]) -> str:
 def console_env(rows: list[dict]) -> dict:
     """The environment a command gets for the proxy chosen for commands (only commands: the
     engine's own requests to its model do not go through it)."""
-    row = next((row for row in rows if in_use(row, "console")), None)
-    if row is None:
-        return {}
-    url = row["url"]
-    local = "localhost,127.0.0.1,::1"
-    return {"HTTP_PROXY": url, "HTTPS_PROXY": url, "ALL_PROXY": url, "http_proxy": url, "https_proxy": url,
-            "all_proxy": url, "NO_PROXY": local, "no_proxy": local}
+    return variables(url_for(rows, "console"))
+
+
+def console_setup(rows: list[dict]) -> str:
+    """What PowerShell runs before a command for that proxy. Windows PowerShell's own requests
+    (Invoke-WebRequest, Invoke-RestMethod, .NET) do not read the variables; this computer and the
+    local network stay without the proxy, as NEAR says."""
+    url = url_for(rows, "console")
+    near = r"^https?://(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^/:]+\.local[:/])"
+    return f"try {{ [Net.WebRequest]::DefaultWebProxy = New-Object Net.WebProxy('{url}', $true, @('{near}')) }} catch {{}}" if url else ""
+
+
+def set_console(terminal, rows: list[dict]) -> None:
+    """The app's Console tab follows the proxy chosen for commands, a shell already open included."""
+    terminal.EXTRA_ENV.clear()
+    terminal.EXTRA_ENV.update(console_env(rows))
+    terminal.SETUP = console_setup(rows)

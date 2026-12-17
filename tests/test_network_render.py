@@ -58,11 +58,14 @@ class Place(BaseHTTPRequestHandler):
         elif self.path == "/long":
             self.reply("<title>Long</title><main>" + "".join(f"<p>Paragraph {i} of a long page.</p>" for i in range(400)) + "</main>")
         elif self.path == "/page":
+            # What the checks look for is asked by scripts the page waits for. The frame may ask or not:
+            # the page is read, and closed, once its own text is ready.
             reach = Place.elsewhere
             self.reply("<html><head><title>Rendered</title></head><body><main><div id=out>static text</div>"
                        "<script>document.getElementById('out').textContent = 'built by script';</script>"
                        f"<script src='{reach}/steal.js'></script>"
                        "<script src='http://169.254.169.254/latest/meta-data/x.js'></script>"
+                       "<script src='http://192.168.77.1/admin.js'></script>"
                        "<iframe src='http://192.168.77.1/admin'></iframe>"
                        f"<script>fetch('{reach}/fetch').catch(() => 0)</script></main></body></html>")
         else:

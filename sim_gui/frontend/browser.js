@@ -276,10 +276,12 @@ window.BrowserPanel = {
           if (document.activeElement !== address)
             address.value = value.url || "";
           const tabs = root.querySelector(".browser-tabs");
+          // A subagent's tab bears its name: each agent of the chat works in its own.
+          const agents = session()?.subagents || {};
           const html = (value.tabs || [])
             .map(
               (tab) =>
-                `<option value="${escape(tab.id)}" ${tab.id === value.active ? "selected" : ""}>${escape(tab.title || tab.url || "about:blank")}</option>`,
+                `<option value="${escape(tab.id)}" ${tab.id === value.active ? "selected" : ""}>${escape((tab.agent ? (agents[tab.agent]?.name || tab.agent) + " · " : "") + (tab.title || tab.url || "about:blank"))}</option>`,
             )
             .join("");
           if (tabs._html !== html) {

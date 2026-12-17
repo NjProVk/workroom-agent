@@ -657,6 +657,41 @@ async def public_host(host):
     return bool(addresses) and all(address.is_global for address in addresses)
 
 
+def web_client(proxy="", timeout=25.0):
+    """The client the app itself reads the web with (search, pages, pictures): through the proxy
+    chosen for HTTP tools (Settings -> Proxies), except what is on this computer or the local network
+    (a search service of the user's own). An answer that came through it says so ("proxied")."""
+    import httpx
+    limits = httpx.Timeout(timeout, connect=10)
+    if not proxy:
+        return httpx.AsyncClient(timeout=limits, follow_redirects=False)
+
+    class Routed(httpx.AsyncBaseTransport):
+        def __init__(self):
+            self.direct, self.through = httpx.AsyncHTTPTransport(), httpx.AsyncHTTPTransport(proxy=proxy)
+
+        async def handle_async_request(self, request):
+            if near(request.url.host):
+                return await self.direct.handle_async_request(request)
+            response = await self.through.handle_async_request(request)
+            response.extensions["proxied"] = True
+            return response
+
+        async def aclose(self):
+            await self.direct.aclose()
+            await self.through.aclose()
+    return httpx.AsyncClient(timeout=limits, follow_redirects=False, transport=Routed())
+
+
+def near(host) -> bool:
+    """A host named as one on this computer or the local network."""
+    host = str(host or "").strip("[]").lower()
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return host == "localhost" or host.endswith((".localhost", ".local"))
+
+
 class Blocked(Exception):
     pass
 
@@ -692,7 +727,7 @@ async def fetch(client, url, *, method="GET", headers=None, content=None, limit=
         # connect (DNS rebinding): the address really connected to is checked once more.
         public = allowed is not None and await public_host(host)
         async with client.stream(method, url, headers=headers, content=content) as response:
-            if public:
+            if public and not response.extensions.get("proxied"):  # there the address is the proxy's
                 stream = response.extensions.get("network_stream")
                 peer = stream.get_extra_info("server_addr") if stream is not None else None
                 if peer and not await public_host(str(peer[0])):
@@ -750,12 +785,10 @@ async def search(client, service, query, *, count=8, freshness="", lang="", key=
     return results[:max(1, int(count))], ""
 
 
-def try_service(service, query, key="", count=5):
+def try_service(service, query, key="", count=5, proxy=""):
     """Settings -> Research -> Test: what a query returns, for the page."""
-    import httpx
-
     async def run():
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=10), follow_redirects=False) as client:
+        async with web_client(proxy, 20) as client:
             return await search(client, service, query, count=count, key=key)
 
     started = time.monotonic()

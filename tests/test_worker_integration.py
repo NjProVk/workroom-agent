@@ -228,7 +228,8 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
                 tool_name, arguments = tool_name(results)
             if getattr(self.server,"subagent_scenario",False):
                 if subagent:
-                    tool_name,arguments=getattr(self.server,"child_tool",("read_file",{"path":"input.txt"}))
+                    chosen=getattr(self.server,"child_tool",("read_file",{"path":"input.txt"}))
+                    tool_name,arguments=chosen(messages) if callable(chosen) else chosen
                 else:
                     tool_name,arguments="delegate_task",{"task":"Inspect input.txt and report","name":"Live worker","agent":"general-purpose"}
             if move and not isinstance(move, list):

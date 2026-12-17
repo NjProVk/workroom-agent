@@ -29,6 +29,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   used, or ones typed by hand; other models can be put beside it. Its requests are counted one by one: the
   subagents, what came from the cache, the compactions a smaller context would force, and the higher
   price of a long request. Every answer keeps these figures in full from now on.
+- Subagents browse side by side: in the chat's one browser each has a tab of its own, and the page no
+  longer goes from under one agent when another opens the next. Sign-ins are common. A subagent sees
+  only its own tabs, and cannot close or restart the browser of the others; its tab closes when it has
+  ended, and opens at the same address if it is continued. The Browser panel shows the main agent's tab
+  and names the subagents' ones, to pick and look into.
 - When OpenRouter gives a chat to another company in the middle of it, the chat says so: from whom to
   whom, why (the first one answered 429, or with another error) and how much was read anew, because the
   cache stayed with the first one. The answer's mark names both companies, and the lost cache is no
@@ -115,6 +120,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The chat stays where the reader scrolled to: with the middle button, with a finger, and with the
   smallest turn of the wheel, which the next words used to undo. The wheel over a list inside the chat
   does not stop the chat from following its end.
+- A proxy chosen in Settings → Proxies covers what it says. For HTTP tools it was given only to the app's
+  own network server: the user's own MCP servers, deep research and the pictures in answers went around
+  it. For the browser it was missing while the app's Browser panel was switched off, and for pages read
+  without a tab before the browser was open or after it was closed. For commands, Windows PowerShell's
+  own requests (`Invoke-WebRequest`, .NET) and Node's `fetch` went around it, and a console already open
+  did not notice a proxy switched on. The local network is reached without the proxy.
 - The first letters typed right after “New session” are in the new chat's message; they used to be lost
   while it opened. A chat opened right after the app started goes on following its end.
 - A single “~” in an answer (“~5 min … ~10 min”) no longer strikes through what stands between two of

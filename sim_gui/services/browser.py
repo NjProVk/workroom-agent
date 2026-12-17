@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import urllib.request
 
+from sim_gui.engine.browser_tabs import AGENT, DONE
+
 
 def relay_request(runtime: Path, action="frame", arguments=None):
     manifests = sorted((Path(runtime) / "browser-relay").glob("*.json"))
@@ -41,12 +43,40 @@ def browser_source(value):
     return None
 
 
+# The browsers each subagent has used: subagent -> names of the MCP servers.
+USED: dict[str, set] = {}
+
+
+def caller_of(server: str):
+    """What tells the browser whose call it is: the subagent that makes it (engine/browser_tabs.py)."""
+    def meta():
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT
+        agent = CURRENT_SUBAGENT.get()
+        if agent is None:
+            return None
+        USED.setdefault(agent["id"], set()).add(server)
+        return {AGENT: agent["id"]}
+    return meta
+
+
+def subagent_ended(identifier: str):
+    """A subagent's tabs close once it has ended; nobody waits for that."""
+    from agent_sim.mcp_client.client import get_mcp_manager
+    servers, manager = USED.pop(identifier, ()), get_mcp_manager()
+    for server in servers if manager is not None else ():
+        closing = manager._invoke(server, "browser_close", {}, {AGENT: identifier, DONE: True})
+        try:
+            manager.submit(closing)
+        except RuntimeError:  # the engine is stopping: the browser goes with it
+            closing.close()
+
+
 def instrument_mcp(engine: Path, runtime: Path, options: dict):
     """For a recognized browser MCP stdio launch command: its screenshots and downloads go to the
     session's folder (never the server's own folder, which may be read-only where the app is
-    installed), its fingerprint protection follows Settings, and, with the browser tab on, it runs
-    through the view relay."""
-    from agent_sim.mcp_client import client
+    installed), its fingerprint protection follows Settings, and it runs through the app's launcher:
+    a tab for each agent, the user's proxy and, with the browser tab on, the view relay."""
+    from agent_sim.mcp_client import client, manager
     original = client._prepare_mcp_servers
 
     def prepare(servers):
@@ -65,16 +95,17 @@ def instrument_mcp(engine: Path, runtime: Path, options: dict):
                              "BROWSER_MCP_PRIVACY": "standard" if options.get("browser_privacy", True) else "off"}
             # Settings -> Proxies: the proxy chosen for the browser, as a plain HTTP proxy on
             # 127.0.0.1 (leanpage then needs no relay of its own: no circle of relays).
-            from sim_gui.services.proxies import in_use
-            chosen = next((row for row in options.get("proxies") or [] if in_use(row, "browser")), None)
-            if chosen is not None:
-                config["env"]["AGENT_SIM_BROWSER_PROXY"] = chosen["url"]
+            from sim_gui.services.proxies import url_for
+            chosen = url_for(options.get("proxies"), "browser")
+            if chosen:
+                config["env"]["AGENT_SIM_BROWSER_PROXY"] = chosen
+            source = browser_source(arguments[source_index])
+            config["args"] = [*arguments[:source_index], str(launcher), "--server", str(source), *arguments[source_index + 1:]]
+            manager.CALL_META[name] = caller_of(name)
             if not options.get("embedded_browser", True):
                 continue
-            source = browser_source(arguments[source_index])
             manifest = runtime / "browser-relay" / ("".join(c for c in name if c.isalnum() or c in "_-") + ".json")
             manifest.unlink(missing_ok=True)
-            config["args"] = [*arguments[:source_index], str(launcher), "--server", str(source), *arguments[source_index + 1:]]
             config["env"]["AGENT_SIM_GUI_BROWSER_MANIFEST"] = str(manifest)
         return prepared
 

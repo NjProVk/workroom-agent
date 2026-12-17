@@ -1366,7 +1366,7 @@ class Bridge(QObject):
                     self.settings.values["research_services"]).get(service["id"], "")
                     if builtin or providers.same_origin(service.get("url"), stored.get("url")) else "")
                 query = str(args.get("query") or "").strip()[:200] or "open source"
-                self.background(identifier, lambda: research.try_service(service, query, key))
+                self.background(identifier, lambda: research.try_service(service, query, key, proxy=self.http_proxy()))
             elif method == "mcp_import":
                 servers = import_servers(args.get("text", ""))
                 overrides = {**self.settings.values["mcp_overrides"], **servers}
@@ -2354,7 +2354,7 @@ class Bridge(QObject):
                 mode = self.settings.values.get("media_remote", "ask")
                 if mode == "never" or (mode == "ask" and not args.get("confirmed")):
                     raise media.Refused("remote")
-                path = media.fetch(source, self.settings.directory / "media-cache")
+                path = media.fetch(source, self.settings.directory / "media-cache", self.http_proxy())
             else:
                 path = media.local_path(source, session["project"])
             found = media.describe(path)
@@ -2778,6 +2778,10 @@ class Bridge(QObject):
         return False
 
     # The user's proxies -------------------------------------------------------------------------
+    def http_proxy(self) -> str:
+        """The proxy chosen for HTTP tools, for what the app itself reads on the web ("" without one)."""
+        return proxies.url_for(proxies.for_engine(self.settings.values.get("proxies") or []), "http")
+
     def start_proxies(self):
         """Each saved proxy listens on its port of 127.0.0.1; a port that was taken meanwhile is
         replaced, and the new one kept (the engines then start again with it)."""
@@ -2797,8 +2801,7 @@ class Bridge(QObject):
         if changed:
             self.settings.keep()
         # The app's own console follows the proxy chosen for commands, as the agent's commands do.
-        terminal.EXTRA_ENV.clear()
-        terminal.EXTRA_ENV.update(proxies.console_env(proxies.for_engine(rows)))
+        proxies.set_console(terminal, proxies.for_engine(rows))
 
     def proxy_change(self, change):
         before = self.restart_options()

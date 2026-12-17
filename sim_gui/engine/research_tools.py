@@ -15,7 +15,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from sim_gui.services import research
+from sim_gui.services import proxies, research
 from sim_gui.services.settings import atomic_json
 
 MAX_QUERIES = 6
@@ -33,6 +33,7 @@ class Research:
         self.profile = research.active_profile(options)
         self.services = research.usable_services(options, self.profile)
         self.keys = keys or {}
+        self.proxy = proxies.url_for(options.get("proxies"), "http")
         self.blocked = set(self.profile.get("blocked") or [])
         self.depth = self.profile.get("depth") if self.profile.get("depth") in research.DEPTHS else "normal"
         self.count = research.DEPTHS[self.depth][2]
@@ -217,7 +218,6 @@ class Research:
         if unknown and not named:
             return f"Error: no service named {', '.join(unknown)}. Services: {', '.join(row['id'] for row in self.services)}."
         general = [row for row in self.services if row.get("role") != "special"] or self.services[:1]
-        import httpx
         gate = asyncio.Semaphore(4)
 
         async def one(client, query):
@@ -232,7 +232,7 @@ class Research:
                     failed.append(f"{service['name']}: {error or 'nothing found'}")
                 return [(general[0], [], "; ".join(failed))]
 
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=10), follow_redirects=False) as client:
+        async with research.web_client(self.proxy, 20) as client:
             answers = await asyncio.gather(*(one(client, query) for query in asked))
         lines, listed, total = [], set(), 0
         for query, sections in zip(asked, answers):
@@ -324,8 +324,7 @@ class Research:
         asked = list(dict.fromkeys(url for url in asked if url))[:MAX_PAGES]
         if not asked:
             return "Error: give at least one address."
-        import httpx
-        async with httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), follow_redirects=False) as client:
+        async with research.web_client(self.proxy, 25) as client:
             pages = await asyncio.gather(*(self.page(client, url) for url in asked))
         self.keep_sources()
         share = max(2500, self.budget // len(asked))

@@ -374,6 +374,7 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
                 "agent": label or (definition.name if definition else "general-purpose"),
                 "task": (job or {}).get("brief") or task, "status": "running",
                 "can_ask": bool(can_ask), "ctx_limit": limit, "run": (job or {}).get("run", 1), "followup": followup}
+        from sim_gui.services.browser import subagent_ended
         emit("subagent_status", info)
         token = CURRENT_SUBAGENT.set(info)
         observer = Observer(identifier, limit)
@@ -407,6 +408,7 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
         finally:
             if job is not None:
                 job["counts"] = (observer.model_calls, observer.tool_calls)
+            subagent_ended(identifier)
             CURRENT_OBSERVER.reset(observer_token)
             CURRENT_SUBAGENT.reset(token)
 

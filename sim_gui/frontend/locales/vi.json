@@ -2448,7 +2448,7 @@
   "proxyDefault_http": "Công cụ HTTP của tác tử",
   "proxyDefault_browser": "Trình duyệt",
   "proxyDefault_console": "Lệnh của tác tử và thẻ \"Bảng điều khiển\"",
-  "proxyDefaultHelp_http": "http_request và các công cụ khác của máy chủ mạng đi qua proxy này.",
+  "proxyDefaultHelp_http": "http_request, các máy chủ MCP của riêng bạn, nghiên cứu chuyên sâu và hình ảnh trong câu trả lời đi qua proxy này. Máy chủ của bạn biết proxy qua HTTP_PROXY: máy chủ không đọc biến này sẽ kết nối trực tiếp, MCP thêm bằng URL cũng vậy.",
   "proxyDefaultHelp_browser": "Trình duyệt tác tử mở, khi tác tử không tự chỉ định proxy.",
   "proxyDefaultHelp_console": "HTTP_PROXY và HTTPS_PROXY cho các lệnh (curl, pip, git…); yêu cầu của chính ứng dụng tới mô hình không đi qua proxy này.",
   "proxySaved": "Đã lưu proxy",

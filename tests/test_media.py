@@ -185,7 +185,7 @@ def test_the_bridge_shows_a_file_and_asks_before_the_web(tmp_path, monkeypatch):
     (tmp_path / "notes.png").write_text("not a picture", encoding="utf-8")
     fetched = []
 
-    def fetch(url, folder):
+    def fetch(url, folder, proxy=""):
         fetched.append((url, folder))
         (tmp_path / "from-web.gif").write_bytes(GIF)
         return tmp_path / "from-web.gif"

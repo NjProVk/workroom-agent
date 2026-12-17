@@ -18,6 +18,7 @@ import json
 import os
 import re
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import threading
@@ -97,9 +98,13 @@ def shell_command(kind="auto"):
     return [found, "-c", BASH_LOOP], "bash"
 
 
-# Added to a console's environment when it starts: the proxy chosen for commands, as an address on
-# this computer (sim_gui/services/proxies.py). The app sets it; no login is ever in it.
+# Added to a console's environment: the proxy chosen for commands, as an address on this computer
+# (sim_gui/services/proxies.py), and what PowerShell runs for it besides. The app sets both; no login
+# is ever in them. A shell already open takes a change with its next command.
 EXTRA_ENV: dict = {}
+SETUP = ""
+NO_SETUP = "try { [Net.WebRequest]::DefaultWebProxy = [Net.WebRequest]::GetSystemWebProxy() } catch {}"
+
 
 class Terminal:
     def __init__(self, cwd, shell="auto", on_event=None):
@@ -113,6 +118,7 @@ class Terminal:
         self.queue = []
         self.current = None
         self.generation = 0
+        self.told = ({}, "")  # the EXTRA_ENV and SETUP the shell has
 
     # -- the shell process ------------------------------------------------------------------------
     def start(self):
@@ -127,6 +133,7 @@ class Terminal:
                            if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
             environment.update({"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "TERM": "dumb", "NO_COLOR": "1"})
             environment.update(EXTRA_ENV)  # the proxy chosen for commands (Settings -> Proxies)
+            self.told = (dict(EXTRA_ENV), "")
             self.process = subprocess.Popen(argv, cwd=self.cwd if Path(self.cwd).is_dir() else None,
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                             bufsize=0, creationflags=flags, env=environment,
@@ -225,6 +232,19 @@ class Terminal:
         self.next()
         return entry
 
+    def changes(self):
+        """What the shell has yet to be told of EXTRA_ENV and SETUP, as statements before a command."""
+        (env, setup), self.told = self.told, (dict(EXTRA_ENV), SETUP)
+        wanted = {name: EXTRA_ENV.get(name, os.environ.get(name)) for name in {**env, **EXTRA_ENV}
+                  if env.get(name) != EXTRA_ENV.get(name)}
+        if self.family == "powershell":
+            lines = [f"Remove-Item Env:{name} -ErrorAction Ignore" for name, value in wanted.items() if value is None]
+            lines += ["$env:" + name + " = '" + value.replace("'", "''") + "'" for name, value in wanted.items() if value is not None]
+            if setup != SETUP:
+                lines.append(SETUP or NO_SETUP)
+            return "; ".join(lines)
+        return "; ".join(f"unset {name}" if value is None else f"export {name}={shlex.quote(value)}" for name, value in wanted.items())
+
     def next(self):
         with self.lock:
             if self.current is not None or not self.queue:
@@ -239,7 +259,8 @@ class Terminal:
             entry = self.queue.pop(0)
             self.current = entry
             entry["started"], entry["cwd"] = time.time(), self.cwd
-            code = base64.b64encode(entry["command"].encode("utf-8")).decode("ascii")
+            code = "\n".join(filter(None, (self.changes(), entry["command"])))
+            code = base64.b64encode(code.encode("utf-8")).decode("ascii")
             line = (json.dumps({"id": entry["id"], "code": code}) if self.family == "powershell"
                     else f"{entry['id']} {code}") + "\n"
             process = self.process

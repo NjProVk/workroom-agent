@@ -110,8 +110,9 @@ def test_the_browser_keeps_its_files_in_the_session_folder(tmp_path, monkeypatch
         assert prepared["browser"]["env"]["BROWSER_MCP_DATA_DIR"] == str(runtime / "browser-data")
         assert prepared["browser"]["env"]["PYTHONPATH"] == "p"
         assert prepared["other"] == servers["other"]
-        relayed = str(Path(browser.__file__).parents[1] / "engine" / "browser_server.py") in prepared["browser"]["args"]
-        assert relayed is embedded
+        # The app's launcher runs either way: the agents' tabs and the proxy do not depend on the panel.
+        assert str(Path(browser.__file__).parents[1] / "engine" / "browser_server.py") in prepared["browser"]["args"]
+        assert ("AGENT_SIM_GUI_BROWSER_MANIFEST" in prepared["browser"]["env"]) is embedded
 
 
 def test_fingerprint_protection_is_on_unless_switched_off_in_settings(tmp_path, monkeypatch):

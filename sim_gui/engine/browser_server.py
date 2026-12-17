@@ -1,4 +1,6 @@
-"""Launch a browser-mcp server (the bundled copy or the user's own) with an authenticated local view relay.
+"""Launch a browser-mcp server (the bundled copy or the user's own) with a tab for each agent of the
+chat (browser_tabs.py), the user's proxy and, with the app's Browser panel on, an authenticated
+local view relay.
 
 Runs under the browser server's original Python interpreter. The original Session
 owns the browser: GUI and MCP operate the very same pages, cookies and dialogs.
@@ -19,6 +21,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+if __package__:
+    from .browser_tabs import Own, with_proxy, with_tabs
+else:  # run as a script: its own folder is on the path
+    from browser_tabs import Own, with_proxy, with_tabs
+
 
 INPUT = {"click", "move", "scroll", "text", "key", "press", "drag", "release"}
 DRAG_POINTS = 200
@@ -26,6 +33,7 @@ KEYS = {"Enter": 13, "Tab": 9, "Backspace": 8, "Escape": 27, "ArrowLeft": 37, "A
         "ArrowDown": 40, "Delete": 46, "Home": 36, "End": 35, "PageUp": 33, "PageDown": 34, " ": 32}
 # Input must answer quickly; a page that hangs should not hold the user's next click for long.
 INPUT_TIMEOUT, ACTION_TIMEOUT = 8, 20
+PICTURE_TIMEOUT = 4
 
 
 async def send_input(page, kind, arguments):
@@ -77,20 +85,13 @@ def embedded_session(base, registry):
     """The browser server's own Session, run inside the app: no window of its own (the app's
     Browser panel shows the pages), and the app's relay finds it in registry."""
 
-    class Session(base):
+    class Session(with_proxy(base)):
         def __init__(self):
             super().__init__()
             self.settings["headless"] = True
             registry.update(session=self, loop=asyncio.get_running_loop())
 
         async def initialize(self, *positional, **kwargs):
-            # The proxy chosen for the browser in Settings -> Proxies, when the agent names none.
-            chosen = os.environ.get("AGENT_SIM_BROWSER_PROXY", "")
-            if chosen:
-                if positional and not str(positional[0] or "").strip():
-                    positional = (chosen, *positional[1:])
-                elif not positional and not str(kwargs.get("proxy_string") or "").strip():
-                    kwargs["proxy_string"] = chosen
             # The embedded GUI view replaces a separate visible Chromium window.
             asked = positional[1] if len(positional) >= 2 else kwargs.get("headless", False)
             if len(positional) >= 2:
@@ -117,16 +118,45 @@ def main():
     specification = importlib.util.spec_from_file_location("desktop_original_browser", source)
     original = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(original)
-    registry = {}
+    sys.argv = [str(source), *remaining]
+    tabbed = with_tabs(original.Session)
+    if not os.environ.get("AGENT_SIM_GUI_BROWSER_MANIFEST"):
+        # Settings -> Browser: no panel in the app, the browser has a window of its own.
+        shown = with_proxy(tabbed)
+        original.Session = lambda: Own(shown())
+        original.main()
+        return
+    registry = {"picked": None, "pictures": {}}
     access_token = secrets.token_urlsafe(32)
     manifest = Path(os.environ["AGENT_SIM_GUI_BROWSER_MANIFEST"])
+    embedded = embedded_session(tabbed, registry)
+    original.Session = lambda: Own(embedded())
 
-    original.Session = embedded_session(original.Session, registry)
+    def viewed(session):
+        """The tab the panel shows: a subagent's the user picked there, while it is open; else the
+        main agent's; else the one that works now."""
+        for tab in (registry["picked"], session.current(""), session.active):
+            if tab in session.tabs:
+                return tab
+        return None
+
+    async def picture(session, shown):
+        """The tab's picture for the panel and what the page is called; kept for while another tab is in front."""
+        page = session.tabs[shown].page
+        try:
+            data = await asyncio.wait_for(page.send("Page.captureScreenshot", {
+                "format": "jpeg", "quality": 65, "captureBeyondViewport": False}), PICTURE_TIMEOUT)
+        except TimeoutError:
+            if shown in registry["pictures"]:
+                return  # an agent brought its own tab to the front in the middle of it: the last one does
+            raise
+        viewport = await page.evaluate("({width:innerWidth,height:innerHeight,url:location.href,title:document.title})")
+        registry["pictures"][shown] = {"image": "data:image/jpeg;base64," + data["data"], "active": shown, **viewport}
 
     async def action(kind, arguments):
         session = registry["session"]
         if kind == "close":
-            async with session.lock:
+            async with session.turn.of(""):
                 await session.close()
             return {"available": True, "connected": False, "tabs": []}
         if kind == "state" and session.browser is None:
@@ -135,32 +165,53 @@ def main():
             if session.browser is None:
                 return {"connected": False, "available": True, "tabs": []}
             # Passive frame capture does not wait for an agent's long navigation/tool lock.
-            tab = session.tabs.get(session.active)
-            if tab is None:
+            shown = viewed(session)
+            if shown is None:
                 return {"connected": False, "available": True, "tabs": []}
-            data = await tab.page.send("Page.captureScreenshot", {"format": "jpeg", "quality": 65, "captureBeyondViewport": False})
-            viewport = await tab.page.evaluate("({width:innerWidth,height:innerHeight,url:location.href,title:document.title})")
-            tabs = [{"id": target["targetId"], "title": target["title"], "url": target["url"]} for target in await session.targets()]
-            return {"connected": True, "image": "data:image/jpeg;base64," + data["data"], "active": session.active, "tabs": tabs, **viewport}
+            targets = await session.targets()
+            pictures = registry["pictures"]
+            for closed in pictures.keys() - {target["targetId"] for target in targets}:
+                del pictures[closed]
+            # Chrome draws no new picture of a still page behind another tab, and asking for one hangs.
+            # The browser free, the tab comes to the front; an agent at work, its last picture does.
+            if shown != session.front and session.lock.locked() and shown not in pictures and session.front in session.tabs:
+                shown = session.front
+            if shown == session.front:
+                await picture(session, shown)
+            elif not session.lock.locked():
+                async with session.turn.of(session.owner(shown, targets)):
+                    await session.tabs[shown].page.send("Page.bringToFront")
+                    session.front = shown
+                    await picture(session, shown)
+            if shown not in pictures:  # its tab is still being opened by the agent at work
+                return {"connected": False, "available": True, "tabs": []}
+            tabs = [{"id": target["targetId"], "title": target["title"], "url": target["url"],
+                     "agent": session.owner(target["targetId"], targets)} for target in targets]
+            return {"connected": True, "tabs": tabs, **pictures[shown]}
         if kind in INPUT:
             # The user's input goes straight to the page: waiting for the agent's lock (held for a
             # whole navigation or wait) lost clicks, and every later click queued behind them.
             if session.browser is None:
                 raise ValueError("The browser is not running")
-            tab = session.tabs.get(session.active)
-            if tab is None:
+            shown = viewed(session)
+            if shown is None:
                 raise ValueError("No open tab")
-            await send_input(tab.page, kind, arguments)
-            return {"connected": True, "active": session.active}
-        async with session.lock:
+            await send_input(session.tabs[shown].page, kind, arguments)
+            return {"connected": True, "active": shown}
+        # What the user does in the panel is done in the tab it shows, as the agent whose tab it is.
+        wanted = None if kind == "new_tab" or session.browser is None else \
+            str(arguments["id"]) if kind == "tab" else viewed(session)
+        agent = session.owner(wanted, await session.targets()) if wanted else ""
+        async with session.turn.of(agent):
             await session.ensure()
+            if wanted and wanted != session.active:
+                await session.switch(wanted)
+            registry["picked"] = session.active if agent else None
             if kind == "navigate":
                 url = str(arguments.get("url", ""))
                 if urlsplit(url).scheme not in {"http", "https", "about", "file"}:
                     raise ValueError("Use an HTTP(S), file or about URL")
                 await session.navigate(url)
-            elif kind == "tab":
-                await session.switch(str(arguments["id"]))
             elif kind == "new_tab":
                 await session.use(await session.browser.new_page())
             elif kind == "history":
@@ -174,7 +225,7 @@ def main():
                         await session.page.send("Page.navigateToHistoryEntry", {"entryId": history["entries"][index]["id"]})
             elif kind == "dialog":
                 await session.tab.handle(bool(arguments.get("accept")), str(arguments.get("text", "")))
-            elif kind not in {"state", "init"}:
+            elif kind not in {"state", "init", "tab"}:
                 raise ValueError("Unknown browser action")
             return {"connected": True, "active": session.active}
 
@@ -218,7 +269,6 @@ def main():
     temporary = manifest.with_suffix(".tmp")
     temporary.write_text(json.dumps({"port": relay.server_port, "token": access_token, "pid": os.getpid()}), encoding="utf-8")
     temporary.replace(manifest)
-    sys.argv = [str(source), *remaining]
     try:
         original.main()
     finally:

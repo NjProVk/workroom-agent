@@ -2468,7 +2468,7 @@
   "proxyDefault_http": "Les outils HTTP de l’agent",
   "proxyDefault_browser": "Le navigateur",
   "proxyDefault_console": "Les commandes de l’agent et l’onglet « Console »",
-  "proxyDefaultHelp_http": "http_request et les autres outils du serveur réseau passent par lui.",
+  "proxyDefaultHelp_http": "http_request, vos propres serveurs MCP, la recherche approfondie et les images des réponses passent par lui. Votre serveur apprend le proxy par HTTP_PROXY : s’il ne la lit pas, il se connecte directement, tout comme un MCP ajouté par URL.",
   "proxyDefaultHelp_browser": "Le navigateur qu’ouvre l’agent, s’il n’indique pas de proxy lui-même.",
   "proxyDefaultHelp_console": "HTTP_PROXY et HTTPS_PROXY pour les commandes (curl, pip, git…) ; les requêtes de l’application elle-même au modèle n’y passent pas.",
   "proxySaved": "Proxy enregistré",

@@ -2478,7 +2478,7 @@
   "proxyDefault_http": "HTTP-инструменты агента",
   "proxyDefault_browser": "Браузер",
   "proxyDefault_console": "Команды агента и вкладка «Консоль»",
-  "proxyDefaultHelp_http": "Через него идут http_request и другие инструменты сетевого сервера.",
+  "proxyDefaultHelp_http": "Через него идут http_request, твои собственные MCP-серверы, глубокое исследование и картинки в ответах. Свой сервер узнаёт о прокси из HTTP_PROXY: если он её не читает, то ходит напрямую. MCP, добавленный по ссылке (URL), тоже подключается напрямую.",
   "proxyDefaultHelp_browser": "Браузер, который открывает агент, если он сам не указал прокси.",
   "proxyDefaultHelp_console": "HTTP_PROXY и HTTPS_PROXY для команд (curl, pip, git…); запросы самого приложения к модели через него не идут.",
   "proxySaved": "Прокси сохранён",

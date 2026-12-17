@@ -263,6 +263,19 @@ def test_subagent_live_panel_and_session_change_summary(page):
     expect(page.locator('#details-content .subagent-messages')).to_contain_text('Тесты проходят.')
 
 
+def test_a_subagents_tab_bears_its_name_in_the_browser_panel(page):
+    page.locator('[data-action="session"]').click()
+    page.evaluate("""() => { window.__fixture.browserStarted = true;
+      window.__fixture.session.subagents = {a1: {id: 'a1', name: 'Scout', status: 'running', messages: []}}; window.__fixture.emit();
+      window.__fixture.browserTabs = [{id: 'tab', title: 'Test page', url: 'http://localhost/', agent: ''},
+        {id: 'other', title: 'Prices', url: 'http://localhost/p', agent: 'a1'}]; }""")
+    page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="browser"]').click()
+    expect(page.locator('.browser-tabs option')).to_have_text(["Test page", "Scout · Prices"])
+    page.locator('.browser-tabs').select_option("other", force=True)
+    page.wait_for_function("window.__fixture.calls.some(call => call.method === 'browser' && call.args.action === 'tab' && call.args.args.id === 'other')")
+
+
 def test_embedded_browser_uses_browser_rpc(page):
     page.locator('[data-action="session"]').click()
     page.locator('[data-action="toggle-details"]').click()
