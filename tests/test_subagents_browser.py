@@ -37,7 +37,7 @@ def test_real_subagent_events_and_permission_questions(tmp_path, api, ask):
         assert any(event["type"]=="tool_call" for event in child_events)
         assert any(event["type"]=="tool_result" for event in child_events)
         assert any(event["type"]=="content" for event in child_events)
-        changes=next(event["payload"] for event in reversed(client.seen) if event["type"]=="file_changes")
+        changes=client.until("file_changes")["payload"]  # counted after the turn: the answer does not wait for it
         assert changes["count"]==(1 if ask else 0)
     finally:
         client.close()

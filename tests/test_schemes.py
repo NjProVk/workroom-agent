@@ -192,9 +192,9 @@ def test_a_block_runs_with_its_own_model_generation_mcp_and_subagents(tmp_path, 
     started = {}
     original = AgentProcess.__init__
 
-    def spy(self, session, options, directory, api_key, parent=None, secrets=None):
+    def spy(self, session, options, directory, api_key, *rest, **more):
         started[session["id"]] = (options, api_key)
-        original(self, session, options, directory, api_key, parent, secrets)
+        original(self, session, options, directory, api_key, *rest, **more)
     monkeypatch.setattr(AgentProcess, "__init__", spy)
     with pytest.raises(ValueError, match="Block Writer: temperature"):
         clean_scheme({"name": "Bad", "blocks": [{"name": "Writer", "advanced": {"sampling": {"temperature": 5}}}]})

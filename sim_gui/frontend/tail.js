@@ -23,7 +23,8 @@ window.Tail = (function tail() {
   }
 
   function create(scroller, skip) {
-    const tail = { on: true, hand: 0, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start };
+    // hand: when the reader last moved the list; the page's clock starts at zero, so "never" is not 0.
+    const tail = { on: true, hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start };
     const rest = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     function toEnd() {
       if (skip?.()) return;
@@ -37,7 +38,7 @@ window.Tail = (function tail() {
     }
     function start() {
       tail.on = true;
-      tail.hand = 0;
+      tail.hand = -Infinity;
       toEnd();
     }
     scroller.addEventListener("scroll", () => {

@@ -162,6 +162,7 @@ def test_live_events_carry_their_times_and_imported_ones_do_not():
 def test_typing_a_message_starts_the_chats_engine_once(page):  # noqa: F811
     warm = "() => window.__fixture.calls.filter((call) => call.method === 'warm').map((call) => call.args)"
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    expect(page.locator('#messages .message').first).to_be_visible()
     assert page.evaluate(warm) == []  # looking at a chat starts nothing
     page.locator('#prompt').press_sequentially("Fix it")
     page.wait_for_function(f"({warm})().length > 0")
@@ -181,8 +182,8 @@ def test_the_engine_is_not_started_ahead_when_switched_off(page):  # noqa: F811
     expect(switch).to_be_checked()  # on as it comes
     switch.uncheck()
     page.locator('[data-action="settings-save-close"], [data-action="save-settings"]').first.click()
-    page.wait_for_function("() => window.__fixture.calls.some((call) => call.method === 'save_settings')")
-    page.keyboard.press("Escape")
+    expect(page.locator('.modal')).to_have_count(0)  # saved, the window closes by itself
+    assert page.evaluate("() => window.__fixture.calls.some((call) => call.method === 'save_settings')")
     page.locator('#prompt').fill("Fix it")
     page.wait_for_timeout(300)
     assert page.evaluate("() => window.__fixture.calls.filter((call) => call.method === 'warm').length") == 0
@@ -214,10 +215,9 @@ def test_back_at_the_server_in_use_its_own_model_is_in_the_field_again(page):  #
     host.fill(own)
     model.fill(named)
     page.locator('[data-action="save-settings"]').click()
-    page.wait_for_function("() => window.__fixture.calls.some((call) => call.method === 'save_settings')")
-    if page.locator('#settings-main').count() == 0:
-        page.locator('[data-action="settings"]').click()
-        page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
+    expect(page.locator('.modal')).to_have_count(0)  # saved, the window closes by itself
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
     page.locator('[data-setting="api_provider"]').select_option("anthropic")
     expect(model).to_have_value("claude-opus-5-5")
     page.locator('[data-setting="api_provider"]').select_option("llamacpp")
@@ -256,3 +256,42 @@ def test_one_tilde_is_not_a_strikethrough(page):  # noqa: F811
     expect(answer).to_contain_text("Займёт ~5 минут, потом ещё ~10 минут. ~/work и ~/home. Старое новое.")
     expect(answer.locator('del')).to_have_count(1)
     expect(answer.locator('del')).to_have_text("Старое")
+
+
+def test_a_list_moved_right_after_the_start_was_not_moved_by_the_reader(page):  # noqa: F811
+    # The page's clock begins at its opening: nobody has touched the list yet.
+    moved, on = page.evaluate("""async () => {
+      const base = performance.now(), real = Performance.prototype.now;
+      Performance.prototype.now = function () { return real.call(this) - base + 300; };
+      const list = document.createElement('div');
+      list.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:100px;overflow:auto;z-index:9999';
+      list.innerHTML = '<div style="height:1000px"></div>';
+      document.body.append(list);
+      const told = () => new Promise((done) => list.addEventListener('scroll', () => setTimeout(done), { once: true }));
+      const tail = Tail.of(list);
+      let event = told();
+      tail.toEnd();
+      await event;
+      event = told();
+      list.scrollTop -= 200;  // a press on something at its edge brings it into view
+      await event;
+      Performance.prototype.now = real;
+      list.remove();
+      return [tail.top, tail.on];
+    }""")
+    assert moved == 700 and on is True
+
+
+def test_what_is_typed_while_a_new_chat_opens_is_in_it(page):  # noqa: F811
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.wait_for_function("() => document.querySelectorAll('#messages .message').length > 0")
+    page.locator('#prompt').fill("For the old chat")
+    page.evaluate("""async () => { document.querySelector('[data-action="new"]').click();
+      // The new chat is being opened: the app is asked for its folder and has not answered yet.
+      for (let i = 0; i < 1000 && !window.__fixture.calls.some((call) => call.method === 'use_folder'); i++) await null;
+      const prompt = document.querySelector('#prompt'); prompt.value = 'Fix';
+      prompt.dispatchEvent(new Event('input', { bubbles: true })); }""")
+    page.wait_for_function("() => document.querySelectorAll('#messages .message').length === 0")
+    expect(page.locator('#prompt')).to_have_value("Fix")
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    expect(page.locator('#prompt')).to_have_value("For the old chat")

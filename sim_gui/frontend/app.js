@@ -2029,6 +2029,17 @@
     return (same && !options.fallback_profile && options.model) || main;
   }
 
+  /* What was typed while another chat was being opened (before: the message's text at its start). */
+  function typedSince(before) {
+    const typed = $("#prompt").value;
+    return typed === before ? "" : typed.startsWith(before) ? typed.slice(before.length) : typed;
+  }
+  function typeOn(extra) {
+    if (!extra) return;
+    $("#prompt").value += extra;
+    $("#prompt").dispatchEvent(new Event("input", { bubbles: true })); // the command list, the size, the draft
+  }
+
   async function selectSession(identifier) {
     closePopover();
     cancelPendingSend(false);
@@ -2038,8 +2049,7 @@
     // The chat beside becomes the main one, or the subagent beside belonged to the chat left.
     if (state.split && (state.split.kind === "agent" || state.split.id === identifier)) split.close();
     const session = await rpc("get_session", { id: identifier });
-    const typed = $("#prompt").value;
-    const extra = typed === before ? "" : typed.startsWith(before) ? typed.slice(before.length) : typed;
+    const extra = typedSince(before);
     const listed = state.sessions.find((row) => row.id === identifier);
     if (listed) listed.unread = false; // seen now
     state.surfaceAgent = null;
@@ -2054,10 +2064,7 @@
     state.permission =
       session.options.permission_mode || state.settings.permission_mode;
     restoreDraft();
-    if (extra) {
-      $("#prompt").value += extra;
-      $("#prompt").dispatchEvent(new Event("input", { bubbles: true })); // the command list, the size, the draft
-    }
+    typeOn(extra);
     $("#messages").replaceChildren();
     renderSidebar();
     renderConversation();
@@ -2161,6 +2168,7 @@
      unfinished in a new chat brings the reader back to it, in the folder it was written for. */
   async function startChat() {
     saveDraft();
+    const before = $("#prompt").value;
     const unfinished = hasText(state.drafts[state.newDraftKey]) ? state.newDraftKey.slice(4) : "";
     const folder = unfinished || state.current?.project;
     if (folder) {
@@ -2170,7 +2178,9 @@
         // The folder was moved or deleted; a new chat simply starts from the default.
       }
     }
+    const extra = typedSince(before);
     newSession(false);
+    typeOn(extra);
   }
 
   async function chooseProject() {
