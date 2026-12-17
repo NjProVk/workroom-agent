@@ -126,6 +126,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   without a tab before the browser was open or after it was closed. For commands, Windows PowerShell's
   own requests (`Invoke-WebRequest`, .NET) and Node's `fetch` went around it, and a console already open
   did not notice a proxy switched on. The local network is reached without the proxy.
+- The model menu stays inside the window: a long list (OpenRouter's, which comes in after the menu has
+  opened) pushed its lower part, with “Refresh models” and the provider's settings, past the window's
+  edge. A menu now keeps to its button, and a list in it gives way where the window is low.
 - The first letters typed right after “New session” are in the new chat's message; they used to be lost
   while it opened. A chat opened right after the app started goes on following its end.
 - A single “~” in an answer (“~5 min … ~10 min”) no longer strikes through what stands between two of

@@ -2388,6 +2388,10 @@ summary::-webkit-details-marker {
 .popover {
   position: fixed;
   z-index: 20;
+  /* A column within the room it has: a list in it (.menu-list) gives way first, the rest scrolls. */
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
   min-width: 230px;
   max-width: 360px;
   border: 1px solid var(--line);
@@ -2452,6 +2456,8 @@ summary::-webkit-details-marker {
   margin-bottom: 4px;
 }
 .menu-list {
+  flex: 0 1 auto;
+  min-height: 72px;
   max-height: 240px;
   overflow: auto;
 }

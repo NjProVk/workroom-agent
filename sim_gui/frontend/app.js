@@ -2559,10 +2559,12 @@
         UiZoom.page(window.innerWidth) - target.offsetWidth - 16,
         Math.max(10, box.left),
       ) + "px";
-    target.style.top =
-      (box.top > UiZoom.page(window.innerHeight) / 2
-        ? Math.max(12, box.top - target.offsetHeight - 9)
-        : box.bottom + 9) + "px";
+    // Held by the edge next to its button: what the menu gets later (a list of models that came in
+    // after it opened, a filter typed into it) grows it away from the button, never past the window.
+    const high = UiZoom.page(window.innerHeight), above = box.top > high / 2;
+    target.style.top = above ? "auto" : box.bottom + 9 + "px";
+    target.style.bottom = above ? high - box.top + 9 + "px" : "auto";
+    target.style.maxHeight = (above ? box.top - 9 : high - box.bottom - 9) - 12 + "px";
     placeToasts();
   }
 

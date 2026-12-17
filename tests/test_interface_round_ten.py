@@ -601,3 +601,25 @@ def test_a_board_card_that_shows_only_part_is_opened_not_approved(page):  # noqa
     cards.nth(1).locator('button[data-action="tasks-open"]').click()
     expect(page.locator('.tasks-modal, .modal-overlay')).to_have_count(0)
     expect(page.locator('#session-topline')).to_be_visible()
+
+
+@pytest.mark.parametrize("size", [{"width": 1300, "height": 900}, {"width": 900, "height": 560}])
+def test_a_long_list_of_models_keeps_the_menu_inside_the_window(page, size):  # noqa: F811
+    # OpenRouter lists hundreds of models; they come in after the menu has opened.
+    page.set_viewport_size(size)
+    page.evaluate("() => { window.__fixtureModels = Array.from({length: 300}, (_, i) => 'vendor/model-' + i); }")
+    page.locator('[data-action="model-menu"]').click()
+    expect(page.locator('#model-list .menu-item')).to_have_count(70)
+    menu = page.locator('#popover').bounding_box()
+    button = page.locator('[data-action="model-menu"]').bounding_box()
+    assert menu["y"] >= 0 and menu["y"] + menu["height"] <= size["height"]
+    assert menu["y"] + menu["height"] <= button["y"]  # above its button, which stays in view
+    for action in ("refresh-models", "provider-settings"):
+        box = page.locator(f'#popover [data-action="{action}"]').bounding_box()
+        assert box["y"] >= menu["y"] and box["y"] + box["height"] <= menu["y"] + menu["height"] + 1
+    # Typed down to a few, the menu still sits on its button instead of hanging where it was.
+    page.locator('#model-search').fill("vendor/model-299")
+    expect(page.locator('#model-list .menu-item')).to_have_count(1)
+    menu = page.locator('#popover').bounding_box()
+    assert button["y"] - (menu["y"] + menu["height"]) < 20
+

@@ -803,7 +803,7 @@
         case "models":
           result = {
             connected: true,
-            models: ["local-coder", "qwen-coder", "deepseek-coder"],
+            models: window.__fixtureModels || ["local-coder", "qwen-coder", "deepseek-coder"],
           };
           break;
         case "git_status":
