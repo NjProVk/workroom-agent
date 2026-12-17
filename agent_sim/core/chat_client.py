@@ -10,12 +10,16 @@ from pydantic import PrivateAttr
 from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI as _ChatOpenAI
 
+from agent_sim.core import claude, refused_fields
 from agent_sim.core.vision import (
     VisionState, has_images, is_vision_unsupported_error,
     prepare_vision_messages, remove_vision_tools,
 )
 
 _REASONING_FIELDS = ("reasoning_content", "reasoning", "reasoning_details")
+# (server, model) -> the request fields it refused (refused_fields.py), shared by every client of a
+# process: a subagent or the planner does not learn them anew.
+_REFUSED: dict[tuple[str, str], set[str]] = {}
 
 
 class ChatOpenAI(_ChatOpenAI):
@@ -24,6 +28,7 @@ class ChatOpenAI(_ChatOpenAI):
     max_retries: int | None = 0
     _vision_state: VisionState = PrivateAttr(default_factory=VisionState)
     _subagent_policy: Any = PrivateAttr(default=None)
+    _sent: frozenset = PrivateAttr(default=frozenset())  # the last request's field names
 
     @property
     def vision_available(self) -> bool:
@@ -59,6 +64,18 @@ class ChatOpenAI(_ChatOpenAI):
         debug("Image input rejected: disabling vision for this session and continuing with text.")
         return True
 
+    def _recover_without_field(self, exc) -> bool:
+        """The server named a field it does not take: remembered, and the request goes without it."""
+        known = _REFUSED.setdefault((str(self.openai_api_base or ""), self.model_name), set())
+        field = refused_fields.refused_field(exc, self._sent)
+        if field is None or field in known:
+            return False
+        known.add(field)
+        from agent_sim.core.debug import debug
+
+        debug(f"The model server does not take `{field}`: sending the request without it.")
+        return True
+
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         from agent_sim.core import model_retry
         if self.streaming:  # _stream owns recovery and partial-output handling
@@ -71,6 +88,8 @@ class ChatOpenAI(_ChatOpenAI):
             except Exception as exc:
                 if not without_vision and self._recover_without_vision(exc, sent_images):
                     without_vision = True
+                    continue
+                if self._recover_without_field(exc):
                     continue
                 model_retry.pause(exc, tries)
                 tries += 1
@@ -87,6 +106,8 @@ class ChatOpenAI(_ChatOpenAI):
             except Exception as exc:
                 if not without_vision and self._recover_without_vision(exc, sent_images):
                     without_vision = True
+                    continue
+                if self._recover_without_field(exc):
                     continue
                 await model_retry.apause(exc, tries)
                 tries += 1
@@ -113,6 +134,8 @@ class ChatOpenAI(_ChatOpenAI):
                 if recovered:
                     without_vision = True
                     continue
+                if self._recover_without_field(exc):
+                    continue
                 model_retry.pause(exc, tries)
                 tries += 1
 
@@ -138,6 +161,8 @@ class ChatOpenAI(_ChatOpenAI):
                     raise
                 if recovered:
                     without_vision = True
+                    continue
+                if self._recover_without_field(exc):
                     continue
                 await model_retry.apause(exc, tries)
                 tries += 1
@@ -183,6 +208,19 @@ class ChatOpenAI(_ChatOpenAI):
                         raw[key] = message.additional_kwargs[key]
         from agent_sim.core.prompt_cache import mark_payload
         mark_payload(payload, self.model_name, self.openai_api_base)
+        if claude.is_anthropic(self.openai_api_base):
+            # LangChain keeps extra_body separate until the SDK serializes the request.
+            extra = dict(payload.get("extra_body") or {})
+            claude.prepare_chat(payload)
+            claude.prepare_chat(extra)
+            payload["extra_body"] = extra
+        refused = _REFUSED.get((str(self.openai_api_base or ""), self.model_name))
+        if refused:
+            refused_fields.drop(payload, refused)
+            if isinstance(payload.get("extra_body"), dict):
+                payload["extra_body"] = dict(payload["extra_body"])
+                refused_fields.drop(payload["extra_body"], refused)
+        self._sent = frozenset(payload) | frozenset(payload.get("extra_body") or {})
         return payload
 
 

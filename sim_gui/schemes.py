@@ -409,10 +409,9 @@ class SchemeRunner(QObject):
             if advanced["profile"] else None
         reasoning = advanced["reasoning"]
         if profile is not None:
-            from .bridge import ENGINE_PROVIDERS
-            result.update(ollama_host=profile.get("host") or "", model=block["model"] or profile.get("model") or "",
-                          api_provider=profile.get("api_provider") if profile.get("api_provider") in ENGINE_PROVIDERS else "auto",
-                          model_profile=profile["id"])
+            from .services import external_models
+            result.update(external_models.as_chat_model(profile), model_profile=profile["id"])
+            result["model"] = block["model"] or result["model"]
             if not reasoning and profile.get("reasoning") in {"off", "low", "medium", "high"}:
                 reasoning = profile["reasoning"]
         if reasoning == "off":
@@ -766,7 +765,7 @@ class SchemeRunner(QObject):
         for chat in run["chats"].values():
             self.by_chat.pop(chat, None)
             if scheme.get("close_engines", True):
-                self.bridge.stop_process(chat)
+                self.bridge.replace_process(chat)
         after = scheme["after"]
 
         def steps():
@@ -827,7 +826,7 @@ class SchemeRunner(QObject):
         run["status"] = "running"
         self.finish(run, "stopped", run.get("last_output", ""), "")
         if chat:
-            self.bridge.stop_process(chat)
+            self.bridge.replace_process(chat)
         return self.public()
 
     def close(self):

@@ -386,7 +386,9 @@
       if (!timeFormats.has(key))
         timeFormats.set(key, new Intl.DateTimeFormat(language, today ? { hour: "2-digit", minute: "2-digit" }
           : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
-      parts.push(timeFormats.get(key).format(date));
+      const shown = timeFormats.get(key).format(date), ended = answer ? endTime(message) : "";
+      // From when to when an answer was written, within a minute only once.
+      parts.push(ended && ended !== clock(date, false) ? `${shown} → ${ended}` : shown);
       if (answer && message.elapsed) parts.push(duration(message.elapsed));
     }
     // What the turn read (its last request to the model) and wrote, in tokens (Settings -> Appearance).
@@ -399,6 +401,41 @@
     if (cost) parts.push(cost.exact && cost.usd === 0 ? t("costFree") : (cost.exact ? "" : "≈") + costs.money(cost.usd));
     return parts.join(" · ");
   }
+  const clocks = new Map();
+  /* "14:02", or with its seconds; another day's time says the day too when asked for (a title). */
+  function clock(date, seconds, dated = false) {
+    const language = state.settings.language || "en";
+    const day = dated && date.toDateString() !== new Date().toDateString();
+    const key = [language, seconds, day].join(":");
+    if (!clocks.has(key))
+      clocks.set(key, new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}),
+        ...(day ? { day: "numeric", month: "short" } : {}) }));
+    return clocks.get(key).format(date);
+  }
+  /* When an answer's last words were written (Settings -> Appearance -> Message times). */
+  function endTime(message) {
+    const date = message?.ended ? new Date(message.ended) : null;
+    return !date || Number.isNaN(date.getTime()) || state.settings.show_message_time === false ? "" : clock(date, false);
+  }
+  /* A tool call's times for its row; started and ended are seconds since 1970 (ended 0: it runs). */
+  function callTime(started, ended) {
+    if (!started || state.settings.show_message_time === false) return null;
+    const from = new Date(started * 1000), to = ended ? new Date(ended * 1000) : null;
+    const took = to ? shortDuration(ended - started) : "";
+    return { from: clock(from, true), to: to ? clock(to, true) : "", took,
+      title: t(to ? "callTimes" : "callTimeRunning").replace("{from}", clock(from, true, true))
+        .replace("{to}", to ? clock(to, true, true) : "").replace("{took}", took) };
+  }
+  const shortDuration = (seconds) => seconds < 9.95
+    ? `${new Intl.NumberFormat(state.settings.language || "en", { maximumFractionDigits: 1 }).format(Math.max(0.1, seconds))} ${t("seconds")}`
+    : duration(seconds);
+  /* How long the calls that run now have taken so far, each second. */
+  function tickCalls(root) {
+    for (const node of root.querySelectorAll("[data-since]"))
+      node.textContent = " · " + duration(Math.max(0, Date.now() / 1000 - Number(node.dataset.since)));
+  }
+  setInterval(() => tickCalls(document), 1000);
+
   /* How much of the turn's prompts the server took from its cache and how much it read anew
      (Settings -> Appearance). A call that lost what the server held before is marked, with what
      probably made it: another model, other tools, a changed system prompt or history. */
@@ -409,12 +446,15 @@
     const cause = t("cacheCause_" + (cache.cause || "evicted"));
     const lines = [t("cacheTitle").replace("{cached}", formatNumber(cache.cached)).replace("{fresh}", formatNumber(cache.fresh_first))
       .replace("{total}", formatNumber(cache.fresh)).replace("{calls}", cache.calls)];
+    const claudeStats = (format) => t("claudeCacheUsage").replace("{read}", format(cache.cache_read)).replace("{write}", format(cache.cache_write));
+    if (cache.cache_write != null) lines.push(claudeStats(formatNumber));
     if (cache.lost) lines.push(t("cacheLostTitle").replace("{lost}", formatNumber(cache.lost)).replace("{cause}", cause));
     // Settings -> Provider: the chat's cache, saved while another agent had the slot, loaded back.
     const restored = (cache.rows || []).reduce((sum, row) => sum + (Number(row.restored) || 0), 0);
     if (restored) lines.push(t("cacheRestoredTitle").replace("{count}", formatNumber(restored)));
     return `<small class="cache-chip${warn ? " warn" : ""}" title="${escape(lines.join("\n"))}">` +
-      `${escape(t("cacheShort").replace("{cached}", shortNumber(cache.cached)).replace("{fresh}", shortNumber(cache.fresh)))}` +
+      escape(cache.cache_write != null ? claudeStats(shortNumber)
+        : t("cacheShort").replace("{cached}", shortNumber(cache.cached)).replace("{fresh}", shortNumber(cache.fresh))) +
       (warn ? `<b>${escape(t("cacheLost").replace("{lost}", shortNumber(cache.lost)).replace("{cause}", cause))}</b>` : "") + `</small>`;
   }
   /* An answer written again keeps the earlier ones (Settings -> Appearance): ‹ 2/3 › pages through
@@ -912,7 +952,10 @@
   const chatMedia = ChatMedia.create({ state, rpc, t, escape, icon });
   // What a chat on OpenRouter costs: each answer, the chat, the next request (costs.js). Prices that
   // arrive redraw the answers' lines and the side panel.
-  const costs = ChatCosts.create({ state, rpc, onPrices: () => { renderConversation(); renderActivity(); } });
+  const costs = ChatCosts.create({ state, rpc, onPrices: () => {
+    renderConversation();
+    if (state.details && state.tab === "activity" && !state.openFile) renderActivity();
+  } });
 
   const numberFormats = new Map();
   function formatNumber(value) {
@@ -1087,6 +1130,9 @@
     plural,
     duration,
     time: messageTime,
+    endTime,
+    callTime,
+    tick: tickCalls,
     labelExtra: answerExtras,
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
@@ -1115,7 +1161,9 @@
   const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup });
-  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings });
+  // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
+  const providerPicker = ProviderPicker.create({ state, rpc, t, escape, icon, toast });
+  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
@@ -1128,7 +1176,7 @@
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage });
-  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, rpc, renderSettings, captureSettings, formatNumber, toast });
+  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, captureSettings, picker: providerPicker });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
@@ -1158,7 +1206,7 @@
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite,
-    subagentInfo: (agent) => subagentStats(agent) + subagentActions(agent) });
+    subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
@@ -1716,20 +1764,29 @@
         )
         .join(""),
     );
-    setMarkup(
-      container.querySelector(".subagent-header"),
-      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>${subagentStats(agent)}<p>${escape(agent.task || "")}</p>${subagentActions(agent)}`,
-    );
-    const scroll = container.querySelector(".subagent-messages"),
-      stick =
-        scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    // Each part by itself: its figures change all the time, and the task (which may be scrolled) and
+    // the buttons (which may be pressed at that moment) stay the same elements.
+    const header = container.querySelector(".subagent-header");
+    if (!header.firstElementChild)
+      header.innerHTML = '<div class="subagent-title"></div><div class="subagent-figures"></div><p class="subagent-task"></p><div class="subagent-buttons"></div>';
+    setMarkup(header.children[0],
+      `<div><strong>${escape(agent.name)}</strong><span class="tool-state ${escape(agent.status)}">${escape(t(agent.status === "running" ? "working" : agent.status))}</span></div><small>${escape(agent.agent || "")}</small>`);
+    setMarkup(header.children[1], subagentStats(agent));
+    setMarkup(header.children[2], escape(agent.task || ""));
+    setMarkup(header.children[3], subagentActions(agent));
+    const scroll = container.querySelector(".subagent-messages"), tail = Tail.of(scroll);
+    if (scroll.dataset.agent !== agent.id) {
+      scroll.dataset.agent = agent.id;
+      header.children[2].scrollTop = 0;
+      tail.on = true; // another subagent's transcript is read from its end
+    }
     transcript.update(
       container.querySelector(".subagent-messages"),
       subagentWrite.messages(agent),
       { id: state.current.id, name: agent.name, agent: agent.id, writable: subagentWrite.on(agent) },
     );
     subagentWrite.update(container.querySelector(".subagent-compose"), agent);
-    if (stick) scroll.scrollTop = scroll.scrollHeight;
+    tail.follow();
   }
 
   function changeRows(changes) {
@@ -1802,7 +1859,7 @@
     if (state.details && state.tab === "subagents") renderSubagents();
     renderProject();
     renderComposer();
-    if (follow.on) toEnd();
+    follow.follow();
   }
 
   /* The question a click on its card answers: the one the card shows. The second click of a double
@@ -1949,6 +2006,17 @@
     }), Math.max(0, interval - (performance.now() - lastFrame)));
   }
 
+  /* The model a chat goes on with: its own while the app works with the server it was chosen on
+     (bridge.py kept_model), else the one in Settings. A scheme's block keeps the one it was given. */
+  function chatModel(session) {
+    const options = session.options || {}, main = state.settings.model || "";
+    if (options.model_profile) return options.model || main;
+    const before = options.ollama_host, host = state.settings.ollama_host;
+    const local = (url) => /^https?:\/\/(localhost|127\.|\[::1\])/i.test(String(url || ""));
+    const same = !before || before === host || originOf(before) === originOf(host) || (local(before) && local(host));
+    return (same && !options.fallback_profile && options.model) || main;
+  }
+
   async function selectSession(identifier) {
     closePopover();
     cancelPendingSend(false);
@@ -1970,7 +2038,7 @@
     terminalPage.unmount();
     state.closedAgents = new Set();
     state.current = session;
-    state.model = session.options.model || state.settings.model || "";
+    state.model = chatModel(session);
     state.permission =
       session.options.permission_mode || state.settings.permission_mode;
     restoreDraft();
@@ -1988,51 +2056,14 @@
   }
 
   function scrollToEnd() {
-    follow.on = true;
-    toEnd();
+    follow.start();
   }
 
-  /* The chat follows new output until the reader moves up, and follows again once they
-     return to the end. Only the reader's own input turns following off; growth from any
-     source (a token, an opened tool, a late image, a taller composer) keeps the end in view. */
-  const follow = { on: true, dragging: false };
+  /* The chat follows its own end (tail.js). An empty chat shows the welcome from its top (the logo
+     first), however short the window. */
   const scroller = $("#conversation-scroll");
-  const atEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
-  function toEnd() {
-    // An empty chat shows the welcome from its top (the logo first), however short the window.
-    if (!$("#welcome").classList.contains("hidden")) return;
-    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1)
-      scroller.scrollTop = scroller.scrollHeight;
-  }
-  scroller.addEventListener("wheel", (event) => {
-    if (event.deltaY < 0 && scroller.scrollTop > 0) follow.on = false;
-  }, { passive: true });
-  scroller.addEventListener("keydown", (event) => {
-    if (["PageUp", "ArrowUp", "Home"].includes(event.key) && !event.target.closest("input, textarea, [contenteditable]"))
-      follow.on = false;
-  });
-  scroller.addEventListener("pointerdown", (event) => {
-    // The scrollbar sits outside the client area (on the left in a right-to-left page).
-    if (event.offsetX >= scroller.clientWidth || event.offsetX < 0) {
-      follow.dragging = true;
-      // Released over a frame (an extension's block, the browser tab), the button never comes
-      // up in this page and the browser goes on dragging the scrollbar with every move of the
-      // mouse: the chat follows the pointer. Frames ignore the mouse until the button is up.
-      document.body.classList.add("scrollbar-drag");
-    }
-  });
-  const dragEnded = () => {
-    follow.dragging = false;
-    document.body.classList.remove("scrollbar-drag");
-  };
-  window.addEventListener("pointerup", dragEnded);
-  window.addEventListener("pointercancel", dragEnded);
-  window.addEventListener("blur", dragEnded);
-  scroller.addEventListener("scroll", () => {
-    if (follow.dragging) follow.on = atEnd();
-    else if (!follow.on && atEnd()) follow.on = true;
-  }, { passive: true });
-  const growth = new ResizeObserver(() => { if (follow.on) toEnd(); });
+  const follow = Tail.of(scroller, { main: true, skip: () => !$("#welcome").classList.contains("hidden") });
+  const growth = new ResizeObserver(() => follow.follow());
   growth.observe(scroller);
   growth.observe($("#messages"));
   growth.observe($("#change-card"));
@@ -2359,6 +2390,18 @@
     clearTimeout(waiting.timer);
     state.pendingSend = null;
     dispatch(waiting.text, waiting.fresh);
+  }
+
+  /* The chat's engine starts while its message is typed (sim_gui/ready_engines.py): by the time it
+     is sent there is nothing left to wait for. Asked once for a chat, model and mode, and again after
+     a while, should that engine have been let go. */
+  let warmed = { key: "", at: 0 };
+  function warmEngine() {
+    if (state.settings.engine_ready === false || isRunning() || state.pendingSend) return;
+    const key = [draftKey(), state.model, state.permission].join("|"), now = performance.now();
+    if (warmed.key === key && now - warmed.at < 30000) return;
+    warmed = { key, at: now };
+    rpc("warm", { id: state.current?.id, model: state.model, permission_mode: state.permission }).catch(() => {});
   }
 
   /* fresh: the message starts a chat of its own, whichever chat is open. */
@@ -3021,6 +3064,7 @@
   }
 
   function renderActivity(target = $("#details-content")) {
+    if (target.id === "details-content" && !(state.details && state.tab === "activity" && !state.openFile)) return;
     const stats = state.current?.stats || {};
     const changes = state.current?.changes;
     const { limit, used, percent, exact } = contextUsage();
@@ -3029,7 +3073,7 @@
     const running = isRunning();
     const live = running && stats.turn_started ? (stats.in_tok || 0) + (stats.out_tok || 0) : 0;
     const source = stats.ctx_source ? t(stats.ctx_source === "api" ? "contextFromApi" : "contextManual") : "";
-    const providers = { strata: "Strata", llamacpp: "llama.cpp", ollama: "Ollama", openrouter: "OpenRouter" };
+    const providers = { strata: "Strata", llamacpp: "llama.cpp", ollama: "Ollama", openrouter: "OpenRouter", anthropic: "Anthropic (Claude)" };
     const engine = [providers[stats.provider] || stats.provider,
       stats.reasoning ? `${t("reasoningLabel")}: ${stats.reasoning === "off" ? t("reasoningOff") : stats.reasoning}` : ""].filter(Boolean).join(" · ");
     // The panel's own markup is redrawn often; the blocks beside it (the app's built-in ones under
@@ -3081,10 +3125,10 @@
   const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
     "proxy-copy", "settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",
-    "settings-discard", "settings-save-close", "save-settings", "test-connection", "notify-test", "extensions-folder",
+    "settings-discard", "settings-save-close", "save-settings", "test-connection", "model-list", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
-    "check-add", "check-edit", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel", "or-load",
+    "check-add", "check-edit", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
     // Opening an empty form changes nothing yet: closing Settings then asks nothing.
     "server-new", "prompt-new", "command-new", "webhook-add", "channel-add", "server-cancel", "prompt-cancel",
     "command-cancel", "webhook-cancel", "channel-cancel"]);
@@ -4110,6 +4154,33 @@
     }
   }
 
+  /* What of the provider's page depends on the address: OpenRouter's and Claude's own settings, and
+     what the key's field says. */
+  const addressShape = () => ["provider" === state.settingsTab, openRouter.active(state.settingsDraft), claudeHost(state.settingsDraft.ollama_host),
+    originOf(state.settingsDraft.ollama_host) === originOf(state.settings.ollama_host)].join();
+  /* The page drawn anew after a field was left: once the press that left it is over and the focus is
+     where it was going, or the click and the focus would be lost with the page they went to. */
+  let pressed = false;
+  window.addEventListener("pointerdown", () => { pressed = true; }, true);
+  for (const name of ["pointerup", "pointercancel"]) window.addEventListener(name, () => { pressed = false; }, true);
+  function renderSettingsSoon() {
+    const draw = () => setTimeout(() => {
+      if (!state.settingsDraft || !$("#settings-main")) return;
+      const held = document.activeElement?.closest?.("#settings-main") ? document.activeElement : null;
+      const marked = held && "selectionStart" in held ? [held.selectionStart, held.selectionEnd] : null;
+      captureSettings();
+      const main = $("#settings-main"), top = main.scrollTop;
+      renderSettings();
+      main.scrollTop = top;
+      const field = held?.id && document.getElementById(held.id);
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      try { if (marked && marked[0] != null) field.setSelectionRange(...marked); } catch { /* a field without a cursor */ }
+    });
+    if (pressed) window.addEventListener("pointerup", draw, { once: true });
+    else draw();
+  }
+
   /* Settings search: every page is read once (labels and their help) and the matches are
      listed; choosing one opens its page with the setting in view. */
   let settingsIndex = null;
@@ -4177,6 +4248,10 @@
     setTimeout(() => node.classList.remove("setting-flash"), 2400);
     node.querySelector("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });
   }
+
+  const CLAUDE_URL = "https://api.anthropic.com/v1", OPENROUTER_URL = "https://openrouter.ai/api/v1";
+  const originOf = (url) => { try { return new URL(String(url || "").trim()).origin; } catch { return ""; } };
+  const claudeHost = (url) => /^https:\/\/api\.anthropic\.com(?::443)?(?:\/v1)?\/?$/i.test(String(url || "").trim());
 
   /* One page of Settings as markup; indexing (for the search) skips anything that loads. */
   function settingsPage(tab, indexing = false) {
@@ -4290,7 +4365,9 @@
           `<p class="settings-description">${escape(t("baseUrlHelp"))}</p>` +
           field("ollama_host", "baseUrl", "") +
           // The key under the address it goes to (at the page's end, past every other field, it was not found).
-          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(draft.has_api_key ? "keyStored" : "keyPlaceholder"))}">${
+          `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(!draft.has_api_key ? "keyPlaceholder"
+            // The saved key goes to the server it was entered for, and to no other.
+            : originOf(draft.ollama_host) === originOf(state.settings.ollama_host) ? "keyStored" : "keyElsewhere"))}">${
             // Where the key is kept on this computer; without a keyring the page says so plainly.
             draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
               : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
@@ -4298,9 +4375,11 @@
           `<div class="field-pair">` +
           field("api_provider", "providerType", "", [
             ["auto", t("providerAuto")],
+            ["openrouter", "OpenRouter"],
+            ["anthropic", "Anthropic (Claude)"],
+            ["openai", "OpenAI-compatible"],
             ["llamacpp", "llama.cpp"],
             ["ollama", "Ollama"],
-            ["openrouter", "OpenRouter"],
             ["strata", "Strata"],
           ]) +
           field("reasoning_effort", "reasoning", "", [
@@ -4310,8 +4389,11 @@
           ]) +
           `</div>` +
           field("model", "modelId", "modelIdHelp") +
+          // The models of the server typed above, to pick from instead of typing an ID.
+          `<div class="setting-field"><div class="settings-toolbar"><button class="btn" data-action="model-list">${icon("refresh")}${escape(t("refreshModels"))}</button></div><div id="model-list" aria-live="polite"></div></div>` +
+          (claudeHost(draft.ollama_host) ? toggle("claude_prompt_cache", "claudeCache", "claudeCacheHelp") : "") +
           // With OpenRouter: which company serves the model, and how OpenRouter picks one.
-          openRouter.section() +
+          openRouter.section(indexing) +
           field("model_silence_timeout", "modelSilence", "modelSilenceHelp", null, "number") +
           toggle("single_model_stream", "singleStream", "singleStreamHelp") +
           toggle("llama_slots", "llamaSlots", "llamaSlotsHelp") +
@@ -4339,6 +4421,7 @@
           field("max_tool_concurrency", "concurrency", "", null, "number") +
           `</div>` +
           toggle("context_auto", "contextAuto", "contextAutoHelp") +
+          toggle("engine_ready", "engineReady", "engineReadyHelp") +
           toggle("tool_preamble", "toolPreamble", "toolPreambleHelp") +
           toggle("keep_turn_tools", "keepTurnTools", "keepTurnToolsHelp") +
           toggle("carry_tool_results", "carryTools", "carryToolsHelp") +
@@ -4576,7 +4659,7 @@
         html += modelServers.page();
         break;
       case "external":
-        html += externals.page(toggle, field);
+        html += externals.page(toggle, field, indexing);
         break;
       case "research":
         html += research.page(toggle);
@@ -4705,7 +4788,9 @@
     const button = $("#save-settings");
     if (button) button.disabled = true;
     try {
+      const previousHost = state.settings.ollama_host;
       state.settings = await rpc("save_settings", state.settingsDraft);
+      if (previousHost !== state.settings.ollama_host) state.models = [];
       state.model = state.settings.model;
       state.permission = state.settings.permission_mode;
       state.settingsDraft = draftOf(state.settings);
@@ -4911,7 +4996,6 @@
         return;
       }
       if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
-          await openRouter.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
@@ -5729,6 +5813,36 @@
           if (path) $("#setting-python_path").value = path;
           break;
         }
+        case "model-list": {
+          captureSettings();
+          const draft = state.settingsDraft;
+          const target = $("#model-list");
+          if (!target) break;
+          button.disabled = true;
+          target.textContent = t("setupChecking");
+          try {
+            const result = await rpc("setup_check", { url: claudeHost(draft.ollama_host) ? CLAUDE_URL : draft.ollama_host,
+              key: draft.api_key, saved_key: !draft.clear_api_key });
+            if (!result.ok || !result.models.length) {
+              target.textContent = result.ok ? t("noModels") : t("setupFailed").replace("{error}", result.error);
+              break;
+            }
+            const select = document.createElement("select");
+            select.setAttribute("aria-label", t("setupModelTitle"));
+            select.add(new Option(t("setupModelTitle"), ""));
+            for (const id of result.models) select.add(new Option(id, id));
+            select.onchange = () => {
+              if (!select.value) return;
+              const input = $("#setting-model");
+              input.value = select.value;
+              input.dispatchEvent(new Event("change", { bubbles: true }));
+            };
+            target.replaceChildren(select);
+          } finally {
+            button.disabled = false;
+          }
+          break;
+        }
         case "test-connection":
           if (await saveSettings(false)) await loadModels(true);
           break;
@@ -5824,6 +5938,7 @@
   document.addEventListener("input", (event) => {
     const target = event.target;
     if (target.dataset?.setting === "model") openRouter.typed();
+    externals.typed(target);
     if (target.dataset?.setup) {
       setup.input(target);
       return;
@@ -5863,6 +5978,7 @@
     if (event.target.id === "prompt") {
       // Still typing: the message waiting to leave was sent by accident.
       cancelPendingSend();
+      if (event.target.value.trim()) warmEngine();
       resizePrompt();
       commandPicker();
       clearTimeout(draftTimer);
@@ -5887,7 +6003,6 @@
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
-    if (openRouter.change(event.target)) return;
     // An experiment's switch shows or hides its settings.
     if (event.target.id === "theme-follow-system") themeFollow(event.target.checked);
     if (event.target.dataset?.experimentSwitch) {
@@ -5897,8 +6012,30 @@
     }
     // The library's way of searching shows the fields of its embeddings address; the model's
     // provider and address show OpenRouter's choices when they name it.
-    if (["library_mode", "api_provider", "ollama_host"].includes(event.target.dataset?.setting)) {
+    if (event.target.dataset?.setting === "ollama_host") {
+      const shape = addressShape();
       captureSettings();
+      // Drawn anew only when the address shows or hides something.
+      if (shape !== addressShape()) renderSettingsSoon();
+    }
+    if (["library_mode", "api_provider"].includes(event.target.dataset?.setting)) {
+      captureSettings();
+      const draft = state.settingsDraft;
+      if (event.target.dataset.setting === "api_provider") {
+        // OpenRouter and Anthropic have one address each; leaving one of them, the usual address of
+        // the server chosen. Any other address is the user's own and stays.
+        const own = { openrouter: OPENROUTER_URL, anthropic: CLAUDE_URL };
+        const usual = { openai: "https://api.openai.com/v1", ollama: "http://127.0.0.1:11434",
+          llamacpp: "http://127.0.0.1:8080/v1", strata: "http://127.0.0.1:8080/v1" };
+        const provider = draft.api_provider, from = Object.values(own).some((url) => originOf(url) === originOf(draft.ollama_host));
+        const next = own[provider] || (from ? usual[provider] : "");
+        if (next && originOf(next) !== originOf(draft.ollama_host)) {
+          draft.ollama_host = next;
+          // Back at the server in use: its model again, not the one put in for the server just looked at.
+          if (originOf(next) === originOf(state.settings.ollama_host)) draft.model = state.settings.model;
+        }
+        if (provider === "anthropic" && !/^claude-/i.test(draft.model || "")) draft.model = "claude-opus-5-5";
+      }
       renderSettings();
     }
     // A research profile's depth and answer format show their own help and fields.

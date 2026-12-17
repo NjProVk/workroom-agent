@@ -121,12 +121,13 @@ def install_external(worker, options, keys, emit, outputs):
         manager = entry["manager"]
         if manager.llm is None:
             from agent_sim.core.chat_client import ChatOpenAI
-            from sim_gui.services.external_models import chat_base, extra_body, provider_of
+            from sim_gui.services.external_models import chat_base, extra_body, openrouter_routing, provider_of
             profile = entry["profile"]
             provider = await asyncio.to_thread(provider_of, profile, entry["key"])
             manager.llm = ChatOpenAI(model=profile["model"], base_url=chat_base(profile["host"]),
                                      api_key=entry["key"] or "sk-no-key-required", streaming=True, stream_usage=True,
-                                     extra_body=extra_body(provider, profile.get("reasoning", "default")),
+                                     extra_body=extra_body(provider, profile.get("reasoning", "default"),
+                                                           openrouter_routing(profile)),
                                      max_retries=1, timeout=manager.timeout or None)
             if not manager.context_tokens:
                 # Its panel shows how full its context is; the server says how much it holds.

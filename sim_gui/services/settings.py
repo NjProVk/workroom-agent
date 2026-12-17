@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
-from . import external_models, icons, research, sampling, schedules, themes
+from . import external_models, icons, providers, research, sampling, schedules, themes
 from .skills import list_skills
 from .mcp import approval_rules, bundled_servers, configured_servers
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
@@ -95,6 +95,8 @@ DEFAULTS = {
     # address the server answers at (see sim_gui/services/model_servers.py). Kept by requests of
     # their own, and never carried in a settings file.
     "model_servers": [],
+    "engine_ready": True,  # engines started while the message is typed (sim_gui/ready_engines.py)
+    "key_host": "",  # the server the API key was entered for: it is sent to no other
     # Other models the agent may hand a task to, each run as a subagent with its own server.
     "external_agents_enabled": False, "external_agents": [], "external_agents_can_ask": False,
     "external_agents_timeout": 600,
@@ -147,7 +149,7 @@ DEFAULTS = {
     # that sees only "done" answers in its history starts to answer "done" without doing the work.
     "keep_turn_tools": True,
     # The changes of these defaults that the saved settings have taken in (Settings.__init__).
-    "defaults_seen": 1,
+    "defaults_seen": 2,
     # The user's blocks from <data folder>/extensions that are switched on (Settings -> Extensions).
     "extensions_enabled": [],
     # The app's own extensions (sim_gui/builtin_extensions) are on; these were switched off.
@@ -226,8 +228,10 @@ DEFAULTS = {
     "script_guard": "off", "script_guard_scripts": [], "script_guard_words": "", "script_guard_way": "auto",
     # Experimental: a compaction's summary is asked at the end of the chat's own last request.
     "compact_through_cache": False,
-    # Experimental: cache marks for Claude and Qwen through OpenRouter (agent_sim/core/prompt_cache.py).
-    "prompt_cache_marks": False,
+    # Cache marks for Claude and Qwen through OpenRouter (agent_sim/core/prompt_cache.py), and for
+    # Claude at Anthropic's own address (sim_gui/engine/claude_messages.py).
+    "prompt_cache_marks": True,
+    "claude_prompt_cache": True,
     # Experimental: at an answer's end the agent may suggest the user's next message (Tab puts it in
     # the message box) and offer a choice as buttons (sim_gui/services/answer_extras.py).
     "suggest_next": False, "answer_choices": False,
@@ -327,7 +331,7 @@ PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use
                 "turn_limit_enabled", "turn_limit_minutes", "turn_limit_calls", "loop_guard_enabled",
                 "thinking_stop_mode", "goal_judge", "goal_max_turns", "hunk_review", "command_snapshots",
                 "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens",
-                "openrouter_sort", "openrouter_order", "openrouter_fallbacks")
+                "openrouter_sort", "openrouter_order", "openrouter_fallbacks", "claude_prompt_cache")
 PROFILE_PREFIXES = ("subagents_",)
 TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
 # A local address the agent may reach (Settings -> Permissions): host, host:port, [IPv6]:port, an
@@ -341,7 +345,7 @@ RENDER_KEYRING = "web_render_key"
 SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
                "protected_phone_devices", "protected_web_render_key"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
-MANAGED_KEYS = {"defaults_seen",  # the app's own bookkeeping (Settings.__init__)
+MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
@@ -526,6 +530,14 @@ def engine_defaults(engine: Path) -> dict:
     return values
 
 
+def engine_key(ini, host) -> str:
+    """The key in the engine's config.ini when the chat's server is the one that file names, else ""."""
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read_string(ini)
+    named = parser.get("agent_sim", "ollama_host", fallback="") or "http://localhost:11434"
+    return parser.get("agent_sim", "api_key", fallback="").strip() if providers.same_origin(named, host or named) else ""
+
+
 class Settings:
     def __init__(self, directory: Path, engine_path: str = ""):
         self.directory = directory.resolve()
@@ -551,8 +563,10 @@ class Settings:
         engine = Path(engine_path) if engine_path else saved_engine(str(saved.get("engine_path") or ""))
         self.values.update(engine_defaults(engine))
         self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
+        if self.values.get("protected_key") and not self.values["key_host"]:
+            self.values["key_host"] = self.values["ollama_host"]  # saved before the app kept this
         # A default that changed reaches the settings saved before it, once; what the user
-        # chooses after that stays. 1: a finished turn is kept whole.
+        # chooses after that stays. 1: a finished turn is kept whole; 2: cache marks on OpenRouter.
         try:
             seen = int(saved.get("defaults_seen") or 0) if saved else DEFAULTS["defaults_seen"]
         except (TypeError, ValueError):
@@ -562,6 +576,8 @@ class Settings:
             for row in self.values["settings_profiles"] if isinstance(self.values["settings_profiles"], list) else []:
                 if isinstance(row, dict) and isinstance(row.get("values"), dict) and "keep_turn_tools" in row["values"]:
                     row["values"]["keep_turn_tools"] = True
+        if seen < 2:
+            self.values["prompt_cache_marks"] = True
         self.values["defaults_seen"] = DEFAULTS["defaults_seen"]
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
             self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
@@ -583,10 +599,9 @@ class Settings:
         values["proxies"] = proxies.public(self.values.get("proxies") or [])
         values["has_telegram_token"] = bool(self.values.get("protected_telegram_token"))
         values["has_web_render_key"] = bool(self.values.get("protected_web_render_key"))
-        parser = configparser.ConfigParser(interpolation=None)
-        parser.read(Path(values["engine_path"]) / "config.ini", encoding="utf-8")
-        inherited = parser.get("agent_sim", "api_key", fallback="")
-        values["has_api_key"] = bool(self.values.get("protected_key") or os.environ.get("AGENT_SIM_API_KEY") or inherited)
+        ini = Path(values["engine_path"]) / "config.ini"
+        inherited = engine_key(ini.read_text(encoding="utf-8") if ini.is_file() else "", self.values.get("ollama_host"))
+        values["has_api_key"] = bool(self.key_fits() or os.environ.get("AGENT_SIM_API_KEY") or inherited)
         # Where the key is kept, for the page to say so: a key saved without a keyring stays in
         # settings.json even once a keyring is there, until it is entered again.
         values["key_storage"] = "file" if str(self.values.get("protected_key") or "").startswith("plain:") else storage()
@@ -605,7 +620,14 @@ class Settings:
 
     def api_key(self) -> str:
         # Empty leaves the core's original config/environment credentials in effect.
-        return unprotect(self.values.get("protected_key", ""))
+        return unprotect(self.values.get("protected_key", "")) if self.key_fits() else ""
+
+    def key_fits(self) -> bool:
+        """The stored key is the current server's: the one it was entered for."""
+        from agent_sim.core.hosts import same_server
+        kept, host = self.values.get("key_host"), self.values.get("ollama_host") or "http://localhost:11434"
+        return bool(self.values.get("protected_key")) and (
+            not kept or kept == host or same_server(kept, host))
 
     def telegram_token(self) -> str:
         return unprotect(self.values.get("protected_telegram_token", ""), TELEGRAM_KEYRING)
@@ -639,7 +661,7 @@ class Settings:
             "language": set(self.translations()),
             "permission_mode": {"default", "acceptEdits", "plan", "bypassPermissions"},
             "worktree_mode": {"off", "chat", "shared"},
-            "api_provider": {"auto", "llamacpp", "ollama", "openrouter", "strata"},
+            "api_provider": providers.PROVIDERS,
             "reasoning_effort": {"low", "medium", "high"}, "external_access_mode": {"ask", "allow", "deny"},
             "openrouter_sort": {"", "throughput", "price", "latency"},
             "skills_install_target": {"test", "user", "engine", "custom"},
@@ -806,6 +828,7 @@ class Settings:
             forget_key(candidate.pop("protected_key", ""))
         if updates.get("api_key", "").strip():
             candidate["protected_key"] = protect(updates["api_key"].strip(), KEYRING_USER)
+            candidate["key_host"] = candidate["ollama_host"] or "http://localhost:11434"
         if updates.get("clear_telegram_token"):
             forget_key(candidate.pop("protected_telegram_token", ""), TELEGRAM_KEYRING)
         token = str(updates.get("telegram_token") or "").strip()
@@ -846,9 +869,9 @@ class Settings:
             raise ValueError("At most 20 profiles")
         row = {"id": old["id"] if old else uuid.uuid4().hex[:12], "name": name,
                "values": profile_values(self.values), "saved": round(time.time())}
-        key = self.values.get("protected_key")
+        key = self.api_key()
         if key:
-            row["protected_key"] = protect(unprotect(key))
+            row["protected_key"] = protect(key)
         if old is not None:
             forget_key(old.get("protected_key", ""))
             profiles[profiles.index(old)] = row
@@ -867,6 +890,7 @@ class Settings:
             key = unprotect(row["protected_key"])
             forget_key(self.values.pop("protected_key", ""))
             self.values["protected_key"] = protect(key, KEYRING_USER)
+            self.values["key_host"] = self.values["ollama_host"]
         self.values["active_profile"] = identifier
         return self.keep()
 

@@ -19,6 +19,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from .engine.process import AgentProcess
+from .ready_engines import NEXT_SPARE, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
 from .webhooks import WebhookServer
@@ -114,8 +115,6 @@ NETWORK_ERROR = re.compile(
     r"RemoteProtocolError|ReadError|ReadTimeout|timed? ?out|Server disconnected|peer closed|incomplete chunked|"
     r"No connection could be made|actively refused|Service Unavailable|Bad Gateway|Gateway Time-?out|"
     r"Internal Server Error|InternalServerError|APITimeoutError|Error code: 5\d\d|\b50[0234]\b", re.I)
-# The engine knows these providers; other API kinds of Other models talk the same way as "auto".
-ENGINE_PROVIDERS = {"auto", "llamacpp", "ollama", "openrouter", "strata"}
 # Fields the sidebar and search need. Everything else stays out of frequent messages.
 SUMMARY_KEYS = ("id", "title", "description", "project", "workspace_id", "pinned", "archived",
                 "status", "created", "updated", "source", "parent_id", "temporary", "background_running", "unread",
@@ -150,8 +149,41 @@ def stamp(owner):
     """When the newest message of a chat (or a subagent) began, for the time shown beside it.
     Only live events are stamped: an imported chat keeps no made-up times."""
     messages = owner.get("messages") or []
-    if messages and "at" not in messages[-1]:
-        messages[-1]["at"] = now()
+    if not messages:
+        return
+    messages[-1].setdefault("at", now())
+    for block in reversed(messages[-1].get("blocks") or []):
+        # A call's own times: made, and its result in.
+        if block.get("type") == "tool" and "ended" not in block:
+            if "started" not in block and (block.get("state") == "running" or block is messages[-1]["blocks"][-1]):
+                block["started"] = round(time.time(), 2)
+            if "started" in block and block.get("state") != "running":
+                block["ended"] = round(time.time(), 2)
+
+
+def stamp_end(owner, writing):
+    """The answer that was being written (writing: its id) is finished now, and so are its calls."""
+    message = (owner.get("messages") or [None])[-1]
+    if not message or message.get("id") != writing or not message.get("complete"):
+        return
+    message["ended"] = now()
+    for block in message.get("blocks") or []:
+        if "started" in block:
+            block.setdefault("ended", round(time.time(), 2))
+
+
+def being_written(owner):
+    """The id of the answer a chat (or a subagent) is writing, or None."""
+    message = (owner.get("messages") or [None])[-1]
+    return message.get("id") if message and message.get("role") == "assistant" and not message.get("complete") else None
+
+
+def kept_model(options, host) -> str:
+    """The model a chat goes on with: its own, while the app works with the server it was chosen on.
+    One the fallback put in for a while is not its own."""
+    from agent_sim.core.hosts import same_server
+    model, before = str(options.get("model") or ""), options.get("ollama_host")
+    return "" if options.get("fallback_profile") or (before and before != host and not same_server(before, host)) else model
 
 
 def stale_background(session):
@@ -179,6 +211,7 @@ def temporary_folder() -> str:
 # subagents, and in its advanced settings its model, reasoning, generation parameters and more).
 OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", "permission_allow", "permission_deny",
                "plan_read", "ollama_host", "api_provider", "model", "model_profile", "use_think", "reasoning_effort",
+               "openrouter_order", "openrouter_sort", "openrouter_fallbacks",
                "sampling", "model_context_tokens", "context_auto", "max_tool_concurrency", "model_silence_timeout",
                "subagents_max_concurrent", "subagents_max_turns", "subagents_timeout", "subagents_allow_tools",
                "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block",
@@ -216,7 +249,7 @@ MCP_MASK = "********"
 PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
-    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers",
+    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "engine_ready",
     # The app's own business: the trash, copies, question timer and the Telegram details.
     "trash_days", "backup_keep", "ask_user_timeout", "unattended_approval_timeout", "notifications_enabled", "telegram_chat_id",
     "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
@@ -316,6 +349,9 @@ class Bridge(QObject):
         self.checks = AnswerChecks(self)
         from .library_hub import LibraryHub
         self.library = LibraryHub(self)
+        # Engines on their way out (chat id -> process), and those started before they are needed.
+        self.leaving = {}
+        self.ready = ReadyEngines(self)
         from .phone import PhoneServer
         self.phone = PhoneServer(self)
         self.phone.apply()
@@ -573,21 +609,62 @@ class Bridge(QObject):
         return {key: value for key, value in self.worker_options().items() if key not in LIVE_OPTIONS}
 
     def stop_process(self, identifier):
+        """End a chat's engine and wait for it: its folder is about to be moved or deleted."""
+        self.ready.forget(identifier)
+        process = self.processes.pop(identifier, None)
+        self.process_options.pop(identifier, None)
+        for engine in (self.leaving.pop(identifier, None), process):
+            if engine:
+                engine.shutdown()
+
+    def replace_process(self, identifier, then=None):
+        """End a chat's engine without keeping the window waiting; the chat's next one starts when
+        this one is gone. then: what is done to the chat's files in between."""
+        self.ready.forget(identifier)
+        process = self.processes.pop(identifier, None)
+        self.process_options.pop(identifier, None)
+        before = self.leaving.get(identifier)
+        if process and not process.alive():  # it never started
+            process.stop_later()
+            process = None
+        if process:
+            self.leaving[identifier] = process
+            process.exited.connect(lambda sid=identifier, gone=process: self.leaving.get(sid) is gone and self.leaving.pop(sid))
+            process.stop_later(1500)
+        if then is not None:
+            # Connected before the next engine's start is, so done before it.
+            (process or before).exited.connect(then) if process or before else then()
+
+    def process_ready(self, identifier) -> bool:
+        process = self.processes.get(identifier)
+        return bool(process and process.ready)
+
+    def forget_process(self, identifier):
+        """An engine started ahead of its message that failed or ended: the message starts another."""
         process = self.processes.pop(identifier, None)
         self.process_options.pop(identifier, None)
         if process:
-            process.shutdown()
+            process.stop_later()
+
+    @staticmethod
+    def new_temporary_folder() -> str:
+        return temporary_folder()
 
     def withdraw(self, session, process):
         """Stop pressed while the engine was still starting or connecting: the message never
         reached the model, so it is taken back instead of waiting for the connection first."""
         sid = session["id"]
+        options = self.process_options.get(sid)
+        # The engine goes on starting for the corrected message, which usually follows at once.
+        kept = process is not None and process.alive() and self.ready.on() and not session.get("worktree")
         if process is not None:
-            process.outbox.clear()
-            self.processes.pop(sid, None)
-            self.process_options.pop(sid, None)
-            process.stopping = True
-            process.kill_tree()
+            # The message goes back; the mode chosen with it stays told, as the page shows it.
+            process.outbox[:] = [command for command in process.outbox if command["type"] == "permission"]
+            if not kept:
+                self.processes.pop(sid, None)
+                self.process_options.pop(sid, None)
+                process.stopping = True
+                process.kill_tree()
         session["status"] = "idle"
         session["stats"].pop("turn_started", None)
         session.pop("question", None)
@@ -601,12 +678,19 @@ class Bridge(QObject):
             # its folder, even when nothing is left in it: deleting it lost a user's chat.
             self.store.delete(sid)
             self.forget_session(sid)
+            if kept:
+                self.processes.pop(sid, None)
+                self.process_options.pop(sid, None)
+                self.ready.back_to_draft(session, options, process)
+                return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
             self.remove_folder(self.settings.directory / "runtime" / sid, self.settings.directory / "runtime")
             folder = Path(session["project"])
             if session.get("temporary") and folder.is_dir() and not any(folder.iterdir()) and \
                     folder.resolve().is_relative_to((Path(tempfile.gettempdir()) / "AgentSim").resolve()):
                 folder.rmdir()  # the empty temporary folder made for this chat
             return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
+        if kept:
+            self.ready.keep(sid)
         session["updated"] = now()
         self.mark(session, True)
         self.schemes.withdrawn(sid)  # a team chat's turn ends here: its message never reached the model
@@ -622,6 +706,7 @@ class Bridge(QObject):
         permissions = [list(self.settings.values[key]) for key in PUSHED_RULES]
         key = self.settings.values.get("protected_key")
         self.settings.save(updates)
+        self.ready.settings_changed()
         if before != self.restart_options() or key != self.settings.values.get("protected_key"):
             self.configuration_revision += 1
         if rules != self.settings.values["mcp_approvals"]:
@@ -1369,6 +1454,8 @@ class Bridge(QObject):
                     rules.append(rule)
                 self.update_configuration({"mcp_approvals": rules})
                 self.reply(identifier, True)
+            elif method == "warm":
+                self.reply(identifier, self.ready.warm(args))
             elif method == "cancel":
                 session = self.session(args["id"])
                 process = self.processes.get(args["id"])
@@ -1499,7 +1586,7 @@ class Bridge(QObject):
                 if (session["id"] in self.processes and
                         self.process_options[session["id"]].get("configuration_revision") != self.configuration_revision):
                     self.require_idle(session)
-                    self.stop_process(session["id"])
+                    self.replace_process(session["id"])
                 if session["id"] not in self.processes:
                     options = self.worker_options()
                     options["configuration_revision"] = self.configuration_revision
@@ -1768,9 +1855,21 @@ class Bridge(QObject):
             elif method == "openrouter_endpoints":
                 # Who serves the model on OpenRouter. The saved key goes along only when the saved
                 # address is OpenRouter's (with it OpenRouter adds each company's speed).
-                host = self.settings.values.get("ollama_host", "")
-                key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
-                model = str(args.get("model") or self.settings.values.get("model") or "")
+                profile = args.get("profile") if isinstance(args.get("profile"), dict) else None
+                if profile:
+                    # One of the Other models: its own address, key and model, as in external_test.
+                    host = str(profile.get("host") or "")
+                    stored = next((row for row in self.settings.values["external_agents"]
+                                   if row.get("id") == profile.get("id")), {})
+                    key = str(profile.get("api_key") or "").strip() or (external_models.keys(
+                        self.settings.values["external_agents"]).get(str(profile.get("id")), "")
+                        if providers.same_origin(host, stored.get("host")) else "")
+                    key = key if providers.same_origin(host, providers.OPENROUTER) else ""
+                    model = str(args.get("model") or profile.get("model") or "")
+                else:
+                    host = self.settings.values.get("ollama_host", "")
+                    key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
+                    model = str(args.get("model") or self.settings.values.get("model") or "")
                 kept = self.price_lists.get((model, bool(key)))
                 if kept and not args.get("fresh") and time.time() - kept[0] < PRICE_LIST_AGE:
                     self.reply(identifier, kept[1])
@@ -1958,6 +2057,49 @@ class Bridge(QObject):
         except Exception as exc:
             self.reply(identifier, error=str(exc))
 
+    def chosen_options(self, session, args):
+        """What an engine is started with, before the chat's own place is added (place_options): the
+        settings, what the message or the chat chose, and a scheme's block's own."""
+        current = self.worker_options()
+        current["configuration_revision"] = self.configuration_revision
+        # A message the app sends by itself (a background command's end, a retry, a goal's next step,
+        # a check's fix, a phone's or a schedule's message) names no mode or model: the chat keeps its
+        # own, never the app-wide ones, which could be laxer than what the user chose for this chat.
+        chosen = (session or {}).get("options") or {}
+        if args.get("model"):
+            current["model"] = str(args["model"])
+        else:
+            current["model"] = kept_model(chosen, current.get("ollama_host")) or current.get("model") or ""
+        if args.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
+            current["permission_mode"] = args["permission_mode"]
+        elif chosen.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
+            current["permission_mode"] = chosen["permission_mode"]
+        # A scheme's block keeps its own tools, MCP and subagents, whoever writes to its chat.
+        for key, value in ((session or {}).get("overrides") or {}).items():
+            if key in OVERRIDABLE:
+                # Its generation parameters go over the app's, one by one.
+                current[key] = {**(current.get("sampling") or {}), **value} if key == "sampling" else value
+        if not current.get("model_profile") and current.get("model") != self.settings.values.get("model"):
+            # The companies on OpenRouter were chosen among those that serve the model in Settings.
+            current.update(openrouter_order=[], openrouter_fallbacks=True)
+        return current
+
+    def place_options(self, current, session):
+        current["workspace_folders"] = self.extra_folders(session)
+        # Settings -> Experimental: the project's library, by its documents' names (None: no library).
+        current["library"] = self.library.brief(session)
+        # The main model server did not answer: this chat goes on with the fallback model for now.
+        profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
+        if profile:
+            current.update(external_models.as_chat_model(profile), fallback_profile=profile["id"])
+        # The agent is told it works in a throwaway folder, not in a user's project.
+        current["temporary_project"] = bool(session.get("temporary"))
+        return current
+
+    def engine_options(self, session, args):
+        """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
+        return self.place_options(self.chosen_options(session, args), session)
+
     def send_message(self, args):
         text = str(args.get("text", "")).strip()
         if not text or len(text) > 250000:
@@ -1988,32 +2130,15 @@ class Bridge(QObject):
             session["project"] = session.pop("worktree")["project"]
         project = session["project"] if session else self.settings.values.get("default_project", "")
         temporary = bool(session.get("temporary")) if session else not project
+        draft = self.ready.waiting_draft(project) if session is None else None
         if temporary and session is None:
             # No folder chosen: the chat gets an empty folder of its own in Temp.
-            project = temporary_folder()
+            project = draft["session"]["project"] if draft else temporary_folder()
         elif temporary and not Path(project).is_dir():
             Path(project).mkdir(parents=True, exist_ok=True)  # the system cleared Temp since
         if not project or not Path(project).is_dir():
             raise ValueError("Choose an existing project folder first")
-        current = self.worker_options()
-        current["configuration_revision"] = self.configuration_revision
-        # A message the app sends by itself (a background command's end, a retry, a goal's next step,
-        # a check's fix, a phone's or a schedule's message) names no mode or model: the chat keeps its
-        # own, never the app-wide ones, which could be laxer than what the user chose for this chat.
-        chosen = (session or {}).get("options") or {}
-        if args.get("model"):
-            current["model"] = str(args["model"])
-        elif chosen.get("model"):
-            current["model"] = str(chosen["model"])
-        if args.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
-            current["permission_mode"] = args["permission_mode"]
-        elif chosen.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
-            current["permission_mode"] = chosen["permission_mode"]
-        # A scheme's block keeps its own tools, MCP and subagents, whoever writes to its chat.
-        for key, value in ((session or {}).get("overrides") or {}).items():
-            if key in OVERRIDABLE:
-                # Its generation parameters go over the app's, one by one.
-                current[key] = {**(current.get("sampling") or {}), **value} if key == "sampling" else value
+        current = self.chosen_options(session, args)
         if pictures and not current.get("vision_enabled"):
             # The model sees pictures through the engine's view_image tool, which needs vision on.
             self.settings.save({"vision_enabled": True})
@@ -2030,9 +2155,11 @@ class Bridge(QObject):
         if len(prompt) > 700000:
             raise ValueError("Attachments exceed 700,000 characters; attach fewer files")
         if session is None:
-            fresh, space = uuid.uuid4().hex, "" if temporary else self.settings.values["active_workspace"]
+            space = "" if temporary else self.settings.values["active_workspace"]
             # A git project's new chat may work on a branch of its own (Settings -> Agent).
             mode = self.settings.values.get("worktree_mode", "off")
+            draft = self.ready.take_draft() if draft and mode == "off" else None
+            fresh = draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
             branch = self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary and worktrees.top(project) else None
             session = self.store.create(branch["path"] if branch else project, self.settings.public(), fresh)
             if branch:
@@ -2043,21 +2170,13 @@ class Bridge(QObject):
             self.sessions[session["id"]] = session
             # Made for this message: taking the message back may take the chat with it.
             self.fresh_sessions.add(session["id"])
+            if draft:
+                self.take_process(session, draft["options"], draft["process"])
             # A console opened in the new chat before this message is now this chat's own.
             self.terminal_host.adopt(str(args.get("terminal_draft") or ""), session["id"])
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
-        current["workspace_folders"] = self.extra_folders(session)
-        # Settings -> Experimental: the project's library, by its documents' names (None: no library).
-        current["library"] = self.library.brief(session)
-        # The main model server did not answer: this chat goes on with the fallback model for now.
-        profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
-        if profile:
-            current.update(ollama_host=profile.get("host") or "", model=profile.get("model") or "",
-                           api_provider=profile.get("api_provider") if profile.get("api_provider") in ENGINE_PROVIDERS else "auto",
-                           fallback_profile=profile["id"])
-        # The agent is told it works in a throwaway folder, not in a user's project.
-        current["temporary_project"] = bool(session.get("temporary"))
+        self.place_options(current, session)
         images = []
         sent_with = {"images": [], "files": []}  # where the copies are, should the message be taken back
         if pictures:
@@ -2146,13 +2265,18 @@ class Bridge(QObject):
         session["status"] = "starting"
         self.mark(session, True)
         process = self.processes.get(session["id"])
+        said = draft["events"] if draft else self.ready.message_for(session["id"])
+        running = self.process_options.get(session["id"]) if process else None
+        if running and running.get("permission_mode") != current.get("permission_mode") and self.same_engine(running, current):
+            # Started while the message was typed, before its mode was chosen: told, not started anew.
+            process.send({"type": "permission", "mode": current["permission_mode"]})
+            running["permission_mode"] = current["permission_mode"]
         if process and self.needs_restart(self.process_options.get(session["id"]), current):
-            self.stop_process(session["id"])
-            process = None
-            session["status"] = "starting"
+            self.replace_process(session["id"])
+            process, said = None, []
         if process is None:
             process = self.start_process(session, current)
-        else:
+        elif process.ready:
             session["status"] = "running"
         self.schemes.turn_started(session["id"])  # a team run waiting for the user goes on
         values = self.settings.values
@@ -2174,7 +2298,7 @@ class Bridge(QObject):
                       # Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
                       "compact_cache": bool(values.get("compact_through_cache", False)),
                       # Settings -> Experimental: cache marks for Claude and Qwen through OpenRouter.
-                      "cache_marks": bool(values.get("prompt_cache_marks", False)),
+                      "cache_marks": bool(values.get("prompt_cache_marks", True)),
                       # What a compaction keeps: standing instructions, pinned messages, the archive.
                       "keep": self.compaction_keep(session),
                       # Settings -> Experimental: secrets kept from a model on someone else's server.
@@ -2182,6 +2306,8 @@ class Bridge(QObject):
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
+        for event in said:  # what its engine, started ahead, had to say
+            self.receive(session["id"], event)
         return session
 
     def research_sources(self, session):
@@ -2433,7 +2559,7 @@ class Bridge(QObject):
             raise ValueError("Message no longer exists")
         runtime = self.settings.directory / "runtime" / session["id"]
         restored = turns.revert(session["messages"], index, runtime)
-        self.stop_process(session["id"])
+        self.replace_process(session["id"])
         names = [Path(path).name for path in restored]
         apply_event(session, {"type": "notice", "payload": {"key": "turnReverted", "detail": ", ".join(names)[:300]}})
         apply_event(session, {"type": "turn_finished"})
@@ -3163,6 +3289,11 @@ class Bridge(QObject):
             return {key: value for key, value in (options or {}).items() if key not in LIVE_OPTIONS}
         return stable(running) != stable(wanted)
 
+    @classmethod
+    def same_engine(cls, running, wanted) -> bool:
+        """Whether a running engine does for these options, told at most another permission mode."""
+        return not cls.needs_restart({**(running or {}), "permission_mode": wanted.get("permission_mode")}, wanted)
+
     def continue_answer(self, args):
         session = self.session(args["id"])
         self.require_idle(session)
@@ -3300,7 +3431,7 @@ class Bridge(QObject):
         return session
 
     # Answers written again, and their variants --------------------------------------------------
-    VARIANT_KEYS = ("blocks", "at", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
+    VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
                     "reverted")
 
     @classmethod
@@ -3312,13 +3443,16 @@ class Bridge(QObject):
         same) of the user's message the chat is cut at, to be sent again; the engine's own memory is
         then cut there, and what came before stays as the model server has it in its cache. Without
         it, or when the engine holds no such message, the memory is rebuilt from the chat."""
-        self.stop_process(session["id"])
         memory = self.settings.directory / "runtime" / session["id"] / "memory.json"
-        kept = transfers.cut_memory(memory, *cut) if cut else None
-        atomic_json(memory, kept or transfers.edited_memory(messages))
-        # The old engine archive must not silently reintroduce edited text.
-        (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
-        (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
+        edited = transfers.edited_memory(messages)
+
+        def write():
+            kept = transfers.cut_memory(memory, *cut) if cut else None
+            atomic_json(memory, kept or edited)
+            # The old engine archive must not silently reintroduce edited text.
+            (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
+            (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
+        self.replace_process(session["id"], write)
 
     def regenerate(self, args):
         """The last answer, written again from the same request. With "keep earlier answers" on
@@ -3383,7 +3517,7 @@ class Bridge(QObject):
         self.mark(session, True)
         return session
 
-    def start_process(self, session, options):
+    def make_process(self, session, options, after=None):
         # On the fallback model, or a scheme block's own one, the engine gets that model's key,
         # not the main server's.
         chosen = options.get("fallback_profile") or options.get("model_profile")
@@ -3392,7 +3526,15 @@ class Bridge(QObject):
         process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
                                secrets={"external_keys": external_models.keys(self.settings.values["external_agents"]),
                                         "search_keys": research.service_keys(self.settings.values["research_services"]),
-                                        "render_key": self.settings.web_render_key()})
+                                        "render_key": self.settings.web_render_key()},
+                               spare=self.ready.take_spare, after=after)
+        self.ready.prepare(NEXT_SPARE)  # the next chat's, once this one is up
+        return process
+
+    def start_process(self, session, options):
+        return self.take_process(session, options, self.make_process(session, options, self.leaving.get(session["id"])))
+
+    def take_process(self, session, options, process):
         self.processes[session["id"]] = process
         self.process_options[session["id"]] = dict(options)
         process.event.connect(lambda event, sid=session["id"], proc=process:
@@ -3796,6 +3938,8 @@ class Bridge(QObject):
 
     def receive(self, identifier, event):
         session = self.session(identifier)
+        if self.ready.holds(identifier, event):
+            return
         if self.terminal_host.request(identifier, event):
             return
         if event["type"] in {"spawn_session", "session_status", "proxy_list"}:
@@ -3952,12 +4096,17 @@ class Bridge(QObject):
                     event["payload"]["deadline"] = time.time() + wait
                     QTimer.singleShot(wait * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_approval(sid, qid))
         if event["type"] == "ready":
-            session["status"] = "idle" if session.pop("engine_only", False) else "running"
+            session["status"] = "idle" if session.pop("engine_only", False) or self.ready.is_warming(identifier) else "running"
         if event["type"] in {"ready", "turn_finished", "worker_exit"}:
             self.fresh_sessions.discard(identifier)  # its first message reached the engine
         if event["type"] == "worker_exit" and session["status"] != "idle":
             self.queue.chat_gone(identifier)  # the engine ended in the middle of a queue's task
+        writing = {"": being_written(session), **{key: being_written(row) for key, row in (session.get("subagents") or {}).items()}} \
+            if event["type"] in {"turn_finished", "worker_exit", "subagent_status"} else {}
         apply_event(session, event)
+        for key, answer in writing.items():
+            if answer:
+                stamp_end(session if not key else session["subagents"][key], answer)
         if event["type"] in MESSAGE_EVENTS:
             stamp(session)
         elif event["type"] == "subagent_event" and isinstance((event["payload"].get("event") or {}), dict) \
@@ -4230,7 +4379,8 @@ class Bridge(QObject):
         self.probe_queue.clear()
         if self.probe is not None:
             self.probe.shutdown()
-        for process in list(self.processes.values()):
+        self.ready.close()
+        for process in [*self.leaving.values(), *self.processes.values()]:
             process.shutdown()
         self.flush()
         self.pool.waitForDone(10000)

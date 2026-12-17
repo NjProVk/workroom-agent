@@ -92,21 +92,25 @@ def test_openrouter_shows_who_serves_the_model_and_the_choice_is_saved(page):  #
     model = page.locator('[data-setting="model"]')
     model.fill("meta-llama/llama-4-scout:free")
     model.press("Tab")
-    page.locator('[data-action="or-load"]').click()
+    # The companies are there by themselves.
     expect(page.locator('[data-or-tag]')).to_have_count(2)
-    assert calls(page, "openrouter_endpoints") == [{"model": "meta-llama/llama-4-scout:free", "fresh": True}]
-    expect(page.locator('label.or-row', has_text='Meta')).to_contain_text('бесплатно / бесплатно · 186 ток/с · доступность 97%')
-    # Ticked in this order: Meta first, then Google Vertex, then one typed in.
-    page.locator('[data-or-tag="meta"]').check()
-    page.locator('[data-or-tag="google-vertex"]').check()
-    expect(page.locator('label.or-row:has([data-or-tag="meta"]) .or-place')).to_have_text('1')
-    expect(page.locator('label.or-row:has([data-or-tag="google-vertex"]) .or-place')).to_have_text('2')
-    page.locator('#or-add').fill("Groq")
-    page.locator('[data-action="or-add"]').click()
-    expect(page.locator('#settings-main .rule-row', has_text='groq')).to_contain_text('3')
-    page.locator('#or-add').fill("bad tag!")
-    page.locator('[data-action="or-add"]').click()
+    assert calls(page, "openrouter_endpoints")[-1] == {"model": "meta-llama/llama-4-scout:free"}
+    expect(page.locator('[data-pp-row="meta"]')).to_contain_text('Meta')
+    expect(page.locator('[data-pp-row="meta"]')).to_contain_text('бесплатно')
+    expect(page.locator('[data-pp-row="meta"]')).to_contain_text('186')
+    # Chosen in this order: Meta first, then Google Vertex, then one typed in.
+    page.locator('[data-pp-row="meta"]').click()
+    page.locator('[data-pp-row="google-vertex"] label').click()
+    expect(page.locator('[data-pp-row="meta"] .pp-pick')).to_have_text('1')
+    expect(page.locator('[data-pp-row="google-vertex"] .pp-pick')).to_have_text('2')
+    search = page.locator('[data-pp-search]')
+    search.fill("bad tag!")
+    search.press("Enter")
     expect(page.locator('.toast').last).to_contain_text('латинские буквы')
+    search.fill("Groq")
+    page.locator('[data-pp-add="groq"]').click()
+    expect(page.locator('[data-pp-chip]')).to_have_count(3)
+    expect(page.locator('[data-pp-chip="groq"]')).to_contain_text('3')
     page.locator('[data-setting="openrouter_sort"]').select_option("throughput")
     page.locator('[data-setting="openrouter_fallbacks"]').uncheck()
     page.locator('[data-action="save-settings"]').click()
@@ -124,12 +128,8 @@ def test_openrouter_chosen_by_name_shows_the_section_too(page):  # noqa: F811
     page.locator('[data-setting="model"]').press("Tab")
     page.locator('[data-setting="api_provider"]').select_option("auto")
     page.locator('[data-setting="api_provider"]').select_option("openrouter")
-    expect(page.locator('[data-action="or-load"]')).to_be_disabled()
-    hint = page.locator('.or-toolbar .or-needs')
-    expect(hint).to_have_text('Сначала укажи ID модели')
-    # Right beside the button, not at the row's far end.
-    button = page.locator('[data-action="or-load"]').bounding_box()
-    assert hint.bounding_box()["x"] - (button["x"] + button["width"]) < 40
+    expect(page.locator('.provider-picker .pp-needs')).to_have_text('Сначала укажи ID модели')
+    expect(page.locator('[data-pp-reload]')).to_be_disabled()
 
 
 def test_a_frames_scrollbar_is_the_apps_slim_one_and_leaves_the_numbers_free():
@@ -417,24 +417,24 @@ def test_prompt_cards_fit_a_small_settings_window(page):  # noqa: F811
     assert page.locator('#settings-main').evaluate("node => node.scrollWidth <= node.clientWidth + 1")
 
 
-def test_the_companies_button_follows_the_model_id_as_it_is_typed(page):  # noqa: F811
+def test_the_companies_follow_the_model_id_as_it_is_typed(page):  # noqa: F811
     # No model yet, as after choosing OpenRouter for the first time.
     page.evaluate("() => { Object.assign(window.__fixture.settings, { model: '', api_provider: 'openrouter' }); "
                   "window.__fixture.send('settings', window.__fixture.settings); }")
     open_tab(page, "provider")
-    button = page.locator('[data-action="or-load"]')
-    expect(button).to_be_disabled()
-    expect(page.locator('.or-toolbar .or-needs')).to_have_text('Сначала укажи ID модели')
-    # Typed, without leaving the field: the button is there to press.
+    needs = page.locator('.provider-picker .pp-needs')
+    expect(needs).to_have_text('Сначала укажи ID модели')
+    # Typed, without leaving the field: asked once, for the whole ID, and the cursor stays in the field.
     page.locator('[data-setting="model"]').press_sequentially("meta/muse-ember-1.1:free")
-    expect(button).to_be_enabled()
-    expect(page.locator('.or-toolbar .inline-status')).to_have_text('meta/muse-ember-1.1:free')
-    button.click()
     expect(page.locator('[data-or-tag]')).to_have_count(2)
+    assert calls(page, "openrouter_endpoints") == [{"model": "meta/muse-ember-1.1:free"}]
+    assert page.evaluate("document.activeElement.dataset.setting") == "model"
+    page.locator('[data-pp-reload]').click()
+    page.wait_for_function("window.__fixture.calls.filter((c) => c.method === 'openrouter_endpoints').length === 2")
     assert calls(page, "openrouter_endpoints")[-1] == {"model": "meta/muse-ember-1.1:free", "fresh": True}
-    # Emptied again: off, and it says why.
+    # Emptied again: it says why there is no list.
     page.locator('[data-setting="model"]').fill("")
-    expect(button).to_be_disabled()
+    expect(needs).to_have_text('Сначала укажи ID модели')
 
 
 def test_a_request_waiting_for_the_providers_limit_says_when_it_tries_again(page):  # noqa: F811

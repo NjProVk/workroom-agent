@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 
 import httpx
+
+from . import claude, hosts
 
 
 @dataclass
@@ -20,6 +22,9 @@ class ModelInfo:
     n_ctx: int = 0
     n_params: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
+    # Where n_ctx came from: "list" (the model list names the context), "train" (only the training
+    # maximum there), "server" (the server's own /props, /slots or /models/<id>), "" (unknown).
+    ctx_source: str = ""
 
     @property
     def ctx_limit(self) -> int:
@@ -27,11 +32,7 @@ class ModelInfo:
 
 
 def _models_url(base_url: str) -> str:
-    base = (base_url or "").rstrip("/") + "/"
-    # config often has .../v1 already
-    if base.rstrip("/").endswith("/v1"):
-        return urljoin(base, "models")
-    return urljoin(base, "v1/models")
+    return hosts.api_base(base_url) + "/models"
 
 
 def _short_name(model_id: str) -> str:
@@ -75,14 +76,14 @@ def parse_model_info(payload: dict[str, Any], preferred_id: str | None = None) -
     meta = entry.get("meta") if isinstance(entry.get("meta"), dict) else {}
     details = entry.get("details") if isinstance(entry.get("details"), dict) else {}
 
-    n_ctx = 0
-    for key in ("n_ctx", "n_ctx_train", "context_length", "max_model_len"):
+    n_ctx, n_ctx_key = 0, ""
+    for key in ("n_ctx", "n_ctx_train", "context_length", "max_model_len", "max_input_tokens"):
         val = meta.get(key) if key in meta else entry.get(key)
         if val is None and key in details:
             val = details.get(key)
         try:
             if val is not None and int(val) > 0:
-                n_ctx = int(val)
+                n_ctx, n_ctx_key = int(val), key
                 if key == "n_ctx":
                     break
         except (TypeError, ValueError):
@@ -100,7 +101,21 @@ def parse_model_info(payload: dict[str, Any], preferred_id: str | None = None) -
         n_ctx=n_ctx,
         n_params=n_params,
         raw=entry,
+        ctx_source="list" if n_ctx_key in {"context_length", "max_model_len", "max_input_tokens"}
+        else ("train" if n_ctx else ""),
     )
+
+
+_ahead: dict[str, ModelInfo] = {}
+
+
+def fetch_ahead(preferred_id: str | None) -> None:
+    """Ask the server about the model before the model is made, while something else is waited for:
+    the first fetch_model_info for it takes this answer."""
+    from agent_sim.core.config import get_settings
+
+    preferred = preferred_id or get_settings().model
+    _ahead[str(preferred or "")] = fetch_model_info(preferred_id=preferred)
 
 
 def fetch_model_info(
@@ -112,6 +127,10 @@ def fetch_model_info(
     from agent_sim.core.config import get_settings, llm_base_url
 
     settings = get_settings()
+    if base_url is None and timeout is None:
+        known = _ahead.pop(str(preferred_id if preferred_id is not None else settings.model or ""), None)
+        if known is not None:
+            return known
     host = (base_url or llm_base_url() or "").strip()
     timeout = max(0.1, settings.model_info_timeout if timeout is None else timeout)
     preferred = preferred_id if preferred_id is not None else settings.model
@@ -121,10 +140,12 @@ def fetch_model_info(
     url = _models_url(host)
     headers: dict[str, str] = {}
     api_key = (settings.api_key or "").strip()
-    if api_key:
+    if claude.is_anthropic(host):
+        headers = claude.model_headers(api_key)
+    elif api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        with httpx.Client(timeout=timeout) as client:
+        with httpx.Client(timeout=timeout, verify=hosts.tls()) as client:
             resp = client.get(url, headers=headers)
             resp.raise_for_status()
             payload = resp.json()
@@ -133,11 +154,14 @@ def fetch_model_info(
             info = parse_model_info(payload, preferred)
             if not info.display_name or info.display_name == "unknown":
                 info.display_name = _short_name(str(preferred or info.model_id))
-            if getattr(settings, "context_auto", True):
+            if getattr(settings, "context_auto", True) and info.ctx_source != "list":
                 # /v1/models of llama.cpp and Strata has only the training maximum; the context the
-                # server really runs with (its -c) is in /props and /slots.
+                # server really runs with (its -c) is in /props and /slots. A list that names the
+                # context itself (OpenRouter, Anthropic, OpenAI-style APIs) needs no second look.
                 from agent_sim.core.server_probe import detect_context
-                info.n_ctx = detect_context(host, api_key, str(preferred or info.model_id or ""), timeout) or info.n_ctx
+                detected = detect_context(host, api_key, str(preferred or info.model_id or ""), timeout)
+                if detected:
+                    info.n_ctx, info.ctx_source = detected, "server"
             return info
     except Exception:
         return ModelInfo(

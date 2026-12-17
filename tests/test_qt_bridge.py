@@ -189,8 +189,11 @@ class FakeProcess:
     def shutdown(self):
         pass
 
-    def stop_later(self):
+    def stop_later(self, patience=0):
         pass
+
+    def alive(self):
+        return False
 
 
 def bridge_with_chat(tmp_path, values=None):

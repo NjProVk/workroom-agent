@@ -9,7 +9,7 @@
 A coding agent for local models: it reads your code, edits it with your approval and runs commands.<br>
 It keeps llama.cpp's prompt cache warm, so long chats stay fast.
 
-**Ready presets:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+**Ready presets:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — or any OpenAI-compatible address.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
@@ -40,7 +40,7 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 
 - **Local.** Chats, settings and API keys are stored on your disk. The app connects only to the model server you choose (llama.cpp, Ollama, Strata or any OpenAI-compatible API) and to services you turn on yourself, such as notifications.
 - **Fast on one GPU.** Agents often make the model server read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, the tool list does not change, and the history keeps each message as the server read it. llama.cpp and Strata reuse their cache, and each answer shows how many tokens came from it.
-- **Cached in the cloud too.** On 12 December 2026, a day of work through OpenRouter, 97.8% of the input tokens came from the cache: 69M, against 1.54M read anew. The reason is the same as with local models: the history keeps each message as the provider read it, and the system prompt stays the same. Each chat also sends OpenRouter a `session_id` of its own, which keeps the chat with the provider that holds its cache. Claude, and Qwen served by Alibaba, cache only when the request asks for it; a switch in Settings → Experimental adds the marks.
+- **99% from the cache, measured on OpenRouter.** Checked on 16 December 2026: of the 617M input tokens sent in one day, 611M came from the cache and only 6.13M were read anew. The reason is the same as with local models: the history keeps each message as the provider read it, and the system prompt stays the same. Each chat also sends OpenRouter a `session_id` of its own, which keeps the chat with the provider that holds its cache. Claude, and Qwen served by Alibaba, cache only when the request asks for it; the app asks by itself.
 - **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost or a webhook. Approvals and questions can be answered from ntfy, Matrix, Zulip, Telegram or your own server. Adding another service takes one Python file.
@@ -51,7 +51,7 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 ### Ready in half a minute
 
 The first run asks three things: the language and the look, the model — it finds llama.cpp, Strata,
-Ollama, LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenRouter, OpenAI, DeepSeek,
+Ollama, LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenRouter, Claude, OpenAI, DeepSeek,
 Groq, Mistral and more) with your key, which it checks before saving — and the folder to work in.
 
 ![The first run: language, the model server found on this computer, the folder, the first task](docs/media/setup.gif)

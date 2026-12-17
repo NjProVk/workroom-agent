@@ -75,6 +75,8 @@ class Window(QMainWindow):
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
         self.channel = QWebChannel(self.page)
         self.bridge = Bridge(settings, self)
+        if not smoke_path:
+            self.bridge.ready.activate()
         # The tray icon (Settings -> Tray): show this window, new chat, Settings, the user's items, quit.
         from .tray import Tray
         self.quitting = False

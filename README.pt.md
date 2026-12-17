@@ -9,7 +9,7 @@
 Um agente de programação para modelos locais: lê seu código, edita com sua permissão e executa comandos.<br>
 Mantém o cache de prompts do llama.cpp aquecido, para que até um chat longo continue rápido.
 
-**Predefinições prontas para usar:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+**Predefinições prontas para usar:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-compatible.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
@@ -39,7 +39,7 @@ Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-comp
 
 - **Local.** Chats, configurações e chaves de API ficam no seu disco. O app só se conecta ao servidor de modelo que você escolher (llama.cpp, Ollama, Strata ou qualquer API compatível com OpenAI) e aos serviços que você mesmo ativar, como as notificações.
 - **Rápido em uma única GPU.** Agentes costumam fazer o servidor de modelos ler a conversa inteira de novo. O Workroom Agent mantém o início do prompt igual de uma requisição para outra: a etapa de planejamento usa o mesmo início, a lista de ferramentas não muda e o histórico guarda cada mensagem como o servidor a leu. O llama.cpp e o Strata reaproveitam o cache, e cada resposta mostra quantos tokens vieram dele.
-- **Cache também na nuvem.** Em 12 de dezembro de 2026, em um dia de trabalho pelo OpenRouter, 97,8% dos tokens de entrada vieram do cache: 69 milhões, contra 1,54 milhão de tokens lidos de novo. O motivo é o mesmo dos modelos locais: o histórico guarda cada mensagem como o provedor a leu, e o prompt do sistema não muda. Além disso, cada chat envia ao OpenRouter seu próprio `session_id`, que mantém o chat no provedor que guarda o cache dele. Claude, e Qwen servido pela Alibaba, só usam cache quando a requisição pede; uma opção em Configurações → Experimental adiciona as marcas.
+- **99% vindos do cache, medido no OpenRouter.** Verificado em 16 de dezembro de 2026: dos 617 milhões de tokens de entrada enviados em um dia, 611 milhões vieram do cache e só 6,13 milhões foram lidos de novo. O motivo é o mesmo dos modelos locais: o histórico guarda cada mensagem como o provedor a leu, e o prompt do sistema não muda. Além disso, cada chat envia ao OpenRouter seu próprio `session_id`, que mantém o chat no provedor que guarda o cache dele. Claude, e Qwen servido pela Alibaba, só usam cache quando a requisição pede; o aplicativo pede isso sozinho.
 - **Aprovações e desfazer.** Edições e comandos podem esperar sua aprovação. Você pode revisar as mudanças trecho por trecho, desfazer um turno inteiro (inclusive o que os comandos dele mudaram) e definir regras por ferramenta: permitir, perguntar ou negar.
 - **Personalizável.** Temas, ícones, extensões com abas e painéis próprios e hooks antes e depois das chamadas de ferramentas. A interface está traduzida para 15 idiomas.
 - **Notificações.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost ou um webhook. Aprovações e perguntas podem ser respondidas pelo ntfy, Matrix, Zulip, Telegram ou pelo seu próprio servidor. Um novo serviço é um arquivo Python.
@@ -50,7 +50,7 @@ Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-comp
 
 ### Pronto em meio minuto
 
-Na primeira execução, escolha idioma e aparência, modelo e pasta de trabalho. O aplicativo detecta llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan rodando no seu computador. Ele também aceita serviços na nuvem, como OpenRouter, OpenAI, DeepSeek, Groq e Mistral, com sua chave, que é validada antes de ser salva.
+Na primeira execução, escolha idioma e aparência, modelo e pasta de trabalho. O aplicativo detecta llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan rodando no seu computador. Ele também aceita serviços na nuvem, como OpenRouter, Claude, OpenAI, DeepSeek, Groq e Mistral, com sua chave, que é validada antes de ser salva.
 
 ![Primeira execução: idioma, servidor de modelos encontrado no computador, pasta e primeira tarefa](docs/media/setup.gif)
 

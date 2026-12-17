@@ -1878,7 +1878,7 @@ code {
   background: var(--panel);
   border-radius: 8px;
   margin: 9px 0;
-  overflow: hidden;
+  overflow: clip;
 }
 .tool-block {
   background: var(--tool-call-bg, var(--panel));
@@ -3296,7 +3296,7 @@ body.scrollbar-drag iframe {
   border-radius: 10px;
   background: var(--tool-call-bg, var(--panel));
   margin: 10px 0 15px;
-  overflow: hidden;
+  overflow: clip;
 }
 .sequence-summary {
   display: flex;
@@ -3609,7 +3609,7 @@ body.scrollbar-drag iframe {
   padding: 17px;
   border-bottom: 1px solid var(--line);
 }
-.subagent-header > div {
+.subagent-title > div {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -3631,12 +3631,16 @@ body.scrollbar-drag iframe {
   white-space: pre-wrap;
 }
 /* Stop the subagent's current tool (with a reason) or the whole subagent. */
-.subagent-header > .subagent-actions {
+.subagent-header .subagent-actions {
+  display: flex;
+  gap: 8px;
   justify-content: flex-start;
   flex-wrap: wrap;
   margin-top: 10px;
 }
-.subagent-header > .subagent-stats {
+.subagent-header .subagent-stats {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 6px 14px;
@@ -4861,61 +4865,375 @@ textarea.tall.prose {
   gap: 8px;
   margin: 2px 0 4px;
 }
-/* OpenRouter's companies for a model (Settings -> Model): a tick, its place in the order, its name
-   and tag, and what OpenRouter says of it. */
-.or-toolbar {
-  justify-content: flex-start;
-}
-.or-toolbar .or-needs {
-  color: var(--warn, #b7791f);
-}
-.or-list {
+/* OpenRouter's companies for a model (provider_picker.js): the chosen ones in their order, and the
+   table to compare and choose them in. */
+.provider-picker {
+  container-type: inline-size;
   display: grid;
-  gap: 5px;
-  margin: 10px 0 6px;
-}
-.setting-field label.or-row {
-  display: grid;
-  grid-template-columns: auto 16px minmax(0, 1fr);
-  align-items: center;
-  column-gap: 9px;
-  row-gap: 3px;
-  margin: 0;
-  padding: 8px 11px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--card);
-  font-weight: 400;
-  cursor: pointer;
-}
-.setting-field label.or-row.chosen {
-  border-color: var(--accent);
-}
-.or-place {
-  color: var(--accent);
-  font-weight: 650;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.or-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 9px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 12px 0 18px;
   font-size: calc(12px * var(--text-scale, 1));
 }
-.or-name code {
-  color: var(--muted);
-  font-size: calc(10.5px * var(--text-scale, 1));
-  overflow-wrap: anywhere;
-}
-.setting-field label.or-row small {
-  grid-column: 3;
+.provider-picker > .setting-toggle {
   margin: 0;
 }
-.rule-row .or-place {
-  min-width: 16px;
+.pp-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.pp-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.pp-order-label {
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.pp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pp-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 5px 4px 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--card));
+  cursor: grab;
+  user-select: none;
+}
+.pp-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pp-chip.dragging {
+  opacity: 0.45;
+}
+.pp-chip.drop-before::before,
+.pp-chip.drop-after::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -5px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.pp-chip.drop-after::after {
+  inset-inline: auto -5px;
+}
+.pp-chip b,
+.pp-pick label > span {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.pp-chip b {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pp-chip > span {
+  font-weight: 550;
+}
+.pp-chip small,
+.pp-company small {
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+}
+.pp-chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.pp-chip button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.pp-chip button svg {
+  width: 10px;
+  height: 10px;
+}
+.pp-clear {
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pp-clear:hover {
+  color: var(--ink);
+}
+.pp-box {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: clip;
+}
+.pp-box.loading tbody {
+  opacity: 0.5;
+}
+.pp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.pp-search {
+  flex: 1 1 190px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  color: var(--muted);
+}
+.pp-search svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.pp-search input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: inherit;
+}
+.pp-search input:focus,
+.pp-search input:focus-visible {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+.pp-bar:has(.pp-search input:focus) {
+  border-bottom-color: var(--accent);
+}
+.pp-bar .inline-select {
+  flex: none;
+  width: auto;
+  min-width: calc(132px * var(--text-scale, 1));
+}
+.pp-bar .inline-select-trigger {
+  height: 28px;
+  min-height: 0;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.pp-count {
+  flex: none;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.pp-scroll {
+  max-height: 392px;
+  overflow: auto;
+}
+.pp-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.pp-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  font-weight: 500;
+}
+.pp-scroll th button {
+  width: 100%;
+  padding: 8px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  text-align: inherit;
+  white-space: nowrap;
+}
+.pp-scroll th button:hover,
+.pp-scroll th[aria-sort="ascending"] button,
+.pp-scroll th[aria-sort="descending"] button {
+  color: var(--ink);
+}
+.pp-scroll th i {
+  margin-inline-start: 4px;
+  font-style: normal;
+  color: var(--accent);
+}
+.pp-scroll td {
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.pp-scroll tbody tr:last-child td {
+  border-bottom: 0;
+}
+.pp-scroll tbody tr {
+  cursor: pointer;
+}
+.pp-scroll tbody tr:hover td {
+  background: var(--hover);
+}
+.pp-scroll tbody tr.chosen td {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.pp-company {
+  text-align: start;
+}
+td.pp-company {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-company strong {
+  font-weight: 600;
+}
+.pp-company small {
+  margin-inline-start: 7px;
+}
+.pp-company em {
+  margin-inline-start: 7px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-style: normal;
+}
+.pp-company em.bad {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--danger, #bf6453) 16%, transparent);
+  color: var(--danger, #bf6453);
+}
+.pp-number {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+td.pp-number.none {
+  color: var(--subtle);
+}
+td.pp-number.best {
+  color: var(--accent);
+  font-weight: 650;
+}
+td.pp-number.warn {
+  color: var(--warn, #b7791f);
+}
+td.pp-number.bad {
+  color: var(--danger, #bf6453);
+}
+.pp-pick {
+  width: 34px;
+}
+td.pp-pick {
+  padding-inline-end: 0;
+}
+.pp-pick label {
+  position: relative;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+.pp-pick input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pp-pick label > span {
+  border: 1.5px solid color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.pp-pick input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pp-pick input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pp-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--muted);
+}
+.pp-needs {
+  color: var(--warn, #b7791f);
+}
+.pp-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--accent);
+  text-align: start;
+}
+.pp-add:hover {
+  background: var(--hover);
+}
+.pp-add svg {
+  width: 13px;
+  height: 13px;
+}
+.pp-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+/* In a narrow window the columns that decide least give way to the names and the prices. */
+@container (max-width: 640px) {
+  .pp-fold-2 {
+    display: none;
+  }
+}
+@container (max-width: 500px) {
+  .pp-fold-1,
+  .pp-count {
+    display: none;
+  }
+}
+.ext-routing {
+  margin-top: 4px;
+}
+.ext-routing > strong {
+  font-size: calc(12px * var(--text-scale, 1));
 }
 /* A row with a name and its button (a server taken out of the configuration): the button at the end. */
 .rule-row > .btn {
@@ -4955,6 +5273,79 @@ textarea.tall.prose {
 }
 .shortcut-field + .btn {
   margin-top: 4px;
+}
+
+/* The row that folds an open list stays at the top of the view while the list goes by, so a long
+   one folds from anywhere in it; a list inside a list stops under the row it belongs to. */
+.work-group[open] > .work-summary,
+.tool-sequence[open] > .sequence-summary,
+.tool-block[open] > .tool-summary {
+  position: sticky;
+  top: var(--stuck, 0px);
+  z-index: 3;
+}
+.tool-sequence[open] > .sequence-summary,
+.tool-block[open] > .tool-summary {
+  background: linear-gradient(var(--tool-call-bg, var(--panel)), var(--tool-call-bg, var(--panel))), var(--bg);
+}
+.tool-sequence[open] > .sequence-summary:hover,
+.tool-block[open] > .tool-summary:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--bg);
+}
+.tool-block[open] > .tool-summary {
+  z-index: 1;
+}
+.tool-sequence[open] > .sequence-summary {
+  z-index: 2;
+}
+.work-group {
+  --row: calc(13px + 17px * var(--text-scale, 1));
+}
+.work-group[open] > .work-summary {
+  display: flex;
+  box-sizing: border-box;
+  height: var(--row);
+  background: var(--bg);
+  border-radius: 0;
+}
+.work-body {
+  --stuck: var(--row);
+}
+.sequence-body {
+  --under: calc(var(--stuck, 0px) + 43px);
+}
+.sequence-body > .tool-block > .tool-summary {
+  top: var(--under);
+}
+.work-group,
+.tool-sequence,
+.tool-block {
+  scroll-margin-top: var(--stuck, 0px);
+}
+.sequence-body > .tool-block {
+  scroll-margin-top: var(--under);
+}
+/* When a call was made and ended, beside how it went. */
+.tool-time {
+  margin-left: auto;
+  flex: none;
+  font-size: calc(9.5px * var(--text-scale, 1));
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tool-time + .tool-state,
+.tool-time + .sequence-status {
+  margin-left: 0;
+}
+.subagent-messages .tool-to,
+.split-messages .tool-to {
+  display: none;
+}
+.answer-ended {
+  margin-left: 4px;
+  font-size: calc(10px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
 }
 
 /* Finished answers: the work before the final text folds into one row. */

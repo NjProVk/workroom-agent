@@ -243,6 +243,28 @@ window.Transcript = (() => {
       stream.text = text;
     }
 
+    /* "14:02:11 → 14:02:14 · 3 s" at a call's row: when it was made, when it ended, how long it
+       took (counting on while it runs, see options.tick). Calls from before times were kept have none. */
+    function timeMarkup(started, ended) {
+      const time = options.callTime ? options.callTime(started, ended) : null;
+      if (!time) return "";
+      return `<span class="tool-time" dir="ltr" title="${escape(time.title)}"><span>${escape(time.from)}</span>` +
+        (ended ? `<span class="tool-to"> → ${escape(time.to)}</span><span> · ${escape(time.took)}</span>`
+          : `<span data-since="${Number(started)}"></span>`) + `</span>`;
+    }
+
+    /* A long list folds from wherever the reader is in it: its row stays at the top of the view while
+       the list goes by (styles.css), and once folded it is in view, not somewhere above. */
+    function foldable(node) {
+      node.firstElementChild.addEventListener("click", (event) => {
+        if (!node.open || event.target.closest("button, a")) return;
+        event.preventDefault();
+        node.open = false;
+        node.scrollIntoView({ block: "nearest" });
+      });
+      return node;
+    }
+
     function blockNode(block, key, context) {
       if (block.type === "tool") {
         const node = build("details", "tool-block");
@@ -266,7 +288,7 @@ window.Transcript = (() => {
         node.addEventListener("toggle", () => {
           if (node.open) toolBody(view);
         });
-        return node;
+        return foldable(node);
       }
       if (block.type === "thinking") {
         const node = build(
@@ -279,7 +301,7 @@ window.Transcript = (() => {
         node.addEventListener("toggle", () => {
           if (node.open) node.lastElementChild.textContent = node._view.block.text;
         });
-        return node;
+        return foldable(node);
       }
       const node = build(
         "div",
@@ -460,8 +482,9 @@ window.Transcript = (() => {
           : `<span class="tool-name">${escape(toolTitle(block.name))}</span>`;
         markup(
           view.summary,
-          `${icon(toolIcon(block.name))}${name}<span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span><span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
+          `${icon(toolIcon(block.name))}${name}<span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span>${timeMarkup(block.started, block.state === "running" ? 0 : block.ended)}<span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
         );
+        options.tick?.(view.summary);
         if (node.open) toolBody(view);
       } else if (block.type === "thinking") {
         const title = node.querySelector("summary span");
@@ -623,6 +646,8 @@ window.Transcript = (() => {
       const resume = context.editable && context.continuation === message.id && (message.interrupted || message.cancelled);
       markup(view.actions, actions.map(([action, ic, label]) =>
         `<button class="icon-button small${(action === "message-bookmark" && message.bookmark) || (action === "message-pin" && message.pinned) ? " on" : ""}" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`).join("") +
+        // When the answer was finished, where its reader is: at its end.
+        ((when) => (when ? `<time class="answer-ended">${escape(when)}</time>` : ""))(!user && message.complete && options.endTime ? options.endTime(message) : "") +
         (resume ? `<button class="btn continue-button" data-action="continue-reply">${icon("arrow-right")}${escape(t("continueReply"))}</button>` : ""));
     }
 
@@ -656,6 +681,7 @@ window.Transcript = (() => {
           node.append(summary, body);
           node._items = new Map();
           node.addEventListener("toggle", () => fillSequence(node));
+          foldable(node);
           view.groups.set(group.key, node);
         }
         const tools = group.blocks.filter(
@@ -665,12 +691,17 @@ window.Transcript = (() => {
           tools.some((item) => item.block.state === "running") ||
           (!message.complete && group === grouped.at(-1));
         const latest = tools.at(-1)?.block;
+        // From its first call to the end of its last.
+        const timed = tools.map((item) => item.block).filter((block) => block.started);
+        const ended = timed.length && timed.every((block) => block.ended) ? Math.max(...timed.map((block) => block.ended)) : 0;
+        const times = timed.length ? timeMarkup(Math.min(...timed.map((block) => block.started)), ended) : "";
         markup(
           node.firstElementChild,
-          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
+          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}${times}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
             // Finished: how its calls went (all through, some failed or stopped, or none through).
             : outcome(tools.map((item) => item.block.state))}</span>${icon("chevron-down")}`,
         );
+        options.tick?.(node.firstElementChild);
         node._pending = { group, message, context };
         fillSequence(node);
       } else {
@@ -783,6 +814,7 @@ window.Transcript = (() => {
           work = build("details", "work-group");
           work.append(build("summary", "work-summary"), build("div", "work-body"));
           work.addEventListener("toggle", () => fillWork(work));
+          foldable(work);
           view.work = work;
         }
         const early = grouped.slice(0, split);

@@ -43,7 +43,7 @@ def test_new_settings_keep_a_finished_turn_whole_and_saved_ones_take_that_in_onc
     old = tmp_path / "old"
     old.mkdir()
     saved = {key: value for key, value in DEFAULTS.items() if key != "defaults_seen"}
-    saved.update(keep_turn_tools=False, settings_profiles=[{"id": "p1", "name": "Local", "saved": 1,
+    saved.update(keep_turn_tools=False, prompt_cache_marks=False, settings_profiles=[{"id": "p1", "name": "Local", "saved": 1,
                                                             "values": {"keep_turn_tools": False, "model": "m"}}])
     (old / "settings.json").write_text(json.dumps(saved), encoding="utf-8")
     settings = Settings(old)
@@ -59,7 +59,11 @@ def test_new_settings_keep_a_finished_turn_whole_and_saved_ones_take_that_in_onc
     assert settings_transfer.read(file, DEFAULTS)[0] == {"font_size": 17}
     file["settings"]["defaults_seen"] = 1
     assert settings_transfer.read(file, DEFAULTS)[0] == {"keep_turn_tools": False, "font_size": 17}
-    assert settings_transfer.export(settings.values, DEFAULTS, "1.0")["settings"]["defaults_seen"] == 1
+    assert settings_transfer.export(settings.values, DEFAULTS, "1.0")["settings"]["defaults_seen"] == DEFAULTS["defaults_seen"]
+    # 2: cache marks on OpenRouter are on; switched off after that, they stay off.
+    assert settings.values["prompt_cache_marks"] is True
+    settings.save({"prompt_cache_marks": False})
+    assert Settings(old).values["prompt_cache_marks"] is False
 
 
 @ENGINE

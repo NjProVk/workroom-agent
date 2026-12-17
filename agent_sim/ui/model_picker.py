@@ -5,7 +5,7 @@ from typing import Optional
 
 import httpx
 
-from agent_sim.core import get_settings
+from agent_sim.core import claude, get_settings
 from agent_sim.core.config import get_api_provider, llm_base_url, llm_api_key
 
 
@@ -16,6 +16,8 @@ def fetch_ollama_models() -> list[str]:
         ollama = get_api_provider() == "ollama"
         url = f"{settings.ollama_host.rstrip('/')}/api/tags" if ollama else f"{llm_base_url()}/models"
         headers = {} if ollama else {"Authorization": f"Bearer {llm_api_key()}"}
+        if claude.is_anthropic(url):
+            headers = claude.model_headers(llm_api_key())
         r = httpx.get(url, headers=headers, timeout=5.0)
         r.raise_for_status()
         data = r.json()

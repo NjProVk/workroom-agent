@@ -64,7 +64,7 @@ def test_the_strata_app_is_known_by_its_list_of_models(server):
     assert server_probe.detect_provider(url) == "strata"
     assert server_probe.detect_context(url, model="qwen") == 131072
     Server.answers = {"/v1/models": {"data": [{"id": "qwen", "owned_by": "llamacpp"}]}}
-    assert server_probe.detect_provider(url) == ""
+    assert server_probe.detect_provider(url) == "llamacpp"
     Server.answers = {"/v1/models": {"data": []}}
     assert server_probe.detect_provider(url) == ""
     Server.answers = {"/health": {"status": "ok"}, "/v1/models": {"data": [{"id": "a", "owned_by": "strata"}, {"id": "b", "owned_by": "other"}]}}

@@ -122,7 +122,6 @@ def transcript(session, limit=60000):
 
 def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
     """A check by a model of Settings -> Other models (a fresh judge that sees the conversation as text)."""
-    import httpx
     from sim_gui.services import external_models
 
     provider = external_models.provider_of(profile, key)
@@ -130,8 +129,8 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
             "messages": [{"role": "system", "content": JUDGE_SYSTEM},
                          {"role": "user", "content": "<conversation>\n" + transcript(session) + "\n</conversation>\n\n"
                           + judge_message(condition)}],
-            **external_models.extra_body(provider, profile.get("reasoning") or "default")}
-    headers = {"Authorization": "Bearer " + key} if key else {}
+            **external_models.extra_body(provider, profile.get("reasoning") or "default",
+                                         external_models.openrouter_routing(profile))}
     if mask:
         # Settings -> Experimental: the judge reads the conversation without its secrets too.
         from sim_gui.engine.secret_mask import Mask
@@ -139,8 +138,7 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
         hide.configure(mask.get("mode"), mask.get("words"), [key])
         if hide.applies(external_models.chat_base(profile.get("host"))):
             body = hide.body(body)[0]
-    response = httpx.post(external_models.chat_base(profile.get("host")) + "/chat/completions", json=body,
-                          headers=headers, timeout=timeout, follow_redirects=False)
+    response = external_models.ask(profile, key, body, timeout)
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")
     message = (response.json().get("choices") or [{}])[0].get("message") or {}

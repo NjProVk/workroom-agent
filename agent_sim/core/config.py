@@ -13,6 +13,8 @@ from typing import Any, Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from . import claude, hosts
+
 # Where config.ini is looked for (the first one found is used)
 CONFIG_PATHS = [
     Path(__file__).resolve().parent.parent / "config.ini",
@@ -25,7 +27,7 @@ class Settings(BaseSettings):
 
     # Ollama / OpenAI-compatible host (llama-server, OpenRouter, …)
     ollama_host: str = "http://localhost:11434"
-    api_provider: Literal["auto", "llamacpp", "strata", "openrouter", "ollama"] = "auto"
+    api_provider: Literal["auto", "llamacpp", "strata", "openrouter", "ollama", "anthropic", "openai"] = "auto"
     reasoning_effort: Literal["low", "medium", "high"] = "medium"
     # OpenRouter: how it picks the company that serves the model. sort: "" (its own balance),
     # "throughput", "price" or "latency"; order: provider tags to try first; fallbacks: whether others
@@ -43,6 +45,7 @@ class Settings(BaseSettings):
     embed_model: str = "nomic-embed-text"
     embed_host: str = ""  # Independent Ollama embedding endpoint; no /v1 suffix
     api_key: str = ""  # OpenRouter (and other remote hosts); unused for local llama
+    api_key_host: str = ""  # the server api_key was given for, when the app knows it
     use_think: bool = False  # Extended thinking mode (not all models support it)
     plan_read: bool = False  # Agent planning may call read-only file tools
 
@@ -217,41 +220,49 @@ def is_openrouter_host(host: str | None = None) -> bool:
 
 
 def get_api_provider(host: str | None = None) -> str:
-    """The server dialect. With "auto": OpenRouter by its address, an address without /v1 is Ollama,
-    and a /v1 address is llama.cpp unless its /health says it is Strata (asked once per address)."""
+    """The server dialect. With "auto": Anthropic, OpenRouter and the known clouds by address, an
+    address without a version (/v1) is Ollama. Any other server is asked once what it is (Strata,
+    llama.cpp); one that does not say is llama.cpp's kind at home and a plain OpenAI API elsewhere."""
     settings = get_settings()
     if settings.api_provider != "auto":
         return settings.api_provider
     resolved = (host or settings.ollama_host).rstrip("/")
+    if claude.is_anthropic(resolved):
+        return "anthropic"
     if is_openrouter_host(resolved):
         return "openrouter"
-    if not resolved.endswith("/v1"):
+    if hosts.is_cloud(resolved):
+        return "openai"
+    if not hosts.has_version(resolved):
         return "ollama"
     from agent_sim.core.server_probe import cached_provider
-    return cached_provider(resolved, getattr(settings, "api_key", "") or "") or "llamacpp"
+    found = cached_provider(resolved, getattr(settings, "api_key", "") or "")
+    return found or ("llamacpp" if hosts.is_local(resolved) else "openai")
 
 
 def llm_base_url() -> str:
-    host = get_settings().ollama_host.rstrip("/")
-    if not host.endswith("/v1"):
-        host += "/v1"
-    return host
+    return hosts.api_base(get_settings().ollama_host)
 
 
 def embedding_base_url() -> str:
     settings = get_settings()
     if settings.embed_host:
         return settings.embed_host.rstrip("/")
-    if get_api_provider() in ("strata", "openrouter"):
+    if get_api_provider() in ("strata", "openrouter", "anthropic", "openai"):
         return "http://localhost:11434"
     return settings.ollama_host.rstrip("/")
 
 
 def llm_api_key(host: str | None = None) -> str:
-    """Strata/OpenRouter use the configured key; llama keeps its legacy dummy key."""
+    """The configured key, for every server that asks for one. llama.cpp gets it only when it is
+    known to be its own (api_key_host): config.ini may hold another server's key."""
     settings = get_settings()
     resolved = settings.ollama_host if host is None else host
-    if get_api_provider(resolved) in ("openrouter", "strata"):
+    provider = get_api_provider(resolved)
+    if provider == "anthropic" and not (settings.api_key or "").strip():
+        raise ValueError("Anthropic (Claude) requires an API key")
+    own = bool(settings.api_key_host) and settings.api_key_host.rstrip("/") == (resolved or "").rstrip("/")
+    if own or provider in ("openrouter", "strata", "anthropic", "openai"):
         return (settings.api_key or "").strip() or "sk-no-key-required"
     return "sk-no-key-required"
 
@@ -278,9 +289,15 @@ def build_chat_extra_body(
     session_id: str | None = None,
 ) -> dict[str, Any]:
     """Keep each server's thinking controls separate (Strata uses reasoning_effort)."""
-    if get_api_provider(host) == "strata":
+    provider = get_api_provider(host)
+    if provider == "anthropic":
+        return claude.thinking(get_settings().reasoning_effort) if use_think else claude.no_thinking()
+    if provider == "strata":
         return {"reasoning_effort": get_settings().reasoning_effort if use_think else "none"}
-    if get_api_provider(host) == "openrouter":
+    if provider == "openai":
+        # Models that do not reason refuse the field; refused_fields.py leaves it out for them.
+        return {"reasoning_effort": get_settings().reasoning_effort} if use_think else {}
+    if provider == "openrouter":
         settings = get_settings()
         extra_body: dict[str, Any] = {"usage": {"include": True}}
         if use_think:
@@ -288,9 +305,9 @@ def build_chat_extra_body(
             extra_body["reasoning"] = {"effort": settings.reasoning_effort or "medium"}
         else:
             extra_body["reasoning"] = {"enabled": False}
-        provider = openrouter_provider(settings)
-        if provider:
-            extra_body["provider"] = provider
+        routing = openrouter_provider(settings)
+        if routing:
+            extra_body["provider"] = routing
         sid = (session_id or "").strip()
         if sid:
             extra_body["session_id"] = sid

@@ -9,7 +9,7 @@ import threading
 from typing import Callable
 from dataclasses import dataclass, field
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 
 
 @dataclass
@@ -71,6 +71,10 @@ class RunControl:
     def unregister_tool_call(self, call) -> None:
         with self._tool_lock:
             self._tool_calls.pop(id(call), None)
+
+    def tools_running(self) -> bool:
+        with self._tool_lock:
+            return bool(self._tool_calls)
 
     def request_tool_cancel(self, reason: str = "The user stopped the tool (Ctrl+K).") -> str:
         with self._tool_lock:
@@ -353,3 +357,57 @@ def apply_tool_error(
     )
     out.append(ToolMessage(content=error_text, tool_call_id=tid, name=tool_name))
     return out
+
+
+STOP_GRACE = 0.3   # seconds a closed model request may take to end
+TOOL_GRACE = 1.5   # and tools that are being stopped (a command's processes are killed)
+
+
+async def until_stopped(stream, control):
+    """The stream's events until the user stops the turn.
+
+    A loop over the stream itself sees the stop only with the next event, and a model that reads a
+    long prompt or thinks in silence sends none for a while. Here the wait ends at once: the request
+    is closed, and what is left of it ends by itself."""
+    if control is None:
+        async for event in stream:
+            yield event
+        return
+    iterator, context = stream.__aiter__(), copy_context()
+    stopped = asyncio.ensure_future(control.cancel.wait())
+    step = None
+    try:
+        while not control.cancel.is_set():
+            # Always the same context: the stream sets and resets its variables across events.
+            step = asyncio.create_task(_next(iterator), context=context)
+            await asyncio.wait({step, stopped}, return_when=asyncio.FIRST_COMPLETED)
+            if not step.done():
+                return
+            try:
+                event = step.result()
+            except StopAsyncIteration:
+                return
+            step = None
+            yield event
+    finally:
+        stopped.cancel()
+        if step is not None and not step.done():
+            step.cancel()
+            await asyncio.wait({step}, timeout=TOOL_GRACE if control.tools_running() else STOP_GRACE)
+            step.add_done_callback(_forget)
+        elif step is None and hasattr(iterator, "aclose"):
+            # Between two events: closed without keeping the turn waiting for it.
+            asyncio.create_task(_close(iterator), context=context).add_done_callback(_forget)
+
+
+async def _next(iterator):
+    return await iterator.__anext__()
+
+
+async def _close(iterator):
+    await iterator.aclose()
+
+
+def _forget(task):
+    if not task.cancelled():
+        task.exception()

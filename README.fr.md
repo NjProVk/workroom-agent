@@ -9,7 +9,7 @@
 Un agent de code pour modèles locaux : il lit votre code, le modifie avec votre autorisation et exécute les commandes.<br>
 Il garde le cache de prompt de llama.cpp chaud, pour que les longues discussions restent rapides.
 
-**Préréglages prêts à l’emploi :** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+**Préréglages prêts à l’emploi :** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatible.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
@@ -39,7 +39,7 @@ Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatibl
 
 - **Local.** Les conversations, les réglages et les clés d’API restent sur votre disque. L’app ne se connecte qu’au serveur de modèle que vous choisissez (llama.cpp, Ollama, Strata ou toute API compatible OpenAI) et aux services que vous activez vous-même, comme les notifications.
 - **Rapide sur un seul GPU.** Les agents obligent souvent le serveur de modèles à relire toute la conversation. Workroom Agent garde le début du prompt identique d’une requête à l’autre : l’étape de planification le partage, la liste des outils ne change pas et l’historique garde chaque message tel que le serveur l’a lu. llama.cpp et Strata réutilisent leur cache, et chaque réponse indique combien de tokens en viennent.
-- **Le cache aussi dans le cloud.** Le 12 décembre 2026, sur une journée de travail via OpenRouter, 97,8 % des tokens d’entrée sont venus du cache : 69 millions, contre 1,54 million relus. La raison est la même qu’avec les modèles locaux : l’historique garde chaque message tel que le fournisseur l’a lu, et le prompt système ne change pas. De plus, chaque discussion envoie à OpenRouter son propre `session_id`, qui garde la discussion chez le fournisseur qui détient son cache. Claude, et Qwen servi par Alibaba, ne mettent en cache que si la requête le demande ; une option dans Paramètres → Expérimental ajoute ces marques.
+- **99 % depuis le cache, mesuré sur OpenRouter.** Vérifié le 16 décembre 2026 : sur 617 millions de tokens d’entrée envoyés en une journée, 611 millions sont venus du cache et seulement 6,13 millions ont été relus. La raison est la même qu’avec les modèles locaux : l’historique garde chaque message tel que le fournisseur l’a lu, et le prompt système ne change pas. De plus, chaque discussion envoie à OpenRouter son propre `session_id`, qui garde la discussion chez le fournisseur qui détient son cache. Claude, et Qwen servi par Alibaba, ne mettent en cache que si la requête le demande ; l’application le demande d’elle-même.
 - **Validations et annulation.** Les modifications et les commandes peuvent attendre votre accord. Vous pouvez relire les changements bloc par bloc, annuler un tour entier (y compris ce que ses commandes ont modifié) et fixer des règles par outil : autoriser, demander ou refuser.
 - **Personnalisable.** Thèmes, icônes, extensions avec leurs propres onglets et panneaux, et hooks avant et après les appels d’outils. L’interface est traduite en 15 langues.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost ou un webhook. Vous pouvez répondre aux validations et aux questions depuis ntfy, Matrix, Zulip, Telegram ou votre propre serveur. Ajouter un service tient en un fichier Python.
@@ -50,7 +50,7 @@ Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatibl
 
 ### Prêt en une demi-minute
 
-Au premier lancement, choisissez la langue et l’apparence, le modèle et le dossier de travail. L’application détecte llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan sur votre ordinateur. Elle peut aussi utiliser un service dans le cloud (OpenRouter, OpenAI, DeepSeek, Groq, Mistral et d’autres) avec votre clé, qu’elle vérifie avant de l’enregistrer.
+Au premier lancement, choisissez la langue et l’apparence, le modèle et le dossier de travail. L’application détecte llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan sur votre ordinateur. Elle peut aussi utiliser un service dans le cloud (OpenRouter, Claude, OpenAI, DeepSeek, Groq, Mistral et d’autres) avec votre clé, qu’elle vérifie avant de l’enregistrer.
 
 ![Premier lancement : langue, serveur de modèle détecté sur cet ordinateur, dossier et première tâche](docs/media/setup.gif)
 

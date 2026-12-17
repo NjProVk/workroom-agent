@@ -9,7 +9,7 @@
 Tác nhân lập trình cho mô hình cục bộ: đọc mã của bạn, chỉnh sửa khi được bạn cho phép và chạy lệnh.<br>
 Nó giữ bộ nhớ đệm prompt của llama.cpp luôn sẵn sàng, nên cuộc trò chuyện dài vẫn phản hồi nhanh.
 
-**Cấu hình có sẵn:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+**Cấu hình có sẵn:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ OpenAI-compatible nào.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
@@ -39,7 +39,7 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 
 - **Cục bộ.** Cuộc trò chuyện, cài đặt và khóa API được lưu trên ổ đĩa của bạn. Ứng dụng chỉ kết nối tới máy chủ mô hình bạn chọn (llama.cpp, Ollama, Strata hoặc bất kỳ API tương thích OpenAI nào) và các dịch vụ bạn tự bật, như thông báo.
 - **Nhanh trên một GPU.** Các tác nhân thường khiến máy chủ mô hình đọc lại toàn bộ cuộc trò chuyện. Workroom Agent giữ phần đầu prompt giống nhau giữa các yêu cầu: bước lập kế hoạch dùng chung phần đó, danh sách công cụ không đổi, và lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc. llama.cpp và Strata dùng lại bộ nhớ đệm, và mỗi câu trả lời cho biết bao nhiêu token lấy từ đó.
-- **Bộ nhớ đệm cả trên đám mây.** Ngày 12 tháng 12 năm 2026, trong một ngày làm việc qua OpenRouter, 97,8% token đầu vào được lấy từ bộ nhớ đệm: 69 triệu, so với 1,54 triệu token phải đọc lại. Lý do cũng giống như với mô hình cục bộ: lịch sử giữ mỗi tin nhắn đúng như nhà cung cấp đã đọc, và prompt hệ thống không đổi. Ngoài ra, mỗi cuộc trò chuyện gửi cho OpenRouter một `session_id` riêng, nhờ đó cuộc trò chuyện ở lại với nhà cung cấp đang giữ bộ nhớ đệm của nó. Claude, và Qwen do Alibaba cung cấp, chỉ dùng bộ nhớ đệm khi yêu cầu đòi hỏi; một công tắc trong Cài đặt → Thử nghiệm sẽ thêm các dấu này.
+- **99% lấy từ bộ nhớ đệm, đo trên OpenRouter.** Kiểm tra ngày 16 tháng 12 năm 2026: trong 617 triệu token đầu vào gửi đi trong một ngày, 611 triệu được lấy từ bộ nhớ đệm và chỉ 6,13 triệu phải đọc lại. Lý do cũng giống như với mô hình cục bộ: lịch sử giữ mỗi tin nhắn đúng như nhà cung cấp đã đọc, và prompt hệ thống không đổi. Ngoài ra, mỗi cuộc trò chuyện gửi cho OpenRouter một `session_id` riêng, nhờ đó cuộc trò chuyện ở lại với nhà cung cấp đang giữ bộ nhớ đệm của nó. Claude, và Qwen do Alibaba cung cấp, chỉ dùng bộ nhớ đệm khi yêu cầu đòi hỏi; ứng dụng tự thêm yêu cầu này.
 - **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi) và đặt quy tắc cho từng công cụ: cho phép, hỏi hoặc từ chối.
 - **Tùy biến.** Giao diện màu, biểu tượng, tiện ích mở rộng có thẻ và bảng riêng, cùng hook trước và sau khi gọi công cụ. Giao diện được dịch sang 15 ngôn ngữ.
 - **Thông báo.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook. Bạn có thể trả lời phê duyệt và câu hỏi từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của riêng bạn. Thêm một dịch vụ mới chỉ cần một tệp Python.
@@ -50,7 +50,7 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 
 ### Sẵn sàng sau nửa phút
 
-Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Ứng dụng tìm llama.cpp, Strata, Ollama, LM Studio, vLLM hoặc Jan đang chạy trên máy. Bạn cũng có thể dùng dịch vụ đám mây như OpenRouter, OpenAI, DeepSeek, Groq hoặc Mistral. Ứng dụng kiểm tra khóa của bạn trước khi lưu.
+Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Ứng dụng tìm llama.cpp, Strata, Ollama, LM Studio, vLLM hoặc Jan đang chạy trên máy. Bạn cũng có thể dùng dịch vụ đám mây như OpenRouter, Claude, OpenAI, DeepSeek, Groq hoặc Mistral. Ứng dụng kiểm tra khóa của bạn trước khi lưu.
 
 ![Lần chạy đầu tiên: ngôn ngữ, máy chủ mô hình tìm thấy trên máy, thư mục và tác vụ đầu tiên](docs/media/setup.gif)
 

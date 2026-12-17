@@ -14,6 +14,8 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from agent_sim.core import claude, hosts
+
 # provider: the engine's own name for how to talk to it ("auto" is a plain OpenAI-compatible API).
 PRESETS = [
     {"id": "llamacpp", "name": "llama.cpp", "url": "http://127.0.0.1:8080/v1", "provider": "llamacpp", "local": True,
@@ -30,6 +32,8 @@ PRESETS = [
      "site": "https://jan.ai"},
     {"id": "openrouter", "name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "provider": "openrouter",
      "keys": "https://openrouter.ai/keys"},
+    {"id": "anthropic", "name": "Anthropic (Claude)", "url": "https://api.anthropic.com/v1", "provider": "anthropic",
+     "keys": "https://platform.claude.com/settings/keys"},
     {"id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "provider": "auto",
      "keys": "https://platform.openai.com/api-keys"},
     {"id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com/v1", "provider": "auto",
@@ -44,12 +48,11 @@ PRESETS = [
      "keys": "https://fireworks.ai/account/api-keys"},
     {"id": "xai", "name": "xAI", "url": "https://api.x.ai/v1", "provider": "auto", "keys": "https://console.x.ai"},
 ]
-PROVIDERS = {"auto", "llamacpp", "ollama", "openrouter", "strata"}
+PROVIDERS = {"auto", "openai", "llamacpp", "ollama", "openrouter", "strata", "anthropic"}
 
 
 def models_url(url: str) -> str:
-    base = str(url or "").strip().rstrip("/")
-    return base + ("/models" if base.endswith("/v1") else "/v1/models")
+    return hosts.api_base(url) + "/models"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -84,7 +87,9 @@ def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
     if not str(url).startswith(("http://", "https://")):
         return {"ok": False, "models": [], "error": "Enter an http:// or https:// address"}
     headers = {"Accept": "application/json", "User-Agent": "WorkroomAgent"}
-    if key:
+    if claude.is_anthropic(url):
+        headers.update(claude.model_headers(key))
+    elif key:
         headers["Authorization"] = "Bearer " + key
     try:
         with KEYED.open(urllib.request.Request(models_url(url), headers=headers), timeout=timeout) as answer:

@@ -292,7 +292,7 @@ class Client:
         self.seen = []
         self.stderr = []
         env = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_SIM_")}
-        env.update(PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", AGENT_SIM_GUI_TRACE="1", **(extra_env or {}))
+        env.update({"PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "AGENT_SIM_GUI_TRACE": "1", **(extra_env or {})})
         self.process = subprocess.Popen([worker_python({}), "-u", "-m", "sim_gui.engine.worker"], cwd=ROOT,
             env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 
@@ -414,7 +414,7 @@ def test_cancel_stalled_model_keeps_partial_response(tmp_path, api):
         start = time.monotonic()
         client.send(type="cancel")
         client.until("turn_finished", timeout=5)
-        assert time.monotonic() - start < 4
+        assert time.monotonic() - start < 1.5  # the model is silent for longer than that
         assert any(event["type"] == "cancelled" for event in client.seen)
         snapshot = json.loads((client.runtime / "memory.json").read_text(encoding="utf-8"))
         # The stopped answer stays as it was written, with no mark put inside it.

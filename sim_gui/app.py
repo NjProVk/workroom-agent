@@ -167,6 +167,7 @@ def main():
         if browser:
             app.setQuitOnLastWindowClosed(False)
             bridge = Bridge(settings)
+            bridge.ready.activate()
             bridge.start_update_checks()  # once a day at most, and only while Settings -> About allows it
             result = run_in_browser(settings, bridge, FRONTEND, app_icon(), browser)
             lock.unlock()

@@ -193,4 +193,10 @@ def pause(exc, attempt: int) -> None:
 
 
 def gave_up(exc: BaseException) -> bool:
-    return getattr(exc, "agent_sim_gave_up", None) is not None
+    if getattr(exc, "agent_sim_gave_up", None) is not None:
+        return True
+    # A rejected Claude history is not a failed tool. The HTTP adapter already
+    # had its one chance to repair the request before the graph saw this error.
+    # Nor does asking once more help when the model declined the request.
+    from agent_sim.core.claude import BINDING_ERROR, DECLINED
+    return DECLINED in str(exc) or bool(BINDING_ERROR.search(str(exc)))

@@ -33,13 +33,41 @@ def protected_pids(given: str) -> str:
     return ",".join(sorted(named | {str(os.getpid()), *(str(pid) for pid in WINDOW_PIDS)}))
 
 
+def can_preload(options: dict) -> bool:
+    """Whether an engine may load its libraries before it hears its options: only the app's own
+    engine, since the options may name another folder with another one."""
+    from sim_gui.services.settings import DEFAULT_ENGINE
+    given = options.get("engine_path")
+    return not given or Path(given).resolve() == DEFAULT_ENGINE.resolve()
+
+
+def launch(options: dict, parent) -> QProcess:
+    """An engine's process, ready to be started."""
+    process = QProcess(parent)
+    environment = QProcessEnvironment.systemEnvironment()
+    root = str(Path(__file__).resolve().parents[2])
+    environment.insert("PYTHONPATH", root + (";" if sys.platform == "win32" else ":") + environment.value("PYTHONPATH"))
+    environment.insert("PYTHONIOENCODING", "utf-8")
+    environment.insert("PYTHONUNBUFFERED", "1")
+    if can_preload(options):
+        environment.insert("WORKROOM_PRELOAD", "1")
+    process.setProcessEnvironment(environment)
+    process.setWorkingDirectory(root)
+    process.setProgram(worker_python(options))
+    process.setArguments(["-u", "-m", "sim_gui.engine.worker"])
+    return process
+
+
 class AgentProcess(QObject):
     event = Signal(dict)
     exited = Signal()
 
-    def __init__(self, session: dict, options: dict, directory: Path, api_key: str, parent=None, secrets=None):
+    def __init__(self, session: dict, options: dict, directory: Path, api_key: str, parent=None, secrets=None,
+                 spare=None, after=None):
+        """spare(options): a process that waits with its libraries loaded, or None. after: the chat's
+        engine before this one, on its way out: this one starts when that one is gone."""
         super().__init__(parent)
-        self.process = QProcess(self)
+        self.process = launch(options, self)
         self.buffer = bytearray()
         self.diagnostics = ""
         self.ready = False
@@ -48,34 +76,55 @@ class AgentProcess(QObject):
         self.cancel_timer = QTimer(self)
         self.cancel_timer.setSingleShot(True)
         self.cancel_timer.timeout.connect(self.force_stop)
-        environment = QProcessEnvironment.systemEnvironment()
-        root = str(Path(__file__).resolve().parents[2])
-        environment.insert("PYTHONPATH", root + (";" if sys.platform == "win32" else ":") + environment.value("PYTHONPATH"))
-        environment.insert("PYTHONIOENCODING", "utf-8")
-        environment.insert("PYTHONUNBUFFERED", "1")
-        # The app's own windows: the desktop tools never click or type where the approval cards
-        # and Settings are.
-        environment.insert("DESKTOP_PILOT_PROTECTED_PIDS", protected_pids(environment.value("DESKTOP_PILOT_PROTECTED_PIDS")))
-        self.process.setProcessEnvironment(environment)
-        self.process.setWorkingDirectory(root)
-        self.process.setProgram(worker_python(options))
-        self.process.setArguments(["-u", "-m", "sim_gui.engine.worker"])
-        self.process.started.connect(lambda: self.write({"type": "init", "project": session["project"],
-            "home_project": (session.get("worktree") or {}).get("project") or session["project"],
-            "options": options, "runtime_directory": str(directory), "api_key": api_key, "secrets": secrets or {}}))
-        self.process.readyReadStandardOutput.connect(self.read)
-        self.process.readyReadStandardError.connect(self.read_error)
-        self.process.finished.connect(self.finished)
-        self.process.errorOccurred.connect(self.error)
+        self.options, self.spare, self.after = options, spare, after
+        self.init = {"type": "init", "project": session["project"],
+                     "home_project": (session.get("worktree") or {}).get("project") or session["project"],
+                     "options": options, "runtime_directory": str(directory), "api_key": api_key, "secrets": secrets or {}}
+        self.listen()
         self.start_timer = QTimer(self)
         self.start_timer.setSingleShot(True)
         self.start_timer.timeout.connect(self.start_timeout)
         # FailedToStart can fire synchronously. Let the owner connect its listeners first.
         QTimer.singleShot(0, self.start)
 
+    def listen(self):
+        self.process.started.connect(self.greet)
+        self.process.readyReadStandardOutput.connect(self.read)
+        self.process.readyReadStandardError.connect(self.read_error)
+        self.process.finished.connect(self.finished)
+        self.process.errorOccurred.connect(self.error)
+
+    def greet(self):
+        """The process runs: it hears which chat it is for. The app's own windows go along (the window
+        may have opened after the process did): the desktop tools never click or type where the
+        approval cards and Settings are."""
+        self.write({**self.init, "environment": {
+            "DESKTOP_PILOT_PROTECTED_PIDS": protected_pids(os.environ.get("DESKTOP_PILOT_PROTECTED_PIDS", ""))}})
+
     def start(self):
+        if self.after is not None and self.after.alive():
+            self.after.exited.connect(self.begin)  # it is being stopped, for good within seconds
+            return
+        self.begin()
+
+    def begin(self):
+        self.after = None
+        if self.stopping:
+            return
         self.start_timer.start(180000)  # Model/MCP imports may take time on cold startup.
-        self.process.start()
+        ready = self.spare(self.options) if self.spare is not None else None
+        if ready is None:
+            self.process.start()
+            return
+        self.process.deleteLater()
+        self.process = ready
+        ready.setParent(self)
+        self.listen()
+        if ready.state() == QProcess.ProcessState.Running:
+            self.greet()
+
+    def alive(self) -> bool:
+        return self.process.state() != QProcess.ProcessState.NotRunning
 
     def write(self, command: dict):
         if self.process.state() == QProcess.ProcessState.Running:
@@ -120,8 +169,18 @@ class AgentProcess(QObject):
         self.event.emit({"type": "notice", "payload": "The engine process was stopped. The next turn restores the last saved memory."})
         self.kill_tree()
 
-    def kill_tree(self):
+    def kill_tree(self, wait=False):
+        """End the engine with everything it started. Without wait the window goes on at once: the
+        system's own command does it, and the engine alone is ended should that not have worked."""
         pid = self.process.processId()
+        if pid and os.name == "nt" and not wait:
+            try:
+                subprocess.Popen(["taskkill", "/PID", str(pid), "/T", "/F"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+                QTimer.singleShot(3000, self, self.kill_alone)
+                return
+            except OSError:
+                pass
         if pid and os.name == "nt":
             try:
                 subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
@@ -142,6 +201,10 @@ class AgentProcess(QObject):
                 pass
         self.process.kill()
 
+    def kill_alone(self):
+        if self.alive():
+            self.process.kill()
+
     def start_timeout(self):
         self.event.emit({"type": "error", "payload": "Engine startup timed out. Check the Python interpreter and MCP servers in Settings."})
         self.kill_tree()
@@ -161,11 +224,14 @@ class AgentProcess(QObject):
         self.event.emit({"type": "worker_exit", "payload": None})
         self.exited.emit()
 
-    def stop_later(self):
+    def stop_later(self, patience=4000):
         """Ask the worker to exit without blocking the UI thread on its MCP cleanup."""
         self.stopping = True
+        if not self.alive():  # not started yet, or gone
+            QTimer.singleShot(0, self, self.exited.emit)
+            return
         self.write({"type": "shutdown"})
-        QTimer.singleShot(4000, self, self.kill_if_running)
+        QTimer.singleShot(patience, self, self.kill_if_running)
 
     def kill_if_running(self):
         if self.process.state() != QProcess.ProcessState.NotRunning:
@@ -174,6 +240,6 @@ class AgentProcess(QObject):
     def shutdown(self):
         self.stopping = True
         self.write({"type": "shutdown"})
-        if not self.process.waitForFinished(1200):
-            self.kill_tree()
+        if self.alive() and not self.process.waitForFinished(1200):
+            self.kill_tree(wait=True)
             self.process.waitForFinished(1200)

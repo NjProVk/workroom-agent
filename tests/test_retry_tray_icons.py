@@ -280,7 +280,7 @@ def test_a_dropped_connection_is_retried_then_the_fallback_model_takes_over(tmp_
         spin_until(app, lambda: bridge.process_options.get(sid, {}).get("fallback_profile") == "big-api", timeout=6)
         options = bridge.process_options[sid]
         assert options["ollama_host"] == "https://api.example.com/v1" and options["model"] == "big-model"
-        assert options["api_provider"] == "auto" and keys[-1] == "sk-test-fallback" and keys[0] != "sk-test-fallback"
+        assert options["api_provider"] == "openai" and keys[-1] == "sk-test-fallback" and keys[0] != "sk-test-fallback"
         # The main server answers again: the next message goes back to it.
         bridge.check_main_server()
         spin_until(app, lambda: not bridge.fallback_chats, timeout=10)

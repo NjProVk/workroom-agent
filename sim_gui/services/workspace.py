@@ -129,20 +129,6 @@ def diff_file(project: str, relative: str) -> dict:
 
 
 def discover_models(settings: dict, key: str = "") -> dict:
-    host = settings.get("ollama_host") or "http://localhost:11434"
-    base = host.rstrip("/")
-    url = base + ("/models" if base.endswith("/v1") else "/v1/models")
-    headers = {"Accept": "application/json"}
-    if key:
-        headers["Authorization"] = "Bearer " + key
-    request = urllib.request.Request(url, headers=headers)
-    try:
-        from .providers import KEYED  # with the key: no redirect is followed
-        with KEYED.open(request, timeout=8) as response:
-            data = json.loads(response.read(4000000))
-        entries = data.get("data", data.get("models", []))
-        models = [str(row.get("id") or row.get("name") or row.get("model")) for row in entries if isinstance(row, dict)]
-        return {"models": sorted(set(models)), "connected": True}
-    except (OSError, ValueError) as exc:
-        # Do not put headers or credentials in diagnostics.
-        return {"models": [], "connected": False, "error": str(exc)[:300]}
+    from .providers import list_models
+    result = list_models(settings.get("ollama_host") or "http://localhost:11434", key)
+    return {"connected": result.pop("ok"), **result}

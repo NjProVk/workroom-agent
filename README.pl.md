@@ -9,7 +9,7 @@
 Agent do pracy z kodem na lokalnych modelach: czyta Twój kod, edytuje go za Twoją zgodą i wykonuje polecenia.<br>
 Utrzymuje pamięć podręczną promptów llama.cpp, dzięki czemu nawet długi czat działa szybko.
 
-**Gotowe ustawienia:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+**Gotowe ustawienia:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatible.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
@@ -39,7 +39,7 @@ Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatib
 
 - **Lokalnie.** Czaty, ustawienia i klucze API są zapisywane na Twoim dysku. Aplikacja łączy się tylko z wybranym przez Ciebie serwerem modelu (llama.cpp, Ollama, Strata lub dowolne API zgodne z OpenAI) i z usługami, które sam włączysz, na przykład z powiadomieniami.
 - **Szybko na jednym GPU.** Agenci często zmuszają serwer modelu do ponownego czytania całej rozmowy. Workroom Agent utrzymuje ten sam początek promptu w kolejnych zapytaniach: etap planowania go współdzieli, lista narzędzi się nie zmienia, a historia przechowuje każdą wiadomość tak, jak przeczytał ją serwer. llama.cpp i Strata korzystają z pamięci podręcznej, a każda odpowiedź pokazuje, ile tokenów z niej pochodziło.
-- **Pamięć podręczna także w chmurze.** 12 grudnia 2026 roku, w ciągu dnia pracy przez OpenRouter, 97,8% tokenów wejściowych pochodziło z pamięci podręcznej: 69 mln wobec 1,54 mln przeczytanych od nowa. Powód jest ten sam co w przypadku modeli lokalnych: historia przechowuje każdą wiadomość tak, jak przeczytał ją dostawca, a prompt systemowy się nie zmienia. Ponadto każdy czat wysyła do OpenRouter własny `session_id`, dzięki któremu zostaje u dostawcy, który ma jego pamięć podręczną. Claude oraz Qwen u Alibaby korzystają z pamięci podręcznej tylko wtedy, gdy prosi o to zapytanie; znaczniki dodaje przełącznik w sekcji Ustawienia → Eksperymentalne.
+- **99% z pamięci podręcznej, zmierzone na OpenRouter.** Sprawdzone 16 grudnia 2026 roku: z 617 mln tokenów wejściowych wysłanych jednego dnia 611 mln pochodziło z pamięci podręcznej, a tylko 6,13 mln przeczytano od nowa. Powód jest ten sam co w przypadku modeli lokalnych: historia przechowuje każdą wiadomość tak, jak przeczytał ją dostawca, a prompt systemowy się nie zmienia. Ponadto każdy czat wysyła do OpenRouter własny `session_id`, dzięki któremu zostaje u dostawcy, który ma jego pamięć podręczną. Claude oraz Qwen u Alibaby korzystają z pamięci podręcznej tylko wtedy, gdy prosi o to zapytanie; aplikacja prosi o to sama.
 - **Zgody i cofanie.** Edycje i polecenia mogą czekać na Twoją zgodę. Możesz przeglądać zmiany fragment po fragmencie, cofnąć całą turę (razem z tym, co zmieniły jej polecenia) i ustawić reguły dla każdego narzędzia: zezwalaj, pytaj lub odmawiaj.
 - **Do dopasowania.** Motywy, ikony, rozszerzenia z własnymi kartami i panelami oraz hooki przed wywołaniami narzędzi i po nich. Interfejs jest dostępny w 15 językach.
 - **Powiadomienia.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost lub webhook. Na prośby o zgodę i pytania możesz odpowiedzieć z ntfy, Matrix, Zulip, Telegrama albo z własnego serwera. Nowa usługa to jeden plik w Pythonie.
@@ -50,7 +50,7 @@ Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatib
 
 ### Gotowość w pół minuty
 
-Przy pierwszym uruchomieniu wybierasz język i wygląd, model oraz folder roboczy. Aplikacja wykrywa llama.cpp, Strata, Ollama, LM Studio, vLLM lub Jan uruchomione na Twoim komputerze. Może też połączyć się z usługą w chmurze (OpenRouter, OpenAI, DeepSeek, Groq, Mistral i inne). Sprawdza wtedy Twój klucz przed zapisaniem.
+Przy pierwszym uruchomieniu wybierasz język i wygląd, model oraz folder roboczy. Aplikacja wykrywa llama.cpp, Strata, Ollama, LM Studio, vLLM lub Jan uruchomione na Twoim komputerze. Może też połączyć się z usługą w chmurze (OpenRouter, Claude, OpenAI, DeepSeek, Groq, Mistral i inne). Sprawdza wtedy Twój klucz przed zapisaniem.
 
 ![Pierwsze uruchomienie: język, serwer modelu wykryty na komputerze, folder i pierwsze zadanie](docs/media/setup.gif)
 

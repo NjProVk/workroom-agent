@@ -4,15 +4,16 @@
 window.ExternalModels = (function externalModels() {
   "use strict";
   const PROVIDERS = [["auto", "Auto"], ["openai", "OpenAI-compatible"], ["openrouter", "OpenRouter"],
-    ["strata", "Strata"], ["llamacpp", "llama.cpp"], ["ollama", "Ollama"]];
+    ["anthropic", "Anthropic (Claude)"], ["strata", "Strata"], ["llamacpp", "llama.cpp"], ["ollama", "Ollama"]];
   const PRESETS = {
     openrouter: { name: "OpenRouter", host: "https://openrouter.ai/api/v1", api_provider: "openrouter", access: "read" },
+    anthropic: { name: "Anthropic (Claude)", host: "https://api.anthropic.com/v1", api_provider: "anthropic", access: "read" },
     openai: { name: "OpenAI", host: "https://api.openai.com/v1", api_provider: "openai", access: "read" },
     local: { name: "Local", host: "http://127.0.0.1:8080/v1", api_provider: "auto", access: "tools" },
     ollama: { name: "Ollama", host: "http://127.0.0.1:11434", api_provider: "ollama", access: "tools" },
   };
   return { create(host) {
-    const { state, rpc, t, escape, icon, renderSettings } = host;
+    const { state, rpc, t, escape, icon, renderSettings, picker } = host;
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const results = {};
 
@@ -33,7 +34,26 @@ window.ExternalModels = (function externalModels() {
     const select = (index, key, label, rows, value) =>
       `<div class="setting-field"><label for="ext-${key}-${index}">${escape(t(label))}</label><select id="ext-${key}-${index}" data-ext="${key}" data-index="${index}">${rows.map(([v, text]) => option(v, text, value)).join("")}</select></div>`;
 
-    function card(row, index) {
+    const openRouter = (row) => (row.api_provider || "auto") === "openrouter" ||
+      /(^|\/\/)([^/]*\.)?openrouter\.ai(\/|$|:)/i.test(String(row.host || ""));
+    /* Which of the companies that serve the model on OpenRouter get the request, as for the chat's
+       own model (provider_picker.js). */
+    function routingBlock(row, index, indexing) {
+      const own = () => profiles().find((item) => item.id === row.id);
+      const at = () => profiles().findIndex((item) => item.id === row.id);
+      const binding = { id: "ext:" + row.id, row: own, capture,
+        model: () => String(document.querySelector(`[data-ext="model"][data-index="${at()}"]`)?.value ?? own()?.model ?? "").trim(),
+        request: () => ({ profile: { ...own() } }),
+        after: () => `<div class="setting-toggle"><span><strong>${escape(t("orFallbacks"))}</strong><small>${escape(t("orFallbacksHelp"))}</small></span>` +
+          `<input class="switch" type="checkbox" data-ext="openrouter_fallbacks" data-index="${at()}" ${own()?.openrouter_fallbacks !== false ? "checked" : ""} aria-label="${escape(t("orFallbacks"))}"></div>` };
+      const list = picker.markup({ ...binding, model: () => String(row.model || "").trim() }, indexing);
+      if (!indexing) picker.bind(binding);
+      return `<div class="ext-routing"><strong>${escape(t("orTitle"))}</strong>${list}</div>` +
+        select(index, "openrouter_sort", "orSort", [["", t("orSort_balanced")], ["throughput", t("orSort_throughput")],
+          ["price", t("orSort_price")], ["latency", t("orSort_latency")]], row.openrouter_sort || "");
+    }
+
+    function card(row, index, indexing) {
       const result = results[row.id];
       const status = !result ? "" : result.pending
         ? `<span class="spinner"></span>${escape(t("externalTesting"))}`
@@ -49,6 +69,7 @@ window.ExternalModels = (function externalModels() {
         `<div class="field-pair">${input(index, "model", "modelId", row.model, 'list="ext-models-' + index + '"')}` +
         `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : cloudHost(row.host) ? "externalKeyNeeded" : "externalKeyOptional"))}"></div></div>` +
         `<datalist id="ext-models-${index}">${models.map((name) => `<option value="${escape(name)}">`).join("")}</datalist>` +
+        (openRouter(row) ? routingBlock(row, index, indexing) : "") +
         `<div class="field-pair">${select(index, "reasoning", "reasoning", [["default", t("externalReasoningDefault")], ["off", t("reasoningOff")], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], row.reasoning || "default")}` +
         select(index, "access", "externalModelAccess", [["none", t("externalAccessNone")], ["read", t("externalAccessRead")], ["tools", t("externalAccessTools")], ["all", t("externalAccessAll")]], row.access || "none") + `</div>` +
         `<div class="setting-field"><label for="ext-description-${index}">${escape(t("externalWhen"))}</label><textarea id="ext-description-${index}" data-ext="description" data-index="${index}" rows="2" maxlength="1200" placeholder="${escape(t("externalWhenPlaceholder"))}">${escape(row.description || "")}</textarea><small>${escape(t("externalWhenHelp"))}</small></div>` +
@@ -58,13 +79,13 @@ window.ExternalModels = (function externalModels() {
         `</section>`;
     }
 
-    function page(toggle, field) {
+    function page(toggle, field, indexing = false) {
       const rows = profiles();
       return `<p class="settings-description">${escape(t("externalDescription"))}</p>` +
         toggle("external_agents_enabled", "externalEnable", "externalEnableHelp") +
         toggle("external_agents_can_ask", "externalCanAsk", "externalCanAskHelp") +
         field("external_agents_timeout", "externalTimeout", "externalTimeoutHelp", null, "number") +
-        `<div class="ext-list">${rows.map(card).join("") || `<div class="settings-empty">${escape(t("externalEmpty"))}</div>`}</div>` +
+        `<div class="ext-list">${rows.map((row, index) => card(row, index, indexing)).join("") || `<div class="settings-empty">${escape(t("externalEmpty"))}</div>`}</div>` +
         `<div class="ext-add"><span>${escape(t("externalAdd"))}</span>` +
         Object.entries(PRESETS).map(([name, preset]) => `<button class="btn" data-action="ext-add" data-preset="${name}">${icon("plus")}${escape(preset.name === "Local" ? t("externalLocal") : preset.name)}</button>`).join("") +
         `<button class="btn" data-action="ext-add" data-preset="main">${icon("copy")}${escape(t("externalCopyMain"))}</button></div>`;
@@ -124,6 +145,12 @@ window.ExternalModels = (function externalModels() {
       return true;
     }
 
-    return { page, capture, handle };
+    /* An other model's ID typed in: its companies follow. */
+    function typed(target) {
+      const card = target.dataset?.ext === "model" && target.closest("[data-ext-card]");
+      if (card) picker.modelTyped("ext:" + card.dataset.extCard);
+    }
+
+    return { page, capture, handle, typed };
   } };
 })();

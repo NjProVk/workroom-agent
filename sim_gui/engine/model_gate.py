@@ -227,6 +227,9 @@ def with_overrides(httpx, request, body):
     if not (OVERRIDES or extra) or not isinstance(body, dict):
         return request, body
     body = {**body, **OVERRIDES, **extra}
+    from agent_sim.core import claude
+    if claude.is_anthropic(request.url):
+        claude.prepare_chat(body)
     headers = {key: value for key, value in request.headers.items() if key.lower() != "content-length"}
     return httpx.Request(request.method, request.url, headers=headers, json=body, extensions=request.extensions), body
 
@@ -261,6 +264,8 @@ def usage_of(data):
         if isinstance(usage.get("cost"), (int, float)) and not isinstance(usage.get("cost"), bool):
             found["cost"] = float(usage["cost"])
         written = details.get("cache_write_tokens") if isinstance(details, dict) else None
+        if "cache_creation_input_tokens" in usage:
+            found["claude_cache"] = True
         if isinstance(written, int) and written > 0:
             found["cache_write"] = written
         if isinstance(data.get("provider"), str) and data["provider"].strip():
@@ -600,38 +605,64 @@ def closing_think():
     return b"data: " + json.dumps(chunk).encode() + b"\n\n"
 
 
-def install(gate=None):
+def install(gate=None, *, claude_cache=True):
     """Wrap the HTTP clients that model requests go through: httpx, and httpx2, the fork the
-    OpenAI client 3.x uses. With a gate, a streamed answer holds it until its response is
+    OpenAI client 3.x uses. claude_cache: cache marks in the requests to Anthropic. With a gate, a streamed answer holds it until its response is
     closed. Streamed answers can have their thinking cut."""
     import importlib
 
+    rejected = set()  # one worker per chat, shared by both HTTP libraries
     for name in ("httpx", "httpx2"):
         try:
             module = importlib.import_module(name)
         except ImportError:
             continue
-        patch(module, gate)
+        patch(module, gate, claude_cache=claude_cache, rejected=rejected)
 
 
-def patch(httpx, gate):
+def patch(httpx, gate, *, claude_cache=True, rejected=None):
     """httpx is the module to wrap; httpx2 has the same API."""
+    if rejected is None:
+        rejected = set()
     if getattr(httpx.Client.send, "_model_gate", None) is not None:
         return
     plain_sync, plain_async = httpx.Client.send, httpx.AsyncClient.send
     from sim_gui.engine.secret_mask import MASK
+    from sim_gui.engine import claude_messages
 
     # Every request below goes out through these two: a model that is not to see the secrets gets
     # placeholders in their place, and its answer has the real values back before anything here
     # reads it (Settings -> Experimental).
     def sync_send(self, request, *args, **kwargs):
         request, hidden = MASK.request(httpx, request)
-        response = plain_sync(self, request, *args, **kwargs)
+        target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
+        if target is not request:
+            kwargs["follow_redirects"] = False  # never forward x-api-key
+        response = plain_sync(self, target, *args, **kwargs)
+        if target is not request and response.status_code == 400:
+            response.read()
+            retry = claude_messages.retry_for_binding(httpx, target, response, rejected)
+            if retry is not None:
+                response.close()
+                response = plain_sync(self, retry, *args, **kwargs)
+        if target is not request:
+            response = claude_messages.response_for(httpx, response, kwargs.get("stream"))
         return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
 
     async def async_send(self, request, *args, **kwargs):
         request, hidden = MASK.request(httpx, request)
-        response = await plain_async(self, request, *args, **kwargs)
+        target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
+        if target is not request:
+            kwargs["follow_redirects"] = False  # never forward x-api-key
+        response = await plain_async(self, target, *args, **kwargs)
+        if target is not request and response.status_code == 400:
+            await response.aread()
+            retry = claude_messages.retry_for_binding(httpx, target, response, rejected)
+            if retry is not None:
+                await response.aclose()
+                response = await plain_async(self, retry, *args, **kwargs)
+        if target is not request:
+            response = claude_messages.response_for(httpx, response, kwargs.get("stream"))
         return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
 
     class Spliced(httpx.AsyncByteStream):

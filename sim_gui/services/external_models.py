@@ -11,8 +11,14 @@ import re
 import time
 import uuid
 
-PROVIDERS = {"auto", "openai", "openrouter", "strata", "llamacpp", "ollama"}
+from agent_sim.core import claude, hosts, refused_fields
+from . import providers
+
+PROVIDERS = providers.PROVIDERS
 REASONING = {"default", "off", "low", "medium", "high"}
+# OpenRouter: how it picks the company that serves the model (Settings -> Model has the same).
+SORTS = {"", "throughput", "price", "latency"}
+TAG = re.compile(r"[a-z0-9][a-z0-9._/-]{0,80}")
 # none: answers from what it is told; read: may read and search the project; tools: the
 # chat's own tools and permission rules; all: the same plus MCP servers.
 ACCESS = {"none", "read", "tools", "all"}
@@ -49,6 +55,16 @@ def clean(profiles, previous=()):
             if value not in choices:
                 raise ValueError(f"{item['name']}: invalid {key}")
             item[key] = value
+        order = []
+        for tag in row.get("openrouter_order") if isinstance(row.get("openrouter_order"), list) else []:
+            tag = str(tag).strip().lower()
+            if tag and TAG.fullmatch(tag) and tag not in order:
+                order.append(tag)
+        item["openrouter_order"] = order[:30]
+        sort = str(row.get("openrouter_sort") or "")
+        item["openrouter_sort"] = sort if sort in SORTS else ""
+        fallbacks = row.get("openrouter_fallbacks", True)
+        item["openrouter_fallbacks"] = True if fallbacks is None else bool(fallbacks)
         old = stored.get(item["id"], {})
         protected = old.get("protected_key", "")
         if row.get("clear_key"):
@@ -89,7 +105,18 @@ def chat_base(host):
     for suffix in ("/chat/completions", "/completions"):
         if base.endswith(suffix):
             base = base[: -len(suffix)]
-    return base if re.search(r"/v\d+$", base) else base + "/v1"
+    return hosts.api_base(base)
+
+
+def as_chat_model(profile):
+    """One of these models as a chat's own (the fallback, a scheme's block): its server, its name and,
+    for OpenRouter, the companies chosen for it, not those of Settings -> Model."""
+    provider = profile.get("api_provider") or "auto"
+    return {"ollama_host": profile.get("host") or "", "model": profile.get("model") or "",
+            "api_provider": provider if provider in PROVIDERS else "auto",
+            "openrouter_order": list(profile.get("openrouter_order") or []),
+            "openrouter_sort": str(profile.get("openrouter_sort") or ""),
+            "openrouter_fallbacks": profile.get("openrouter_fallbacks") is not False}
 
 
 def provider_of(profile, api_key="", probe=True):
@@ -97,6 +124,8 @@ def provider_of(profile, api_key="", probe=True):
     if chosen != "auto":
         return chosen
     host = str(profile.get("host") or "").lower()
+    if claude.is_anthropic(host):
+        return "anthropic"
     if "openrouter.ai" in host:
         return "openrouter"
     if ":11434" in host or "ollama" in host:
@@ -108,20 +137,62 @@ def provider_of(profile, api_key="", probe=True):
     return "openai"
 
 
-def extra_body(provider, reasoning):
+def openrouter_routing(profile):
+    """The request's `provider` object for OpenRouter, or {} for its own choice: the companies to
+    try first (in that order), only those when fallbacks are off, and how to sort the rest."""
+    provider = {}
+    order = [str(tag).strip() for tag in (profile.get("openrouter_order") or []) if str(tag).strip()]
+    if order:
+        provider["order"] = order
+        if profile.get("openrouter_fallbacks", True) is False:
+            provider["allow_fallbacks"] = False
+    sort = str(profile.get("openrouter_sort") or "")
+    if sort in ("throughput", "price", "latency"):
+        provider["sort"] = sort
+    return provider
+
+
+def extra_body(provider, reasoning, routing=None):
     """Each server switches thinking in its own words; "default" sends nothing."""
+    if provider == "anthropic":
+        return claude.no_thinking() if reasoning == "off" else claude.thinking(reasoning)
+    if provider == "openrouter":
+        body = {"usage": {"include": True}}
+        if reasoning != "default":
+            body["reasoning"] = {"effort": reasoning} if reasoning != "off" else {"enabled": False}
+        if routing:
+            body["provider"] = routing
+        return body
     if reasoning == "default":
-        return {"usage": {"include": True}} if provider == "openrouter" else {}
+        return {}
     on = reasoning != "off"
     if provider == "strata":
         return {"reasoning_effort": reasoning if on else "none"}
-    if provider == "openrouter":
-        return {"usage": {"include": True}, "reasoning": {"effort": reasoning} if on else {"enabled": False}}
     if provider == "llamacpp":
         return {"chat_template_kwargs": {"enable_thinking": on}}
     if provider == "ollama":
         return {"reasoning_effort": reasoning if on else "none"}
     return {"reasoning_effort": reasoning} if on else {}
+
+
+def ask(profile, api_key, body, timeout):
+    """One answer in the Chat Completions form, outside a chat's engine: Claude's own API behind
+    Anthropic's address, and without the fields another server's model refuses."""
+    import httpx
+
+    url = chat_base(profile.get("host")) + "/chat/completions"
+    if claude.is_anthropic(url):
+        from sim_gui.engine import claude_messages
+        return claude_messages.post(httpx, url, api_key, body, timeout)
+    body, refused = dict(body), set()
+    while True:
+        response = httpx.post(url, json=body, headers={"Authorization": "Bearer " + api_key} if api_key else {},
+                              timeout=timeout, follow_redirects=False)
+        field = refused_fields.refused_field(response, body) if response.status_code in (400, 422) else None
+        if field is None or field in refused:
+            return response
+        refused.add(field)
+        refused_fields.drop(body, refused)
 
 
 def test(profile, api_key="", timeout=90):
@@ -133,7 +204,8 @@ def test(profile, api_key="", timeout=90):
     started = time.monotonic()
     models = []
     try:
-        listing = httpx.get(base + "/models", headers=headers, timeout=6)
+        listing_headers = claude.model_headers(api_key) if claude.is_anthropic(base) else headers
+        listing = httpx.get(base + "/models", headers=listing_headers, timeout=6)
         if listing.status_code == 200:
             models = [str(row.get("id")) for row in listing.json().get("data", []) if isinstance(row, dict) and row.get("id")][:300]
     except Exception:
@@ -142,11 +214,12 @@ def test(profile, api_key="", timeout=90):
     model = str(profile.get("model") or "").strip() or (models[0] if len(models) == 1 else "")
     if not model:
         return {"ok": False, "error": "Choose a model", "models": models, "provider": provider}
-    body = {"model": model, "stream": False, "max_tokens": 32,
+    # A model that always thinks spends its first tokens on that.
+    body = {"model": model, "stream": False, "max_tokens": 2048 if provider in {"anthropic", "openai"} else 32,
             "messages": [{"role": "user", "content": "Reply with the single word OK."}],
-            **extra_body(provider, "off" if provider in {"strata", "llamacpp", "openrouter"} else "default")}
+            **extra_body(provider, "default" if provider in {"openai", "ollama"} else "off", openrouter_routing(profile))}
     try:
-        response = httpx.post(base + "/chat/completions", json=body, headers=headers, timeout=timeout)
+        response = ask(profile, api_key, body, timeout)
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:400], "models": models, "provider": provider}
     if response.status_code != 200:

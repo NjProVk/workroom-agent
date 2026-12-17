@@ -67,22 +67,28 @@ window.SplitView = (function splitView() {
       // Under the title: a subagent's figures, what its model does now and its buttons (as in its
       // tab); a chat's question waiting for the user, which is answered where the chat is open.
       const question = session?.question;
-      const info = agent ? host.subagentInfo(agent)
-        : question ? `<div class="split-waiting">${icon("shield")}<span><strong>${escape(t("splitWaiting"))}</strong>` +
+      const info = agent ? ["", ...host.subagentInfo(agent)]
+        : [question ? `<div class="split-waiting">${icon("shield")}<span><strong>${escape(t("splitWaiting"))}</strong>` +
           `<small>${escape(question.view?.title || question.message || "")}</small></span>` +
-          `<button class="btn primary small" data-action="split-main">${escape(t("splitAnswer"))}</button></div>` : "";
+          `<button class="btn primary small" data-action="split-main">${escape(t("splitAnswer"))}</button></div>` : "", "", ""];
       const infoNode = pane.querySelector(".split-info");
-      Transcript.markup(infoNode, info);
-      infoNode.hidden = !info;
+      // The figures change all the time; the buttons under them stay the ones being pressed.
+      if (!infoNode.firstElementChild) infoNode.innerHTML = "<div></div><div></div><div></div>";
+      info.forEach((part, index) => Transcript.markup(infoNode.children[index], part));
+      infoNode.hidden = !info.some(Boolean);
       const list = pane.querySelector(".split-messages");
       const scroller = pane.querySelector(".split-body");
-      const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+      const tail = Tail.of(scroller), reading = session ? session.id : agent.id;
+      if (scroller.dataset.reading !== reading) {
+        scroller.dataset.reading = reading;
+        tail.on = true;
+      }
       // A subagent beside the chat is written to as in its own tab (Settings -> Subagents).
       const write = host.subagentWrite();
       transcript.update(list, (session ? session.messages : write.messages(agent)) || [],
         { id: session ? session.id : state.current.id, name: session ? "Workroom Agent" : agent.name, editable: false,
           ...(agent ? { agent: agent.id, writable: write.on(agent) } : {}) });
-      if (stick) scroller.scrollTop = scroller.scrollHeight;
+      tail.follow();
       const foot = pane.querySelector(".split-foot");
       if (session) {
         if (!foot.querySelector("#split-prompt"))

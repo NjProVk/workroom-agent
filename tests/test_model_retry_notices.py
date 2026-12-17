@@ -105,13 +105,13 @@ def test_the_cache_marks_switch_rides_on_each_message(tmp_path, monkeypatch):
     app, bridge, session = bridge_with_chat(tmp_path)
     sid = session["id"]
     try:
-        assert bridge.settings.values["prompt_cache_marks"] is False  # off as it comes
+        assert bridge.settings.values["prompt_cache_marks"] is True  # on as it comes
         bridge.send_message({"id": sid, "text": "Hello"})
-        assert bridge.processes[sid].outbox[-1]["cache_marks"] is False
-        session["status"] = "idle"
-        bridge.settings.save({"prompt_cache_marks": True})
-        bridge.send_message({"id": sid, "text": "Again"})
         assert bridge.processes[sid].outbox[-1]["cache_marks"] is True
+        session["status"] = "idle"
+        bridge.settings.save({"prompt_cache_marks": False})
+        bridge.send_message({"id": sid, "text": "Again"})
+        assert bridge.processes[sid].outbox[-1]["cache_marks"] is False
         with pytest.raises(ValueError):
             bridge.settings.save({"prompt_cache_marks": "yes"})
     finally:

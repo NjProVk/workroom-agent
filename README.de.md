@@ -9,7 +9,7 @@
 Ein Coding-Agent für lokale Modelle: Er liest Ihren Code, ändert ihn mit Ihrer Genehmigung und führt Befehle aus.<br>
 Er hält den Prompt-Cache von llama.cpp warm, damit auch lange Chats schnell bleiben.
 
-**Fertige Voreinstellungen:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · OpenAI · DeepSeek · Groq ·
+**Fertige Voreinstellungen:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compatible Adresse.
 
 [![Tests](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NjProVk/workroom-agent/actions/workflows/tests.yml)
@@ -39,7 +39,7 @@ Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compat
 
 - **Lokal.** Chats, Einstellungen und API-Schlüssel liegen auf Ihrer Festplatte. Die App verbindet sich nur mit dem Modellserver Ihrer Wahl (llama.cpp, Ollama, Strata oder jede OpenAI-kompatible API) und mit Diensten, die Sie selbst einschalten, etwa Benachrichtigungen.
 - **Schnell auf einer GPU.** Agenten lassen den Modellserver oft das ganze Gespräch neu lesen. Workroom Agent hält den Anfang des Prompts von Anfrage zu Anfrage gleich: Der Planungsschritt nutzt denselben Anfang, die Werkzeugliste ändert sich nicht, und der Verlauf behält jede Nachricht so, wie der Server sie gelesen hat. llama.cpp und Strata nutzen ihren Cache, und jede Antwort zeigt, wie viele Tokens daraus kamen.
-- **Cache auch in der Cloud.** Am 12. Dezember 2026, an einem Arbeitstag über OpenRouter, kamen 97,8 % der Eingabe-Tokens aus dem Cache: 69 Mio. gegenüber 1,54 Mio., die neu gelesen wurden. Der Grund ist derselbe wie bei lokalen Modellen: Der Verlauf behält jede Nachricht so, wie der Anbieter sie gelesen hat, und der Systemprompt bleibt gleich. Außerdem sendet jeder Chat OpenRouter eine eigene `session_id`, die den Chat bei dem Anbieter hält, der seinen Cache hat. Claude und Qwen bei Alibaba cachen nur, wenn die Anfrage es verlangt; ein Schalter unter Einstellungen → Experimentell fügt die Markierungen hinzu.
+- **99 % aus dem Cache, gemessen auf OpenRouter.** Geprüft am 16. Dezember 2026: Von 617 Mio. Eingabe-Tokens an einem Tag kamen 611 Mio. aus dem Cache, nur 6,13 Mio. wurden neu gelesen. Der Grund ist derselbe wie bei lokalen Modellen: Der Verlauf behält jede Nachricht so, wie der Anbieter sie gelesen hat, und der Systemprompt bleibt gleich. Außerdem sendet jeder Chat OpenRouter eine eigene `session_id`, die den Chat bei dem Anbieter hält, der seinen Cache hat. Claude und Qwen bei Alibaba cachen nur, wenn die Anfrage es verlangt; die App verlangt es von selbst.
 - **Genehmigungen und Rückgängig.** Änderungen und Befehle können auf Ihre Genehmigung warten. Sie können Änderungen Abschnitt für Abschnitt prüfen, einen ganzen Zug rückgängig machen (samt dem, was seine Befehle geändert haben) und je Werkzeug Regeln festlegen: erlauben, fragen oder verbieten.
 - **Anpassbar.** Designs, Symbole, Erweiterungen mit eigenen Tabs und Panels sowie Hooks vor und nach Werkzeugaufrufen. Die Oberfläche gibt es in 15 Sprachen.
 - **Benachrichtigungen.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, E-Mail, Lark, Feishu, Mattermost oder ein Webhook. Genehmigungen und Fragen lassen sich aus ntfy, Matrix, Zulip, Telegram oder von Ihrem eigenen Server beantworten. Ein weiterer Dienst ist eine Python-Datei.
@@ -50,7 +50,7 @@ Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compat
 
 ### In einer halben Minute startklar
 
-Beim ersten Start wählen Sie Sprache und Aussehen, das Modell und den Arbeitsordner. Die App erkennt llama.cpp, Strata, Ollama, LM Studio, vLLM oder Jan auf Ihrem Rechner. Sie kann sich auch mit einem Cloud-Dienst wie OpenRouter, OpenAI, DeepSeek, Groq oder Mistral verbinden und prüft Ihren Schlüssel vor dem Speichern.
+Beim ersten Start wählen Sie Sprache und Aussehen, das Modell und den Arbeitsordner. Die App erkennt llama.cpp, Strata, Ollama, LM Studio, vLLM oder Jan auf Ihrem Rechner. Sie kann sich auch mit einem Cloud-Dienst wie OpenRouter, Claude, OpenAI, DeepSeek, Groq oder Mistral verbinden und prüft Ihren Schlüssel vor dem Speichern.
 
 ![Erster Start: Sprache, erkannter Modellserver auf diesem Rechner, Ordner und erste Aufgabe](docs/media/setup.gif)
 

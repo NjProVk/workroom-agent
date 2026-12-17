@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 import threading
 
+from . import claude, hosts
+
 # Names servers use for the context a model runs with; the training maximum is a last resort.
 CONTEXT_KEYS = ("n_ctx", "n_ctx_slot", "ctx_size", "context_size", "context_length", "context_window",
                 "loaded_context_length", "max_context_length", "max_model_len", "max_seq_len")
@@ -60,7 +62,17 @@ def detect_context(base_url, api_key="", model="", timeout=3.0) -> int:
     base, root = _root(base_url)
     if not base:
         return 0
-    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key)) as client:
+    if claude.is_anthropic(base):
+        from urllib.parse import quote
+        if not model:
+            return 0
+        try:
+            response = httpx.get(root + "/v1/models/" + quote(model, safe=""),
+                                 headers=claude.model_headers(api_key), timeout=timeout)
+            return number(response.json().get("max_input_tokens"))
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return 0
+    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key), verify=hosts.tls()) as client:
         def get(path, **params):
             try:
                 response = client.get(root + path, params=params or None)
@@ -101,7 +113,7 @@ def detect_slots(base_url, api_key="", timeout=3.0) -> int:
     _, root = _root(base_url)
     if not root:
         return 0
-    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key)) as client:
+    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key), verify=hosts.tls()) as client:
         try:
             data = client.get(root + "/props").json()
             if isinstance(data, dict) and number(data.get("total_slots")):
@@ -121,13 +133,14 @@ def detect_provider(base_url, api_key="", timeout=2.0) -> str:
     """Strata shares llama.cpp's address and /v1 path, so the address alone cannot tell them
     apart; its /health names the service. The Strata app's own address answers /health with its
     page instead: there the list of models names the owner. "strata", or "" when it is not (or
-    cannot be told)."""
+    cannot be told); "llamacpp" when the list of models names llama.cpp or vLLM, which take the
+    same request fields."""
     import httpx
 
     base, root = _root(base_url)
     if not root:
         return ""
-    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key)) as client:
+    with httpx.Client(timeout=timeout, follow_redirects=False, headers=_headers(api_key), verify=hosts.tls()) as client:
         try:
             data = client.get(root + "/health").json()
         except Exception:
@@ -135,17 +148,17 @@ def detect_provider(base_url, api_key="", timeout=2.0) -> str:
         if isinstance(data, dict) and str(data.get("service", "")).lower() == "strata":
             return "strata"
         try:
-            data = client.get((base if base != root else root + "/v1") + "/models").json()
+            data = client.get(hosts.api_base(base) + "/models").json()
         except Exception:
             return ""
-    return "strata" if owned_by_strata(data) else ""
+    return dialect_of(data)
 
 
-def owned_by_strata(listing) -> bool:
-    """A server's list of models (GET /v1/models) where each model is Strata's own."""
+def dialect_of(listing) -> str:
+    """The dialect a server's list of models (GET /v1/models) names as the owner of them all, or ""."""
     rows = listing.get("data") if isinstance(listing, dict) else None
-    rows = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
-    return bool(rows) and all(str(row.get("owned_by", "")).lower() == "strata" for row in rows)
+    owners = {str(row.get("owned_by", "")).lower() for row in rows if isinstance(row, dict)} if isinstance(rows, list) else set()
+    return {"strata": "strata", "llamacpp": "llamacpp", "vllm": "llamacpp"}.get(owners.pop(), "") if len(owners) == 1 else ""
 
 
 def cached_provider(base_url, api_key="", timeout=1.0) -> str:

@@ -510,7 +510,7 @@ class WebhookServer(QObject):
             self.bridge.channels.notify("webhook", f"Workroom Agent · {hook.get('name', '')}", "\n".join(lines).strip(),
                                         session, "normal" if status == "done" else "high")
         if hook.get("close_engine", True) and session is not None and session.get("status") == "idle":
-            self.bridge.stop_process(chat)
+            self.bridge.replace_process(chat)
         run["event"].set()
 
     def close(self):

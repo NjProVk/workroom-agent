@@ -683,7 +683,7 @@ class AgentModel(BaseModel):
         return leaked_error(exc, messages, turn_tool_trace)
 
     async def stream(self, user_message: str) -> AsyncIterator[StreamEvent]:
-        from agent_sim.core.run_control import get_active_control
+        from agent_sim.core.run_control import get_active_control, until_stopped
 
         # /skill use and /recall inject ahead of the next user turn
         user_message = self.consume_pending_inject(user_message)
@@ -721,7 +721,7 @@ class AgentModel(BaseModel):
         plan = ""
         pending_steering_texts: list[str] = []
         try:
-            async for event_type, data in (self._create_plan(user_message) if self.planning else _no_plan()):
+            async for event_type, data in until_stopped(self._create_plan(user_message) if self.planning else _no_plan(), control):
                 if control and control.cancel.is_set():
                     cancelled = True
                     break
@@ -752,6 +752,7 @@ class AgentModel(BaseModel):
                     usage.merge(data)
                     if control:
                         control.update_stats(in_tok=usage.input)
+            cancelled = cancelled or bool(control and control.cancel.is_set())
             yield StreamEvent(type="thinking_done", payload="")
         except Exception as e:
             err = f"Planning failed: {e}"
@@ -806,11 +807,11 @@ class AgentModel(BaseModel):
                 recover_exc: BaseException | None = None
                 saw_graph_events = False
                 try:
-                    async for event in agent.astream(
+                    async for event in until_stopped(agent.astream(
                             input_state,
                             stream_mode=["messages", "updates", "tasks"],
                             config={"recursion_limit": 750}
-                    ):
+                    ), control):
                         saw_graph_events = True
                         if control and control.cancel.is_set():
                             cancelled = True
@@ -921,11 +922,11 @@ class AgentModel(BaseModel):
                         recover_exc = stream_mode_err
                     else:
                         try:
-                            async for event in agent.astream(
+                            async for event in until_stopped(agent.astream(
                                     input_state,
                                     stream_mode="updates",
                                     config={"recursion_limit": 750}
-                            ):
+                            ), control):
                                 if control and control.cancel.is_set():
                                     cancelled = True
                                     break
@@ -973,8 +974,8 @@ class AgentModel(BaseModel):
                 except Exception as e:
                     recover_exc = e
 
-                if recover_exc is not None and control and control.cancel.is_set():
-                    cancelled = True  # stopped while the request waited to be repeated
+                if control and control.cancel.is_set():
+                    cancelled = True  # stopped while the model was silent, or its request waited to be repeated
                 if recover_exc is not None and not cancelled:
                     from agent_sim.core.model_retry import gave_up
                     # The request was repeated already, after pauses (model_retry): starting

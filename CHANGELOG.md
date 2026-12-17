@@ -8,6 +8,21 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Claude through its own API (api.anthropic.com): a preset of the first-run setup, a provider in Settings →
+  Connection and among the other models. The app talks to its Messages API: the prompt cache (with a
+  switch, on as it comes), thinking shown as a summary and as deep as chosen in Settings for each
+  model in the way that model takes, answers long enough for a large file, and what Claude said when
+  it declined a request. Thoughts that no longer fit an edited or compacted chat are dropped instead
+  of failing the request.
+- The engine at the ready (Settings → Agent, on as it comes): a chat's engine starts while its message
+  is typed, and one process waits with its libraries loaded. The first answer of a chat no longer
+  waits for the start, which took from five to ten seconds.
+- When each tool call was made, when it ended and how long it took, at its row and at the row of a
+  group; when an answer was begun and finished, at its top and at its end (Settings → Appearance,
+  “Message times”).
+- “Refresh models” in Settings → Connection lists the models of the server typed there, whichever it
+  is, to pick from. “OpenAI-compatible” is a provider there too.
+- The same table for each of the other models on OpenRouter.
 - Schemes, the team mode (Settings → Experimental): the start block leads a team. Linked blocks write
   to each other with `ask_block` and wait for the answer (a busy block takes messages in turn; a wait
   that would close a circle is refused with the reason); each block can have helpers of its own —
@@ -19,22 +34,25 @@ All notable changes to Workroom Agent are listed here. The format follows
   thinking only on what works. Simple schemes are unchanged.
 - Each subagent conversation has an OpenRouter id of its own (session_id, prompt_cache_key and
   X-Session-Id), made at random and kept when it is continued, instead of its parent chat's.
-- Settings → Model, with OpenRouter (chosen as the provider, or recognised by its address): which of
-  the companies that serve the model get the request. “Show who serves this model” lists them from
-  OpenRouter, each with its quantization, context, price, uptime and, with a key, its speed; ticked
-  ones are tried in the order of ticking, and a company's tag can be typed in. How OpenRouter picks
-  among the rest: its own balance, fastest, cheapest or the quickest first token; and whether others
-  may serve when the ticked ones cannot. The engine sends it as the request's `provider` object, and
+- Settings → Connection, with OpenRouter (chosen as the provider, or recognised by its address): which
+  of the companies that serve the model get the request. They stand in a table by themselves: the
+  price of input, of what is read from the cache and of output, speed, the first token, context and
+  uptime, each column sorted by a press, with its best value marked; a search, a filter by precision.
+  The chosen ones are asked in their order, changed by dragging or with the arrow keys, and a tag the
+  list does not have can be typed in. How OpenRouter picks among the rest: its own balance, fastest,
+  cheapest or the quickest first token; and whether others may serve when the chosen ones cannot. The
+  engine sends it as the request's `provider` object, and
   a profile keeps it.
 - A subagent's header shows its speed (its last model call, in tokens a second) and what its model
   is doing now: waiting for its first token, writing (about how many tokens so far, how fast), or no
   new token for a while, with the seconds counting. A long answer is told from one that hangs.
-- Settings → Experimental: cache marks for Claude and Qwen through OpenRouter, the models that keep a
+- Cache marks for Claude and Qwen through OpenRouter, the models that keep a
   conversation's start in their cache only when the request asks (without them every request was
   read, and paid for, in full). Told apart by the model's ID: `anthropic/…` gets one
   `cache_control` at the top of the request, which its provider moves on with the conversation;
   `qwen/…` (Alibaba) gets a mark at the end of the system prompt and of the newest message. Other
-  models, which cache by themselves, get nothing. Off as it comes, until checked on a paid model.
+  models, which cache by themselves, get nothing. On as they come; the switch is in Settings →
+  Connection, with OpenRouter's other settings.
 - With OpenRouter, each answer says what it cost (OpenRouter's own figure, with the cache and the
   provider's price counted, and the calls of subagents at work for it) and which company served
   it, at what precision it runs the model (FP8, FP4…). An answer from before costs were kept is
@@ -67,6 +85,31 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- OpenAI, DeepSeek, Groq, Mistral, xAI, Together AI and Fireworks as the chat's own server: their key
+  was checked by the setup and then never sent with a message, and the requests had llama.cpp's
+  fields, which such servers refuse. An address with a version of its own (`/v1beta/openai`,
+  `/api/paas/v4`) is taken as it is. A field a model refuses (`temperature` of a reasoning model) is
+  left out, and the request goes again without it.
+- The stored API key goes only to the server it was entered for: after a change of address it used to
+  go to the new one. Going back to the old address finds its key again. A llama.cpp started with
+  `--api-key` gets the key entered for it.
+- A chat no longer takes its model to another server (an OpenRouter model's name sent to Claude's API), and
+  the companies chosen on OpenRouter for one model are not asked to serve another: not after a change
+  of model in the chat, and not in a scheme's block or with the fallback model, which have their own.
+- Chats and subagents on a cloud server no longer wait for each other: “One model request at a time” is
+  for a server on your own computer.
+- Stop ends the turn at once while the model is silent (it took a second and a half, and then as long
+  as it takes to read the whole project for the list of changes, which now comes after).
+- The window no longer stands still while an engine closes (after a change of settings, an edited
+  message, an answer written again, the end of a scheme): for up to two and a half seconds.
+- The chat stays where the reader scrolled to: with the middle button, with a finger, and with the
+  smallest turn of the wheel, which the next words used to undo. The wheel over a list inside the chat
+  does not stop the chat from following its end.
+- A long list of tool calls folds from anywhere in it: its row stays at the top of the view.
+- Settings → Connection: the field clicked, or reached with Tab, after the address was edited has the
+  focus; the page used to be drawn anew under the click.
+- A subagent's task stays where it was scrolled to while its figures change, and its buttons are no
+  longer replaced under the pointer.
 - The words on a scheme's lines are in the colour of text, a size larger, and grow with the text size
   of Settings → Appearance: grey words on a grey line were hard to read.
 - A file name in an answer is a link only when the project has that file (or the chat changed it):

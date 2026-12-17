@@ -191,15 +191,15 @@ def test_the_list_of_settings_pages_is_dragged_wider(page):  # noqa: F811
     assert page.evaluate("window.uiErrors") == []
 
 
-def test_cache_marks_for_claude_and_qwen_are_a_switch_off_as_it_comes(page):  # noqa: F811
+def test_cache_marks_stand_with_openrouters_settings_and_are_on_as_they_come(page):  # noqa: F811
     open_experimental(page)
-    section = page.locator('[data-experiment="prompt_cache_marks"]')
-    switch = page.locator('#toggle-prompt_cache_marks')
-    expect(section).to_contain_text('Метки кэша для Claude и Qwen (OpenRouter)')
-    expect(section).to_contain_text('anthropic/ или qwen/')
-    expect(switch).not_to_be_checked()
-    switch.check()
-    expect(section.locator('.experiment-body')).to_have_count(0)
+    expect(page.locator('[data-experiment="prompt_cache_marks"]')).to_have_count(0)
+    page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
+    page.locator('[data-setting="api_provider"]').select_option("openrouter")
+    switch = page.locator('#settings-main [data-setting="prompt_cache_marks"]')
+    expect(page.locator('#settings-main')).to_contain_text('Метки кэша для Claude и Qwen (OpenRouter)')
+    expect(switch).to_be_checked()
+    switch.uncheck()
     page.locator('[data-action="save-settings"]').click()
-    wait_call(page, "save_settings", lambda args: args.get("prompt_cache_marks") is True)
+    wait_call(page, "save_settings", lambda args: args.get("prompt_cache_marks") is False)
     assert page.evaluate("window.uiErrors") == []

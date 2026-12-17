@@ -93,6 +93,35 @@ def command_stream():
     return os.fdopen(copy, "r", encoding=sys.stdin.encoding or "utf-8", errors=sys.stdin.errors or "strict")
 
 
+# Servers that answer many requests at once; the others run on somebody's own computer.
+CLOUD_PROVIDERS = {"openrouter", "anthropic", "openai"}
+
+
+def preload():
+    """The libraries every engine needs, loaded before the app says which chat this one is for: a
+    process that waits with them starts a chat in a fraction of the time. Nothing here may depend on
+    the chat's options; the settings some modules look at while they load are read anew afterwards."""
+    try:
+        from agent_sim.models import get_model
+        get_model("agent")
+        import agent_sim.embed, agent_sim.mcp_client.client, agent_sim.core.summarize  # noqa: E401,F401
+        import agent_sim.core.working_memory, agent_sim.ui.prompt_bridge  # noqa: E401,F401
+        import sim_gui.engine.desktop_tools, sim_gui.engine.subagents, sim_gui.engine.external_agents  # noqa: E401,F401
+        import sim_gui.engine.model_gate, sim_gui.engine.turn_support, sim_gui.services.changes  # noqa: E401,F401
+        from agent_sim.core import hosts
+        from agent_sim.core.config import get_settings
+        hosts.tls()
+        get_settings.cache_clear()
+    except Exception:  # the start itself meets the same trouble, and tells the user
+        traceback.print_exc(file=sys.stderr)
+
+
+def one_at_a_time(options, provider) -> bool:
+    """Whether the chats and their subagents ask the model in turn (Settings -> Model): a local server
+    with one slot needs that; in a cloud they would only wait for each other."""
+    return bool(options.get("single_model_stream", True)) and provider not in CLOUD_PROVIDERS
+
+
 class Worker:
     def __init__(self):
         self.loop = None
@@ -107,6 +136,7 @@ class Worker:
         self.mode_told = None
         self.subagent_managers = []
         self.changes_dirty = False
+        self.final_changes = None
         self.job_states = {}
         self.options = {}
         self.planning = True
@@ -440,7 +470,11 @@ class Worker:
         if not calls:
             return {}
         worst = max(calls, key=lambda row: (row["lost"], row["fresh"]))
-        return {"cache": {"calls": len(calls), "cached": calls[0]["cached"], "fresh_first": calls[0]["fresh"],
+        totals = {}
+        if any("cache_write" in row for row in calls):
+            totals = {"cache_write": sum(row.get("cache_write", 0) for row in calls),
+                      "cache_read": sum(row["cached"] for row in calls)}
+        return {"cache": {**totals, "calls": len(calls), "cached": calls[0]["cached"], "fresh_first": calls[0]["fresh"],
                           "fresh": sum(row["fresh"] for row in calls), "lost": worst["lost"], "worst": worst["fresh"],
                           "cause": worst["cause"], "rows": calls[-40:]}}
 
@@ -473,7 +507,7 @@ class Worker:
             # read again for nothing. New text (the user's message, a tool's result) is not lost.
             cached = usage.get("cached") or 0
             held = self.cache_held
-            if held is not None and self.cache_reasoned and self.turn_usage["calls"] <= 1:
+            if held is not None and self.cache_reasoned and self.turn_usage["calls"] <= 1 and not usage.get("claude_cache"):
                 # A new turn does not send the last answer's reasoning back, and the answer came
                 # after it: the server can find the last prompt in its cache, nothing of the answer.
                 held = self.cache_prompt
@@ -482,13 +516,17 @@ class Worker:
                 lost = 0  # the few tokens a chat template ends a prompt with
             row = {"cached": cached, "fresh": usage.get("fresh") or 0, "lost": lost,
                    "prompt": usage.get("prompt") or 0, "cause": usage.get("cause") or ""}
+            if usage.get("claude_cache"):
+                row["cache_write"] = usage.get("cache_write", 0)
             restored = (usage.get("slot_cache") or {}).get("restored")
             if restored:
                 row["restored"] = restored  # loaded back from the server's disk before this call
             self.turn_cache.append(row)
         self.turn_speed = usage.get("speed") or self.turn_speed
         self.turn_provider = usage.get("provider") or self.turn_provider
-        self.cache_held = (usage.get("prompt") or 0) + (usage.get("completion") or 0)
+        # Claude caches the input prefix only, not the newly generated output.
+        self.cache_held = ((usage.get("cached") or 0) + usage.get("cache_write", 0) if usage.get("claude_cache")
+                           else (usage.get("prompt") or 0) + (usage.get("completion") or 0))
         self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
 
     def add_cost(self, cost):
@@ -549,7 +587,7 @@ class Worker:
                     from sim_gui.engine.model_gate import THINKING
                     THINKING.request(str(command["subagent"]) if command.get("subagent") else None)
                 elif kind == "goal_check" and self.loop is not None:
-                    self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.goal_check(command)))
+                    self.loop.call_soon_threadsafe(lambda cmd=command: asyncio.ensure_future(self.goal_check(cmd)))
                 elif kind == "end_pause" and hasattr(self, "desktop_tools"):
                     self.desktop_tools.end_pause()
                 elif kind == "mcp_rules" and hasattr(self, "desktop_tools"):
@@ -749,6 +787,7 @@ class Worker:
 
     async def initialize(self, command):
         emit("status", {"startup": "Loading engine configuration"})
+        os.environ.update(command.get("environment") or {})
         options = command["options"]
         self.options = options
         engine = Path(options["engine_path"]).resolve()
@@ -771,7 +810,8 @@ class Worker:
         from sim_gui.services.changes import ChangeTracker
         from sim_gui.services.outputs import Outputs
         self.outputs = Outputs(runtime, project)
-        self.tracker = await asyncio.to_thread(ChangeTracker, project, runtime)
+        # The project's baseline is read while the MCP servers start: neither waits for the other.
+        tracker = asyncio.create_task(asyncio.to_thread(ChangeTracker, project, runtime))
         project_file = runtime / "project.txt"
         project_file.write_text(str(project), encoding="utf-8")
         sys.path.insert(0, str(engine.parent))
@@ -805,12 +845,18 @@ class Worker:
         own_key = os.environ.pop("AGENT_SIM_API_KEY", "")
         from agent_sim.core.config import get_settings
         settings = get_settings()
-        settings.api_key = command.get("api_key") or own_key or settings.api_key
+        from agent_sim.core.config import get_config_path
+        from sim_gui.services.settings import engine_key
+        ini = get_config_path()
+        settings.api_key = command.get("api_key") or own_key or (
+            engine_key(ini.read_text(encoding="utf-8"), options.get("ollama_host")) if ini else "")
         settings.files_base_path = str(project)
         for key in ENGINE_KEYS:
             value = options.get(key)
             if value is not None and value != "":
                 setattr(settings, key, value)
+        # The app's key is this very server's: a llama.cpp started with --api-key gets it too.
+        settings.api_key_host = settings.ollama_host if command.get("api_key") else ""
         # OpenRouter's choice of company (a list, so not through the environment like the keys above).
         settings.openrouter_sort = str(options.get("openrouter_sort") or "")
         settings.openrouter_order = [str(tag) for tag in options.get("openrouter_order") or [] if str(tag).strip()]
@@ -826,7 +872,8 @@ class Worker:
         await self.resolve_provider(settings)
         from sim_gui.engine.model_gate import THINKING, USAGE, Gate, install, set_main_host
         install(Gate(runtime.parent.parent / "model-request.lock", lambda waiting: emit("telemetry", {"model_queued": waiting}))
-                if options.get("single_model_stream", True) else None)
+                if one_at_a_time(options, self.provider) else None,
+                claude_cache=options.get("claude_prompt_cache", True))
         THINKING.on_cut = lambda owner=None: (emit("thinking_stopped") if owner is None else
                                               emit("subagent_event", {"id": owner, "event": {"type": "thinking_stopped"}}))
         self.model_host, self.api_key = settings.ollama_host, settings.api_key
@@ -860,8 +907,9 @@ class Worker:
         from agent_sim.core.background_tasks import background_tasks
         background_tasks.notifies = True
         background_tasks.listeners.append(self.background_finished)
-        self.permission_context = get_permission_context()
-        self.permission_context.mode = self.mode_told = options.get("permission_mode", "default")
+        context = get_permission_context()
+        context.mode = self.mode_told = options.get("permission_mode", "default")
+        self.permission_context = context  # from here on the app's commands change it
         self.permission_context.allow_rules.extend(options.get("permission_allow", []))
         self.permission_context.ask_rules.extend(options.get("permission_ask", []))
         self.permission_context.deny_rules.extend(options.get("permission_deny", []))
@@ -872,8 +920,13 @@ class Worker:
         mcp_tools = None
         from sim_gui.engine.desktop_tools import DesktopTools
         self.desktop_tools = DesktopTools(self, engine, project, runtime, options)
+        # The server is asked about the model meanwhile: the model is made with its answer.
+        from agent_sim.core.model_info import fetch_ahead
+        asked = asyncio.create_task(asyncio.to_thread(fetch_ahead, options.get("model") or None))
         if options.get("use_mcp"):
             mcp_tools = await self.desktop_tools.connect(engine, runtime)
+        self.tracker = await tracker
+        await asyncio.gather(asked, return_exceptions=True)
         # How long the model may send nothing (reading a long prompt, thinking) before a step
         # is given up; langchain's own default of 120 s cut off long prompts on local servers.
         os.environ["LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S"] = str(max(0, int(options.get("model_silence_timeout", 600) or 0)))
@@ -1094,8 +1147,13 @@ class Worker:
         """Ask the server for its real context; the number in settings is the fallback."""
         manual = int(options.get("model_context_tokens") or settings.model_context_tokens or 0)
         from agent_sim import embed
-        limit, source = embed.context_limit(self.model) or manual, "manual"
-        if options.get("context_auto", True):
+        # The model asked the server when it was built (fetch_model_info): a list that names the
+        # context, or the server's own answer, is not asked for a second time.
+        known = getattr(getattr(self.model, "_model_info", None), "ctx_source", "") in {"list", "server"}
+        limit, source = embed.context_limit(self.model) or manual, "api" if known else "manual"
+        if not options.get("context_auto", True):
+            limit, source = manual, "manual"
+        elif not known:
             from agent_sim.core.config import llm_base_url
             from sim_gui.engine.turn_support import detect_context
             try:
@@ -1106,8 +1164,6 @@ class Worker:
                 detected = 0
             if detected:
                 limit, source = detected, "api"
-        else:
-            limit = manual
         embed.set_context_limit(self.model, limit)
         self.control.update_stats(ctx_limit=limit)
         return limit, source
@@ -1119,7 +1175,7 @@ class Worker:
         that reports none, or one slot, gets its requests as before."""
         from sim_gui.engine.model_gate import SLOTS, set_slots
         from sim_gui.engine.slot_keeper import KEEPER
-        local = self.provider not in {"openrouter", "ollama"}
+        local = self.provider not in {*CLOUD_PROVIDERS, "ollama"}
         if local and KEEPER.enabled and self.llama_total is None and not isinstance(plan, dict):
             # Keeping the chat's cache needs to know the slot: on a one-slot server it is slot 0.
             from agent_sim.core.config import llm_base_url
@@ -1583,7 +1639,8 @@ class Worker:
             await asyncio.wait({producer, cancel_wait}, return_when=asyncio.FIRST_COMPLETED)
             if cancel_wait.done() and not producer.done():
                 try:
-                    await asyncio.wait_for(asyncio.shield(producer), timeout=1.5)
+                    # The agent ends by itself at once; this is for work that does not look at the stop.
+                    await asyncio.wait_for(asyncio.shield(producer), timeout=1.7 if self.control.tools_running() else 0.6)
                 except asyncio.TimeoutError:
                     producer.cancel()
                     await asyncio.gather(producer, return_exceptions=True)
@@ -1661,11 +1718,6 @@ class Worker:
             except Exception as exc:
                 emit("notice", "Memory snapshot could not be saved: " + str(exc))
             self.publish_turn_files()
-            try:
-                emit("file_changes", await asyncio.to_thread(self.tracker.summary, True))
-                self.changes_dirty = False
-            except Exception as exc:
-                emit("notice", "Cannot calculate file changes: " + str(exc))
             # Each answer shows what its turn read and wrote: the server's figures when it reported
             # them, otherwise the engine's estimate.
             usage = self.turn_usage
@@ -1690,12 +1742,24 @@ class Worker:
             if self.hook_notes:
                 self.flush_hook_notes(later=True)
             emit("turn_finished")
+            # Reading the project for the list of changes takes as long as the project is large: the
+            # answer (or the stop) does not wait for it.
+            self.final_changes = asyncio.create_task(self.count_changes())
             self.publish_breakdown()  # what the context is made of now (estimate; exact on request)
+
+    async def count_changes(self):
+        self.changes_dirty = False
+        try:
+            emit("file_changes", await asyncio.to_thread(self.tracker.summary, True))
+        except Exception as exc:
+            emit("notice", "Cannot calculate file changes: " + str(exc))
 
     async def run(self):
         self.loop = asyncio.get_running_loop()
         self.queue = asyncio.Queue()
         threading.Thread(target=self.read_commands, args=(command_stream(),), daemon=True).start()
+        if os.environ.pop("WORKROOM_PRELOAD", ""):
+            preload()
         try:
             while not self.shutting_down:
                 command = await self.queue.get()
@@ -1751,6 +1815,8 @@ class Worker:
             traceback.print_exc(file=sys.stderr)
             return 1
         finally:
+            if self.final_changes is not None and not self.final_changes.done():
+                await asyncio.wait({self.final_changes}, timeout=3)  # the last turn's list of changes
             for manager in self.subagent_managers:
                 manager.set_enabled(False)
             if hasattr(self, "prompt_context"):

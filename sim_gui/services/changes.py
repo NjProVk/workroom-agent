@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import threading
 
 from .settings import atomic_json
@@ -54,6 +55,10 @@ class ChangeTracker:
                 self.excluded.append(data_root)
         self.has_git = any((parent / ".git").exists() for parent in (self.project, *self.project.parents))
         self.lock = threading.RLock()
+        self.folders = {}  # the project's folders as they are on the disk (place); asked anew each look
+        # The app's own data is left out, where it lies inside the project.
+        self.excluded = [path for path in self.excluded if path.is_relative_to(self.project)]
+        self.counted = {}  # file -> (its size and time, its hash, what changed in it), so nothing is counted twice
         self.root.mkdir(parents=True, exist_ok=True)
         if self.index_path.exists():
             self.index = json.loads(self.index_path.read_text(encoding="utf-8"))
@@ -70,8 +75,7 @@ class ChangeTracker:
             result = git(str(self.project), "ls-files", "-z", "--cached", "--others", "--exclude-standard") if self.has_git else None
             if result is not None and result.returncode == 0:
                 names = list(dict.fromkeys(result.stdout.decode("utf-8", errors="replace").split("\0")))
-                names = [name for name in names if name and not any(part in SKIP for part in Path(name).parts)
-                         and not any((self.project / name).resolve().is_relative_to(excluded) for excluded in self.excluded)]
+                names = [name for name in names if name and SKIP.isdisjoint(name.split("/")) and not self.left_out(name)]
                 return names[:MAX_FILES], len(names) > MAX_FILES
         except (OSError, __import__("subprocess").TimeoutExpired):
             pass
@@ -87,8 +91,20 @@ class ChangeTracker:
                     return names, True
         return names, False
 
+    def place(self, relative: str) -> Path:
+        """Where a file of the project really is. Its folder is resolved once for all its files:
+        asking the system about each of thousands of files took most of every look at the changes."""
+        folder, _, name = relative.rpartition("/")
+        if folder not in self.folders:
+            self.folders[folder] = (self.project / folder).resolve()
+        path = self.folders[folder] / name
+        return path.resolve() if path.is_symlink() else path
+
+    def left_out(self, relative: str) -> bool:
+        return bool(self.excluded) and any(self.place(relative).is_relative_to(excluded) for excluded in self.excluded)
+
     def capture(self, relative: str):
-        path = (self.project / relative).resolve()
+        path = self.place(relative)
         if not path.is_relative_to(self.project) or path.is_symlink() or not path.is_file():
             return
         try:
@@ -116,29 +132,47 @@ class ChangeTracker:
 
     def summary(self, force_hash=False):
         with self.lock:
+            self.folders.clear()
             paths, limited = self.paths()
             files = []
             for relative in sorted(set(paths) | set(self.index["files"])):
-                path = (self.project / relative).resolve()
+                path = self.place(relative)
                 if not path.is_relative_to(self.project):
                     continue
                 old = self.index["files"].get(relative)
-                exists = path.is_file()
+                try:
+                    found = path.stat()
+                    exists = stat.S_ISREG(found.st_mode)
+                except OSError:
+                    found, exists = None, False
                 if not old and not exists:
                     continue
                 try:
-                    size = path.stat().st_size if exists else 0
-                    if not force_hash and old and exists and size == old["bytes"] and path.stat().st_mtime_ns == old.get("mtime_ns"):
+                    size = found.st_size if exists else 0
+                    if not force_hash and old and exists and size == old["bytes"] and found.st_mtime_ns == old.get("mtime_ns"):
+                        continue
+                    seen = (size, found.st_mtime_ns) if exists else None
+                    known = self.counted.get(relative)
+                    if known and seen and known[0] == seen and not force_hash:
+                        if known[2]:
+                            files.append(known[2])
                         continue
                     if size > MAX_BYTES or (old and not old.get("blob")):
-                        unchanged = old and exists and size == old["bytes"] and path.stat().st_mtime_ns == old.get("mtime_ns")
+                        unchanged = old and exists and size == old["bytes"] and found.st_mtime_ns == old.get("mtime_ns")
                         if not unchanged:
                             files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A",
                                           "binary": True, "old_bytes": old["bytes"] if old else 0, "new_bytes": size,
                                           "limited": True, "added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0})
                         continue
                     raw = path.read_bytes() if exists else b""
-                    if old and exists and digest(raw) == old.get("hash"):
+                    mark = digest(raw) if exists else None
+                    if old and exists and mark == old.get("hash"):
+                        self.counted[relative] = (seen, mark, None)
+                        continue
+                    if known and exists and known[1] == mark:
+                        self.counted[relative] = (seen, mark, known[2])
+                        if known[2]:
+                            files.append(known[2])
                         continue
                     previous = (self.root / old["blob"]).read_bytes() if old else b""
                     binary = b"\0" in raw[:8192] or (old and old["binary"])
@@ -147,6 +181,8 @@ class ChangeTracker:
                         metrics = counts(previous.decode("utf-8", errors="replace"), raw.decode("utf-8", errors="replace"))
                     files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A",
                                   "binary": bool(binary), "old_bytes": len(previous), "new_bytes": len(raw), **metrics})
+                    if seen:
+                        self.counted[relative] = (seen, mark, files[-1])
                 except OSError:
                     limited = True
             totals = {key: sum(file.get(key, 0) for file in files) for key in ("added", "removed", "chars_added", "chars_removed", "old_bytes", "new_bytes")}
