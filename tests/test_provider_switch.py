@@ -1,0 +1,107 @@
+"""OpenRouter handing a chat over to another company in the middle of it: the cache stays with the first
+one, and the chat says so, with the reason when there is one (the first company answered 429)."""
+import json
+
+import pytest
+
+from sim_gui.engine import model_gate
+from sim_gui.engine import worker as worker_module
+
+
+def chunk(**fields):
+    return b"data: " + json.dumps(fields).encode() + b"\n\n"
+
+
+USAGE = {"prompt_tokens": 9000, "completion_tokens": 10, "prompt_tokens_details": {"cached_tokens": 0}}
+
+
+def observed(monkeypatch, *events):
+    told = []
+    monkeypatch.setattr(model_gate.USAGE, "listener", lambda url, usage: told.append(usage))
+    state = model_gate.StreamState("https://openrouter.ai/api/v1/chat/completions", {"cause": ""})
+    for event in (*events, b"data: [DONE]\n\n"):
+        state.observe(event)
+    return told
+
+
+def test_the_companies_that_refused_come_with_the_call(monkeypatch):
+    routed = {"attempt": 2, "attempts": [{"provider": "Morph", "model": "x", "status": 429}, {"provider": "Relace", "model": "x", "status": 200}]}
+    refused = [{"provider": "Morph", "status": 429}]
+    # In the piece with the usage, or in one of its own after it.
+    assert observed(monkeypatch, chunk(provider="Relace", choices=[], usage=USAGE, openrouter_metadata=routed))[0]["refused"] == refused
+    assert observed(monkeypatch, chunk(provider="Relace", choices=[], usage=USAGE), chunk(choices=[], openrouter_metadata=routed))[0]["refused"] == refused
+    assert "refused" not in observed(monkeypatch, chunk(provider="Morph", choices=[], usage=USAGE, openrouter_metadata={
+        "attempt": 1, "attempts": [{"provider": "Morph", "model": "x", "status": 200}]}))[0]
+    assert "refused" not in observed(monkeypatch, chunk(provider="Morph", choices=[], usage=USAGE, openrouter_metadata="odd"))[0]
+
+
+def test_only_openrouter_is_asked_who_refused():
+    httpx = pytest.importorskip("httpx")
+    for address, asked in (("https://openrouter.ai/api/v1/chat/completions", "enabled"), ("https://api.openai.com/v1/chat/completions", None),
+                           ("http://127.0.0.1:8080/v1/chat/completions", None), ("https://openrouter.ai.example.com/v1/chat/completions", None)):
+        request = httpx.Request("POST", address, json={})
+        model_gate.ask_route(request)
+        assert request.headers.get("X-OpenRouter-Metadata") == asked
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    events = []
+    monkeypatch.setattr(worker_module, "emit", lambda kind, payload=None: events.append((kind, payload)))
+    instance = worker_module.Worker()
+    instance.events = events
+    return instance
+
+
+def call(worker, provider, cached, fresh, **more):
+    worker.on_usage({"prompt": cached + fresh, "completion": 10, "cached": cached, "fresh": fresh, "cause": "", "provider": provider, **more})
+
+
+def notices(worker):
+    return [payload for kind, payload in worker.events if kind == "notice"]
+
+
+def test_a_lost_cache_is_put_down_to_the_new_company(worker):
+    call(worker, "Morph", 0, 50_000)
+    call(worker, "Morph", 50_000, 500)
+    assert not notices(worker)
+    call(worker, "Relace", 0, 51_000, refused=[{"provider": "Morph", "status": 429}])
+    assert worker.turn_cache[-1]["cause"] == "provider"
+    assert notices(worker) == [{"key": "providerSwitched429", "before": True, "params": {"from": "Morph", "to": "Relace", "status": 429, "tokens": 50_510}}]
+    assert worker.turn_switches == [{"from": "Morph", "to": "Relace", "status": 429, "lost": 50_510}]
+
+
+def test_another_failure_and_no_failure_have_words_of_their_own(worker):
+    call(worker, "Morph", 0, 50_000)
+    call(worker, "Relace", 0, 51_000, refused=[{"provider": "Morph", "status": 502}])
+    call(worker, "Novita", 0, 52_000)
+    assert [(row["key"], row["params"]["status"]) for row in notices(worker)] == [("providerSwitchedError", 502), ("providerSwitched", 0)]
+
+
+def test_a_chat_thrown_back_and_forth_is_told_once_a_turn(worker):
+    for provider in ("Morph", "Relace", "Morph", "Relace", "Morph"):
+        call(worker, provider, 0, 50_000)
+    assert len(notices(worker)) == 2 and len(worker.turn_switches) == 4
+
+
+def test_a_switch_that_lost_nothing_or_followed_another_model_is_no_news(worker):
+    call(worker, "Morph", 0, 50_000)
+    call(worker, "Relace", 50_000, 600)  # it had the chat too
+    assert not notices(worker) and worker.turn_cache[-1]["cause"] == ""
+    call(worker, "OpenAI", 0, 50_000, cause="model")
+    assert not notices(worker) and worker.turn_cache[-1]["cause"] == "model"
+
+
+def test_the_line_stands_over_the_answer_it_is_about_not_in_its_middle():
+    from sim_gui.bridge import Bridge
+    from sim_gui.services.store import apply_event
+    session = {"messages": [], "status": "running"}
+    apply_event(session, {"type": "thinking", "payload": "Hm."})
+    apply_event(session, {"type": "content", "payload": "This is "})
+    state = Bridge.tail_delta(session, None)[1]
+    apply_event(session, {"type": "notice", "payload": {"key": "providerSwitched", "before": True, "params": {"from": "Morph", "to": "Relace"}}})
+    apply_event(session, {"type": "content", "payload": "the answer."})
+    blocks = session["messages"][-1]["blocks"]
+    assert [block["type"] for block in blocks] == ["thinking", "notice", "content"] and blocks[-1]["text"] == "This is the answer."
+    # The page is sent both places that changed.
+    assert [index for index, _block in Bridge.tail_delta(session, state)[0]["blocks"]] == [1, 2]

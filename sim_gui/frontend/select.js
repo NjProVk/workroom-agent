@@ -26,7 +26,16 @@ window.InlineSelect = (() => {
     menu.setAttribute("aria-label", trigger.getAttribute("aria-label"));
     const options = [...select.options].filter(option => !option.disabled);
     if (!options.length) return;
+    let group = null;
     const buttons = options.map(option => {
+      const own = option.parentElement.matches("optgroup") ? option.parentElement : null;
+      if (own && own !== group) {
+        const label = document.createElement("div");
+        label.className = "inline-select-group";
+        label.textContent = own.label;
+        menu.append(label);
+      }
+      group = own;
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("role", "option");

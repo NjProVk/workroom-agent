@@ -22,6 +22,9 @@ def when(text):
 
 def cache_of(usage):
     """(from cache, read anew) over a turn's model calls, as the server counted them."""
+    main = ((usage or {}).get("all") or {}).get("main")
+    if isinstance(main, dict):  # every call of the turn; the rows below are only its last forty
+        return int(main.get("cached") or 0), int(main.get("fresh") or 0)
     cache = (usage or {}).get("cache") or {}
     rows = cache.get("rows") or []
     if rows:

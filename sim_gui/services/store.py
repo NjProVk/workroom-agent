@@ -444,6 +444,9 @@ def apply_event(session: dict, event: dict) -> None:
             # One of a group (each try of a waiting request) takes the place of the one before it.
             if block.get("group") and blocks and blocks[-1].get("type") == "notice" and blocks[-1].get("group") == block["group"]:
                 blocks[-1] = block
+            elif payload.get("before") and blocks and blocks[-1]["type"] in {"content", "thinking"}:
+                # About the call whose words are still coming in: over them, not in their middle.
+                blocks.insert(len(blocks) - 1, block)
             else:
                 blocks.append(block)
         else:

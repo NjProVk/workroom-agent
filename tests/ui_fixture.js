@@ -1075,6 +1075,27 @@
         case "channel_docs":
           result = "# Workroom Agent: notification channels of your own";
           break;
+        case "what_if": {
+          // What chats would have cost (Settings -> Connection); window.__fixtureWhatIf: its answer's parts.
+          const own = window.__fixtureWhatIf || {};
+          if (!args.scope) {
+            result = own.choices || { chats: [{ id: "fixture-session", title: "Fixture", project: "C:/work", updated: "2026-12-17" }],
+              projects: [{ project: "C:/work", chats: 1, updated: "2026-12-17" }] };
+            break;
+          }
+          const tokens = own.tokens || { calls: 214, cached: 12300000, fresh: 340000, written: 55000, compactions: 0 };
+          const usd = (row) => (tokens.cached * (row.cache === false ? row.prompt : row.cache_read ?? row.prompt) + tokens.fresh * row.prompt + tokens.written * row.completion) / 1e6;
+          result = { chats: 1, answers: 12, agents: 2, compactions: 1, exact: true, paid: null, tokens, ...own.more,
+            offers: Object.fromEntries((args.offers || []).map((row) => [row.key, row.context && row.context < 100000 ? { small: true }
+              : { usd: usd(row), ...tokens, compactions: row.context && row.context < 300000 ? 3 : 0 }])) };
+          break;
+        }
+        case "model_names":
+          result = { ok: true, models: Object.values(window.__fixturePrices || {}).map((row) => ({ id: row.id, name: row.name })) };
+          break;
+        case "model_price":
+          result = (window.__fixturePrices || {})[args.model] || { ok: false, error: "unknown" };
+          break;
         case "openrouter_endpoints":
           // Who serves a model on OpenRouter (Settings -> Model); a test may set its own answer.
           result = window.__fixtureOpenRouter ? { ok: true, endpoints: window.__fixtureOpenRouter } : {

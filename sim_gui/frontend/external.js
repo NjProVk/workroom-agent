@@ -13,7 +13,7 @@ window.ExternalModels = (function externalModels() {
     ollama: { name: "Ollama", host: "http://127.0.0.1:11434", api_provider: "ollama", access: "tools" },
   };
   return { create(host) {
-    const { state, rpc, t, escape, icon, renderSettings, picker } = host;
+    const { state, rpc, t, escape, icon, renderSettings, picker, whatIf } = host;
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const results = {};
 
@@ -48,9 +48,19 @@ window.ExternalModels = (function externalModels() {
           `<input class="switch" type="checkbox" data-ext="openrouter_fallbacks" data-index="${at()}" ${own()?.openrouter_fallbacks !== false ? "checked" : ""} aria-label="${escape(t("orFallbacks"))}"></div>` };
       const list = picker.markup({ ...binding, model: () => String(row.model || "").trim() }, indexing);
       if (!indexing) picker.bind(binding);
-      return `<div class="ext-routing"><strong>${escape(t("orTitle"))}</strong>${list}</div>` +
+      return `<div class="ext-routing"><strong>${escape(t("orTitle"))}</strong>${list}</div>` + cost(row, index, indexing) +
         select(index, "openrouter_sort", "orSort", [["", t("orSort_balanced")], ["throughput", t("orSort_throughput")],
           ["price", t("orSort_price")], ["latency", t("orSort_latency")]], row.openrouter_sort || "");
+    }
+
+    /* What a chat would have cost with this model (what_if.js), as on the Connection page. */
+    function cost(row, index, indexing) {
+      const own = () => profiles().find((item) => item.id === row.id) || {};
+      const at = () => profiles().findIndex((item) => item.id === row.id);
+      const typedIn = (name) => String(document.querySelector(`[data-ext="${name}"][data-index="${at()}"]`)?.value ?? own()[name] ?? "").trim();
+      const drawn = (name) => () => String(row[name] || "").trim();
+      return whatIf.markup({ id: "ext:" + row.id, model: () => typedIn("model"), host: () => typedIn("host"), provider: () => typedIn("api_provider"),
+        openRouter: () => openRouter(own()) }, indexing, { model: drawn("model"), host: drawn("host"), provider: drawn("api_provider") });
     }
 
     function card(row, index, indexing) {
@@ -69,7 +79,7 @@ window.ExternalModels = (function externalModels() {
         `<div class="field-pair">${input(index, "model", "modelId", row.model, 'list="ext-models-' + index + '"')}` +
         `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : cloudHost(row.host) ? "externalKeyNeeded" : "externalKeyOptional"))}"></div></div>` +
         `<datalist id="ext-models-${index}">${models.map((name) => `<option value="${escape(name)}">`).join("")}</datalist>` +
-        (openRouter(row) ? routingBlock(row, index, indexing) : "") +
+        (openRouter(row) ? routingBlock(row, index, indexing) : cost(row, index, indexing)) +
         `<div class="field-pair">${select(index, "reasoning", "reasoning", [["default", t("externalReasoningDefault")], ["off", t("reasoningOff")], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], row.reasoning || "default")}` +
         select(index, "access", "externalModelAccess", [["none", t("externalAccessNone")], ["read", t("externalAccessRead")], ["tools", t("externalAccessTools")], ["all", t("externalAccessAll")]], row.access || "none") + `</div>` +
         `<div class="setting-field"><label for="ext-description-${index}">${escape(t("externalWhen"))}</label><textarea id="ext-description-${index}" data-ext="description" data-index="${index}" rows="2" maxlength="1200" placeholder="${escape(t("externalWhenPlaceholder"))}">${escape(row.description || "")}</textarea><small>${escape(t("externalWhenHelp"))}</small></div>` +
@@ -151,6 +161,6 @@ window.ExternalModels = (function externalModels() {
       if (card) picker.modelTyped("ext:" + card.dataset.extCard);
     }
 
-    return { page, capture, handle, typed };
+    return { page, capture, handle, typed, cloudHost };
   } };
 })();

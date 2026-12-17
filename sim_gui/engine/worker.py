@@ -22,6 +22,7 @@ _output_lock = threading.Lock()
 
 
 PLANNING_OFF = ("Planning is off for this turn: no separate plan was made. Work out the steps yourself as you go.")
+SWITCH_TOLD = 2000  # tokens lost to another company on OpenRouter that are worth a line in the chat
 CACHE_SLACK = 32  # tokens of a prompt's end that a server never finds in its cache
 STOPPED_ANSWER = ("The user stopped your previous answer before it was finished: the history holds what you had "
                   "written until then.")
@@ -180,10 +181,13 @@ class Worker:
         # compactor too), how many it priced, and the company that served the main agent.
         self.turn_cost = {"usd": 0.0, "calls": 0}
         self.turn_provider = ""
+        self.turn_switches = []
         # Each of this turn's model calls: how much of its prompt came from the server's cache, and
         # what the server held after the agent's last call (None: no call yet in this engine).
         self.turn_cache = []
+        self.turn_tokens = {}
         self.cache_held = None
+        self.cache_provider = ""  # the company on OpenRouter that answered last: the cache is there
         # Of that, the last call's prompt alone, and whether its answer began with reasoning.
         self.cache_prompt, self.cache_reasoned = None, False
         # How fast the server says it wrote the turn's last answer (tokens a second), when it says.
@@ -493,14 +497,31 @@ class Worker:
             else:
                 self.app_notes.append(note)  # told with the next message
 
-    def on_usage(self, usage):
+    def add_tokens(self, usage, who):
+        """Every model call of the turn in its sum, by who made it: the agent itself, its helpers
+        (subagents, answers to them) or a compaction's summary. What a chat would cost elsewhere is
+        counted from these (sim_gui/services/what_if.py); one made after the turn joins the last answer."""
+        prompt, cached = int(usage.get("prompt") or 0), int(usage.get("cached") or 0)
+        row = {"calls": 1, "cached": cached, "fresh": max(0, prompt - cached), "written": int(usage.get("completion") or 0)}
+        if self.meter is None:
+            emit("extra_tokens", {"who": who, **row})
+            return
+        total = self.turn_tokens.setdefault(who, {"calls": 0, "cached": 0, "fresh": 0, "written": 0})
+        for key, value in row.items():
+            total[key] += value
+
+    def on_usage(self, usage, url=None):
         """The server's counts for one model call: the context meter, and how much of the prompt it
         took from its cache (the chat's own agent only; each answer shows it)."""
         self.add_cost(usage.get("cost"))
         self.server_context(usage["prompt"], usage["completion"])
         from sim_gui.engine.subagents import CURRENT_SUBAGENT, SIDE_REQUEST
         from agent_sim.core.summarize import SUMMARIZING
-        if CURRENT_SUBAGENT.get() is not None or SUMMARIZING.get() or SIDE_REQUEST.get():
+        helper = CURRENT_SUBAGENT.get() is not None or SIDE_REQUEST.get()
+        from sim_gui.engine.model_gate import host_key
+        if url is None or host_key(url) == host_key(self.model_host):  # not another model the agent consults
+            self.add_tokens(usage, "summaries" if SUMMARIZING.get() else "helpers" if helper else "main")
+        if helper or SUMMARIZING.get():
             return
         if usage.get("cached") is not None or usage.get("fresh") is not None:
             # What the server held after the last call (its prompt and answer) but did not use now:
@@ -516,6 +537,8 @@ class Worker:
                 lost = 0  # the few tokens a chat template ends a prompt with
             row = {"cached": cached, "fresh": usage.get("fresh") or 0, "lost": lost,
                    "prompt": usage.get("prompt") or 0, "cause": usage.get("cause") or ""}
+            if lost and row["cause"] != "model" and self.switched(usage, lost):
+                row["cause"] = "provider"
             if usage.get("claude_cache"):
                 row["cache_write"] = usage.get("cache_write", 0)
             restored = (usage.get("slot_cache") or {}).get("restored")
@@ -524,10 +547,27 @@ class Worker:
             self.turn_cache.append(row)
         self.turn_speed = usage.get("speed") or self.turn_speed
         self.turn_provider = usage.get("provider") or self.turn_provider
+        self.cache_provider = usage.get("provider") or self.cache_provider
         # Claude caches the input prefix only, not the newly generated output.
         self.cache_held = ((usage.get("cached") or 0) + usage.get("cache_write", 0) if usage.get("claude_cache")
                            else (usage.get("prompt") or 0) + (usage.get("completion") or 0))
         self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
+
+    def switched(self, usage, lost):
+        """OpenRouter gave this request to another company than the last one: the chat's cache stayed
+        there. The chat says so where it happened, with the status the first company refused with;
+        a chat thrown back and forth between the two says it once a turn."""
+        before, now = self.cache_provider, usage.get("provider") or ""
+        if not before or not now or before == now:
+            return False
+        refused = usage.get("refused") or []
+        status = next((row["status"] for row in refused if row["provider"].lower() == before.lower()), 0)
+        told = any((row["from"], row["to"]) == (before, now) for row in self.turn_switches)
+        self.turn_switches.append({"from": before, "to": now, "status": status, "lost": lost})
+        if lost >= SWITCH_TOLD and not told:
+            key = "providerSwitched" + ("429" if status == 429 else "Error" if status else "")
+            emit("notice", {"key": key, "before": True, "params": {"from": before, "to": now, "status": status, "tokens": lost}})
+        return True
 
     def add_cost(self, cost):
         """One model call's price (OpenRouter's figure): the turn's sum while a turn runs, shown as it
@@ -878,7 +918,7 @@ class Worker:
                                               emit("subagent_event", {"id": owner, "event": {"type": "thinking_stopped"}}))
         self.model_host, self.api_key = settings.ollama_host, settings.api_key
         set_main_host(self.model_host)
-        USAGE.listener = lambda _url, usage: self.on_usage(usage)
+        USAGE.listener = lambda url, usage: self.on_usage(usage, url)
         if options.get("turn_timeline", True):
             from sim_gui.engine.model_gate import TIMELINE
             from sim_gui.engine.turn_timeline import TurnTimeline
@@ -1515,8 +1555,10 @@ class Worker:
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
         self.turn_cost = {"usd": 0.0, "calls": 0}
         self.turn_provider = ""
+        self.turn_switches = []
         emit("telemetry", {"cost_turn": None})
         self.turn_cache = []
+        self.turn_tokens = {}
         self.turn_speed = 0
         self.script_notes = []
         if self.timeline is not None:
@@ -1729,9 +1771,11 @@ class Worker:
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),
+                                **({"all": self.turn_tokens} if self.turn_tokens else {}),
                                 # What the turn cost, as OpenRouter counted it, and who served it.
                                 **({"cost": round(self.turn_cost["usd"], 8)} if self.turn_cost["calls"] else {}),
                                 **({"provider": self.turn_provider} if self.turn_provider else {}),
+                                **({"switches": self.turn_switches[:20]} if self.turn_switches else {}),
                                 **({"slips": slips} if slips else {}),
                                 # How many tools the agent called: an answer that reports work after
                                 # none is marked on the page (a model can make such a report up).

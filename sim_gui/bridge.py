@@ -1482,6 +1482,13 @@ class Bridge(QObject):
                 self.reply(identifier, self.terminal_host.rpc(method, args))
             elif method == "chat_stats":
                 self.reply(identifier, self.chat_stats(args))
+            elif method == "what_if":
+                self.reply(identifier, self.what_if(args))
+            elif method == "model_price":
+                # What a model costs where it is not OpenRouter's: by OpenRouter's public list.
+                self.background(identifier, lambda: providers.model_price(str(args.get("model") or "")))
+            elif method == "model_names":
+                self.background(identifier, providers.model_names)
             elif method == "speech_synthesize":
                 from .services import speech
                 values, spoken = self.settings.values, str(args.get("text") or "")
@@ -3999,14 +4006,24 @@ class Bridge(QObject):
                 usage["cost"] = round(float(usage.get("cost") or 0) + float(usd), 8)
                 self.mark(session)
             return
+        if event["type"] == "extra_tokens":
+            # The same for its tokens: in the last answer's sums, by who used them.
+            answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
+            payload = event.get("payload") or {}
+            if answer is not None and payload.get("who") in {"main", "helpers", "summaries"}:
+                total = answer.setdefault("usage", {}).setdefault("all", {}).setdefault(payload["who"], {})
+                for key in ("calls", "cached", "fresh", "written"):
+                    total[key] = int(total.get(key) or 0) + int(payload.get(key) or 0)
+                self.mark(session)
+            return
         if event["type"] == "turn_usage":
             # What this turn read and wrote: shown beside its answer.
             payload = event.get("payload") or {}
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None:
                 answer["usage"] = {key: payload.get(key) for key in ("read", "written", "calls", "exact", "cache", "slips",
-                                                                     "cost", "provider")
-                                   if key not in ("cache", "slips", "cost", "provider") or payload.get(key) is not None}
+                                                                     "cost", "provider", "all", "switches")
+                                   if key in ("read", "written", "calls", "exact") or payload.get(key) is not None}
                 if isinstance(payload.get("tools"), int):
                     answer["usage"]["tools"] = payload["tools"]  # 0: the answer came without one tool call
                 # The model that wrote it, for the statistics by model.
@@ -4357,6 +4374,21 @@ class Bridge(QObject):
             raise ValueError("Statistics are switched off in Settings")
         return chat_stats_service.compute(list(self.sessions.values()), int(args.get("days") or 30),
                                           day=str(args.get("day") or "")[:10] or None)
+
+    def what_if(self, args):
+        """The requests of a chat, of a project's chats or of all of them, counted for other prices
+        (Settings -> Connection); without a choice, what there is to choose from."""
+        from sim_gui.services import what_if
+        scope = str(args.get("scope") or "")
+        rows = list(self.sessions.values())
+        if not scope:
+            return what_if.choices(rows)
+        if scope == "chat":
+            rows = [self.session(args["id"])]
+        elif scope == "project":
+            rows = [row for row in rows if row.get("project") == args.get("project") and not row.get("temporary")]
+        offers = [row for row in (args.get("offers") or [])[:300] if isinstance(row, dict)]
+        return what_if.compute(rows, offers, int(self.settings.values.get("compact_trigger_percent") or 80) / 100)
 
     def close(self):
         from sim_gui.services.proxy_relay import RELAY

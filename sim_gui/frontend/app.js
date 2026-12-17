@@ -482,9 +482,15 @@
     const precision = String(usage.quantization || "").toUpperCase();
     const cost = costs.answerCost(message);
     const lines = [t("providerChipTitle").replace("{provider}", usage.provider)];
+    // OpenRouter gave a request to another company than the one before it: the chat's cache stayed there.
+    const switches = usage.switches || [];
+    const names = switches.length ? [switches[0].from, ...switches.map((row) => row.to)] : [];
+    for (const row of switches) lines.push(`${row.from} → ${row.to}${row.status ? ` (${row.status})` : ""}: ` + t("providerSwitchLost").replace("{tokens}", formatNumber(row.lost)));
+    if (switches.length) lines.push(t("providerSwitchHint"));
     if (precision) lines.push(t("precisionTitle").replace("{precision}", precision));
     if (cost && !cost.exact) lines.push(t("costEstimatedTitle"));
-    return `<small class="provider-chip" title="${escape(lines.join("\n"))}">${escape([usage.provider, precision].filter(Boolean).join(" · "))}</small>`;
+    const served = names.length > 3 ? `${names[0]} → … → ${names.at(-1)}` : names.join(" → ") || usage.provider;
+    return `<small class="provider-chip${switches.length ? " switched" : ""}" title="${escape(lines.join("\n"))}">${escape([served, precision].filter(Boolean).join(" · "))}</small>`;
   }
   function answerExtras(message, context) {
     return toolsChip(message) + providerChip(message) + cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
@@ -819,6 +825,8 @@
     server.timer = setTimeout(pollServer, server.misses > 2 ? 15000 : wanted ? 1500 : 4000);
   }
 
+  // One "~" is a sign of its own ("~5 min … ~10 min"); only "~~words~~" is struck through.
+  marked.use({ tokenizer: { del: (source) => (source.startsWith("~~") ? false : undefined) } });
   const markdownCache = new Map();
   /* A file path with a space in an image or a link (![shot](C:\Users\me\Agent Sim\shot.png)) is
      not one to Markdown, which then shows the line as it was written: the path goes in <...>, as
@@ -1130,6 +1138,7 @@
     plural,
     duration,
     time: messageTime,
+    number: formatNumber,
     endTime,
     callTime,
     tick: tickCalls,
@@ -1162,8 +1171,11 @@
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup });
   // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
-  const providerPicker = ProviderPicker.create({ state, rpc, t, escape, icon, toast });
-  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker });
+  const providerPicker = ProviderPicker.create({ state, rpc, t, escape, icon, toast, money: costs.money, whatIf: () => whatIf });
+  // What a chat would have cost with the provider and the model set in Settings.
+  const whatIf = WhatIf.create({ state, rpc, t, escape, icon, money: costs.money, picker: providerPicker,
+    cloudHost: (address) => externals.cloudHost(address) });
+  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker, whatIf });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
@@ -1176,7 +1188,7 @@
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage });
-  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, captureSettings, picker: providerPicker });
+  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });

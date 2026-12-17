@@ -234,6 +234,21 @@ def with_overrides(httpx, request, body):
     return httpx.Request(request.method, request.url, headers=headers, json=body, extensions=request.extensions), body
 
 
+def ask_route(request):
+    """OpenRouter tells which companies refused a request before the one that answered only when asked to."""
+    if (request.url.host or "").lower() in {"openrouter.ai", "www.openrouter.ai"}:
+        request.headers["X-OpenRouter-Metadata"] = "enabled"
+
+
+def refused_by(data):
+    """The companies OpenRouter tried before the one that answered, with their HTTP status (429: too
+    many requests)."""
+    routed = data.get("openrouter_metadata") if isinstance(data, dict) else None
+    rows = routed.get("attempts") if isinstance(routed, dict) else None
+    return [{"provider": str(row.get("provider") or "")[:80], "status": row["status"]} for row in (rows if isinstance(rows, list) else [])
+            if isinstance(row, dict) and isinstance(row.get("status"), int) and row["status"] >= 400][:5]
+
+
 def usage_of(data):
     """Tokens the server says it holds for one answer: the prompt it read and what it wrote, and,
     where it says so, how much of the prompt came from its cache ("cached") and how much it read
@@ -270,6 +285,9 @@ def usage_of(data):
             found["cache_write"] = written
         if isinstance(data.get("provider"), str) and data["provider"].strip():
             found["provider"] = data["provider"].strip()[:80]
+        refused = refused_by(data)
+        if refused:
+            found["refused"] = refused
         return found
     return None
 
@@ -453,6 +471,7 @@ class StreamState:
         self.content = ""
         self.acting = False
         self.usage = None
+        self.refused = []
         self.url = url
         # Whose call, why its cache may be gone, and when it was sent; then when its first byte,
         # its reasoning and its answer came (the turn's timeline).
@@ -467,7 +486,7 @@ class StreamState:
         if self.usage and self.url is not None and not self.reported:
             self.reported = True
             reasoned = bool(self.reasoning) or self.content.lstrip().startswith("<think>")
-            USAGE.report(self.url, {**self.usage, "reasoned": reasoned}, self.meta)
+            USAGE.report(self.url, {**self.usage, "reasoned": reasoned, **({"refused": self.refused} if self.refused else {})}, self.meta)
 
     def mark(self, name, now):
         self.marks.setdefault(name + "_start", now)
@@ -485,6 +504,7 @@ class StreamState:
             try:
                 data = json.loads(line[5:])
                 usage = usage_of(data)
+                self.refused = refused_by(data) or self.refused  # may come in a piece after the usage
                 if usage:
                     # A server may count one call in two events (Strata: the timings with the
                     # answer's last piece, then the usage on its own) or in every piece as it
@@ -865,6 +885,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
             request, body = with_overrides(httpx, request, json.loads(request.content) if request.content else None)
         except ValueError:
             pass
+        ask_route(request)
         meta = facts(body)
         queued = time.time()
         release = gate.acquire() if gate else (lambda: None)
@@ -910,6 +931,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         if streamed:
             # Raw bytes are spliced, so the body must arrive uncompressed.
             request.headers["Accept-Encoding"] = "identity"
+        ask_route(request)
         remember(request, body)
         meta = facts(body)
         queued = time.time()

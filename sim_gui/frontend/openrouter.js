@@ -5,7 +5,7 @@
 window.OpenRouterSettings = (function openRouterSettings() {
   "use strict";
   return { create(host) {
-    const { state, t, escape, icon, field, toggle, captureSettings, picker } = host;
+    const { state, t, escape, icon, field, toggle, captureSettings, picker, whatIf } = host;
 
     /* Whether the model's address is OpenRouter's (chosen, or recognised by its address). */
     function active(draft = state.settingsDraft) {
@@ -16,15 +16,23 @@ window.OpenRouterSettings = (function openRouterSettings() {
     const binding = { id: "main", model, row: () => state.settingsDraft, capture: captureSettings,
       after: () => toggle("openrouter_fallbacks", "orFallbacks", "orFallbacksHelp") };
 
-    /* The section on the page; nothing while the model is not on OpenRouter. */
+    /* What a chat would have cost with this model, wherever it runs (what_if.js). */
+    const typedIn = (name) => String(document.querySelector(`[data-setting="${name}"]`)?.value ?? state.settingsDraft[name] ?? "").trim();
+    const cost = (indexing) => whatIf.markup({ id: "main", main: true, model, host: () => typedIn("ollama_host"),
+      provider: () => typedIn("api_provider"), openRouter: () => active() }, indexing,
+    { model: () => String(state.settingsDraft.model || "").trim(), host: () => String(state.settingsDraft.ollama_host || ""),
+      provider: () => state.settingsDraft.api_provider });
+
+    /* The section on the page; of OpenRouter's own only while the model is there. */
     function section(indexing = false) {
-      if (!active()) return "";
+      if (!active()) return cost(indexing);
       // While the page is being made its fields are not on it yet: the model is the draft's.
       const drawn = { ...binding, model: () => String(state.settingsDraft.model || "").trim() };
       const list = picker.markup(drawn, indexing);
       if (!indexing) picker.bind(binding);
+      const sum = cost(indexing);
       return `<h4 class="settings-subheading" id="openrouter-routing">${icon("globe")}${escape(t("orTitle"))}</h4>` +
-        `<p class="settings-description">${escape(t("orHelp"))}</p>` + list +
+        `<p class="settings-description">${escape(t("orHelp"))}</p>` + list + sum +
         field("openrouter_sort", "orSort", "orSortHelp", [["", t("orSort_balanced")], ["throughput", t("orSort_throughput")],
           ["price", t("orSort_price")], ["latency", t("orSort_latency")]]) +
         // Claude and Qwen cache only where the request asks them to.

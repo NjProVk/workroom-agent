@@ -22,6 +22,8 @@ window.ProviderPicker = (function providerPicker() {
     let typing = 0, dragged = null;
 
     const COLUMNS = [
+      // What a chat the user picked would have come to with each company (what_if.js).
+      { key: "what_if", label: "wiColumn", best: "low", money: true, show: (value, digits) => (value ? "≈ " + host.money(value, digits) : t("orFree")) },
       { key: "prompt", label: "orColInput", best: "low", money: true, show: money },
       { key: "cache_read", label: "orColCache", best: "low", money: true, show: money },
       { key: "completion", label: "orColOutput", best: "low", money: true, show: money },
@@ -33,8 +35,10 @@ window.ProviderPicker = (function providerPicker() {
     /* Dollars per million tokens. A column has as many digits as its most exact price needs, so the
        prices under each other compare at a glance. */
     function money(value, digits) {
-      return value === 0 ? t("orFree") : value.toFixed(digits);
+      return value === 0 ? t("orFree") : value.toLocaleString(state.settings.language || "en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
     }
+    /* Sums of a chat: cents, and more digits only where the cheapest is less than ten of them. */
+    const sumDigits = (low) => (low >= 0.1 || !low ? 2 : low >= 0.01 ? 3 : 4);
     function digitsFor(values) {
       const exact = (value) => (String(Number(value.toFixed(value < 0.01 ? 4 : value < 1 ? 3 : 2))).split(".")[1] || "").length;
       return Math.max(2, ...values.filter(Boolean).map(exact));
@@ -82,12 +86,15 @@ window.ProviderPicker = (function providerPicker() {
 
     function table(binding, endpoints) {
       const id = binding.id, { sort, down } = view(id);
-      const columns = COLUMNS.filter((column) => endpoints.some((row) => known(row[column.key])));
+      // In a narrow window a chat's sum stands for the prices it is made of.
+      const summed = endpoints.some((row) => known(row.what_if));
+      const columns = COLUMNS.filter((column) => endpoints.some((row) => known(row[column.key])))
+        .map((column) => (summed && ["prompt", "completion"].includes(column.key) ? { ...column, fold: 1 } : column));
       const best = {}, digits = {}, most = Math.max(0, ...endpoints.map((row) => Number(row.context) || 0));
       for (const column of columns) {
         const values = endpoints.filter((row) => known(row[column.key])).map((row) => Number(row[column.key]));
         const low = Math.min(...values), high = Math.max(...values);
-        if (column.money) digits[column.key] = digitsFor(values);
+        if (column.money) digits[column.key] = column.key === "what_if" ? sumDigits(low) : digitsFor(values);
         if (column.best && low !== high) best[column.key] = column.best === "low" ? low : high;
       }
       const head = (key, label, fold) => `<th class="${key === "name" ? "pp-company" : "pp-number"}${fold ? ` pp-fold-${fold}` : ""}" scope="col"` +
@@ -106,7 +113,8 @@ window.ProviderPicker = (function providerPicker() {
             const mark = !known(raw) ? "none" : value === best[column.key] ? "best"
               : column.key === "uptime" ? (value < 95 ? "bad" : value < 99 ? "warn" : "")
                 : column.key === "context" && value < most / 2 ? "warn" : "";
-            return `<td class="pp-number${column.fold ? ` pp-fold-${column.fold}` : ""} ${mark}">${known(raw) ? escape(column.show(value, digits[column.key])) : "—"}</td>`;
+            const note = column.key === "what_if" && row.what_if_note ? ` title="${escape(row.what_if_note)}"` : "";
+            return `<td class="pp-number${column.fold ? ` pp-fold-${column.fold}` : ""} ${mark}"${note}>${known(raw) ? escape(column.show(value, digits[column.key])) : "—"}</td>`;
           }).join("") + `</tr>`;
       }).join("");
       return `<div class="pp-scroll"><table><thead><tr><th class="pp-pick"></th>${head("name", "orColCompany")}` +
@@ -122,9 +130,11 @@ window.ProviderPicker = (function providerPicker() {
       return `<button type="button" class="pp-add" data-pp-add="${escape(tag)}">${icon("plus")}${escape(t("orAddTag").replace("{tag}", tag))}</button>`;
     }
 
+    const dressed = (model, endpoints) => (host.whatIf && endpoints.length ? host.whatIf().dress(model, endpoints) : endpoints);
+
     function inner(binding) {
       const id = binding.id, model = binding.model(), list = lists.get(listKey(id, model));
-      const endpoints = list?.endpoints || [], { query, precision } = view(id);
+      const endpoints = dressed(model, list?.endpoints || []), { query, precision } = view(id);
       const precisions = [...new Set(endpoints.map(precise).filter(Boolean))].sort();
       const shown = rowsShown(id, endpoints).length;
       const failure = list?.error ? (t("orError_" + list.error) === "orError_" + list.error ? list.error : t("orError_" + list.error)) + (list.detail ? `: ${list.detail}` : "") : "";
@@ -186,6 +196,7 @@ window.ProviderPicker = (function providerPicker() {
         lists.set(key, { endpoints: before?.endpoints || [], error: "network", detail: error.message });
       }
       draw(id);
+      host.whatIf?.().draw();
     }
 
     /* The model's ID is being typed: what was shown belongs to another model already. */
@@ -201,6 +212,7 @@ window.ProviderPicker = (function providerPicker() {
       binding.row().openrouter_order = [...new Set(tags)];
       state.settingsTouched = true;
       draw(id);
+      host.whatIf?.().draw();
     }
     const toggle = (id, tag, on) => {
       const rest = order(bindings.get(id)).filter((item) => item !== tag);
@@ -330,6 +342,8 @@ window.ProviderPicker = (function providerPicker() {
       draw(id);
     });
 
-    return { markup, modelTyped, bind: (binding) => bindings.set(binding.id, binding) };
+    const rowsOf = (id) => lists.get(listKey(id, bindings.get(id)?.model() || ""))?.endpoints || [];
+    return { markup, modelTyped, redraw: (id) => draw(id), rows: rowsOf, order: (id) => (bindings.get(id)?.row() ? order(bindings.get(id)) : []),
+      bind: (binding) => bindings.set(binding.id, binding) };
   } };
 })();

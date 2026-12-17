@@ -246,3 +246,13 @@ def test_the_field_clicked_after_the_address_was_edited_has_the_focus(page):  # 
         page.wait_for_timeout(150)
         assert page.evaluate(focus) == "setting-api_key"
     expect(page.locator('#openrouter-routing')).to_be_visible()
+
+
+def test_one_tilde_is_not_a_strikethrough(page):  # noqa: F811
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.evaluate("""() => { const message = window.__fixture.session.messages.at(-1); message.complete = true;
+      message.blocks = [{type: 'content', text: 'Займёт ~5 минут, потом ещё ~10 минут. ~/work и ~/home. ~~Старое~~ новое.'}]; window.__fixture.emit(); }""")
+    answer = page.locator('.message.assistant .markdown').last
+    expect(answer).to_contain_text("Займёт ~5 минут, потом ещё ~10 минут. ~/work и ~/home. Старое новое.")
+    expect(answer.locator('del')).to_have_count(1)
+    expect(answer.locator('del')).to_have_text("Старое")

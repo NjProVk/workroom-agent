@@ -139,8 +139,10 @@ window.ChatCosts = (function chatCosts() {
     /* Dollars as people read them: cents and more with two decimals, a fraction of a cent with
        three significant digits. */
     const formats = new Map();
-    function money(usd) {
+    function money(usd, digits) {
       const language = state.settings.language || "en";
+      // Sums under each other in a table: as many decimals in each.
+      if (digits != null) return usd.toLocaleString(language, { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
       const small = Math.abs(usd) < 1;
       const key = language + (small ? ":s" : ":l");
       if (!formats.has(key))

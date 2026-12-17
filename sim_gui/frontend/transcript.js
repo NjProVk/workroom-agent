@@ -536,7 +536,7 @@ window.Transcript = (() => {
       } else {
         let label = block.key ? t(block.key) : block.text || "";
         // Numbers the words take: how long a waiting request waits, which try it is.
-        if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, String(value));
+        if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
         const text = label + (block.key && block.detail ? " — " + block.detail : "");
         if (node.textContent !== text) node.textContent = text;
       }

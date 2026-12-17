@@ -23,6 +23,16 @@ All notable changes to Workroom Agent are listed here. The format follows
 - “Refresh models” in Settings → Connection lists the models of the server typed there, whichever it
   is, to pick from. “OpenAI-compatible” is a provider there too.
 - The same table for each of the other models on OpenRouter.
+- “Don't know what it will cost?” under that table, and for every other provider (Settings → Connection,
+  and each of the other models): pick a chat, a project or all of them, and see what it would have cost
+  there. On OpenRouter each company gets its own sum in the table; elsewhere the model's public prices are
+  used, or ones typed by hand; other models can be put beside it. Its requests are counted one by one: the
+  subagents, what came from the cache, the compactions a smaller context would force, and the higher
+  price of a long request. Every answer keeps these figures in full from now on.
+- When OpenRouter gives a chat to another company in the middle of it, the chat says so: from whom to
+  whom, why (the first one answered 429, or with another error) and how much was read anew, because the
+  cache stayed with the first one. The answer's mark names both companies, and the lost cache is no
+  longer put down to “another chat, a subagent or a restart”.
 - Schemes, the team mode (Settings → Experimental): the start block leads a team. Linked blocks write
   to each other with `ask_block` and wait for the answer (a busy block takes messages in turn; a wait
   that would close a circle is refused with the reason); each block can have helpers of its own —
@@ -105,6 +115,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The chat stays where the reader scrolled to: with the middle button, with a finger, and with the
   smallest turn of the wheel, which the next words used to undo. The wheel over a list inside the chat
   does not stop the chat from following its end.
+- A single “~” in an answer (“~5 min … ~10 min”) no longer strikes through what stands between two of
+  them; `~~words~~` still does.
 - A long list of tool calls folds from anywhere in it: its row stays at the top of the view.
 - Settings → Connection: the field clicked, or reached with Tab, after the address was edited has the
   focus; the page used to be drawn anew under the click.

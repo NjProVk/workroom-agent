@@ -42,7 +42,7 @@ def test_the_companies_are_compared_by_a_press_on_a_column(page):  # noqa: F811
     assert shown(page)[:4] == [row["tag"] for row in ROWS[:4]]
     # The best of each column stands out; the price of the cache has its own column.
     best = page.locator('[data-pp-row] .best').evaluate_all("cells => cells.map((cell) => [cell.closest('tr').dataset.ppRow, cell.textContent])")
-    assert ["inferact", "0.034"] in best and ["sail/fp4/us", "0.0006"] in best and ["modelrun/fp4", "0.22"] in best and ["inferact", "155"] in best
+    assert ["inferact", "0,034"] in best and ["sail/fp4/us", "0,0006"] in best and ["modelrun/fp4", "0,22"] in best and ["inferact", "155"] in best
     expect(page.locator('[data-pp-row="feather/fp8"]')).to_contain_text("без вызова инструментов")
     expect(page.locator('[data-pp-row="feather/fp8"] .warn')).to_have_text("262K")
     page.locator('.pp-scroll').evaluate("node => { node.scrollTop = 300; }")

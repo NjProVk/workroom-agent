@@ -117,6 +117,18 @@ def _number(value):
     return number if number == number else None  # NaN stays out
 
 
+def _per_million(pricing: dict) -> dict:
+    """Prices per million tokens: in, out, read from the cache, written to it (None: not charged
+    apart), and the steps at which a longer request costs more ("from": its length in tokens)."""
+    def prices(row):
+        values = ((name, _number(row.get(part))) for name, part in (
+            ("prompt", "prompt"), ("completion", "completion"), ("cache_read", "input_cache_read"), ("cache_write", "input_cache_write")))
+        return {name: None if value is None else round(value * 1_000_000, 4) for name, value in values}
+    steps = [{"from": int(_number(row.get("min_prompt_tokens"))), **prices(row)} for row in pricing.get("overrides") or []
+             if isinstance(row, dict) and _number(row.get("min_prompt_tokens"))]
+    return {**prices(pricing), **({"steps": steps} if steps else {})}
+
+
 def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> dict:
     """The companies OpenRouter routes one model to, for Settings -> Model: each one's tag (what the
     request's provider.order and provider.only take), name, quantization, context, price per million
@@ -146,10 +158,6 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
         if not isinstance(row, dict) or not str(row.get("tag") or "").strip():
             continue
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
-        # Per million tokens: in, out, read from the cache, written to it (None: not charged apart).
-        per_token = {name: _number(pricing.get(part)) for name, part in (
-            ("prompt", "prompt"), ("completion", "completion"),
-            ("cache_read", "input_cache_read"), ("cache_write", "input_cache_write"))}
         speed = row.get("throughput_last_30m") if isinstance(row.get("throughput_last_30m"), dict) else {}
         delay = row.get("latency_last_30m") if isinstance(row.get("latency_last_30m"), dict) else {}
         parameters = row.get("supported_parameters")
@@ -157,11 +165,67 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
             "tag": str(row["tag"]).strip(), "name": str(row.get("provider_name") or "")[:80],
             "quantization": str(row.get("quantization") or "")[:20],
             "context": int(_number(row.get("context_length")) or 0),
-            **{part: None if value is None else round(value * 1_000_000, 4) for part, value in per_token.items()},
+            **_per_million(pricing),
             "uptime": _number(row.get("uptime_last_30m")), "throughput": _number(speed.get("p50")),
             "latency": _number(delay.get("p50")),
             "tools": "tools" in parameters if isinstance(parameters, list) else None})
     return {"ok": True, "endpoints": endpoints}
+
+
+MODELS_AGE = 6 * 3600  # how long OpenRouter's list of models serves, in seconds
+_models: dict = {"at": 0.0, "rows": []}
+
+
+def _plain(name: str) -> str:
+    """A model's name without what servers write differently: "claude-opus-5-5-20260401",
+    "anthropic/claude-opus-5.5:beta" and "Claude-Opus-5.5" are one."""
+    name = str(name or "").lower().replace("\\", "/").rsplit("/", 1)[-1].split(":")[0]
+    name = re.sub(r"\.gguf$", "", name)
+    name = re.sub(r"[-_@]20\d\d-?\d\d-?\d\d$", "", name)
+    return re.sub(r"[^a-z0-9]+", "-", name).strip("-")
+
+
+def _public_models(timeout: float = 12.0) -> dict | None:
+    """OpenRouter's public list of models into _models, asked for once in a while; what went wrong, if it did."""
+    import time
+
+    if not _models["rows"] or time.time() - _models["at"] > MODELS_AGE:
+        request = urllib.request.Request(OPENROUTER + "/models", headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
+        try:
+            with KEYED.open(request, timeout=timeout) as answer:
+                data = json.loads(answer.read(20_000_000))
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": "network", "detail": str(getattr(exc, "reason", exc))[:200]}
+        _models.update(at=time.time(), rows=[row for row in data.get("data") or [] if isinstance(row, dict) and row.get("id")])
+    return None
+
+
+def model_names() -> dict:
+    """The models there are public prices for, to pick one from."""
+    return _public_models() or {"ok": True, "models": [{"id": row["id"], "name": str(row.get("name") or row["id"])[:120]} for row in _models["rows"]]}
+
+
+def model_price(model: str) -> dict:
+    """A model's prices per million tokens by OpenRouter's public list, which has the makers' own
+    prices for their models: {"ok", "id", "name", "context", and those of _per_million}. Only the
+    list is asked for; the model looked for is not told to anyone."""
+    failed = _public_models()
+    if failed:
+        return failed
+    wanted = _plain(model)
+    rows = [row for row in _models["rows"] if wanted and _plain(row["id"]) == wanted]
+    if not rows:
+        # A local file's name says more than the model's ("qwen4-35b-a3b-ud-q6_k_xl"): the longest
+        # listed name it begins with.
+        near = [row for row in _models["rows"] if len(_plain(row["id"])) >= 6 and wanted.startswith(_plain(row["id"]) + "-")]
+        longest = max((len(_plain(row["id"])) for row in near), default=0)
+        rows = [row for row in near if len(_plain(row["id"])) == longest]
+    if not rows:
+        return {"ok": False, "error": "unknown"}
+    # The same model may be listed free (with limits) and paid: the price is the paid one's.
+    paid = [row for row in rows if _number((row.get("pricing") or {}).get("prompt"))] or rows
+    return {"ok": True, "id": paid[0]["id"], "name": str(paid[0].get("name") or "")[:120], "context": int(_number(paid[0].get("context_length")) or 0),
+            **_per_million(paid[0].get("pricing") or {})}
 
 
 def detect_provider(url: str, timeout: float = 1.5) -> str:
