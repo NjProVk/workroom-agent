@@ -148,16 +148,17 @@ def test_the_mode_menu_picks_the_research_profile(page):  # noqa: F811
     expect(picks).to_have_count(6)
     expect(page.locator('#popover [data-action="research-profile-pick"].selected')).to_have_attribute('data-id', 'general')
     page.locator('#popover [data-action="research-profile-pick"][data-id="tech"]').click()
-    assert wait_call(page, "save_settings", lambda args: "research_profile" in args) == {"research_profile": "tech"}
     # Back in the Mode menu, the row names the profile now in use.
     row = page.locator('#popover [data-action="research-profile-menu"]')
     expect(row).to_be_visible()
     name = page.evaluate("window.__fixtureTranslations.ru.researchProfile_tech")
     expect(row).to_contain_text(name)
+    # It is this chat's (test_chat_mode_page.py): Settings keep the one a new chat starts with.
+    assert not page.evaluate("window.__fixture.calls.some((c) => c.method === 'save_settings' && 'research_profile' in c.args)")
     row.click()
     page.locator('#popover [data-action="research-manage"]').click()
     expect(page.locator('[data-research-page]')).to_be_visible()
-    expect(page.locator('[data-action="research-profile"].active')).to_have_attribute('data-id', 'tech')
+    expect(page.locator('[data-action="research-profile"].active')).to_have_attribute('data-id', 'general')
 
 
 def test_the_notebook_dialog_shows_both_notebooks(page):  # noqa: F811
