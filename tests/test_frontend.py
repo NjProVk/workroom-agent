@@ -927,7 +927,8 @@ def test_the_mode_menu_holds_planning_research_and_the_prompt(page):
     expect(page.locator('#popover .mode-menu [data-action="toggle-research"]')).to_have_attribute('aria-checked', 'false')
     plan.click()
     expect(plan).to_have_attribute('aria-checked', 'false')
-    assert page.evaluate('window.__fixture.settings.planning_enabled') is False
+    # For this chat: Settings stay as they are for the others (test_chat_mode_page.py).
+    assert page.evaluate("window.__fixture.calls.filter((c) => c.method === 'chat_mode').at(-1).args.mode") == {"planning_enabled": False}
     # A plan switched off is nothing "on": the button's tip says it, its number does not count it.
     expect(button.locator('.mode-count')).to_have_count(0)
     expect(button).to_have_attribute('title', re.compile('Без плана'))

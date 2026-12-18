@@ -175,13 +175,20 @@ def test_a_chat_with_the_users_own_server_goes_through_the_proxy(tmp_path, trap,
 
 # The ways a command usually asks the web, each with an address of its own.
 PYTHON = f'"{sys.executable}" -c "import urllib.request as u; u.urlopen(\'http://python.test/\', timeout=8)"'
-WAYS = {"python.test": ("& " if os.name == "nt" else "") + PYTHON}
-if shutil.which("curl"):
-    WAYS["curl.test"] = ("curl.exe" if os.name == "nt" else "curl") + " -s -m 8 http://curl.test/"
-if os.name == "nt":
-    WAYS.update({"page.test": "Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 http://page.test/ | Out-Null",
-                 "rest.test": "Invoke-RestMethod -TimeoutSec 8 http://rest.test/ | Out-Null",
-                 "client.test": "(New-Object Net.WebClient).DownloadString('http://client.test/') | Out-Null"})
+
+
+def ways_for(powershell):
+    ways = {"python.test": ("& " if powershell else "") + PYTHON}
+    if shutil.which("curl"):
+        ways["curl.test"] = ("curl.exe" if os.name == "nt" else "curl") + " -s -m 8 http://curl.test/"
+    if powershell and os.name == "nt":
+        ways.update({"page.test": "Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 http://page.test/ | Out-Null",
+                     "rest.test": "Invoke-RestMethod -TimeoutSec 8 http://rest.test/ | Out-Null",
+                     "client.test": "(New-Object Net.WebClient).DownloadString('http://client.test/') | Out-Null"})
+    return ways
+
+
+WAYS = ways_for(os.name == "nt")  # an agent's command: PowerShell on Windows, sh elsewhere
 
 
 def came_through(trap):
@@ -206,22 +213,25 @@ def test_the_console_tab_goes_through_the_proxy_and_this_computer_does_not(tmp_p
     near.seen = []
     threading.Thread(target=near.serve_forever, daemon=True).start()
     console = terminal.Terminal(tmp_path)
+    # The console's shell, as the app picks it: pwsh on a Linux runner that has it too.
+    powershell = terminal.shell_command()[1] == "powershell"
+    ways = ways_for(powershell)
     try:
         # The shell is open already when the proxy is switched on: it takes it with its next command.
-        console.run("$kept = 'here'" if os.name == "nt" else "kept=here")["done"].wait(30)
+        console.run("$kept = 'here'" if powershell else "kept=here")["done"].wait(30)
         proxies.set_console(terminal, [row(trap, "console")])
         here = f"http://127.0.0.1:{near.server_port}/here"
         local = f"Invoke-WebRequest -UseBasicParsing {here} | Out-Null" if os.name == "nt" else f"curl -s {here}"
-        for command in (*WAYS.values(), local):
+        for command in (*ways.values(), local):
             console.run(command)
         deadline = time.monotonic() + 60
         while not near.seen and time.monotonic() < deadline:
             time.sleep(0.1)
-        assert came_through(trap) == set(WAYS) and near.seen == ["/here"]
+        assert came_through(trap) == set(ways) and near.seen == ["/here"]
         # Switched off again, the same shell goes without it, and has kept what was set in it.
         trap.seen.clear()
         proxies.set_console(terminal, [row(trap, "console", enabled=False)])
-        last = console.run("\"$kept [$env:HTTP_PROXY]\"; " + WAYS["python.test"] if os.name == "nt" else 'echo "$kept [$HTTP_PROXY]"; ' + WAYS["python.test"])
+        last = console.run(("\"$kept [$env:HTTP_PROXY]\"; " if powershell else 'echo "$kept [$HTTP_PROXY]"; ') + ways["python.test"])
         last["done"].wait(30)
         assert trap.url not in last["output"] and "here [" in last["output"] and not trap.seen
     finally:

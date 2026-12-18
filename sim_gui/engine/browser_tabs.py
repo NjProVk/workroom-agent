@@ -18,14 +18,18 @@ AGENT = "workroom/agent"  # in a call's _meta: the subagent that makes it (none:
 DONE = "workroom/done"    # with browser_close: the subagent has ended, the app closes its tabs
 
 
-def call_meta():
-    """The _meta of the MCP call being served; {} outside of one (the app's own view)."""
+def serving():
+    """The MCP call being served; None outside of one (the app's own view, the server's end)."""
     try:
         from mcp.server.lowlevel.server import request_ctx
-        meta = request_ctx.get().meta
+        return request_ctx.get()
     except (ImportError, LookupError):
-        return {}
-    return getattr(meta, "model_extra", None) or {}
+        return None
+
+
+def call_meta():
+    """The _meta of the MCP call being served; {} outside of one."""
+    return getattr(getattr(serving(), "meta", None), "model_extra", None) or {}
 
 
 class Turn(asyncio.Lock):
@@ -188,9 +192,10 @@ class Own:
 
     async def close(self):
         session = self._session
-        if not session.agent:
+        # Outside a call the server ends: session.agent is only who called last, and the browser goes too.
+        if not session.agent or serving() is None:
             await session.close()
-        elif session.browser.browser_started:
+        elif session.browser is not None and session.browser.browser_started:
             await session.leave(ended=bool(call_meta().get(DONE)))
 
 

@@ -160,6 +160,7 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
         speed = row.get("throughput_last_30m") if isinstance(row.get("throughput_last_30m"), dict) else {}
         delay = row.get("latency_last_30m") if isinstance(row.get("latency_last_30m"), dict) else {}
+        first = _number(delay.get("p50"))  # milliseconds to the first token
         parameters = row.get("supported_parameters")
         endpoints.append({
             "tag": str(row["tag"]).strip(), "name": str(row.get("provider_name") or "")[:80],
@@ -167,7 +168,7 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
             "context": int(_number(row.get("context_length")) or 0),
             **_per_million(pricing),
             "uptime": _number(row.get("uptime_last_30m")), "throughput": _number(speed.get("p50")),
-            "latency": _number(delay.get("p50")),
+            "latency": None if first is None else first / 1000,
             "tools": "tools" in parameters if isinstance(parameters, list) else None})
     return {"ok": True, "endpoints": endpoints}
 

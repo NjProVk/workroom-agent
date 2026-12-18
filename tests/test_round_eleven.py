@@ -26,7 +26,7 @@ class Answer(io.BytesIO):
 ENDPOINTS = {"data": {"id": "meta-llama/llama-3.3-70b-instruct", "endpoints": [
     {"provider_name": "DeepInfra", "tag": "deepinfra/turbo", "quantization": "fp8", "context_length": 131072,
      "pricing": {"prompt": "0.0000001", "completion": "0.00000032"}, "uptime_last_30m": 100,
-     "throughput_last_30m": {"p50": 88.5}, "latency_last_30m": {"p50": 0.41}, "supported_parameters": ["tools", "temperature"]},
+     "throughput_last_30m": {"p50": 88.5}, "latency_last_30m": {"p50": 410}, "supported_parameters": ["tools", "temperature"]},
     {"provider_name": "Groq", "tag": "groq", "quantization": "unknown", "context_length": "131072",
      "pricing": {"prompt": "0", "completion": "0"}, "uptime_last_30m": None, "throughput_last_30m": None,
      "supported_parameters": ["temperature"]},
@@ -46,7 +46,8 @@ def test_openrouter_names_the_companies_of_a_model_with_their_tags_and_prices(mo
     assert asked[0].get_header("Authorization") == "Bearer sk-or-1"
     assert answer["ok"] and [row["tag"] for row in answer["endpoints"]] == ["deepinfra/turbo", "groq"]
     first, second = answer["endpoints"]
-    # Per million tokens, as OpenRouter's pages show prices; speed and latency only with a key.
+    # Per million tokens, as OpenRouter's pages show prices; speed and latency only with a key. The
+    # first token comes in milliseconds and is kept in seconds.
     assert (first["prompt"], first["completion"], first["throughput"], first["latency"], first["tools"]) == (0.1, 0.32, 88.5, 0.41, True)
     assert (second["prompt"], second["context"], second["uptime"], second["throughput"], second["tools"]) == (0, 131072, None, None, False)
     # Without a key the question goes out without one.

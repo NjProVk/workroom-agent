@@ -43,9 +43,7 @@ window.ExternalModels = (function externalModels() {
       const at = () => profiles().findIndex((item) => item.id === row.id);
       const binding = { id: "ext:" + row.id, row: own, capture,
         model: () => String(document.querySelector(`[data-ext="model"][data-index="${at()}"]`)?.value ?? own()?.model ?? "").trim(),
-        request: () => ({ profile: { ...own() } }),
-        after: () => `<div class="setting-toggle"><span><strong>${escape(t("orFallbacks"))}</strong><small>${escape(t("orFallbacksHelp"))}</small></span>` +
-          `<input class="switch" type="checkbox" data-ext="openrouter_fallbacks" data-index="${at()}" ${own()?.openrouter_fallbacks !== false ? "checked" : ""} aria-label="${escape(t("orFallbacks"))}"></div>` };
+        request: () => ({ profile: { ...own() } }) };
       const list = picker.markup({ ...binding, model: () => String(row.model || "").trim() }, indexing);
       if (!indexing) picker.bind(binding);
       return `<div class="ext-routing"><strong>${escape(t("orTitle"))}</strong>${list}</div>` + cost(row, index, indexing) +

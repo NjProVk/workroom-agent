@@ -22,7 +22,8 @@ window.ResearchSettings = (function researchSettings() {
   const SERVICE_TEXT = ["method", "kind", "headers", "body", "results", "title", "link", "snippet", "date", "freshness", "lang", "rate"];
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer, settingsModal, modeMenu, toast, panelEmpty } = host;
+    const { state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer, settingsModal, modeMenu, toast, panelEmpty,
+      chatMode, chooseMode } = host;
     const $ = (selector) => document.querySelector(selector);
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const results = {};
@@ -192,7 +193,7 @@ window.ResearchSettings = (function researchSettings() {
 
     /* The Mode menu's list of profiles: chosen there, a profile applies from the next message. */
     function menu(anchor = $("#mode-button")) {
-      const current = active(state.settings);
+      const current = active({ ...state.settings, ...chatMode() });
       popover(anchor, `<div class="prompt-menu research-menu"><button class="menu-item menu-back" data-action="mode-menu">${icon("arrow-left")}<span>${escape(t("back"))}</span></button>` +
         `<div class="menu-label">${escape(t("researchProfiles"))}</div>` +
         list(state.settings).map((row) =>
@@ -327,7 +328,7 @@ window.ResearchSettings = (function researchSettings() {
           menu();
           return true;
         case "research-profile-pick":
-          state.settings = await rpc("save_settings", { research_profile: data.id });
+          await chooseMode({ research_profile: data.id });
           renderComposer();
           modeMenu();
           return true;

@@ -3,11 +3,11 @@
    the order they are asked. One picker for the chat's own model (openrouter.js) and for each of the
    other models (external.js); each says through its binding where the choice is kept.
 
-   A binding: { id, model(), row(), capture(), request(), after() }
-     row       the object that holds openrouter_order
+   A binding: { id, model(), row(), capture(), request(), mark() }
+     row       the object that holds openrouter_order and openrouter_fallbacks
      capture   takes the page's fields into the draft, before a part of the page is drawn anew
      request   what else the app needs to ask OpenRouter (an other model's own key)
-     after     markup under the chosen ones (what to do when none of them can answer) */
+     mark      what says that what to do when none of the chosen ones can answer is not as it comes */
 window.ProviderPicker = (function providerPicker() {
   "use strict";
   const TAG = /^[a-z0-9][a-z0-9._/-]{0,80}$/;
@@ -28,10 +28,15 @@ window.ProviderPicker = (function providerPicker() {
       { key: "cache_read", label: "orColCache", best: "low", money: true, show: money },
       { key: "completion", label: "orColOutput", best: "low", money: true, show: money },
       { key: "throughput", label: "orColSpeed", best: "high", show: (value) => String(Math.round(value)), fold: 1 },
-      { key: "latency", label: "orColLatency", best: "low", show: (value) => `${value < 10 ? value.toFixed(1) : Math.round(value)} ${t("secondsShort")}`, fold: 2 },
+      { key: "latency", label: "orColLatency", best: "low", show: (value) => `${seconds(value)} ${t("secondsShort")}`, fold: 2 },
       { key: "context", label: "orColContext", best: "", show: size, fold: 1 },
       { key: "uptime", label: "orColUptime", best: "", show: (value) => `${Math.floor(value)}%`, fold: 2 },
     ];
+    /* Seconds to the first token: hundredths under one, tenths under ten. */
+    function seconds(value) {
+      const digits = value < 1 ? 2 : value < 10 ? 1 : 0;
+      return value.toLocaleString(state.settings.language || "en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
     /* Dollars per million tokens. A column has as many digits as its most exact price needs, so the
        prices under each other compare at a glance. */
     function money(value, digits) {
@@ -68,8 +73,17 @@ window.ProviderPicker = (function providerPicker() {
             `<b>${index + 1}</b><span>${escape(row?.name || tag)}</span>${detail ? `<small>${escape(detail)}</small>` : ""}` +
             `<button type="button" data-pp-remove="${escape(tag)}" tabindex="-1" title="${escape(t("orRemove"))}" aria-label="${escape(t("orRemove"))}: ${escape(tag)}">${icon("close")}</button></span>`;
         }).join("") +
-        `</div>${tags.length > 1 ? `<button type="button" class="pp-clear" data-pp-clear>${escape(t("orClear"))}</button>` : ""}</div>` +
-        (binding.after ? binding.after() : "");
+        `</div>${tags.length > 1 ? `<button type="button" class="pp-clear" data-pp-clear>${escape(t("orClear"))}</button>` : ""}${fallbacks(binding)}</div>`;
+    }
+    /* What OpenRouter does when none of the chosen ones can answer (the request's allow_fallbacks): both
+       ways said, under the chosen ones it is about. */
+    function fallbacks(binding) {
+      const others = binding.row().openrouter_fallbacks !== false, group = `pp-fallbacks-${binding.id}`;
+      const way = (value, label) => `<label class="pp-way"><input type="radio" name="${escape(group)}" data-pp-fallbacks="${value}"` +
+        `${(value === "on") === others ? " checked" : ""}><span>${escape(t(label))}</span></label>`;
+      return `<div class="pp-fallbacks" role="radiogroup" aria-label="${escape(t("orFallbacksWhen"))}">` +
+        `<span class="pp-order-label">${escape(t("orFallbacksWhen"))}</span>${way("on", "orFallbacksOthers")}${way("off", "orFallbacksError")}` +
+        `<small>${escape(t("orFallbacksParam")).replace("{name}", "<code>allow_fallbacks</code>")}</small>${binding.mark?.() || ""}</div>`;
     }
 
     function rowsShown(id, endpoints) {
@@ -261,7 +275,13 @@ window.ProviderPicker = (function providerPicker() {
     on("change", (event, id) => {
       const target = event.target;
       if (target.dataset.orTag) toggle(id, target.dataset.orTag, target.checked);
-      else if (target.hasAttribute("data-pp-precision")) {
+      else if (target.dataset.ppFallbacks) {
+        const binding = bindings.get(id);
+        binding.capture?.();
+        binding.row().openrouter_fallbacks = target.dataset.ppFallbacks === "on";
+        state.settingsTouched = true;
+        draw(id);
+      } else if (target.hasAttribute("data-pp-precision")) {
         view(id).precision = target.value;
         draw(id, true);
       } else if (!target.hasAttribute("data-pp-search")) return; // a setting of the page itself

@@ -107,6 +107,9 @@ LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra
                 # Permission rules are pushed to running engines ("deny always" on a card, Settings),
                 # and so are the local addresses the agent may reach.
                 "permission_allow", "permission_ask", "permission_deny", "web_allow_hosts"}
+# What the composer's Mode menu chooses for one chat (its "mode"), over Settings: a chat that chose
+# nothing follows them, and another chat never sees it.
+CHAT_MODE = {"planning_enabled": bool, "deep_research": bool, "research_profile": str, "active_system_prompt": str}
 # What push_permissions sends to running engines when it changes.
 PUSHED_RULES = ("permission_allow", "permission_ask", "permission_deny", "web_allow_hosts")
 # A turn ended by these is the network's or the model server's fault: it may be tried again.
@@ -1611,6 +1614,11 @@ class Bridge(QObject):
                 if process:
                     process.write({"type": "answer", "id": question["id"], "value": args.get("value")})
                 self.reply(identifier, True)
+            elif method == "chat_mode":
+                session = self.session(args["id"])
+                session["mode"] = {**(session.get("mode") or {}), **self.chat_mode(args.get("mode"))}
+                self.mark(session, True)
+                self.reply(identifier, session["mode"])
             elif method == "permission":
                 session = self.session(args["id"])
                 if args.get("mode") not in {"default", "plan", "acceptEdits", "bypassPermissions"}:
@@ -2064,6 +2072,18 @@ class Bridge(QObject):
         except Exception as exc:
             self.reply(identifier, error=str(exc))
 
+    def chat_mode(self, mode):
+        """A chat's own choice in the Mode menu, checked: what is not one is refused."""
+        if not isinstance(mode, dict) or not mode or not set(mode) <= set(CHAT_MODE):
+            raise ValueError("Invalid chat mode")
+        for key, value in mode.items():
+            if not isinstance(value, CHAT_MODE[key]) or (CHAT_MODE[key] is str and len(value) > 80):
+                raise ValueError(f"Invalid {key}")
+        own = {row.get("id") for row in self.settings.values.get("research_profiles") or [] if isinstance(row, dict)}
+        if "research_profile" in mode and mode["research_profile"] not in research.PROFILE_IDS | own:
+            raise ValueError("Unknown research profile")
+        return dict(mode)
+
     def chosen_options(self, session, args):
         """What an engine is started with, before the chat's own place is added (place_options): the
         settings, what the message or the chat chose, and a scheme's block's own."""
@@ -2073,6 +2093,9 @@ class Bridge(QObject):
         # a check's fix, a phone's or a schedule's message) names no mode or model: the chat keeps its
         # own, never the app-wide ones, which could be laxer than what the user chose for this chat.
         chosen = (session or {}).get("options") or {}
+        # The chat's own planning and deep research; a chat not made yet brings what was chosen for it.
+        own = {**((session or {}).get("mode") or {}), **(self.chat_mode(args["mode"]) if args.get("mode") else {})}
+        current.update({key: value for key, value in own.items() if key not in PAGE_ONLY})
         if args.get("model"):
             current["model"] = str(args["model"])
         else:
@@ -2169,6 +2192,8 @@ class Bridge(QObject):
             fresh = draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
             branch = self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary and worktrees.top(project) else None
             session = self.store.create(branch["path"] if branch else project, self.settings.public(), fresh)
+            if args.get("mode"):
+                session["mode"] = self.chat_mode(args["mode"])
             if branch:
                 session["worktree"] = branch
             session["workspace_id"] = space
@@ -2290,7 +2315,7 @@ class Bridge(QObject):
         process.send({"type": "command" if text.startswith("/") and not goal and not skill and not own else "send", "text": prompt,
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
-                      "planning": bool(self.settings.values.get("planning_enabled", True)),
+                      "planning": bool(current.get("planning_enabled", True)),
                       # None: a turn the app starts itself keeps the system prompt the chat has.
                       "system_prompt": str(args["system_prompt"] or "")[:20000] if "system_prompt" in args else None,
                       "steering_wait": bool(self.settings.values.get("steering_wait", True)),
@@ -3264,6 +3289,8 @@ class Bridge(QObject):
                      description=self.settings.text("forkDescription").replace("{title}", title)[:120])
         if source.get("temporary"):
             child["temporary"] = True
+        if source.get("mode"):
+            child["mode"] = dict(source["mode"])
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
                           if key in (source.get("stats") or {})}
         runtime, origin = self.settings.directory / "runtime" / child["id"], self.settings.directory / "runtime" / source["id"]
@@ -3559,7 +3586,8 @@ class Bridge(QObject):
         if not text:
             return
         if not self.settings.values.get("background_auto_continue", True):
-            apply_event(session, {"type": "notice", "payload": {"key": "backgroundDone", "detail": payload.get("detail") or ""}})
+            key = "backgroundSubagentDone" if payload.get("key") == "backgroundSubagentDone" else "backgroundDone"
+            apply_event(session, {"type": "notice", "payload": {"key": key, "detail": payload.get("detail") or ""}})
             if session["status"] == "idle":
                 apply_event(session, {"type": "turn_finished"})
             self.mark(session, True)

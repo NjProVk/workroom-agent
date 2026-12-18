@@ -235,6 +235,24 @@ def test_a_working_subagent_reads_the_users_message_after_its_tool_call(tmp_path
 
 
 @ENGINE
+def test_a_subagent_left_in_the_background_tells_the_agent_when_it_ends(tmp_path, api):  # noqa: F811
+    """The agent answered "we go on once it is done": the subagent's end reaches the app as a background
+    command's does, and the next turn starts with its report."""
+    delegating(api, background=True)
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions", extra_options=SUBAGENTS)
+    try:
+        client.send(type="send", text="Delegate a task", planning=False)
+        while (row := client.until({"question", "background_done"}, timeout=120))["type"] == "question":
+            client.send(type="answer", id=row["payload"]["id"], value="y")
+        assert any(event["type"] == "turn_finished" for event in client.seen)  # it had answered before
+        done = row["payload"]
+        assert done["key"] == "backgroundSubagentDone" and done["detail"] == "Live worker"
+        assert done["text"].startswith("[Background task ") and "Live worker" in done["text"] and "completed" in done["text"]
+    finally:
+        client.close()
+
+
+@ENGINE
 def test_a_message_taken_back_or_sent_too_late_never_reaches_the_subagent(tmp_path, api):  # noqa: F811
     delegating(api)
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions", extra_options=SUBAGENTS)

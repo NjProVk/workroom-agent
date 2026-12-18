@@ -68,6 +68,22 @@ def test_the_console_keeps_its_state_between_commands(tmp_path):
 
 
 @SHELL
+def test_what_the_open_shell_is_told_is_not_lost_with_a_command_that_does_not_parse(tmp_path, monkeypatch):
+    from sim_gui.services import terminal as console
+    shell = Terminal(tmp_path)
+    try:
+        run(shell, "echo ready")
+        # Settings -> Proxies changed meanwhile: the shell is told with the next command, a broken one.
+        monkeypatch.setitem(console.EXTRA_ENV, "WORKROOM_TOLD", "yes")
+        monkeypatch.setattr(console, "SETUP", "$global:workroomSetup = 'done'")
+        run(shell, "if (" if POWERSHELL else "if then")
+        shown = run(shell, "\"$env:WORKROOM_TOLD $workroomSetup\"" if POWERSHELL else 'echo "$WORKROOM_TOLD done"')
+        assert shown["output"].strip() == "yes done"
+    finally:
+        shell.close()
+
+
+@SHELL
 def test_a_long_command_is_stopped_and_the_shell_starts_again(tmp_path):
     terminal = Terminal(tmp_path)
     try:

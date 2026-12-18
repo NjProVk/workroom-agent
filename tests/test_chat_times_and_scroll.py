@@ -295,3 +295,20 @@ def test_what_is_typed_while_a_new_chat_opens_is_in_it(page):  # noqa: F811
     expect(page.locator('#prompt')).to_have_value("Fix")
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
     expect(page.locator('#prompt')).to_have_value("For the old chat")
+
+
+def test_a_long_list_folds_from_a_row_a_little_below_the_top(page):  # noqa: F811
+    """Its row stays in sight while the list goes by, not glued to the view's edge: what goes by
+    above it is hidden under the band it leaves."""
+    running_chat(page)
+    page.wait_for_function("""() => {
+      document.querySelectorAll('.work-group, .tool-sequence').forEach((node) => { node.open = true; });
+      return document.querySelector('.tool-sequence[open]')?.getBoundingClientRect().height > 1000;
+    }""", polling=200)
+    gap = page.evaluate("""() => {
+      const scroller = document.querySelector('.conversation-scroll'), list = document.querySelector('.tool-sequence[open]');
+      scroller.scrollTop += list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 300;
+      const row = list.querySelector(':scope > .sequence-summary');
+      return [row.getBoundingClientRect().top - scroller.getBoundingClientRect().top, getComputedStyle(row, '::before').height];
+    }""")
+    assert abs(gap[0] - 8) <= 1 and gap[1] == "8px", gap

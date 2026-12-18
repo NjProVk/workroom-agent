@@ -131,9 +131,33 @@ def test_a_subagent_neither_closes_nor_restarts_the_browser_of_the_others(chat, 
         assert await chat.tabs("one") != ["main"]  # a blank tab of its own again
         # The main agent's close is the browser's, as before.
         await chat.ask("", "browser_close")
+        # With none running, a subagent starts it (without a window: a Linux runner has no display).
+        assert (await chat.ask("one", "browser_init", headless=True))["status"] == "success"
         await chat.ask("one", "browser_navigate", url=f"{site}/again")
         assert "again" in str(await chat.at("one"))
     asyncio.run(run())
+
+
+class Ending:
+    """The server's session as the server ends: a subagent made the last call."""
+
+    def __init__(self, started):
+        self.agent, self.done = "one", []
+        self.browser = None if started is None else type("Browser", (), {"browser_started": started})()
+
+    async def close(self):
+        self.done.append("browser")
+
+    async def leave(self, ended=False):
+        self.done.append("tabs")
+
+
+@pytest.mark.parametrize("started", [True, False, None], ids=["running", "stopped", "closed"])
+def test_the_browser_ends_with_its_server_whoever_called_last(started):
+    from sim_gui.engine.browser_tabs import Own
+    session = Ending(started)
+    asyncio.run(Own(session).close())
+    assert session.done == ["browser"]
 
 
 def test_an_ended_subagents_tab_closes_and_one_continued_is_where_it_was(chat, site):

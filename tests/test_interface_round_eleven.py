@@ -112,7 +112,7 @@ def test_openrouter_shows_who_serves_the_model_and_the_choice_is_saved(page):  #
     expect(page.locator('[data-pp-chip]')).to_have_count(3)
     expect(page.locator('[data-pp-chip="groq"]')).to_contain_text('3')
     page.locator('[data-setting="openrouter_sort"]').select_option("throughput")
-    page.locator('[data-setting="openrouter_fallbacks"]').uncheck()
+    page.locator('.pp-order [data-pp-fallbacks="off"]').check()
     page.locator('[data-action="save-settings"]').click()
     page.wait_for_function("window.__fixture.calls.some((c) => c.method === 'save_settings' && c.args.openrouter_order)")
     saved = [row for row in calls(page, "save_settings") if "openrouter_order" in row][-1]

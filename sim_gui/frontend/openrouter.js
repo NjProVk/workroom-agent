@@ -5,7 +5,7 @@
 window.OpenRouterSettings = (function openRouterSettings() {
   "use strict";
   return { create(host) {
-    const { state, t, escape, icon, field, toggle, captureSettings, picker, whatIf } = host;
+    const { state, t, escape, icon, field, toggle, changedMark, captureSettings, picker, whatIf } = host;
 
     /* Whether the model's address is OpenRouter's (chosen, or recognised by its address). */
     function active(draft = state.settingsDraft) {
@@ -14,7 +14,7 @@ window.OpenRouterSettings = (function openRouterSettings() {
     /* The model as typed in its field (the draft until the field is left, or when it is not on screen). */
     const model = () => String(document.querySelector('[data-setting="model"]')?.value ?? state.settingsDraft.model ?? "").trim();
     const binding = { id: "main", model, row: () => state.settingsDraft, capture: captureSettings,
-      after: () => toggle("openrouter_fallbacks", "orFallbacks", "orFallbacksHelp") };
+      mark: () => changedMark("openrouter_fallbacks", state.settingsDraft.openrouter_fallbacks !== false) };
 
     /* What a chat would have cost with this model, wherever it runs (what_if.js). */
     const typedIn = (name) => String(document.querySelector(`[data-setting="${name}"]`)?.value ?? state.settingsDraft[name] ?? "").trim();

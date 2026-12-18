@@ -55,7 +55,38 @@ def foreground_only(manager, owner):
                                                         metadata=tool.metadata)
 
 
-def attach_subagents(mode, options: dict, emit, outputs, context_limit=None, extra_tools=()):
+def tell_when_done(manager, finished):
+    """A subagent the main agent left running in the background: its end is told as a background
+    command's is (Worker.subagent_finished), unless the main agent has read its result by then. The
+    engine itself only keeps the result for subagent_output, and an agent that answered "we go on
+    once it is done" would wait for the user."""
+    original_wait, original_output = manager._wait, manager.output
+
+    async def wait(self, job, operation, background):
+        before = job.get("monitor")
+        answer = await original_wait(job, operation, background)
+        monitor = job.get("monitor")
+        if monitor is not None and monitor is not before:
+            job["told"] = False
+
+            def ended(task, job=job):
+                if not task.cancelled() and task.exception() is None and not job.get("told"):
+                    job["told"] = True
+                    finished(job, task.result())
+            monitor.add_done_callback(ended)
+        return answer
+
+    def output(self, identifier):
+        answer = original_output(identifier)
+        job = self.jobs.get(identifier) or {}
+        if job.get("status") not in (None, "running"):
+            job["told"] = True  # read by the agent: nothing to tell
+        return answer
+    manager._wait = MethodType(wait, manager)
+    manager.output = MethodType(output, manager)
+
+
+def attach_subagents(mode, options: dict, emit, outputs, context_limit=None, extra_tools=(), finished=None):
     register_tool_hook()
     managers, owners, pending, seen = [], {}, [mode], set()
     while pending:
@@ -80,6 +111,8 @@ def attach_subagents(mode, options: dict, emit, outputs, context_limit=None, ext
             from sim_gui.engine.team_tools import helper_definitions
             manager.definitions = {**manager.definitions, **helper_definitions(options["scheme_team"])}
         limits(manager, options)
+        if finished is not None:
+            tell_when_done(manager, finished)
         manager.set_enabled(bool(options.get("subagents_enabled")))
         native, mcp = split_tools(manager.tools)
         manager.tools = (native if options.get("subagents_allow_tools", True) else []) + (mcp if options.get("subagents_allow_mcp") else [])

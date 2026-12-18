@@ -20,6 +20,7 @@
     settings: { language: "en", theme: "light", font_size: 15 },
     sessions: [],
     current: null,
+    draftMode: {}, // what the Mode menu chose for the chat the next message makes
     model: "",
     permission: "default",
     attachments: [],
@@ -1169,7 +1170,7 @@
   const setMarkup = Transcript.markup;
   const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
-    renderComposer, renderSettings, settingsModal, setMarkup });
+    renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
   // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
   const providerPicker = ProviderPicker.create({ state, rpc, t, escape, icon, toast, money: costs.money, whatIf: () => whatIf });
   // What a chat would have cost with the provider and the model set in Settings.
@@ -1177,7 +1178,7 @@
     cloudHost: (address) => externals.cloudHost(address) });
   const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker, whatIf });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
-    settingsModal, modeMenu, toast, panelEmpty });
+    settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
@@ -1188,7 +1189,7 @@
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage });
-  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, captureSettings, picker: providerPicker, whatIf });
+  const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
@@ -2154,6 +2155,7 @@
     state.archive = false;
     state.model = state.settings.model || "";
     state.permission = state.settings.permission_mode;
+    state.draftMode = {};
     restoreDraft();
     closePopover();
     renderSidebar();
@@ -2423,7 +2425,8 @@
     const key = [draftKey(), state.model, state.permission].join("|"), now = performance.now();
     if (warmed.key === key && now - warmed.at < 30000) return;
     warmed = { key, at: now };
-    rpc("warm", { id: state.current?.id, model: state.model, permission_mode: state.permission }).catch(() => {});
+    rpc("warm", { id: state.current?.id, model: state.model, permission_mode: state.permission,
+      ...(state.current ? {} : { mode: state.draftMode }) }).catch(() => {});
   }
 
   /* fresh: the message starts a chat of its own, whichever chat is open. */
@@ -2446,10 +2449,13 @@
         images: state.images,
         files: state.files.map(({ name, data }) => ({ name, data })),
         system_prompt: prompts.active()?.text || "",
+        // What the Mode menu chose before the chat was made.
+        ...(fresh || !state.current ? { mode: state.draftMode } : {}),
         // A console opened in this new chat goes to the chat this message makes.
         terminal_draft: state.current ? "" : oldDraftKey,
       });
       if (!state.current) terminalPage.adopt(oldDraftKey, session.id);
+      if (fresh || !state.current) state.draftMode = {};
       state.lastSent = { ...written, session: session.id };
       state.sentHistory = [...(state.sentHistory || []), text].slice(-100);
       state.historyIndex = -1;
@@ -2568,12 +2574,31 @@
     placeToasts();
   }
 
+  /* What the Mode menu chose for the open chat, or for the one the next message makes: its own over
+     Settings, which a chat that chose nothing follows. Another chat never sees it. */
+  function chatMode() {
+    const values = state.settings;
+    return { planning_enabled: values.planning_enabled !== false, deep_research: !!values.deep_research,
+      research_profile: values.research_profile || "general", active_system_prompt: values.active_system_prompt || "",
+      ...(state.current ? state.current.mode : state.draftMode) };
+  }
+  async function chooseMode(change) {
+    const chat = state.current;
+    if (!chat) {
+      state.draftMode = { ...state.draftMode, ...change };
+      return;
+    }
+    chat.mode = await rpc("chat_mode", { id: chat.id, mode: change });
+    if (state.current?.id === chat.id) state.current.mode = chat.mode;
+  }
+
   /* What the Mode button and its menu show. Planning and deep research belong to the agent mode. */
   function modeState() {
+    const chosen = chatMode();
     return {
       agent: (state.current?.options?.mode || state.settings.mode) === "agent",
-      plans: state.settings.planning_enabled !== false,
-      researching: !!state.settings.deep_research,
+      plans: chosen.planning_enabled !== false,
+      researching: !!chosen.deep_research,
       role: prompts.active(),
     };
   }
@@ -2592,7 +2617,7 @@
           // What the research is for: the profile, chosen here or in Settings -> Deep research.
           (mode.researching
             ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
-              `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active(state.settings)))}</small></span>${icon("chevron-right")}</button>`
+              `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
             : "") +
           `<div class="menu-separator"></div>`
         : "") +
@@ -3368,7 +3393,7 @@
       ["panel-right", t("shortcutDetails"), key("details"), () => toggleDetails()],
       chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
       chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
-      ["plan", t(state.settings.planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
+      ["plan", t(chatMode().planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
       ...permissions.map(([mode, label, ic]) => [ic, `${t("palettePermission")}: ${t(label)}`, "", () => clickAction("set-permission", { value: mode })]),
       ["cpu", t("paletteModel"), "", () => modelMenu($("#model-button"))],
       chat && ["edit", t("rename"), "", () => clickAction("session-edit", { id: chat.id })],
@@ -4440,6 +4465,8 @@
           // Where a git project's new chats work: its folder, a branch of their own, or one their workspace shares.
           field("worktree_mode", "worktreeMode", "worktreeModeHelp", [
             ["off", t("worktreeOff")], ["chat", t("worktreeChat")], ["shared", t("worktreeShared")]]) +
+          // What a new chat starts with; the composer's Mode menu changes it for one chat.
+          toggle("planning_enabled", "planningDefault", "planningDefaultHelp") +
           `<div class="field-pair">` +
           field("model_context_tokens", "contextLimit", "contextLimitHelp", null, "number") +
           field("max_tool_concurrency", "concurrency", "", null, "number") +
@@ -5684,18 +5711,18 @@
         // From the Mode menu (which stays open, its switch flipped) or the command palette.
         case "toggle-planning": {
           const open = modeMenuOpen();
-          state.settings = await rpc("save_settings", { planning_enabled: state.settings.planning_enabled === false });
+          await chooseMode({ planning_enabled: !chatMode().planning_enabled });
           renderComposer();
           if (open) modeMenu();
           break;
         }
         case "toggle-research": {
           const open = modeMenuOpen();
-          state.settings = await rpc("save_settings", { deep_research: !state.settings.deep_research });
+          await chooseMode({ deep_research: !chatMode().deep_research });
           renderComposer();
           // In the Mode menu its switch shows the change; from elsewhere (the palette) a notice says it.
           if (open) modeMenu();
-          else toast(t(state.settings.deep_research ? "researchTurnedOn" : "researchTurnedOff"), false, "research");
+          else toast(t(chatMode().deep_research ? "researchTurnedOn" : "researchTurnedOff"), false, "research");
           break;
         }
         case "toggle-change-card":

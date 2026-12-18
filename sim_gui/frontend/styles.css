@@ -4887,9 +4887,6 @@ textarea.tall.prose {
   margin: 12px 0 18px;
   font-size: calc(12px * var(--text-scale, 1));
 }
-.provider-picker > .setting-toggle {
-  margin: 0;
-}
 .pp-none {
   margin: 0;
   color: var(--muted);
@@ -4904,6 +4901,37 @@ textarea.tall.prose {
 .pp-order-label {
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
+}
+/* What to do when none of the chosen ones can answer: a line of the chosen ones' own, not a setting row. */
+.pp-fallbacks {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 10px;
+}
+.pp-fallbacks > :not(.pp-order-label) {
+  grid-column: 2;
+  justify-self: start;
+}
+.pp-way {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pp-way input {
+  margin: 0;
+}
+.pp-fallbacks small {
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+}
+.pp-fallbacks code {
+  font-size: inherit;
+}
+.pp-fallbacks .setting-changed {
+  margin: 0;
 }
 .pp-chips {
   display: flex;
@@ -5414,13 +5442,31 @@ td.pp-pick {
 }
 
 /* The row that folds an open list stays at the top of the view while the list goes by, so a long
-   one folds from anywhere in it; a list inside a list stops under the row it belongs to. */
+   one folds from anywhere in it; a list inside a list stops under the row it belongs to. It stops a
+   little below the view's edge, and what goes by above it is hidden under the band it leaves. */
+.messages {
+  --stuck-gap: 8px;
+}
 .work-group[open] > .work-summary,
 .tool-sequence[open] > .sequence-summary,
 .tool-block[open] > .tool-summary {
   position: sticky;
-  top: var(--stuck, 0px);
+  top: calc(var(--stuck, 0px) + var(--stuck-gap, 0px));
   z-index: 3;
+}
+.work-group[open] > .work-summary::before,
+.tool-sequence[open] > .sequence-summary::before,
+.tool-block[open] > .tool-summary::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: var(--stuck-gap, 0px);
+  background: linear-gradient(var(--tool-call-bg, var(--panel)), var(--tool-call-bg, var(--panel))), var(--bg);
+  pointer-events: none;
+}
+.work-group[open] > .work-summary::before {
+  background: var(--bg);
 }
 .tool-sequence[open] > .sequence-summary,
 .tool-block[open] > .tool-summary {
@@ -5453,15 +5499,15 @@ td.pp-pick {
   --under: calc(var(--stuck, 0px) + 43px);
 }
 .sequence-body > .tool-block > .tool-summary {
-  top: var(--under);
+  top: calc(var(--under) + var(--stuck-gap, 0px));
 }
 .work-group,
 .tool-sequence,
 .tool-block {
-  scroll-margin-top: var(--stuck, 0px);
+  scroll-margin-top: calc(var(--stuck, 0px) + var(--stuck-gap, 0px));
 }
 .sequence-body > .tool-block {
-  scroll-margin-top: var(--under);
+  scroll-margin-top: calc(var(--under) + var(--stuck-gap, 0px));
 }
 /* When a call was made and ended, beside how it went. */
 .tool-time {

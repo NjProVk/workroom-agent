@@ -44,6 +44,9 @@ while ($true) {
   if ($null -eq $__line) { break }
   try { $__request = $__line | ConvertFrom-Json } catch { continue }
   $__code = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($__request.code))
+  if ($__request.told) {
+    try { . ([scriptblock]::Create([System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($__request.told)))) | Out-Null } catch {}
+  }
   $global:LASTEXITCODE = 0
   $__errors = $Error.Count
   $__failed = $false
@@ -104,6 +107,10 @@ def shell_command(kind="auto"):
 EXTRA_ENV: dict = {}
 SETUP = ""
 NO_SETUP = "try { [Net.WebRequest]::DefaultWebProxy = [Net.WebRequest]::GetSystemWebProxy() } catch {}"
+
+
+def encoded(text):
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
 
 class Terminal:
@@ -259,10 +266,12 @@ class Terminal:
             entry = self.queue.pop(0)
             self.current = entry
             entry["started"], entry["cwd"] = time.time(), self.cwd
-            code = "\n".join(filter(None, (self.changes(), entry["command"])))
-            code = base64.b64encode(code.encode("utf-8")).decode("ascii")
-            line = (json.dumps({"id": entry["id"], "code": code}) if self.family == "powershell"
-                    else f"{entry['id']} {code}") + "\n"
+            told, command = self.changes(), entry["command"]
+            if self.family == "powershell":
+                # PowerShell runs nothing of a block that does not parse: what it is told goes on its own.
+                line = json.dumps({"id": entry["id"], "code": encoded(command), "told": encoded(told)}) + "\n"
+            else:
+                line = f"{entry['id']} {encoded(chr(10).join(filter(None, (told, command))))}\n"
             process = self.process
         self.on_event({"kind": "start", "id": entry["id"], "cwd": entry["cwd"]})
         try:

@@ -7,7 +7,7 @@ window.PromptLibrary = (function promptLibrary() {
     "refresh", "eye", "cpu", "chat", "spark", "terminal", "globe", "plan", "agents", "lock", "files"];
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft, renderComposer,
-      renderSettings, settingsModal } = host;
+      renderSettings, settingsModal, chatMode, chooseMode, field } = host;
     const $ = (selector) => document.querySelector(selector);
     // The prompt open in the settings editor: a copy, applied to the draft with Done.
     let editing = null;
@@ -30,7 +30,7 @@ window.PromptLibrary = (function promptLibrary() {
     }
     const find = (id, values) => library(values).find((row) => row.id === id) || null;
     const active = () => {
-      const row = find(state.settings.active_system_prompt || "");
+      const row = find(chatMode().active_system_prompt || "");  // the open chat's own, or Settings'
       return row?.kind === "system" ? row : null;
     };
     const home = () => library().filter((row) => row.kind === "task" && row.home).slice(0, 6);
@@ -65,7 +65,7 @@ window.PromptLibrary = (function promptLibrary() {
 
     async function choose(id) {
       closePopover();
-      state.settings = await rpc("save_settings", { active_system_prompt: id });
+      await chooseMode({ active_system_prompt: id });
       renderComposer();
       toast(id ? `${t("systemPrompt")}: ${active()?.name || id}` : t("systemPromptOff"));
     }
@@ -107,6 +107,9 @@ window.PromptLibrary = (function promptLibrary() {
         return `<div class="prompt-section-head"><div><h4>${escape(t(kind === "system" ? "systemPrompts" : "taskPrompts"))}</h4>` +
           `<small>${escape(t(kind === "system" ? "systemPromptsHelp" : "taskPromptsHelp"))}</small></div>` +
           `<button class="btn" data-action="prompt-new" data-kind="${kind}">${icon("plus")}${escape(t("promptNew"))}</button></div>` +
+          // The one a new chat starts with; the composer's Mode menu changes it for one chat.
+          (kind === "system" ? field("active_system_prompt", "promptDefault", "promptDefaultHelp",
+            [["", t("noSystemPrompt")], ...rows.filter((row) => row.kind === "system").map((row) => [row.id, row.name])]) : "") +
           fresh + `<div class="prompt-list">${rows.filter((row) => row.kind === kind).map((row) => card(row, draft)).join("")}</div>`;
       };
       const changed = (draft.hidden_prompts || []).length || (draft.custom_prompts || []).some((row) => builtins().some((item) => item.id === row.id));

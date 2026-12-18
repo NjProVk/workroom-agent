@@ -246,6 +246,22 @@ class Worker:
         else:
             emit("background_done", {"task_id": task.id, "text": text, "detail": detail})
 
+    def subagent_finished(self, job, report):
+        """A subagent the agent left in the background has ended: told as a background command's end
+        (background_finished), with its report."""
+        if self.shutting_down:
+            return
+        name = str(job.get("name") or job.get("id") or "")
+        text = f"[Background task {job.get('id')} has finished: the subagent {name} you left in the background.]\n{report}"
+        if self.control is not None and self.control.running:
+            if self.steering_wait:
+                self.hold(text)
+            else:
+                self.control.push_inject(text)
+            emit("notice", {"key": "backgroundSubagentDone", "detail": name})
+        else:
+            emit("background_done", {"task_id": str(job.get("id") or ""), "text": text, "detail": name, "key": "backgroundSubagentDone"})
+
     @staticmethod
     def switched_off(options):
         """Tools switched off (Settings, a scheme block's MCP tools) as deny rules: the engine reloads
@@ -998,7 +1014,8 @@ class Worker:
         asking = options.get("subagents_can_ask") or options.get("subagents_parent_answers")
         self.subagent_managers = attach_subagents(self.model, options, self.event, self.outputs,
                                                   context_limit=lambda: self.control.ctx_limit,
-                                                  extra_tools=[self.desk.tool()] if asking else [])
+                                                  extra_tools=[self.desk.tool()] if asking else [],
+                                                  finished=self.subagent_finished)
         from sim_gui.engine.external_agents import install_external
         self.subagent_managers += install_external(self, options, (command.get("secrets") or {}).get("external_keys") or {},
                                                    self.event, self.outputs)

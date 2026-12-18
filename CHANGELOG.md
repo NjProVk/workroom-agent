@@ -129,6 +129,20 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The model menu stays inside the window: a long list (OpenRouter's, which comes in after the menu has
   opened) pushed its lower part, with “Refresh models” and the provider's settings, past the window's
   edge. A menu now keeps to its button, and a list in it gives way where the window is low.
+- A subagent the agent left in the background tells it when it ends, as a background command does: the
+  agent goes on by itself with the report (Settings → Agent), where it used to wait for the user.
+- The row of a long list of tool calls that stays in sight while the list scrolls stops a little below
+  the chat's top edge instead of touching it.
+- The plan, deep research (with its profile) and the system prompt chosen in the Mode menu belong to
+  the open chat; they used to change for every chat. A new chat starts as Settings say, which now have
+  “Plan before acting” (Agent) and the system prompt of new chats (Prompts).
+- What OpenRouter does when none of the chosen companies can answer (`allow_fallbacks`) is a choice of
+  two right under them; it was a switch that looked like a part of the table below.
+- OpenRouter's “First token” column showed milliseconds as seconds (“667 s”); it reads “0.67 s” now.
+- A console already open no longer loses the proxy switched on meanwhile when the next command does not
+  parse: PowerShell ran nothing of it, the proxy included.
+- The browser of a chat closes with it whoever used it last; when a subagent had, only its tabs closed,
+  and a browser closed before made the browser's server fail as it ended.
 - The first letters typed right after “New session” are in the new chat's message; they used to be lost
   while it opened. A chat opened right after the app started goes on following its end.
 - A single “~” in an answer (“~5 min … ~10 min”) no longer strikes through what stands between two of

@@ -23,6 +23,7 @@
     vision_enabled: true,
     use_rag: false,
     deep_research: false,
+    planning_enabled: true,
     research_profile: "general",
     research_profiles: [],
     research_services: [],
@@ -313,7 +314,7 @@
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
             defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, use_think: false, render_fps: 30, send_delay_ms: 1000,
               show_message_time: true, composer_history: true, desktop_notifications: true, telegram_answers: true,
-              model_context_tokens: 200000, ollama_host: "" } };
+              model_context_tokens: 200000, ollama_host: "", openrouter_fallbacks: true } };
           break;
         case "use_folder":
           settings.default_project = args.folder;
@@ -873,6 +874,12 @@
           setTimeout(emit, 5);
           result = true;
           break;
+        case "chat_mode": {
+          const chat = sessions.find((row) => row.id === args.id) || session;
+          chat.mode = { ...(chat.mode || {}), ...args.mode };
+          result = chat.mode;
+          break;
+        }
         case "permission":
           session.options.permission_mode = args.mode;
           result = true;
