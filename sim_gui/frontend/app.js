@@ -1676,6 +1676,8 @@
     const turns = stats.turn_limit == null ? "" : " / " + (Number(stats.turn_limit) ? formatNumber(stats.turn_limit) : "∞");
     const context = (stats.context_exact || !used ? "" : "≈") + formatNumber(used) + (limit ? ` / ${formatNumber(limit)} · ${percent}%` : "");
     return `<div class="subagent-stats"><span class="subagent-stat context-indicator${percent >= 80 ? " warn" : ""}" title="${escape(t(stats.context_exact ? "contextFromServer" : "contextEstimated"))}"><span class="context-ring" style="--fill:${percent}%"></span>${escape(t("subagentContext"))}: ${escape(context)}</span><span class="subagent-stat">${escape(t("subagentCalls"))}: ${formatNumber(stats.model_calls || 0)}${escape(turns)}</span><span class="subagent-stat">${escape(t("subagentToolCalls"))}: ${formatNumber(stats.tool_calls || 0)}</span>${stats.total_tok ? `<span class="subagent-stat">${escape(t("subagentTokens"))}: ${formatNumber(stats.total_tok)}</span>` : ""}` +
+      // What OpenRouter charged for this subagent's calls (other servers name no price).
+      (Number(stats.cost_usd) > 0 ? `<span class="subagent-stat" title="${escape(t("subagentCostHelp"))}">${escape(t("statsMetric_cost"))}: ${escape(costs.money(Number(stats.cost_usd)))}</span>` : "") +
       (Number(stats.speed) ? `<span class="subagent-stat" title="${escape(t("subagentSpeedHelp"))}">${escape(t("subagentSpeed"))}: ${formatNumber(Math.round(Number(stats.speed)))} ${escape(t("tokenSecond"))}</span>` : "") +
       subagentLiveMarkup(agent) + `</div>`;
   }

@@ -532,6 +532,7 @@ class Worker:
         self.add_cost(usage.get("cost"))
         self.server_context(usage["prompt"], usage["completion"])
         from sim_gui.engine.subagents import CURRENT_SUBAGENT, SIDE_REQUEST
+        self.subagent_cost(CURRENT_SUBAGENT.get(), usage.get("cost"))
         from agent_sim.core.summarize import SUMMARIZING
         helper = CURRENT_SUBAGENT.get() is not None or SIDE_REQUEST.get()
         from sim_gui.engine.model_gate import host_key
@@ -584,6 +585,15 @@ class Worker:
             key = "providerSwitched" + ("429" if status == 429 else "Error" if status else "")
             emit("notice", {"key": key, "before": True, "params": {"from": before, "to": now, "status": status, "tokens": lost}})
         return True
+
+    @staticmethod
+    def subagent_cost(agent, cost):
+        """A subagent's call priced by the server (OpenRouter): added to the subagent's own sum, in its
+        row; the app keeps the sum, so a subagent continued by a later engine adds to it."""
+        if agent is None or not isinstance(cost, (int, float)) or isinstance(cost, bool) or cost < 0:
+            return
+        identifier = str(agent.get("id") if isinstance(agent, dict) else agent)
+        emit("subagent_event", {"id": identifier, "event": {"type": "telemetry", "payload": {"cost_add": round(float(cost), 8)}}})
 
     def add_cost(self, cost):
         """One model call's price (OpenRouter's figure): the turn's sum while a turn runs, shown as it
@@ -927,7 +937,8 @@ class Worker:
             os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
         # Before the model is built: its request options depend on the provider.
         await self.resolve_provider(settings)
-        from sim_gui.engine.model_gate import THINKING, USAGE, Gate, install, set_main_host
+        from sim_gui.engine.model_gate import THINKING, USAGE, Gate, install, set_attribution, set_main_host
+        set_attribution(options.get("openrouter_attribution", True))
         install(Gate(runtime.parent.parent / "model-request.lock", lambda waiting: emit("telemetry", {"model_queued": waiting}))
                 if one_at_a_time(options, self.provider) else None,
                 claude_cache=options.get("claude_prompt_cache", True))

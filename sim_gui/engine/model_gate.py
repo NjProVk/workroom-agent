@@ -234,9 +234,32 @@ def with_overrides(httpx, request, body):
     return httpx.Request(request.method, request.url, headers=headers, json=body, extensions=request.extensions), body
 
 
+# Settings -> Connection: the engine's requests to OpenRouter name the app, so OpenRouter counts them as
+# Workroom Agent's (its app page and rankings); nothing about the chat is in them. Off: none is named.
+APP_HEADERS = {"HTTP-Referer": "https://github.com/NjProVk/workroom-agent", "X-OpenRouter-Title": "Workroom Agent",
+               "X-OpenRouter-Categories": "personal-agent"}
+ATTRIBUTION = {"on": True}
+
+
+def set_attribution(on):
+    ATTRIBUTION["on"] = bool(on)
+
+
+def openrouter(request):
+    return (request.url.host or "").lower() in {"openrouter.ai", "www.openrouter.ai"}
+
+
+def sign(request):
+    """The app's name on a request to OpenRouter; a header the request has already stays."""
+    if ATTRIBUTION["on"] and openrouter(request):
+        for name, value in APP_HEADERS.items():
+            if name not in request.headers:
+                request.headers[name] = value
+
+
 def ask_route(request):
     """OpenRouter tells which companies refused a request before the one that answered only when asked to."""
-    if (request.url.host or "").lower() in {"openrouter.ai", "www.openrouter.ai"}:
+    if openrouter(request):
         request.headers["X-OpenRouter-Metadata"] = "enabled"
 
 
@@ -654,6 +677,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
     # placeholders in their place, and its answer has the real values back before anything here
     # reads it (Settings -> Experimental).
     def sync_send(self, request, *args, **kwargs):
+        sign(request)
         request, hidden = MASK.request(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:
@@ -670,6 +694,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
 
     async def async_send(self, request, *args, **kwargs):
+        sign(request)
         request, hidden = MASK.request(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:

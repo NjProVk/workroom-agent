@@ -343,6 +343,10 @@ def apply_event(session: dict, event: dict) -> None:
             session["stats"].update(payload)
         return
     if kind == "telemetry":
+        payload = dict(payload)
+        added = payload.pop("cost_add", None)  # a subagent's call: its own price adds up
+        if isinstance(added, (int, float)) and not isinstance(added, bool):
+            session["stats"]["cost_usd"] = round(session["stats"].get("cost_usd", 0) + added, 8)
         session["stats"].update(payload)
         return
     if kind in {"tool_catalog", "mcp_state", "pause"}:

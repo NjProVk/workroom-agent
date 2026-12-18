@@ -391,9 +391,10 @@ def test_deep_research_is_switched_in_the_mode_menu(page):  # noqa: F811
     switch = page.locator('#popover [data-action="toggle-research"]')
     expect(switch).to_have_attribute('aria-checked', 'false')
     switch.click()
-    assert wait_call(page, "save_settings", lambda args: "deep_research" in args)["deep_research"] is True
     # The menu stays open, its switch flipped; the button counts research as a change.
     expect(page.locator('#popover [data-action="toggle-research"]')).to_have_attribute('aria-checked', 'true')
+    # The chat's own choice (test_chat_mode_page.py): Settings keep what a new chat starts with.
+    assert not page.evaluate("window.__fixture.calls.some((c) => c.method === 'save_settings' && 'deep_research' in c.args)")
     expect(page.locator('#mode-button .mode-count')).to_have_text('1')
     expect(page.locator('#mode-button')).to_have_attribute('title', re.compile('Исследование'))
 

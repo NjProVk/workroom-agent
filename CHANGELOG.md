@@ -8,6 +8,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Requests to OpenRouter name the app, so OpenRouter counts them as Workroom Agent's on its apps page
+  and in its rankings instead of “Unknown”; only the name and the project's link go, nothing about the
+  chat. A switch in Settings → Connection turns it off.
+- A subagent's row says what OpenRouter charged for its requests, its own sum beside its tokens.
 - Claude through its own API (api.anthropic.com): a preset of the first-run setup, a provider in Settings →
   Connection and among the other models. The app talks to its Messages API: the prompt cache (with a
   switch, on as it comes), thinking shown as a summary and as deep as chosen in Settings for each

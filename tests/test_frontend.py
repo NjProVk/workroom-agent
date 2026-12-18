@@ -2459,6 +2459,8 @@ def test_notices_sit_at_the_top_replace_their_kind_and_close_on_a_click(page):
     leaves one notice; the pointer over one keeps it; a click closes it. A switch flipped in the
     Mode menu, which shows the change itself, sends none."""
     page.locator('[data-action="session"]').click()
+    # The chat is open: what is switched is its own (a choice made before it opened is another's).
+    expect(page.locator('.session-row.active')).to_have_count(1)
     flip = """() => { const node = document.createElement('button'); node.hidden = true;
       node.dataset.action = 'toggle-research'; document.body.append(node); node.click(); node.remove(); }"""
     page.evaluate(flip)

@@ -62,7 +62,7 @@ DEFAULTS = {
     # With OpenRouter: how it picks the company that serves the model ("" its own balance, or by
     # throughput, price or latency), the companies to try first (their tags), and whether others may
     # take the request when those cannot (the request's `provider` object).
-    "openrouter_sort": "", "openrouter_order": [], "openrouter_fallbacks": True,
+    "openrouter_sort": "", "openrouter_order": [], "openrouter_fallbacks": True, "openrouter_attribution": True,
     "model_context_tokens": 200000, "max_tool_concurrency": 10,
     "embedded_browser": True, "browser_privacy": True, "interface_gpu": True, "composer_markdown": False,
     # A command the agent left running in the background ends after its answer: start the next turn with it.

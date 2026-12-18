@@ -79,9 +79,9 @@ def test_a_long_list_of_tools_folds_from_anywhere_in_it(page):  # noqa: F811
     page.mouse.move(700, 300)
     page.mouse.wheel(0, -700)
     page.wait_for_timeout(300)
-    # In the middle of the list its row is at the top of the view, and can be pressed there.
+    # In the middle of the list its row is just under the top of the view (8 px), and can be pressed there.
     view, row = page.locator('#conversation-scroll').bounding_box(), summary.bounding_box()
-    assert abs(row["y"] - view["y"]) < 3
+    assert abs(row["y"] - view["y"] - 8) < 3
     page.mouse.click(row["x"] + 60, row["y"] + 20)
     expect(page.locator('.tool-sequence').last).not_to_have_attribute("open", "")
     row = summary.bounding_box()
@@ -312,3 +312,19 @@ def test_a_long_list_folds_from_a_row_a_little_below_the_top(page):  # noqa: F81
       return [row.getBoundingClientRect().top - scroller.getBoundingClientRect().top, getComputedStyle(row, '::before').height];
     }""")
     assert abs(gap[0] - 8) <= 1 and gap[1] == "8px", gap
+
+
+def test_a_subagent_says_what_its_calls_cost(page):  # noqa: F811
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.evaluate("""() => { const s = window.__fixture.session; s.status = 'running';
+      s.subagents = { a1: { id: 'a1', name: 'reader', agent: 'general-purpose', status: 'running', task: 'Read',
+        messages: [{ id: 'm1', role: 'assistant', complete: false, blocks: [{ type: 'content', text: 'Start' }] }],
+        stats: { model_calls: 3, context_used: 100, total_tok: 5000, cost_usd: 0.0123 } } };
+      window.__fixture.emit(); }""")
+    page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="subagents"]').click()
+    stats = page.locator('#details-content .subagent-stats')
+    expect(stats).to_contain_text("Стоимость: 0,0123 $")
+    # Nothing priced (a server that names no price): no figure at all.
+    page.evaluate("() => { const a = window.__fixture.session.subagents.a1; a.stats = { ...a.stats, cost_usd: 0 }; window.__fixture.emit(); }")
+    expect(stats).not_to_contain_text("Стоимость")

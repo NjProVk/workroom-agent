@@ -44,6 +44,37 @@ def test_only_openrouter_is_asked_who_refused():
         assert request.headers.get("X-OpenRouter-Metadata") == asked
 
 
+def test_requests_to_openrouter_say_which_app_they_come_from():
+    """Every request of the engine to OpenRouter (the chat's model, a summary, a subagent, another model
+    there) names the app, so OpenRouter counts it as Workroom Agent; other servers hear nothing of it,
+    and with the switch off nobody does. A referer the request set itself stays."""
+    httpx = pytest.importorskip("httpx")
+    httpx2 = pytest.importorskip("httpx2")
+    originals = {module: (module.Client.send, module.AsyncClient.send) for module in (httpx, httpx2)}
+    model_gate.install()
+    seen = []
+    try:
+        for on in (True, False):
+            model_gate.set_attribution(on)
+            for library in (httpx, httpx2):
+                transport = library.MockTransport(lambda request: seen.append(request) or library.Response(200, json={}))
+                with library.Client(transport=transport) as client:
+                    client.post("https://openrouter.ai/api/v1/chat/completions", json={})
+                    client.post("https://api.openai.com/v1/chat/completions", json={})
+                    client.post("https://openrouter.ai/api/v1/chat/completions", json={}, headers={"HTTP-Referer": "https://mine.example"})
+    finally:
+        model_gate.set_attribution(True)
+        for module, (sync, asynchronous) in originals.items():
+            module.Client.send, module.AsyncClient.send = sync, asynchronous
+    told = [(request.url.host, request.headers.get("HTTP-Referer"), request.headers.get("X-OpenRouter-Title"),
+             request.headers.get("X-OpenRouter-Categories")) for request in seen]
+    app = ("openrouter.ai", "https://github.com/NjProVk/workroom-agent", "Workroom Agent", "personal-agent")
+    own = ("openrouter.ai", "https://mine.example", "Workroom Agent", "personal-agent")
+    assert told[:6] == [app, ("api.openai.com", None, None, None), own] * 2
+    assert told[6:] == [("openrouter.ai", None, None, None), ("api.openai.com", None, None, None),
+                        ("openrouter.ai", "https://mine.example", None, None)] * 2
+
+
 @pytest.fixture
 def worker(monkeypatch):
     events = []
@@ -105,3 +136,24 @@ def test_the_line_stands_over_the_answer_it_is_about_not_in_its_middle():
     assert [block["type"] for block in blocks] == ["thinking", "notice", "content"] and blocks[-1]["text"] == "This is the answer."
     # The page is sent both places that changed.
     assert [index for index, _block in Bridge.tail_delta(session, state)[0]["blocks"]] == [1, 2]
+
+
+def test_a_subagents_calls_add_up_to_its_own_price(worker):
+    """What OpenRouter charged for a subagent's calls is its own sum in its row (the turn's sum keeps them
+    too); the main agent's calls are not in it, and a subagent continued later adds to what it had."""
+    from sim_gui.engine.subagents import CURRENT_SUBAGENT
+    from sim_gui.services.store import apply_event
+    token = CURRENT_SUBAGENT.set({"id": "sub1"})
+    try:
+        for cost in (0.01, 0.02):
+            call(worker, "Relace", 0, 1000, cost=cost)
+    finally:
+        CURRENT_SUBAGENT.reset(token)
+    call(worker, "Relace", 0, 1000, cost=0.5)
+    told = [payload for kind, payload in worker.events if kind == "subagent_event" and "cost_add" in payload["event"]["payload"]]
+    assert [(row["id"], row["event"]) for row in told] == [("sub1", {"type": "telemetry", "payload": {"cost_add": 0.01}}),
+                                                          ("sub1", {"type": "telemetry", "payload": {"cost_add": 0.02}})]
+    agent = {"stats": {"cost_usd": 0.1}, "messages": [], "status": "running"}
+    for row in told:
+        apply_event(agent, row["event"])
+    assert agent["stats"]["cost_usd"] == pytest.approx(0.13) and "cost_add" not in agent["stats"]

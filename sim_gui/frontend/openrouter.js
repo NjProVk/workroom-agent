@@ -36,7 +36,8 @@ window.OpenRouterSettings = (function openRouterSettings() {
         field("openrouter_sort", "orSort", "orSortHelp", [["", t("orSort_balanced")], ["throughput", t("orSort_throughput")],
           ["price", t("orSort_price")], ["latency", t("orSort_latency")]]) +
         // Claude and Qwen cache only where the request asks them to.
-        toggle("prompt_cache_marks", "cacheMarksTitle", "cacheMarksHelp");
+        toggle("prompt_cache_marks", "cacheMarksTitle", "cacheMarksHelp") +
+        toggle("openrouter_attribution", "orAttribution", "orAttributionHelp");
     }
     /* The model's field typed in: the list follows (the page is not drawn again before it is left). */
     const typed = () => picker.modelTyped("main");

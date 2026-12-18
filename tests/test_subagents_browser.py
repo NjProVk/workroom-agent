@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 import os
 from pathlib import Path
 import urllib.request
@@ -334,7 +335,10 @@ def test_mcp_permission_switch_filters_real_subagent_tools(tmp_path,api,allow_mc
         tools={tool["function"]["name"] for tool in child_requests[0].get("tools",[])}
         assert ("browser_navigate" in tools) is allow_mcp
         assert "write_file" not in tools and "run_command" not in tools
-        frame=relay_request(client.runtime,"frame")
+        # The subagent's tab closes as it ends and the main agent gets a blank one: a moment between.
+        deadline=time.monotonic()+10
+        while not (frame:=relay_request(client.runtime,"frame")).get("connected") and allow_mcp and time.monotonic()<deadline:
+            time.sleep(0.2)
         assert bool(frame.get("connected")) is allow_mcp
     finally:
         client.close()

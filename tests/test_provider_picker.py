@@ -108,10 +108,15 @@ def test_the_chosen_ones_are_put_in_order_and_saved(page):  # noqa: F811
     page.locator('.pp-order [data-pp-fallbacks="off"]').check()
     page.locator('[data-pp-row="feather/fp8"]').evaluate("row => row.click()")  # drawn anew: the choice stays
     expect(page.locator('[data-pp-fallbacks="off"]')).to_be_checked()
+    # Requests name the app to OpenRouter unless switched off.
+    signed = page.locator('#openrouter-routing ~ .setting-toggle [data-setting="openrouter_attribution"]')
+    expect(signed).to_be_checked()
+    signed.uncheck()
     page.locator('[data-action="save-settings"]').click()
     page.wait_for_function("window.__fixture.calls.some((c) => c.method === 'save_settings')")
     saved = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'save_settings').at(-1).args")
     assert saved["openrouter_order"] == ["inferact", "sail/fp4/us", "feather/fp8"] and saved["openrouter_fallbacks"] is False
+    assert saved["openrouter_attribution"] is False
 
 
 def test_an_other_model_has_the_same_picker_of_its_own(page):  # noqa: F811
