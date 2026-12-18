@@ -5468,6 +5468,14 @@ td.pp-pick {
 .work-group[open] > .work-summary::before {
   background: var(--bg);
 }
+/* While it stays on top with its list going by under it (tail.js marks it): an outline and a shadow
+   set it apart from the rows under it. */
+.work-group[open] > .work-summary.stuck,
+.tool-sequence[open] > .sequence-summary.stuck,
+.tool-block[open] > .tool-summary.stuck {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--line)), 0 8px 14px -10px #00000080;
+}
 .tool-sequence[open] > .sequence-summary,
 .tool-block[open] > .tool-summary {
   background: linear-gradient(var(--tool-call-bg, var(--panel)), var(--tool-call-bg, var(--panel))), var(--bg);

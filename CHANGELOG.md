@@ -6,6 +6,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The row of a list of tool calls that stays on top while the list scrolls has an outline and a
+  shadow of its own, so it no longer runs together with the rows under it.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

@@ -328,3 +328,22 @@ def test_a_subagent_says_what_its_calls_cost(page):  # noqa: F811
     # Nothing priced (a server that names no price): no figure at all.
     page.evaluate("() => { const a = window.__fixture.session.subagents.a1; a.stats = { ...a.stats, cost_usd: 0 }; window.__fixture.emit(); }")
     expect(stats).not_to_contain_text("Стоимость")
+
+
+def test_a_row_that_stays_on_top_stands_apart_from_the_list_under_it(page):  # noqa: F811
+    """While a list goes by under its row, the row has an outline and a shadow of its own; where the
+    list starts it is an ordinary row again."""
+    running_chat(page)
+    page.wait_for_function("""() => {
+      document.querySelectorAll('.work-group, .tool-sequence').forEach((node) => { node.open = true; });
+      return document.querySelector('.tool-sequence[open]')?.getBoundingClientRect().height > 1000;
+    }""", polling=200)
+    scroll = """(by) => { const scroller = document.querySelector('.conversation-scroll'), list = document.querySelector('.tool-sequence[open]');
+      scroller.scrollTop += list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + by; }"""
+    row = page.locator('.tool-sequence[open] > .sequence-summary').first
+    page.evaluate(scroll, 300)
+    expect(row).to_have_class(re.compile(r"\bstuck\b"))
+    assert row.evaluate("node => getComputedStyle(node).boxShadow") != "none"
+    page.evaluate(scroll, -40)
+    expect(row).not_to_have_class(re.compile(r"\bstuck\b"))
+    assert row.evaluate("node => getComputedStyle(node).boxShadow") == "none"

@@ -11,6 +11,20 @@ window.Tail = (function tail() {
   const tails = new WeakMap();
   let held = null;       // the list in the reader's hand: { tail, by: "bar" | "middle" | "touch", x, y }
 
+  // The row of an open list that stays at the top while the list goes by (styles.css): marked while
+  // it does, so it stands apart from the rows under it.
+  const ROWS = ".work-group[open] > .work-summary, .tool-sequence[open] > .sequence-summary, .tool-block[open] > .tool-summary";
+  function markStuck(scroller) {
+    const edge = scroller.getBoundingClientRect().top;
+    for (const row of scroller.querySelectorAll(ROWS)) {
+      const at = row.getBoundingClientRect().top - edge;
+      // At its place under the edge, and moved down from where its list begins.
+      const stuck = at < scroller.clientHeight / 2 && at - (row.parentElement.getBoundingClientRect().top - edge) > 2 &&
+        Math.abs(at - parseFloat(getComputedStyle(row).top)) < 1.5;
+      if (row.classList.contains("stuck") !== stuck) row.classList.toggle("stuck", stuck);
+    }
+  }
+
   const find = (node) => {
     for (let at = node instanceof Element ? node : null; at; at = at.parentElement)
       if (tails.has(at)) return tails.get(at);
@@ -26,6 +40,10 @@ window.Tail = (function tail() {
     // hand: when the reader last moved the list; the page's clock starts at zero, so "never" is not 0.
     const tail = { on: true, hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start };
     const rest = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    let marking = 0;
+    const mark = () => {
+      if (!marking) marking = requestAnimationFrame(() => { marking = 0; markStuck(scroller); });
+    };
     function toEnd() {
       if (skip?.()) return;
       if (rest() > 1) scroller.scrollTop = scroller.scrollHeight;
@@ -35,6 +53,7 @@ window.Tail = (function tail() {
     /* After new output: to the end, unless the reader went up or is just doing so. */
     function follow() {
       if (tail.on && performance.now() - tail.hand > PAUSE && !(held?.tail === tail && held.by === "touch")) toEnd();
+      mark(); // drawn anew: a row on top lost its mark
     }
     function start() {
       tail.on = true;
@@ -42,6 +61,7 @@ window.Tail = (function tail() {
       toEnd();
     }
     scroller.addEventListener("scroll", () => {
+      mark();
       const was = tail.top, shrunk = scroller.scrollHeight < tail.height;
       tail.top = scroller.scrollTop;
       tail.height = scroller.scrollHeight;
