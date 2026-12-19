@@ -6,6 +6,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-19
+
 ### Added
 
 - “Compact subagents' context” in Settings → Subagents (on as it comes): a subagent's conversation is
@@ -977,7 +979,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/NjProVk/workroom-agent/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/NjProVk/workroom-agent/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/NjProVk/workroom-agent/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/NjProVk/workroom-agent/compare/v0.7.1...v0.7.2
