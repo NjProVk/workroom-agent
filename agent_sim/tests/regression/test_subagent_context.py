@@ -12,7 +12,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import StructuredTool
 from pydantic import Field
 
-from agent_sim.core import config, tool_results
+from agent_sim.core import config, summarize, tool_results
 from agent_sim.core.permissions import PermissionContext, isolated_permissions
 from agent_sim.core.run_control import RunControl
 from agent_sim.core.subagents import SubagentManager
@@ -30,7 +30,7 @@ class WorkModel(BaseChatModel):
     rounds: int = 10
     overflow_at: int = 0
     calls: list = Field(default_factory=lambda: [0])  # shared with the copy the subagent works with
-    sizes: list = Field(default_factory=list)
+    sizes: list = Field(default_factory=list)  # tokens of each request, counted as the engine counts them
 
     @property
     def _llm_type(self):
@@ -43,7 +43,7 @@ class WorkModel(BaseChatModel):
         text = "\n".join(str(message.content) for message in messages)
         if "You are compacting the working memory" in text:
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content="Summary: the file was read."))])
-        self.sizes.append(len(text))
+        self.sizes.append(summarize.count_tokens(text))
         self.calls[0] += 1
         calls = self.calls[0]
         if self.overflow_at and calls >= self.overflow_at:
@@ -83,14 +83,14 @@ def test_a_long_subagent_compacts_its_conversation_and_finishes():
     # Ten reads of ~6,000 tokens each: twice the context, never sent whole.
     model = WorkModel(rounds=10)
     assert asyncio.run(manager_for(model, 6000, True)._execute("Read it", RunControl())) == "Done reading"
-    assert model.calls[0] == 11 and max(model.sizes) < LIMIT * 4
+    assert model.calls[0] == 11 and max(model.sizes) < LIMIT
 
 
 def test_without_compaction_results_too_large_for_what_is_left_are_shown_shorter():
     # Reads that would together pass the context: the newest are shown shorter, their whole text in files.
     model = WorkModel(rounds=6)
     assert asyncio.run(manager_for(model, 4000, False)._execute("Read it", RunControl())) == "Done reading"
-    assert max(model.sizes) < LIMIT * 4
+    assert max(model.sizes) < LIMIT
 
 
 def test_a_request_that_does_not_fit_returns_what_was_done():
