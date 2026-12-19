@@ -111,6 +111,9 @@ def attach_subagents(mode, options: dict, emit, outputs, context_limit=None, ext
             from sim_gui.engine.team_tools import helper_definitions
             manager.definitions = {**manager.definitions, **helper_definitions(options["scheme_team"])}
         limits(manager, options)
+        # Its own conversation kept within its model's context (Settings -> Subagents).
+        manager.compaction = bool(options.get("subagents_compaction", True))
+        manager.context_limit = context_limit
         if finished is not None:
             tell_when_done(manager, finished)
         manager.set_enabled(bool(options.get("subagents_enabled")))

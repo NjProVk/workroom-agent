@@ -2020,6 +2020,15 @@ class Bridge(QObject):
                 if project:
                     QDesktopServices.openUrl(QUrl.fromLocalFile(project))
                 self.reply(identifier, True)
+            elif method == "reveal_path":
+                # A file an answer names, shown selected in the system's file manager: one of the
+                # chat's project only (workspace.inside refuses any other).
+                target = workspace.inside(self.session(args["id"])["project"], str(args.get("path") or ""))
+                if not target.is_file():
+                    raise ValueError("No such file in the project")
+                if not workspace.reveal(target):
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.parent)))
+                self.reply(identifier, True)
             elif method == "open_data":
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.settings.directory)))
                 self.reply(identifier, True)

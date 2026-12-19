@@ -6,8 +6,20 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- “Compact subagents' context” in Settings → Subagents (on as it comes): a subagent's conversation is
+  compacted as it nears its own model's context, as the main agent's is and at the same threshold,
+  whatever the main agent's own switch says.
+- A right click on a file an answer names opens its own menu: open the file, show it in the system's
+  file manager (Explorer, Finder) with the file selected, or copy its path.
+
 ### Fixed
 
+- A subagent whose request no longer fits its model's context hands back what it did instead of an
+  error, and another model working as a subagent is kept within its own context, not the chat's.
+- The tab strip's sideways scrollbar has a band wide enough to take hold of; it stays a thin line
+  until the pointer is on it, and then grows. The mouse wheel over the tabs scrolls them sideways.
 - The row of a list of tool calls that stays on top while the list scrolls has an outline and a
   shadow of its own, so it no longer runs together with the rows under it.
 

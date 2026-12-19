@@ -380,8 +380,9 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             return self._finish(result, name, args, started, warning)
 
 
-def create_runtime_agent(*, model, tools, system_prompt=None, middleware=None, ctx_limit=None, **kwargs):
-    """Use the same runtime in executor, planner, orchestrator and delegated graphs."""
+def create_runtime_agent(*, model, tools, system_prompt=None, middleware=None, ctx_limit=None, compaction=None, **kwargs):
+    """Use the same runtime in executor, planner, orchestrator and delegated graphs. compaction: True or
+    False over the main agent's setting (a subagent's own switch)."""
     from langchain.agents import create_agent
     from agent_sim.core.config import get_settings, use_full_tool_schemas
     from agent_sim.core.permissions import filter_denied_tools, tool_is_denied
@@ -419,7 +420,7 @@ def create_runtime_agent(*, model, tools, system_prompt=None, middleware=None, c
     from agent_sim.core.summarize import overhead_of
     # The system prompt and tool schemas travel with every request but are not messages.
     overhead = overhead_of(system_prompt, pool)
-    if getattr(settings, "context_compression_enabled", False):
+    if getattr(settings, "context_compression_enabled", False) if compaction is None else compaction:
         compression = [ContextCompactionMiddleware(model=model, ctx_limit=limit, overhead=overhead)]
     else:
         # Not compacted: results too large for what is left of the context are still shown shorter.

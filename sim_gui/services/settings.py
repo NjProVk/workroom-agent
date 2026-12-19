@@ -218,6 +218,10 @@ DEFAULTS = {
     # conversation when its current step ends (sim_gui/bridge.py, subagent_send). Off: no field,
     # for a model that takes a message in the middle of its report badly.
     "subagents_messages": True,
+    # A subagent's conversation is compacted as it nears its model's context, as the main agent's is
+    # (the same threshold), whatever the main agent's own switch says. Off: results too large for
+    # what is left are only shown shorter, and a request that still does not fit ends the run.
+    "subagents_compaction": True,
     # "Stop thinking" (the main agent or a subagent): how the answer goes on, and the words the
     # model reads (see sim_gui/engine/model_gate.py, STOP).
     "thinking_stop_mode": "auto", "thinking_stop_note": THINKING_NOTE, "thinking_stop_close": THINKING_CLOSE,

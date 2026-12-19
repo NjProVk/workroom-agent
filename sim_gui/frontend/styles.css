@@ -512,10 +512,21 @@ code {
   overflow-x: auto;
   overflow-y: hidden;
 }
-/* The tab strip's own sideways scrollbar: the app's style, hair-thin, under the active tab's line
-   rather than over it (scrollbar-width here gave a wide grey one with arrows). */
+/* The tab strip's own sideways scrollbar: the app's style, under the active tab's line rather than
+   over it (scrollbar-width here gave a wide grey one with arrows). Its band is wide enough to take
+   hold of, drawn as a hair-thin line until the pointer is on it. The strip's own :hover would not do:
+   Chromium keeps a scrollbar drawn as it was when the strip was drawn anew (a tab chosen) under the
+   pointer. */
 #agent-tabs::-webkit-scrollbar {
-  height: 3px;
+  height: 9px;
+}
+#agent-tabs::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  background: linear-gradient(var(--line), var(--line)) top / 100% 3px no-repeat;
+}
+#agent-tabs::-webkit-scrollbar-thumb:hover {
+  border-radius: 4px;
+  background: var(--subtle);
 }
 #agent-tabs .surface-tab {
   flex: 0 0 auto;

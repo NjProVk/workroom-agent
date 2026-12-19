@@ -4589,6 +4589,7 @@
           toggle("subagents_parent_answers", "subagentsParentAnswers", "subagentsParentAnswersHelp") +
           // The field under a subagent's transcript, to write to it while it works.
           toggle("subagents_messages", "subagentsWrite", "subagentsWriteHelp") +
+          toggle("subagents_compaction", "subagentsCompaction", "subagentsCompactionHelp") +
           '<div style="height:18px"></div>' +
           field("subagents_max_turns", "subagentsMaxTurns", "subagentsMaxTurnsHelp", null, "number") +
           field("subagents_timeout", "subagentsTimeout", "subagentsTimeoutHelp", null, "number") +
@@ -4974,6 +4975,15 @@
       `<button class="menu-item" data-action="${action}">${icon(ic)}<span>${escape(t(label))}</span></button>`).join("");
   }
 
+  // The tabs above the chat scroll sideways under the wheel: nothing there scrolls up or down. A
+  // sideways wheel or a touchpad keeps its own way; Ctrl with the wheel is the page's zoom.
+  $("#agent-tabs").addEventListener("wheel", (event) => {
+    const strip = event.currentTarget;
+    if (event.ctrlKey || strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    event.preventDefault();
+    strip.scrollLeft += event.deltaMode === 1 ? event.deltaY * 32 : event.deltaY;
+  }, { passive: false });
+
   document.addEventListener("contextmenu", function contextMenu(event) {
     event.preventDefault();
     const tab = event.target.closest(".surface-tabs [data-tab-key]");
@@ -4989,6 +4999,14 @@
     const space = event.target.closest("[data-workspace]");
     if (space) {
       workspaceMenu(space, space.dataset.workspace, event);
+      return;
+    }
+    // A file an answer names (chataids.js): open it, show it in the system's file manager, copy its path.
+    const file = event.target.closest(".path-link[data-path]");
+    if (file && state.current) {
+      const at = `data-path="${escape(file.dataset.path)}" data-line="${escape(file.dataset.line || "")}"`;
+      popover(event.target, [["open-path", "files", "pathOpen"], ["reveal-path", "folder", "openFolder"], ["copy-path", "copy", "pathCopy"]]
+        .map(([action, ic, label]) => `<button class="menu-item" data-action="${action}" ${at}>${icon(ic)}<span>${escape(t(label))}</span></button>`).join(""), event);
       return;
     }
     const text = textMenu(event.target, event);
@@ -5122,7 +5140,17 @@
           renderConversation();
           break;
         case "open-path":
+          closePopover();
           await openPath(button.dataset.path, button.dataset.line);
+          break;
+        case "reveal-path":
+          closePopover();
+          await rpc("reveal_path", { id: state.current.id, path: chatAids.relative(button.dataset.path) });
+          break;
+        case "copy-path":
+          closePopover();
+          await rpc("copy", { text: button.dataset.path });
+          toast(t("copied"));
           break;
         case "quote-ask":
           chatAids.quote();

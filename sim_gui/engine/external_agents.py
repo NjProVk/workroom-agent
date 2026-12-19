@@ -103,6 +103,9 @@ def install_external(worker, options, keys, emit, outputs):
                 from sim_gui.engine.subagent_questions import ASK_NOTE
                 manager.extra_tools, manager.extra_prompt = [desk.tool()], ASK_NOTE
         manager.context_tokens = int(profile.get("context") or 0)
+        # Its conversation kept within this model's own context, not the chat's model's.
+        manager.compaction = bool(options.get("subagents_compaction", True))
+        manager.context_limit = lambda manager=manager: manager.context_tokens
         # Each model keeps its finished conversations apart, for continue_model.
         manager.store_name = "model-" + "".join(c for c in str(profile.get("id") or profile["name"]) if c.isalnum())[:40]
         manager.continue_hint = 'continue_model(task_id="{id}", message=...)'

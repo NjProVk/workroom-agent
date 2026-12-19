@@ -217,6 +217,28 @@ def test_file_paths_in_answers_open_the_file_or_its_changes(page):  # noqa: F811
     expect(page.locator('.message[data-message="paths"] .path-link')).to_have_count(0)
 
 
+def test_a_file_in_an_answer_has_a_menu_of_its_own(page):  # noqa: F811
+    """A right click on a file an answer names: open it, show it in the system's file manager, or copy
+    its path; not the message's menu."""
+    open_chat(page)
+    change(page, """(s) => { s.changes = { count: 0, files: [] }; s.messages.push({ id: 'paths', role: 'assistant', complete: true, blocks: [{ type: 'content',
+      text: 'Отчёты: `docs/REPORT_n3.md:4`.' }] }); }""")
+    link = page.locator('.message[data-message="paths"] code.path-link')
+    link.click(button="right")
+    menu = page.locator('#popover')
+    expect(menu.locator('.menu-item')).to_have_text(["Открыть файл", "Открыть в проводнике", "Копировать путь"])
+    expect(menu).not_to_contain_text("Новый чат отсюда")
+    menu.locator('[data-action="reveal-path"]').click()
+    assert wait_call(page, "reveal_path") == {"id": "fixture-session", "path": "docs/REPORT_n3.md"}
+    expect(menu).to_be_hidden()
+    link.click(button="right")
+    menu.locator('[data-action="copy-path"]').click()
+    assert wait_call(page, "copy")["text"] == "docs/REPORT_n3.md"
+    link.click(button="right")
+    menu.locator('[data-action="open-path"]').click()
+    assert wait_call(page, "read_file")["path"] == "docs/REPORT_n3.md"
+
+
 def test_keys_move_between_messages_and_tabs(page):  # noqa: F811
     open_chat(page)
     change(page, """(s) => { for (let i = 0; i < 8; i++) s.messages.push(

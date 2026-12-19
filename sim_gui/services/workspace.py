@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import shutil
 import subprocess
+import sys
 import urllib.request
 import urllib.error
 
@@ -37,6 +39,29 @@ def inside(project: str, relative: str = "") -> Path:
     if not path.is_relative_to(root):
         raise ValueError("This path is outside the selected project")
     return path
+
+
+def reveal_command(path: Path, system: str = "") -> str | list[str] | None:
+    """How the system's file manager shows a file selected in its folder; None: only the folder opens."""
+    system = system or sys.platform
+    if system.startswith("win"):
+        return f'explorer /select,"{path}"'  # explorer reads its own command line, not a quoted argument
+    if system == "darwin":
+        return ["open", "-R", str(path)]
+    if shutil.which("dbus-send"):  # the file managers of Linux desktops
+        return ["dbus-send", "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
+                "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+                f"array:string:{PurePosixPath(path).as_uri()}", "string:"]
+    return None
+
+
+def reveal(path: Path) -> bool:
+    """The file shown selected in the system's file manager; False when only its folder can be."""
+    command = reveal_command(path)
+    if command is None:
+        return False
+    subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
 
 
 def existing(project: str, paths: list[str]) -> dict[str, bool]:

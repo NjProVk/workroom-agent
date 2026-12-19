@@ -72,8 +72,18 @@ def _text_of(content) -> str:
     return json.dumps(content, ensure_ascii=False)
 
 
-def stopped_report(state, turns: int, earlier: int = 0) -> str:
-    """What a subagent did before its step limit stopped it, so the parent can carry on.
+# A request the server refused for being longer than the model's context, in the words servers use.
+TOO_LONG = ("context length", "context_length", "maximum context", "context window", "prompt is too long",
+            "input is too long", "too many tokens", "reduce the length")
+
+
+def too_long(error) -> bool:
+    from agent_sim.core.model_retry import _status
+    return _status(error) in (None, 400, 413) and any(words in str(error).lower() for words in TOO_LONG)
+
+
+def stopped_report(state, turns: int, earlier: int = 0, why: str = "") -> str:
+    """What a subagent did before its step limit (or why) stopped it, so the parent can carry on.
     earlier: messages from before a follow-up, which this run did not do."""
     messages = list((state or {}).get("messages") or [])
     messages = messages[earlier:] if len(messages) > earlier else messages
@@ -83,7 +93,7 @@ def stopped_report(state, turns: int, earlier: int = 0) -> str:
              if getattr(message, "type", "") == "tool" and getattr(message, "name", None) != "user_steering"]
     last = next((_text_of(message.content) for message in reversed(messages)
                  if getattr(message, "type", "") == "ai" and _text_of(message.content).strip()), "")
-    lines = [f"[The subagent used all {turns} model calls allowed and stopped before finishing. "
+    lines = [f"[The subagent {why or f'used all {turns} model calls allowed'} and stopped before finishing. "
              "Its task may be incomplete: check what is done before relying on it, and delegate the rest "
              "as a narrower task or finish it yourself.]"]
     if calls:
@@ -207,11 +217,23 @@ class SubagentManager:
         # could. rows are {"key", "text"}; steering is the text the subagent reads and call_id the
         # id of the tool result that carries it (both empty for messages that were left).
         self.on_steering = None
+        # A run's conversation is kept within its model's context as the main agent's is: compacted
+        # as it nears the limit (compaction None: as the main agent's, by Settings), or results too
+        # large for what is left shown shorter. context_limit: its model's context in tokens, or a
+        # callable; none: the main model's.
+        self.compaction = None
+        self.context_limit = None
         # Finished conversations are kept under the session folder, so a parent can continue one.
         self.store_name = "subagents"
         self.continue_hint = 'continue_subagent(subagent_id="{id}", message=...)'
         self.jobs = {}
         self._lock = threading.RLock()
+
+    def context_tokens(self) -> int:
+        """The subagent model's context in tokens: as the operator says, else the main model's."""
+        from agent_sim.core.config import get_settings
+        limit = self.context_limit() if callable(self.context_limit) else self.context_limit
+        return int(limit or getattr(get_settings(), "model_context_tokens", 0) or 200_000)
 
     def turns_for(self, definition) -> int:
         if self.max_turns is not None:
@@ -393,10 +415,14 @@ class SubagentManager:
         skills = bool(self.skills_catalog) and any(tool.name == "load_skill" for tool in tools)
         if skills:
             prompt += "\n\n" + self.skills_catalog
+        limit = self.context_tokens()
+        control.ctx_limit = limit  # what a tool's result may take of it (tool_results.in_hand_limit)
+        # Kept within its own model's context as the main agent's is (runtime.create_runtime_agent).
         graph = create_agent(
             model=worker, tools=tools,
             system_prompt=prompt,
             middleware=[catch_tool_errors_middleware()],
+            ctx_limit=limit, compaction=self.compaction,
         )
         turns = self.turns_for(definition)
         limit = recursion_limit_for(graph, turns)
@@ -466,6 +492,11 @@ class SubagentManager:
                 path.write_text(text, encoding="utf-8")
                 return text[:2000] + f"\n[Full subagent result: {path}]"
             return text
+        except Exception as error:
+            if not too_long(error):
+                raise
+            # A request still longer than the model's context: the parent gets what was done.
+            return stopped_report(state, turns, len(history), why="'s conversation no longer fit its model's context")
         finally:
             if state:
                 self._remember(control, state.get("messages"))

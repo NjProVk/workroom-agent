@@ -226,9 +226,13 @@ def test_large_results_are_paged_and_subagent_settings_are_available(page):
     page.locator('[data-setting="subagents_enabled"]').check()
     page.locator('[data-setting="subagents_allow_mcp"]').check()
     page.locator('[data-setting="subagents_can_ask"]').check()
+    # A subagent's conversation is compacted as it nears its model's context, unless switched off.
+    expect(page.locator('[data-setting="subagents_compaction"]')).to_be_checked()
+    page.locator('[data-setting="subagents_compaction"]').uncheck()
     page.locator('[data-action="save-settings"]').click()
     assert page.evaluate('window.__fixture.settings.subagents_enabled')
     assert page.evaluate('window.__fixture.settings.subagents_allow_mcp')
+    assert page.evaluate('window.__fixture.settings.subagents_compaction') is False
 
 
 def test_subagent_live_panel_and_session_change_summary(page):
@@ -2511,3 +2515,41 @@ def test_an_icon_named_after_an_objects_own_property_is_no_crash(page):
     # data-icon="constructor" in a visual made every render of the answer throw while it streamed.
     shown = page.evaluate("() => ['constructor', '__proto__', 'toString'].map((name) => Icons.icon(name))")
     assert all(item.startswith("<svg") and "function" not in item for item in shown)
+
+
+def test_the_tab_strips_sideways_scrollbar_is_easy_to_take_hold_of(page):
+    """Many subagents' tabs scroll sideways: the scrollbar keeps a band of its own that the pointer can
+    take hold of, drawn hair-thin until the pointer is on it."""
+    page.locator('[data-action="session"]').click()
+    page.evaluate("""() => { const f = window.__fixture; f.session.subagents = {};
+      for (let i = 0; i < 16; i++) f.session.subagents['a' + i] = { id: 'a' + i, name: 'Субагент номер ' + i, agent: 'general-purpose',
+        status: 'running', task: 'Задача', messages: [] };
+      f.emit(); }""")
+    strip = page.locator('#agent-tabs')
+    expect(strip.locator('.agent-tab')).to_have_count(16)
+    assert strip.evaluate("node => node.scrollWidth > node.clientWidth")
+    # A headless browser draws no scrollbars: what the page asks for is read from its rules.
+    rules = page.evaluate("""() => Object.fromEntries([...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule) => (rule.selectorText || '').startsWith('#agent-tabs') && rule.selectorText.includes('scrollbar'))
+      .map((rule) => [rule.selectorText, { height: rule.style.height, drawn: rule.style.background }]))""")
+    assert float(rules["#agent-tabs::-webkit-scrollbar"]["height"].removesuffix("px")) >= 8, rules
+    # At rest only a 3 px line of it is drawn; over the strip, all of it.
+    assert "100% 3px no-repeat" in rules["#agent-tabs::-webkit-scrollbar-thumb"]["drawn"], rules
+    assert "3px" not in rules["#agent-tabs::-webkit-scrollbar-thumb:hover"]["drawn"], rules
+
+
+def test_the_mouse_wheel_scrolls_the_tab_strip_sideways(page):
+    """Over many tabs the wheel goes sideways, as no list scrolls up or down there; over a strip that
+    fits, it does nothing to it."""
+    page.locator('[data-action="session"]').click()
+    page.evaluate("""() => { const f = window.__fixture; f.session.subagents = {};
+      for (let i = 0; i < 16; i++) f.session.subagents['a' + i] = { id: 'a' + i, name: 'Субагент номер ' + i, agent: 'general-purpose',
+        status: 'running', task: 'Задача', messages: [] };
+      f.emit(); }""")
+    strip = page.locator('#agent-tabs')
+    expect(strip.locator('.agent-tab')).to_have_count(16)
+    strip.hover()
+    page.mouse.wheel(0, 300)
+    page.wait_for_function("document.querySelector('#agent-tabs').scrollLeft > 100")
+    page.mouse.wheel(0, -1000)
+    page.wait_for_function("document.querySelector('#agent-tabs').scrollLeft === 0")

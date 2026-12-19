@@ -25,6 +25,7 @@
     deep_research: false,
     planning_enabled: true,
     openrouter_attribution: true,
+    subagents_compaction: true,
     research_profile: "general",
     research_profiles: [],
     research_services: [],
