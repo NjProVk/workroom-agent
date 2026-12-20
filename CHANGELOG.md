@@ -6,6 +6,36 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The links under the chats fold like a shade: dragged down by the bar on the line above them, they
+  go one by one from the top into one “Menu” button that lists them (Settings goes last). A double
+  click on the bar folds or unfolds them all, the arrow keys move it a row, and where it was left is
+  kept. A window too short for them all folds what it cannot show the same way, instead of turning
+  them into a row of unnamed icons.
+- An MCP tool its server changed since it was first seen (a new description or new parameters) is
+  held back: the model gets it without the new text, and its first call shows what changed as a diff,
+  to accept (for the tool or for every change of that server) or refuse; a background agent cannot
+  accept it. A tool seen for the first time is kept without a question, and the servers that come
+  with the app change with it. A switch in Settings → Permissions, on as it comes.
+- Keys on their way into git (Settings → Permissions, on as it comes): what looks like a key written
+  into a file git could commit gets a notice in the chat (an ignored file such as .env says nothing),
+  and a commit or a push of the agent's that would carry one asks first, full access or not, with the
+  files and lines on its card. `git add` before the commit is read too.
+- Settings → Experimental, both off as they come: the rule of two (a chat that read outside content
+  and touched private data asks before a call that sends something out, full access or not, with the
+  chain on its card), and outside content in a frame (what a page, a search, an MCP server or a read
+  file gives the model comes between marks that say it is data, not instructions; only new results
+  change, so the server's cache holds).
+- The README says how to check a release file's build provenance (`gh attestation verify`).
+
+### Fixed
+
+- The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
+  page's title and site show on the mark, and a click opens it in the browser.
+- The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the
+  chat beside the main one too, and stops as close under their edge as in the chat.
+
 ## [0.9.1] - 2026-12-19
 
 ### Added

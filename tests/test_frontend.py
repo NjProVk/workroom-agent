@@ -2216,6 +2216,17 @@ def test_a_window_resizes_from_any_edge_or_corner(page, scale):
     expect(dialog.locator(":scope > .frame-handle.w")).to_be_hidden()
 
 
+def sidebar_link(page, action):
+    """A link under the chats, from its Menu button when the sidebar folded it away."""
+    # The sidebar folds its links when it is measured again, by the next frames after a resize.
+    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    link = page.locator(f'.sidebar-bottom .sidebar-link[data-action="{action}"]')
+    if link.is_visible():
+        return link
+    page.locator('#sidebar-more').click()
+    return page.locator(f'#popover .folded-link[data-action="{action}"]')
+
+
 def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
     """The whole interface at 150 %: it still fills the window exactly, and what opens at a
     control (a list, a menu) or follows the pointer (a scheme's block) is where it should be."""
@@ -2224,9 +2235,11 @@ def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
     shell = page.locator(".app-shell").bounding_box()
     assert abs(shell["height"] - 940) < 2 and abs(shell["width"] - 1440) < 2
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
-    # The chats stay in sight: the links under them turn into icons, named in their tooltips.
+    # The chats stay in sight: the links under them that do not fit fold into the Menu button,
+    # Settings the last of them.
     assert page.locator("#sessions").bounding_box()["height"] > 200
-    expect(page.locator('.sidebar-link[data-action="settings"]')).to_have_attribute("title", "Настройки")
+    expect(page.locator('#sidebar-more')).to_be_visible()
+    expect(page.locator('.sidebar-link[data-action="settings"]')).to_be_visible()
     # The permission menu opens at its button.
     button = page.locator('[data-action="permission-menu"]')
     button.click()
@@ -2243,7 +2256,7 @@ def test_the_interface_scale_enlarges_everything_and_keeps_menus_in_place(page):
     page.keyboard.press("Escape")
     page.locator('[data-action="settings-discard"]').first.click()
     # A scheme's block follows the pointer.
-    page.locator('[data-action="schemes-open"]').click()
+    sidebar_link(page, "schemes-open").click()
     block = page.locator("#scheme-canvas .scheme-block:not(.scheme-finish)").first
     expect(block).to_be_visible()
     start = block.bounding_box()
@@ -2284,7 +2297,7 @@ def test_nothing_in_settings_presses_against_a_line(page, scale, font):
     Settings (with a hook, a webhook and a channel open for editing), at any scale and text size."""
     preload(page, settings={"ui_scale": scale, "font_size": font})
     probe_layout(page)
-    page.locator('[data-action="settings"]').click()
+    sidebar_link(page, "settings").click()
     cramped = []
     for tab in page.eval_on_selector_all('#settings-nav-tabs [data-action="settings-tab"]', "nodes => nodes.map(n => n.dataset.tab)"):
         page.locator(f'#settings-nav-tabs [data-action="settings-tab"][data-tab="{tab}"]').click()

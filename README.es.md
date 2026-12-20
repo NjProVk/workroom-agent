@@ -164,6 +164,8 @@ Las distribuciones listas para usar están en la **[página de versiones](https:
 
 El archivo `SHA256SUMS.txt` contiene las sumas de comprobación. Las distribuciones aún no están firmadas. Windows puede mostrar *Windows protegió su PC* (**Más información → Ejecutar de todas formas**). En macOS, la primera vez haz clic derecho en la aplicación y elige **Abrir**.
 
+Cada archivo lleva además la procedencia de compilación de GitHub: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirma que se compiló desde este repositorio con su flujo de publicación.
+
 **También necesitas** Google Chrome o Microsoft Edge. La aplicación se abre en una ventana de uno de ellos o en su ventana integrada si no están disponibles. Necesitas además un modelo: `llama-server` de [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio o cualquier API compatible con OpenAI.
 
 **En el primer inicio**, el asistente pregunta por el idioma y el aspecto, detecta un servidor de modelos en tu equipo o conecta a un servicio en la nube con tu clave y pide la carpeta de trabajo. Puedes volver a abrirlo en **Configuración → Conexión**. La aplicación comprueba una vez al día si hay una versión nueva en GitHub Releases. Puedes desactivar la comprobación en **Configuración → Acerca de**. El instalador de Windows actualiza la aplicación y conserva tus chats y tu configuración. **Configuración → Perfiles** exporta la configuración a un archivo sin claves para llevarla a otro equipo.

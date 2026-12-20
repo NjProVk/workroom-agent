@@ -347,3 +347,29 @@ def test_a_row_that_stays_on_top_stands_apart_from_the_list_under_it(page):  # n
     page.evaluate(scroll, -40)
     expect(row).not_to_have_class(re.compile(r"\bstuck\b"))
     assert row.evaluate("node => getComputedStyle(node).boxShadow") == "none"
+
+
+def test_a_subagents_row_that_stays_on_top_stands_apart_too(page):  # noqa: F811
+    """The same in a subagent's own tab, whose list has a padding of its own above the rows: the
+    row stays a little under the tab's edge, with the outline while its calls go by."""
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.evaluate("""() => { const s = window.__fixture.session; s.status = 'running';
+      const blocks = Array.from({length: 40}, (_, i) => ({type: 'tool', name: 'read_file', args: {path: 'f' + i}, state: 'done',
+        result: 'line\\n'.repeat(60), started: 1765900000 + i * 3, ended: 1765900002 + i * 3}));
+      s.subagents = { a1: { id: 'a1', name: 'reader', agent: 'general-purpose', status: 'running', task: 'Read',
+        messages: [{ id: 'm1', role: 'assistant', complete: false, blocks: [{ type: 'content', text: 'Start' }, ...blocks] }] } };
+      window.__fixture.emit(); }""")
+    page.locator('#agent-tabs [data-action="agent-tab"]').click()
+    page.wait_for_function("""() => {
+      document.querySelectorAll('#agent-tab-content .tool-sequence').forEach((node) => { node.open = true; });
+      return document.querySelector('#agent-tab-content .tool-sequence[open]')?.getBoundingClientRect().height > 1000;
+    }""", polling=200)
+    scroll = """(by) => { const scroller = document.querySelector('#agent-tab-content .subagent-messages'),
+      list = scroller.querySelector('.tool-sequence[open]');
+      scroller.scrollTop += list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + by; }"""
+    row = page.locator('#agent-tab-content .tool-sequence[open] > .sequence-summary').first
+    page.evaluate(scroll, 300)
+    expect(row).to_have_class(re.compile(r"\bstuck\b"))
+    assert row.evaluate("node => getComputedStyle(node).boxShadow") != "none"
+    page.evaluate(scroll, -40)
+    expect(row).not_to_have_class(re.compile(r"\bstuck\b"))

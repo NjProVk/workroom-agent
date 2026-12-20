@@ -164,6 +164,8 @@ Os pacotes prontos para uso estão na **[página de versões](https://github.com
 
 O arquivo `SHA256SUMS.txt` ao lado dos pacotes lista as somas de verificação dos arquivos. Os pacotes ainda não estão assinados. O Windows pode mostrar *O Windows protegeu o computador* (**Mais informações → Executar assim mesmo**). No macOS, na primeira vez clique com o botão direito no aplicativo e escolha **Abrir**.
 
+Cada arquivo também traz a procedência de build do GitHub: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirma que ele foi gerado a partir deste repositório pelo seu workflow de lançamento.
+
 **Você também precisa** do Google Chrome ou Microsoft Edge. O aplicativo abre em uma janela de um deles e usa uma janela integrada se os dois estiverem ausentes. Também precisa de um modelo: `llama-server` do [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio ou qualquer API compatível com OpenAI.
 
 **Na primeira execução**, a configuração pede idioma e aparência, encontra um servidor de modelos no seu computador ou conecta a um serviço na nuvem com sua chave e pede a pasta de trabalho. Você pode reabrir essa etapa em **Configurações → Conexão**. O aplicativo verifica uma vez por dia se há uma versão nova no GitHub Releases. Para desativar a verificação, abra **Configurações → Sobre**. O instalador do Windows atualiza a instalação existente e conserva seus chats e configurações. **Configurações → Perfis** exporta as configurações para um arquivo sem chaves para levar a outro computador.

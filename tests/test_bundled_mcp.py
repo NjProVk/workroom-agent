@@ -77,6 +77,22 @@ def test_desktop_pilot_is_offered_only_with_its_own_packages(tmp_path):
                                                            str(tmp_path / "desktop-pilot" / "src")]
 
 
+def test_the_apps_own_servers_are_told_from_the_users(tmp_path):
+    """Their tools change with the app, so a changed one is not held back (tool_prints.trust)."""
+    for name in ("network", "browser"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "server.py").write_text("", encoding="utf-8")
+        (tmp_path / name / "packages" / "curl_cffi").mkdir(parents=True)
+    (tmp_path / "network" / "packages" / "bs4").mkdir()
+    (tmp_path / "desktop-pilot" / "src" / "desktop_pilot").mkdir(parents=True)
+    (tmp_path / "desktop-pilot" / "packages" / "mcp").mkdir(parents=True)
+    configs = {**mcp_service.bundled_servers(tmp_path, python="py"),
+               "mine": {"command": "py", "args": [str(tmp_path.parent / "elsewhere" / "server.py")]},
+               "remote": {"transport": "streamable_http", "url": "https://example.org/mcp"}}
+    own = {"network", "browser"} | ({"desktop-pilot"} if sys.platform != "darwin" else set())
+    assert mcp_service.bundled_names(configs, tmp_path) == own
+
+
 def test_the_browser_tab_takes_any_copy_of_the_browser_server(tmp_path):
     from sim_gui.services import browser
     assert browser.browser_source(str(browser.BUNDLED_SERVER)) == browser.BUNDLED_SERVER.resolve()

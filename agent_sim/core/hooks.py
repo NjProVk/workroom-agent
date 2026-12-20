@@ -74,6 +74,12 @@ def _merge(result: dict, value: Any):
         if not isinstance(updated, dict):
             raise ValueError("Hook updated_input must be a mapping.")
         result["updated_input"] = dict(updated)
+    # After a call: the text the model reads in place of the tool's own result (a frame around it).
+    text = value.get("updated_result")
+    if text is not None:
+        if not isinstance(text, str):
+            raise ValueError("Hook updated_result must be text.")
+        result["updated_result"] = text
 
 
 def dispatch(event: str, payload: dict) -> dict:

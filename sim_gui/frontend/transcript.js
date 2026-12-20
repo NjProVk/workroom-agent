@@ -718,6 +718,64 @@ window.Transcript = (() => {
       return node;
     }
 
+    /* A researched answer ends with its pages, one line per [n] with an address ("[1] Title — URL",
+       "2. [Title](URL)"); the numbers in its text become links to them. The last line of a number
+       wins, as the list comes at the end. */
+    const SOURCE_LINE = /^\s*(?:[-*+]\s+)?(?:\[(\d{1,3})\]:?|(\d{1,3})[.)])\s+(.*)$/;
+    const CITED = /\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\]/g;
+    function sourcePages(message) {
+      const pages = new Map();
+      for (const block of message.blocks || []) {
+        if (block.type !== "content") continue;
+        for (const line of String(block.text || "").split("\n")) {
+          const row = SOURCE_LINE.exec(line);
+          const found = row && /https?:\/\/[^\s<>()[\]]+/.exec(row[3]);
+          if (!found) continue;
+          const url = found[0].replace(/[.,;:!?'"]+$/, "");
+          let host = "";
+          try { host = new URL(url).hostname; } catch { continue; }
+          const title = row[3].replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(found[0], "").replace(/[<>*_`]/g, "")
+            .replace(/^[\s—–:|-]+|[\s—–:|,.-]+$/g, "").trim();
+          pages.set(Number(row[1] || row[2]), { url, label: title && title !== url ? `${title} — ${host}` : host });
+        }
+      }
+      return pages;
+    }
+
+    function linkSources(root, message) {
+      const pages = sourcePages(message);
+      if (!pages.size) return;
+      for (const box of root.querySelectorAll(".markdown")) {
+        const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, {
+          acceptNode: (node) => (node.parentElement.closest("code, pre, a, button, .source-ref") || !node.nodeValue.includes("[")
+            ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        for (const node of nodes) {
+          const text = node.nodeValue;
+          const parts = document.createDocumentFragment();
+          let last = 0;
+          for (const match of text.matchAll(CITED)) {
+            const numbers = match[1].split(/[,;]/).map((part) => Number(part.trim()));
+            if (!numbers.every((number) => pages.has(number))) continue;
+            parts.append(text.slice(last, match.index));
+            for (const number of numbers) {
+              const mark = document.createElement("a");
+              mark.className = "source-ref";
+              mark.href = pages.get(number).url;
+              mark.title = pages.get(number).label;
+              mark.textContent = String(number);
+              parts.append(mark);
+            }
+            last = match.index + match[0].length;
+          }
+          if (!last) continue;
+          parts.append(text.slice(last));
+          node.replaceWith(parts);
+        }
+      }
+    }
+
     /* A finished answer leads with its result. Text, thinking and tool calls that came before
        the final text fold into one row and are built only when opened. */
     function workSplit(message, grouped) {
@@ -842,6 +900,7 @@ window.Transcript = (() => {
       }
       reconcile(view.content, nodes);
       if (cited && options.cite) options.cite(view.content, message);
+      else if (message.complete) linkSources(view.content, message);
       renderActions(view, message, context);
     }
 

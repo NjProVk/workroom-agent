@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"];
+    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -85,6 +85,14 @@ window.ExperimentalSettings = (function experimentalSettings() {
         textArea("secret_mask_words", "secretMaskWords", "secretMaskWordsHelp", 3));
     }
 
+    /* A call that would send something out, from a chat that read outside content and touched private
+       data, asks first, full access or not: the chain a prompt injection needs. A switch and nothing else. */
+    function ruleOfTwo(draft) {
+      return experiment("rule_of_two", "shield", "ruleOfTwoTitle", "ruleOfTwoHelp", !!draft.rule_of_two, () => "") +
+        // What a page, a search, an MCP server or a read file gives comes between marks: data, not instructions.
+        experiment("outside_frame", "quote", "outsideFrameTitle", "outsideFrameHelp", !!draft.outside_frame, () => "");
+    }
+
     /* Tasks in the sidebar: the queue of tasks done one after another, and the board of chats. */
     function tasks(draft) {
       return experiment("task_queue", "list", "queueTitle", "queueHelp", !!draft.task_queue, () => "") +
@@ -129,7 +137,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
     function page(indexing = false) {
       const draft = state.settingsDraft;
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
-        cacheSummary(draft) + answerExtras(draft) + schemeTeam(draft) + secretMask(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
+        cacheSummary(draft) + answerExtras(draft) + schemeTeam(draft) + secretMask(draft) + ruleOfTwo(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
         webRender(draft);
     }
 

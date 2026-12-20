@@ -17,7 +17,8 @@ from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 
-NAMES = ("home", "sessions", "external_access", "runtime_project", "chat_dumps", "mcp_allow_list", "ssh_logs")
+NAMES = ("home", "sessions", "external_access", "runtime_project", "chat_dumps", "mcp_allow_list", "mcp_tool_prints",
+         "ssh_logs")
 _overrides: dict[str, Path] = {}
 
 
@@ -86,6 +87,11 @@ def mcp_allow_list_file() -> Path:
     if "mcp_allow_list" in _overrides:
         return _overrides["mcp_allow_list"]
     return _existing(Path.home() / ".agent_sim" / "mcp_allow_list.txt") or home() / "mcp_allow_list.txt"
+
+
+def mcp_tool_prints_file() -> Path:
+    """What each MCP tool looked like when the user last let it be (mcp_client/tool_prints.py)."""
+    return _overrides.get("mcp_tool_prints") or home() / "mcp-tools.json"
 
 
 def ssh_logs_dir() -> Path:

@@ -164,6 +164,8 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 같은 위치의 `SHA256SUMS.txt`에 각 파일의 체크섬이 있습니다. 빌드는 아직 서명되지 않았습니다. Windows에 *Windows의 PC 보호*가 표시되면 **추가 정보 → 실행**을 선택합니다. macOS에서는 처음 한 번 앱을 마우스 오른쪽 버튼으로 클릭하고 **열기**를 선택합니다.
 
+각 파일에는 GitHub의 빌드 출처 증명도 있습니다. `gh attestation verify <FILE> --repo NjProVk/workroom-agent` 명령으로 이 저장소의 릴리스 워크플로가 빌드했는지 확인할 수 있습니다.
+
 **Google Chrome 또는 Microsoft Edge도 필요합니다.** 둘 중 하나의 앱 창으로 열리며 둘 다 없으면 내장 창을 사용합니다. 모델은 [llama.cpp](https://github.com/ggml-org/llama.cpp)의 `llama-server`, Ollama, LM Studio 또는 OpenAI 호환 API를 통해 연결할 수 있습니다.
 
 **첫 실행 때** 설정 도우미가 언어와 모양을 묻고, 컴퓨터에서 모델 서버를 찾거나 사용자의 키로 클라우드에 연결한 다음 작업 폴더를 묻습니다. **설정 → 연결**에서 다시 열 수 있습니다. 앱은 하루에 한 번 GitHub Releases에서 새 버전을 확인합니다. **설정 → 정보**에서 끌 수 있습니다. Windows 설치 프로그램은 채팅과 설정을 보존하며 기존 설치를 업데이트합니다. **설정 → 프로필**에서 키를 제외한 설정을 파일 하나로 내보내 다른 컴퓨터에서 쓸 수 있습니다.

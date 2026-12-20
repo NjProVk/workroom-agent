@@ -311,6 +311,38 @@ def test_the_sources_tab_shows_what_the_research_read(page):  # noqa: F811
     assert page.evaluate("window.uiErrors") == []
 
 
+def test_the_numbers_of_a_research_answer_open_the_pages_of_its_sources_list(page):  # noqa: F811
+    text = ("Сканеры секретов ищут ключи в коде [1]. Песочницы закрывают сеть [2, 3].\n\n"
+            "В коде это `rows[1]`, а источника [7] нет.\n\n"
+            "Источники:\n\n"
+            "[1] Gitleaks — https://github.com/gitleaks/gitleaks\n\n"
+            "2. [Claude Code sandboxing](https://code.claude.com/docs/en/sandboxing)\n"
+            "3. GitHub Copilot sandboxes: <https://docs.github.com/copilot/sandboxes>\n")
+    page.evaluate("""(text) => { const session = window.__fixture.session;
+      session.messages = [{ id: 'u1', role: 'user', text: 'Что с безопасностью агентов?', attachments: [], images: [] },
+        { id: 'a1', role: 'assistant', complete: true, blocks: [{ type: 'content', text }] }];
+      session.status = 'idle'; window.__fixture.emit(); }""", text)
+    page.locator('[data-action="session"]').click()
+    answer = page.locator('[data-message="a1"]')
+    marks = answer.locator('.markdown a.source-ref')
+    # Each number the list names becomes a link to its page, the list's own [1] too; code and a
+    # number the list does not name stay as written.
+    expect(marks).to_have_text(['1', '2', '3', '1'])
+    assert [marks.nth(n).get_attribute('href') for n in range(3)] == [
+        'https://github.com/gitleaks/gitleaks', 'https://code.claude.com/docs/en/sandboxing', 'https://docs.github.com/copilot/sandboxes']
+    assert [marks.nth(n).get_attribute('title') for n in range(3)] == [
+        'Gitleaks — github.com', 'Claude Code sandboxing — code.claude.com', 'GitHub Copilot sandboxes — docs.github.com']
+    expect(answer.locator('.markdown code')).to_have_text('rows[1]')
+    expect(answer.locator('.markdown')).to_contain_text('источника [7] нет')
+    # A mark opens its page in the browser.
+    marks.nth(1).click()
+    assert wait_call(page, "open_url") == {"url": "https://code.claude.com/docs/en/sandboxing"}
+    # Drawn again (a setting), the marks are there once, not twice.
+    setting(page, show_message_time=False)
+    expect(marks).to_have_count(4)
+    assert page.evaluate("window.uiErrors") == []
+
+
 def test_a_picture_from_a_tool_opens_in_the_viewer(page):  # noqa: F811
     page.locator('[data-action="session"]').click()
     page.evaluate("""() => { const s = window.__fixture.session;

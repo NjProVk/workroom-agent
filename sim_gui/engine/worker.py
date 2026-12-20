@@ -762,6 +762,10 @@ class Worker:
             return False
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
+        if kind in {"secret", "trifecta"}:
+            # A key on its way out by git (secret_guard), or a call that completes the chain a prompt
+            # injection needs (rule_of_two): what leaves this computer is gone for good.
+            return False
         if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
             return False
         return kind in {"path_read_confirm", "path_write_confirm"} or not context.ask_rules
@@ -811,9 +815,12 @@ class Worker:
         # The engine's own card of a tool with no card of its own: drawn from the call itself.
         asked_call = ({"name": known.get("name") or current.name, "args": known.get("args") or {}}
                       if call is not None and extra.get("purpose") == "tool_permission" else None)
+        # Lines the card draws in a block of its own (an MCP tool's change) leave its facts.
+        dropped = set(extra.pop("view_drop", None) or ())
+        seen = "\n".join(line for line in str(message or "").splitlines() if line not in dropped) if dropped else message
         emit("question", {"id": identifier, "kind": kind, "message": message,
                           "default": None if options else default, "options": options or None,
-                          "view": question_view(message, command, CURRENT_MCP_CALL.get(), call=asked_call,
+                          "view": question_view(seen, command, CURRENT_MCP_CALL.get(), call=asked_call,
                                                 reason=self.card_reason(extra.get("reason") or ""),
                                                 plan=extra.get("plan"), plan_id=extra.get("plan_id") or "")
                           if kind != "text" else None,
@@ -1072,6 +1079,21 @@ class Worker:
             self.user_hooks = UserHooks(self, options["hooks"], self.project)
             register_hook("pre_tool_use", self.user_hooks.pre_tool_use)
             register_hook("post_tool_use", self.user_hooks.post_tool_use)
+        # Settings -> Permissions: a key written where git would take it gets a notice; a commit or a
+        # push that would carry one out asks first, full access or not.
+        if options.get("secret_guard", True):
+            from sim_gui.engine.secret_guard import SecretGuard
+            register_hook("pre_tool_use", SecretGuard(self, self.project).pre_tool_use)
+        # Settings -> Experimental: the rule of two (outside content, private data, a call out).
+        if options.get("rule_of_two"):
+            from sim_gui.engine.rule_of_two import RuleOfTwo
+            rule = RuleOfTwo(self)
+            register_hook("pre_tool_use", rule.pre_tool_use)
+            register_hook("post_tool_use", rule.post_tool_use)
+        # Settings -> Experimental: what a page, a search, an MCP server or a file gives comes framed.
+        if options.get("outside_frame"):
+            from sim_gui.engine.outside_frame import OutsideFrame
+            register_hook("post_tool_use", OutsideFrame().post_tool_use)
         # Settings -> Agent: a hunk-by-hunk review of each file change before it is written.
         if options.get("hunk_review"):
             from sim_gui.engine.hunk_review import HunkReview

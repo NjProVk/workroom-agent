@@ -271,7 +271,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "task_queue", "task_board", "answer_check", "answer_checks", "library_mode", "library_embed_url", "library_embed_model",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
-    "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width",
+    "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
     "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
     # The page's own: quoting, links, keys, tab order, statistics, voice input; and the
     # console, which the app runs (the engine knows whether its tools are there, and how long a

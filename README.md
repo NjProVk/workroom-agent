@@ -216,6 +216,8 @@ Python and everything the app needs are inside.
 say *Windows protected your PC* (**More info → Run anyway**), and macOS asks once — right-click the app,
 **Open**.
 
+Each file also carries GitHub's build provenance: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirms it was built from this repository by its release workflow.
+
 **You also need** Google Chrome or Microsoft Edge (the window opens as an app window of either; without
 them a built-in window is used) and a model: [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, Ollama, LM Studio, or any OpenAI-compatible API.

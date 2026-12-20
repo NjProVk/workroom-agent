@@ -8,7 +8,7 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
-from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_frontend import page, preload, sidebar_link  # noqa: F401,E402 (fixture)
 
 
 def open_chat(page):  # noqa: F811
@@ -483,7 +483,7 @@ def test_errors_read_as_errors_and_a_tray_heading_is_not_a_button(page):  # noqa
 
 def test_the_schemes_window_maximizes_to_the_whole_window_and_its_panel_starts_at_the_top(page):  # noqa: F811
     page.set_viewport_size({"width": 1000, "height": 620})
-    page.locator('[data-action="schemes-open"]').click()
+    sidebar_link(page, "schemes-open").click()  # a window this short folds it into the Menu button
     modal = page.locator('.schemes-modal')
     before = modal.bounding_box()
     page.locator('[data-action="scheme-maximize"]').click()

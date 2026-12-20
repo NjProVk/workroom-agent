@@ -164,6 +164,8 @@ Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com
 
 Tệp `SHA256SUMS.txt` bên cạnh chứa mã kiểm tra của từng tệp. Các bản dựng chưa được ký. Windows có thể hiện *Windows protected your PC* (**More info → Run anyway**). Trên macOS, lần đầu nhấp chuột phải vào ứng dụng rồi chọn **Open**.
 
+Mỗi tệp còn có chứng nhận nguồn gốc bản dựng của GitHub: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` xác nhận tệp được dựng từ kho này bởi quy trình phát hành của nó.
+
 **Bạn cũng cần** Google Chrome hoặc Microsoft Edge. Ứng dụng mở trong cửa sổ của một trong hai trình duyệt, hoặc dùng cửa sổ tích hợp nếu cả hai đều không có. Bạn cần một mô hình qua `llama-server` của [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio hoặc API tương thích OpenAI.
 
 **Ở lần chạy đầu tiên**, trình thiết lập hỏi ngôn ngữ và giao diện, tìm máy chủ mô hình trên máy hoặc kết nối dịch vụ đám mây với khóa của bạn, rồi hỏi thư mục làm việc. Mở lại trình thiết lập ở **Cài đặt → Kết nối**. Mỗi ngày ứng dụng kiểm tra phiên bản mới trên GitHub Releases một lần. Bạn có thể tắt kiểm tra ở **Cài đặt → Giới thiệu**. Trình cài đặt Windows cập nhật trên bản cài hiện có và giữ lại cuộc trò chuyện cùng cài đặt. **Cài đặt → Hồ sơ** xuất cài đặt ra một tệp không chứa khóa để dùng trên máy khác.

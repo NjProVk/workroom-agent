@@ -164,6 +164,8 @@ Startfertige Pakete finden Sie auf der **[Releases-Seite](https://github.com/NjP
 
 Die Datei `SHA256SUMS.txt` neben den Paketen enthält alle Prüfsummen. Die Pakete sind noch nicht signiert. Windows kann *Der Computer wurde durch Windows geschützt* anzeigen (**Weitere Informationen → Trotzdem ausführen**). Unter macOS klicken Sie beim ersten Start mit der rechten Maustaste auf die App und wählen **Öffnen**.
 
+Jede Datei trägt außerdem GitHubs Herkunftsnachweis: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` bestätigt, dass sie aus diesem Repository von seinem Release-Workflow gebaut wurde.
+
 **Außerdem benötigen Sie** Google Chrome oder Microsoft Edge. Das Fenster öffnet sich als App-Fenster eines dieser Browser. Fehlen beide, nutzt die App ein eingebautes Fenster. Sie brauchen auch ein Modell: `llama-server` von [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio oder eine OpenAI-kompatible API.
 
 **Beim ersten Start** fragt die Einrichtung nach Sprache und Aussehen, findet einen Modellserver auf Ihrem Rechner oder verbindet sich mit Ihrem Schlüssel mit einem Cloud-Dienst und fragt nach dem Arbeitsordner. Über **Einstellungen → Verbindung** können Sie die Einrichtung erneut öffnen. Einmal am Tag prüft die App GitHub Releases auf eine neue Version. Das lässt sich unter **Einstellungen → Über die App** abschalten. Das Windows-Installationsprogramm aktualisiert die App und behält Chats und Einstellungen. Unter **Einstellungen → Profile** exportieren Sie Ihre Einstellungen ohne Schlüssel in eine Datei für einen anderen Rechner.

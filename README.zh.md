@@ -164,6 +164,8 @@ English、العربية、বাংলা、Deutsch、Español、Français、�
 
 旁边的 `SHA256SUMS.txt` 列出了各文件的校验和。构建包尚未签名。Windows 可能提示 *Windows 已保护你的电脑*（**更多信息 → 仍要运行**）。macOS 首次打开时，右键点击应用并选择 **打开**。
 
+每个文件还附有 GitHub 的构建来源证明：`gh attestation verify <FILE> --repo NjProVk/workroom-agent` 可确认它由本仓库的发布工作流构建。
+
 **你还需要** Google Chrome 或 Microsoft Edge。应用会使用其中一个浏览器的应用窗口。如果两者都没有，就使用内置窗口。此外还需要一个模型，可通过 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server`、Ollama、LM Studio 或兼容 OpenAI 的 API 提供。
 
 **首次运行**时，设置向导会询问语言和外观，在本机查找模型服务器或用你的密钥连接云服务，最后询问工作文件夹。随时可通过 **设置 → 连接** 重新打开向导。应用每天在 GitHub Releases 检查一次新版本，可在 **设置 → 关于** 关闭。Windows 安装程序可以覆盖更新并保留聊天和设置。通过 **设置 → 配置档** 可将设置导出到一个文件以便在其他电脑使用，文件不含密钥。

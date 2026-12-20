@@ -21,6 +21,8 @@ class ToolMeta:
     enabled: bool = True
     is_mcp: bool = False
     server: str = ""
+    # An MCP tool's openWorldHint: whether it reaches anything outside (true unless the server says not).
+    open_world: bool = True
     requires_user_interaction: bool = False
     interrupt_behavior: str = "block"
 
@@ -92,6 +94,7 @@ def register_tool(tool: Any, *, is_mcp: bool = False, server: str = "",
         # Contradictory server annotations must never grant read-only privileges.
         readonly = hints.get("readOnlyHint") is True and not destructive
         define(name, is_mcp=True, server=server, read_only=readonly, destructive=destructive,
+               open_world=hints.get("openWorldHint") is not False,
                concurrency_safe=readonly and not destructive,
                always_load=name == "ask_user", requires_user_interaction=name == "ask_user",
                search_hint=str(getattr(tool, "description", ""))[:200])

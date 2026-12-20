@@ -154,7 +154,7 @@ def test_background_mcp_is_offered_only_when_switched_on(engine):
     tool, _ = fake_mcp_tool()
     assert "run_in_background" not in wrapped(tool, background=False).args_schema["properties"]
     # Off: the argument is not the app's and reaches the server unchanged (a tool may have its own).
-    own, calls = fake_mcp_tool(schema={"type": "object", "properties": {"run_in_background": {"type": "boolean"}}})
+    own, calls = fake_mcp_tool(name="own_search", schema={"type": "object", "properties": {"run_in_background": {"type": "boolean"}}})
     assert asyncio.run(wrapped(own).ainvoke({"run_in_background": True})).startswith("found atlas")
     assert calls == [{"run_in_background": True}]
     asker, _ = fake_mcp_tool(name="ask_user", schema={"type": "object", "properties": {"question": {"type": "string"}}})

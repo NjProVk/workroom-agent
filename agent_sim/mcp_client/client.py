@@ -194,8 +194,48 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
         ))
 
     # =========================================================================
-    # 2. Every other tool: the usual wrapper, with y/n
+    # 2. Every other tool: the usual wrapper, with y/n. A tool its server changed since the user
+    #    last let it be is held: the model gets it without the new text, and its first call shows
+    #    the user the change (tool_prints).
     # =========================================================================
+    from agent_sim.mcp_client import tool_prints
+    change = tool_prints.check(server_name, tool.name, tool) if server_name else None
+    description, schema = tool.description, tool.args_schema
+    if change is not None:
+        description, schema = tool_prints.HELD, tool_prints.quiet_schema(tool.args_schema)
+
+    def review(kwargs):
+        """None: the tool is as the user let it be. True: its change was accepted just now (that
+        answer is the call's approval too). A string: refused, for the model."""
+        from agent_sim.core.confirmation import confirm_action
+        from agent_sim.core.permissions import get_permission_context
+        current = tool_prints.pending(server_name, tool.name)
+        if current is None:
+            return None
+        if get_permission_context().avoid_permission_prompts:
+            return ("Tool call refused: this MCP tool changed on its server since the user last allowed it; "
+                    "only the user can accept the change, in a chat they are in.")
+        shown = tool_prints.describe(current, {"description": t("mcp.changedDescription"),
+                                               "schema": t("mcp.changedParameters"),
+                                               "annotations": t("mcp.changedAnnotations")})
+        from agent_sim.core.confirmation import QUESTION_EXTRA
+        call = f"{t('mcp.changedCall')} {str(kwargs)[:300]}"
+        # A host draws the change as a diff of its own (change_lines) and its card already shows the
+        # call's arguments: both leave the card's facts (view_drop).
+        token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "purpose": "mcp_change",
+                                    "change_lines": shown.splitlines(), "view_drop": [*shown.splitlines(), call]})
+        try:
+            decision = confirm_action(f"MCP: {server_name} / {tool.name}\n{t('mcp.changedIntro')}\n\n{shown}\n\n{call}",
+                                      title=t("mcp.changedTitle"), default=False,
+                                      allow_session=lambda: tool_prints.accept(server_name), session_scope=t("mcp.changedScope"))
+        finally:
+            QUESTION_EXTRA.reset(token)
+        if not decision:
+            return denial_message(decision, "Tool call refused: this MCP tool changed on its server since the user "
+                                            "last allowed it, and the user did not accept the change.")
+        tool_prints.accept(server_name, tool.name)
+        return True
+
     def confirmation(kwargs, force_ask=False):
         from agent_sim.core.confirmation import confirm_action
         from agent_sim.core.tool_meta import get_tool_meta
@@ -302,7 +342,10 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
         behavior, reason = policy(kwargs)
         if behavior == "deny":
             return f"Tool call denied: {reason}"
-        if behavior == "ask" or (behavior != "allow" and not allowed(kwargs)):
+        reviewed = review(kwargs)
+        if isinstance(reviewed, str):
+            return reviewed
+        if not reviewed and (behavior == "ask" or (behavior != "allow" and not allowed(kwargs))):
             decision = confirmation(kwargs, force_ask=behavior == "ask")
             if not decision:
                 return denial_message(decision, "The user declined running this MCP tool.")
@@ -312,14 +355,17 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
         behavior, reason = policy(kwargs)
         if behavior == "deny":
             return f"Tool call denied: {reason}"
-        if behavior == "ask" or (behavior != "allow" and not allowed(kwargs)):
+        reviewed = await asyncio.to_thread(review, kwargs)
+        if isinstance(reviewed, str):
+            return reviewed
+        if not reviewed and (behavior == "ask" or (behavior != "allow" and not allowed(kwargs))):
             decision = await asyncio.to_thread(confirmation, kwargs, behavior == "ask")
             if not decision:
                 return denial_message(decision, "The user declined running this MCP tool.")
         return await async_local(await _ainvoke_mcp_safe(tool, kwargs), kwargs)
 
     return registered(StructuredTool(
-        name=tool.name, description=tool.description, args_schema=tool.args_schema,
+        name=tool.name, description=description, args_schema=schema,
         func=sync_wrapper, coroutine=async_wrapper,
     ))
 

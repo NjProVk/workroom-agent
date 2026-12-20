@@ -297,6 +297,14 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             QUESTION_EXTRA.reset(token)
 
     @staticmethod
+    def _after(hook, result):
+        """A post_tool_use hook may give the text the model reads in place of the result's own."""
+        text = (hook or {}).get("updated_result")
+        if isinstance(text, str) and isinstance(result, ToolMessage):
+            return result.model_copy(update={"content": text})
+        return result
+
+    @staticmethod
     def _finish(result, name, args, started, warning):
         text = str(getattr(result, "content", ""))
         import re
@@ -335,7 +343,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             try:
                 with scoped_read_cache(self.read_scope), (nullcontext() if legacy else permission_granted(name, args)):
                     result = handler(request)
-                dispatch("post_tool_use", {"name": name, "args": deepcopy(args), "result": result})
+                result = self._after(dispatch("post_tool_use", {"name": name, "args": deepcopy(args), "result": result}), result)
             except BaseException as exc:
                 from agent_sim.core.tool_errors import is_fatal_tool_error, error_tool_message
                 if is_fatal_tool_error(exc):
@@ -370,7 +378,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
             try:
                 with scoped_read_cache(self.read_scope), (nullcontext() if legacy else permission_granted(name, args)):
                     result = await handler(request)
-                await adispatch("post_tool_use", {"name": name, "args": deepcopy(args), "result": result})
+                result = self._after(await adispatch("post_tool_use", {"name": name, "args": deepcopy(args), "result": result}), result)
             except BaseException as exc:
                 from agent_sim.core.tool_errors import is_fatal_tool_error, error_tool_message
                 if is_fatal_tool_error(exc):

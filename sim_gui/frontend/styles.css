@@ -309,31 +309,12 @@ code {
   overflow-y: auto;
   min-height: 140px;  /* a few chats in sight at any interface scale */
 }
-/* A sidebar short for the interface's scale (or a small window): the links below the chats turn
-   into a row of icons, named in their tooltips, and the whole sidebar scrolls if still needed. */
+/* A sidebar short for the interface's scale (or a small window): the links below the chats fold
+   into their Menu button (app.js sidebarMenu) as the shade does; the sidebar scrolls only if even
+   that is not enough. */
 .sidebar {
   container: sidebar / size;
   overflow-y: auto;
-}
-@container sidebar (max-height: 760px) {
-  .sidebar-bottom {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    padding-top: 8px;
-  }
-  .sidebar-bottom .sidebar-link {
-    width: auto;
-    /* Six icons in one row even in a narrow sidebar (at 9px the sixth wrapped). */
-    padding: 8px 7px;
-  }
-  .sidebar-bottom .sidebar-link > span + span,
-  .sidebar-bottom .sidebar-link kbd {
-    display: none;
-  }
-  .sidebar-bottom .profile {
-    flex-basis: 100%;
-  }
 }
 .session-row {
   padding: 10px 10px;
@@ -389,8 +370,55 @@ code {
   line-height: 1.7;
 }
 .sidebar-bottom {
+  position: relative;
   border-top: 1px solid var(--line);
   padding: 12px 2px 0;
+}
+/* The shade's handle: a band on the line above the links, a short bar in its middle. */
+.sidebar-grip {
+  position: absolute;
+  top: -7px;
+  left: 0;
+  right: 0;
+  height: 13px;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.sidebar-grip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 34px;
+  height: 4px;
+  margin-left: -17px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.sidebar-grip:hover::after,
+.sidebar-grip:focus-visible::after,
+.sidebar-grip.dragging::after {
+  background: var(--muted);
+}
+.sidebar-grip:focus-visible {
+  outline: none;
+}
+.sidebar-link.folded {
+  display: none;
+}
+.sidebar-more .sidebar-more-count {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--hover);
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.6;
+}
+.sidebar-more > span:last-child svg {
+  width: 13px;
+  height: 13px;
+  transform: rotate(180deg);
 }
 .sidebar-link {
   display: flex;
@@ -3743,7 +3771,7 @@ body.scrollbar-drag iframe {
   height: 13px;
 }
 .subagent-messages {
-  padding: 19px 15px;
+  padding: 0 15px 19px;  /* the space above the first row is a spacer (see the rows that stay on top) */
 }
 .subagent-messages .markdown {
   font-size: 12px;
@@ -5455,8 +5483,22 @@ td.pp-pick {
 /* The row that folds an open list stays at the top of the view while the list goes by, so a long
    one folds from anywhere in it; a list inside a list stops under the row it belongs to. It stops a
    little below the view's edge, and what goes by above it is hidden under the band it leaves. */
-.messages {
+.messages,
+.subagent-messages,
+.split-body {
   --stuck-gap: 8px;
+}
+/* A subagent's list and the chat beside it scroll themselves: their space above the first row is a
+   spacer, not padding, so a row on top stops as close under their edge as the chat's does and the
+   band above it hides what goes by. */
+.subagent-messages::before,
+.split-body::before {
+  content: "";
+  display: block;
+  height: var(--list-top, 19px);
+}
+.split-body {
+  --list-top: 10px;
 }
 .work-group[open] > .work-summary,
 .tool-sequence[open] > .sequence-summary,
@@ -5642,6 +5684,35 @@ td.pp-pick {
 .question-body.facts .question-plan p {
   margin: 0 0 8px;
   color: inherit;
+}
+/* An MCP tool its server changed: the lines that were (−) and are now (+), as a diff draws them. */
+.question-diff {
+  margin: 9px 0 0;
+  padding: 6px 0;
+  max-height: min(40vh, 360px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: var(--font-code);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.question-diff > span {
+  display: block;
+  padding: 0 10px;
+}
+.question-diff > .add {
+  background: var(--diff-added-bg, #55875516);
+  color: var(--diff-added-marker, var(--green));
+}
+.question-diff > .del {
+  background: var(--diff-removed-bg, #bd625b13);
+  color: var(--diff-removed-marker, #b86b5c);
+}
+.question-diff > .head {
+  color: var(--muted);
+  font-family: var(--font-ui);
 }
 .question-plan > :last-child {
   margin-bottom: 0;
@@ -8731,7 +8802,7 @@ button.armed {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 10px 16px;
+  padding: 0 16px 10px;  /* the space above the first row is a spacer (see the rows that stay on top) */
 }
 .split-foot {
   padding: 10px 12px;
@@ -12151,6 +12222,14 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   text-align: center;
   vertical-align: 1px;
   cursor: pointer;
+}
+/* A research answer's number is a link to its page: a mark like the library's, not underlined. */
+.markdown a.source-ref {
+  text-decoration: none;
+}
+.markdown a.source-ref:hover {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .source-ref.still {
   flex: none;

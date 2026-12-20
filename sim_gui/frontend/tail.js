@@ -15,7 +15,8 @@ window.Tail = (function tail() {
   // it does, so it stands apart from the rows under it.
   const ROWS = ".work-group[open] > .work-summary, .tool-sequence[open] > .sequence-summary, .tool-block[open] > .tool-summary";
   function markStuck(scroller) {
-    const edge = scroller.getBoundingClientRect().top;
+    // A sticky row stops under the list's own padding, not at its very edge.
+    const edge = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0);
     for (const row of scroller.querySelectorAll(ROWS)) {
       const at = row.getBoundingClientRect().top - edge;
       // At its place under the edge, and moved down from where its list begins.

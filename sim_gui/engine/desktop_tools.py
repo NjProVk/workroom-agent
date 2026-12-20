@@ -206,6 +206,11 @@ class DesktopTools:
             except (ValueError, OSError) as exc:
                 self.worker.event("notice", f"{name}: {exc}")
         client.load_mcp_servers_config = lambda: {"mcpServers": configs}
+        # The app's own servers change with the app: a changed tool of theirs is not held back.
+        from agent_sim.mcp_client import tool_prints
+        from sim_gui.services.mcp import bundled_names
+        tool_prints.trust(bundled_names(configs))
+        tool_prints.enable(self.options.get("mcp_tool_changes", True))
         selected = list(self.options.get("mcp_enabled", []))
         enabled = [*selected, *(name for name in self.owned if name in configs)]
         tools = await client.get_mcp_tools(require_confirmation=True, enabled=enabled) if enabled else []

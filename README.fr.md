@@ -164,6 +164,8 @@ Des versions prêtes à l’emploi sont disponibles sur **[la page des versions]
 
 Le fichier `SHA256SUMS.txt` fournit les sommes de contrôle. Les versions ne sont pas encore signées. Windows peut afficher *Windows a protégé votre ordinateur* (**Informations complémentaires → Exécuter quand même**). Au premier lancement sur macOS, faites un clic droit sur l’application et choisissez **Ouvrir**.
 
+Chaque fichier porte aussi la provenance de build de GitHub : `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirme qu’il a été construit depuis ce dépôt par son workflow de publication.
+
 **Il vous faut aussi** Google Chrome ou Microsoft Edge. L’application s’ouvre dans une fenêtre d’un de ces navigateurs, ou dans sa fenêtre intégrée si aucun n’est disponible. Il vous faut aussi un modèle : `llama-server` de [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio ou une API compatible OpenAI.
 
 **Au premier lancement**, l’assistant demande la langue et l’apparence, trouve un serveur de modèle sur votre ordinateur ou se connecte à un service dans le cloud avec votre clé, puis demande le dossier de travail. Vous pouvez le rouvrir via **Paramètres → Connexion**. L’application vérifie une fois par jour si GitHub Releases propose une nouvelle version. Cette vérification peut être désactivée dans **Paramètres → À propos**. Le programme d’installation Windows met l’application à jour en conservant les discussions et les paramètres. **Paramètres → Profils** permet d’exporter vos paramètres dans un fichier, sans les clés, pour un autre ordinateur.

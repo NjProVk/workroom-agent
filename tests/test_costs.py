@@ -89,7 +89,8 @@ def test_the_answer_keeps_its_price_provider_and_precision(tmp_path, monkeypatch
 
 
 def test_the_statistics_count_what_openrouter_charged():
-    now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    from sim_gui.services.store import now as stamp
+    now = stamp()  # as the app writes it: UTC with its offset (a local time without one read as UTC moved late evenings a day on)
     sessions = [{"id": "a", "title": "Чат", "messages": [
         {"role": "assistant", "at": now, "elapsed": 3, "model": "anthropic/claude", "usage": {"read": 100, "written": 10, "calls": 1, "cost": 0.02}},
         {"role": "assistant", "at": now, "elapsed": 2, "model": "anthropic/claude", "usage": {"read": 50, "written": 5, "calls": 1, "cost": 0.01}},

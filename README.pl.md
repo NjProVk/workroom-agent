@@ -164,6 +164,8 @@ Gotowe pakiety są na **[stronie wydań](https://github.com/NjProVk/workroom-age
 
 Plik `SHA256SUMS.txt` obok pakietów zawiera sumy kontrolne wszystkich plików. Pakiety nie są jeszcze podpisane. Windows może wyświetlić komunikat *System Windows ochronił ten komputer* (**Więcej informacji → Uruchom mimo to**). W macOS przy pierwszym uruchomieniu kliknij aplikację prawym przyciskiem i wybierz **Otwórz**.
 
+Każdy plik ma też poświadczenie pochodzenia od GitHuba: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` potwierdza, że zbudował go workflow wydań tego repozytorium.
+
 **Potrzebujesz też** Google Chrome lub Microsoft Edge, ponieważ okno aplikacji otwiera się w jednej z tych przeglądarek. Jeśli nie ma żadnej z nich, aplikacja używa wbudowanego okna. Potrzebny jest też model: `llama-server` z [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio lub dowolne API zgodne z OpenAI.
 
 **Przy pierwszym uruchomieniu** kreator pyta o język i wygląd, wykrywa serwer modelu na komputerze lub łączy się z chmurą z użyciem Twojego klucza i pyta o folder roboczy. Możesz wrócić do kreatora przez **Ustawienia → Połączenie**. Aplikacja codziennie sprawdza, czy w GitHub Releases jest nowa wersja. Tę funkcję możesz wyłączyć w **Ustawienia → O aplikacji**. Instalator Windows aktualizuje aplikację w miejscu, zachowując czaty i ustawienia. **Ustawienia → Profile** pozwalają wyeksportować ustawienia do jednego pliku bez kluczy, aby przenieść je na inny komputer.

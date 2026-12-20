@@ -167,6 +167,21 @@ def instrument_network(options, key="", folder=BUNDLED):
     client._prepare_mcp_servers = prepare
 
 
+def bundled_names(configs, folder=BUNDLED):
+    """The servers among configs that run the app's own copies (their script or package folder is
+    in mcp-servers): their tools change with the app, so a changed one is not held back."""
+    root = Path(folder).resolve()
+
+    def inside(value):
+        try:
+            return Path(str(value)).resolve().is_relative_to(root)
+        except (OSError, ValueError):
+            return False
+    return {name for name, config in configs.items() if isinstance(config, dict) and (
+        any(inside(argument) for argument in config.get("args") or [])
+        or any(inside(part) for part in str((config.get("env") or {}).get("PYTHONPATH", "")).split(os.pathsep) if part))}
+
+
 def configured_servers(engine, overrides, bundled=None):
     """The servers there are: the app's own first, then the engine's mcp_servers.json, then the
     user's changes in Settings (None removes one)."""

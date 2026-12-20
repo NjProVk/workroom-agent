@@ -275,10 +275,22 @@ DEFAULTS = {
     "notebook_titles_in_prompt": False,
     # Before a file is written, its changes are shown piece by piece, each to accept or reject.
     "hunk_review": False, "hunk_review_full_access": True,
+    # A key written where git would take it is told; a commit or a push that would carry one out asks
+    # first, full access or not (engine/secret_guard.py). An MCP tool its server changed since it was
+    # allowed is held back until the user accepts the change (agent_sim/mcp_client/tool_prints.py).
+    "secret_guard": True, "mcp_tool_changes": True,
+    # Settings -> Experimental: a call that would send something out, from a chat that read outside
+    # content and touched private data, asks first, full access or not (engine/rule_of_two.py).
+    "rule_of_two": False,
+    # Settings -> Experimental: outside content (pages, searches, MCP results, read files) comes to the
+    # model between marks that say it is data, not instructions (engine/outside_frame.py).
+    "outside_frame": False,
     # "Answer again" keeps the earlier answers to page through and pick from.
     "answer_variants": True,
     # A second chat, or a subagent, beside the open one.
     "split_view": True, "split_width": 520,
+    # How many rows the links under the chats gave up to their Menu button, dragged by the shade's bar.
+    "sidebar_menu_fold": 0,
     # The agent's task list (todo_write) above the message field; the chat's outline beside it.
     "show_todo_panel": True, "show_outline": True,
     # Saved sets of settings to switch between (Settings -> Profiles), and their switcher.
@@ -689,7 +701,7 @@ class Settings:
                                 ("loop_guard_warn", 2, 50), ("loop_guard_ask", 3, 100), ("loop_guard_timeout", 30, 86400),
                                 ("auto_retry_attempts", 0, 10), ("auto_retry_delay", 2, 600),
                                 ("goal_max_turns", 0, 1000), ("goal_stall_turns", 2, 20),
-                                ("cache_warn_tokens", 500, 1000000), ("split_width", 320, 1600),
+                                ("cache_warn_tokens", 500, 1000000), ("split_width", 320, 1600), ("sidebar_menu_fold", 0, 20),
                                 ("command_snapshot_max_files", 100, 500000), ("slot_save_min_tokens", 0, 10000000),
                                 ("terminal_share_chars", 500, 100000), ("terminal_timeout", 5, 86400),
                                 ("anim_size", 10, 96), ("speech_rate", 50, 200), ("phone_port", 1024, 65535)]:

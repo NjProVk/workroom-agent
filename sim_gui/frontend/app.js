@@ -336,6 +336,88 @@
     split.render();
     if (state.details) refreshDetails();
   }
+  /* The links under the chats fold like a shade. Dragged down by the bar on the line above them,
+     or when the sidebar is too short for them all, they go one by one from the top into a Menu
+     button that lists them; Settings goes last. The Menu row takes a row itself, so the first fold
+     hides two. How many rows the user gave up is kept (sidebar_menu_fold); a short window may
+     fold more for as long as it stays short. */
+  const sidebarMenu = (() => {
+    const box = $(".sidebar-bottom"), more = $("#sidebar-more"), grip = $("#sidebar-grip");
+    const links = () => [...box.querySelectorAll(".sidebar-link")].filter((link) => link !== more && !link.hidden);
+    let folded = [], asked = null;
+    const wanted = () => Math.max(1, links().length - (Number(state.settings.sidebar_menu_fold) || 0));
+    const shown = () => links().length - folded.length + (folded.length ? 1 : 0);
+    function draw(rows) {
+      const all = links();
+      const hide = rows >= all.length ? 0 : all.length - Math.max(0, rows - 1);
+      folded = all.slice(0, hide);
+      all.forEach((link, index) => link.classList.toggle("folded", index < hide));
+      more.hidden = !hide;
+      more.querySelector(".sidebar-more-count").textContent = hide ? String(hide) : "";
+    }
+    function fit() {
+      const side = box.closest(".sidebar");
+      let rows = asked ?? wanted();
+      draw(rows);
+      while (rows > 1 && side.scrollHeight > side.clientHeight + 1) draw(--rows);
+    }
+    async function keep() {
+      const fold = links().length - shown();
+      if (fold === (Number(state.settings.sidebar_menu_fold) || 0)) return;
+      state.settings = await rpc("save_settings", { sidebar_menu_fold: fold });
+    }
+    function open(button) {
+      popover(button, folded.map((link) => {
+        const scope = link.dataset.scope ? ` data-scope="${escape(link.dataset.scope)}"` : "";
+        const key = link.querySelector("kbd");
+        return `<button class="menu-item folded-link" data-action="${escape(link.dataset.action)}"${scope}>` +
+          `${icon(link.querySelector("[data-icon]")?.dataset.icon || "more")}<span>${escape(link.querySelector("[data-i18n]")?.textContent || link.title)}</span>` +
+          `${key ? `<kbd>${escape(key.textContent)}</kbd>` : ""}</button>`;
+      }).join(""));
+    }
+    function step(rows) {
+      asked = Math.max(1, Math.min(links().length, rows));
+      fit();
+      asked = null;
+      keep().catch((error) => toast(error.message, true));
+    }
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      closePopover();
+      const start = event.clientY, from = shown();
+      const row = (more.hidden ? links()[0] : more)?.offsetHeight || 38;
+      grip.setPointerCapture(event.pointerId);
+      grip.classList.add("dragging");
+      const move = (e) => {
+        const rows = Math.max(1, Math.min(links().length, from - Math.round(UiZoom.page(e.clientY - start) / row)));
+        if (rows !== asked) { asked = rows; fit(); }
+      };
+      const stop = () => {
+        grip.removeEventListener("pointermove", move);
+        grip.removeEventListener("pointerup", stop);
+        grip.removeEventListener("pointercancel", stop);
+        grip.classList.remove("dragging");
+        if (asked !== null) step(asked);
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", stop);
+      grip.addEventListener("pointercancel", stop);
+    });
+    grip.addEventListener("dblclick", () => step(shown() < links().length ? links().length : 1));
+    grip.addEventListener("keydown", (event) => {
+      const rows = { ArrowDown: shown() - 1, ArrowUp: shown() + 1, Home: links().length, End: 1 }[event.key];
+      if (rows === undefined) return;
+      event.preventDefault();
+      step(rows);
+    });
+    new ResizeObserver(() => fit()).observe(box.closest(".sidebar"));
+    // Links that Settings switches on or off (tasks, the library) change what there is to fold.
+    new MutationObserver((records) => { if (records.some((record) => record.target !== more)) fit(); })
+      .observe(box, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+    return { fit, open };
+  })();
+
   function translateStatic() {
     shownLanguage = state.settings.language;
     $$("[data-i18n]").forEach(element => {
@@ -351,6 +433,7 @@
     // The sidebar's links to what Settings -> Experimental switches on.
     tasksPage.link();
     projectLibrary.link();
+    sidebarMenu.fit();
     $("#prompt").placeholder = t(
       isRunning() ? "steerPlaceholder" : "placeholder",
     );
@@ -1918,7 +2001,8 @@
     // A local address (the agent's internet tools): always allowed from here, in Settings -> Permissions.
     const always = question.local_address
       ? `<button class="btn" data-action="allow-local-always">${escape(t("allowAddressAlways"))}</button>`
-      : question.mcp ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
+      // A tool its server changed asks about the change, not about rules for the tool.
+      : question.mcp && question.purpose !== "mcp_change" ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
     // The engine writes approvals for a console, in the interface's language; the worker sends the
     // facts apart from the key legend, whose lines become the buttons' tips.
     const view = isText ? null : question.view;
@@ -1932,7 +2016,10 @@
           `<div${index >= argsFrom ? ' class="question-arg"' : ""}><dt>${escape(key)}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
         // A plan to approve is shown as it is written: its lists, its code, every line in its place.
         (question.plan ? `<div class="question-plan markdown">${safeMarkdown(question.plan)}</div>` : "") +
-        view.notes.map((note) => `<p>${escape(note)}</p>`).join("")
+        view.notes.map((note) => `<p>${escape(note)}</p>`).join("") +
+        // What an MCP server changed in a tool since it was allowed: was (−) and is now (+).
+        (question.change_lines?.length ? `<pre class="question-diff">${question.change_lines.map((line) =>
+          `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("\n")}</pre>` : "")
       : escape(reason ? t("denyReasonAsk") : question.message);
     // What the agent says the command is for: a line above the command, which stays the main thing.
     const purpose = !isText ? Transcript.commandPurpose(question.call) : "";
@@ -1949,7 +2036,7 @@
     // then does what it does when nobody answers in time), a refusal goes without its reason.
     const skip = reason ? `<button class="btn" data-action="answer" data-value="">${escape(t("denyNoReason"))}</button>`
       : `<button class="btn" data-action="answer" data-value="" title="${escape(t(question.source ? "questionSkipGuardHelp" : "questionSkipHelp"))}">${escape(t("questionSkip"))}</button>`;
-    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a : t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
   }
 
@@ -4635,6 +4722,9 @@
           `<div class="catalog-list mode-cards" role="radiogroup" aria-label="${escape(t("permissionDefault"))}">${permissions.map(([value, label, ic, desc]) =>
             `<button type="button" class="catalog-item mode-card${draft.permission_mode === value ? " chosen" : ""}" role="radio" aria-checked="${draft.permission_mode === value}" data-action="permission-card" data-value="${escape(value)}">` +
             `${icon(ic)}<div><strong>${escape(t(label))}</strong><small>${escape(t(desc))}</small></div></button>`).join("")}</div>` +
+          // Keys on their way into git; and MCP tools their server changed since they were allowed.
+          toggle("secret_guard", "secretGuard", "secretGuardHelp") +
+          toggle("mcp_tool_changes", "mcpToolChanges", "mcpToolChangesHelp") +
           controls.permissionRules();
         break;
       case "profiles":
@@ -5057,6 +5147,8 @@
       return;
     }
     if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action)) state.settingsTouched = true;
+    // A link the sidebar's shade folded away, picked from its menu: the menu goes, the link works.
+    if (button.closest("#popover .folded-link")) closePopover();
     try {
       if (button.closest(".pinned-column") && ["open-folder", "open-file", "open-session-diff", "diagnostics"].includes(action)) {
         state.tab = action === "diagnostics" ? "activity" : action === "open-session-diff" ? "changes" : "files";
@@ -5570,6 +5662,9 @@
           break;
         case "toggle-sidebar":
           document.body.classList.toggle("sidebar-hidden");
+          break;
+        case "sidebar-more":
+          sidebarMenu.open(button);
           break;
         case "choice-pick": {
           // The answer chosen goes to the agent as the user's message.
