@@ -15,29 +15,50 @@ Nothing of a closed file is written to disk here: the prints live in memory only
 from __future__ import annotations
 
 import base64
-import binascii
 import bisect
+import bz2
+import collections
 import gzip
 import hashlib
 import io
 import json
+import lzma
 import math
 from pathlib import Path
 import re
 import subprocess
+import threading
+import unicodedata
 from urllib.parse import unquote_to_bytes
 import zlib
 
 PIECE = 20          # squeezed characters of one print
 RUN = 32            # squeezed characters in a row that make a copy: about 40 as written
+# Lines of a closed file met on their own (in another order, with a linter's words between them): this
+# long, this many different ones, within this many characters of the text, of this length together.
+# Measured on 900 files of other people's Python and JavaScript against 100 closed ones: 2 cut in error;
+# without the window and with the lines of STOCK it was 1 in 15.
+LINE, LINES, NEAR, TOGETHER = 12, 3, 400, 40
+# Lines that stand in anybody's code (squeezed), which say nothing about whose it is.
+STOCK = re.compile(r"(?:import|from\w+import|require|include|using|package|exportdefault|ifnamemain|parserargparse|headerscontenttype)|"
+                   r"(?:return\w{0,12}|raise\w{0,24}|throw\w{0,24}|except\w*|catch\w{0,12}|try|else|finally|pass|break|continue|"
+                   r"(?:async)?def(?:init|close|run|main|get|set|str|repr)self\w{0,20}|ifisinstance\w{1,16}|contenttypeapplicationjson\w{0,12})?$")
 SHORT = 8           # the shortest value looked for on its own
 ENTRIES = 300_000   # prints held in memory before a larger share of them is left out
 FILE_LIMIT, TOTAL_LIMIT = 16 * 1024 * 1024, 64 * 1024 * 1024
 OPEN_FILE, OPEN_TOTAL = 1024 * 1024, 48 * 1024 * 1024
 PAST_LIMIT = 8 * 1024 * 1024
 DROP = {code: None for code in range(128) if not chr(code).isalnum()}
+CAPITALS = {code: None for code in range(128) if not chr(code).isupper()}
 WORDLESS = re.compile(r"[\W_]+")
-ESCAPE = re.compile(r"\\+(?:u([0-9a-fA-F]{4})|[nrt])")
+# One character written with several: \n, \u0041, \x41, \101, &#65;, &lt;, and the colours of a console.
+ESCAPE = re.compile(r"\\+(?:u\{?([0-9a-fA-F]{4,6})\}?|x([0-9a-fA-F]{2})|([0-3][0-7]{2})|[nrt])|"
+                    r"&(?:amp;)?(?:#(\d{1,7});?|#[xX]([0-9a-fA-F]{1,6});?|(?:amp|lt|gt|quot|apos|nbsp);)|\x1b\[[0-9;?]*[A-Za-z]")
+# Letters with a shape of their own (full-width, mathematical, circled), and those of another alphabet
+# that look like Latin ones: read as the plain letter, on both sides.
+SHAPED = re.compile("[\u00aa\u00b2\u00b3\u00b9\u00ba\u2070-\u209c\u2100-\u214f\u2460-\u24ff\ufb00-\ufb06\uff00-\uffef\U0001d400-\U0001d7ff]")
+ALIKE = (("\u0430", "a"), ("\u0435", "e"), ("\u043e", "o"), ("\u0440", "p"), ("\u0441", "c"), ("\u0445", "x"), ("\u0443", "y"),
+         ("\u0456", "i"), ("\u0458", "j"), ("\u0455", "s"), ("\u0501", "d"), ("\u03bf", "o"), ("\u03bd", "v"), ("\u03b1", "a"), ("\u0131", "i"))
 ROT13 = str.maketrans("abcdefghijklmnopqrstuvwxyz", "nopqrstuvwxyzabcdefghijklm")
 # What stands before each line of a numbered listing, a grep or a dump of characters.
 NUMBERED = re.compile(r"[ \t]*(?:[^\s:]{1,260}[:-])?\d{1,7}(?:[ \t]*[:|→)\t-]|[ \t])")
@@ -50,16 +71,41 @@ PLAIN_VALUES = {"true", "false", "yes", "no", "on", "off", "null", "none", "deve
                 "enabled", "password", "username", "postgres", "changeme", "http://localhost", "https://localhost"}
 SECRET_NAME = re.compile(r"(?i)pass|pwd|pin\b|secret|token|key|credential|auth|code|private|login|user")
 BASE64 = re.compile(r"[A-Za-z0-9+/_-]{24,}(?:(?:\\r|\r)?(?:\\n|\n)[A-Za-z0-9+/_-]{4,})*={0,2}")
+# The same text cut into short lines: some lines in a row that are one word each, numbered or not.
+WRAPPED = re.compile(r"(?:(?:^|(?<=\n))[ \t]*(?:\d{1,7}[:|\t ][ \t]*)?\S{6,120}[ \t]*\r?(?:\n|$)){3,}")
+WORD = re.compile(r"(?m)^[ \t]*(?:\d{1,7}[:|\t ][ \t]*)?(\S{4,120})[ \t]*\r?$")
+BASE85 = re.compile(r"[!-~]{24,}")
 HEX = re.compile(r"(?i)(?:(?:\\x|0x|%|\\u00)?[0-9a-f]{2}[\s:,;|-]{0,3}){16,}")
 DUMP = re.compile(r"(?im)^[ \t]*(?:0x)?[0-9a-f]{4,16}[:h]?[ \t]+((?:[0-9a-f]{2,8}[ \t-]{1,3}){2,32})(?:[ \t|].*)?$")
 CODES = re.compile(r"(?:\b(?:\d{2,3}|0x[0-9a-fA-F]{2})\b[\s,;|+]{1,3}){12,}\d{0,3}")
-PERCENT = re.compile(r"(?:%[0-9a-fA-F]{2}|[\w.~+-]){12,}")
+OCTAL = re.compile(r"(?:\\+[0-3][0-7]{2}){6,}")
+BINARY = re.compile(r"(?:\b(?:0b)?[01]{7,8}[\s,;|]{0,3}){8,}|[01]{64,}")
+PERCENT = re.compile(r"(?:%[0-9a-fA-F]{2}[\w.~+-]{0,80}){3,}")
+
+
+B85 = {char: number for number, char in enumerate("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~")}
+BASE64_ONLY, BASE32_ONLY = re.compile(r"[A-Za-z0-9+/_-]+"), re.compile(r"[A-Z2-7]+")
+
+
+def unescaped(match) -> str:
+    code = match.group(1) or match.group(2) or match.group(5)
+    if code or match.group(3) or match.group(4):
+        number = int(code, 16) if code else int(match.group(3), 8) if match.group(3) else int(match.group(4))
+        return chr(number) if number < 0x110000 else " "
+    return " "
 
 
 def squeeze(text: str) -> str:
-    if "\\" in text:
-        text = ESCAPE.sub(lambda match: chr(int(match.group(1), 16)) if match.group(1) else " ", text)
-    return text.translate(DROP).casefold() if text.isascii() else WORDLESS.sub("", text).casefold()
+    if "\\" in text or "&" in text or "\x1b" in text:
+        text = ESCAPE.sub(unescaped, text)
+    if text.isascii():
+        return text.translate(DROP).casefold()
+    if SHAPED.search(text):
+        text = SHAPED.sub(lambda match: unicodedata.normalize("NFKC", match.group()), text)
+    text = WORDLESS.sub("", text).casefold()
+    for letter, latin in ALIKE:
+        text = text.replace(letter, latin)
+    return text
 
 
 def decoded(raw: bytes) -> str:
@@ -114,10 +160,11 @@ def telling(value: str, name="") -> bool:
 
 def values(text: str, settings: bool) -> list[str]:
     """What is looked for whole: settings' values, their lines, quoted strings, known kinds of keys."""
-    from sim_gui.engine.secret_mask import FORMATS, NAMED
+    from sim_gui.engine.secret_mask import FORMATS, NAMED, likely
     found = []
     for pattern, group in [*FORMATS, *NAMED]:
-        found += [match.group(group) for match in pattern.finditer(text) if len(match.group(group)) >= SHORT]
+        found += [match.group(group) for match in pattern.finditer(text) if len(match.group(group)) >= SHORT
+                  and ((pattern, group) in FORMATS or likely(match.group(group)))]
     if settings:
         for line in text.splitlines()[:50_000]:
             pair = PAIR.match(line[:4000])
@@ -142,7 +189,8 @@ def values(text: str, settings: bool) -> list[str]:
             value = match.group(1) or match.group(2)
             if telling(value):
                 found.append(value)
-    return list(dict.fromkeys(value for value in found if len(value) >= SHORT - 1))
+    words = {squeeze(word) for word in PLAIN_VALUES}  # also when a quote or a colon came along
+    return list(dict.fromkeys(value for value in found if len(value) >= SHORT - 1 and squeeze(value) not in words))
 
 
 def forms(value: str) -> set[str]:
@@ -166,12 +214,16 @@ class Prints:
         self.version = 0
         self.names = []             # what each print belongs to: a path, or any mark of the caller's
         self.texts = []             # each source's squeezed text
+        self.stock = {}             # which of them -> the places in it of lines anybody's code has
         self.pieces = {}            # piece -> source << 32 | place
         self.step = 1               # only every step-th piece of a closed text is held
         self.values = {}            # a value as written -> source
         self.odd = []               # values with too few letters and digits to be looked for squeezed
         self.heads = {}             # the first SHORT characters of a squeezed value -> [(squeezed, source)]
+        self.lines = {}             # the first SHORT characters of a squeezed line -> [(squeezed, source)]
         self.whole = {}             # digest of a whole file -> source, for pictures and other binaries
+        self.known_lines = {}       # each of those lines -> source
+        self.beside = {}            # name -> its short and usual lines: they count only beside the others
         self.common = set()         # pieces that also stand in open files
         self.done = {}              # (name, digest) -> True: what is in already
         self.left_out = []          # files too large to hold
@@ -207,7 +259,16 @@ class Prints:
         for number, variant in enumerate(variants):
             squeezed = squeeze(variant) if number == 0 else variant
             if len(squeezed) >= PIECE:
+                if number == 0:
+                    self.stock[len(self.texts)] = stock_places(text)
                 self.texts.append((squeezed, source))
+        for line in dict.fromkeys(squeeze(line) for line in text.splitlines()) if not past and len(text) <= 1_000_000 else ():
+            if LINE > len(line) or len(set(line)) <= 4 or STOCK.match(line):
+                if len(line) >= 5:
+                    self.beside.setdefault(name, []).append(line)
+            elif line not in self.known_lines:
+                self.known_lines[line] = source
+                self.lines.setdefault(line[:SHORT], []).append((line, source))
         suffix = path.suffix.lower() if not path.name.startswith(".env") else ".env"
         settings = suffix in SETTINGS or path.name.startswith(".")
         for value in values(text, settings) if settings or not past and len(text) <= 400_000 else ():
@@ -231,7 +292,10 @@ class Prints:
         self.step = step = max(1, math.ceil(total / ENTRIES))
         self.pieces = pieces = {}
         for number, (text, _source) in enumerate(self.texts):
+            stock = self.stock.get(number, ())
             for at in range(0, len(text) - PIECE + 1, step):
+                if stock and (row := bisect.bisect_left(stock, (at + PIECE,)) - 1) >= 0 and stock[row][1] > at:
+                    continue  # a copy is told by the lines around: imports and the like prove nothing
                 piece = text[at:at + PIECE]
                 if piece not in pieces and piece not in self.common:
                     pieces[piece] = number << 32 | at
@@ -241,14 +305,13 @@ class Prints:
 
     def subtract(self, text: str) -> set:
         """What of the closed files also stands in an open one: it stops counting. Returns it."""
-        squeezed, found = squeeze(text), set()
+        squeezed = squeeze(text)
         pieces = self.pieces
-        for at in range(len(squeezed) - PIECE + 1):
-            piece = squeezed[at:at + PIECE]
-            if piece in pieces:
-                found.add(piece)
-        for value in [value for value in self.values if value in text]:
+        found = {piece for at in range(len(squeezed) - PIECE + 1) if (piece := squeezed[at:at + PIECE]) in pieces}
+        for value in [value for value in list(self.values) if value in text]:
             found.add("=" + value)
+        if self.known_lines:
+            found.update("~" + line for line in {squeeze(line) for line in text.splitlines()} & self.known_lines.keys())
         self.forget(found)
         return found
 
@@ -263,6 +326,12 @@ class Prints:
                         self.heads[form[:SHORT]] = rows
                     else:
                         self.heads.pop(form[:SHORT], None)
+            elif one[:1] == "~":
+                if self.known_lines.pop(one[1:], None) is not None:
+                    head = one[1:1 + SHORT]
+                    self.lines[head] = [row for row in self.lines[head] if row[0] != one[1:]]
+                    if not self.lines[head]:
+                        del self.lines[head]
             else:
                 self.pieces.pop(one, None)
                 self.common.add(one)
@@ -305,11 +374,11 @@ class Prints:
                 until = end
         return found
 
-    def short(self, text: str) -> list[tuple[int, int, int]]:
-        """(from, to, source) of each closed value in a squeezed text."""
-        found, heads = [], self.heads
+    @staticmethod
+    def met(text: str, heads) -> list[tuple[int, int, int, str]]:
+        """(from, to, source, what) of each value or line of heads in a squeezed text."""
         if not heads:
-            return found
+            return []
         if len(heads) < 60:  # a search in C for each, against a look at every place of the text
             places = []
             for head in heads:
@@ -319,10 +388,66 @@ class Prints:
                     at = text.find(head, at + 1)
         else:
             places = [at for at in range(len(text) - SHORT + 1) if text[at:at + SHORT] in heads]
-        for at in places:
-            for value, source in heads[text[at:at + SHORT]]:
-                if text.startswith(value, at):
-                    found.append((at, at + len(value), source))
+        return [(at, at + len(value), source, value) for at in places for value, source in heads[text[at:at + SHORT]]
+                if text.startswith(value, at)]
+
+    def short(self, text: str) -> list[tuple[int, int, int]]:
+        """(from, to, source) of each closed value in a squeezed text, and of the closed lines when
+        there are several: lines in another order, or with other words between them, make no long run."""
+        found = [(start, end, source) for start, end, source, _value in self.met(text, self.heads)]
+        files = {}
+        for row in sorted(self.met(text, self.lines)):
+            files.setdefault(self.names[row[2]], []).append(row)
+        for rows in files.values():
+            first, together = 0, collections.Counter()
+            taken, places = set(), []
+            for last, (_start, end, _source, line) in enumerate(rows):
+                together[line] += 1
+                while end - rows[first][0] > NEAR:
+                    together[rows[first][3]] -= 1
+                    first += 1
+                near = [line for line, count in together.items() if count > 0]
+                if len(near) >= LINES and sum(map(len, near)) >= TOGETHER:
+                    taken.update(range(first, last + 1))
+                    places = [*places[:-1], (places[-1][0], end + 60)] if places and rows[first][0] - 60 <= places[-1][1] else [
+                        *places, (max(0, rows[first][0] - 60), end + 60)]
+            found += [rows[number][:3] for number in taken]
+            for low, high in places:
+                for line in self.beside.get(self.names[rows[0][2]], ()):
+                    at = text.find(line, low, high)
+                    while at >= 0:
+                        found.append((at, at + len(line), rows[0][2]))
+                        at = text.find(line, at + len(line), high)
+        return found
+
+    def columns(self, text: str) -> list[tuple[int, int, int]]:
+        """Closed content laid out in a table, a word or a line per row: each column is read down."""
+        found, rows, before = [], [], None
+        for match in re.finditer(r"[^\n]*(?:\n|$)", text):
+            line = match.group()
+            kind = next(((sign, line.count(sign)) for sign in "|\t" if sign in line), None)
+            if kind != before or kind is None:
+                found += self.table(text, rows, before)
+                rows, before = [], kind
+            if kind is not None:
+                rows.append((match.start(), line.rstrip("\r\n")))
+        return found + self.table(text, rows, before)
+
+    def table(self, text, rows, kind) -> list[tuple[int, int, int]]:
+        found = []
+        for column in range(kind[1] + 1) if len(rows) >= 4 else ():
+            cells, places, total = [], [], 0
+            for at, line in rows:
+                parts = line.split(kind[0])
+                start = at + sum(len(part) + 1 for part in parts[:column])
+                word = squeeze(parts[column])
+                if word:
+                    places.append((total, total + len(word), start, start + len(parts[column])))
+                    cells.append(word)
+                    total += len(word)
+            joined = "".join(cells)
+            for start, end, source in self.runs(joined) + self.short(joined):
+                found += [(place[2], place[3], source) for place in places if place[0] < end and start < place[1]]
         return found
 
     def spans(self, text: str) -> list[tuple[int, int, object]]:
@@ -360,6 +485,8 @@ class Prints:
                 hits = self.runs(bare) + self.short(bare)
                 if hits:
                     found += mapped(text, hits, True)
+            if "|" in text or "\t" in text:
+                found += self.columns(text)
         return found
 
     def holds(self, raw: bytes, depth=0) -> int | None:
@@ -372,6 +499,8 @@ class Prints:
         opened = unpacked(raw)
         if opened is not None and depth < 3:
             return self.holds(opened, depth + 1)
+        if not sensible(raw):
+            return None
         text = decoded(raw[:8_000_000])
         squeezed = squeeze(text)
         hits = self.runs(squeezed) + self.short(squeezed)
@@ -386,23 +515,19 @@ class Prints:
     def hidden(self, text: str, depth=0) -> list[tuple[int, int, int]]:
         """Copies written in base64, hex, character codes or percent signs: the whole stretch counts."""
         found = []
+        def read(run, spans):
+            if any((source := self.holds(raw, depth)) is not None for raw in readings(run)):
+                found.extend((*span, source) for span in spans)
+                return True
+            return False
+        for match in WRAPPED.finditer(text):
+            rows = [word.span(1) for word in WORD.finditer(text, *match.span())]
+            read("".join(text[start:end] for start, end in rows), rows)
         for match in BASE64.finditer(text):
-            run = re.sub(r"\\r|\\n|\s", "", match.group()).rstrip("=").replace("-", "+").replace("_", "/")
-            if run.isalpha() and (run.islower() or run.isupper()) or len(run) < 24:
-                continue
-            for shift in range(4):  # a stretch cut out of the middle starts at any of four places
-                part = run[shift:]
-                try:
-                    raw = base64.b64decode(part[:len(part) // 4 * 4] if shift else part + "=" * (-len(part) % 4))
-                except (ValueError, binascii.Error):
-                    try:
-                        raw = base64.b64decode(part[:len(part) // 4 * 4])
-                    except (ValueError, binascii.Error):
-                        continue
-                source = self.holds(raw, depth)
-                if source is not None:
-                    found.append((*match.span(), source))
-                    break
+            read(re.sub(r"\\r|\\n|\s", "", match.group()), [match.span()])
+        for match in BASE85.finditer(text):
+            if not BASE64_ONLY.fullmatch(match.group()):
+                read(match.group(), [match.span()])
         rows = [(match.span(), match.group(1)) for match in DUMP.finditer(text)]
         if rows:
             source = self.holds(unhex("".join(row for _span, row in rows)), depth)
@@ -424,18 +549,39 @@ class Prints:
                 source = self.holds(bytes(number for number in octal if number < 256), depth) if len(octal) >= SHORT else None
             if source is not None:
                 found.append((*match.span(), source))
-        if text.count("%") >= 3:
-            for match in PERCENT.finditer(text):
-                if match.group().count("%") >= 3:
-                    source = self.holds(unquote_to_bytes(match.group()), depth)
-                    if source is not None:
-                        found.append((*match.span(), source))
+        for match in OCTAL.finditer(text):
+            source = self.holds(bytes(int(number, 8) for number in re.findall(r"[0-3][0-7]{2}", match.group())), depth)
+            if source is not None:
+                found.append((*match.span(), source))
+        for match in BINARY.finditer(text):
+            words = re.findall(r"[01]{7,8}", re.sub(r"0b", "", match.group()))
+            source = self.holds(bytes(int(word, 2) for word in words), depth)
+            if source is not None:
+                found.append((*match.span(), source))
+        for match in PERCENT.finditer(text):
+            start = match.start()
+            while start and match.start() - start < 80 and (text[start - 1].isalnum() or text[start - 1] in "_.~+-"):
+                start -= 1
+            source = self.holds(unquote_to_bytes(text[start:match.end()]), depth)
+            if source is not None:
+                found.append((start, match.end(), source))
         return found
 
     def file_of(self, raw: bytes):
         """Whose content these very bytes are (a closed picture sent as it is), or None."""
         source = self.whole.get(hashlib.blake2b(raw, digest_size=16).digest())
         return None if source is None else self.names[source]
+
+
+def stock_places(text: str) -> list[tuple[int, int]]:
+    """Where the STOCK lines stand in the squeezed text."""
+    out, at = [], 0
+    for line in text.split("\n"):
+        word = squeeze(line)
+        if word and STOCK.match(word):
+            out.append((at, at + len(word)))
+        at += len(word)
+    return out
 
 
 def short_print(piece: str) -> str:
@@ -454,13 +600,83 @@ def unpacked(raw: bytes) -> bytes | None:
             return gzip.GzipFile(fileobj=io.BytesIO(raw)).read(4_000_000)
         if raw[:1] == b"\x78" and len(raw) > 2 and (raw[0] * 256 + raw[1]) % 31 == 0:
             return zlib.decompressobj().decompress(raw, 4_000_000)
+        if raw[:3] == b"BZh":
+            return bz2.BZ2Decompressor().decompress(raw, 4_000_000)
+        if raw[:6] == b"\xfd7zXZ\0" or raw[:3] == b"]\0\0":
+            return lzma.LZMADecompressor().decompress(raw, 4_000_000)
         if raw[:4] == b"PK\x03\x04":
             import zipfile
             with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                 return b"\n".join(archive.open(name).read(2_000_000) for name in archive.namelist()[:50])
+        if sum(byte > 126 for byte in raw[:64]) > 12:  # no mark at all: PowerShell's DeflateStream writes so
+            return zlib.decompressobj(-15).decompress(raw, 4_000_000) or None
     except Exception:
         return None
     return None
+
+
+PACKED = (b"\x1f\x8b", b"\x78", b"BZh", b"\xfd7zXZ", b"]\0\0", b"PK\x03\x04")
+READABLE = bytes(byte for byte in range(256) if 32 <= byte < 127 or byte in b"\t\r\n")
+
+
+def sensible(raw: bytes) -> bool:
+    """Whether bytes may be text somewhere. Most stretches that look encoded are names and addresses,
+    and what comes of reading them as base64 is noise, not worth looking through."""
+    if raw.startswith(PACKED):
+        return True
+    middle = len(raw) // 2
+    for part in {raw[:64], raw[8:72], raw[middle:middle + 64], raw[-64:]}:
+        if part and (len(part.translate(None, READABLE)) * 5 <= len(part) * 2 or part.count(0) * 3 >= len(part)):
+            return True
+        for start in range(4):  # letters of two to four bytes, the first perhaps cut
+            try:
+                part[start:].decode("utf-8")
+                return True
+            except UnicodeDecodeError as exc:
+                if len(part) - start - exc.start < 4 and exc.start > 12:
+                    return True
+    return False
+
+
+def base85(run: str, first: int, shift: int) -> bytes:
+    """Base85 read from one of five places; a group that says nothing is passed over, since what
+    stands around the text may have run into it. first: the code of the digit 0 (ascii85), or 0."""
+    out = bytearray()
+    digits = [ord(char) - first for char in run[shift:]] if first else [B85.get(char, 99) for char in run[shift:]]
+    digits += [84] * (-len(digits) % 5)
+    for at in range(0, len(digits), 5):
+        group = digits[at:at + 5]
+        number = 0
+        for digit in group:
+            number = number * 85 + digit
+        if number < 1 << 32 and 0 <= min(group) and max(group) < 85:
+            out += number.to_bytes(4, "big")
+    return bytes(out)
+
+
+def readings(run: str):
+    """What one stretch of text may say in base64, base32 or base85, read from each place it may start at."""
+    plain = run.rstrip("=")
+    if len(plain) >= 24 and BASE64_ONLY.fullmatch(plain):
+        text = plain.replace("-", "+").replace("_", "/")
+        if not (text.isalpha() and (text.islower() or text.isupper())):
+            for shift in range(4):  # a stretch cut out of the middle starts at any of four places
+                part = text[shift:]
+                part = part[:-1] if len(part) % 4 == 1 else part
+                yield base64.b64decode(part + "=" * (-len(part) % 4))
+        upper = plain.upper()
+        if plain in (upper, plain.lower()) and BASE32_ONLY.fullmatch(upper):
+            for shift in range(8):
+                part = upper[shift:]
+                part = part[:len(part) - {1: 1, 3: 1, 6: 1}.get(len(part) % 8, 0)]
+                yield base64.b32decode(part + "=" * (-len(part) % 8))
+    signs = len(run) - len(run.translate(DROP))
+    if signs * 12 >= len(run) and len(run.translate(CAPITALS)) * 12 >= len(run):
+        for first, digits in ((0, run), (33, run.replace("z", "!!!!!").removeprefix("<~"))):
+            for shift in range(5):
+                # Read in Python, digit by digit: a glance at both ends first.
+                if len(digits) < 200 or any(sensible(base85(part, first, shift)) for part in (digits[:100], digits[len(digits) // 5 * 5 - 100:])):
+                    yield base85(digits, first, shift)
 
 
 def mapped(text: str, hits, bare: bool) -> list[tuple[int, int, int]]:
@@ -482,7 +698,7 @@ def mapped(text: str, hits, bare: bool) -> list[tuple[int, int, int]]:
             places, line = [], lines[row][skip:]
             step = 0
             while step < len(line):
-                escape = ESCAPE.match(line, step) if line[step] == "\\" else None
+                escape = ESCAPE.match(line, step) if line[step] in "\\&\x1b" else None
                 size = escape.end() - step if escape else 1
                 for _ in squeeze(line[step:step + size]):
                     places.append((step, step + size))
@@ -501,6 +717,7 @@ class ProjectPrints:
     def __init__(self, locks):
         self.locks, self.prints = locks, Prints()
         self.stamps = {}
+        self.settling, self.again = None, None  # the thread that looks for what open files share
         self.shared_path = locks.folder / "shared.json"
 
     def refresh(self, age=0.0) -> int:
@@ -526,8 +743,26 @@ class ProjectPrints:
             for name, raw in self.past(changed):
                 self.prints.add(name, raw, name, past=True)
             self.prints.build()
-            self.settle(closed)
+            if self.settling is None:
+                self.settle(closed)
+                self.settling = threading.Thread()
+            else:
+                # A closed file changed while the user works: reading the whole project again takes
+                # seconds, and nobody waits for it. Until it is done a little more is cut, never less.
+                self.again = closed
+                if not self.settling.is_alive():
+                    self.settling = threading.Thread(target=self.settle_later, name="locks-settle", daemon=True)
+                    self.settling.start()
         return self.prints.version
+
+    def settle_later(self):
+        while self.again is not None:
+            closed, self.again = self.again, None
+            try:
+                self.settle(closed)
+            except Exception:
+                return  # what is shared with open files stays cut
+            self.prints.version += 1
 
     def past(self, paths):
         """What the closed files said in earlier commits and stashes of the project: git still tells it."""
@@ -581,7 +816,8 @@ class ProjectPrints:
         if kept.get("rules") == marks and kept.get("state") == state:
             # Settled before for these very files: no need to read the project again.
             shared = set(kept.get("shared") or ())
-            self.prints.forget({one for one in [*self.prints.pieces, *("=" + value for value in self.prints.values)] if short_print(one) in shared})
+            self.prints.forget({one for one in [*self.prints.pieces, *("=" + value for value in self.prints.values),
+                                             *("~" + line for line in self.prints.known_lines)] if short_print(one) in shared})
             return
         changed, spent, later, shared = kept.get("rules") != marks, 0, [], set()
         for path in self.open_files(closed):

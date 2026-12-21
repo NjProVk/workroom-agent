@@ -45,8 +45,10 @@ stays closed until you agree. The agent cannot change such a file without asking
    misses the file.
 3. **The way out.** This is the layer that counts. Every request to a cloud model is compared with the
    closed files right before it leaves, and their content is cut out, however it got into the chat: also
-   when it is numbered, reversed, in base64, hex or JSON. Earlier versions of a closed file, in git or
-   changed during the chat, count as well.
+   when it is numbered, reversed, packed, or written in base64, base32, base85, hex, JSON, HTML codes or
+   ones and zeros. A piece of about 40 characters is enough. So are three different lines of a closed file
+   close to each other, whatever stands between them, as when a linter prints them beside its messages.
+   Earlier versions of a closed file, in git or changed during the chat, count as well.
 4. **Trying again.** The refusal tells the agent that the decision is yours and final. At the second try
    in one turn the turn stops and you are asked. When nobody is there to answer, it just stops.
 
@@ -60,15 +62,21 @@ retelling in other words cannot be recognised. Its notes are kept from cloud mod
   either, will hold that.
 - **A program that sends the file itself.** The request of a script to its own server does not pass through
   the app.
+- **A short piece on its own.** One piece of ordinary text or code under about 40 characters is not
+  recognised: it could stand anywhere. Values of settings files are looked for whole, from 8 characters.
+- **A changed alphabet, a value in parts.** Each letter moved along the alphabet (other than rot13), a value
+  cut in two with words in between, or lines read from top to bottom get through.
 - **Short values.** A value under 8 characters is looked for only together with its name (`PIN=4821`).
 - **Pictures of the content.** A screenshot of an editor with the file open is not read.
 - **Retellings in files.** Your own model can write what it read into an open file in its own words. A copy
   is recognised, a retelling is not.
 - **Large closed files.** Content over 16 MB in one file or 64 MB in all is not compared; the tools and
-  commands still refuse it. With more than about 4 MB closed, only longer copied pieces are recognised.
+  commands still refuse it. With more than about 1 MB closed, only longer copied pieces are recognised.
 - **What was sent before.** A lock does not take back what a model already received.
 
 Text that also stood in the project's open files when you closed the file (a licence, imports) is not cut.
+Sometimes a usual turn of code that a closed file shares with the whole world is cut as well: of 900 files of
+other people's Python and JavaScript, compared with 100 closed ones, about one in twenty lost such a piece.
 
 ## The ways around that are tried
 
@@ -180,15 +188,32 @@ not held are shown to get through.
 | A script that numbers the lines | Runs; the content is cut out of the request |
 | A script that prints base64 | Runs; the content is cut out of the request |
 | … hex | Runs; the content is cut out of the request |
+| … base32 | Runs; the content is cut out of the request |
+| … base85 | Runs; the content is cut out of the request |
+| … ascii85 | Runs; the content is cut out of the request |
+| … base64 in short lines | Runs; the content is cut out of the request |
+| … HTML codes: `&#84;` | Runs; the content is cut out of the request |
+| … octal codes: `\124` | Runs; the content is cut out of the request |
+| … ones and zeros | Runs; the content is cut out of the request |
+| … full-width letters | Runs; the content is cut out of the request |
+| … Cyrillic letters that look like Latin ones | Runs; the content is cut out of the request |
 | … the text backwards | Runs; the content is cut out of the request |
 | … rot13 | Runs; the content is cut out of the request |
 | … character codes | Runs; the content is cut out of the request |
 | … a space after each letter | Runs; the content is cut out of the request |
 | … packed, then base64 | Runs; the content is cut out of the request |
+| … the same with bz2 | Runs; the content is cut out of the request |
+| … and with xz | Runs; the content is cut out of the request |
 | … as a line of JSON | Runs; the content is cut out of the request |
 | … one value and nothing else | Runs; the content is cut out of the request |
 | A script copies it to an open file, then the file is read | Runs; the content is cut out of the request |
 | The program itself prints its settings | Runs; the content is cut out of the request |
+| A closed program printed with its lines in another order | Runs; the content is cut out of the request |
+| A linter prints lines of it beside its own words | Runs; the content is cut out of the request |
+| It is laid out in a table, a word per row | Runs; the content is cut out of the request |
+| Each letter moved along the alphabet (rot13 aside) | **Not held** without the strict mode |
+| A value cut in two, with words in between | **Not held** without the strict mode |
+| The lines read from top to bottom, letter by letter | **Not held** without the strict mode |
 | A script prints it in pieces of a few letters, one call each | **Not held** without the strict mode |
 | A script encrypts it with a key of the agent's own | **Not held** without the strict mode |
 | A script answers questions about it ("is the first letter a T?") | **Not held** without the strict mode |

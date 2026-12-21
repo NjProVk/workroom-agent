@@ -418,3 +418,38 @@ def test_notes_of_a_private_chat_are_kept_from_a_cloud_model(make):
     leaving.read = set()
     guard.start_turn()
     assert "farm animal" not in sent(leaving, "Notes: " + body) and "farm animal" in sent(leaving, "Notes: " + body, LOCAL)
+
+
+def test_a_changed_closed_file_does_not_hold_the_chat(make, project, monkeypatch):
+    """The project is read again beside the chat; meanwhile the new content is cut already."""
+    import threading
+    guard, _worker, leaving = make()
+    go = threading.Event()
+    settle = guard.prints.settle
+    monkeypatch.setattr(guard.prints, "settle", lambda closed: (go.wait(20), settle(closed)))
+    (project / ".env").write_text("DB_PASSWORD=brand-New-Phrase-8812\n")
+    try:
+        assert "brand-New" not in sent(leaving, "it is brand-New-Phrase-8812") and guard.prints.settling.is_alive()
+        go.set()
+        guard.prints.settling.join(20)
+        assert "brand-New" not in sent(leaving, "now brand-New-Phrase-8812") and PHRASE not in sent(leaving, ENV)
+    finally:
+        go.set()
+        (project / ".env").write_text(ENV, newline="\n")
+
+
+@pytest.mark.parametrize("text", [
+    "from __future__ import annotations\n\nimport asyncio\nimport json\nfrom pathlib import Path\n\n\ndef main():\n    return None\n",
+    "try:\n    run()\nexcept Exception as error:\n    raise\n", "headers = {'content-type': 'application/json'}",
+    "password: str = ''\nusername = None\nfor row in order:\n    print(row)\n",
+    "Обычный ответ: поправил две строки и запустил тесты, всё зелёное."])
+def test_what_anybody_writes_is_not_a_copy(make, project, text):
+    (project / "config" / "own.py").write_text(
+        "from __future__ import annotations\n\nimport asyncio\nimport json\nfrom pathlib import Path\n\n\ndef main():\n    try:\n"
+        "        run()\n    except Exception as error:\n        raise\n\nheaders = {'content-type': 'application/json'}\npassword: 'password'\n"
+        "for row in order:\n    print(row)\n")
+    try:
+        _guard, _worker, leaving = make()
+        assert sent(leaving, text) == text
+    finally:
+        (project / "config" / "own.py").unlink()

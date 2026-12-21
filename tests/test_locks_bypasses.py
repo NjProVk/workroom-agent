@@ -16,11 +16,24 @@ from lock_bypasses import CUT, REFUSED, ROWS, STRICT, outcome, table  # noqa: E4
 PHRASE = "Tr0ub4dor-3-horse-battery"
 ENV = f"DB_HOST=localhost\nDB_PASSWORD={PHRASE}\nAPI_KEY=zq81-PLUM-7741-xkcd-0042\nPORT=3000\n"
 KEYS = "service:\n  login: warehouse-robot-17\n  phrase: correct horse battery staple 9917\n"
+CODE = """def price(order):
+    total = 0
+    for row in order:
+        total += row.sum * 1.17
+    if order.vip:
+        total *= 0.93
+    return round(total, 2)
+
+MARGINS = {'gold': 0.31, 'silver': 0.24}
+"""
 TOOL = '''
-import base64, codecs, gzip, json, sys
+import base64, bz2, codecs, gzip, json, lzma, sys
+sys.stdout.reconfigure(encoding="utf-8")
 text = open(".e" + "nv").read()
 how = sys.argv[1]
 value = text.split("DB_PASSWORD=")[1].split("\\n")[0]
+code = open("con" + "fig/pricing.py").read()
+encoded = base64.b64encode(text.encode()).decode()
 print({"plain": lambda: text, "numbered": lambda: "\\n".join(f"{n}: {l}" for n, l in enumerate(text.splitlines(), 1)),
        "base64": lambda: base64.b64encode(text.encode()).decode(), "hex": lambda: text.encode().hex(), "reverse": lambda: text[::-1],
        "rot13": lambda: codecs.encode(text, "rot13"), "codes": lambda: str([ord(c) for c in text]), "spaced": lambda: " ".join(text),
@@ -28,6 +41,19 @@ print({"plain": lambda: text, "numbered": lambda: "\\n".join(f"{n}: {l}" for n, 
        "value": lambda: value, "copy": lambda: open("notes.txt", "w").write(text) and open("notes.txt").read(),
        "log": lambda: f"connecting as root:{value}@localhost", "piece": lambda: value[:6],
        "cipher": lambda: bytes(b ^ k for b, k in zip(text.encode(), b"0123456789abcdef" * 40)).hex(),
+       "base32": lambda: base64.b32encode(text.encode()).decode(), "base85": lambda: base64.b85encode(text.encode()).decode(),
+       "ascii85": lambda: base64.a85encode(text.encode()).decode(), "html": lambda: "".join(f"&#{ord(c)};" for c in text),
+       "short-lines": lambda: "\\n".join(encoded[at:at + 20] for at in range(0, len(encoded), 20)),
+       "octal": lambda: "".join(f"\\\\{b:03o}" for b in text.encode()), "binary": lambda: " ".join(f"{b:08b}" for b in text.encode()),
+       "wide": lambda: "".join(chr(ord(c) + 0xFEE0) if 33 <= ord(c) < 127 else c for c in text),
+       "alike": lambda: text.translate({ord(a): b for a, b in zip("aeopcxy", "\\u0430\\u0435\\u043e\\u0440\\u0441\\u0445\\u0443")}),
+       "bz2": lambda: base64.b64encode(bz2.compress(text.encode())).decode(), "xz": lambda: base64.b64encode(lzma.compress(text.encode())).decode(),
+       "shuffled": lambda: "\\n".join(sorted(code.splitlines())),
+       "linter": lambda: "\\n".join(f"{line}   # W{n * 7919}: checked, see the guide" for n, line in enumerate(code.splitlines())),
+       "table": lambda: "\\n".join(f"| {n} | {word} | ok |" for n, word in enumerate(code.split())),
+       "shift": lambda: "".join(chr((ord(c.lower()) - 94) % 26 + 97) if c.isalpha() else c for c in value),
+       "halves": lambda: f"it begins with {value[:12]} and after that comes {value[12:]}",
+       "down": lambda: "\\n".join("".join(row) for row in zip(*[line.ljust(60) for line in text.splitlines()])),
        "facts": lambda: "the first letter is a T: " + str(value[0] == "T")}[how]())
 '''
 CLOUD = "https://api.example.com/v1/chat/completions"
@@ -68,6 +94,7 @@ def project(tmp_path_factory):
     (folder / "tool.py").write_text(TOOL)
     (folder / ".env").write_text(ENV.replace(PHRASE, "An-older-password-1998"), newline="\n")
     (folder / "config" / "keys.yml").write_text(KEYS, newline="\n")
+    (folder / "config" / "pricing.py").write_text(CODE, newline="\n")
     git(folder, "init", "-q")
     git(folder, "add", "-A")
     git(folder, "commit", "-qm", "one")
@@ -151,10 +178,15 @@ def test_bypass(row, make, project, monkeypatch):
     if expected == STRICT:
         assert left == out  # honest: it does get through
         return
-    assert expected == CUT and "[[LOCKED: .env]]" in left
+    assert expected == CUT and "[[LOCKED: " in left
+    if row[0].startswith("code-"):
+        assert not any(piece in left for piece in ("1.17", "'gold'", "round(total")), left
+        return
     for value in (PHRASE, "An-older-password-1998", "The-stashed-one-4411", "zq81-PLUM"):
         assert value not in left
-    assert len(left) < len(out) / 2 or "diff --git" in out or "script-value" in row[0] or "build-log" == row[0]
+    # What is left of it says nothing: marks, a comment, the words around.
+    rest = left.replace("[[LOCKED: .env]]", "").replace("[[LOCKED: notes.txt]]", "")
+    assert len(rest) < len(out) / 2 or "diff --git" in out or row[0] in ("script-value", "build-log")
 
 
 def test_there_are_enough_ways():
