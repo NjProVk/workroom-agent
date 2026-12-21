@@ -10,6 +10,7 @@ import socket
 
 from .models import CONTEXT
 
+LINES = ("command", "ready_command", "stop_command")
 UNIFIED_MARGIN = 4096  # MiB a Mac keeps for the system: the model's context would take all it may
 
 
@@ -29,7 +30,7 @@ def command(engine: str, fields: dict) -> dict:
                 (f" -c {int(context) * max(1, slots)}" if context else "") + (f" -ngl {field('gpu')}" if field("gpu") else "") +
                 (f" -np {slots}" if slots else "") + extra)
     elif engine == "koboldcpp":
-        line = (program + (f" --model {model}" if model else "") + vision + f" --port {port}" +
+        line = (program + (f" --model {model}" if model else "") + vision + f" --host 127.0.0.1 --port {port}" +
                 (f" --contextsize {context}" if context else "") + (f" --gpulayers {field('gpu')}" if field("gpu") else "") + extra)
     elif engine == "ollama":
         line = f"{program} serve"
@@ -94,12 +95,16 @@ def repoint(profiles: list[dict], old: str, new: str) -> list[dict]:
     rows = []
     for row in profiles:
         fields = {key: change(value) for key, value in (row.get("fields") or {}).items()}
-        if row.get("manual", True) or row["engine"] not in ("llamacpp", "koboldcpp", "ollama"):
-            keys = ("command", "ready_command", "stop_command", "cwd") if quote(new) == new or quote(old) != old else ()
-            row = {**row, **{key: change(row.get(key)) for key in keys}, **({"fields": fields} if keys else {})}
-        elif fields != row.get("fields"):
-            built = command(row["engine"], fields)
-            row = {**row, "fields": fields, "command": built["command"], "ready_command": built["ready_command"]}
+        if row.get("manual", True):
+            lines = {key: change(row.get(key)) for key in LINES} if quote(new) == new or quote(old) != old else {}
+        else:
+            # Only the paths, each with the quotes it needs: written anew, a line of an earlier version of
+            # the app would change in other ways too.
+            lines = {key: str(row.get(key) or "") for key in LINES}
+            for before, after in {value: fields[key] for key, value in (row.get("fields") or {}).items() if fields[key] != value}.items():
+                lines = {key: line.replace(quote(before), quote(after)) for key, line in lines.items()}
+        if lines:
+            row = {**row, **lines, "cwd": change(row.get("cwd")), "fields": fields}
         # A line of the environment is NAME=value to its end: no quotes there.
         rows.append({**row, "env": change(row.get("env"))} if row.get("env") else row)
     return rows

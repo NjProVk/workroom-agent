@@ -299,7 +299,7 @@ def test_each_engine_gets_the_command_its_own_flags_make(page):  # noqa: F811
     assert built["lmstudio"]["command"].endswith(" server start --port 8090") and built["lmstudio"]["stop_command"].endswith(" server stop")
     assert built["lmstudio"]["ready_command"].endswith(' load "D:\\models\\big model.gguf" --context-length 32768 --gpu 99')
     assert " --model " in built["koboldcpp"]["command"] and "--contextsize 32768 --gpulayers 99" in built["koboldcpp"]["command"]
-    assert ' --mmproj "D:\\models\\mm proj.gguf"' in built["koboldcpp"]["command"]
+    assert ' --mmproj "D:\\models\\mm proj.gguf" --host 127.0.0.1 --port 8090 ' in built["koboldcpp"]["command"]
     assert " serve " in built["vllm"]["command"] and "--max-model-len 32768" in built["vllm"]["command"]
     # Strata's launcher starts the server in the background and returns; the same program stops it.
     assert built["strata"]["command"] == ('"C:\\Program Files\\llama\\llama-server.exe" launch --model-path "D:\\models\\big model.gguf" '

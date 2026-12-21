@@ -95,7 +95,8 @@ window.ModelServers = (function modelServers() {
       stop = `${program} server stop`;
       if (model) ready = `${program} load ${model}` + (context ? ` --context-length ${context}` : "") + (field("gpu") ? ` --gpu ${field("gpu")}` : "");
     } else if (engine === "koboldcpp") {
-      command = program + (model ? ` --model ${model}` : "") + (field("vision") ? ` --mmproj ${quote(field("vision"))}` : "") + ` --port ${port}` +
+      // Told no address, it answers the whole network. A --host of the user's own among the extra flags comes later and wins.
+      command = program + (model ? ` --model ${model}` : "") + (field("vision") ? ` --mmproj ${quote(field("vision"))}` : "") + ` --host 127.0.0.1 --port ${port}` +
         (context ? ` --contextsize ${context}` : "") + (field("gpu") ? ` --gpulayers ${field("gpu")}` : "") + extra;
     } else if (engine === "vllm") {
       command = `${program} serve` + (model ? ` ${model}` : "") + ` --host 127.0.0.1 --port ${port}` +

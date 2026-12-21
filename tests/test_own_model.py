@@ -460,16 +460,45 @@ def test_the_profile_leaves_the_layers_and_the_context_to_the_engine(monkeypatch
     assert [row["command"] for row in kept] == [made["command"], ollama["command"]] and not kept[0]["manual"]
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="Node.js runs the page's builder")
+def page_builder(code: str, given=None):
+    """What the page's own builder of commands (servers.js) answers, run by Node.js."""
+    if not shutil.which("node"):
+        pytest.skip("Node.js runs the page's builder")
+    script = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend" / "servers.js"
+    code = ("globalThis.window = globalThis; require(process.argv[1]); const given = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+            f"console.log(JSON.stringify({code}));")
+    done = subprocess.run(["node", "-e", code, str(script)], input=json.dumps(given), capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(done.stdout)
+
+
 def test_the_page_writes_the_same_command_from_the_same_fields():
     made = [profile.make(engine, r"F:\Мои движки (1)\server.exe", r"F:\m & n\a.gguf", name="A", memory=memory, vision=vision, sees="cpu")
-            for engine in ("llamacpp", "koboldcpp", "ollama") for memory in ("card", "unified", "processor") for vision in ("", r"F:\m & n\v.gguf")]
-    script = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend" / "servers.js"
-    code = ("globalThis.window = globalThis; require(process.argv[1]); const rows = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
-            "console.log(JSON.stringify(rows.map((row) => ModelServers.build(row.engine, row.fields))));")
-    done = subprocess.run(["node", "-e", code, str(script)], input=json.dumps(made), capture_output=True, text=True, encoding="utf-8", check=True)
+            for engine in engines.PROGRAMS for memory in ("card", "unified", "processor") for vision in ("", r"F:\m & n\v.gguf")]
     keys = ("command", "env", "ready_command", "stop_command", "url")
-    assert json.loads(done.stdout) == [{key: row[key] for key in keys} for row in made]
+    assert page_builder("given.map((row) => ModelServers.build(row.engine, row.fields))", made) == [{key: row[key] for key in keys} for row in made]
+
+
+# How each engine is kept to this computer. None: it listens here alone unless told otherwise, by its
+# own help (lms server start --bind, strata launch --access), so nothing is said and an older version of
+# it still starts. An engine added to the builder has to be added here.
+KEPT_HERE = {"llamacpp": "--host 127.0.0.1 ", "koboldcpp": "--host 127.0.0.1 ", "vllm": "--host 127.0.0.1 ", "ollama": "OLLAMA_HOST=127.0.0.1:",
+             "lmstudio": None, "strata": None}
+OPENED = re.compile(r"0\.0\.0\.0|\[::\]|--(?:bind|access|listen|lan|remotetunnel|share)\b")
+
+
+def test_no_command_the_app_writes_lets_the_network_in():
+    built = page_builder("Object.entries(ModelServers.ENGINES).filter(([, kind]) => kind.fields.length).flatMap(([engine]) =>"
+                         " ['', ...Object.keys(ModelServers.PRESETS[engine] || {})].map((preset) => [engine, ModelServers.build(engine,"
+                         " { model: 'a.gguf', vision: 'v.gguf', context: '32768', ...(ModelServers.PRESETS[engine] || {})[preset], preset })]))")
+    assert {engine for engine, _row in built} == set(KEPT_HERE)
+    built += [[engine, profile.make(engine, "server", "a.gguf", name="A", memory=memory)] for engine in engines.PROGRAMS for memory in ("card", "unified", "processor")]
+    for engine, row in built:
+        said = f"{row['command']} \n{row['env']}\n{row['ready_command']}"
+        assert (KEPT_HERE[engine] or "") in said and not OPENED.search(said) and row["url"].startswith("http://127.0.0.1:"), said
+    # Asked for by the user among the extra flags, it comes after the app's own and wins.
+    for engine in ("llamacpp", "koboldcpp"):
+        line = page_builder(f"ModelServers.build('{engine}', {{ extra: '--host 0.0.0.0' }})")["command"]
+        assert line.index("--host 127.0.0.1") < line.index("--host 0.0.0.0")
 
 
 def test_profiles_follow_another_version_and_a_moved_folder():
@@ -481,6 +510,9 @@ def test_profiles_follow_another_version_and_a_moved_folder():
     assert rows[1]["command"] == "/e/llamacpp-b2/llama-server -m /m/a.gguf --own" and "/e/llamacpp-b12/" in rows[2]["command"]
     rows = profile.repoint([made, hand], "/m", "/мои модели")
     assert ' -m "/мои модели/a.gguf" ' in rows[0]["command"] and rows[1]["command"] == hand["command"]
+    # A line an earlier version of the app wrote keeps all but the path: here, that others may reach it.
+    kobold = {"engine": "koboldcpp", "manual": False, "command": "/e/k1/koboldcpp --model /m/a.gguf --port 5001", "fields": {"program": "/e/k1/koboldcpp", "model": "/m/a.gguf"}}
+    assert profile.repoint([kobold], "/m", "/мои модели")[0]["command"] == '/e/k1/koboldcpp --model "/мои модели/a.gguf" --port 5001'
 
 
 def script(folder: Path, lines: str, code=0) -> Path:
