@@ -201,6 +201,14 @@ def test_trouble_told_of_in_the_stream_before_any_text_is_waited_out(engine):
     assert notices(events) == ["modelRetryBusy"] and time.monotonic() - started > 4
 
 
+def test_a_connection_lost_in_the_middle_of_the_answer_is_not_asked_nine_times_at_once(engine):
+    lost = {"body": [(data(chunk({"role": "assistant", "content": "The first half "})), 0)], "reset": True}
+    started = time.monotonic()
+    events = engine(steps(lost, text_plan("and the second.")))
+    assert said(events).split() == ["The", "first", "half", "and", "the", "second."] and not errors(events)
+    assert len(engine.api.requests) == 2 and "modelRetryOffline" in notices(events) and time.monotonic() - started > 1.5
+
+
 def test_a_server_busy_after_stopped_thinking_is_asked_again(engine):
     api, worker = engine.api, engine.worker
     thinking = {"body": [(data(chunk({"role": "assistant", "reasoning_content": f"thought {i} "})), 0.1) for i in range(200)]}

@@ -107,6 +107,7 @@ window.Tail = (function tail() {
       tail.height = scroller.scrollHeight;
       if (tail.top < was - 0.5) {
         if (rest() > (shrunk ? NEAR : 1.5)) tail.on = false;
+        else if (shrunk && rest() < 1.5) tail.on = true; // so much shorter that this is its end
       } else if (tail.top > was + 0.5 && rest() < NEAR) tail.on = true;
     }, { passive: true });
     scroller.addEventListener("wheel", (event) => {

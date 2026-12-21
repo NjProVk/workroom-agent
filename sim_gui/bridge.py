@@ -1771,8 +1771,9 @@ class Bridge(QObject):
                 if not question or question["id"] != args["question_id"]:
                     raise ValueError("This question is no longer active")
                 process = self.processes.get(args["id"])
-                if process:
-                    process.write({"type": "answer", "id": question["id"], "value": args.get("value")})
+                if process is None:
+                    raise ValueError("This question is no longer active")
+                process.write({"type": "answer", "id": question["id"], "value": args.get("value")})
                 self.reply(identifier, True)
             elif method == "chat_mode":
                 session = self.session(args["id"])
@@ -3431,7 +3432,7 @@ class Bridge(QObject):
         project = temporary_folder() if temporary else folder
         session = self.store.create(project, self.settings.public())
         space = None if temporary else self.workspace_of(project=project)
-        session.update(title=f"{row['name']} · {datetime.now():%d.%m %H:%M}", workspace_id=space["id"] if space else "")
+        session.update(title=f"{row['name']} · {datetime.now():%Y-%m-%d %H:%M}", workspace_id=space["id"] if space else "")
         if temporary:
             session["temporary"] = True
         self.sessions[session["id"]] = session
@@ -4297,7 +4298,7 @@ class Bridge(QObject):
             if answer is not None and isinstance(usd, (int, float)):
                 usage = answer.setdefault("usage", {})
                 usage["cost"] = round(float(usage.get("cost") or 0) + float(usd), 8)
-                self.mark(session)
+                self.mark(session, full=answer is not session["messages"][-1])
             return
         if event["type"] == "extra_tokens":
             # The same for its tokens: in the last answer's sums, by who used them.
@@ -4307,7 +4308,7 @@ class Bridge(QObject):
                 total = answer.setdefault("usage", {}).setdefault("all", {}).setdefault(payload["who"], {})
                 for key in ("calls", "cached", "fresh", "written"):
                     total[key] = int(total.get(key) or 0) + int(payload.get(key) or 0)
-                self.mark(session)
+                self.mark(session, full=answer is not session["messages"][-1])
             return
         if event["type"] == "turn_usage":
             # What this turn read and wrote: shown beside its answer.

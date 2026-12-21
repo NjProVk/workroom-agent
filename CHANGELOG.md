@@ -81,6 +81,10 @@ All notable changes to Workroom Agent are listed here. The format follows
   timeline no longer shows “1 min 60 s”.
 - A long chat takes less of the window's time while an answer is written: its outline is drawn only when
   it changes.
+- An MCP call that failed is marked as failed, and a result that only begins with “Error” (“Errors: 0”)
+  is not; what a tool returned while planning is no longer part of the plan.
+- A connection lost in the middle of an answer is waited out before the agent goes on, a task that was
+  asking when the app closed is marked stopped, and times on the Webhooks page follow the app's language.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the

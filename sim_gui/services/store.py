@@ -301,6 +301,11 @@ def mend_continuation(message: dict) -> bool:
     return True
 
 
+# How a tool's own words say that it failed ("Error: …", "Error reading image: …"), where the engine does
+# not: a result that only begins with the word ("Errors: 0") is not one.
+FAILED_RESULT = re.compile(r"\s*(?:(?:error|ошибка)(?::| \w+ing\b[^\n]*:)|tool call denied)", re.I)
+
+
 def apply_event(session: dict, event: dict) -> None:
     """Project core stream events into a serializable transcript, in stream order."""
     kind, payload = event.get("type"), event.get("payload")
@@ -430,8 +435,8 @@ def apply_event(session: dict, event: dict) -> None:
         for key in ("output", "media", "result_chars", "result_bytes"):
             if key in data:
                 block[key] = data[key]
-        block["state"] = "error" if data.get("failed") or block["result"].lower().startswith(
-            ("error", "ошибка", "tool call denied")) else "done"
+        failed = data["failed"] if isinstance(data.get("failed"), bool) else bool(FAILED_RESULT.match(block["result"]))
+        block["state"] = "error" if failed else "done"
     elif kind == "error":
         messages[-1]["interrupted"] = True
         blocks.append({"type": "error", "text": str(payload)})

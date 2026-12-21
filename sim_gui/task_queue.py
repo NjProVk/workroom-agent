@@ -180,8 +180,8 @@ class TaskQueue:
             if isinstance(row, dict) and row.get("id") and row.get("text"):
                 task = self.clean(row, row)
                 task.update({key: row.get(key) for key in ("status", "chat", "started", "finished", "note", "files", "run", "created")})
-                if task["status"] not in {"waiting", *OVER, "asking"}:
-                    # It was running when the app closed: its chat's engine went with the app.
+                if task["status"] not in {"waiting", *OVER}:
+                    # It was running, or asking, when the app closed: its chat's engine went with the app.
                     task.update(status="stopped", note={"key": "queueNoteClosed", "detail": ""}, finished=time.time())
                 self.tasks.append(task)
         options = data.get("options") if isinstance(data.get("options"), dict) else {}

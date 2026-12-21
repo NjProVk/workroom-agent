@@ -58,8 +58,13 @@ async def _no_plan():
 
 def _with_call(payload: dict, source: Any, key: str) -> dict:
     """The event with its call's id (a tool call's "id", a tool message's "tool_call_id"), when the
-    model server gave one: two calls of one tool in a step then keep their own results apart."""
+    model server gave one: two calls of one tool in a step then keep their own results apart. A
+    result that came as an error says so ("failed"); an MCP server's always says which it is."""
     found = source.get(key) if isinstance(source, dict) else getattr(source, key, None)
+    if isinstance(source, ToolMessage):
+        from agent_sim.core.tool_meta import get_tool_meta
+        if source.status == "error" or get_tool_meta(str(source.name or "")).is_mcp:
+            payload = {**payload, "failed": source.status == "error"}
     return {**payload, "call_id": str(found)} if found else payload
 
 
@@ -1076,14 +1081,15 @@ class AgentModel(BaseModel):
                     # the step again would only repeat all of that.
                     if tool_error_restarts >= 8 or gave_up(recover_exc):
                         raise recover_exc
-                    if reason_of(recover_exc) and len(think.answer.strip()) == written:
-                        # Busy after its reasoning began: nothing of the answer is out, so the
-                        # same request is sent again, after the usual pause.
+                    if reason_of(recover_exc):
+                        # Busy, or the connection was lost, with a part of the answer out: the usual
+                        # pause first. When it was only reasoning, the same request is sent again.
                         await apause(recover_exc, repeats)
                         repeats += 1
-                        think.reset()
-                        tool_args_acc.clear()
-                        continue
+                        if len(think.answer.strip()) == written:
+                            think.reset()
+                            tool_args_acc.clear()
+                            continue
                     err, messages = self._handle_leaked_tool_error(
                         recover_exc, messages, turn_tool_trace
                     )

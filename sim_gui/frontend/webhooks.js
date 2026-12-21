@@ -64,7 +64,7 @@ window.WebhooksPage = (function webhooksPage() {
     }
     function hookRow(row) {
       const last = row.last ? t(row.last.status === "done" ? "webhookLastDone" : "webhookLastFailed")
-        .replace("{time}", new Date(row.last.finished * 1000).toLocaleString()) : "";
+        .replace("{time}", new Date(row.last.finished * 1000).toLocaleString(document.documentElement.lang || "en")) : "";
       const scheme = row.scheme ? (view.data.schemes || []).find((item) => item.id === row.scheme) : null;
       const target = row.scheme ? (scheme ? t("webhookSchemeRow").replace("{name}", scheme.name) : t("webhookSchemeGone")) : row.project;
       return `<div class="channel-row${row.enabled ? "" : " off"}"><div class="channel-main"><strong>${escape(row.name)}</strong>` +
