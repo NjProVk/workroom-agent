@@ -36,10 +36,11 @@ window.ChatCosts = (function chatCosts() {
       return (session?.stats?.provider || state.settings.api_provider) === "openrouter" || host.includes("openrouter.ai");
     }
 
-    /* Whether the chat's answers came from OpenRouter: by the server it went on with, not by the one
-       in Settings now, which its next request goes to (openRouterChat). */
+    /* Whether the chat's answers came from OpenRouter: by what its engine said and the server it went on
+       with, not by the one in Settings now, which its next request goes to (openRouterChat). */
     function answeredByOpenRouter(message, session) {
       if (message.usage?.provider) return true;
+      if (session?.stats?.provider) return session.stats.provider === "openrouter";
       const host = String(session?.options?.ollama_host || "").toLowerCase();
       if (host) return host.includes("openrouter.ai");
       return openRouterChat(session);

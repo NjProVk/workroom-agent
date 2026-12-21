@@ -161,10 +161,10 @@ def test_a_goal_waits_for_the_user_when_the_agent_stops_acting_or_is_stopped(tmp
         spin_until(app, lambda: session["goal"].get("paused") == "stopped", timeout=5)
         bridge.goal_action({"id": sid, "action": "resume"})
         assert session["goal"]["paused"] == "" and process.written[-1]["text"].startswith("[Goal check: not met yet.")
-        # Work left in the background: no check until a turn ends with nothing running.
-        session["status"], session["background_running"] = "running", True
+        # A subagent left at work: no check until a turn ends with none running.
+        session["status"], session["subagents"] = "running", {"s1": {"id": "s1", "name": "Scout", "status": "running", "messages": [], "stats": {}}}
         checks = len(checks_of(process))
-        bridge.receive(sid, {"type": "content", "payload": "Started the build in the background"})
+        bridge.receive(sid, {"type": "content", "payload": "Left a subagent at work"})
         bridge.receive(sid, {"type": "turn_finished"})
         spin_until(app, lambda: session["goal"].get("waiting"), timeout=5)
         assert len(checks_of(process)) == checks

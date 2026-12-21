@@ -5,7 +5,7 @@ import re
 from typing import Any, AsyncIterator, Callable
 
 from agent_sim.core.runtime import create_runtime_agent as create_agent
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import BaseMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
 from agent_sim.core.llm_stream import extract_prompt_cache_tokens, extract_reasoning_delta
@@ -232,7 +232,7 @@ async def stream_plan_with_file_tools(
             msg_chunk, _meta = (
                 event_data if isinstance(event_data, tuple) else (event_data, None)
             )
-            if not isinstance(msg_chunk, AIMessage):
+            if isinstance(msg_chunk, ToolMessage):
                 continue  # a tool's result is not the model's plan
 
             native_think = extract_reasoning_delta(msg_chunk)
