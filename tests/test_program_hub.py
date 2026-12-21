@@ -309,6 +309,14 @@ def test_the_journal_names_the_block_of_a_scheme(app):
 
 
 def test_the_setting_is_kept_by_requests_of_its_own(app):
+    """Settings' Save does not touch it, and a settings file neither takes it along nor brings it."""
+    from sim_gui.services import settings_transfer
+    from sim_gui.services.settings import DEFAULTS
     app.update_configuration({"programs_enabled": True})
     assert app.settings.values["programs_enabled"] is False
+    app.program_hub.set_mode(True)
+    data = settings_transfer.export(app.settings.values, DEFAULTS, "1.0")
+    assert "programs_enabled" not in data["settings"]
+    data["settings"]["programs_enabled"] = False
+    assert "programs_enabled" not in settings_transfer.read(data, DEFAULTS)[0]
     assert Path(app.program_hub.programs.path).parent == Path(app.settings.directory) / "programs"
