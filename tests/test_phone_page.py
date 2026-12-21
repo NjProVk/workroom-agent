@@ -183,3 +183,53 @@ def test_a_phone_pairs_reads_a_chat_answers_and_writes(served):
     # the requests the app refused on purpose.
     assert not [text for text in problems if "Content Security Policy" in text or "Refused" in text], problems
     assert not [text for text in problems if "status of 40" not in text], problems
+
+
+def test_a_phones_text_stays_with_its_chat_until_the_computer_has_it(served):
+    bridge, session, page, address, problems = served
+    other = bridge.store.create(session["project"], {})
+    other.update(title="Another chat", messages=[{"id": "m9", "role": "user", "text": "hello", "attachments": [], "images": []}])
+    bridge.sessions[other["id"]] = other
+    page.goto(address)
+    page.locator("input.code").fill(bridge.phone.action({"action": "code"})["code"])
+    page.locator(".pair button").click()
+
+    def chat(title):
+        page.locator(".row", has_text=title).click()
+        expect(page.locator("#title")).to_have_text(title)
+    field = page.locator("#dock textarea")
+    chat("Parser fix")
+    field.fill("for the parser")
+    page.locator("#back").click()
+    chat("Another chat")
+    expect(field).to_have_value("")
+    page.locator("#back").click()
+    chat("Parser fix")
+    expect(field).to_have_value("for the parser")
+    # The computer does not answer: the text stays in the field.
+    page.route("**/api/send", lambda route: route.abort())
+    page.locator("#dock button.primary").click()
+    expect(page.locator("#toast")).to_be_visible()
+    expect(field).to_have_value("for the parser")
+    page.unroute("**/api/send")
+    sent = []
+    bridge.send_message = lambda args: sent.append(args["text"])
+    page.locator("#dock button.primary").click()
+    expect(field).to_have_value("")
+    assert sent == ["for the parser"]
+
+
+def test_a_phones_typed_answer_stays_until_the_computer_has_it(served):
+    bridge, session, page, address, problems = served
+    bridge.processes[session["id"]] = FakeProcess()
+    session["status"] = "running"
+    bridge.receive(session["id"], {"type": "question", "payload": {"id": "q1", "kind": "text", "message": "Which port?"}})
+    page.goto(address)
+    page.locator("input.code").fill(bridge.phone.action({"action": "code"})["code"])
+    page.locator(".pair button").click()
+    page.locator(".row").click()
+    page.locator(".ask input").fill("port 8080, please")
+    page.route("**/api/answer", lambda route: route.abort())
+    page.locator(".ask button.primary").click()
+    expect(page.locator("#toast")).to_be_visible()
+    expect(page.locator(".ask input")).to_have_value("port 8080, please")

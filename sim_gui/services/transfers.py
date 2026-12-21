@@ -217,6 +217,21 @@ def cut_memory(path, text, later=0):
     return None
 
 
+def attached_images(path, text) -> list:
+    """The pictures the engine's saved memory names in the last user's message with this text."""
+    try:
+        rows = json.loads(Path(path).read_text(encoding="utf-8"))["messages"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    text = str(text or "").strip()
+    for row in reversed(rows):
+        content = str(row.get("content") or "") if isinstance(row, dict) and row.get("role") == "user" else ""
+        if text and text in content and "<attached_images>" in content:
+            listed = content.rsplit("<attached_images>", 1)[1].split("</attached_images>", 1)[0]
+            return [line[2:].strip() for line in listed.splitlines() if line.startswith("- ")]
+    return []
+
+
 def edited_memory(messages):
     """Rebuild context after a history edit, excluding stale tool traces."""
     result = []

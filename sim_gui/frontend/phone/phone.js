@@ -9,7 +9,8 @@
   const title = document.getElementById("title");
   const back = document.getElementById("back");
   const note = document.getElementById("note");
-  const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", draft: "", answer: "", answered: new Set() };
+  // drafts: what was typed for each chat, and as an answer to each question, until the computer has it.
+  const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", drafts: {}, answered: new Set() };
   const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), state.texts[key] || key);
 
   /* An element with a class, text and children; attributes whose value is null are left out. */
@@ -144,12 +145,16 @@
   }
 
   // One chat ------------------------------------------------------------------------------------
-  async function send(id, name, body, done) {
+  async function send(id, name, body, done, draft) {
     let sent = false;
     try {
       await api(name, { id, ...body });
       if (done) toast(done);
       sent = true;
+      if (draft) {
+        delete state.drafts[draft];
+        dock.dataset.key = "";  // drawn anew, with an empty field
+      }
     } catch (error) {
       toast(error.message, true);
     }
@@ -171,7 +176,7 @@
     const reply = async (value) => {
       for (const node of box.querySelectorAll("button, input")) node.disabled = true;
       state.answered.add(card.id);
-      if (!(await send(id, "answer", { question: card.id, value }))) {
+      if (!(await send(id, "answer", { question: card.id, value }, "", card.id))) {
         state.answered.delete(card.id);
         state.drawn = "";
         await chat(id).catch(() => {});
@@ -190,14 +195,11 @@
         box.append(choice);
       }
       const field = el("input", "", "", { placeholder: t("answerPlaceholder"), "aria-label": t("answerPlaceholder") });
-      field.value = state.answer;
-      field.addEventListener("input", () => { state.answer = field.value; });
+      field.value = state.drafts[card.id] || "";
+      field.addEventListener("input", () => { state.drafts[card.id] = field.value; });
       const write = el("button", "primary", t("answer"));
       write.addEventListener("click", () => {
-        if (!field.value.trim()) return;
-        const value = field.value;
-        state.answer = "";
-        reply(value);
+        if (field.value.trim()) reply(field.value);
       });
       buttons.append(field, write);
     }
@@ -274,14 +276,16 @@
     dock.replaceChildren(row);
     if (state.viewOnly) return;
     const field = el("textarea", "", "", { rows: "1", placeholder: t("phoneWrite"), "aria-label": t("phoneWrite") });
-    field.value = state.draft;
-    field.addEventListener("input", () => { state.draft = field.value; });
+    field.value = state.drafts[id] || "";
+    field.addEventListener("input", () => { state.drafts[id] = field.value; });
     const button = el("button", "primary", t("phoneSend"));
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const text = field.value.trim();
       if (!text) return;
-      state.draft = field.value = "";
-      send(id, "send", { text }, t("phoneSent"));
+      // Nothing more is typed or pressed until it is known whether the message has arrived.
+      field.disabled = button.disabled = true;
+      await send(id, "send", { text }, t("phoneSent"), id);
+      field.disabled = button.disabled = false;
     });
     dock.append(add(el("div", "dock-row write"), field, button));
   }

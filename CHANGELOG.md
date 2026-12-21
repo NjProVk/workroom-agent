@@ -31,6 +31,19 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- “Answer again”, “Edit and send again” and “Continue” stopped before the model was asked, or failing
+  there (the engine did not start, an attached file is gone), leave the chat exactly as it was: the
+  earlier answer with its variants and marks. An edited message's new text goes to the message box,
+  and a missing file is named.
+- “Answer again” and “Edit and send again” send the message's pictures and files too.
+- A planned retry goes on only with the answer that failed: a new message or Stop calls it off, and
+  its notice has a button to cancel it.
+- A message sent to a chat whose idle engine is just being closed is no longer lost.
+- The message box is emptied at Enter, so what is typed right after stays; a message that could not
+  be sent comes back in front of it.
+- An unsent message stays with its own chat: when two chats are clicked quickly, in the chat beside
+  the main one (it shows the same draft, and asks for the model that chat really goes on with), and on
+  the phone page, which empties its field only when the computer has the message.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the

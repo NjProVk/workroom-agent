@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -222,7 +223,7 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                "scheme_team", "turn_limit_enabled"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline"}
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
-VOLATILE_KEYS = ("question", "pause", "activity", "goal")
+VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry")
 
 
 class TaskSignals(QObject):
@@ -315,6 +316,7 @@ class Bridge(QObject):
             if session.get("background_running") or any(row.get("status") == "running" for row in session.get("background_tasks") or []):
                 stale_background(session)
                 self.store.save(session)
+            session.pop("retry", None)  # its timer went with the app
         self.last_notified = {}  # chat id -> when a notification about it last went out
         # The pictures and clips answers show: the local server gives each out by its ticket.
         from sim_gui.services.media import Tickets
@@ -367,6 +369,7 @@ class Bridge(QObject):
         self.steering_files = {}  # message id -> the pictures and dropped files it was sent with, while it waits
         self.network_failed = {}  # chat id -> the network or server error that ended its turn
         self.retries = {}  # chat id -> automatic retries made since the last turn that went through
+        self.aside = {}  # chat id -> the chat before its end was cut off, until the model is asked (set_aside)
         # OpenRouter's companies for a model, with their prices and quantization: model -> (when, list).
         # The chat's figures (an answer's precision, the next message's price) ask often; the list
         # changes slowly.
@@ -470,6 +473,7 @@ class Bridge(QObject):
         self.ui_dirty.discard(sid)
         self.last_diagnostics.pop(sid, None)
         self.pending_background.pop(sid, None)
+        self.aside.pop(sid, None)
         self.slots.pop(sid, None)
         self.terminal_host.forget(sid)
         self.checks.forget(sid)
@@ -620,9 +624,10 @@ class Bridge(QObject):
             if engine:
                 engine.shutdown()
 
-    def replace_process(self, identifier, then=None):
+    def replace_process(self, identifier, then=None, patience=1500):
         """End a chat's engine without keeping the window waiting; the chat's next one starts when
-        this one is gone. then: what is done to the chat's files in between."""
+        this one is gone. then: what is done to the chat's files in between. patience: how long it
+        may take to close its MCP servers, in milliseconds."""
         self.ready.forget(identifier)
         process = self.processes.pop(identifier, None)
         self.process_options.pop(identifier, None)
@@ -633,7 +638,7 @@ class Bridge(QObject):
         if process:
             self.leaving[identifier] = process
             process.exited.connect(lambda sid=identifier, gone=process: self.leaving.get(sid) is gone and self.leaving.pop(sid))
-            process.stop_later(1500)
+            process.stop_later(patience)
         if then is not None:
             # Connected before the next engine's start is, so done before it.
             (process or before).exited.connect(then) if process or before else then()
@@ -658,8 +663,10 @@ class Bridge(QObject):
         reached the model, so it is taken back instead of waiting for the connection first."""
         sid = session["id"]
         options = self.process_options.get(sid)
-        # The engine goes on starting for the corrected message, which usually follows at once.
-        kept = process is not None and process.alive() and self.ready.on() and not session.get("worktree")
+        # The engine goes on starting for the corrected message, which usually follows at once. One
+        # that started from a memory cut for another answer cannot.
+        kept = process is not None and process.alive() and self.ready.on() and not session.get("worktree") \
+            and not (self.aside.get(sid) or {}).get("cut")
         if process is not None:
             # The message goes back; the mode chosen with it stays told, as the page shows it.
             process.outbox[:] = [command for command in process.outbox if command["type"] == "permission"]
@@ -671,8 +678,9 @@ class Bridge(QObject):
         session["status"] = "idle"
         session["stats"].pop("turn_started", None)
         session.pop("question", None)
+        aside = self.put_back(session)
         messages = session["messages"]
-        if messages and messages[-1]["role"] == "user":
+        if aside is None and messages and messages[-1]["role"] == "user":
             messages.pop()
         fresh = sid in self.fresh_sessions
         self.fresh_sessions.discard(sid)
@@ -694,10 +702,83 @@ class Bridge(QObject):
             return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
         if kept:
             self.ready.keep(sid)
-        session["updated"] = now()
+        if aside is None:
+            session["updated"] = now()
         self.mark(session, True)
         self.schemes.withdrawn(sid)  # a team chat's turn ends here: its message never reached the model
-        return {"withdrawn": True, "deleted": False}
+        return {"withdrawn": True, "deleted": False, **({"restored": aside["kind"], "text": aside["text"]} if aside else {})}
+
+    # A chat cut for another answer -----------------------------------------------------------------
+    ASIDE_KEYS = ("messages", "title", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating")
+
+    @contextmanager
+    def set_aside(self, session, kind, text="", cut=True):
+        """Around what "answer again" (again), "edit and send again" (edit) and "continue" do to a chat:
+        until its engine is there to ask the model, the chat is kept as it was, and comes back when
+        the turn is stopped or fails before that. text: the user's new words, given back to them.
+        cut: the engine's memory is cut too (rewind_memory)."""
+        self.drop_retry(session)
+        sid, messages = session["id"], session["messages"]
+        chat = {key: deepcopy(session[key]) for key in self.ASIDE_KEYS if key in session and key != "messages"}
+        # Only the last message is written to while an engine starts; copying a long chat whole takes long.
+        chat["messages"] = [*messages[:-1], *deepcopy(messages[-1:])]
+        self.aside[sid] = {"kind": kind, "text": text, "cut": cut, "chat": chat, "files": {}}
+        try:
+            yield
+        except Exception:
+            self.put_back(session)
+            raise
+        if self.process_ready(sid):
+            self.aside.pop(sid, None)
+
+    def put_back(self, session):
+        """The chat as set_aside kept it, or None when its end was not cut off."""
+        sid = session["id"]
+        aside = self.aside.pop(sid, None)
+        if aside is None:
+            return None
+        for key in self.ASIDE_KEYS:
+            session.pop(key, None)
+        session.update(aside["chat"], status="idle")
+        if aside["cut"]:
+            def write():
+                for path, data in aside["files"].items():
+                    if data is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(data)
+            self.replace_process(sid, write)
+        self.mark(session, True)
+        return aside
+
+    def sent_with(self, session, row):
+        """What went with a message, for sending it again: the project's files by path, and the chat's
+        own copies of its pictures and dropped files. ValueError names one that is gone."""
+        runtime = self.settings.directory / "runtime" / session["id"]
+        attachments, images, files = [], [], []
+        older = None
+        for index, image in enumerate(row.get("images") or []):
+            copy = image.get("copy")
+            if not copy:  # sent before the chat kept the place: the engine's memory names it
+                older = transfers.attached_images(runtime / "memory.json", row.get("text")) if older is None else older
+                copy = older[index] if index < len(older) else ""
+            images.append({"name": image.get("name") or "image", "thumb": image.get("thumb") or "", "copy": copy})
+        for file in row.get("attachments") or []:
+            if file.get("copy"):
+                files.append(dict(file))
+            else:
+                attachments.append(file["path"])
+                self.require_file(Path(session["project"]) / file["path"], file["path"])
+        for item in images:
+            self.require_file(item["copy"], item["name"])
+        for item in files:
+            self.require_file(item["copy"], item["path"])
+        return {"attachments": attachments, "again": {"images": images, "files": files}}
+
+    def require_file(self, path, name):
+        if not path or not Path(path).is_file():
+            raise ValueError(self.settings.text("attachedFileGone").replace("{name}", str(name)))
 
     def require_idle(self, session):
         if session["status"] != "idle" or any(a.get("status") == "running" for a in session.get("subagents", {}).values()):
@@ -1313,7 +1394,8 @@ class Bridge(QObject):
                 self.background(identifier, self.catalog)
             elif method == "get_session":
                 session = self.session(args["id"])
-                self.visible = session["id"]
+                if not args.get("beside"):  # shown beside the open chat, which stays the one in front
+                    self.visible = session["id"]
                 if session.pop("unread", None):
                     self.dirty.add(session["id"])  # opened: the new answer has been seen
                 self.ui_dirty.discard(session["id"])
@@ -1462,12 +1544,18 @@ class Bridge(QObject):
             elif method == "cancel":
                 session = self.session(args["id"])
                 process = self.processes.get(args["id"])
-                if session["status"] == "starting" and (process is None or not process.ready):
+                if session["status"] == "idle" and session.get("retry"):
+                    self.cancel_retry(session)
+                    self.reply(identifier, {"withdrawn": False})
+                elif session["status"] == "starting" and (process is None or not process.ready):
                     self.reply(identifier, self.withdraw(session, process))
                 else:
                     if process:
                         process.stop_turn()
                     self.reply(identifier, {"withdrawn": False})
+            elif method == "retry_cancel":
+                self.cancel_retry(self.session(args["id"]))
+                self.reply(identifier, True)
             elif method in {"stop_tool", "end_pause", "stop_thinking"}:
                 process = self.processes.get(args["id"])
                 if process:
@@ -2139,7 +2227,8 @@ class Bridge(QObject):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
         return self.place_options(self.chosen_options(session, args), session)
 
-    def send_message(self, args):
+    def send_message(self, args, again=None):
+        """again: pictures and files of a message sent before, by the chat's copies of them (sent_with)."""
         text = str(args.get("text", "")).strip()
         if not text or len(text) > 250000:
             raise ValueError("Enter a message shorter than 250,000 characters")
@@ -2163,6 +2252,7 @@ class Bridge(QObject):
                 raise ValueError(f"No skill is named {call[0]}; installed skills are in Settings -> Skills")
         pictures = decode_images(args.get("images") or [])
         dropped = decode_files(args.get("files") or [])
+        again = again or {"images": [], "files": []}
         session = self.session(args["id"]) if args.get("id") else None
         if session is not None and session.get("worktree") and not Path(session["project"]).is_dir():
             # Its branch was deleted (from another chat on it): the chat works in the project again.
@@ -2178,7 +2268,7 @@ class Bridge(QObject):
         if not project or not Path(project).is_dir():
             raise ValueError("Choose an existing project folder first")
         current = self.chosen_options(session, args)
-        if pictures and not current.get("vision_enabled"):
+        if (pictures or again["images"]) and not current.get("vision_enabled"):
             # The model sees pictures through the engine's view_image tool, which needs vision on.
             self.settings.save({"vision_enabled": True})
             current["vision_enabled"] = True
@@ -2188,6 +2278,7 @@ class Bridge(QObject):
         if own:
             prompt = commands.prompt(own[0], own[1], text, self.command_context(args, project))
         for relative in args.get("attachments", [])[:8]:
+            self.require_file(Path(project) / str(relative), relative)
             file = workspace.read_file(project, str(relative))
             attachments.append({"path": file["path"], "size": file["size"]})
             prompt += f"\n\n<attached_file path={json.dumps(file['path'])}>\n{file['content']}\n</attached_file>"
@@ -2220,29 +2311,43 @@ class Bridge(QObject):
         self.place_options(current, session)
         images = []
         sent_with = {"images": [], "files": []}  # where the copies are, should the message be taken back
-        if pictures:
-            # Inside the engine's session folder, which the agent may read without an approval.
-            folder = self.settings.directory / "runtime" / session["id"] / "core" / "attachments"
+        # Inside the engine's session folder, which the agent may read without an approval.
+        folder = self.settings.directory / "runtime" / session["id"] / "core" / "attachments"
+
+        def own_copy(path):
+            """A copy made for a message of this chat, as it is; another chat's (this one is a branch
+            of it) is copied here."""
+            if Path(path).resolve().is_relative_to(folder.resolve()):
+                return Path(path)
+            folder.mkdir(parents=True, exist_ok=True)
+            return Path(shutil.copy2(path, folder / f"{uuid.uuid4().hex[:8]}-{Path(path).name}"))
+        if pictures or again["images"]:
             folder.mkdir(parents=True, exist_ok=True)
             paths = []
             for name, extension, data, thumb in pictures:
                 path = folder / f"{uuid.uuid4().hex[:12]}{extension}"
                 path.write_bytes(data)
                 paths.append(str(path))
-                images.append({"name": name, "thumb": thumb})
+                images.append({"name": name, "thumb": thumb, "copy": str(path)})
                 sent_with["images"].append({"name": name, "thumb": thumb, "path": str(path)})
+            for row in again["images"]:
+                paths.append(str(own_copy(row["copy"])))
+                images.append({**row, "copy": paths[-1]})
             prompt += ("\n\n<attached_images>\nThe user attached these images to this message. Look at each one "
                        "with the view_image tool before you answer:\n" + "\n".join(f"- {path}" for path in paths)
                        + "\n</attached_images>")
-        if dropped:
-            # A copy in the chat's engine folder, which the agent may read without an approval;
-            # the user's own file stays where it is.
-            folder = self.settings.directory / "runtime" / session["id"] / "core" / "attachments"
+        if dropped or again["files"]:
+            # A copy in the chat's engine folder; the user's own file stays where it is.
             folder.mkdir(parents=True, exist_ok=True)
-            listed = []
+            listed, copies = [], []
             for name, data in dropped:
                 path = folder / f"{uuid.uuid4().hex[:8]}-{name}"
                 path.write_bytes(data)
+                copies.append((name, data, path))
+            for row in again["files"]:
+                path = own_copy(row["copy"])
+                copies.append((row["path"], path.read_bytes(), path))
+            for name, data, path in copies:
                 attachments.append({"path": name, "size": len(data), "copy": str(path)})
                 sent_with["files"].append({"name": name, "size": len(data), "path": str(path)})
                 text_body = file_text(data)
@@ -2274,6 +2379,7 @@ class Bridge(QObject):
                 session["messages"][-2], session["messages"][-1] = session["messages"][-1], session["messages"][-2]
             self.mark(session, True)
             return session
+        self.drop_retry(session)
         if not args.get("automatic") and not args.get("continuation"):
             self.retries.pop(session["id"], None)
             # The user's word: a project's check under way is not waited for, and its fixes start anew.
@@ -2797,7 +2903,7 @@ class Bridge(QObject):
             delay = int(values.get("auto_retry_delay", 10))
             self.note_on_answer(session, "retryScheduled",
                                 f"{made + 1}/{values.get('auto_retry_attempts', 3)} · {delay} s · {failure[:160]}")
-            QTimer.singleShot(delay * 1000, lambda: self.retry_turn(sid))
+            self.plan_retry(session, delay * 1000)
             return True
         profile = self.fallback_profile()
         if profile and sid not in self.fallback_chats:
@@ -2806,10 +2912,39 @@ class Bridge(QObject):
             self.note_on_answer(session, "fallbackStarted", profile.get("name") or profile.get("model") or "")
             if not self.fallback_timer.isActive():
                 self.fallback_timer.start(60000)
-            QTimer.singleShot(300, lambda: self.retry_turn(sid))
+            self.plan_retry(session, 300)
             return True
         self.retries.pop(sid, None)
         return False
+
+    def plan_retry(self, session, delay):
+        """The answer that has just failed goes on by itself after delay milliseconds, unless the user
+        stops that or writes something first."""
+        planned = {"message": session["messages"][-1]["id"], "at": time.time() + delay / 1000}
+        session["retry"] = planned
+        QTimer.singleShot(delay, self, lambda: self.retry_turn(session["id"], planned))
+
+    @staticmethod
+    def drop_retry(session) -> bool:
+        """The planned retry does not happen, and the answer says so."""
+        planned = session.pop("retry", None)
+        if planned is None:
+            return False
+        answer = next((row for row in session["messages"] if row["id"] == planned["message"]), {})
+        for block in answer.get("blocks") or []:
+            if block.get("key") == "retryScheduled":
+                block["key"] = "retryDropped"
+        return True
+
+    def cancel_retry(self, session):
+        """Stop pressed while a retry is planned: the turn is over as it is."""
+        sid = session["id"]
+        if not self.drop_retry(session):
+            return
+        self.retries.pop(sid, None)
+        self.mark(session, True)
+        self.turn_done(sid)
+        QTimer.singleShot(0, self, lambda: self.goal_after_turn(sid))
 
     # The user's proxies -------------------------------------------------------------------------
     def http_proxy(self) -> str:
@@ -2963,12 +3098,13 @@ class Bridge(QObject):
             apply_event(session, {"type": "notice", "payload": {"key": key, "detail": detail}})
             apply_event(session, {"type": "turn_finished"})
 
-    def retry_turn(self, sid):
+    def retry_turn(self, sid, planned):
         session = self.sessions.get(sid)
-        if not session or session["status"] != "idle":
-            return
+        if not session or session.get("retry") is not planned:
+            return  # stopped, or the user wrote meanwhile
+        session.pop("retry")
         last = session["messages"][-1] if session["messages"] else {}
-        if not (last.get("interrupted") or last.get("cancelled")):
+        if session["status"] != "idle" or last.get("id") != planned["message"] or not last.get("interrupted"):
             return
         try:
             self.continue_answer({"id": sid, "automatic": True})
@@ -3346,6 +3482,11 @@ class Bridge(QObject):
         last = session["messages"][-1] if session["messages"] else {}
         if not (last.get("interrupted") or last.get("cancelled")):
             raise ValueError("The latest answer was not interrupted")
+        with self.set_aside(session, "continue", cut=False):
+            return self.continue_last(session, args)
+
+    def continue_last(self, session, args):
+        last = session["messages"][-1]
         request = next((row["text"] for row in reversed(session["messages"]) if row["role"] == "user"), "")
         partial = "\n\n".join(block["text"] for block in last.get("blocks", []) if block["type"] == "content")
         # The answer resumes in place, so the reader sees one reply instead of two fragments.
@@ -3442,7 +3583,7 @@ class Bridge(QObject):
         index = next((i for i, row in enumerate(messages) if row["id"] == args["message_id"]), None)
         if index is None:
             raise ValueError("Message no longer exists")
-        resend = cut = None
+        resend = cut = again = None
         if args.get("delete"):
             del messages[index]
         else:
@@ -3453,6 +3594,7 @@ class Bridge(QObject):
             if args.get("resend"):
                 if row["role"] == "assistant":
                     raise ValueError("Only your own messages can be sent again")
+                again = self.sent_with(session, row)
                 # The engine's own memory is cut at this message, not rebuilt from the chat.
                 same = sum(1 for other in messages[index + 1:] if other["role"] == "user" and other.get("text") == row.get("text"))
                 cut = (row.get("text"), same)
@@ -3467,14 +3609,18 @@ class Bridge(QObject):
             else:
                 row["text"] = text
                 row["attachments"] = []
-        self.rewind_memory(session, messages, cut)
-        session["messages"] = messages
-        session["updated"] = now()
-        self.mark(session, True)
-        if resend is not None:
-            return self.send_message({"id": session["id"], "text": resend, "model": args.get("model"),
-                                      "permission_mode": args.get("permission_mode")})
-        return session
+        if resend is None:
+            self.drop_retry(session)
+            self.rewind_memory(session, messages)
+            session["messages"] = messages
+            session["updated"] = now()
+            self.mark(session, True)
+            return session
+        with self.set_aside(session, "edit", resend):
+            self.rewind_memory(session, messages, cut)
+            session["messages"] = messages
+            return self.send_message({"id": session["id"], "text": resend, "attachments": again["attachments"], "model": args.get("model"),
+                                      "permission_mode": args.get("permission_mode")}, again["again"])
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
@@ -3491,13 +3637,17 @@ class Bridge(QObject):
         it, or when the engine holds no such message, the memory is rebuilt from the chat."""
         memory = self.settings.directory / "runtime" / session["id"] / "memory.json"
         edited = transfers.edited_memory(messages)
+        # The old engine archive must not silently reintroduce edited text.
+        archive = [memory.parent / "core" / name for name in ("conversation.json", "history.jsonl")]
+        aside = self.aside.get(session["id"])
 
         def write():
+            if aside is not None:
+                aside["files"] = {path: path.read_bytes() if path.is_file() else None for path in (memory, *archive)}
             kept = transfers.cut_memory(memory, *cut) if cut else None
             atomic_json(memory, kept or edited)
-            # The old engine archive must not silently reintroduce edited text.
-            (memory.parent / "core" / "conversation.json").unlink(missing_ok=True)
-            (memory.parent / "core" / "history.jsonl").unlink(missing_ok=True)
+            for path in archive:
+                path.unlink(missing_ok=True)
         self.replace_process(session["id"], write)
 
     def regenerate(self, args):
@@ -3512,19 +3662,18 @@ class Bridge(QObject):
         if asked is None:
             raise ValueError("There is no message this answer replied to")
         old, request = messages[-1], messages[asked]
+        again = self.sent_with(session, request)
         variants = []
         if self.settings.values.get("answer_variants", True):
             variants = deepcopy(old.get("variants") or [])
             variants.insert(min(len(variants), old.get("variant_index", len(variants))), self.variant_of(old))
-        self.rewind_memory(session, deepcopy(messages[:asked]), (request.get("text"), 0))
-        session["messages"] = messages[:asked + 1]
-        session["regenerating"] = {"after": request["id"], "variants": variants}
-        session["updated"] = now()
-        self.mark(session, True)
-        attachments = [row["path"] for row in request.get("attachments") or [] if row.get("path") and not row.get("copy")]
-        return self.send_message({"id": session["id"], "text": request.get("text") or "", "continuation": True,
-                                  "attachments": attachments, "model": args.get("model"),
-                                  "permission_mode": args.get("permission_mode")})
+        with self.set_aside(session, "again"):
+            self.rewind_memory(session, messages[:asked], (request.get("text"), 0))
+            session["messages"] = messages[:asked + 1]
+            session["regenerating"] = {"after": request["id"], "variants": variants}
+            return self.send_message({"id": session["id"], "text": request.get("text") or "", "continuation": True,
+                                      "attachments": again["attachments"], "model": args.get("model"),
+                                      "permission_mode": args.get("permission_mode")}, again["again"])
 
     def keep_variants(self, session):
         """The new answer of "answer again" holds the earlier ones."""
@@ -4154,6 +4303,14 @@ class Bridge(QObject):
                     QTimer.singleShot(wait * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_approval(sid, qid))
         if event["type"] == "ready":
             session["status"] = "idle" if session.pop("engine_only", False) or self.ready.is_warming(identifier) else "running"
+            self.aside.pop(identifier, None)  # the model is asked now
+        elif identifier in self.aside and event["type"] == "error":
+            self.aside[identifier]["error"] = str(event.get("payload") or "")
+            return
+        elif identifier in self.aside and event["type"] == "worker_exit":
+            # The engine did not start: nothing was asked, so nothing is lost for it.
+            aside = self.put_back(session)
+            self.notify("toast", aside.get("error") or self.settings.text("engineNotStarted"))
         if event["type"] in {"ready", "turn_finished", "worker_exit"}:
             self.fresh_sessions.discard(identifier)  # its first message reached the engine
         if event["type"] == "worker_exit" and session["status"] != "idle":
@@ -4276,9 +4433,7 @@ class Bridge(QObject):
                        and not any(a.get("status") == "running" for a in s.get("subagents", {}).values())),
                       key=lambda s: s["updated"], reverse=True)
         for session in idle[2:]:
-            process = self.processes.get(session["id"])
-            if process:
-                process.stop_later()
+            self.replace_process(session["id"], patience=4000)  # a message sent meanwhile starts another engine
 
     def process_exited(self, identifier, process):
         if identifier in self.sessions:
@@ -4432,6 +4587,8 @@ class Bridge(QObject):
 
     def close(self):
         from sim_gui.services.proxy_relay import RELAY
+        for sid in list(self.aside):
+            self.put_back(self.sessions[sid])
         RELAY.close()
         self.flush_timer.stop()
         self.ui_timer.stop()

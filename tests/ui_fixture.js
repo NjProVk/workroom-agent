@@ -1158,12 +1158,15 @@
         default:
           result = true;
       }
+      // A test's own answer: { result } instead of the one above, { error }, { delay } in milliseconds.
+      const own = window.__fixtureReply?.(method, args) || {};
+      if ("result" in own) result = own.result;
       setTimeout(
         () =>
           callbacks.response.forEach((callback) =>
-            callback(JSON.stringify({ id, result, error: null })),
+            callback(JSON.stringify({ id, result: own.error ? null : result, error: own.error || null })),
           ),
-        0,
+        own.delay || 0,
       );
     },
   };

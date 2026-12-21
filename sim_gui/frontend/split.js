@@ -4,7 +4,7 @@
 window.SplitView = (function splitView() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover } = host;  // and subagentWrite()
+    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover, chatModel, keepDraft } = host;  // and subagentWrite()
     const $ = (selector) => document.querySelector(selector);
     const RUNNING = ["running", "starting", "waiting"];
 
@@ -15,7 +15,7 @@ window.SplitView = (function splitView() {
         return;
       }
       if (kind === "chat") {
-        const session = await rpc("get_session", { id });
+        const session = await rpc("get_session", { id, beside: true });
         state.split = { kind, id, session };
         await rpc("split_watch", { id });
       } else {
@@ -95,6 +95,12 @@ window.SplitView = (function splitView() {
           foot.innerHTML = `<textarea id="split-prompt" rows="2" placeholder="${escape(t("splitPlaceholder"))}"></textarea>` +
             `<div class="split-actions"><button class="btn small hidden" data-action="split-stop">${icon("stop")}${escape(t("splitStop"))}</button>` +
             `<button class="btn primary small" data-action="split-send">${icon("arrow-up")}${escape(t("splitSend"))}</button></div>`;
+        // The field holds the draft of the chat it is under, the same one its own field would.
+        const field = foot.querySelector("#split-prompt");
+        if (field.dataset.chat !== session.id) {
+          field.dataset.chat = session.id;
+          field.value = state.drafts[session.id]?.text || "";
+        }
         foot.querySelector('[data-action="split-stop"]').classList.toggle("hidden", !running);
         foot.hidden = false;
       } else {
@@ -107,20 +113,28 @@ window.SplitView = (function splitView() {
     async function send() {
       const field = $("#split-prompt");
       const text = field?.value.trim();
-      if (!text || state.split?.kind !== "chat") return;
-      field.disabled = true;
+      if (!text || sending || state.split?.kind !== "chat") return;
+      const { id, session: chat } = state.split;
+      sending = true;
+      write(id, "");
+      field.focus();
       try {
         // Sent from the pane: the open chat stays the one in front.
-        const session = await rpc("send", { id: state.split.id, text, split: true, model: state.split.session?.options?.model || state.model,
-          permission_mode: state.split.session?.options?.permission_mode || state.permission });
-        field.value = "";
-        receive(session);
+        receive(await rpc("send", { id, text, split: true, model: chatModel(chat),
+          permission_mode: chat.options?.permission_mode || state.permission }));
       } catch (error) {
+        const typed = state.drafts[id]?.text || "";
+        write(id, typed.trim() ? `${text}\n\n${typed}` : text);
         toast(error.message, true);
       } finally {
-        field.disabled = false;
-        field.focus();
+        sending = false;
       }
+    }
+    let sending = false;
+    function write(id, text) {
+      keepDraft(id, text);
+      const field = $("#split-prompt");
+      if (field?.dataset.chat === id) field.value = text;
     }
 
     async function handle(action, data) {
@@ -152,6 +166,14 @@ window.SplitView = (function splitView() {
           return false;
       }
     }
+    let saving = 0;
+    document.addEventListener("input", (event) => {
+      if (event.target?.id !== "split-prompt") return;
+      const { value, dataset: { chat } } = event.target;
+      state.drafts[chat] = { attachments: [], ...state.drafts[chat], text: value };
+      clearTimeout(saving);
+      saving = setTimeout(() => keepDraft(chat, state.drafts[chat].text), 600);
+    });
     document.addEventListener("keydown", (event) => {
       if (event.target?.id === "split-prompt" && event.key === "Enter" && !event.shiftKey && !isBusy()) {
         event.preventDefault();

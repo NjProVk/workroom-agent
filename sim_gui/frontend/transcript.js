@@ -447,7 +447,7 @@ window.Transcript = (() => {
       }
     }
 
-    function updateBlock(node, block, context, streaming = false) {
+    function updateBlock(node, block, context, streaming = false, planned = false) {
       const view = node._view;
       view.block = block;
       if (block.type === "tool") {
@@ -538,7 +538,12 @@ window.Transcript = (() => {
         // Numbers the words take: how long a waiting request waits, which try it is.
         if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
         const text = label + (block.key && block.detail ? " — " + block.detail : "");
-        if (node.textContent !== text) node.textContent = text;
+        // A retry still to come can be called off where it is told of.
+        if (planned) markup(node, `${escape(text)} <button class="btn small" data-action="retry-cancel">${escape(t("retryCancel"))}</button>`);
+        else if (node.textContent !== text || node.firstElementChild) {
+          node.textContent = text;
+          node._markup = null;
+        }
       }
     }
 
@@ -713,7 +718,9 @@ window.Transcript = (() => {
           );
           view.groups.set(group.key, node);
         }
-        updateBlock(node, group.block, context.id, !message.complete);
+        const planned = context.retry === message.id && group.block.key === "retryScheduled"
+          && !message.blocks.slice(message.blocks.indexOf(group.block) + 1).some((block) => block.key === "retryScheduled");
+        updateBlock(node, group.block, context.id, !message.complete, planned);
       }
       return node;
     }
@@ -937,7 +944,7 @@ window.Transcript = (() => {
           records.set(message.id, article);
         }
         const display = [context.id, context.name, context.editable, context.forkable, context.bookmarks, context.continuation === message.id,
-          !!context.speech, context.speaking === message.id, context.agent || "", !!context.writable,
+          !!context.speech, context.speaking === message.id, context.agent || "", !!context.writable, context.retry === message.id,
           document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
         if (!message.complete || article._message !== message || article._display !== display) {
           article.classList.toggle("bookmarked", !!message.bookmark);

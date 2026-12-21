@@ -1057,8 +1057,9 @@
   }
 
   function showSession(session) {
-    state.current = session;
     updateSummary(session);
+    if (state.current?.id !== session.id) return; // another chat was opened while this one was asked for
+    state.current = session;
     renderConversation();
   }
   const controls = DesktopControls.create({
@@ -1301,7 +1302,7 @@
   const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
-    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite,
+    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, keepDraft: (id, text) => keepDraft(id, text),
     subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
@@ -1922,6 +1923,7 @@
         regenerate: true,
         variants: true,
         continuation: session.messages.at(-1)?.id,
+        retry: session.retry?.message,
       });
     } else $("#messages").replaceChildren();
     renderChangeCard();
@@ -2130,15 +2132,38 @@
     $("#prompt").dispatchEvent(new Event("input", { bubbles: true })); // the command list, the size, the draft
   }
 
+  /* The chat being loaded: its id and the field's text when it was chosen. What is typed since is
+     for that chat; the field still belongs to the one being left. */
+  let opening = null;
+  /* Another chat is chosen before that one came: what was typed for it joins its draft. */
+  function leaveOpening() {
+    if (!opening) return;
+    const { id, before } = opening, extra = typedSince(before);
+    opening = null;
+    if (!extra) return;
+    $("#prompt").value = before;
+    keepDraft(id, (state.drafts[id]?.text || "") + extra);
+  }
+
   async function selectSession(identifier) {
     closePopover();
     cancelPendingSend(false);
+    leaveOpening();
     saveDraft();
     // Text typed while the chat loads is for that chat: it stays, after the chat's own draft.
     const before = $("#prompt").value;
+    const mine = opening = { id: identifier, before };
     // The chat beside becomes the main one, or the subagent beside belonged to the chat left.
     if (state.split && (state.split.kind === "agent" || state.split.id === identifier)) split.close();
-    const session = await rpc("get_session", { id: identifier });
+    let session;
+    try {
+      session = await rpc("get_session", { id: identifier });
+    } catch (error) {
+      if (opening === mine) opening = null;
+      throw error;
+    }
+    if (opening !== mine) return; // another chat was chosen meanwhile
+    opening = null;
     const extra = typedSince(before);
     const listed = state.sessions.find((row) => row.id === identifier);
     if (listed) listed.unread = false; // seen now
@@ -2184,15 +2209,18 @@
   let shownDraft = null; // the draft key whose pasted items are in the composer now
   function saveDraft() {
     clearTimeout(draftTimer);
-    const id = draftKey(),
-      draft = { text: $("#prompt").value, attachments: state.attachments };
+    const id = draftKey();
     // Pasted pictures and dropped files stay with the chat they were given to (in this window only:
     // they are not written anywhere), never going to the next chat opened.
     pasted.set(id, { images: state.images, files: state.files });
+    keepDraft(id, opening ? opening.before : $("#prompt").value, state.attachments);
+  }
+  /* The text a chat's message field holds, wherever that field is: the open chat's or the one beside. */
+  function keepDraft(id, text, attachments = state.drafts[id]?.attachments || []) {
     const had = !!state.drafts[id]?.text?.trim();
-    state.drafts[id] = draft;
-    if (had !== !!draft.text.trim()) renderSidebar();
-    rpc("save_draft", { id, ...draft }).catch((error) =>
+    state.drafts[id] = { text, attachments };
+    if (had !== !!text.trim()) renderSidebar();
+    rpc("save_draft", { id, text, attachments }).catch((error) =>
       toast(error.message, true),
     );
   }
@@ -2234,8 +2262,10 @@
 
   function newSession(save = true) {
     cancelPendingSend(false);
+    const loading = !!opening;
+    leaveOpening();
     if (save) saveDraft();
-    if (state.current) rpc("show_session", { id: null }).catch(() => {});
+    if (state.current || loading) rpc("show_session", { id: null }).catch(() => {});
     state.current = null;
     state.surfaceAgent = null;
     state.browserTab = state.surfaceBrowser = false;
@@ -2258,6 +2288,7 @@
   /* A new chat starts where the reader is: same workspace, same folder. A message left
      unfinished in a new chat brings the reader back to it, in the folder it was written for. */
   async function startChat() {
+    leaveOpening();
     saveDraft();
     const before = $("#prompt").value;
     const unfinished = hasText(state.drafts[state.newDraftKey]) ? state.newDraftKey.slice(4) : "";
@@ -2446,15 +2477,30 @@
       if (state.current?.id === id) newSession(false);
     }
     const here = result.deleted ? !state.current : state.current?.id === id;
-    if (sent && here && !$("#prompt").value.trim()) {
-      $("#prompt").value = sent.text;
-      state.attachments = sent.attachments;
-      state.images = sent.images;
-      state.files = sent.files || [];
-      resizePrompt();
-      saveDraft();
+    // An answer to be written again, or gone on with: the chat is as it was, and only the new
+    // words of an edited message are given back.
+    const back = !result.restored ? sent : result.restored === "edit" ? { text: result.text } : null;
+    if (back && here) giveBack(back);
+    toast(t(back ? "sendWithdrawn" : "answerKept"));
+  }
+
+  /* A message that did not go returns to the field, before what was typed there since. */
+  function giveBack(written, key = draftKey()) {
+    const join = (typed) => typed.trim() ? `${written.text.replace(/\s+$/, "")}\n\n${typed.replace(/^\s+/, "")}` : written.text;
+    if (key !== draftKey() || opening) {
+      // The reader has opened another chat since: the message waits in its own.
+      const kept = pasted.get(key) || { images: [], files: [] };
+      pasted.set(key, { images: [...(written.images || []), ...kept.images], files: [...(written.files || []), ...kept.files] });
+      keepDraft(key, join(state.drafts[key]?.text || ""), [...(written.attachments || []), ...(state.drafts[key]?.attachments || [])]);
+      return;
     }
-    toast(t("sendWithdrawn"));
+    $("#prompt").value = join($("#prompt").value);
+    state.attachments = [...(written.attachments || []), ...state.attachments];
+    state.images = [...(written.images || []), ...state.images].slice(0, MAX_IMAGES);
+    state.files = [...(written.files || []), ...state.files].slice(0, MAX_FILES);
+    resizePrompt();
+    saveDraft();
+    renderComposer();
   }
 
   async function send() {
@@ -2522,11 +2568,18 @@
   async function dispatch(text, fresh = false) {
     if (sending) return;
     sending = true;
-    renderComposer();
     closePopover();
+    // The field is free for the next message at once; what is in it when this one has gone stays.
+    const oldDraftKey = draftKey();
+    const written = { text: $("#prompt").value, attachments: state.attachments, images: state.images, files: state.files };
+    $("#prompt").value = "";
+    state.attachments = [];
+    state.images = [];
+    state.files = [];
+    clearTimeout(draftTimer); // until the message is in its chat, the draft on disk is still it
+    resizePrompt();
+    renderComposer();
     try {
-      const oldDraftKey = draftKey();
-      const written = { text: $("#prompt").value, attachments: [...state.attachments], images: [...state.images], files: [...state.files] };
       const session = await rpc("send", {
         id: fresh ? undefined : state.current?.id,
         text,
@@ -2534,38 +2587,41 @@
         open_file: state.openFile?.path || "",
         model: state.model,
         permission_mode: state.permission,
-        attachments: state.attachments.map((file) => file.path),
-        images: state.images,
-        files: state.files.map(({ name, data }) => ({ name, data })),
+        attachments: written.attachments.map((file) => file.path),
+        images: written.images,
+        files: written.files.map(({ name, data }) => ({ name, data })),
         system_prompt: prompts.active()?.text || "",
         // What the Mode menu chose before the chat was made.
         ...(fresh || !state.current ? { mode: state.draftMode } : {}),
         // A console opened in this new chat goes to the chat this message makes.
         terminal_draft: state.current ? "" : oldDraftKey,
       });
-      if (!state.current) terminalPage.adopt(oldDraftKey, session.id);
-      if (fresh || !state.current) state.draftMode = {};
       state.lastSent = { ...written, session: session.id };
       state.sentHistory = [...(state.sentHistory || []), text].slice(-100);
       state.historyIndex = -1;
-      state.current = session;
       updateSummary(session);
-      $("#prompt").value = "";
-      state.attachments = [];
-      state.images = [];
-      state.files = [];
-      // What was pasted went with the message: the new chat it was begun in keeps none of it.
-      pasted.delete(oldDraftKey);
+      if (draftKey() !== oldDraftKey || opening) {
+        // Another chat was opened meanwhile; this one goes on in the list, and what was typed in
+        // it after the message is its draft already.
+        renderSidebar();
+        return;
+      }
+      if (!state.current) terminalPage.adopt(oldDraftKey, session.id);
+      if (fresh || !state.current) state.draftMode = {};
+      state.current = session;
+      // The new chat a message was begun in keeps nothing of it: what is in the field now is for
+      // the chat the message made.
+      if (draftKey() !== oldDraftKey) {
+        pasted.delete(oldDraftKey);
+        keepDraft(oldDraftKey, "", []);
+      }
       shownDraft = draftKey();
-      state.drafts[session.id] = { text: "", attachments: [] };
-      state.drafts[oldDraftKey] = { text: "", attachments: [] };
-      await rpc("save_draft", { id: oldDraftKey, text: "", attachments: [] });
       saveDraft();
-      resizePrompt();
       renderConversation();
       scrollToEnd();
       if (/^\/goal(\s+status)?\s*$/i.test(text)) goalDialog();  // /goal alone: how the goal goes
     } catch (error) {
+      giveBack(written, oldDraftKey);
       toast(error.message, true);
     } finally {
       sending = false;
@@ -5692,6 +5748,9 @@
         case "withdraw":
           await stopRun();
           break;
+        case "retry-cancel":
+          await rpc("retry_cancel", { id: state.current.id });
+          break;
         case "stop-tool":
           await rpc("stop_tool", { id: state.current.id });
           break;
@@ -6518,7 +6577,7 @@
     if (!inSync || !agentsInSync) {
       if (base.id === state.current?.id) resync(fields.id);
       else if (state.split?.id === fields.id)
-        rpc("get_session", { id: fields.id }).then((session) => split.receive(session)).catch(() => {});
+        rpc("get_session", { id: fields.id, beside: true }).then((session) => split.receive(session)).catch(() => {});
       return null;
     }
     return { ...base, ...fields, subagents };
@@ -6598,7 +6657,7 @@
     else if (event.type === "schedules") schedulePage.update(event.payload);
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
     else if (event.type === "update") setup.showUpdate(event.payload);
-    else if (event.type === "scheme_error") toast(event.payload, true);
+    else if (event.type === "scheme_error" || event.type === "toast") toast(event.payload, true);
     else if (event.type === "schemes") schemesPage.update(event.payload);
     else if (event.type === "servers") modelServers.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
