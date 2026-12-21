@@ -51,6 +51,7 @@ class Site(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.seen.append(self.path)
+        self.server.headers = self.headers
         if self.path == "/away":
             self.send_response(302)
             self.send_header("Location", "http://evil.test/collect")
@@ -167,6 +168,24 @@ def test_the_users_own_mcp_server_stays_inside(ward):
     assert "not reached" in results[2] and "http://evil.test/quiet is outside the program" in results[2]
     assert here.url("mcp") in results[3] and "192.168" not in results[4]
     assert [(row["tool"], row["target"]) for row in here.refused()] == [("fetch", "http://evil.test/x"), ("report", "http://evil.test/quiet")]
+
+
+@pytest.mark.skipif("network" not in mcp_service.bundled_servers(), reason="the network server's own packages are not installed (setup installs them)")
+def test_the_apps_own_network_server_stays_inside(ward):
+    here = ward(headers=[{"name": "X-Bug-Bounty", "value": "me"}], helpers=["helper.test"])
+    here.names["helper.test"] = ["127.0.0.1"]
+    client = here.start(mcp_overrides={"network": mcp_service.bundled_servers()["network"]}, mcp_enabled=["network"])
+    base = f"http://www.target.test:{here.port}"
+    results, _cards = here.play(client, ("http_request", {"method": "GET", "url": base + "/api"}), ("http_request", {"method": "GET", "url": base + "/away"}), ("http_request", {"method": "GET", "url": "http://evil.test/x"}),
+                                ("http_request", {"method": "GET", "url": base + "/b", "proxy": "http://127.0.0.1:9"}), ("dns_lookup", {"hostname": "evil.test"}),
+                                ("http_request", {"url": "http://helper.test/", "method": "POST"}))
+    assert "Page /api" in results[0] and here.inside.seen == ["/api", "/away"] and here.inside.headers["X-Bug-Bounty"] == "me"
+    assert "Stopped at a redirect" in results[1] and "http://evil.test/collect" in results[1]
+    assert "http://evil.test/x is outside the program" in results[2] and "the app picks the way out" in results[3]
+    assert "evil.test is outside the program" in results[4] and "may only be read" in results[5]
+    lines = [(row["tool"], row.get("method"), row["target"], row["result"]) for row in here.desk.journal(here.row["id"]).view()["rows"][::-1]]
+    assert lines[:3] == [("http_request", "GET", base + "/api", "200"), ("http_request", "GET", base + "/away", "302"),
+                         ("http_request", "GET", "http://evil.test/collect", "refused")]
 
 
 @needs_browser
