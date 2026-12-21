@@ -519,7 +519,8 @@ class Desk:
                 more = (f" and {len(lines) - shown} more: " + ("program_rules(query=...) finds them" if tool else "a refusal says when an address is none of them")
                         if len(lines) > shown else "")
                 head.append(f"{title} ({len(lines)}): " + ", ".join(lines[:shown]) + more)
-        head.append("example.com means only itself; *.example.com means what is under it, not itself.")
+        head.append("example.com means only itself; *.example.com means what is under it, not itself."
+                    + (" An excluded name closes everything under it." if program["exclusions"] else ""))
         head.append(f"Pace: {program['rate']:g} requests a second to one host, {program['burst']} in a burst, {program['parallel']} at once. "
                     "The app spaces requests by itself; keep commands to it with their own options.")
         automation = {"allowed": "allowed", "forbidden": "forbidden: no scanners, no brute force; test by hand, request by request",

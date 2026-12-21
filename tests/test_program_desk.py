@@ -70,6 +70,13 @@ def test_an_address_inside_passes_and_one_outside_is_refused_in_words(place):
     assert here.rows() == [{"who": "agent", "tool": "fetch", "method": None, "target": "https://evil.test/x", "result": "refused", "rule": None}]
 
 
+def test_what_is_under_an_excluded_name_is_refused_by_that_line(place):
+    here = place()
+    refused = here.gate("https://db.admin.example.com/")
+    assert refused["allow"] is False and "excluded" in refused["reason"] and '"admin.example.com"' in refused["reason"]
+    assert "An excluded name closes everything under it" in here.desk.rules("chat-1")
+
+
 def test_the_refusal_names_the_line_that_decided(place):
     here = place()
     for address, line in (("https://admin.example.com/", "admin.example.com"), ("https://shared.example.com/", "93.184.216.99"),
