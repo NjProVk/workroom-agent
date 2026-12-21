@@ -258,11 +258,11 @@ def test_one_tilde_is_not_a_strikethrough(page):  # noqa: F811
     expect(answer.locator('del')).to_have_text("Старое")
 
 
-def test_a_list_moved_right_after_the_start_was_not_moved_by_the_reader(page):  # noqa: F811
+def test_a_list_follows_its_end_from_the_start_of_the_page_and_stays_when_moved_up(page):  # noqa: F811
     # The page's clock begins at its opening: nobody has touched the list yet.
-    moved, on = page.evaluate("""async () => {
+    ends, moved, on = page.evaluate("""async () => {
       const base = performance.now(), real = Performance.prototype.now;
-      Performance.prototype.now = function () { return real.call(this) - base + 300; };
+      Performance.prototype.now = function () { return real.call(this) - base + 100; };
       const list = document.createElement('div');
       list.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:100px;overflow:auto;z-index:9999';
       list.innerHTML = '<div style="height:1000px"></div>';
@@ -270,16 +270,20 @@ def test_a_list_moved_right_after_the_start_was_not_moved_by_the_reader(page):  
       const told = () => new Promise((done) => list.addEventListener('scroll', () => setTimeout(done), { once: true }));
       const tail = Tail.of(list);
       let event = told();
-      tail.toEnd();
+      tail.follow();
       await event;
+      const ends = list.scrollTop;
       event = told();
-      list.scrollTop -= 200;  // a press on something at its edge brings it into view
+      list.scrollTop -= 200;  // whatever moved it up, it was not the app
       await event;
+      list.firstChild.style.height = '1500px';
+      tail.follow();
       Performance.prototype.now = real;
+      const moved = list.scrollTop;
       list.remove();
-      return [tail.top, tail.on];
+      return [ends, moved, tail.on];
     }""")
-    assert moved == 700 and on is True
+    assert (ends, moved, on) == (900, 700, False)
 
 
 def test_what_is_typed_while_a_new_chat_opens_is_in_it(page):  # noqa: F811

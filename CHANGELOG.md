@@ -44,6 +44,15 @@ All notable changes to Workroom Agent are listed here. The format follows
 - An unsent message stays with its own chat: when two chats are clicked quickly, in the chat beside
   the main one (it shows the same draft, and asks for the model that chat really goes on with), and on
   the phone page, which empties its field only when the computer has the message.
+- On a loaded computer the window no longer opens without icons and chats: its files wait their turn
+  instead of being refused, and a page that lost one loads itself once more.
+- A chat opened beside the main one no longer stops the main one's live answer, and gets no “unread”
+  dot for an answer written on the screen.
+- While an answer is written, every way up stays where it led: a found word, the app's own Alt+Up,
+  Shift+Space, text selected past the edge, the scrollbar at any interface scale. In the middle of a
+  long chat the place read stays when the side panel opens or the window changes its width.
+- Text selected in an answer while it is written no longer leaves the answer cut off.
+- In a narrow window the buttons of your own message are under it, all in view.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the

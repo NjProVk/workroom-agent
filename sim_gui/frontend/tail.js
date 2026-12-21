@@ -1,13 +1,17 @@
 "use strict";
 /* A scrolled list that follows its own end: the chat, the chat beside it, a subagent's transcript.
    It follows new output until the reader moves up, and follows again once they come back to the
-   end. Only an upward move made by the reader's hand stops it (the wheel, the scrollbar, a finger,
-   the keyboard, the middle button's scrolling): growth from any source (a token, an opened tool, a
-   late image) keeps the end in view, and so does the wheel over something that scrolls by itself. */
+   end. The app itself never moves such a list up, so every move up is the reader's, whatever made
+   it (the wheel, the scrollbar, a key, a word found, text being selected); only a list that got
+   shorter, or a view that got higher, moves up by itself, and is at its end then. Growth from any
+   source (a token, an opened tool, a late image) keeps the end in view, and so does the wheel over
+   something that scrolls by itself.
+   Away from the end, the place read stays where it is when the list gets narrower or wider (a side
+   panel, the window): its lines wrap anew and everything above it changes its height. */
 window.Tail = (function tail() {
   const NEAR = 40;       // this close to the end, coming down, is the end
-  const HAND = 1200;     // a wheel notch or a key goes on moving the list for a while
-  const PAUSE = 250;     // until its first move is seen, nothing pulls the list back
+  const PAUSE = 250;     // until a wheel's or a key's first move is seen, nothing pulls the list back
+  const READ = "p, li, pre, tr, h1, h2, h3, h4, blockquote, summary, .message-text"; // what a place is told by
   const tails = new WeakMap();
   let held = null;       // the list in the reader's hand: { tail, by: "bar" | "middle" | "touch", x, y }
 
@@ -31,6 +35,13 @@ window.Tail = (function tail() {
       if (tails.has(at)) return tails.get(at);
     return null;
   };
+  /* The scrollbar sits outside the client area (on the left in a right-to-left page). The pointer is
+     in screen pixels, the element's own sizes in the page's, which the interface's scale makes others. */
+  function onScrollbar({ target, clientX }) {
+    const box = target.getBoundingClientRect(), scale = box.width / (target.offsetWidth || 1);
+    const left = box.left + target.clientLeft * scale;
+    return clientX < left || clientX >= left + target.clientWidth * scale;
+  }
   function letGo() {
     if (held?.by === "touch") held.tail.hand = performance.now(); // it glides on
     held = null;
@@ -39,12 +50,38 @@ window.Tail = (function tail() {
 
   function create(scroller, skip) {
     // hand: when the reader last moved the list; the page's clock starts at zero, so "never" is not 0.
-    const tail = { on: true, hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start };
+    const tail = { on: true, hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start,
+      reaching: () => { tail.hand = performance.now(); } };
     const rest = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     let marking = 0;
     const mark = () => {
-      if (!marking) marking = requestAnimationFrame(() => { marking = 0; markStuck(scroller); });
+      if (!marking) marking = requestAnimationFrame(() => { marking = 0; markStuck(scroller); remember(); });
     };
+    /* What stands at the top of the view, and how far from it; its message too, should the text
+       itself be drawn anew. Not while the width is changing: the lines have moved already then. */
+    let place = [], width = scroller.clientWidth;
+    function remember() {
+      if (tail.on || scroller.clientWidth !== width) return;
+      const box = scroller.getBoundingClientRect();
+      let at = null;
+      for (let y = box.top + 4; y < box.bottom && !at; y += 24) {
+        const hit = document.elementFromPoint(box.left + box.width / 2, y);
+        if (hit && !scroller.contains(hit)) return; // something is over the list
+        at = hit?.closest("[data-message]");
+        if (at) place = [hit.closest(READ), at].filter((node) => node && at.contains(node)).map((node) => [node, node.getBoundingClientRect().top - box.top]);
+      }
+    }
+    new ResizeObserver(() => {
+      if (scroller.clientWidth === width || !scroller.clientWidth) return;
+      width = scroller.clientWidth;
+      const kept = tail.on ? null : place.find(([node]) => node.isConnected);
+      if (!kept) return;
+      const zoom = window.UiZoom?.get() || 1;
+      const moved = kept[0].getBoundingClientRect().top - scroller.getBoundingClientRect().top - kept[1];
+      if (Math.abs(moved) > 1) scroller.scrollTop += moved / zoom;
+      tail.top = scroller.scrollTop;
+      tail.height = scroller.scrollHeight;
+    }).observe(scroller);
     function toEnd() {
       if (skip?.()) return;
       if (rest() > 1) scroller.scrollTop = scroller.scrollHeight;
@@ -67,13 +104,12 @@ window.Tail = (function tail() {
       tail.top = scroller.scrollTop;
       tail.height = scroller.scrollHeight;
       if (tail.top < was - 0.5) {
-        // A list that became shorter moves up by itself.
-        if (!shrunk && (held?.tail === tail || performance.now() - tail.hand < HAND)) tail.on = false;
+        if (rest() > (shrunk ? NEAR : 1.5)) tail.on = false;
       } else if (tail.top > was + 0.5 && rest() < NEAR) tail.on = true;
     }, { passive: true });
     scroller.addEventListener("wheel", (event) => {
       if (event.deltaY >= 0) return;
-      tail.hand = performance.now();
+      tail.reaching();
       // The wheel moved something inside the list, not the list: it goes on following.
       setTimeout(follow, PAUSE + 20);
     }, { passive: true });
@@ -90,8 +126,7 @@ window.Tail = (function tail() {
     const take = (by) => { held = { tail, by, x: event.clientX, y: event.clientY }; };
     if (event.pointerType === "touch") take("touch");
     else if (event.button === 1) take("middle");
-    // The scrollbar sits outside the client area (on the left in a right-to-left page).
-    else if (tails.has(event.target) && (event.offsetX >= event.target.clientWidth || event.offsetX < 0)) {
+    else if (tails.has(event.target) && onScrollbar(event)) {
       take("bar");
       // Released over a frame (an extension's block, the browser tab), the button never comes
       // up in this page and the browser goes on dragging the scrollbar with every move of the
@@ -112,10 +147,11 @@ window.Tail = (function tail() {
   window.addEventListener("wheel", () => { if (held?.by === "middle") letGo(); }, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
     if (held?.by === "middle") letGo();
-    if (!["PageUp", "ArrowUp", "Home"].includes(event.key) || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (!(["PageUp", "ArrowUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey))
+        || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
     // With nothing focused, the keys move the list last clicked: the chat.
     const tail = find(event.target) || (event.target === document.body ? main : null);
-    if (tail) tail.hand = performance.now();
+    if (tail) tail.reaching();
   }, true);
   let main = null;
 

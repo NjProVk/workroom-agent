@@ -190,6 +190,7 @@ window.ChatAids = (function chatAids() {
       let target = step > 0 ? index + 1 : aligned || current.getBoundingClientRect().top > top ? index - 1 : index;
       target = Math.max(0, Math.min(rows.length - 1, target));
       const node = rows[target];
+      if (step < 0) Tail.of(scroller).reaching(); // an answer being written does not pull it back
       node.scrollIntoView({ block: "start", behavior: "smooth" });
       node.classList.remove("nav-flash");
       void node.offsetWidth;

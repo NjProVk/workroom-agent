@@ -507,6 +507,7 @@ window.Transcript = (() => {
             !selection.isCollapsed &&
             node.contains(selection.anchorNode)
           ) {
+            putOff = true;
             options.defer?.();
             return;
           }
@@ -911,6 +912,7 @@ window.Transcript = (() => {
       renderActions(view, message, context);
     }
 
+    let putOff = false; // a block with selected text in it was left as it is, for now
     function update(container, messages, context) {
       let records = cache.get(container);
       if (!records) {
@@ -949,8 +951,9 @@ window.Transcript = (() => {
         if (!message.complete || article._message !== message || article._display !== display) {
           article.classList.toggle("bookmarked", !!message.bookmark);
           article.classList.toggle("pinned", !!message.pinned);
+          putOff = false;
           updateArticle(article, message, context);
-          article._message = message;
+          article._message = putOff ? null : message; // null: drawn again next time
           article._display = display;
         }
         nodes.push(article);

@@ -3336,6 +3336,7 @@ body.settings-resizing {
 }
 .conversation-scroll {
   overflow-anchor: none;
+  container: chat / inline-size;
 }
 /* While the chat's scrollbar is dragged, frames take no mouse: the release must reach the page,
    or the browser keeps the scrollbar in the hand and the chat follows the pointer. */
@@ -4402,6 +4403,15 @@ button.stat-changes:hover {
   right: 100%;
   margin: 0 6px 0 0;
   opacity: 0;
+}
+/* Little room beside the message: its buttons go under it (in the gap before the next one). */
+@container chat (max-width: 960px) {
+  .message.user .user-actions {
+    top: 100%;
+    inset-inline-end: 0;
+    margin: 0;
+    padding-top: 2px;
+  }
 }
 .message.user:hover .user-actions,
 .message.steering:hover .user-actions,

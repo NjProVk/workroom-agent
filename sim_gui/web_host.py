@@ -184,6 +184,12 @@ def icon_png(icon: QIcon) -> bytes:
     return bytes(buffer.data())
 
 
+class PageServer(ThreadingHTTPServer):
+    """The page asks for some fifty files over several connections at once. While the app is busy
+    they wait in the system's queue, whose usual length (5) would have the rest refused."""
+    request_queue_size = 128
+
+
 def static_handler(root: Path, theme: str, favicon, media=None):
     """favicon: bytes, or a dict whose "png" changes with the user's logo. media: gives the file
     and type of a ticket (/media/<ticket>/<name>), for the pictures and clips an answer shows."""
@@ -307,8 +313,7 @@ class WebHost(QObject):
             raise OSError("Cannot open the local interface socket")
         self.sockets.newConnection.connect(self.accept)
         self.favicon = {"png": icon_png(icon)}
-        self.pages = ThreadingHTTPServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon,
-                                                                          getattr(bridge, "media_file", None)))
+        self.pages = PageServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon, getattr(bridge, "media_file", None)))
         threading.Thread(target=self.pages.serve_forever, daemon=True).start()
         self.origin = f"http://127.0.0.1:{self.pages.server_port}"
         self.url = f"{self.origin}/index.html#ws={self.sockets.serverPort()}&token={self.token}"

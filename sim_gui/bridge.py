@@ -4420,7 +4420,7 @@ class Bridge(QObject):
         if session.get("scheme_block") or session.get("scheme_helper"):
             self.schemes.finished(identifier)
         # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
-        if identifier != self.visible and self.settings.values.get("mark_unread", True):
+        if identifier not in {self.visible, self.split} and self.settings.values.get("mark_unread", True):
             session["unread"] = True
         self.queue.chat_finished(identifier)
         self.mark(session)
