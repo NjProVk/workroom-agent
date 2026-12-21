@@ -33,7 +33,11 @@ class Research:
         self.profile = research.active_profile(options)
         self.services = research.usable_services(options, self.profile)
         self.keys = keys or {}
-        self.proxy = proxies.url_for(options.get("proxies"), "http")
+        # Under a security program the services are asked as the user's own proxies say, and pages are read
+        # by the chat's port of the relay, each with the program's word (PageLeave).
+        self.program = bool(options.get("program"))
+        self.proxy = proxies.url_for(options.get("proxies"), "search" if self.program else "http")
+        self.pages_proxy = proxies.url_for(options.get("proxies"), "pages") if self.program else self.proxy
         self.blocked = set(self.profile.get("blocked") or [])
         self.depth = self.profile.get("depth") if self.profile.get("depth") in research.DEPTHS else "normal"
         self.count = research.DEPTHS[self.depth][2]
@@ -137,6 +141,12 @@ class Research:
     def excluded(self, url):
         host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
         return any(host == name or host.endswith("." + name) for name in self.blocked)
+
+    def leave(self):
+        if not self.program:
+            return None
+        from sim_gui.engine.program_gate import PageLeave
+        return PageLeave(self.worker.program_gate)
 
     async def allowed(self, host):
         return host.lower() in self.user_hosts or await research.public_host(host)
@@ -280,9 +290,9 @@ class Research:
             self.pages.move_to_end(key)
             return self.pages[key]
         try:
-            answer = await research.fetch_page(client, url, "text/html,*/*", allowed=self.allowed)
+            answer = await research.fetch_page(client, url, "text/html,*/*", allowed=self.allowed, leave=self.leave())
         except research.Blocked as exc:
-            return {"url": url, "error": str(exc)}
+            return {"url": url, "error": str(exc).rstrip(".")}
         except Exception as exc:
             return {"url": url, "error": f"{type(exc).__name__}: {str(exc)[:200]}. Look for the same facts on another site"}
         if answer["status"] >= 400:
@@ -324,7 +334,7 @@ class Research:
         asked = list(dict.fromkeys(url for url in asked if url))[:MAX_PAGES]
         if not asked:
             return "Error: give at least one address."
-        async with research.web_client(self.proxy, 25) as client:
+        async with research.web_client(self.pages_proxy, 25, everything=self.program) as client:
             pages = await asyncio.gather(*(self.page(client, url) for url in asked))
         self.keep_sources()
         share = max(2500, self.budget // len(asked))

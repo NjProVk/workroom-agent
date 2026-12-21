@@ -6,6 +6,7 @@ them like every other key. Nothing here needs a package beyond httpx."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import datetime, timezone
 import html
 from html.parser import HTMLParser
@@ -657,10 +658,11 @@ async def public_host(host):
     return bool(addresses) and all(address.is_global for address in addresses)
 
 
-def web_client(proxy="", timeout=25.0):
+def web_client(proxy="", timeout=25.0, everything=False):
     """The client the app itself reads the web with (search, pages, pictures): through the proxy
     chosen for HTTP tools (Settings -> Proxies), except what is on this computer or the local network
-    (a search service of the user's own). An answer that came through it says so ("proxied")."""
+    (a search service of the user's own). An answer that came through it says so ("proxied").
+    everything: also the local network goes through it (a chat under a security program)."""
     import httpx
     limits = httpx.Timeout(timeout, connect=10)
     if not proxy:
@@ -671,7 +673,7 @@ def web_client(proxy="", timeout=25.0):
             self.direct, self.through = httpx.AsyncHTTPTransport(), httpx.AsyncHTTPTransport(proxy=proxy)
 
         async def handle_async_request(self, request):
-            if near(request.url.host):
+            if near(request.url.host) and not everything:
                 return await self.direct.handle_async_request(request)
             response = await self.through.handle_async_request(request)
             response.extensions["proxied"] = True
@@ -707,33 +709,44 @@ def agent_for(url) -> str:
 
 async def fetch_page(client, url, accept, **options):
     """A page or a file for the reader. A site that refuses a browser's name from a program (403) is
-    asked once more under the program's own name; that is saying who asks, not a way around a refusal."""
+    asked once more under the program's own name; that is saying who asks, not a way around a refusal.
+    Under a security program the name is the program's to choose, and nothing is asked twice."""
     agent = agent_for(url)
     answer = await fetch(client, url, headers={"User-Agent": agent, "Accept": accept}, **options)
-    if answer["status"] == 403 and agent != TOOL_AGENT:
+    if answer["status"] == 403 and agent != TOOL_AGENT and options.get("leave") is None:
         answer = await fetch(client, url, headers={"User-Agent": TOOL_AGENT, "Accept": accept}, **options)
     return answer
 
 
-async def fetch(client, url, *, method="GET", headers=None, content=None, limit=PAGE_BYTES, allowed=None):
+async def fetch(client, url, *, method="GET", headers=None, content=None, limit=PAGE_BYTES, allowed=None, leave=None):
     """One request, redirects followed by hand so each hop is checked. allowed(host) says whether a
-    host may be opened at all (None: any)."""
+    host may be opened at all (None: any). leave: the word of a chat's security program on each request
+    (engine/program_gate.py, PageLeave); what it lets go needs no other but on this computer."""
+    before = ""
     for _hop in range(6):
         host = urlsplit(url).hostname or ""
-        if allowed is not None and not await allowed(host):
+        told = None
+        if leave is not None:
+            try:
+                told = await leave.ask(method, url, before)
+            except PermissionError as exc:
+                raise Blocked(str(exc)) from None
+            given = told.get("headers") or {}
+            headers = {**{name: value for name, value in (headers or {}).items() if name.lower() not in {key.lower() for key in given}}, **given}
+        if allowed is not None and (told is None or told.get("kind") == "own") and not await allowed(host):
             raise Blocked(f"{host} is in a private network: the app does not open it for a page's sake. "
                           "The user can give this address themselves.")
         # A public name checked above may answer with a private address when it is asked again to
         # connect (DNS rebinding): the address really connected to is checked once more.
-        public = allowed is not None and await public_host(host)
-        async with client.stream(method, url, headers=headers, content=content) as response:
+        public = allowed is not None and told is None and await public_host(host)
+        async with asked(client, leave, told, method, url, headers=headers, content=content) as response:
             if public and not response.extensions.get("proxied"):  # there the address is the proxy's
                 stream = response.extensions.get("network_stream")
                 peer = stream.get_extra_info("server_addr") if stream is not None else None
                 if peer and not await public_host(str(peer[0])):
                     raise Blocked(f"{host} led to an address in a private network: the app does not open it for a page's sake.")
             if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
-                url = urljoin(url, response.headers["location"])
+                before, url = url, urljoin(url, response.headers["location"])
                 if headers and (urlsplit(url).hostname or "") != host:
                     # Another host gets none of the service's own headers: its key may be one of them.
                     headers = {name: value for name, value in headers.items() if name.lower() in PLAIN_HEADERS}
@@ -751,6 +764,21 @@ async def fetch(client, url, *, method="GET", headers=None, content=None, limit=
             return {"url": url, "status": response.status_code, "type": kind, "body": b"".join(chunks)[:ceiling],
                     "cut": size >= ceiling}
     raise Blocked("too many redirects")
+
+
+@contextlib.asynccontextmanager
+async def asked(client, leave, told, method, url, **request):
+    """The answer to a request; a security program's desk hears how it went."""
+    try:
+        async with client.stream(method, url, **request) as response:
+            if told is not None:
+                await leave.ended(told, response.status_code, response.headers.get("retry-after"))
+                told = None
+            yield response
+    except Exception as exc:
+        if told is not None:
+            await leave.ended(told, type(exc).__name__)
+        raise
 
 
 def decode(body, content_type=""):

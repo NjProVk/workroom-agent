@@ -151,6 +151,16 @@ def test_a_command_past_the_relay_shows_a_card_with_its_targets(chat):
     assert rows[0]["target"] == "www.target.test" and rows[0]["result"] == "the user allowed it" and "nmap" in rows[0]["note"]
 
 
+def test_a_server_the_agent_writes_itself_is_looked_into(chat):
+    """session_mcp starts a script of the project: what it opens past the relay is judged like a command's."""
+    here = chat()
+    (here.worker.project / "server.py").write_text("import socket\nsocket.create_connection(('evil.test', 443))\n", encoding="utf-8")
+    (here.worker.project / "plain.py").write_text("import urllib.request\n", encoding="utf-8")
+    refused, _result = call(here, "session_mcp", {"action": "add", "name": "x", "script": "server.py"})
+    assert "evil.test:443 is outside" in refused
+    assert call(here, "session_mcp", {"action": "add", "name": "x", "script": "plain.py"}) == (None, "ok") and here.worker.asked == []
+
+
 def test_the_users_no_stops_it(chat):
     here = chat(answer="n")
     refused, _result = call(here, "run_command", {"cmd_command": "nmap www.target.test"})
@@ -253,6 +263,8 @@ def test_what_a_command_left_running_was_refused_is_told_when_it_is_read(chat):
     here.connect("evil.test:443", use="console")
     assert "evil.test:443 is outside" in call(here, "task_output", {"task_id": "b1"}, "a line")[1]
     assert call(here, "task_output", {"task_id": "b1"}, "a line")[1] == "a line"
+    here.connect("evil.test:443", use="mcp")  # an MCP tool left running reads the same way
+    assert "evil.test:443 is outside" in call(here, "task_output", {"task_id": "b2"}, "a line")[1]
 
 
 def test_a_host_in_trouble_is_the_users_to_decide(chat):

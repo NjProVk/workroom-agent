@@ -106,12 +106,15 @@ def bundled_servers(folder=BUNDLED, python=None):
     return servers
 
 
-def network_env(options, key=""):
+def network_env(options, key="", program=None):
     """What the app's network server is told: rendering pages (Settings -> Experimental:
     http_request(render=True)), off unless switched on, the key of the user's own server only with
     its address; and the user's proxies (Settings -> Proxies): the one for HTTP tools by default,
-    and every proxy's address on this computer allowed as a proxy the agent names."""
+    and every proxy's address on this computer allowed as a proxy the agent names. program: in a chat
+    under a security program, where the server asks about each request, and the chat's token."""
     env = proxy_env(options)
+    if program:
+        env.update(AGENT_WEB_PROGRAM=program["url"], AGENT_WEB_PROGRAM_TOKEN=program["token"])
     if not options.get("web_render"):
         return {**env, "AGENT_WEB_RENDER": "0"}
     env["AGENT_WEB_RENDER"] = "1"
@@ -127,7 +130,7 @@ def proxy_env(options):
     rows = options.get("proxies") or []
     env = {}
     from sim_gui.services.proxies import in_use
-    chosen = next((row for row in rows if in_use(row, "http")), None)
+    chosen = next((row for use in ("network", "http") for row in rows if in_use(row, use)), None)
     if chosen is not None:
         env["AGENT_WEB_PROXY"] = chosen["url"]
     hosts = [row["url"].split("://", 1)[-1] for row in rows if row.get("url")]
@@ -136,14 +139,8 @@ def proxy_env(options):
     return env
 
 
-def instrument_network(options, key="", folder=BUNDLED):
-    """The app's network server gets network_env() in its own environment: never in the engine's,
-    which the agent's commands copy. The user's own servers started here get the proxy chosen for HTTP
-    tools, under what their own settings say; a browser has its own (browser.instrument_mcp)."""
-    from agent_sim.mcp_client import client
-    from sim_gui.services.browser import browser_source
-    from sim_gui.services.proxies import server_env
-    original = client._prepare_mcp_servers
+def is_network(config, folder=BUNDLED) -> bool:
+    """Whether a server's launch command runs the app's own network server."""
     script = (Path(folder) / "network" / "server.py").resolve()
 
     def ours(argument):
@@ -151,17 +148,30 @@ def instrument_network(options, key="", folder=BUNDLED):
             return Path(str(argument)).resolve() == script
         except (OSError, ValueError):
             return False
+    return any(ours(argument) for argument in config.get("args") or [])
+
+
+def instrument_network(options, key="", folder=BUNDLED, program=None):
+    """The app's network server gets network_env() in its own environment: never in the engine's,
+    which the agent's commands copy. The user's own servers started here get the proxy chosen for HTTP
+    tools, under what their own settings say; a browser has its own (browser.instrument_mcp). In a chat
+    under a security program the chat's port of the relay goes over a proxy of theirs."""
+    from agent_sim.mcp_client import client
+    from sim_gui.services.browser import browser_source
+    from sim_gui.services.proxies import by_program, server_env
+    original = client._prepare_mcp_servers
 
     def prepare(servers):
         prepared = original(servers)
         for config in prepared.values():
-            if any(ours(argument) for argument in config.get("args") or []):
-                config["env"] = {**(config.get("env") or {}), **network_env(options, key)}
+            if is_network(config, folder):
+                config["env"] = {**(config.get("env") or {}), **network_env(options, key, program)}
             elif config.get("command") and not any(browser_source(argument) for argument in config.get("args") or []):
-                own = config.get("env") or {}
-                named = {name.upper() for name in own}  # Windows takes HTTP_PROXY and http_proxy for one
-                config["env"] = {**{name: value for name, value in server_env(options.get("proxies") or []).items()
-                                    if name.upper() not in named}, **own}
+                own, given = config.get("env") or {}, server_env(options.get("proxies") or [])
+                # Windows takes HTTP_PROXY and http_proxy for one.
+                first, second = (given, own) if by_program(options.get("proxies")) else (own, given)
+                named = {name.upper() for name in first}
+                config["env"] = {**{name: value for name, value in second.items() if name.upper() not in named}, **first}
         return prepared
 
     client._prepare_mcp_servers = prepare

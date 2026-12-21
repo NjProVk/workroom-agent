@@ -34,8 +34,11 @@ SILENT = ("The app did not answer whether the security program of this chat lets
 PATHS = {"read_file", "write_file", "edit_file", "multi_edit", "apply_patch", "list_directory", "create_directory", "delete_file", "grep_search",
          "find_files", "get_file_stats", "file_diff", "view_image", "rag_search"}
 TEXTS = {"content", "new_string", "old_string", "edits", "description"}  # what a file is given, not which file
-CLOSED = ("This path holds the user's security programs and their journals. The agent's tools may not touch it: only the user changes what may be "
-          "reached, in Settings -> Bug bounty.")
+RULES_DOC = ("The rules of the security program this chat works under, as the user set them in the app: what may be tested, what is excluded, the helper "
+             "addresses that may only be read, the pace, the headers to send and the program's own rules. Call it before you reach any address, and "
+             "again when a call is refused. query: an address or a word; then only the lines about it come back, and whether the address is in scope.")
+CLOSED = ("This path holds the user's security programs, their journals or the app's settings. The agent's tools may not touch it: only the user "
+          "changes what may be reached, in Settings -> Bug bounty.")
 
 
 def aside(work):
@@ -90,7 +93,10 @@ class ProgramGate:
             named.goes("ssh")
             return "", named, False
         if name == "session_mcp":
-            return "", of_tool({"url": args.get("url")}), False
+            named = of_tool({"url": args.get("url")})
+            if args.get("script"):  # a server the agent wrote: what it opens past the relay, as for a command
+                named.take(of_command(f'python "{args["script"]}"', project))
+            return "", named, False
         if name == "read_pages":
             return "pages", Named(), False  # each page and each step of a redirect is asked about by itself
         meta = get_tool_meta(name)
@@ -176,11 +182,11 @@ class ProgramGate:
         name, call = str(payload.get("name") or ""), str(getattr(payload.get("result"), "tool_call_id", "") or "")
         if call not in self.open and name not in READERS:
             return None
-        return aside(lambda: self.end(call, "console" if name in READERS else ""))
+        return aside(lambda: self.end(call, ["console", "mcp", "browser"] if name in READERS else []))
 
-    def end(self, call, use=""):
+    def end(self, call, uses=()):
         self.open.pop(call, None)
-        told = str((self.ask("ended", {"call": call, "use": use}) or {}).get("note") or "")
+        told = str((self.ask("ended", {"call": call, "uses": list(uses)}) or {}).get("note") or "")
         return {"note": f"[While this ran, the app refused a connection. {told}]"} if told else None
 
     def begin_turn(self):
@@ -189,10 +195,29 @@ class ProgramGate:
             self.end(call)
 
 
+class PageLeave:
+    """The app's word on every page the research tools open, and on each step of a redirect."""
+
+    def __init__(self, gate):
+        self.gate = gate
+
+    async def ask(self, method, url, hop="") -> dict:
+        """What the app says of the request: its id, and the headers a target gets. PermissionError in the
+        app's words when it may not go."""
+        told = await asyncio.to_thread(self.gate.ask, "check", {"method": method, "url": url, "hop": hop, "tool": "read_pages", "agent": self.gate.agent()})
+        if told is None or told.get("allow") is not True:
+            raise PermissionError(str((told or {}).get("reason") or SILENT))
+        return told
+
+    async def ended(self, told, status, retry_after=None):
+        if told.get("id"):
+            await asyncio.to_thread(self.gate.ask, "done", {"id": told["id"], "status": status, "retry_after": retry_after})
+
+
 class ProgramFiles:
-    """The folder of the programs and their journals, kept from the agent's tools in every chat while the
-    mode is on: what may be reached is the user's to say. It looks at what a call names; a command
-    that hides the path is for the approvals and the sandbox."""
+    """The programs, their journals and the app's settings (the mode is switched there), kept from the
+    agent's tools in every chat once there is a program: what may be reached is the user's to say. It
+    looks at what a call names; a command that hides the path is for the approvals and the sandbox."""
 
     def __init__(self, paths, project="."):
         self.paths, self.project = [str(path) for path in paths], project

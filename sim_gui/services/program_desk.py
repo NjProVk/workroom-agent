@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 import ipaddress
+import re
 import secrets
 import socket
 import threading
@@ -37,7 +38,14 @@ LOOKUP, LOOKUP_KEPT, LOOKUP_FAILED = 10.0, 60.0, 5.0
 TOGETHER = 20      # addresses of one call looked up at once
 FORGOTTEN = 400.0  # a request that never said how it ended: longer than any may take
 SHOWN = 60         # lines of a list in program_rules
+SHOWN_ALONE = 150  # the same for a chat that has no such tool
 RULES_MOST = 8000
+
+# What Chrome and Edge ask by themselves as they start and end, whatever page is open (the time, updates,
+# accounts, Safe Browsing). A page may need the same hosts, so while one is loaded they are news.
+BROWSERS_OWN = re.compile(r"(?:^|\.)(?:(?:accounts|clients\d?|mtalk|sb-ssl|chrome|ogs|apis|www)\.google\.com|googleapis\.com|gvt[12]\.com|www\.gstatic\.com|"
+                          r"edge\.microsoft\.com|msedge\.api\.cdp\.microsoft\.com|smartscreen\.microsoft\.com|edge\.skype\.com|msn\.com)$", re.I)
+STARTS_OR_ENDS = re.compile(r"init|close", re.I)
 
 NO_OTHER_WAY = ("Do not try to reach it another way. If the work needs it, tell the user: only they can change the program, in "
                 "Settings -> Bug bounty.")
@@ -57,11 +65,15 @@ class Seat:
 
     def __init__(self, chat):
         self.chat, self.token = chat, secrets.token_urlsafe(24)
-        self.program = self.title = self.block = ""
+        self.program = self.title = self.block = ""   # title: text, or what gives it when asked
         self.calls = {}                      # the tool calls under way: id -> {"tool", "use", "agent"}
         self.refused = deque(maxlen=200)     # what the relay refused: (number, use, address, words)
         self.count, self.told = 0, {}        # use -> the last of those its agent heard of
         self.known = set()                   # addresses a page asked for that it heard of already
+
+    @property
+    def name(self) -> str:
+        return str(self.title() if callable(self.title) else self.title)
 
     def note(self, use, address, words):
         self.count += 1
@@ -227,7 +239,7 @@ class Desk:
         self.journal(program).add(**row, **more)
 
     def refuse(self, seat, program, who, tool, target, rule="", method="", note=""):
-        self.write({"program": program["id"], "chat": seat.chat, "title": seat.title, "who": who, "tool": tool, "method": method,
+        self.write({"program": program["id"], "chat": seat.chat, "title": seat.name, "who": who, "tool": tool, "method": method,
                     "target": target, "rule": rule, "note": note}, result="refused")
 
     # What the gate and the network server ask ----------------------------------------------------------
@@ -299,22 +311,23 @@ class Desk:
         """The user was asked about a call: {"tool", "agent", "target", "note", "yes"}."""
         program, _closed = self.standing(seat)
         if program is not None:
-            self.write({"program": program["id"], "chat": seat.chat, "title": seat.title, "who": self.who(seat, str(body.get("agent") or "")),
+            self.write({"program": program["id"], "chat": seat.chat, "title": seat.name, "who": self.who(seat, str(body.get("agent") or "")),
                         "tool": str(body.get("tool") or ""), "target": str(body.get("target") or ""), "note": str(body.get("note") or "")},
                        result="the user allowed it" if body.get("yes") else "the user refused")
         return {"allow": bool(body.get("yes"))}
 
     async def ended(self, seat, body) -> dict:
-        """A call is over: what the relay refused to its kind meanwhile, told once."""
+        """A call is over: what the relay refused to its kind meanwhile, told once. "uses": the kinds
+        whose refusals a call reads that ran nothing itself (the output of what was left running)."""
         call = seat.calls.pop(str(body.get("call") or ""), None)
-        use = str(body.get("use") or (call or {}).get("use") or "")
-        fresh = [row for row in seat.refused if row[1] == use and row[0] > seat.told.get(use, 0)]
-        if fresh:
-            seat.told[use] = fresh[-1][0]
-        words = {address: said for _number, _use, address, said in fresh}
-        if use == "browser":  # a page asks for the same counters and fonts each time it loads
-            words = {address: said for address, said in words.items() if address not in seat.known}
-            seat.known.update(words)
+        uses = {str(use) for use in body.get("uses") or [body.get("use") or (call or {}).get("use")] if use}
+        fresh = [row for row in seat.refused if row[1] in uses and row[0] > seat.told.get(row[1], 0)]
+        words = {}
+        for number, use, address, said in fresh:
+            seat.told[use] = number
+            if use != "browser" or address not in seat.known:  # a page asks for the same counters and fonts each time it loads
+                words[address] = said
+        seat.known.update(address for _number, use, address, _said in fresh if use == "browser")
         if not words:
             return {"note": ""}
         first, *others = words
@@ -367,7 +380,7 @@ class Desk:
                 return {"allow": False, "kind": "wait", "reason": self.wait_words(program, host, exc), **({"asks": host} if isinstance(exc, NeedsWord) else {})}
         identifier = secrets.token_hex(8)
         self.open[identifier] = {"seat": seat, "ticket": ticket, "host": host, "since": time.monotonic(),
-                                 "row": {"program": program["id"], "chat": seat.chat, "title": seat.title, "who": who, "tool": tool,
+                                 "row": {"program": program["id"], "chat": seat.chat, "title": seat.name, "who": who, "tool": tool,
                                          "method": method, "target": target, "kind": verdict.kind, "rule": verdict.rule}}
         return {"allow": True, "id": identifier, "kind": verdict.kind, "headers": self.headers(program) if verdict.kind == "target" else {},
                 "addresses": [str(ip) for ip in found]}
@@ -438,9 +451,14 @@ class Desk:
         call = calls[0] if len(calls) == 1 else None
         who, tool = (self.who(seat, call["agent"]), call["tool"]) if call else ("", UNNAMED[use])
         if not verdict.allowed:
-            words = closed or self.words(program, verdict, target)
-            seat.note(use, verdict.shown or target[:200], words)
-            self.refuse(seat, program, who, tool, verdict.shown or target[:200], verdict.rule, method, "" if verdict.kind == "outside" else verdict.kind)
+            words, name = closed or self.words(program, verdict, target), str(address.hosts[0]) if address else ""
+            if name.endswith(".invalid"):  # it exists nowhere by the rules of DNS: a client tries whether its proxy answers
+                raise Refused(words)
+            by_itself = use == "browser" and BROWSERS_OWN.search(name) and all(STARTS_OR_ENDS.search(call["tool"]) for call in calls)
+            if not by_itself:
+                seat.note(use, verdict.shown or target[:200], words)
+            self.refuse(seat, program, who, tool, verdict.shown or target[:200], verdict.rule, method,
+                        "browser" if by_itself else "" if verdict.kind == "outside" else verdict.kind)
             raise Refused(words)
         host, port = str(address.hosts[0]), address.port
         if verdict.kind == "own":
@@ -460,7 +478,7 @@ class Desk:
                 seat.note(use, verdict.shown, words)
                 self.refuse(seat, program, who, tool, verdict.shown, verdict.rule, method, "wait")
                 raise Refused(words, 429) from None
-        return Passage(self, {"program": program["id"], "chat": seat.chat, "title": seat.title, "who": who, "tool": tool, "method": method,
+        return Passage(self, {"program": program["id"], "chat": seat.chat, "title": seat.name, "who": who, "tool": tool, "method": method,
                               "target": verdict.shown, "kind": verdict.kind, "rule": verdict.rule}, ticket, **going)
 
     def way(self, seat, use: str) -> str:
@@ -477,7 +495,8 @@ class Desk:
         return entry["id"] if entry else ""
 
     # The rules as the agent reads them ----------------------------------------------------------------
-    def rules(self, chat, query="") -> str:
+    def rules(self, chat, query="", tool=True) -> str:
+        """tool: whether the agent can ask for more of them; without it the lists come as whole as they fit."""
         seat = self.seats.get(chat)
         if seat is None:
             return "This chat's folder has no program: nothing here is held by one."
@@ -496,8 +515,10 @@ class Desk:
                              ("Helpers: not targets, may only be read", "helpers")):
             lines = [line["rule"] + (f" ({line['note']})" if line.get("note") else "") for line in program[where]]
             if lines:
-                more = f" and {len(lines) - SHOWN} more: program_rules(query=...) finds them" if len(lines) > SHOWN else ""
-                head.append(f"{title} ({len(lines)}): " + ", ".join(lines[:SHOWN]) + more)
+                shown = SHOWN if tool else SHOWN_ALONE
+                more = (f" and {len(lines) - shown} more: " + ("program_rules(query=...) finds them" if tool else "a refusal says when an address is none of them")
+                        if len(lines) > shown else "")
+                head.append(f"{title} ({len(lines)}): " + ", ".join(lines[:shown]) + more)
         head.append("example.com means only itself; *.example.com means what is under it, not itself.")
         head.append(f"Pace: {program['rate']:g} requests a second to one host, {program['burst']} in a burst, {program['parallel']} at once. "
                     "The app spaces requests by itself; keep commands to it with their own options.")

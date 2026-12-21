@@ -639,6 +639,8 @@ class Worker:
                     if "web_allow_hosts" in command:  # a local address allowed always, on a card or in Settings
                         from agent_sim.mcp_client import local_access
                         local_access.set_listed(command.get("web_allow_hosts") or [])
+                elif kind == "program_files" and hasattr(self, "program_files"):
+                    self.program_files.paths = [str(path) for path in command.get("paths") or []]
                 elif kind == "keep":
                     self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
@@ -881,6 +883,11 @@ class Worker:
         # Settings -> Experimental: the key of the user's own page-rendering server, for the
         # network server's environment only (sim_gui/services/mcp.py, network_env).
         self.render_key = str((command.get("secrets") or {}).get("render_key") or "")
+        # Settings -> Bug bounty: where the app is asked whether the chat's security program lets an
+        # address be reached, and the chat's token for it. Without them everything is refused.
+        self.program = {"url": "http://127.0.0.1:9/", "token": "", **((command.get("secrets") or {}).get("program") or {})} \
+            if options.get("program") else None
+        self.program_gate = None
         from sim_gui.services.changes import ChangeTracker
         from sim_gui.services.outputs import Outputs
         self.outputs = Outputs(runtime, project)
@@ -1080,6 +1087,15 @@ class Worker:
             self.user_hooks = UserHooks(self, options["hooks"], self.project)
             register_hook("pre_tool_use", self.user_hooks.pre_tool_use)
             register_hook("post_tool_use", self.user_hooks.post_tool_use)
+        # Settings -> Bug bounty: the programs' files are closed to the agent's tools, and in a program's
+        # chat no call goes past it. After the user's own hooks, which may change the call.
+        from sim_gui.engine.program_gate import ProgramFiles, ProgramGate
+        self.program_files = ProgramFiles(options.get("program_files") or [], self.project)
+        register_hook("pre_tool_use", self.program_files.pre_tool_use)
+        if self.program is not None:
+            self.program_gate = ProgramGate(self, self.program, *self.desktop_tools.own_servers())
+            register_hook("pre_tool_use", self.program_gate.pre_tool_use)
+            register_hook("post_tool_use", self.program_gate.post_tool_use)
         # Settings -> Permissions: a key written where git would take it gets a notice; a commit or a
         # push that would carry one out asks first, full access or not.
         if options.get("secret_guard", True):
@@ -1617,6 +1633,8 @@ class Worker:
             self.timeline.begin(text)
         if self.command_copies is not None:
             self.command_copies.before.clear()  # a command refused last turn left its record behind
+        if self.program_gate is not None:
+            await asyncio.to_thread(self.program_gate.begin_turn)
         self.history_mark = self.last_checkpoint()
         self.refresh_instructions()
         self.desktop_tools.begin_turn()

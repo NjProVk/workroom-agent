@@ -284,6 +284,27 @@ def test_many_refusals_are_told_shortly(place):
     asyncio.run(work())
 
 
+def test_what_the_browser_asks_by_itself_is_not_told(place):
+    """Chrome asks its maker for the time, for updates and for accounts, whatever page is open. A page may
+    need the same hosts (a sign-in with Google): then the agent hears of it."""
+    here = place()
+
+    async def load(tool, *hosts):
+        await here.desk.api(here.seat, "gate", {"tool": tool, "call": "c1", "use": "browser", "addresses": []})
+        for host in hosts:
+            with pytest.raises(Refused):
+                await here.desk.admit(here.seat, "browser", f"{host}:443")
+        return (await here.desk.api(here.seat, "ended", {"call": "c1", "use": "browser"}))["note"]
+
+    async def work():
+        assert await load("browser_init", "accounts.google.com", "clients2.google.com", "edge.microsoft.com", "leanpage.invalid") == ""
+        assert here.rows()[-1]["target"] == "edge.microsoft.com:443"  # a name that cannot exist is not even written down
+        assert here.desk.journal(here.row["id"]).view()["rows"][0]["note"] == "browser"
+        assert "accounts.google.com:443 is outside" in await load("browser_navigate", "accounts.google.com", "leanpage.invalid")
+        assert "evil.test:443 is outside" in await load("browser_init", "evil.test")
+    asyncio.run(work())
+
+
 def test_a_way_out_of_the_calls_own_is_refused_and_written_down(place):
     here = place()
     refused = here.gate("https://www.example.com/", proxy="HTTPS_PROXY")
