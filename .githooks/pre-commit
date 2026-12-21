@@ -1,7 +1,8 @@
 #!/bin/sh
 # Stops a commit that would carry private files, this computer's paths or a key (scripts/check_private.py).
-PY=python3
-command -v "$PY" >/dev/null 2>&1 || PY=python
-[ -x .venv/bin/python ] && PY=.venv/bin/python
-[ -x .venv/Scripts/python.exe ] && PY=.venv/Scripts/python.exe
-exec "$PY" scripts/check_private.py
+# A name that is found may still not run: on Windows python3 can be the Microsoft Store's stand-in.
+for PY in .venv/Scripts/python.exe .venv/bin/python python3 python py; do
+  "$PY" -c "" >/dev/null 2>&1 && exec "$PY" scripts/check_private.py
+done
+echo "pre-commit: no Python that runs was found, so the commit is not checked for private files. Install Python or make a .venv." >&2
+exit 1

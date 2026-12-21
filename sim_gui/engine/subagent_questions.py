@@ -7,8 +7,9 @@ chat so far and the task it delegated. It answers, or allows or refuses the acti
 chat settles it; when only the user can say, the question reaches the user, if subagents may
 ask the user at all. Each decision shows in the main chat as a step.
 
-Never the main agent's to decide: paths outside the project, and actions the user's own ask
-rules send to the user. An approval it gives covers that one call, never the session."""
+Never the main agent's to decide: paths outside the project, actions the user's own ask rules
+send to the user, and the cards meant for a person alone (HUMAN_KINDS). An approval it gives
+covers that one call, never the session."""
 from __future__ import annotations
 
 import asyncio
@@ -54,6 +55,11 @@ ASK_NOTE = ("When you cannot go on without an answer (missing context, a decisio
 
 THINK = re.compile(r"<think>.*?</think>\s*", re.S)
 PATH_KINDS = {"path_read_confirm", "path_write_confirm"}
+# Cards only a person may settle: neither full access (Worker.full_access) nor the main agent answering
+# for its subagent does. A new card of this sort is added here, and nowhere else.
+#   secret: a key on its way out by git (secret_guard);
+#   trifecta: a call that completes the chain a prompt injection needs (rule_of_two).
+HUMAN_KINDS = {"secret", "trifecta"}
 # The engine names the user's own ask rule in the prompt; such an action is the user's to decide.
 USER_RULE = "Confirmation required by rule:"
 # Thinking is turned off for the decision, but a server that thinks anyway needs room to finish.
@@ -280,7 +286,7 @@ class ParentDesk:
             return (None, "") if agent.get("can_ask") else ("", "")
         user = (None, "") if agent.get("can_ask") else ("n", "")
         text = str(message or "")
-        if not self.parent_answers or kind in PATH_KINDS or USER_RULE in text:
+        if not self.parent_answers or kind in PATH_KINDS or kind in HUMAN_KINDS or USER_RULE in text:
             return user  # the user's own decisions
         action = action_of(text)
         step = self.begin(agent, "approval", action)

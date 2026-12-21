@@ -756,16 +756,15 @@ class Worker:
     def full_access(self, kind):
         """Full access means no approvals, including paths outside the sandbox, which the engine
         checks apart from the permission mode. The user's explicit ask rules still ask."""
+        from sim_gui.engine.subagent_questions import HUMAN_KINDS
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
         context = self.permission_context
         if kind == "text" or context is None or context.mode != "bypassPermissions":
             return False
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
-        if kind in {"secret", "trifecta"}:
-            # A key on its way out by git (secret_guard), or a call that completes the chain a prompt
-            # injection needs (rule_of_two): what leaves this computer is gone for good.
-            return False
+        if kind in HUMAN_KINDS:
+            return False  # what leaves this computer is gone for good
         if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
             return False
         return kind in {"path_read_confirm", "path_write_confirm"} or not context.ask_rules

@@ -142,6 +142,66 @@ def test_times_are_in_the_readers_language(page, tmp_path):  # noqa: F811
     expect(page.locator("#settings-main")).to_contain_text(shown)
 
 
+@ENGINE
+@pytest.mark.parametrize("kind", ["secret", "trifecta", "a_kind_added_later"])
+def test_a_card_meant_for_the_user_is_never_settled_by_the_main_agent(monkeypatch, kind):
+    from types import SimpleNamespace
+    from sim_gui.engine import subagent_questions, worker
+    monkeypatch.setattr(subagent_questions, "HUMAN_KINDS", {*subagent_questions.HUMAN_KINDS, "a_kind_added_later"})
+    desk = subagent_questions.ParentDesk(SimpleNamespace(event=lambda *_: None), {"subagents_parent_answers": True})
+    asked_model = []
+    monkeypatch.setattr(desk, "decide", lambda *args: asked_model.append(args) or ("ALLOW", "fine"))
+    assert desk.screen(kind, "A key goes out", {"id": "s", "can_ask": True}) == (None, "")  # the user's card
+    assert desk.screen(kind, "A key goes out", {"id": "s"}) == ("n", "")  # nobody to ask: refused
+    assert not asked_model
+    assert desk.screen("tool_confirm", "Run the tests", {"id": "s", "can_ask": True}) == ("y", "")  # any other, as before
+    # Full access does not settle it either: the same list.
+    everything = SimpleNamespace(permission_context=SimpleNamespace(mode="bypassPermissions", ask_rules=[]), options={})
+    assert worker.Worker.full_access(everything, kind) is False and worker.Worker.full_access(everything, "tool_confirm") is True
+
+
+@ENGINE
+def test_a_warning_about_a_repeated_call_keeps_the_results_picture():
+    from langchain_core.messages import ToolMessage
+    from agent_sim.core.runtime import ToolRuntimeMiddleware
+    picture = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+    shown = [{"type": "text", "text": "A screenshot"}, picture]
+    result = ToolRuntimeMiddleware._finish(ToolMessage(content=shown, tool_call_id="c", name="shot"), "shot", {}, 0, "called again")
+    assert result.content[:2] == shown and "called again" in result.content[-1]["text"]
+    plain = ToolRuntimeMiddleware._finish(ToolMessage(content="text", tool_call_id="c", name="read"), "read", {}, 0, "called again")
+    assert plain.content == "text\n[SYSTEM: called again]"
+
+
+def test_the_commit_check_passes_over_a_python_that_does_not_run(tmp_path):
+    import os
+    from pathlib import Path
+    import shutil
+    import subprocess
+    shell = shutil.which("sh") or shutil.which("bash")
+    if not shell or "System32" in shell:
+        pytest.skip("No POSIX shell here")
+    hook = Path(__file__).resolve().parents[1] / ".githooks" / "pre-commit"
+    folder = tmp_path / "bin"
+    folder.mkdir()
+
+    def python(name, body):
+        (folder / name).write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8", newline="\n")
+        (folder / name).chmod(0o755)
+
+    def commit():
+        return subprocess.run([shell, hook.as_posix()], cwd=tmp_path, capture_output=True, text=True,
+                              env={**os.environ, "PATH": str(folder) + os.pathsep + os.environ["PATH"]})
+    python("python3", "echo 'Python was not found; run without arguments to install from the Microsoft Store' >&2; exit 49")
+    python("python", '[ "$1" = "-c" ] || echo "checked by $1"')
+    done = commit()
+    assert done.returncode == 0 and done.stdout.strip() == "checked by scripts/check_private.py", done.stderr
+    # None that runs: the commit does not go through unchecked, and says why.
+    for name in ("python", "py"):
+        python(name, "exit 49")
+    done = commit()
+    assert done.returncode != 0 and "Python" in done.stderr
+
+
 def test_a_scheduled_chat_has_a_date_anyone_reads_the_same(tmp_path, monkeypatch):
     monkeypatch.setattr(AgentProcess, "start", lambda self: None)
     app, bridge, _ = bridge_with_chat(tmp_path)

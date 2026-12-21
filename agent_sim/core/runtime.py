@@ -320,7 +320,10 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         error = text if getattr(result, "status", None) == "error" or re.match(r"(?is)\s*(?:error\b|ошибка\b|tool .{1,120} failed|tool call denied)", text) else ""
         repeat_warning = session_metrics.end(name, args, started, error)
         if isinstance(result, ToolMessage) and (warning or repeat_warning):
-            result = result.model_copy(update={"content": str(result.content) + "\n[SYSTEM: " + " ".join(filter(None, (warning, repeat_warning))) + "]"})
+            note = "[SYSTEM: " + " ".join(filter(None, (warning, repeat_warning))) + "]"
+            # An MCP tool's result is a list of blocks, a picture among them: as text it would be lost.
+            content = [*result.content, {"type": "text", "text": note}] if isinstance(result.content, list) else f"{result.content}\n{note}"
+            result = result.model_copy(update={"content": content})
         result = bound_result(result)
         from agent_sim.core.session_history import record_tool_result
         record_tool_result(result, name, args)
