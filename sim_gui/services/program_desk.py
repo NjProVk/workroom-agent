@@ -34,6 +34,7 @@ USES = {"network": "http", "mcp": "http", "pages": "http", "browser": "browser",
 UNNAMED = {"network": "http_request", "mcp": "MCP server", "pages": "read_pages", "browser": "browser", "console": "command"}
 READING = {"GET", "HEAD", "DNS", "TCP"}  # what may be done to a helper
 LOOKUP, LOOKUP_KEPT, LOOKUP_FAILED = 10.0, 60.0, 5.0
+TOGETHER = 20      # addresses of one call looked up at once
 FORGOTTEN = 400.0  # a request that never said how it ended: longer than any may take
 SHOWN = 60         # lines of a list in program_rules
 RULES_MOST = 8000
@@ -58,8 +59,13 @@ class Seat:
         self.chat, self.token = chat, secrets.token_urlsafe(24)
         self.program = self.title = self.block = ""
         self.calls = {}                      # the tool calls under way: id -> {"tool", "use", "agent"}
-        self.refused = deque(maxlen=200)     # what the relay refused: (number, use, words)
+        self.refused = deque(maxlen=200)     # what the relay refused: (number, use, address, words)
         self.count, self.told = 0, {}        # use -> the last of those its agent heard of
+        self.known = set()                   # addresses a page asked for that it heard of already
+
+    def note(self, use, address, words):
+        self.count += 1
+        self.refused.append((self.count, use, address, words))
 
 
 class Passage:
@@ -234,23 +240,31 @@ class Desk:
 
     async def gate(self, seat, body) -> dict:
         """A tool call about to run: {"tool", "call", "use", "agent", "addresses": [{"text", "port"}],
-        "scanners": [...]}. Its addresses are judged together: one refused stops the call."""
+        "scanners": [...], "around" (it goes past the relay), "proxy" (the way out it picks itself)}.
+        Its addresses are judged together: one refused stops the call."""
         program, closed = self.standing(seat)
         if program is None:
             return {"allow": True, "free": True}
         tool, agent = str(body.get("tool") or ""), str(body.get("agent") or "")
         who = self.who(seat, agent)
         verdicts, reasons, asks = [], [], []
-        for given in body.get("addresses") or []:
+
+        async def judged(given):
             text = str(given.get("text") or "")
             try:
                 address = read(text, given.get("port"))
-                if address is None:
-                    continue
-                verdict = (Verdict("own" if all(own(host) for host in address.hosts) else "closed", "", address.shown) if closed
-                           else (await self.decide(program, address))[0])
             except Unreadable as exc:
-                address, verdict = None, Verdict("unreadable", "", "", str(exc))
+                return text, None, Verdict("unreadable", "", "", str(exc))
+            if address is None:
+                return text, None, None
+            if closed:
+                return text, address, Verdict("own" if all(own(host) for host in address.hosts) else "closed", "", address.shown)
+            return text, address, (await self.decide(program, address))[0]
+        named = body.get("addresses") or []
+        judgements = [row for start in range(0, len(named), TOGETHER) for row in await asyncio.gather(*map(judged, named[start:start + TOGETHER]))]
+        for text, address, verdict in judgements:
+            if verdict is None:
+                continue
             verdicts.append({"text": text, "kind": verdict.kind, "rule": verdict.rule, "shown": verdict.shown, "detail": verdict.detail})
             if not verdict.allowed and not (verdict.kind == "unclear" and body.get("around")):
                 reason = closed or self.words(program, verdict, text)
@@ -266,6 +280,11 @@ class Desk:
             reasons.append(f"The program \"{program['name']}\" forbids automated tools, and {', '.join(scanners)} is one: test by hand, "
                            "request by request.")
             self.refuse(seat, program, who, tool, ", ".join(scanners), note="automation")
+        way = str(body.get("proxy") or "")
+        if way and not reasons:
+            reasons.append(f"In this chat the app picks the way out, so that the rules of the security program hold: make the call without {way}. "
+                           "A proxy for the program is chosen by the user, in Settings -> Bug bounty.")
+            self.refuse(seat, program, who, tool, ", ".join(row["shown"] for row in verdicts) or way, note="proxy")
         if closed and body.get("around") and not reasons:
             reasons.append(closed)
         if reasons:
@@ -274,10 +293,10 @@ class Desk:
         if len(seat.calls) > 200:
             seat.calls.pop(next(iter(seat.calls)))
         seat.calls[str(body.get("call") or "")] = {"tool": tool, "use": str(body.get("use") or ""), "agent": agent}
-        return {"allow": True, "verdicts": verdicts, **({"asks": asks} if asks else {})}
+        return {"allow": True, "program": program["name"], "verdicts": verdicts, **({"asks": asks} if asks else {})}
 
     async def asked(self, seat, body) -> dict:
-        """The user was asked about a call that goes around the relay: {"tool", "agent", "target", "yes"}."""
+        """The user was asked about a call: {"tool", "agent", "target", "note", "yes"}."""
         program, _closed = self.standing(seat)
         if program is not None:
             self.write({"program": program["id"], "chat": seat.chat, "title": seat.title, "who": self.who(seat, str(body.get("agent") or "")),
@@ -289,10 +308,18 @@ class Desk:
         """A call is over: what the relay refused to its kind meanwhile, told once."""
         call = seat.calls.pop(str(body.get("call") or ""), None)
         use = str(body.get("use") or (call or {}).get("use") or "")
-        fresh = [(number, words) for number, kind, words in seat.refused if kind == use and number > seat.told.get(use, 0)]
+        fresh = [row for row in seat.refused if row[1] == use and row[0] > seat.told.get(use, 0)]
         if fresh:
             seat.told[use] = fresh[-1][0]
-        return {"notes": list(dict.fromkeys(words for _number, words in fresh))[:8]}
+        words = {address: said for _number, _use, address, said in fresh}
+        if use == "browser":  # a page asks for the same counters and fonts each time it loads
+            words = {address: said for address, said in words.items() if address not in seat.known}
+            seat.known.update(words)
+        if not words:
+            return {"note": ""}
+        first, *others = words
+        more = f" Refused as well: {', '.join(others[:8])}" + (f" and {len(others) - 8} more" if len(others) > 8 else "") + "." if others else ""
+        return {"note": words[first] + more}
 
     async def check(self, seat, body) -> dict:
         """One request, whole: {"method", "url", "hop" (the page that redirected here), "tool", "agent"}.
@@ -412,8 +439,7 @@ class Desk:
         who, tool = (self.who(seat, call["agent"]), call["tool"]) if call else ("", UNNAMED[use])
         if not verdict.allowed:
             words = closed or self.words(program, verdict, target)
-            seat.count += 1
-            seat.refused.append((seat.count, use, words))
+            seat.note(use, verdict.shown or target[:200], words)
             self.refuse(seat, program, who, tool, verdict.shown or target[:200], verdict.rule, method, "" if verdict.kind == "outside" else verdict.kind)
             raise Refused(words)
         host, port = str(address.hosts[0]), address.port
@@ -431,8 +457,7 @@ class Desk:
                 ticket = await self.pace(program).enter(host)
             except (Later, NeedsWord) as exc:
                 words = self.wait_words(program, host, exc)
-                seat.count += 1
-                seat.refused.append((seat.count, use, words))
+                seat.note(use, verdict.shown, words)
                 self.refuse(seat, program, who, tool, verdict.shown, verdict.rule, method, "wait")
                 raise Refused(words, 429) from None
         return Passage(self, {"program": program["id"], "chat": seat.chat, "title": seat.title, "who": who, "tool": tool, "method": method,

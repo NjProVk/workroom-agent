@@ -1,0 +1,317 @@
+"""The gate of a security program before an agent's tools (sim_gui/engine/program_gate.py): what is outside
+is refused in words, a command that goes past the relay shows the user a card, full access or not, and
+the app's own programs are kept from the agent's file tools and commands."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from langchain_core.messages import ToolMessage
+import pytest
+
+from agent_sim.core import tool_meta
+from agent_sim.ui.prompt_bridge import prompt_handler
+from sim_gui.engine.program_gate import ProgramFiles, ProgramGate
+from test_program_relay import Field
+from test_proxies import servers  # noqa: F401
+
+
+class Worker:
+    """The chat's worker: it writes down what the user is asked and answers for them."""
+
+    def __init__(self, project, answer="y"):
+        self.project, self.answer = project, answer
+        self.asked = []
+
+    def question(self, kind, message, default=None, check=None, extra=None):
+        self.asked.append((kind, message))
+        return self.answer
+
+
+@pytest.fixture(autouse=True)
+def mcp_tools():
+    tool_meta.define("fetch", is_mcp=True, server="mine")
+    tool_meta.define("notes_save", is_mcp=True, server="notes", open_world=False)
+    tool_meta.define("browser_navigate", is_mcp=True, server="browser")
+    tool_meta.define("http_request", is_mcp=True, server="network")
+    yield
+    for name in ("fetch", "notes_save", "browser_navigate", "http_request"):
+        tool_meta.TOOL_META.pop(name, None)
+
+
+@pytest.fixture
+def chat(tmp_path, servers):  # noqa: F811
+    made = []
+
+    def make(answer="y", **fields):
+        here = Field(tmp_path, servers, **{"targets": ["target.test", "*.target.test"], "exclusions": ["admin.target.test"],
+                                           "helpers": ["helper.test", "93.184.216.34"], **fields})
+        here.names.update({"target.test": ["93.184.216.40"], "www.target.test": ["93.184.216.41"], "helper.test": ["93.184.216.34"]})
+        here.worker = Worker(tmp_path / "work", answer)
+        here.gate = ProgramGate(here.worker, {"url": here.url("network") + "/workroom/program/", "token": here.seat.token},
+                                browsers={"browser"}, networks={"network"})
+        made.append(here)
+        return here
+    yield make
+    for one in made:
+        one.desk.close()
+
+
+def call(here, name, args, result="ok", identifier="call-1"):
+    """The call as the engine makes it: (refused with these words, or None; the result the model reads,
+    the app's note under it)."""
+    with prompt_handler(here.worker.question):
+        decided = here.gate.pre_tool_use({"name": name, "args": args, "tool_call_id": identifier})
+        if (decided or {}).get("behavior") == "deny":
+            return decided["reason"], None
+        if callable(result):
+            result = result()
+        after = here.gate.post_tool_use({"name": name, "args": args, "result": ToolMessage(result, tool_call_id=identifier)})
+    return None, "\n".join([result, *([after["note"]] if after else [])])
+
+
+def decision(here, name, args):
+    with prompt_handler(here.worker.question):
+        return here.gate.pre_tool_use({"name": name, "args": args, "tool_call_id": "call-1"})
+
+
+# Inside and outside ---------------------------------------------------------------------------------------
+def test_tools_go_inside_and_not_outside(chat):
+    here = chat()
+    assert call(here, "fetch", {"url": "https://www.target.test/a"}) == (None, "ok")
+    assert call(here, "fetch", {"url": "https://helper.test/doc"}) == (None, "ok")
+    for name, args in (("fetch", {"url": "https://evil.test/x"}), ("browser_navigate", {"url": "https://evil.test/"}),
+                       ("run_command", {"cmd_command": "curl https://evil.test/x"}), ("terminal_run", {"command": "curl https://evil.test/x"}),
+                       ("ssh_connect", {"hostname": "evil.test", "username": "me"}), ("session_mcp", {"action": "add", "name": "x", "url": "http://192.168.1.9:9000/mcp"}),
+                       ("ssh_run_command", {"cmd_command": "nmap evil.test"})):
+        refused, _result = call(here, name, args)
+        assert refused and "outside the program" in refused, name
+    assert here.worker.asked == []
+    assert {row["who"] for row in here.desk.journal(here.row["id"]).view()["rows"]} == {"agent"}
+
+
+def test_an_excluded_address_is_refused_with_its_line(chat):
+    refused, _result = call(chat(), "fetch", {"url": "https://admin.target.test/"})
+    assert "excluded" in refused and "admin.target.test" in refused
+
+
+def test_tools_that_reach_nothing_are_not_asked_about(chat, monkeypatch):
+    here = chat()
+    monkeypatch.setattr(here.gate, "ask", lambda *_: pytest.fail("the app was asked"))
+    for name, args in (("read_file", {"path": "a.py"}), ("write_file", {"path": "a.md", "content": "https://evil.test"}),
+                       ("notes_save", {"url": "https://evil.test"}), ("todo_write", {"todos": []}), ("web_search", {"queries": ["site:evil.test"]})):
+        assert call(here, name, args) == (None, "ok"), name
+
+
+def test_what_a_command_reaches_is_written_down_as_its_own(chat):
+    here = chat()
+
+    def goes():
+        assert "403" in here.connect("evil.test:443", use="console")
+        assert here.desk.journal(here.row["id"]).view()["rows"][0]["tool"] == "run_command"
+        return "done"
+    call(here, "run_command", {"cmd_command": "npm test"}, goes)
+    here.connect("evil.test:443", use="console")  # the call is over: whose it is, nobody can tell
+    assert here.desk.journal(here.row["id"]).view()["rows"][0]["tool"] == "command"
+
+
+def test_a_way_out_of_the_calls_own_is_refused(chat):
+    here = chat()
+    for name, args in (("http_request", {"url": "https://www.target.test/", "proxy": "http://127.0.0.1:8080"}),
+                       ("browser_init", {"proxy_string": "socks5://127.0.0.1:9050"}),
+                       ("run_command", {"cmd_command": "curl https://www.target.test/", "env": {"HTTPS_PROXY": None}})):
+        tool_meta.define("browser_init", is_mcp=True, server="browser")
+        refused, _result = call(here, name, args)
+        assert refused and "the app picks the way out" in refused, name
+    assert here.worker.asked == []
+    assert {row["note"] for row in here.desk.journal(here.row["id"]).view()["rows"]} == {"proxy"}
+
+
+def test_nothing_goes_when_the_app_does_not_answer(chat):
+    here = chat()
+    here.relay.unguard("chat-1")
+    refused, _result = call(here, "fetch", {"url": "https://www.target.test/"})
+    assert "did not answer" in refused
+    assert call(here, "run_command", {"cmd_command": "npm test"}) == (None, "ok")
+
+
+def test_a_program_switched_off_lets_the_calls_go(chat):
+    here = chat()
+    here.programs.switch(here.row["id"], False)
+    assert call(here, "fetch", {"url": "https://evil.test/x"}) == (None, "ok")
+    assert call(here, "run_command", {"cmd_command": "nmap evil.test"}) == (None, "ok") and here.worker.asked == []
+
+
+# Past the relay ---------------------------------------------------------------------------------------------
+def test_a_command_past_the_relay_shows_a_card_with_its_targets(chat):
+    here = chat()
+    assert decision(here, "run_command", {"cmd_command": "nmap -sV www.target.test"})["behavior"] == "allow"
+    (kind, message), = here.worker.asked
+    assert kind == "program" and "nmap" in message and "www.target.test" in message
+    rows = here.desk.journal(here.row["id"]).view()["rows"]
+    assert rows[0]["target"] == "www.target.test" and rows[0]["result"] == "the user allowed it" and "nmap" in rows[0]["note"]
+
+
+def test_the_users_no_stops_it(chat):
+    here = chat(answer="n")
+    refused, _result = call(here, "run_command", {"cmd_command": "nmap www.target.test"})
+    assert "declined" in refused and here.desk.journal(here.row["id"]).view()["rows"][0]["result"] == "the user refused"
+
+
+def test_one_outside_is_refused_without_a_card(chat):
+    here = chat()
+    refused, _result = call(here, "run_command", {"cmd_command": "nmap www.target.test evil.test"})
+    assert "evil.test is outside" in refused and here.worker.asked == []
+
+
+def test_a_helper_and_this_computer_need_no_card(chat):
+    here = chat()
+    assert call(here, "run_command", {"cmd_command": "ssh me@helper.test uptime"}) == (None, "ok")
+    assert call(here, "run_command", {"cmd_command": "nc -vz 127.0.0.1 5432"}) == (None, "ok")
+    assert here.worker.asked == []
+
+
+def test_targets_that_cannot_be_read_are_said_so_on_the_card(chat):
+    here = chat()
+    call(here, "run_command", {"cmd_command": "nmap -iL hosts.txt"})
+    assert "could not be read" in here.worker.asked[0][1]
+
+
+def test_an_answer_for_the_chat_holds_for_the_same_program_and_targets(chat):
+    here = chat(answer="a")
+    call(here, "run_command", {"cmd_command": "nmap -p 80 www.target.test"})
+    call(here, "run_command", {"cmd_command": "nmap -p 443 -sV www.target.test"})
+    assert len(here.worker.asked) == 1
+    call(here, "run_command", {"cmd_command": "nmap -p 443 target.test"})
+    assert len(here.worker.asked) == 2  # another target
+    call(here, "run_command", {"cmd_command": "nmap $x"})
+    call(here, "run_command", {"cmd_command": "nmap $x"})
+    assert len(here.worker.asked) == 4  # what cannot be read is asked about each time
+
+
+def test_a_command_on_another_machine_is_all_past_the_relay(chat):
+    here = chat()
+    call(here, "ssh_run_command", {"cmd_command": "curl https://www.target.test/"})
+    assert len(here.worker.asked) == 1
+    call(here, "ssh_run_command", {"cmd_command": "ls /srv"})
+    assert len(here.worker.asked) == 1
+
+
+def test_automated_tools_are_refused_where_the_program_forbids_them(chat):
+    here = chat(automation="forbidden")
+    refused, _result = call(here, "run_command", {"cmd_command": "nuclei -u https://www.target.test"})
+    assert "forbids automated tools" in refused and "nuclei" in refused and here.worker.asked == []
+
+
+def test_an_empty_or_broken_program_stops_what_reaches_the_network(chat):
+    here = chat()
+    here.programs.path.write_text("{", encoding="utf-8")
+    here.programs.load()
+    for name, args in (("fetch", {"url": "https://www.target.test/"}), ("run_command", {"cmd_command": "nmap www.target.test"}),
+                       ("run_command", {"cmd_command": "nmap -iL hosts.txt"})):
+        refused, _result = call(here, name, args)
+        assert "cannot be read" in refused
+    assert call(here, "run_command", {"cmd_command": "npm test"}) == (None, "ok") and here.worker.asked == []
+
+
+def test_a_refused_call_leaves_nothing_behind(chat):
+    here = chat(answer="n")
+    call(here, "run_command", {"cmd_command": "nmap www.target.test"})
+    assert here.seat.calls == {}
+    decision(here, "run_command", {"cmd_command": "npm test"})  # stopped, or refused by the user's own card
+    assert len(here.seat.calls) == 1
+    here.gate.begin_turn()
+    assert here.seat.calls == {}
+
+
+def test_a_call_the_mode_refuses_shows_no_card(chat):
+    from agent_sim.core.permissions import PermissionContext, isolated_permissions
+    here = chat()
+    with isolated_permissions(PermissionContext(mode="default", deny_rules=["run_command"])):
+        decision(here, "run_command", {"cmd_command": "nmap www.target.test"})
+    assert here.worker.asked == []
+
+
+# What the relay says and what the host says -------------------------------------------------------------------
+def test_what_the_relay_refused_during_a_call_is_told_with_its_result(chat):
+    """A command, or a page, hears only "403": the agent reads why with the result."""
+    here = chat()
+
+    def goes():
+        assert "403" in here.connect("evil.test:443", use="console")
+        return "curl: (56) CONNECT tunnel failed, response 403"
+    refused, result = call(here, "run_command", {"cmd_command": "python plain.py"}, goes)
+    assert refused is None and result.startswith("curl: (56)") and "evil.test:443 is outside the program" in result
+    # The same for whoever asked, whichever tool it was: the browser's refusals are not the command's.
+    _none, result = call(here, "browser_navigate", {"url": "https://www.target.test/"}, lambda: here.connect("evil.test:443", use="browser") and "page")
+    assert "evil.test:443" in result
+    assert call(here, "browser_navigate", {"url": "https://www.target.test/"})[1] == "ok"
+
+
+def test_what_a_command_left_running_was_refused_is_told_when_it_is_read(chat):
+    here = chat()
+    call(here, "run_command", {"cmd_command": "python watch.py", "background": True}, "started")
+    here.connect("evil.test:443", use="console")
+    assert "evil.test:443 is outside" in call(here, "task_output", {"task_id": "b1"}, "a line")[1]
+    assert call(here, "task_output", {"task_id": "b1"}, "a line")[1] == "a line"
+
+
+def test_a_host_in_trouble_is_the_users_to_decide(chat):
+    here = chat(answer="n")
+
+    async def in_trouble():
+        pace = here.desk.pace(here.programs.get(here.row["id"]))
+        pace.place("www.target.test").asks, pace.place("www.target.test").errors = True, 6
+    here.relay._call(in_trouble())
+    refused, _result = call(here, "fetch", {"url": "https://www.target.test/"})
+    assert "declined" in refused and "www.target.test" in here.worker.asked[0][1] and "6" in here.worker.asked[0][1]
+    here.worker.answer = "y"
+    assert call(here, "fetch", {"url": "https://www.target.test/"}) == (None, "ok")
+    assert call(here, "fetch", {"url": "https://www.target.test/"}) == (None, "ok") and len(here.worker.asked) == 2
+
+
+def test_a_subagent_is_held_to_the_same_and_named(chat):
+    from sim_gui.engine.subagents import CURRENT_SUBAGENT
+    here = chat()
+    token = CURRENT_SUBAGENT.set({"id": "s1", "name": "Scout", "can_ask": True})
+    try:
+        refused, _result = call(here, "fetch", {"url": "https://evil.test/x"})
+        assert "outside" in refused
+        call(here, "run_command", {"cmd_command": "nmap www.target.test"})
+    finally:
+        CURRENT_SUBAGENT.reset(token)
+    assert {row["who"] for row in here.desk.journal(here.row["id"]).view()["rows"]} == {"subagent: Scout"}
+
+
+def test_only_the_user_answers_the_card():
+    """Full access does not, nor does the main agent for its subagent."""
+    from sim_gui.engine.subagent_questions import ParentDesk
+    from sim_gui.engine.worker import Worker as Real
+    owner = SimpleNamespace(permission_context=SimpleNamespace(mode="bypassPermissions", ask_rules=[]), options={})
+    assert Real.full_access(owner, "program") is False
+    desk = ParentDesk(SimpleNamespace(), {"subagents_parent_answers": True})
+    assert desk.screen("program", "nmap", {"can_ask": True}) == (None, "")
+    assert desk.screen("program", "nmap", {"can_ask": False}) == ("n", "")
+
+
+# The app's own files --------------------------------------------------------------------------------------------
+def test_the_programs_are_kept_from_the_agents_tools(tmp_path, monkeypatch):
+    folder, project = tmp_path / "data" / "programs", tmp_path / "work"
+    folder.mkdir(parents=True)
+    project.mkdir()
+    guard = ProgramFiles([str(folder)], project)
+    inside = folder / "programs.json"
+    monkeypatch.setenv("APP_FILES", str(tmp_path / "data"))
+    for name, args in (("read_file", {"path": str(inside)}), ("write_file", {"path": str(inside).upper(), "content": "{}"}),
+                       ("edit_file", {"path": inside.as_posix()}), ("apply_patch", {"patch": f"*** Update File: {inside}"}),
+                       ("run_command", {"cmd_command": f"Set-Content '{inside}' '{{}}'"}), ("list_directory", {"path": str(folder)}),
+                       ("run_command", {"cmd_command": "cat programs.json", "cwd": str(folder)}),
+                       ("terminal_run", {"command": f"type \"{inside.as_posix()}\""}), ("fetch", {"path": str(inside)}),
+                       ("read_file", {"path": "../data/programs/programs.json"}), ("run_command", {"cmd_command": "cat ../data/programs/programs.json"}),
+                       ("run_command", {"cmd_command": "Get-Content $env:APP_FILES/programs/programs.json"}),
+                       ("fetch", {"files": [{"name": "a"}, {"name": str(inside)}]})):
+        assert guard.pre_tool_use({"name": name, "args": args})["behavior"] == "deny", (name, args)
+    for name, args in (("read_file", {"path": str(tmp_path / "programs" / "a.py")}), ("run_command", {"cmd_command": "ls programs"}),
+                       ("write_file", {"path": "notes.md", "content": f"The app keeps them in {inside}"}), ("todo_write", {"todos": [str(inside)]})):
+        assert guard.pre_tool_use({"name": name, "args": args}) is None, (name, args)
+    guard.paths = []
+    assert guard.pre_tool_use({"name": "read_file", "args": {"path": str(inside)}}) is None

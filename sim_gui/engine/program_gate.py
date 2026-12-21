@@ -1,0 +1,242 @@
+"""The gate of a security program (Settings -> Bug bounty) before an agent's tools, on the engine's side.
+
+It reads what a call names of the network (program_calls.py) and asks the app whether the program lets it
+go, over the chat's own port of the relay: the rules, the pace and the journal are the app's
+(services/program_desk.py). No answer is a no.
+
+What only the gate sees:
+- a command that goes past the relay (nmap, ping, ssh, curl --noproxy) can be neither slowed down nor
+  written down there, so the user reads its targets on a card, full access or not;
+- a host that keeps answering with errors is left alone until the user says to go on;
+- a page or a command hears only "403" of what the relay refused, so the reason comes with the result.
+
+The program is never in the system prompt and changes no tool: the agent reads it with program_rules."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from pathlib import Path
+import re
+import urllib.error
+import urllib.request
+
+from agent_sim.core.tool_meta import get_tool_meta
+from sim_gui.engine.program_calls import Named, of_command, of_tool
+
+COMMANDS = {"run_command": "cmd_command", "terminal_run": "command"}
+REMOTE = {"ssh_run_command": "cmd_command", "device_run": "command"}  # run on another computer
+# They read what a command left running has printed, and with it what it was refused meanwhile.
+READERS = {"task_output", "task_wait", "terminal_read"}
+ANSWERS = 90.0  # seconds: a call may name many hosts, each looked up first
+SILENT = ("The app did not answer whether the security program of this chat lets this go, so nothing was sent. Try once more; if it stays so, "
+          "tell the user.")
+PATHS = {"read_file", "write_file", "edit_file", "multi_edit", "apply_patch", "list_directory", "create_directory", "delete_file", "grep_search",
+         "find_files", "get_file_stats", "file_diff", "view_image", "rag_search"}
+TEXTS = {"content", "new_string", "old_string", "edits", "description"}  # what a file is given, not which file
+CLOSED = ("This path holds the user's security programs and their journals. The agent's tools may not touch it: only the user changes what may be "
+          "reached, in Settings -> Bug bounty.")
+
+
+def aside(work):
+    """work() here, or in a thread when a loop runs here: it asks the app and maybe the user."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return work()
+    return asyncio.to_thread(work)
+
+
+class ProgramGate:
+    def __init__(self, worker, access, browsers=(), networks=()):
+        """access: {"url", "token"} of the chat's seat. browsers, networks: the MCP servers by name whose
+        way out is the browser's port, and the app's own network server."""
+        self.worker = worker
+        self.url, self.token = str(access["url"]), str(access["token"])
+        self.browsers, self.networks = set(browsers), set(networks)
+        self.open = {}        # calls the app was told of and not of their end: id -> the subagent's name
+        self.allowed = set()  # what the user allowed for the chat: (programs, targets, own way out)
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def ask(self, action, body) -> dict | None:
+        """The app's answer, or None."""
+        request = urllib.request.Request(self.url + action, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
+                                         headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
+        try:
+            with self.opener.open(request, timeout=ANSWERS) as answer:
+                told = json.loads(answer.read())
+        except (OSError, ValueError):
+            return None
+        return told if isinstance(told, dict) else None
+
+    @staticmethod
+    def agent() -> str:
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT
+        return str((CURRENT_SUBAGENT.get() or {}).get("name") or "")
+
+    # What a call reaches -------------------------------------------------------------------------------
+    def reads(self, name, args) -> tuple[str, Named, bool] | None:
+        """(the relay's port the call goes out by, what it names, whether it picks its own way out where
+        that is refused and not asked about); None for a tool that reaches nothing."""
+        project = Path(self.worker.project)
+        if name in COMMANDS:
+            env = args.get("env") if isinstance(args.get("env"), dict) else {}
+            named = of_command(args.get(COMMANDS[name]), project / str(args.get("cwd") or ""), env=env)
+            return "console", named, named.proxy in env
+        if name in REMOTE:
+            return "", of_command(args.get(REMOTE[name]), None, remote=True), False
+        if name == "ssh_connect":
+            named = of_tool({"host": args.get("hostname"), "port": args.get("port") or 22})
+            named.goes("ssh")
+            return "", named, False
+        if name == "session_mcp":
+            return "", of_tool({"url": args.get("url")}), False
+        if name == "read_pages":
+            return "pages", Named(), False  # each page and each step of a redirect is asked about by itself
+        meta = get_tool_meta(name)
+        if not (meta.is_mcp and meta.open_world):
+            return None
+        use = "browser" if meta.server in self.browsers else "network" if meta.server in self.networks else "mcp"
+        named = of_tool(args, project, commands=use != "browser")
+        return use, named, bool(named.proxy)
+
+    # Before a call ---------------------------------------------------------------------------------------
+    def pre_tool_use(self, payload):
+        name, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
+        found = self.reads(name, args)
+        if found is None or (not found[0] and not found[1]):
+            return None
+        return aside(lambda: self.judge(str(payload.get("tool_call_id") or ""), name, args, *found))
+
+    def judge(self, call, name, args, use, named, own_way):
+        agent = self.agent()
+        answer = self.ask("gate", {"tool": name, "call": call, "use": use, "agent": agent, "addresses": named.addresses,
+                                   "scanners": named.scanners, "around": bool(named.around), "proxy": named.proxy if own_way else ""})
+        if answer is None:
+            return {"behavior": "deny", "reason": SILENT} if named else None
+        if answer.get("free"):
+            return None
+        if answer.get("allow") is not True:
+            return {"behavior": "deny", "reason": str(answer.get("reason") or SILENT)}
+        self.open[call] = agent
+        for host in answer.get("asks") or []:
+            decision = self.trouble(host)
+            self.ask("asked", {"tool": name, "agent": agent, "target": host["host"], "note": "errors", "yes": bool(decision)})
+            if not decision:
+                return self.stop(call, decision, f"The user declined to go on with {host['host']}, which keeps answering with errors.")
+            self.ask("resume", {"host": host["host"]})
+        targets = [row for row in answer.get("verdicts") or [] if row.get("kind") in {"target", "unclear"}]
+        if not named.around or not (targets or named.blind) or self.refused_anyway(name, args):
+            return None
+        decision = self.card(answer.get("program"), named, targets)
+        self.ask("asked", {"tool": name, "agent": agent, "target": ", ".join(row["shown"] for row in targets) or "?",
+                           "note": ", ".join(named.around), "yes": bool(decision)})
+        if not decision:
+            return self.stop(call, decision, "The user declined this command.")
+        return {"behavior": "allow", "reason": "The user allowed it on the program's card."}
+
+    @staticmethod
+    def refused_anyway(name, args) -> bool:
+        """A rule or the mode refuses the call: the user is not asked about it."""
+        from agent_sim.core.permissions import check_tool_permission
+        return check_tool_permission(name, args).behavior == "deny"
+
+    def stop(self, call, decision, message):
+        from agent_sim.core.confirmation import denial_message
+        self.end(call)
+        return {"behavior": "deny", "reason": denial_message(decision, message)}
+
+    def trouble(self, host):
+        from agent_sim.core.confirmation import confirm_action
+        from agent_sim.core.i18n import t
+        return confirm_action(t("program.errors", count=host.get("errors") or 0), title=t("program.errorsTitle", host=host["host"]),
+                              default=False, prompt_kind="program")
+
+    def card(self, program, named, targets):
+        """The card of a call that goes past the relay. "a" allows the same programs and targets in this
+        chat; what could not be read is asked about each time."""
+        from agent_sim.core.confirmation import confirm_action
+        from agent_sim.core.i18n import t
+        lines = [t("program.past", names=", ".join(named.around))]
+        if targets:
+            lines.append(f"{t('program.targets')}: " + ", ".join(
+                t("program.only", address=row["shown"], rule=row["rule"]) if row["kind"] == "unclear" else row["shown"] for row in targets))
+        if named.blind:
+            lines.append(t("program.blind"))
+        if named.proxy:
+            lines.append(f"{t('program.ownWay')}: {named.proxy}")
+        lines.append(f"{t('program.name')}: {program or ''}")
+        key = (frozenset(named.around), frozenset(row["shown"] for row in targets), named.proxy)
+        return confirm_action("\n".join(lines), title=t("program.pastTitle"), default=False, prompt_kind="program",
+                              **({} if named.blind else {"is_allowed": lambda: key in self.allowed, "session_scope": t("program.scope"),
+                                                         "allow_session": lambda: self.allowed.add(key)}))
+
+    # After it ----------------------------------------------------------------------------------------------
+    def post_tool_use(self, payload):
+        name, call = str(payload.get("name") or ""), str(getattr(payload.get("result"), "tool_call_id", "") or "")
+        if call not in self.open and name not in READERS:
+            return None
+        return aside(lambda: self.end(call, "console" if name in READERS else ""))
+
+    def end(self, call, use=""):
+        self.open.pop(call, None)
+        told = str((self.ask("ended", {"call": call, "use": use}) or {}).get("note") or "")
+        return {"note": f"[While this ran, the app refused a connection. {told}]"} if told else None
+
+    def begin_turn(self):
+        """The calls of a turn that was stopped, or that something else refused, never came to an end."""
+        for call in [call for call, agent in list(self.open.items()) if not agent]:
+            self.end(call)
+
+
+class ProgramFiles:
+    """The folder of the programs and their journals, kept from the agent's tools in every chat while the
+    mode is on: what may be reached is the user's to say. It looks at what a call names; a command
+    that hides the path is for the approvals and the sandbox."""
+
+    def __init__(self, paths, project="."):
+        self.paths, self.project = [str(path) for path in paths], project
+
+    @staticmethod
+    def plain(text) -> str:
+        return re.sub(r"/{2,}", "/", str(text).replace("\\", "/")).casefold()
+
+    @staticmethod
+    def spelled(text) -> str:
+        """The text with the variables of the environment in it filled in, as a shell would."""
+        text = re.sub(r"(?i)\$env:(\w+)|\$\{env:(\w+)\}", lambda match: os.environ.get(match[1] or match[2], match[0]), text)
+        return os.path.expanduser(os.path.expandvars(text))
+
+    def inside(self, value, base) -> bool:
+        value = self.spelled(value)
+        if any(self.plain(path) in self.plain(value) for path in self.paths):
+            return True
+        for word in {value, *re.split(r"[\s\"'`;|&<>()=,]+", value)}:
+            if not word or len(word) > 1000 or "\n" in word:
+                continue
+            try:
+                place = self.plain(Path(base, os.path.expanduser(word)).resolve())
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if any(place == self.plain(path) or place.startswith(self.plain(path) + "/") for path in self.paths):
+                return True
+        return False
+
+    def pre_tool_use(self, payload):
+        name = str(payload.get("name") or "")
+        if not self.paths or not (name in PATHS or name in COMMANDS or get_tool_meta(name).is_mcp):
+            return None
+        args = dict(payload.get("args") or {})
+        base = Path(self.project, str(args.get("cwd") or ""))
+        texts, rows = [], [value for key, value in args.items() if name not in PATHS or key not in TEXTS]
+        while rows and len(texts) < 500:
+            value = rows.pop()
+            if isinstance(value, dict):
+                rows += value.values()
+            elif isinstance(value, (list, tuple)):
+                rows += value
+            elif isinstance(value, str) and value:
+                texts.append(value)
+        if self.inside(str(base), ".") or any(self.inside(text[:100_000], base) for text in texts):
+            return {"behavior": "deny", "reason": CLOSED}
+        return None

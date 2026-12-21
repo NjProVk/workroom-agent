@@ -762,9 +762,10 @@ class Worker:
             return False
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
-        if kind in {"secret", "trifecta"}:
+        if kind in {"secret", "trifecta", "program"}:
             # A key on its way out by git (secret_guard), or a call that completes the chain a prompt
-            # injection needs (rule_of_two): what leaves this computer is gone for good.
+            # injection needs (rule_of_two): what leaves this computer is gone for good. Or a call
+            # that goes past the checks of a security program (program_gate).
             return False
         if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
             return False

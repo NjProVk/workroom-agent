@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from sim_gui.services.program_desk import Desk
+from sim_gui.services.program_desk import Desk, Refused
 from sim_gui.services.programs import Programs
 
 PUBLIC = "93.184.216.34"
@@ -89,6 +89,21 @@ def test_a_name_the_program_has_nothing_to_do_with_is_not_even_looked_up(place):
     assert here.asked == []
     here.gate("https://www.example.com/")
     assert here.asked == ["www.example.com"]
+
+
+def test_the_names_of_one_call_are_looked_up_together(place):
+    """A command that names a hundred hosts must not wait for each lookup in turn."""
+    here, under_way = place(), []
+
+    async def slow(host):
+        under_way.append(host)
+        here.most = max(getattr(here, "most", 0), len(under_way))
+        await asyncio.sleep(0.01)
+        under_way.remove(host)
+        return [PUBLIC]
+    here.desk.resolve = slow
+    told = here.gate(*(f"https://a{number}.example.com/" for number in range(60)), "https://evil.test/")
+    assert here.most >= 10 and [row["kind"] for row in told["verdicts"]] == ["target"] * 60 + ["outside"]
 
 
 def test_a_name_is_looked_up_once_in_a_while(place):
@@ -236,8 +251,8 @@ def test_a_connection_is_told_where_to_go_and_who_asked(place):
         assert "outside" in str(refused.value)
         # What the relay refused during the call is told to whoever made it, once.
         told = await here.desk.api(here.seat, "ended", {"call": "c9", "use": "browser"})
-        assert len(told["notes"]) == 1 and "evil.test:443" in told["notes"][0]
-        assert (await here.desk.api(here.seat, "ended", {"call": "c9", "use": "browser"}))["notes"] == []
+        assert "evil.test:443" in told["note"]
+        assert (await here.desk.api(here.seat, "ended", {"call": "c9", "use": "browser"}))["note"] == ""
         late = await here.desk.admit(here.seat, "browser", "www.example.com:443")  # a page still at work after the call
         late.finish("connected")
     asyncio.run(work())
@@ -245,6 +260,37 @@ def test_a_connection_is_told_where_to_go_and_who_asked(place):
         {"who": "subagent: Scout", "tool": "browser_navigate", "method": "CONNECT", "target": "www.example.com:443", "result": "connected", "rule": "*.example.com"},
         {"who": "subagent: Scout", "tool": "browser_navigate", "method": "CONNECT", "target": "evil.test:443", "result": "refused", "rule": None},
         {"who": None, "tool": "browser", "method": "CONNECT", "target": "www.example.com:443", "result": "connected", "rule": "*.example.com"}]
+
+
+def test_many_refusals_are_told_shortly(place):
+    """A page asks for a dozen hosts of others (counters, fonts): the reason once, then their names, and
+    not again with every page."""
+    here = place()
+
+    async def load(use, *hosts):
+        for host in hosts:
+            with pytest.raises(Refused):
+                await here.desk.admit(here.seat, use, f"{host}:443")
+        return (await here.desk.api(here.seat, "ended", {"call": "c1", "use": use}))["note"]
+
+    async def work():
+        note = await load("browser", *(f"cdn{number}.test" for number in range(12)), "cdn1.test")
+        assert note.count("is outside the program") == 1 and "cdn0.test:443 is outside" in note
+        assert note.count("cdn1.test:443") == 1 and "cdn8.test:443" in note and "3 more" in note and len(note) < 900
+        assert await load("browser", "cdn1.test", "cdn11.test") == ""
+        assert "cdn50.test:443 is outside" in await load("browser", "cdn1.test", "cdn50.test")
+        # A command that tries the same address again is told again: all it saw is "403".
+        assert "evil.test" in await load("console", "evil.test") and "evil.test" in await load("console", "evil.test")
+    asyncio.run(work())
+
+
+def test_a_way_out_of_the_calls_own_is_refused_and_written_down(place):
+    here = place()
+    refused = here.gate("https://www.example.com/", proxy="HTTPS_PROXY")
+    assert refused["allow"] is False and "HTTPS_PROXY" in refused["reason"] and "the app picks the way out" in refused["reason"]
+    assert here.rows()[-1]["target"] == "https://www.example.com" and here.rows()[-1]["result"] == "refused"
+    here.programs.switch(here.row["id"], False)
+    assert here.gate("https://www.example.com/", proxy="HTTPS_PROXY")["allow"] is True
 
 
 def test_a_tunnel_to_a_site_with_an_excluded_page_is_open_and_a_plain_request_to_the_page_is_not(place):
