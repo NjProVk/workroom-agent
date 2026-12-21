@@ -181,8 +181,10 @@ class Prints:
         return bool(self.texts or self.whole)
 
     # Building -------------------------------------------------------------------------------
-    def add(self, name, raw: bytes, path=None) -> bool:
-        """The content of a closed file; False when it is in already."""
+    def add(self, name, raw: bytes, path=None, past=False) -> bool:
+        """The content of a closed file; False when it is in already. past: an earlier version of it, of
+        which only a settings file is looked through for values (reading each version of much code for
+        them takes long, and the runs of its text are found anyway)."""
         digest = hashlib.blake2b(raw, digest_size=16).digest()
         if (name, digest) in self.done:
             return False
@@ -207,7 +209,8 @@ class Prints:
             if len(squeezed) >= PIECE:
                 self.texts.append((squeezed, source))
         suffix = path.suffix.lower() if not path.name.startswith(".env") else ".env"
-        for value in values(text, suffix in SETTINGS or path.name.startswith(".")):
+        settings = suffix in SETTINGS or path.name.startswith(".")
+        for value in values(text, settings) if settings or not past and len(text) <= 400_000 else ():
             if len(self.values) > 50_000:
                 break
             if value in self.values:
@@ -435,6 +438,10 @@ class Prints:
         return None if source is None else self.names[source]
 
 
+def short_print(piece: str) -> str:
+    return hashlib.blake2b(piece.encode("utf-8", "surrogatepass"), digest_size=8).hexdigest()
+
+
 def unhex(text: str) -> bytes:
     digits = re.sub(r"(?i)\\x|0x|\\u00|[^0-9a-f]", "", text)
     return bytes.fromhex(digits[:len(digits) // 2 * 2])
@@ -517,7 +524,7 @@ class ProjectPrints:
                 changed.append(path)
         if changed:
             for name, raw in self.past(changed):
-                self.prints.add(name, raw, name)
+                self.prints.add(name, raw, name, past=True)
             self.prints.build()
             self.settle(closed)
         return self.prints.version
@@ -570,7 +577,13 @@ class ProjectPrints:
         except (OSError, ValueError, KeyError, TypeError):
             kept, files, before = {}, {}, set()
         marks = hashlib.sha256(json.dumps(self.locks.rules, sort_keys=True).encode()).hexdigest()
-        changed, spent, later = kept.get("rules") != marks, 0, []
+        state = hashlib.sha256(repr(sorted((str(name), digest.hex()) for name, digest in self.prints.done)).encode()).hexdigest()
+        if kept.get("rules") == marks and kept.get("state") == state:
+            # Settled before for these very files: no need to read the project again.
+            shared = set(kept.get("shared") or ())
+            self.prints.forget({one for one in [*self.prints.pieces, *("=" + value for value in self.prints.values)] if short_print(one) in shared})
+            return
+        changed, spent, later, shared = kept.get("rules") != marks, 0, [], set()
         for path in self.open_files(closed):
             try:
                 raw = path.read_bytes()
@@ -583,21 +596,21 @@ class ProjectPrints:
                 continue
             digest = hashlib.blake2b(raw, digest_size=12).hexdigest()
             if files.get(str(path)) == digest:
-                self.prints.subtract(decoded(raw))
+                shared |= self.prints.subtract(decoded(raw))
             elif changed:
                 later.append((str(path), digest, decoded(raw)))
-        if not changed:
-            return
         for name, digest, text in later:
             if before and any(held in before for _start, _end, held in self.prints.spans(text)):
                 files.pop(name, None)
                 continue
             files[name] = digest
-            self.prints.subtract(text)
+            shared |= self.prints.subtract(text)
         from .settings import atomic_json
         try:
             self.locks.folder.mkdir(parents=True, exist_ok=True)
-            atomic_json(self.shared_path, {"rules": marks, "files": files, "closed": sorted({lock.name for lock in closed.values()})})
+            # Only what open files hold as well, and that as short prints: nothing of a closed file's own.
+            atomic_json(self.shared_path, {"rules": marks, "files": files, "closed": sorted({lock.name for lock in closed.values()}),
+                                           "state": state, "shared": sorted(short_print(one) for one in shared)})
         except OSError:
             pass
 

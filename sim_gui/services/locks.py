@@ -443,6 +443,20 @@ class LockList:
             return self.broken or bool(self.rules) or any(texts for _name, _folder, texts in self.known_files())
 
     # The closed files there are ----------------------------------------------------------------
+    def quick(self):
+        """One pattern for everything that may close something: a project has far more files than locks,
+        and only those it takes are looked at line by line."""
+        parts = []
+        for prefix, lines in [("", [row["rule"] for row in self.rules if not absolute(row["rule"])]),
+                              *((folder, text.splitlines()) for _name, folder, texts in self.known_files() for text in texts)]:
+            for line in lines:
+                rule = compiled(line)
+                if rule and not rule[1]:
+                    parts.append((re.escape(fold(prefix) + "/") if prefix else "") + "(?:" + rule[0].pattern + ")")
+        if self.broken or any(WILD.search(absolute(row["rule"])) for row in self.rules):
+            return None
+        return re.compile("|".join(dict.fromkeys(parts))) if parts else re.compile(r"(?!)")
+
     def files(self, age=0.0) -> dict[Path, Lock]:
         """The closed files in the project's folders. age: how old the last look may be, in seconds."""
         with self.lock:
@@ -450,7 +464,9 @@ class LockList:
             if self.walked_at and time.monotonic() - self.walked_at <= age:
                 return dict(self.known.get("closed") or {})
             closed, nested, count = {}, set(), 0
+            quick = self.quick()
             for root in self.roots:
+                skip = len(str(root)) + (0 if str(root).endswith(os.sep) else 1)
                 waiting = [(root, False)]
                 while waiting and count < WALKED:
                     folder, inside_lock = waiting.pop()
@@ -460,17 +476,20 @@ class LockList:
                         continue
                     for entry in entries:
                         count += 1
-                        path = Path(entry.path)
+                        may = inside_lock or quick is None or quick.fullmatch(fold(entry.path[skip:].replace(os.sep, "/")))
                         try:
                             if entry.is_dir(follow_symlinks=False):
-                                lock = self.of_real(path)
+                                lock = self.of_real(Path(entry.path)) if may else None
                                 if entry.name not in UNWALKED or lock is not None:
-                                    waiting.append((path, inside_lock or lock is not None))
+                                    waiting.append((Path(entry.path), inside_lock or lock is not None))
+                                continue
+                            if not may and entry.name != OWN_FILE:
                                 continue
                             if not entry.is_file(follow_symlinks=False):
                                 continue
                         except OSError:
                             continue
+                        path = Path(entry.path)
                         if entry.name == OWN_FILE and folder != root:
                             nested.add(path.relative_to(root).as_posix())
                         lock = self.of_real(path)
