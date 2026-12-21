@@ -116,6 +116,18 @@ def test_nothing_outside_the_program_is_connected_to(field):
     assert {result for _method, _target, result in here.rows()} == {"refused"} and len(here.rows()) == 6
 
 
+@pytest.mark.parametrize("size", [20, 3_000_000])
+def test_a_refused_request_hears_why_though_it_was_still_sending(field, size):
+    """The answer is ready before the body is read. Closed at once, the connection would break off and take
+    the answer with it: the client shows "connection reset", and nobody knows why."""
+    here = field()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": here.url()}))
+    for _ in range(8):
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            opener.open(urllib.request.Request("http://evil.test/x", data=b"x" * size, method="POST"), timeout=10)
+        assert caught.value.code == 403 and "outside the program" in caught.value.read().decode()
+
+
 def test_an_excluded_page_is_stopped_in_a_plain_request(field):
     here = field()
     assert here.refused(f"http://target.test:{here.site}/admin/users")[0] == 403
