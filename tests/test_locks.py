@@ -402,3 +402,19 @@ def test_prints_find_a_run_and_leave_the_rest():
     text = "ordinary words before\n" + "alpha7 = measure(beta7) * 259\nalpha8 = measure(beta8) * 296\n" + "and after"
     (start, end, name), = prints.spans(text)
     assert name == "a.py" and text[start:end].startswith("alpha7") and text[:start].startswith("ordinary") and "after" not in text[start:end]
+
+
+def test_notes_of_a_private_chat_are_kept_from_a_cloud_model(make):
+    from types import SimpleNamespace
+    from sim_gui.services.notebook import Notebook
+    guard, worker, leaving = make(host="http://127.0.0.1:8080/v1", answers=["y"])
+    notebook = Notebook(worker.runtime.parent.parent)
+    worker.desktop_tools = SimpleNamespace(notebook=notebook, books={})
+    guard.pre_tool_use(READ)
+    body = "The database answers under a name that starts with Tr0ub and ends with a farm animal's little energy cell."
+    notebook.save("How the base is reached", body)
+    guard.post_tool_use({"name": "notebook_save", "args": {"title": "How the base is reached", "body": body}, "result": None})
+    # Another chat, on a cloud model.
+    leaving.read = set()
+    guard.start_turn()
+    assert "farm animal" not in sent(leaving, "Notes: " + body) and "farm animal" in sent(leaving, "Notes: " + body, LOCAL)
