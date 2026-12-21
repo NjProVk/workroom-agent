@@ -189,8 +189,11 @@ OVERRIDES = {}
 
 
 def set_overrides(values):
+    from agent_sim.core import refused_fields
     OVERRIDES.clear()
     OVERRIDES.update(values if isinstance(values, dict) else {})
+    refused_fields.ADDED.clear()
+    refused_fields.ADDED.update(OVERRIDES)
 
 
 # KV-cache slots of a llama.cpp server (Settings -> Provider): the chat's own, the ones its
@@ -226,8 +229,11 @@ def with_overrides(httpx, request, body):
     extra = slot_fields() if isinstance(body, dict) else {}
     if not (OVERRIDES or extra) or not isinstance(body, dict):
         return request, body
+    from agent_sim.core import claude, refused_fields
+    from agent_sim.core.chat_client import refused_by as fields_refused_by
     body = {**body, **OVERRIDES, **extra}
-    from agent_sim.core import claude
+    # What the model has refused stays out, also when it is the user's own.
+    refused_fields.drop(body, fields_refused_by(request.url, body.get("model")))
     if claude.is_anthropic(request.url):
         claude.prepare_chat(body)
     headers = {key: value for key, value in request.headers.items() if key.lower() != "content-length"}
@@ -313,6 +319,19 @@ def usage_of(data):
             found["refused"] = refused
         return found
     return None
+
+
+def refusal(response):
+    """A model server's refusal as the error its client would have raised."""
+    import openai
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    kind = openai.RateLimitError if response.status_code == 429 else \
+        openai.InternalServerError if response.status_code >= 500 else openai.APIStatusError
+    body = body.get("error", body) if isinstance(body, dict) else body
+    return kind(f"Error code: {response.status_code} - {body or response.text[:300]}", response=response, body=body)
 
 
 # What each agent's last request looked like, to say what made the server read anew: a request
@@ -830,14 +849,8 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 if state.think_open():
                     yield closing_think()
                 headers = {key: value for key, value in self.request.headers.items() if key.lower() != "content-length"}
-                follow = httpx.Request("POST", self.request.url, headers=headers, json=continuation(self.body, state))
-                self.extra = await async_send(self.client, follow, stream=True)
+                self.extra = await self.go_on(httpx.Request("POST", self.request.url, headers=headers, json=continuation(self.body, state)))
                 THINKING.on_cut(self.owner)
-                if getattr(self.extra, "status_code", 200) >= 400:
-                    # The server refused to go on from the stopped reasoning (no prefill there): the
-                    # answer ends here, cleanly, rather than with its error spliced in as text.
-                    await self.extra.aread()
-                    return
                 rest_state, rest_buffer = StreamState(self.request.url, {**self.meta, "cause": "", "stopped": True,
                                                                          "sent": time.time()}), b""
                 rest_carry = b""
@@ -854,6 +867,20 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
             if buffer:
                 state.observe(buffer)
                 yield buffer
+
+        async def go_on(self, request):
+            """The answer after the stopped reasoning. A server with too many requests or too busy is
+            asked again after a pause, as for any request; any other refusal is the turn's error."""
+            from agent_sim.core import model_retry
+            tries = 0
+            while True:
+                response = await async_send(self.client, request, stream=True)
+                if getattr(response, "status_code", 200) < 400:
+                    return response
+                await response.aread()
+                await response.aclose()
+                await model_retry.apause(refusal(response), tries)
+                tries += 1
 
         async def aclose(self):
             await self.upstream.aclose()

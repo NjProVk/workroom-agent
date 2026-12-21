@@ -18,6 +18,23 @@ REFUSES = re.compile(r"unsupported|not support|unrecogni[sz]ed|unknown|extra (?:
                      r"not allowed|unexpected|not compatible", re.I)
 
 
+# Fields a program around the engine puts into its requests on their way out (the user's own
+# generation parameters): refused like any other, and the user is told.
+ADDED: set[str] = set()
+# Kept among a model's refused fields: it takes a system message only as the first one, a rule of some
+# chat templates (Qwen3.5: "System message must be at the beginning."). A compacted conversation has a
+# second, the summary, which is then joined to the first. Only for a model that refused: for the
+# others the beginning of the request, and the server's cache of it, stays as it was.
+ONE_SYSTEM = "a second system message"
+_ONE_SYSTEM = re.compile(r"system (?:message|role|prompt)s?\b[^.]{0,60}\b(?:beginning|begin|first|start)|"
+                         r"(?:only|multiple|more than one|single|one) system (?:message|prompt|role)", re.I)
+
+
+def wants_one_system(exc) -> bool:
+    status, body = _details(exc)
+    return status in (400, 422, 500) and bool(_ONE_SYSTEM.search(str(body or "") + " " + str(exc)))
+
+
 def _details(exc):
     """The status and the server's words, from an OpenAI client error or an HTTP response."""
     response = getattr(exc, "response", None) if isinstance(exc, BaseException) else exc

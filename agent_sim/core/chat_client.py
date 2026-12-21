@@ -7,10 +7,11 @@ import os
 from typing import Any
 
 from pydantic import PrivateAttr
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, SystemMessage
 from langchain_openai import ChatOpenAI as _ChatOpenAI
 
 from agent_sim.core import claude, refused_fields
+from agent_sim.core.tool_call_parsing import CallPieces, plain_arguments
 from agent_sim.core.vision import (
     VisionState, has_images, is_vision_unsupported_error,
     prepare_vision_messages, remove_vision_tools,
@@ -20,6 +21,20 @@ _REASONING_FIELDS = ("reasoning_content", "reasoning", "reasoning_details")
 # (server, model) -> the request fields it refused (refused_fields.py), shared by every client of a
 # process: a subagent or the planner does not learn them anew.
 _REFUSED: dict[tuple[str, str], set[str]] = {}
+
+
+def refused_by(url: str, model: str) -> set[str]:
+    """The fields this model refused, by the address a request goes to."""
+    return {field for (base, name), fields in _REFUSED.items() for field in fields
+            if name == model and str(url).startswith(base.rstrip("/"))}
+
+
+def _has_output(chunk) -> bool:
+    """Whether a piece of the answer holds any of it: text, a call or reasoning. An empty first piece
+    is not an answer yet, and a request that failed after it can be sent again."""
+    message = chunk.message
+    return bool(message.content or getattr(message, "tool_call_chunks", None)
+                or any(message.additional_kwargs.get(key) for key in _REASONING_FIELDS))
 
 
 class ChatOpenAI(_ChatOpenAI):
@@ -67,13 +82,20 @@ class ChatOpenAI(_ChatOpenAI):
     def _recover_without_field(self, exc) -> bool:
         """The server named a field it does not take: remembered, and the request goes without it."""
         known = _REFUSED.setdefault((str(self.openai_api_base or ""), self.model_name), set())
-        field = refused_fields.refused_field(exc, self._sent)
+        if refused_fields.ONE_SYSTEM in self._sent and refused_fields.wants_one_system(exc):
+            field = refused_fields.ONE_SYSTEM
+        else:
+            field = refused_fields.refused_field(exc, self._sent)
         if field is None or field in known:
             return False
         known.add(field)
         from agent_sim.core.debug import debug
+        from agent_sim.core.run_control import get_active_control
 
         debug(f"The model server does not take `{field}`: sending the request without it.")
+        listener = getattr(get_active_control(), "on_field_refused", None)
+        if listener is not None and field in refused_fields.ADDED:
+            listener(field)
         return True
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
@@ -117,13 +139,13 @@ class ChatOpenAI(_ChatOpenAI):
         from agent_sim.core.tool_call_parsing import ToolCallStreamRepair
         tries, without_vision = 0, False
         while True:
-            repair = ToolCallStreamRepair(kwargs.get("tools"))
+            repair, pieces = ToolCallStreamRepair(kwargs.get("tools")), CallPieces()
             sent_images = self.vision_available and has_images(messages)
             emitted = False
             try:
                 for chunk in super()._stream(messages, stop=stop, run_manager=run_manager, **kwargs):
-                    emitted = True
-                    yield from repair.feed(chunk)
+                    emitted = emitted or _has_output(chunk)
+                    yield from repair.feed(pieces.feed(chunk))
                 yield from repair.finish()
                 return
             except Exception as exc:
@@ -144,13 +166,13 @@ class ChatOpenAI(_ChatOpenAI):
         from agent_sim.core.tool_call_parsing import ToolCallStreamRepair
         tries, without_vision = 0, False
         while True:
-            repair = ToolCallStreamRepair(kwargs.get("tools"))
+            repair, pieces = ToolCallStreamRepair(kwargs.get("tools")), CallPieces()
             sent_images = self.vision_available and has_images(messages)
             emitted = False
             try:
                 async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
-                    emitted = True
-                    for repaired in repair.feed(chunk):
+                    emitted = emitted or _has_output(chunk)
+                    for repaired in repair.feed(pieces.feed(chunk)):
                         yield repaired
                 for repaired in repair.finish():
                     yield repaired
@@ -168,8 +190,9 @@ class ChatOpenAI(_ChatOpenAI):
                 tries += 1
 
     def _convert_chunk_to_generation_chunk(self, chunk, *args, **kwargs):
-        result = super()._convert_chunk_to_generation_chunk(chunk, *args, **kwargs)
         choices = chunk.get("choices") or chunk.get("chunk", {}).get("choices") or []
+        plain_arguments((choices[0].get("delta") or {}).get("tool_calls") if choices else None)
+        result = super()._convert_chunk_to_generation_chunk(chunk, *args, **kwargs)
         if result is not None and choices:
             delta = choices[0].get("delta") or {}
             for key in _REASONING_FIELDS:
@@ -180,8 +203,13 @@ class ChatOpenAI(_ChatOpenAI):
         return result
 
     def _create_chat_result(self, response, *args, **kwargs):
+        raw = response if isinstance(response, dict) else response.model_dump(warnings=False)
+        for choice in raw.get("choices") or []:
+            calls = (choice.get("message") or {}).get("tool_calls")
+            if any(isinstance((call.get("function") or {}).get("arguments"), (dict, list)) for call in calls or []):
+                plain_arguments(calls)
+                response = raw
         result = super()._create_chat_result(response, *args, **kwargs)
-        raw = response if isinstance(response, dict) else response.model_dump()
         for generation, choice in zip(result.generations, raw.get("choices", [])):
             message = choice.get("message") or {}
             for key in _REASONING_FIELDS:
@@ -194,6 +222,10 @@ class ChatOpenAI(_ChatOpenAI):
     def _get_request_payload(self, input_, *, stop=None, **kwargs) -> dict[str, Any]:
         enabled = self.vision_available
         messages = prepare_vision_messages(self._convert_input(input_).to_messages(), enabled=enabled)
+        refused = _REFUSED.get((str(self.openai_api_base or ""), self.model_name)) or set()
+        more_systems = any(isinstance(message, SystemMessage) for message in messages[1:])
+        if more_systems and refused_fields.ONE_SYSTEM in refused:
+            messages, more_systems = _one_system(messages), False
         payload = super()._get_request_payload(messages, stop=stop, **kwargs)
         if not enabled:
             remove_vision_tools(payload)
@@ -214,14 +246,26 @@ class ChatOpenAI(_ChatOpenAI):
             claude.prepare_chat(payload)
             claude.prepare_chat(extra)
             payload["extra_body"] = extra
-        refused = _REFUSED.get((str(self.openai_api_base or ""), self.model_name))
         if refused:
             refused_fields.drop(payload, refused)
             if isinstance(payload.get("extra_body"), dict):
                 payload["extra_body"] = dict(payload["extra_body"])
                 refused_fields.drop(payload["extra_body"], refused)
-        self._sent = frozenset(payload) | frozenset(payload.get("extra_body") or {})
+        self._sent = frozenset(payload) | frozenset(payload.get("extra_body") or {}) | frozenset(refused_fields.ADDED) \
+            | ({refused_fields.ONE_SYSTEM} if more_systems else frozenset())
         return payload
+
+
+def _one_system(messages: list) -> list:
+    """The later system messages at the end of the first one."""
+    systems = [message for message in messages if isinstance(message, SystemMessage)]
+    if all(isinstance(message.content, str) for message in systems):
+        content = "\n\n".join(message.content for message in systems)
+    else:
+        content = [block for message in systems for block in
+                   ([{"type": "text", "text": message.content}] if isinstance(message.content, str) else message.content)]
+    return [systems[0].model_copy(update={"content": content}),
+            *(message for message in messages if not isinstance(message, SystemMessage))]
 
 
 def create_chat_model(model: str, use_think: bool = False):

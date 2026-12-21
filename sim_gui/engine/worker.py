@@ -977,6 +977,7 @@ class Worker:
         # A model request that waits to be asked again (a limit, a busy server) is one line in the
         # answer, rewritten at each try.
         self.control.on_model_retry = lambda info: self.event("notice", retry_notice(info))
+        self.control.on_field_refused = lambda field: self.event("notice", {"key": "fieldRefused", "detail": field})
         set_active_control(self.control)
         # The agent hears when a command it left running in the background ends.
         from agent_sim.core.background_tasks import background_tasks
@@ -1599,7 +1600,7 @@ class Worker:
         from agent_sim.ui.prompt_bridge import prompt_handler
         from agent_sim.core.run_control import set_active_control
         from agent_sim.core.summarize import estimate_tokens, count_tokens
-        from sim_gui.engine.turn_support import ContextMeter, Speed, step_notice
+        from sim_gui.engine.turn_support import ContextMeter, Speed, ended_notice, step_notice
         from agent_sim import embed
         self.set_planning(planning)
         self.guard.start_turn()
@@ -1712,6 +1713,10 @@ class Worker:
                         # The engine divides by the whole turn, waits included. An answer too short
                         # to time here (a word or two) has the server's own figure, or none at all.
                         event.payload["tps"] = speed.rate(reported or None) or self.turn_speed or 0
+                    if event.type == "ended":
+                        failed = failed or event.payload.get("reason") == "too_long"
+                        self.event("notice", ended_notice(event.payload))
+                        continue
                     if event.type == "cancelled":
                         cancelled_event = True
                     if event.type == "error":

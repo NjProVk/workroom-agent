@@ -447,7 +447,8 @@ window.Transcript = (() => {
       }
     }
 
-    function updateBlock(node, block, context, streaming = false, planned = false) {
+    /* act: a button the notice has, [action, label]. */
+    function updateBlock(node, block, context, streaming = false, act = null) {
       const view = node._view;
       view.block = block;
       if (block.type === "tool") {
@@ -539,8 +540,7 @@ window.Transcript = (() => {
         // Numbers the words take: how long a waiting request waits, which try it is.
         if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
         const text = label + (block.key && block.detail ? " — " + block.detail : "");
-        // A retry still to come can be called off where it is told of.
-        if (planned) markup(node, `${escape(text)} <button class="btn small" data-action="retry-cancel">${escape(t("retryCancel"))}</button>`);
+        if (act) markup(node, `${escape(text)} <button class="btn small" data-action="${act[0]}">${escape(t(act[1]))}</button>`);
         else if (node.textContent !== text || node.firstElementChild) {
           node.textContent = text;
           node._markup = null;
@@ -649,7 +649,8 @@ window.Transcript = (() => {
         actions.push(["message-regenerate", "refresh", "regenerate"]);
       if (context.editable && message.role !== "steering")
         actions.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
-      const resume = context.editable && context.continuation === message.id && (message.interrupted || message.cancelled);
+      const resume = context.editable && context.continuation === message.id &&
+        (message.interrupted || message.cancelled || message.ended_as === "length") && message.ended_as !== "too_long";
       markup(view.actions, actions.map(([action, ic, label]) =>
         `<button class="icon-button small${(action === "message-bookmark" && message.bookmark) || (action === "message-pin" && message.pinned) ? " on" : ""}" data-action="${action}" data-id="${escape(message.id)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`).join("") +
         // When the answer was finished, where its reader is: at its end.
@@ -674,6 +675,15 @@ window.Transcript = (() => {
       }
       reconcile(node.lastElementChild, children);
       node._pending = null;
+    }
+
+    /* A retry still to come can be called off where it is told of; a chat too long for its model is
+       compacted there. */
+    function noticeAct(message, block, context) {
+      const newest = () => message.blocks.findLast((row) => row.key === block.key) === block;
+      if (block.key === "retryScheduled" && context.retry === message.id && newest()) return ["retry-cancel", "retryCancel"];
+      if (block.key === "contextTooLong" && context.editable && context.continuation === message.id && newest()) return ["compact-chat", "paletteCompact"];
+      return null;
     }
 
     function groupNode(view, group, message, context, grouped) {
@@ -719,9 +729,7 @@ window.Transcript = (() => {
           );
           view.groups.set(group.key, node);
         }
-        const planned = context.retry === message.id && group.block.key === "retryScheduled"
-          && !message.blocks.slice(message.blocks.indexOf(group.block) + 1).some((block) => block.key === "retryScheduled");
-        updateBlock(node, group.block, context.id, !message.complete, planned);
+        updateBlock(node, group.block, context.id, !message.complete, noticeAct(message, group.block, context));
       }
       return node;
     }

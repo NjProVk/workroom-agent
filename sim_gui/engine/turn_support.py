@@ -123,6 +123,17 @@ def retry_notice(info):
     return {"key": key, "detail": str(info.get("detail") or "")[:300], "params": params, "group": "model-retry"}
 
 
+ENDED_KEYS = {"length": "answerCut", "content_filter": "answerFiltered", "too_long": "contextTooLong"}
+
+
+def ended_notice(info):
+    """A turn whose answer is missing or cut off (the engine's "ended" event), as one line in the reader's
+    language. `ended` stays on the answer: what the page offers for it (go on, compact) follows from it."""
+    reason = str((info or {}).get("reason") or "empty")
+    return {"key": ENDED_KEYS.get(reason, "answerEmpty"), "detail": str(info.get("detail") or "")[:300], "ended": reason,
+            **({"params": {"limit": int(info["limit"])}} if info.get("limit") else {})}
+
+
 OPTION = re.compile(r"^\s*([ynar])(?:\s*/\s*\w+)?\s*(?::|—|–|-)\s*(.{6,})$", re.IGNORECASE)
 # "· call #12" after the tool's name, in whatever language the engine writes ("· Aufruf #12", "· lần gọi #12").
 CALL_ID = re.compile(r"\s*·\s*[^·#\n]{1,24}#\S+")

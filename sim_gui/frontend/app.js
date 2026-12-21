@@ -5748,6 +5748,9 @@
         case "withdraw":
           await stopRun();
           break;
+        case "compact-chat":
+          await extensionActions.compact();
+          break;
         case "retry-cancel":
           await rpc("retry_cancel", { id: state.current.id });
           break;

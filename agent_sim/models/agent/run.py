@@ -15,6 +15,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from agent_sim.models.base import BaseModel, load_prompt_from_model_dir
 from agent_sim.core import StreamEvent, get_settings, build_chat_extra_body, llm_api_key, is_openrouter_host
 from agent_sim.core.config import llm_base_url
+from agent_sim.core.subagents import too_long
 from agent_sim.core.llm_stream import (
     extract_prompt_cache_tokens,
     extract_tokens,
@@ -30,6 +31,23 @@ from agent_sim.rag import RAGManager
 from agent_sim.tools import get_agent_tools, get_planning_tools
 
 _MODEL_DIR = Path(__file__).resolve().parent
+
+
+# What the history keeps of a turn that ended without the answer it should have (the reader is told in
+# their own language).
+ENDED_NOTES = {
+    "empty": "[The answer is empty: the model wrote no text.]",
+    "content_filter": "[No answer: the model server's content filter withheld it.]",
+    "length": "[The answer was cut off at the model's output limit.]",
+    "too_long": "[No answer: the conversation is longer than the model's context.]",
+}
+HOW_ENDED = {"length": "length", "max_tokens": "length", "content_filter": "content_filter", "safety": "content_filter",
+             "refusal": "content_filter"}
+
+
+def _how_ended(message) -> str:
+    metadata = getattr(message, "response_metadata", None) or {}
+    return HOW_ENDED.get(str(metadata.get("finish_reason") or metadata.get("stop_reason") or "").lower(), "")
 
 
 async def _no_plan():
@@ -564,6 +582,12 @@ class AgentModel(BaseModel):
                 # (without them the server refuses a ToolMessage that answers no call)
                 # Preserve vendor reasoning and native call metadata on restored
                 # tool turns, as well as the call/result identifiers.
+                if m.invalid_tool_calls:
+                    # A chat saved before broken calls were answered (tool_call_parsing): the graph
+                    # would answer them now, in the middle of another turn.
+                    if not m.content and not m.tool_calls:
+                        continue
+                    m = m.model_copy(update={"invalid_tool_calls": []})
                 out.append(m.model_copy())
             elif isinstance(m, SystemMessage) and m.name == "context_summary":
                 # The static system prompt lives in the agent configuration;
@@ -591,6 +615,7 @@ class AgentModel(BaseModel):
         tool_trace: list[dict] | None = None,
         cancelled: bool = False,
         error: str | None = None,
+        ended: str = "",
     ) -> str:
         """Always produce a non-empty assistant message for ChatMemory.
 
@@ -606,19 +631,51 @@ class AgentModel(BaseModel):
                 if len(preview) > 180:
                     preview = preview[:180] + "…"
                 lines.append(f"- {name}: {preview}" if preview else f"- {name}")
-            final = "Task completed using tools:\n" + "\n".join(lines)
+            final = "Tools used in this turn:\n" + "\n".join(lines)
         if not final and plan.strip():
             plan_snip = plan.strip()
             if len(plan_snip) > 900:
                 plan_snip = plan_snip[:900] + "…"
-            final = f"Task completed.\nPlan followed:\n{plan_snip}"
-        if not final:
-            final = "Task completed."
+            final = f"The plan of this turn:\n{plan_snip}"
+        notes = [final] if final else []
         if cancelled:
-            final = final + "\n\n[Interrupted by user — partial results kept in memory.]"
+            notes.append("[Interrupted by user — partial results kept in memory.]")
         if error:
-            final = final + f"\n\n[Error: {error}]"
-        return final
+            notes.append(f"[Error: {error}]")
+        if ended:
+            notes.append(ENDED_NOTES[ended])
+        return "\n\n".join(notes) or ENDED_NOTES["empty"]
+
+    async def _make_room(self, exc: BaseException, messages: list, start: int, anchor) -> tuple[list, int] | None:
+        """The server refused the conversation for its length: what it holds is less than was believed.
+        The limit it names counts from here on, and the conversation is compacted for it. Returns the
+        messages to ask again with and where this turn's own begin; None when compaction is off, or
+        there is nothing it could make shorter."""
+        from agent_sim.core.subagents import named_limit
+        from agent_sim.core.summarize import GAUGE, acompact_messages, estimate_tokens
+
+        overhead = self._request_overhead()
+
+        def size(rows):
+            return GAUGE.scale(estimate_tokens(rows) + overhead)
+        limit = named_limit(exc) or max(4096, int(size(messages) * 0.8))
+        self._ctx_limit = min(self._ctx_limit, limit)
+        self.memory.set_context_limit(self._ctx_limit)
+        if not get_settings().context_compression_enabled:
+            return None
+        done = await self.memory.acompact(self._llm, force=True, trigger="auto", overhead=overhead)
+        whole = start and len(messages) >= start and messages[start - 1] is anchor
+        if done.compacted and whole:
+            kept = self._messages_to_langgraph()
+            messages, start = [*kept, *messages[start:]], len(kept)
+        if not (done.compacted and whole) or size(messages) > self._ctx_limit * 0.9:
+            # This turn's own steps take the room.
+            shorter = await acompact_messages(messages, model=self._llm, ctx_limit=self._ctx_limit, force=True, trigger="auto",
+                                              overhead=overhead)
+            if not shorter.compacted and not (done.compacted and whole):
+                return None
+            messages = shorter.messages
+        return messages, start
 
     def _keep_turn(self, messages: list, start: int, anchor, final: str) -> bool:
         """keep_turn_tools: the turn's own messages (tool calls, their results, the answer) join the
@@ -706,6 +763,7 @@ class AgentModel(BaseModel):
 
         full_content = ""
         think = ThinkStream()  # thinking and answer, split by <think> tags; think.answer is the answer
+        ended, written = "", 0  # how the last step's answer ended, and what was written before that step
 
         cancelled = False
 
@@ -720,45 +778,57 @@ class AgentModel(BaseModel):
         # Step 1: create plan
         plan = ""
         pending_steering_texts: list[str] = []
-        try:
-            async for event_type, data in until_stopped(self._create_plan(user_message) if self.planning else _no_plan(), control):
-                if control and control.cancel.is_set():
-                    cancelled = True
-                    break
-                if control:
-                    injected = await control.drain_inject()
-                    if injected:
-                        pending_steering_texts.extend(injected)
-                        from agent_sim.core.run_control import format_user_steering as _fus
-                        steering = _fus(injected)
-                        yield StreamEvent(type="tool_call", payload={"name": "user_steering", "args": {"source": "user"}})
-                        yield StreamEvent(type="tool_result", payload={"name": "user_steering", "content": steering})
-                if event_type == "chunk":
-                    yield StreamEvent(type="thinking", payload=data)
-                elif event_type == "tool_call":
-                    yield StreamEvent(type="tool_call", payload=data)
-                elif event_type == "tool_result":
-                    name = str((data or {}).get("name") or "tool")
-                    content = str((data or {}).get("content") or "")
-                    turn_tool_trace.append({"name": name, "content": content})
-                    if name != "recall_past_tools":
-                        current_cycle_tools.append({"name": name, "content": content})
-                    yield StreamEvent(type="tool_result", payload=data)
-                elif event_type == "stream":
-                    yield data
-                elif event_type == "result":
-                    plan = data
-                elif event_type == "usage":
-                    usage.merge(data)
+        made_room = False  # the conversation was compacted for a server that refused its length
+        while True:
+            try:
+                async for event_type, data in until_stopped(self._create_plan(user_message) if self.planning else _no_plan(), control):
+                    if control and control.cancel.is_set():
+                        cancelled = True
+                        break
                     if control:
-                        control.update_stats(in_tok=usage.input)
-            cancelled = cancelled or bool(control and control.cancel.is_set())
-            yield StreamEvent(type="thinking_done", payload="")
-        except Exception as e:
-            err = f"Planning failed: {e}"
-            self.memory.add_assistant(self._compose_memory_summary("", error=err))
-            yield StreamEvent(type="error", payload=err)
-            return
+                        injected = await control.drain_inject()
+                        if injected:
+                            pending_steering_texts.extend(injected)
+                            from agent_sim.core.run_control import format_user_steering as _fus
+                            steering = _fus(injected)
+                            yield StreamEvent(type="tool_call", payload={"name": "user_steering", "args": {"source": "user"}})
+                            yield StreamEvent(type="tool_result", payload={"name": "user_steering", "content": steering})
+                    if event_type == "chunk":
+                        yield StreamEvent(type="thinking", payload=data)
+                    elif event_type == "tool_call":
+                        yield StreamEvent(type="tool_call", payload=data)
+                    elif event_type == "tool_result":
+                        name = str((data or {}).get("name") or "tool")
+                        content = str((data or {}).get("content") or "")
+                        turn_tool_trace.append({"name": name, "content": content})
+                        if name != "recall_past_tools":
+                            current_cycle_tools.append({"name": name, "content": content})
+                        yield StreamEvent(type="tool_result", payload=data)
+                    elif event_type == "stream":
+                        yield data
+                    elif event_type == "result":
+                        plan = data
+                    elif event_type == "usage":
+                        usage.merge(data)
+                        if control:
+                            control.update_stats(in_tok=usage.input)
+                cancelled = cancelled or bool(control and control.cancel.is_set())
+                yield StreamEvent(type="thinking_done", payload="")
+                break
+            except Exception as e:
+                if too_long(e):
+                    if not made_room:
+                        made_room = True
+                        if await self._make_room(e, [], 0, None):
+                            yield self._limit_event(control)
+                            continue
+                    self.memory.add_assistant(self._compose_memory_summary("", ended="too_long"))
+                    yield StreamEvent(type="ended", payload={"reason": "too_long", "limit": self._ctx_limit, "detail": str(e)})
+                    return
+                err = f"Planning failed: {e}"
+                self.memory.add_assistant(self._compose_memory_summary("", error=err))
+                yield StreamEvent(type="error", payload=err)
+                return
 
         if cancelled:
             note = self._compose_memory_summary(
@@ -799,7 +869,7 @@ class AgentModel(BaseModel):
             from agent_sim.core.run_control import absorb_graph_messages
 
             input_state = cast(Any, {"messages": messages})
-            tool_error_restarts = 0
+            tool_error_restarts = repeats = 0
             while not cancelled:
                 restart = False
                 # Accumulate streaming tool-call argument fragments (write_file content, etc.)
@@ -846,6 +916,9 @@ class AgentModel(BaseModel):
 
                         if event_type == "messages":
                             msg, metadata = event_data
+                            if not isinstance(msg, AIMessage):
+                                continue  # what the graph itself adds is not the model's answer
+                            ended = _how_ended(msg) or ended
 
                             if usage.add(msg) and control:
                                 control.update_stats(in_tok=usage.input)
@@ -891,6 +964,7 @@ class AgentModel(BaseModel):
                                 if node_name == "tools":
                                     for kind, piece in think.tools_ran():
                                         yield StreamEvent(type=kind, payload=piece)
+                                    ended, written = "", len(think.answer.strip())
                                     # Next model step will generate a new tool call at index 0
                                     tool_args_acc.clear()
 
@@ -906,13 +980,16 @@ class AgentModel(BaseModel):
                                             {"name": name, "content": str(content)}, msg, "tool_call_id"))
                                 elif node_name in ("model", "agent"):
                                     for msg in update.get("messages", []):
-                                        if hasattr(msg, "tool_calls") and msg.tool_calls:
+                                        # A broken call is answered like any other (tool_call_parsing).
+                                        broken = getattr(msg, "invalid_tool_calls", None) or []
+                                        if getattr(msg, "tool_calls", None) or broken:
                                             for kind, piece in think.tool_calls_made():
                                                 yield StreamEvent(type=kind, payload=piece)
-                                            for tc in msg.tool_calls:
+                                            for tc in [*msg.tool_calls, *broken]:
+                                                args = tc["args"] if isinstance(tc["args"], dict) else {"arguments": str(tc["args"] or "")}
                                                 yield StreamEvent(
                                                     type="tool_call",
-                                                    payload=_with_call({"name": tc["name"], "args": tc["args"]}, tc, "id"),
+                                                    payload=_with_call({"name": tc["name"] or "unknown", "args": args}, tc, "id"),
                                                 )
                                             # Final tool_call emitted — clear so leftovers cannot glue
                                             tool_args_acc.clear()
@@ -976,12 +1053,37 @@ class AgentModel(BaseModel):
 
                 if control and control.cancel.is_set():
                     cancelled = True  # stopped while the model was silent, or its request waited to be repeated
+                if recover_exc is not None and not cancelled and too_long(recover_exc):
+                    room = None if made_room else await self._make_room(recover_exc, messages, turn_start, turn_anchor)
+                    if room is None:
+                        for kind, piece in think.finish():
+                            yield StreamEvent(type=kind, payload=piece)
+                        self.memory.add_assistant(self._compose_memory_summary(think.answer, tool_trace=turn_tool_trace, ended="too_long"))
+                        yield StreamEvent(type="ended", payload={"reason": "too_long", "limit": self._ctx_limit, "detail": str(recover_exc)})
+                        return
+                    made_room = True
+                    messages, turn_start = room
+                    turn_anchor = messages[turn_start - 1] if turn_start else None
+                    yield self._limit_event(control)
+                    agent = self._build_agent(self._execution_system())
+                    input_state = cast(Any, {"messages": messages})
+                    think.reset()
+                    tool_args_acc.clear()
+                    continue
                 if recover_exc is not None and not cancelled:
-                    from agent_sim.core.model_retry import gave_up
+                    from agent_sim.core.model_retry import apause, gave_up, reason_of
                     # The request was repeated already, after pauses (model_retry): starting
                     # the step again would only repeat all of that.
                     if tool_error_restarts >= 8 or gave_up(recover_exc):
                         raise recover_exc
+                    if reason_of(recover_exc) and len(think.answer.strip()) == written:
+                        # Busy after its reasoning began: nothing of the answer is out, so the
+                        # same request is sent again, after the usual pause.
+                        await apause(recover_exc, repeats)
+                        repeats += 1
+                        think.reset()
+                        tool_args_acc.clear()
+                        continue
                     err, messages = self._handle_leaked_tool_error(
                         recover_exc, messages, turn_tool_trace
                     )
@@ -1002,14 +1104,23 @@ class AgentModel(BaseModel):
             for kind, piece in think.finish():
                 yield StreamEvent(type=kind, payload=piece)
 
+            if cancelled:
+                ended = ""
+            elif len(think.answer.strip()) == written:
+                ended = ended or "empty"
+            elif ended != "length":
+                ended = ""
             final = self._compose_memory_summary(
                 think.answer,
                 plan=plan,
                 tool_trace=turn_tool_trace,
                 cancelled=cancelled,
+                ended=ended,
             )
             if cancelled:
                 yield StreamEvent(type="cancelled", payload=final)
+            elif ended:
+                yield StreamEvent(type="ended", payload={"reason": ended})
             if not self._keep_turn(messages, turn_start, turn_anchor, final):
                 self.memory.add_assistant(final)
             yield StreamEvent(type="done", payload=final)
@@ -1045,5 +1156,11 @@ class AgentModel(BaseModel):
             )
             self.memory.add_assistant(note)
             yield StreamEvent(type="error", payload=str(e))
+
+    def _limit_event(self, control) -> StreamEvent:
+        if control:
+            control.update_stats(ctx_limit=self._ctx_limit)
+        return StreamEvent(type="status", payload={"model": self._display_name, "ctx_limit": self._ctx_limit})
+
 
 MODEL_CLASS = AgentModel

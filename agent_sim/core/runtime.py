@@ -151,6 +151,12 @@ class ToolRuntimeMiddleware(AgentMiddleware):
     def _resolve_tool_request(self, request):
         self._refresh_mcp_tools()
         name = request.tool_call["name"]
+        wrong = self.__dict__.get("broken_calls", {}).get(request.tool_call.get("id"))
+        if wrong and request.tool_call.get("id") not in self.__dict__.get("cut_calls", ()):
+            result = ToolMessage(name=name, tool_call_id=request.tool_call["id"], status="error", content=wrong)
+            from agent_sim.core.session_history import record_tool_result
+            record_tool_result(result, name, {})
+            return request, result
         if request.tool_call.get("id") in self.__dict__.get("cut_calls", ()):
             # The model's reply ended at its output limit: this call's arguments may be cut short (a
             # file's first half), so it does not run.
@@ -204,12 +210,15 @@ class ToolRuntimeMiddleware(AgentMiddleware):
     def after_model(self, state, runtime):
         if state.get("messages"):
             self._refresh_mcp_tools()
-            from agent_sim.core.tool_call_parsing import recover_message_tool_calls
+            from agent_sim.core.tool_call_parsing import broken_calls_as_calls, recover_message_tool_calls
             original = state["messages"][-1]
             message = recover_message_tool_calls(original, self.catalog.tools.values())
+            message, wrong = broken_calls_as_calls(message)
+            # Of this reply only: some servers number the calls of every reply anew ("call_0").
+            self.__dict__.update(broken_calls=wrong, cut_calls=set())
             # A reply the server cut at the output limit: its tool calls are not run (see above).
             if (getattr(message, "response_metadata", None) or {}).get("finish_reason") == "length":
-                self.__dict__.setdefault("cut_calls", set()).update(
+                self.__dict__["cut_calls"].update(
                     call.get("id") for call in getattr(message, "tool_calls", None) or [] if call.get("id"))
             session_metrics.record_usage(message)
             from agent_sim.core.session_history import record_message

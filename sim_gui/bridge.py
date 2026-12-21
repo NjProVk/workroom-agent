@@ -3480,7 +3480,7 @@ class Bridge(QObject):
         session = self.session(args["id"])
         self.require_idle(session)
         last = session["messages"][-1] if session["messages"] else {}
-        if not (last.get("interrupted") or last.get("cancelled")):
+        if not (last.get("interrupted") or last.get("cancelled") or last.get("ended_as") == "length"):
             raise ValueError("The latest answer was not interrupted")
         with self.set_aside(session, "continue", cut=False):
             return self.continue_last(session, args)
@@ -3490,8 +3490,9 @@ class Bridge(QObject):
         request = next((row["text"] for row in reversed(session["messages"]) if row["role"] == "user"), "")
         partial = "\n\n".join(block["text"] for block in last.get("blocks", []) if block["type"] == "content")
         # The answer resumes in place, so the reader sees one reply instead of two fragments.
-        last["blocks"] = [block for block in last.get("blocks", []) if block["type"] != "error"]
-        for key in ("interrupted", "cancelled"):
+        last["blocks"] = [block for block in last.get("blocks", [])
+                          if block["type"] != "error" and block.get("key") not in {"answerCut", "contextTooLong"}]
+        for key in ("interrupted", "cancelled", "ended_as"):
             last.pop(key, None)
         last["complete"] = False
         prompt = request
@@ -3624,7 +3625,7 @@ class Bridge(QObject):
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted")
+                    "reverted", "ended_as")
 
     @classmethod
     def variant_of(cls, answer):
@@ -4303,13 +4304,14 @@ class Bridge(QObject):
                     QTimer.singleShot(wait * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_approval(sid, qid))
         if event["type"] == "ready":
             session["status"] = "idle" if session.pop("engine_only", False) or self.ready.is_warming(identifier) else "running"
+        if event["type"] in {"ready", "turn_finished"}:
             self.aside.pop(identifier, None)  # the model is asked now
         elif identifier in self.aside and event["type"] == "error":
             self.aside[identifier]["error"] = str(event.get("payload") or "")
-            return
         elif identifier in self.aside and event["type"] == "worker_exit":
             # The engine did not start: nothing was asked, so nothing is lost for it.
             aside = self.put_back(session)
+            self.network_failed.pop(identifier, None)
             self.notify("toast", aside.get("error") or self.settings.text("engineNotStarted"))
         if event["type"] in {"ready", "turn_finished", "worker_exit"}:
             self.fresh_sessions.discard(identifier)  # its first message reached the engine

@@ -117,6 +117,78 @@ def recover_message_tool_calls(message, tools):
                                       "additional_kwargs": {**message.additional_kwargs, "tool_call_recovered": True}})
 
 
+def plain_arguments(calls) -> None:
+    """In place, the raw calls of a server's answer: arguments sent as an object become the JSON text
+    the protocol has there."""
+    for call in calls or []:
+        function = call.get("function") if isinstance(call, dict) else None
+        if isinstance(function, dict) and isinstance(function.get("arguments"), (dict, list)):
+            function["arguments"] = json.dumps(function["arguments"], ensure_ascii=False)
+
+
+class CallPieces:
+    """The streamed pieces of calls as every server should send them: an id when the server gives
+    none, and the name once when it comes with every piece."""
+
+    def __init__(self):
+        self.calls = {}  # index -> {"id", "name", "own": the id is ours}
+
+    def feed(self, chunk):
+        pieces = getattr(chunk.message, "tool_call_chunks", None)
+        if not pieces:
+            return chunk
+        changed = []
+        for piece in pieces:
+            piece = dict(piece)
+            index, name, given = piece.get("index"), piece.get("name") or "", piece.get("id") or ""
+            call = self.calls.get(index)
+            if call is None or index is None or (given and not call["own"] and given != call["id"]):
+                call = {"id": given or "call_" + uuid.uuid4().hex[:24], "name": name, "own": not given}
+                if index is not None:
+                    self.calls[index] = call
+                piece["id"] = call["id"]
+            else:
+                if call["own"]:
+                    piece["id"] = None  # one id is enough, and ours is out already
+                if name and name == call["name"]:
+                    piece["name"] = None
+                else:
+                    call["name"] += name
+            changed.append(piece)
+        if changed == [dict(piece) for piece in pieces]:
+            return chunk
+        # The calls themselves are worked out from the pieces anew.
+        message = type(chunk.message)(**{**{name: getattr(chunk.message, name) for name in type(chunk.message).model_fields
+                                            if name not in {"tool_calls", "invalid_tool_calls", "type"}}, "tool_call_chunks": changed})
+        return type(chunk)(message=message, generation_info=chunk.generation_info)
+
+
+def broken_calls_as_calls(message):
+    """A call whose arguments are not a JSON object, made one with none, so that it gets an answer like
+    any other and the history holds nothing a server refuses. Returns the message and, by the call's id,
+    what was wrong with it: the model is told, and makes the call again itself."""
+    broken = getattr(message, "invalid_tool_calls", None)
+    if not broken:
+        return message, {}
+    calls, wrong = list(message.tool_calls or []), {}
+    for call in broken:
+        identifier, raw = call.get("id") or "call_" + uuid.uuid4().hex[:24], str(call.get("args") or "")
+        try:
+            json.loads(raw)
+            why = "it is JSON, but not an object with the arguments' names"
+        except ValueError as error:
+            why = str(error)
+        shown = raw if len(raw) <= 600 else f"{raw[:400]} … {raw[-200:]}"
+        wrong[identifier] = ("Error: the arguments of this call are not a valid JSON object "
+                             f"({why}). No action was executed. They were:\n{shown}\n"
+                             "Make the call again with the arguments as one JSON object: double quotes around names and texts, a "
+                             'backslash inside a text written as \\\\, a quote as \\", a line break as \\n, no trailing comma and '
+                             "nothing around the object.")
+        calls.append({"name": call.get("name") or "unknown", "args": {}, "id": identifier, "type": "tool_call"})
+    extra = {key: value for key, value in message.additional_kwargs.items() if key != "tool_calls"}
+    return message.model_copy(update={"tool_calls": calls, "invalid_tool_calls": [], "additional_kwargs": extra}), wrong
+
+
 class ToolCallStreamRepair:
     """Keep tool markup out of the prose stream, then emit native tool deltas."""
     def __init__(self, tools):

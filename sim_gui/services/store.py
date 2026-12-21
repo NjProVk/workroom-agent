@@ -445,6 +445,10 @@ def apply_event(session: dict, event: dict) -> None:
                 block["params"] = payload["params"]
             if payload.get("group"):
                 block["group"] = str(payload["group"])
+            if payload.get("ended"):
+                messages[-1]["ended_as"] = str(payload["ended"])  # why there is no answer, or only its beginning
+                if payload["ended"] == "too_long":
+                    messages[-1]["interrupted"] = True
             # One of a group (each try of a waiting request) takes the place of the one before it.
             if block.get("group") and blocks and blocks[-1].get("type") == "notice" and blocks[-1].get("group") == block["group"]:
                 blocks[-1] = block
@@ -465,5 +469,5 @@ def apply_event(session: dict, event: dict) -> None:
         # A turn the user stopped says so by itself: the engine's note for its memory ("Task completed.
         # [Interrupted by user ...]", in English) is not its answer.
         if not any(b["type"] == "content" for b in blocks) and payload and not any(b["type"] == "tool" for b in blocks) \
-                and not messages[-1].get("cancelled"):
+                and not messages[-1].get("cancelled") and not messages[-1].get("ended_as"):
             blocks.append({"type": "content", "text": str(payload)})

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from email.utils import parsedate_to_datetime
+import re
 import time
 
 # Seconds before each repeat, by what the server said.
@@ -24,11 +25,36 @@ BUSY_CODES = {408, 409, 500, 502, 503, 504, 520, 522, 524, 529}
 SLICE = 0.25
 
 
+# Refusals of the request as it is: a wrong key, no money, no such model, no access, too large.
+FINAL_CODES = {400, 401, 402, 403, 404, 413, 422}
+NO_MONEY = re.compile(r"insufficient[_ ](?:quota|balance|credits?|funds)|billing_hard_limit|billing_not_active", re.I)
+# A 400 about what the model wrote, not about the request: written anew it may pass (Groq).
+WRITTEN_WRONG = re.compile(r"tool_use_failed|failed_generation|failed to (?:call a function|parse)", re.I)
+
+
+def no_money(exc) -> bool:
+    """The account is empty: often told of as 429, which waiting does not cure."""
+    body = _error_body(exc) or {}
+    return bool(NO_MONEY.search(" ".join(str(body.get(key) or "") for key in ("code", "type", "message")) or str(exc)))
+
+
+def final(exc: BaseException) -> bool:
+    """A model server's refusal that the same request would only get again."""
+    from agent_sim.core.tool_errors import is_stream_failure
+    if not (is_stream_failure(exc) or any(cls.__name__ == "ModelError" for cls in type(exc).__mro__)):
+        return False
+    if WRITTEN_WRONG.search(str(exc)):
+        return False
+    return no_money(exc) or _status(exc) in FINAL_CODES
+
+
 def reason_of(exc: BaseException) -> str | None:
     """rate_limit, busy or unreachable; None for errors a repeat cannot fix."""
     names = {cls.__name__ for cls in type(exc).__mro__}
     if names & {"APITimeoutError", "ModelTimeoutError"}:
         return None  # the model is slow, not refusing: the turn's own handling decides
+    if final(exc):
+        return None
     code = _status(exc)
     if code == 429 or "RateLimitError" in names or "ModelRateLimitError" in names:
         return "rate_limit"
@@ -193,7 +219,7 @@ def pause(exc, attempt: int) -> None:
 
 
 def gave_up(exc: BaseException) -> bool:
-    if getattr(exc, "agent_sim_gave_up", None) is not None:
+    if getattr(exc, "agent_sim_gave_up", None) is not None or final(exc):
         return True
     # A rejected Claude history is not a failed tool. The HTTP adapter already
     # had its one chance to repair the request before the graph saw this error.

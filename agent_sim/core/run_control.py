@@ -36,6 +36,8 @@ class RunControl:
     runtime_command_handler: Callable[[str], str | None] | None = field(default=None, repr=False)
     # Told when a model request waits to be repeated (model_retry): the server's limit or trouble.
     on_model_retry: Callable[[dict], None] | None = field(default=None, repr=False)
+    # Told once when the model does not take a field of the request the user set (chat_client).
+    on_field_refused: Callable[[str], None] | None = field(default=None, repr=False)
     _tool_calls: dict = field(default_factory=dict, repr=False)
     _tool_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)
@@ -208,7 +210,14 @@ def absorb_graph_messages(messages: list, event_data: object) -> None:
                 # Compaction replaced the whole history; what follows is the new one.
                 messages.clear()
             elif isinstance(msg, BaseMessage):
-                messages.append(msg)
+                # The same message once more is its corrected form (a call recovered from the text, or
+                # a broken one made whole): it takes the place of the first, as in the graph itself.
+                same = next((index for index in range(len(messages) - 1, max(-1, len(messages) - 12), -1)
+                             if msg.id and messages[index].id == msg.id), None)
+                if same is None:
+                    messages.append(msg)
+                else:
+                    messages[same] = msg
 
 
 def apply_user_steering(

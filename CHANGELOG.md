@@ -53,6 +53,19 @@ All notable changes to Workroom Agent are listed here. The format follows
   long chat the place read stays when the side panel opens or the window changes its width.
 - Text selected in an answer while it is written no longer leaves the answer cut off.
 - In a narrow window the buttons of your own message are under it, all in view.
+- A tool call with a mistake in its JSON (a Windows path with single backslashes, a comma too many) is
+  answered with what is wrong, and the model makes it again; nothing of it is glued to later answers.
+  Calls without an id, with the name in every piece or with their arguments as an object work too.
+- An answer that is empty, withheld by a content filter or cut off at the output limit says so instead
+  of “Task completed.”; one that was cut off can be continued.
+- A refusal that a repeat cannot cure (a wrong key, an unknown model, an empty balance) is one request
+  and one message, not nine. Trouble the server tells of in the middle of a stream, or after “Stop
+  thinking”, is waited out like any other.
+- A chat longer than the server really holds: the limit is taken from its refusal and the chat is
+  compacted once; with automatic compaction off, the answer says so and has a button to compact.
+- After a compaction, a model that takes a system message only at the beginning (Qwen3.5) goes on.
+- A parameter from Settings the model refuses (such as temperature) is left out, and the chat says so
+  once.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the

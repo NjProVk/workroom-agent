@@ -5,6 +5,7 @@ from agent_sim.core.i18n import t
 
 import asyncio
 import json
+import re
 import threading
 import uuid
 from contextvars import ContextVar
@@ -74,7 +75,24 @@ def _text_of(content) -> str:
 
 # A request the server refused for being longer than the model's context, in the words servers use.
 TOO_LONG = ("context length", "context_length", "maximum context", "context window", "prompt is too long",
-            "input is too long", "too many tokens", "reduce the length")
+            "input is too long", "too many tokens", "reduce the length", "context size", "context_size",
+            "maximum number of tokens allowed")
+# The limit such a refusal names, in the words servers use.
+LIMITS = [re.compile(words, re.I) for words in (
+    r"maximum context length (?:is|of) (\d[\d,._]*)", r"(?:available )?context (?:size|window|length)\D{0,40}?(\d[\d,._]*)",
+    r"tokens? > (\d[\d,._]*)", r"maximum number of tokens allowed\D{0,10}(\d[\d,._]*)", r"[\"']n_ctx[\"']: ?(\d+)",
+    r"(?:limit|maximum)(?: is| of|:)? (\d[\d,._]*) tokens")]
+
+
+def named_limit(error) -> int | None:
+    """The number of tokens the server says it holds, from its refusal of a longer request."""
+    for words in LIMITS:
+        found = words.search(str(error))
+        if found:
+            limit = int(re.sub(r"\D", "", found[1]))
+            if limit >= 512:
+                return limit
+    return None
 
 
 def too_long(error) -> bool:
