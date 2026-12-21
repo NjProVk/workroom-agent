@@ -451,11 +451,14 @@
     yesterday.setDate(today.getDate() - 1);
     if (date.toDateString() === today.toDateString()) return t("today");
     if (date.toDateString() === yesterday.toDateString()) return t("yesterday");
-    const language = state.settings.language || "en";
-    if (!dateFormats.has(language))
-      dateFormats.set(language, new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }));
-    return dateFormats.get(language).format(date);
+    const language = state.settings.language || "en", key = language + yearKey(date);
+    if (!dateFormats.has(key))
+      dateFormats.set(key, new Intl.DateTimeFormat(language, { day: "numeric", month: "short", ...yearOf(date) }));
+    return dateFormats.get(key).format(date);
   }
+  /* A date of another year says its year. */
+  const yearKey = (date) => (date.getFullYear() === new Date().getFullYear() ? "" : ":y");
+  const yearOf = (date) => (yearKey(date) ? { year: "numeric" } : {});
 
   /* "14:32" beside a message (with the day when it is not today); an answer adds how long it
      took. Settings -> Appearance can hide it; older chats have no times. */
@@ -466,10 +469,10 @@
     if (state.settings.show_message_time !== false && date && !Number.isNaN(date.getTime())) {
       const language = state.settings.language || "en";
       const today = date.toDateString() === new Date().toDateString();
-      const key = language + (today ? ":t" : ":d");
+      const key = language + (today ? ":t" : ":d" + yearKey(date));
       if (!timeFormats.has(key))
         timeFormats.set(key, new Intl.DateTimeFormat(language, today ? { hour: "2-digit", minute: "2-digit" }
-          : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+          : { day: "numeric", month: "short", ...yearOf(date), hour: "2-digit", minute: "2-digit" }));
       const shown = timeFormats.get(key).format(date), ended = answer ? endTime(message) : "";
       // From when to when an answer was written, within a minute only once.
       parts.push(ended && ended !== clock(date, false) ? `${shown} → ${ended}` : shown);
@@ -490,10 +493,10 @@
   function clock(date, seconds, dated = false) {
     const language = state.settings.language || "en";
     const day = dated && date.toDateString() !== new Date().toDateString();
-    const key = [language, seconds, day].join(":");
+    const key = [language, seconds, day && "d" + yearKey(date)].join(":");
     if (!clocks.has(key))
       clocks.set(key, new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}),
-        ...(day ? { day: "numeric", month: "short" } : {}) }));
+        ...(day ? { day: "numeric", month: "short", ...yearOf(date) } : {}) }));
     return clocks.get(key).format(date);
   }
   /* When an answer's last words were written (Settings -> Appearance -> Message times). */
@@ -1225,6 +1228,7 @@
     duration,
     time: messageTime,
     number: formatNumber,
+    moment: (seconds) => clock(new Date(seconds * 1000), false, true),
     endTime,
     callTime,
     tick: tickCalls,
@@ -1300,7 +1304,7 @@
     article.classList.add("search-flash");
     setTimeout(() => article.classList.remove("search-flash"), 2400);
   }
-  const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
+  const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),

@@ -36,6 +36,15 @@ window.ChatCosts = (function chatCosts() {
       return (session?.stats?.provider || state.settings.api_provider) === "openrouter" || host.includes("openrouter.ai");
     }
 
+    /* Whether the chat's answers came from OpenRouter: by the server it went on with, not by the one
+       in Settings now, which its next request goes to (openRouterChat). */
+    function answeredByOpenRouter(message, session) {
+      if (message.usage?.provider) return true;
+      const host = String(session?.options?.ollama_host || "").toLowerCase();
+      if (host) return host.includes("openrouter.ai");
+      return openRouterChat(session);
+    }
+
     /* The model's companies with their prices, or null until they are in (asked here, once). */
     function endpoints(model) {
       model = String(model || "").trim();
@@ -78,7 +87,7 @@ window.ChatCosts = (function chatCosts() {
       const usage = message?.usage;
       if (!usage) return null;
       if (typeof usage.cost === "number") return { usd: usage.cost, exact: true };
-      if (!openRouterChat(session)) return null;
+      if (!answeredByOpenRouter(message, session)) return null;
       const range = prices(answerModel(message, session), usage.provider);
       if (!range) return null;
       const rows = usage.cache?.rows || [];
@@ -93,11 +102,13 @@ window.ChatCosts = (function chatCosts() {
     }
 
     /* The chat's answers together, the main agent's and its subagents' (OpenRouter counts both in
-       each answer's price); estimated: some answers' prices were worked out. */
+       each answer's price), with the earlier variants of an answer and those cut off the chat, which
+       were paid for too; estimated: some answers' prices were worked out. */
     function chatCost(session = state.current) {
       let usd = 0, counted = 0, estimated = false;
-      for (const message of session?.messages || []) {
-        if (message.role !== "assistant") continue;
+      const answers = (session?.messages || []).filter((message) => message.role === "assistant")
+        .flatMap((message) => [message, ...(message.variants || []).map((row) => ({ model: message.model, model_id: message.model_id, ...row }))]);
+      for (const message of [...answers, ...(session?.cut_answers || [])]) {
         const cost = answerCost(message, session);
         if (!cost) continue;
         usd += cost.usd;

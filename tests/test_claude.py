@@ -300,7 +300,7 @@ def test_claude_recovery_is_bounded_and_ignores_unrelated_400(cached_worker, bin
         with pytest.raises(Exception, match="bound to a different conversation" if binding else "Bad model ID") as caught:
             model.invoke(history)
     assert len(calls) == expected
-    assert model_retry.gave_up(caught.value) is binding
+    assert model_retry.gave_up(caught.value)  # any 400: the turn's loop does not send it again
     if binding:
         assert calls[1]["messages"][1]["content"] == [{"type": "text", "text": "answer"}]
         assert calls[1]["thinking"] == calls[0]["thinking"]

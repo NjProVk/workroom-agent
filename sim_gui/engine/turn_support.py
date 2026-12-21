@@ -116,7 +116,7 @@ def retry_notice(info):
     if info.get("gave_up"):
         key, params = "modelRetryGaveUp", {"attempts": info.get("attempt", 0)}
     elif info.get("long"):
-        key, params = "modelRetryLong", {"until": info.get("until", "")}
+        key, params = "modelRetryLong", {name: info[name] for name in ("until", "until_at") if info.get(name)}
     else:
         key = RETRY_KEYS.get(info.get("reason"), "modelRetryBusy")
         params = {name: info.get(name, 0) for name in ("wait", "attempt", "attempts")}

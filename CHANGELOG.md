@@ -74,6 +74,13 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A goal is checked while a command runs in the background (a development server never ends); only
   subagents are waited for. A verdict whose reason holds braces is read right.
 - A queue's task or a webhook's run stopped while its engine starts no longer holds up what follows.
+- A chat's cost and the statistics count every answer that was paid for: the earlier variants of an
+  answer and those cut off by an edit. A chat that ran on your own computer shows no price when
+  OpenRouter is in Settings now.
+- A date of another year says its year, a limit that ends tomorrow names the day, and the turn
+  timeline no longer shows “1 min 60 s”.
+- A long chat takes less of the window's time while an answer is written: its outline is drawn only when
+  it changes.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the

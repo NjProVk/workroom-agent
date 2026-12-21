@@ -30,14 +30,15 @@
     return number(amount);
   };
   function length(seconds) {
-    const value = Math.max(0, seconds);
-    if (value < 10) return number(value, 1) + " " + text("seconds");
-    if (value < 60) return number(Math.round(value)) + " " + text("seconds");
+    if (seconds < 10) return number(Math.max(0, seconds), 1) + " " + text("seconds");
+    // Rounded whole first: 119.6 s are 2 min, not 1 min 60 s.
+    const value = Math.round(seconds), total = Math.round(seconds / 60);
+    if (value < 60) return number(value) + " " + text("seconds");
     if (value < 3600) {
-      const minutes = Math.floor(value / 60), rest = Math.round(value % 60);
+      const minutes = Math.floor(value / 60), rest = value % 60;
       return minutes + " " + text("minutes") + (rest ? " " + rest + " " + text("seconds") : "");
     }
-    const hours = Math.floor(value / 3600), minutes = Math.round((value % 3600) / 60);
+    const hours = Math.floor(total / 60), minutes = total % 60;
     return hours + " " + text("hours") + (minutes ? " " + minutes + " " + text("minutes") : "");
   }
   function offset(seconds) {

@@ -102,6 +102,18 @@ window.Workbench = (function workbench() {
       cancelAnimationFrame(outlineFrame);
       outlineFrame = requestAnimationFrame(drawOutline);
     }
+    /* The marks of a message, worked out once for as long as it stays the same message: a finished
+       one does, and a long chat has thousands of them. */
+    const known = new WeakMap();
+    function outlineOf(message) {
+      let found = known.get(message);
+      if (!found || !message.complete && message.role === "assistant" || found.bookmark !== !!message.bookmark) {
+        found = { bookmark: !!message.bookmark, marks: marksOf(message) };
+        known.set(message, found);
+      }
+      return found;
+    }
+    let drawnFor = {}; // what the outline was last drawn for
     function drawOutline() {
       const strip = $("#chat-outline"), scroller = $("#conversation-scroll");
       const messages = state.current?.messages || [];
@@ -110,13 +122,19 @@ window.Workbench = (function workbench() {
       if (!shown) return;
       const total = Math.max(1, scroller.scrollHeight);
       const top = scroller.offsetTop, height = scroller.clientHeight;
+      const marked = messages.filter((message) => outlineOf(message).marks.length);
+      // While an answer grows, the marks move by less than a pixel with each piece of it: drawn anew
+      // when there is something to see, or when the answer has ended.
+      const key = [state.current.id, state.current.status, top, height, scroller.clientWidth, document.documentElement.lang,
+        ...marked.map((message) => message.id + outlineOf(message).marks)].join();
+      if (key === drawnFor.key && Math.abs(total - drawnFor.total) * height < 2 * total) return;
+      drawnFor = { key, total };
       strip.style.top = top + "px";
       strip.style.height = height + "px";
       const rows = [];
-      for (const message of messages) {
-        const marks = marksOf(message);
-        if (!marks.length) continue;
-        const article = document.querySelector(`#messages [data-message="${CSS.escape(message.id)}"]`);
+      for (const message of marked) {
+        const { marks } = outlineOf(message);
+        const article = host.messageNode(message.id);
         if (!article) continue;
         const at = Math.min(97, Math.max(1, (100 * article.offsetTop) / total));
         const kind = ["error", "goal", "bookmark", "user"].find((name) => marks.includes(name));

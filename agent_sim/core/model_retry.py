@@ -152,8 +152,11 @@ def plan(exc, attempt: int, now: float | None = None) -> dict | None:
         return {**info, "attempt": attempt, "gave_up": True}
     asked = asked_wait(exc, now)
     if asked is not None and asked > LONGEST_WAIT:
-        until = time.localtime((time.time() if now is None else now) + asked)
-        return {**info, "long": True, "until": time.strftime("%H:%M", until), "seconds": round(asked)}
+        now = time.time() if now is None else now
+        until = time.localtime(now + asked)
+        today = until[:3] == time.localtime(now)[:3]
+        return {**info, "long": True, "until": time.strftime("%H:%M" if today else "%Y-%m-%d %H:%M", until), "until_at": now + asked,
+                "seconds": round(asked)}
     wait = waits[attempt] if asked is None else min(max(asked, 1.0), LONGEST_WAIT)
     return {**info, "wait": round(wait)}
 

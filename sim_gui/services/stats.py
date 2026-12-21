@@ -5,7 +5,8 @@ Only what each answer already keeps is read: its time ("at"), how long the turn 
 and what the server counted ("usage": read, written, model calls, the cache, and on OpenRouter the
 price, "cost", in dollars). Answers from before these figures were kept count for time only; a price
 is counted only where OpenRouter gave it (no estimate here). The main agent's turns are counted; subagents' own
-conversations are not.
+conversations are not. An answer written again, or cut off with the message it replied to, was read,
+written and paid for all the same: the earlier variants and the chat's "cut_answers" count too.
 """
 from __future__ import annotations
 
@@ -18,6 +19,30 @@ def when(text):
     except (TypeError, ValueError):
         return None
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def cut_rows(answers):
+    """What the figures need of answers that leave a chat, their variants included."""
+    rows = []
+    for answer in answers:
+        for row in (answer, *(answer.get("variants") or [])):
+            if answer.get("role") == "assistant" and row.get("usage"):
+                usage = {**row["usage"]}
+                if isinstance(usage.get("cache"), dict):  # one row a call: its sums are enough
+                    cached, fresh = cache_of(usage)
+                    usage["cache"] = {"cached": cached, "fresh": fresh, "lost": usage["cache"].get("lost") or 0}
+                rows.append({"usage": usage, **{key: row.get(key) or answer.get(key) for key in ("at", "elapsed", "model", "model_id")}})
+    return rows
+
+
+def answers_of(session):
+    """Every answer the chat had written: the shown ones, their variants and those cut off."""
+    for message in session.get("messages") or []:
+        if message.get("role") == "assistant":
+            yield message
+            for row in message.get("variants") or []:
+                yield {**row, "id": message.get("id"), "model": row.get("model") or message.get("model")}
+    yield from session.get("cut_answers") or []
 
 
 def cache_of(usage):
@@ -49,9 +74,7 @@ def compute(sessions, days=30, today=None, top=10, day=None):
     for session in sessions:
         counted = False
         fallback_model = str((session.get("stats") or {}).get("model") or "")
-        for index, message in enumerate(session.get("messages") or []):
-            if message.get("role") != "assistant":
-                continue
+        for message in answers_of(session):
             moment = when(message.get("at"))
             if moment is None or moment.astimezone() < start:
                 continue

@@ -502,12 +502,7 @@ window.Transcript = (() => {
           view.language !== document.documentElement.lang ||
           view.markdownKey !== (options.markdownKey ? options.markdownKey() : "")
         ) {
-          const selection = window.getSelection();
-          if (
-            selection &&
-            !selection.isCollapsed &&
-            node.contains(selection.anchorNode)
-          ) {
+          if (selected && node.contains(selected)) {
             putOff = true;
             options.defer?.();
             return;
@@ -538,6 +533,7 @@ window.Transcript = (() => {
       } else {
         let label = block.key ? t(block.key) : block.text || "";
         // Numbers the words take: how long a waiting request waits, which try it is.
+        if (block.params?.until_at && options.moment) label = label.replaceAll("{until}", options.moment(block.params.until_at));
         if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
         const text = label + (block.key && block.detail ? " — " + block.detail : "");
         if (act) markup(node, `${escape(text)} <button class="btn small" data-action="${act[0]}">${escape(t(act[1]))}</button>`);
@@ -921,13 +917,20 @@ window.Transcript = (() => {
     }
 
     let putOff = false; // a block with selected text in it was left as it is, for now
+    let selected = null; // where the selected text begins, when there is any
     function update(container, messages, context) {
+      // Asked before anything is changed: afterwards the answer would need the whole chat laid out.
+      const selection = window.getSelection();
+      selected = selection && !selection.isCollapsed ? selection.anchorNode : null;
       let records = cache.get(container);
       if (!records) {
         records = new Map();
         cache.set(container, records);
       }
       const nodes = [];
+      // The same for every message: worked out once, as a long chat has thousands of them.
+      const common = [context.id, context.name, context.editable, context.forkable, context.bookmarks, !!context.speech,
+        context.agent || "", !!context.writable, document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
       for (const message of messages) {
         let article = records.get(message.id);
         if (!article || article._role !== message.role) {
@@ -953,9 +956,8 @@ window.Transcript = (() => {
           }
           records.set(message.id, article);
         }
-        const display = [context.id, context.name, context.editable, context.forkable, context.bookmarks, context.continuation === message.id,
-          !!context.speech, context.speaking === message.id, context.agent || "", !!context.writable, context.retry === message.id,
-          document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
+        const display = common + (context.continuation === message.id ? "|last" : "") + (context.speaking === message.id ? "|read" : "") +
+          (context.retry === message.id ? "|retry" : "");
         if (!message.complete || article._message !== message || article._display !== display) {
           article.classList.toggle("bookmarked", !!message.bookmark);
           article.classList.toggle("pinned", !!message.pinned);
@@ -970,7 +972,8 @@ window.Transcript = (() => {
       const live = new Set(messages.map((message) => message.id));
       for (const key of records.keys()) if (!live.has(key)) records.delete(key);
     }
-    return { update, toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
+    return { update, node: (container, id) => cache.get(container)?.get(id),
+      toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
   }
   return { create, toolIcon, commandPurpose, markup, reconcile, stableBoundary };
 })();

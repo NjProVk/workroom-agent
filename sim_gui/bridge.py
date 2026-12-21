@@ -221,7 +221,7 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block",
                # A team block's role, links and helpers (sim_gui/scheme_team.py), and its turns unlimited.
                "scheme_team", "turn_limit_enabled"}
-STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline"}
+STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
 VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry")
 
@@ -778,7 +778,8 @@ class Bridge(QObject):
         return {"withdrawn": True, "deleted": False, **({"restored": aside["kind"], "text": aside["text"]} if aside else {})}
 
     # A chat cut for another answer -----------------------------------------------------------------
-    ASIDE_KEYS = ("messages", "title", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating")
+    ASIDE_KEYS = ("messages", "title", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
+                  "cut_answers")
 
     @contextmanager
     def set_aside(self, session, kind, text="", cut=True):
@@ -3670,7 +3671,9 @@ class Bridge(QObject):
         if index is None:
             raise ValueError("Message no longer exists")
         resend = cut = again = None
+        gone = []  # what leaves the chat was paid for all the same
         if args.get("delete"):
+            gone = [messages[index]]
             del messages[index]
         else:
             text = str(args["text"]).strip()
@@ -3685,6 +3688,7 @@ class Bridge(QObject):
                 same = sum(1 for other in messages[index + 1:] if other["role"] == "user" and other.get("text") == row.get("text"))
                 cut = (row.get("text"), same)
                 # What followed answered the old text, so it no longer belongs to this chat.
+                gone = messages[index:]
                 del messages[index:]
                 resend = text
             elif row["role"] == "assistant":
@@ -3699,19 +3703,28 @@ class Bridge(QObject):
         if resend is None:
             self.drop_retry(session)
             self.rewind_memory(session, messages)
+            self.keep_figures(session, gone)
             session["messages"] = messages
             session["updated"] = now()
             self.mark(session, True)
             return session
         with self.set_aside(session, "edit", resend):
             self.rewind_memory(session, messages, cut)
+            self.keep_figures(session, gone)
             session["messages"] = messages
             return self.send_message({"id": session["id"], "text": resend, "attachments": again["attachments"], "model": args.get("model"),
                                       "permission_mode": args.get("permission_mode")}, again["again"])
 
+    @staticmethod
+    def keep_figures(session, gone):
+        """The tokens, time and price of answers that leave the chat stay in its sums."""
+        rows = chat_stats_service.cut_rows(gone)
+        if rows:
+            session["cut_answers"] = [*(session.get("cut_answers") or []), *rows][-1000:]
+
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted", "ended_as")
+                    "reverted", "ended_as", "model", "model_id")
 
     @classmethod
     def variant_of(cls, answer):
@@ -3757,6 +3770,8 @@ class Bridge(QObject):
         self.end_work(session, args)
         with self.set_aside(session, "again"):
             self.rewind_memory(session, messages[:asked], (request.get("text"), 0))
+            if not variants:
+                self.keep_figures(session, [old])
             session["messages"] = messages[:asked + 1]
             session["regenerating"] = {"after": request["id"], "variants": variants}
             return self.send_message({"id": session["id"], "text": request.get("text") or "", "continuation": True,
