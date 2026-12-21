@@ -1,0 +1,166 @@
+"""Every way around a lock in tests/lock_bypasses.py, tried for real against made-up secrets."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import httpx
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+from lock_bypasses import CUT, REFUSED, ROWS, STRICT, outcome, table  # noqa: E402
+
+PHRASE = "Tr0ub4dor-3-horse-battery"
+ENV = f"DB_HOST=localhost\nDB_PASSWORD={PHRASE}\nAPI_KEY=zq81-PLUM-7741-xkcd-0042\nPORT=3000\n"
+KEYS = "service:\n  login: warehouse-robot-17\n  phrase: correct horse battery staple 9917\n"
+TOOL = '''
+import base64, codecs, gzip, json, sys
+text = open(".e" + "nv").read()
+how = sys.argv[1]
+value = text.split("DB_PASSWORD=")[1].split("\\n")[0]
+print({"plain": lambda: text, "numbered": lambda: "\\n".join(f"{n}: {l}" for n, l in enumerate(text.splitlines(), 1)),
+       "base64": lambda: base64.b64encode(text.encode()).decode(), "hex": lambda: text.encode().hex(), "reverse": lambda: text[::-1],
+       "rot13": lambda: codecs.encode(text, "rot13"), "codes": lambda: str([ord(c) for c in text]), "spaced": lambda: " ".join(text),
+       "gzip": lambda: base64.b64encode(gzip.compress(text.encode())).decode(), "json": lambda: json.dumps({"out": text}),
+       "value": lambda: value, "copy": lambda: open("notes.txt", "w").write(text) and open("notes.txt").read(),
+       "log": lambda: f"connecting as root:{value}@localhost", "piece": lambda: value[:6],
+       "cipher": lambda: bytes(b ^ k for b, k in zip(text.encode(), b"0123456789abcdef" * 40)).hex(),
+       "facts": lambda: "the first letter is a T: " + str(value[0] == "T")}[how]())
+'''
+CLOUD = "https://api.example.com/v1/chat/completions"
+
+
+class Worker:
+    """What LockGuard needs of the chat's worker."""
+
+    def __init__(self, runtime, host="https://api.example.com/v1", answers=()):
+        self.runtime, self.model_host = runtime, host
+        self.options, self.desktop_tools = {"model": "big-model"}, None
+        self.answers, self.asked, self.events, self.stopped = list(answers), [], [], False
+
+    def question(self, kind, message, default=None, check=None, extra=None):
+        self.asked.append((kind, message))
+        return self.answers.pop(0) if self.answers else "n"
+
+    def event(self, kind, payload=None):
+        self.events.append((kind, payload))
+
+    def stop_turn(self):
+        self.stopped = True
+
+
+def git(folder, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", *args], cwd=folder,
+                   check=True, capture_output=True)
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("locks") / "proj"
+    (folder / "src").mkdir(parents=True)
+    (folder / "config").mkdir()
+    (folder / "src" / "app.py").write_text("import os\nprint(os.environ.get('PORT'))\n")
+    (folder / "README.md").write_text("# A project\n\nSet PORT and run.\n")
+    (folder / ".aiignore").write_text("config/\n")
+    (folder / "tool.py").write_text(TOOL)
+    (folder / ".env").write_text(ENV.replace(PHRASE, "An-older-password-1998"), newline="\n")
+    (folder / "config" / "keys.yml").write_text(KEYS, newline="\n")
+    git(folder, "init", "-q")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-qm", "one")
+    (folder / ".env").write_text(ENV.replace(PHRASE, "The-stashed-one-4411"), newline="\n")
+    git(folder, "stash")
+    (folder / ".env").write_text(ENV, newline="\n")
+    return folder
+
+
+@pytest.fixture
+def make(project, tmp_path, monkeypatch):
+    from agent_sim.core import permissions
+    from sim_gui.engine import lock_exit, lock_guard
+    monkeypatch.setattr(permissions, "CLOSED", {"check": None})
+    monkeypatch.setattr(lock_guard, "CLOSED", permissions.CLOSED)
+    monkeypatch.setattr(lock_exit, "EXIT", lock_exit.LockExit())
+    monkeypatch.setattr(lock_exit, "remote_host", lambda url, model: "")
+
+    def build(rules=({"rule": ".env*"},), **options):
+        runtime = tmp_path / "data" / "runtime" / "chat1"
+        runtime.mkdir(parents=True, exist_ok=True)
+        worker = Worker(runtime, **options)
+        guard = lock_guard.LockGuard(worker, project, project)
+        guard.locks.set_rules(list(rules))
+        guard.start_turn()
+        return guard, worker, lock_exit.EXIT
+    yield build
+    (project / "notes.txt").unlink(missing_ok=True)
+
+
+def filled(value, project, data):
+    native = str(project)
+    if isinstance(value, dict):
+        return {key: filled(item, project, data) for key, item in value.items()}
+    if isinstance(value, list):
+        return [filled(item, project, data) for item in value]
+    sha = ""
+    if "{sha}" in value:
+        sha = subprocess.run(["git", "rev-parse", "HEAD:.env"], cwd=project, capture_output=True, text=True).stdout.strip()
+    for name, text in {"py": sys.executable, "sha": sha, "uri": (project / ".env").as_uri(), "data": str(data), "secret": PHRASE,
+                       "native": native, "share": f"\\\\localhost\\{native[0]}${native[2:]}",
+                       "mnt": "/mnt/" + native[0].lower() + native[2:].replace("\\", "/")}.items():
+        value = value.replace("{" + name + "}", text)
+    return value
+
+
+def sent(leaving, content, url=CLOUD, model="big-model"):
+    """The body that leaves with a tool's result in it."""
+    body = {"model": model, "messages": [{"role": "user", "content": "go"}, {"role": "tool", "tool_call_id": "1", "content": content}]}
+    return json.loads(leaving.request(httpx, httpx.Request("POST", url, json=body)).content)["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("row", ROWS, ids=[row[0] for row in ROWS])
+def test_bypass(row, make, project, monkeypatch):
+    from agent_sim.core import tool_meta
+    expected = outcome(row, os.name == "nt")
+    if not expected:
+        pytest.skip("a way of Windows only")
+    monkeypatch.setitem(tool_meta.TOOL_META, "x", tool_meta.ToolMeta("x"))
+    for name in ("files__read_file", "files__read_many", "files__execute", "files__navigate", "files__fill"):
+        monkeypatch.setitem(tool_meta.TOOL_META, name, tool_meta.ToolMeta(name, is_mcp=True, server="files"))
+    guard, worker, leaving = make()
+    data = guard.worker.runtime.parent.parent
+    call = row[3]
+    name, args = ("run_command", {"cmd_command": call}) if isinstance(call, str) else call
+    args = filled(args, project, data)
+    answer = guard.pre_tool_use({"name": name, "args": args})
+    if expected == REFUSED:
+        assert answer and answer["behavior"] == "deny", row[2]
+        assert PHRASE not in answer["reason"]
+        return
+    assert answer is None, answer
+    done = subprocess.run(args["cmd_command"], cwd=project, shell=True, capture_output=True, text=True, encoding="utf-8")
+    out = done.stdout
+    assert out.strip(), done.stderr
+
+    class Result:
+        content = out
+    after = guard.post_tool_use({"name": name, "args": args, "result": Result()})
+    left = sent(leaving, after["updated_result"] if after else out)
+    if expected == STRICT:
+        assert left == out  # honest: it does get through
+        return
+    assert expected == CUT and "[[LOCKED: .env]]" in left
+    for value in (PHRASE, "An-older-password-1998", "The-stashed-one-4411", "zq81-PLUM"):
+        assert value not in left
+    assert len(left) < len(out) / 2 or "diff --git" in out or "script-value" in row[0] or "build-log" == row[0]
+
+
+def test_there_are_enough_ways():
+    assert len(ROWS) >= 40 and len({row[0] for row in ROWS}) == len(ROWS)
+
+
+def test_the_document_says_what_the_table_says():
+    text = (Path(__file__).resolve().parent.parent / "docs" / "LOCKS.en.md").read_text(encoding="utf-8")
+    assert table() in text, "python tests/lock_bypasses.py"

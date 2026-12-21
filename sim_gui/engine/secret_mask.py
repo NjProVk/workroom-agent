@@ -80,6 +80,22 @@ def local(url) -> bool:
     return address.is_loopback or address.is_private or address.is_link_local or address in SHARED_SPACE
 
 
+def cloud_tag(model) -> bool:
+    """Ollama runs a model tagged "cloud" (minimax-m2:cloud, gpt-oss:120b-cloud) on its own servers,
+    behind the address of the Ollama on this computer."""
+    tag = str(model or "").casefold().rpartition(":")[2]
+    return ":" in str(model or "") and (tag == "cloud" or tag.endswith("-cloud"))
+
+
+CLOUD_NAME = re.compile(r"(?i)^(?:[\w.-]+/)*(?:gpt-(?!oss|j\b|neo|2\b|sw3)|chatgpt|o[1345](?:-|$)|claude-|gemini-|grok-|sonar)")
+
+
+def cloud_name(model) -> bool:
+    """A name only a cloud model has, met at a local address: most likely a gateway that sends on."""
+    name = str(model or "")
+    return bool(CLOUD_NAME.match(name)) and not re.search(r"(?i)gguf|distill|\.bin$|\.safetensors$|[:-]q\d", name)
+
+
 def likely(value: str) -> bool:
     """A value given to a name such as PASSWORD that looks like a secret, not like code or a stand-in."""
     if value.isdigit() or NOT_A_SECRET.search(value) or value.startswith(("$", "{", "%")) or PLACEHOLDER.search(value):
@@ -139,8 +155,8 @@ class Mask:
             self.cache.clear()
         self.mode, self.words, self.patterns, self.salt = mode, literal, patterns, salt
 
-    def applies(self, url) -> bool:
-        return self.mode == "all" or (self.mode == "cloud" and not local(url))
+    def applies(self, url, model="") -> bool:
+        return self.mode == "all" or (self.mode == "cloud" and (not local(url) or cloud_tag(model) or cloud_name(model)))
 
     def name(self, secret: str) -> str:
         return hmac.new(self.salt, secret.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:8]
@@ -227,8 +243,7 @@ class Mask:
     def request(self, httpx, request):
         """(the request to send, the secrets hidden in it). None in place of the secrets: the
         request is not one to a model, or its model may see everything."""
-        if self.mode == "off" or request.method != "POST" or not request.url.path.rstrip("/").endswith(GENERATION_PATHS) \
-                or not self.applies(request.url):
+        if self.mode == "off" or request.method != "POST" or not request.url.path.rstrip("/").endswith(GENERATION_PATHS):
             return request, None
         try:
             body = json.loads(request.content) if request.content else None
@@ -236,6 +251,8 @@ class Mask:
             return request, None
         if not isinstance(body, dict) or "model" not in body:
             return request, None  # another service that happens to have such a path
+        if not self.applies(request.url, body["model"]):
+            return request, None
         masked, found = self.body(body)
         headers = {key: value for key, value in request.headers.items() if key.lower() not in ("content-length", "accept-encoding")}
         # The answer is read as it comes, so it must come uncompressed.

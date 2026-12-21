@@ -133,6 +133,8 @@ class Worker:
         self.lock = threading.RLock()
         self.shutting_down = False
         self.permission_context = None
+        self.locks = None  # Settings -> Locks (engine/lock_guard.py)
+        self.attended = True  # the user is there to answer a card (not a schedule, a webhook, a scheme)
         # The permission mode as the app knows it; the engine changes it too (a plan approved).
         self.mode_told = None
         self.subagent_managers = []
@@ -762,9 +764,10 @@ class Worker:
             return False
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
-        if kind in {"secret", "trifecta"}:
+        if kind in {"secret", "trifecta", "lock", "lock_again", "lock_rules"}:
             # A key on its way out by git (secret_guard), or a call that completes the chain a prompt
-            # injection needs (rule_of_two): what leaves this computer is gone for good.
+            # injection needs (rule_of_two): what leaves this computer is gone for good. A closed file
+            # (lock_guard) is opened by the user alone.
             return False
         if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
             return False
@@ -1084,6 +1087,12 @@ class Worker:
         if options.get("secret_guard", True):
             from sim_gui.engine.secret_guard import SecretGuard
             register_hook("pre_tool_use", SecretGuard(self, self.project).pre_tool_use)
+        # Settings -> Locks: files closed to the models, at the tool calls and where requests leave.
+        if options.get("locks_enabled"):
+            from sim_gui.engine.lock_guard import LockGuard
+            self.locks = LockGuard(self, self.project, self.home_project, self.extra_folders, options)
+            register_hook("pre_tool_use", self.locks.pre_tool_use)
+            register_hook("post_tool_use", self.locks.post_tool_use)
         # Settings -> Experimental: the rule of two (outside content, private data, a call out).
         if options.get("rule_of_two"):
             from sim_gui.engine.rule_of_two import RuleOfTwo
@@ -1603,6 +1612,8 @@ class Worker:
         from agent_sim import embed
         self.set_planning(planning)
         self.guard.start_turn()
+        if self.locks is not None:
+            await asyncio.to_thread(self.locks.start_turn, self.attended)
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
         self.turn_cost = {"usd": 0.0, "calls": 0}
         self.turn_provider = ""
@@ -1876,6 +1887,9 @@ class Worker:
                         get_settings().prompt_cache_marks = bool(command["cache_marks"])
                     self.compaction_keep(command.get("keep"))
                     self.mask_secrets(command.get("mask"))
+                    self.attended = command.get("attended", True) is not False
+                    if self.locks is not None:
+                        self.locks.sent_by_user(command.get("locks_sent"))
                     await self.use_slots(command.get("slots"))
                     self.guard.configure(command.get("guard"))
                     self.follow_language((command.get("guard") or {}).get("language"))

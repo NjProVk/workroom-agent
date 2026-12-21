@@ -672,12 +672,15 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
     plain_sync, plain_async = httpx.Client.send, httpx.AsyncClient.send
     from sim_gui.engine.secret_mask import MASK
     from sim_gui.engine import claude_messages
+    from sim_gui.engine.lock_exit import EXIT
 
     # Every request below goes out through these two: a model that is not to see the secrets gets
     # placeholders in their place, and its answer has the real values back before anything here
     # reads it (Settings -> Experimental).
+    # Before that, the content of closed files is taken out (Settings -> Locks), of every request.
     def sync_send(self, request, *args, **kwargs):
         sign(request)
+        request = EXIT.request(httpx, request, agent_key())
         request, hidden = MASK.request(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:
@@ -695,6 +698,8 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
 
     async def async_send(self, request, *args, **kwargs):
         sign(request)
+        if EXIT.on:
+            request = await asyncio.to_thread(EXIT.request, httpx, request, agent_key())
         request, hidden = MASK.request(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:

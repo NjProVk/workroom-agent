@@ -1,0 +1,534 @@
+"""Files, folders and patterns closed to the models (Settings -> Locks): the list and what it covers.
+
+A lock is a line written as in .gitignore with who may read what it covers: "ask" (a model of the
+user's own, once the user says yes), "own" (such a model without asking) or "nobody". A model on
+someone else's server never may. "programs": commands may use the file as they always did (a build
+reads its .env), only its content is kept from the model.
+
+The list is kept with the app's data, a file per project, where the agent's tools and commands do not
+reach (BUILT_IN). The project may add to it with .aiignore, and the ignore files other tools read count
+as well. Such a file only ever adds: every text of it that has been seen holds until the user agrees
+to the new one, so an agent that takes a line out, or puts an exception in, opens nothing.
+
+What cannot be read closes instead of opening: with a broken list everything in the project is closed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import functools
+import hashlib
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import re
+import secrets
+import socket
+import threading
+import time
+import unicodedata
+from urllib.parse import unquote
+
+from .settings import atomic_json
+
+OWN_FILE = ".aiignore"
+OTHERS = (".cursorignore", ".cursorindexingignore", ".aiexclude", ".geminiignore", ".clineignore", ".rooignore", ".codeiumignore",
+          ".aiderignore", ".augmentignore")
+WHO = ("own", "ask", "nobody")  # from the widest to the strictest
+RULES, TEXTS, WALKED = 2000, 50, 200_000
+# Folders whose files are other people's and too many to look through; a lock that names one still holds.
+UNWALKED = {".git", "node_modules", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache", ".gradle", ".hg", ".svn"}
+SUGGESTED = (".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "*.keystore", "*.jks", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
+             "secrets.*", "secret.*", "credentials.json", "credentials", ".npmrc", ".pypirc", ".netrc", ".git-credentials", "*.kdbx",
+             "service-account*.json", "terraform.tfstate*", "*.tfvars")
+NOT_SUGGESTED = re.compile(r"(?i)(?:example|sample|template|dist|defaults?)(?:\.[\w-]+)?$|\.pub$")
+NT = os.name == "nt"
+
+
+# A line of the list --------------------------------------------------------------------------
+def fold(text: str) -> str:
+    """Names are compared whatever their case, on every system: a disk that tells .ENV from .env is
+    no reason to leave one of them open."""
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+@functools.lru_cache(maxsize=8192)
+def compiled(line: str):
+    """(pattern, negated, whether only folders match) of a .gitignore line; None: it says nothing."""
+    text = line.rstrip("\r\n")
+    while text.endswith(" ") and not text.endswith("\\ "):
+        text = text[:-1]
+    if not text or text.startswith("#"):
+        return None
+    negated = text.startswith("!")
+    text = text[1:] if negated else text
+    text = text[1:] if text.startswith(("\\#", "\\!")) else text
+    folder = text.endswith("/")
+    text = fold(text.rstrip("/"))
+    if not text:
+        return None
+    anchored = "/" in text
+    text = text.lstrip("/")
+    out, at = "", 0
+    while at < len(text):
+        char = text[at]
+        if text.startswith("**/", at) and (at == 0 or text[at - 1] == "/"):
+            out, at = out + "(?:[^/]+/)*", at + 3
+            continue
+        if text[at:] == "**" and at and text[at - 1] == "/":
+            out, at = out + ".+", at + 2
+            continue
+        if char == "*":
+            out += "[^/]*"
+            while text[at + 1:at + 2] == "*":
+                at += 1
+        elif char == "?":
+            out += "[^/]"
+        elif char == "[":
+            end = text.find("]", at + (3 if text[at + 1:at + 2] in "!^" else 2))
+            if end < 0:
+                out += "\\["
+            else:
+                inner = text[at + 1:end].replace("\\", "\\\\")
+                out += "[" + ("^" + inner[1:] if inner[:1] in "!^" else inner) + "]"
+                at = end
+        elif char == "\\" and at + 1 < len(text):
+            at += 1
+            out += re.escape(text[at])
+        else:
+            out += re.escape(char)
+        at += 1
+    try:
+        return re.compile(("" if anchored else "(?:.*/)?") + out), negated, folder
+    except re.error:
+        return re.compile(re.escape(text)), negated, folder
+
+
+def covered(lines, path: str, is_dir=False) -> str:
+    """The line that covers path (relative, with /), or "". A folder's line covers all inside it."""
+    parts = fold(path).split("/")
+    for depth in range(1, len(parts) + 1):
+        name, last = "/".join(parts[:depth]), depth == len(parts)
+        found = ""
+        for line in lines:
+            rule = compiled(line)
+            if rule and (is_dir or not last or not rule[2]) and rule[0].fullmatch(name):
+                found = "" if rule[1] else line
+        if found:
+            return found
+    return ""
+
+
+# Where a path really leads -------------------------------------------------------------------
+def machine_names():
+    return {"localhost", "127.0.0.1", "::1", "0--1.ipv6-literal.net", ".", fold(socket.gethostname())}
+
+
+def plain(path) -> str:
+    """The path without the ways of writing it that hide which file it is: \\\\?\\, the disk's own share
+    on this computer, /mnt/c, a stream of the file (name::$DATA), dots and spaces Windows drops."""
+    text = str(path).strip().strip("\"'").replace("\x00", "")
+    if re.match(r"(?i)file:", text):
+        text = unquote(re.sub(r"(?i)^file:/*(?:localhost(?=/))?/*", "/", text)).split("?")[0].split("#")[0]
+        text = re.sub(r"^/([A-Za-z])[:|]", r"\1:", text)
+    if not NT:
+        return text
+    text = text.replace("/", "\\")
+    text = re.sub(r"(?i)^\\\\[?.]\\(?:UNC\\)?(?=[^\\]+\\)", lambda match: "\\\\" if "unc" in match.group().lower() else "", text)
+    text = re.sub(r"(?i)^\\\\wsl(?:\$|\.localhost)\\[^\\]+(?=\\mnt\\)", "", text)
+    share = re.match(r"^\\\\([^\\]+)\\([A-Za-z])\$(?=\\|$)", text)
+    if share and fold(share.group(1)) in machine_names():
+        text = share.group(2) + ":" + text[share.end():]
+    text = re.sub(r"(?i)^\\(?:mnt\\|cygdrive\\|proc\\cygdrive\\)?([a-z])(?=\\|$)", r"\1:", text) if text[:2] != "\\\\" else text
+    if re.fullmatch(r"[A-Za-z]:", text):
+        text += "\\"
+    drive, rest = os.path.splitdrive(text)
+    rest = "\\".join(part if part in (".", "..") else part.split(":")[0].rstrip(". ") for part in rest.split("\\"))
+    return drive + rest
+
+
+WILD = re.compile(r"[*?\[]")
+
+
+def absolute(rule: str) -> str:
+    """The whole path a lock names, for a file outside the project: ~/x, C:\\x, and //x where a path starts
+    with a slash (a single one means the project's top, as in .gitignore). "" for any other line."""
+    if rule.startswith(("~/", "~\\")):
+        return plain(os.path.expanduser(rule))
+    if NT:
+        return plain(rule) if re.match(r"[A-Za-z]:[\\/]|\\\\", rule) else ""
+    return rule[1:] if rule.startswith("//") else ""
+
+
+def elsewhere(path: str) -> bool:
+    """A path on another computer: only asking Windows about it would offer that computer the user's login."""
+    return NT and PureWindowsPath(path).drive.startswith(("\\\\", "//"))
+
+
+def real(path, base) -> Path:
+    """The file a path leads to, links and short names (SECRET~1) followed."""
+    text = os.path.expandvars(os.path.expanduser(plain(path)))
+    target = Path(text)
+    if not target.is_absolute():
+        target = Path(base) / text
+    if elsewhere(str(target)):
+        return target
+    try:
+        return Path(plain(os.path.realpath(target)))
+    except (OSError, ValueError):
+        return Path(os.path.normpath(target))
+
+
+def identity(path):
+    """What two names of one file (a hard link) have in common."""
+    try:
+        stat = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return (stat.st_dev, stat.st_ino) if stat.st_ino else None
+
+
+# The list ------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Lock:
+    """What closes one file."""
+    name: str               # the file as the model may be told of it: its path in the project
+    rule: str
+    who: str = "ask"
+    programs: bool = True
+    hide: bool = False
+    source: str = "user"    # "user", the ignore file that says so, or "app"
+    path: Path = field(default=None, compare=False)
+
+    @property
+    def shown(self) -> str:
+        return "" if self.hide else self.name
+
+
+def strictest(found) -> Lock | None:
+    found = [lock for lock in found if lock is not None]
+    if not found:
+        return None
+    first = max(found, key=lambda lock: WHO.index(lock.who))
+    return Lock(first.name, first.rule, first.who, all(lock.programs for lock in found), any(lock.hide for lock in found),
+                first.source, first.path)
+
+
+def project_key(project) -> str:
+    return hashlib.sha1(os.path.normcase(os.path.abspath(str(project))).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def clean_rule(row) -> dict:
+    row = row if isinstance(row, dict) else {"rule": row}
+    text = str(row.get("rule") or "").strip()
+    if not text or len(text) > 1000 or "\n" in text or text.startswith(("#", "!")):
+        raise ValueError("lockRuleInvalid")
+    return {"id": str(row.get("id") or secrets.token_hex(6))[:40], "rule": text,
+            "who": row.get("who") if row.get("who") in WHO else "ask",
+            "programs": row.get("programs") is not False, "hide": bool(row.get("hide"))}
+
+
+class LockList:
+    """The locks of one project. home: the project; roots: the folders its chats work in (a branch's own
+    folder, the workspace's others): a line about "config/keys" covers that path in each of them."""
+
+    def __init__(self, data, home, roots=(), others=True):
+        self.data, self.home = Path(data), Path(os.path.realpath(home))
+        self.roots = list(dict.fromkeys([self.home, *(Path(os.path.realpath(root)) for root in roots)]))
+        self.folder = self.data / "locks" / project_key(self.home)
+        self.path = self.folder / "locks.json"
+        self.others, self.broken = others, False
+        self.rules, self.seen = [], {}
+        self.closed_chats = []       # folders of chats that read closed files: their history tells of them
+        self.lock = threading.RLock()
+        self.stamp, self.ids, self.walked_at, self.known = None, {}, 0.0, {}
+        self.load()
+
+    # Kept -----------------------------------------------------------------------------------
+    def load(self):
+        with self.lock:
+            try:
+                kept = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+                self.rules = [clean_rule(row) for row in kept.get("rules") or []]
+                self.seen = {str(name): [str(text) for text in texts] for name, texts in (kept.get("seen") or {}).items()}
+                self.others = bool(kept.get("others", self.others))
+                self.closed_chats = [str(name) for name in kept.get("closed_chats") or []]
+                self.broken = False
+            except (OSError, ValueError, AttributeError, TypeError):
+                self.broken = True
+            self.stamp = self.stamp_now()
+
+    def stamp_now(self):
+        try:
+            stat = self.path.stat()
+            return stat.st_mtime_ns, stat.st_size
+        except OSError:
+            return None
+
+    def save(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        atomic_json(self.path, {"version": 1, "project": str(self.home), "rules": self.rules, "seen": self.seen,
+                                "others": self.others, "closed_chats": self.closed_chats})
+        self.stamp = self.stamp_now()
+
+    def fresh(self):
+        """The app changed the list while a chat's engine holds it."""
+        if self.stamp_now() != self.stamp:
+            self.load()
+            self.known.clear()
+            self.walked_at = 0.0
+
+    def set_rules(self, rows):
+        """The user's word, from the settings page or a file's menu."""
+        if len(rows) > RULES:
+            raise ValueError("lockTooMany")
+        with self.lock:
+            self.rules = [clean_rule(row) for row in rows]
+            self.save()
+            self.known.clear()
+            self.walked_at = 0.0
+
+    # Ignore files ----------------------------------------------------------------------------
+    def ignore_files(self):
+        """[(name in the project, its folder, the texts that hold)] of each ignore file, .aiignore in any
+        folder and the others at the top. A new text is remembered; one that no longer says all the last
+        one did holds together with it."""
+        changed, found = False, {}
+        names = [OWN_FILE, *(OTHERS if self.others else ())]
+        nested = [name for name in self.known.get("nested", ()) if name not in names]
+        for name in [*names, *nested]:
+            for root in self.roots:
+                file = root / name
+                try:
+                    if not file.is_file():
+                        continue
+                    text = file.read_bytes()[:200_000].decode("utf-8-sig", "replace")
+                except OSError:
+                    text = "*"  # there and cannot be read: what it closes is not known
+                found.setdefault(name, []).append(text)
+        for name, texts in found.items():
+            held = self.seen.get(name, [])
+            for text in texts:
+                if text in held:
+                    continue
+                held = [text if adds(old, text) else old for old in held]
+                held = list(dict.fromkeys(held if text in held else [*held, text]))[-TEXTS:]
+                changed = True
+            self.seen[name] = held
+        if changed:
+            try:
+                self.save()
+            except OSError:
+                pass  # held in memory for as long as this process lives
+        out = []
+        for name, texts in self.seen.items():
+            if Path(name).name != OWN_FILE and not self.others:
+                continue
+            out.append((name, name.rpartition("/")[0], texts))
+        return out
+
+    def waiting(self) -> list[dict]:
+        """Ignore files that say less than they did: what they no longer close stays closed until the
+        user agrees (accept)."""
+        rows = []
+        for name, _folder, texts in self.ignore_files():
+            now = self.read_now(name)
+            gone = [line for text in texts for line in text.splitlines()
+                    if compiled(line) and not compiled(line)[1] and line.strip() not in {row.strip() for row in now.splitlines()}]
+            excepted = [line for line in now.splitlines() if compiled(line) and compiled(line)[1]
+                        and any(line not in text.splitlines() for text in texts)]
+            if gone or excepted:
+                rows.append({"file": name, "gone": list(dict.fromkeys(gone)), "excepted": excepted})
+        return rows
+
+    def read_now(self, name) -> str:
+        for root in self.roots:
+            try:
+                return (root / name).read_bytes()[:200_000].decode("utf-8-sig", "replace")
+            except OSError:
+                continue
+        return ""
+
+    def accept(self, name):
+        """The user agrees with what the ignore file says now."""
+        with self.lock:
+            text = self.read_now(name)
+            if text:
+                self.seen[name] = [text]
+            else:
+                self.seen.pop(name, None)
+            self.save()
+            self.known.clear()
+
+    # Asking ----------------------------------------------------------------------------------
+    def built_in(self, target: Path) -> Lock | None:
+        """The list itself, the chats' own database, and the chats that read closed files."""
+        try:
+            inside = target.relative_to(os.path.realpath(self.data)).as_posix().casefold()
+        except ValueError:
+            return None
+        if inside == "locks" or inside.startswith("locks/") or inside.startswith("sessions.sqlite3"):
+            return Lock(target.name, "", "nobody", False, False, "app", target)
+        for chat in self.closed_chats:
+            if inside == "runtime/" + chat.casefold() or inside.startswith("runtime/" + chat.casefold() + "/"):
+                return Lock(target.name, "", "nobody", False, False, "app", target)
+        return None
+
+    def of(self, path, base=None, own_chat="") -> Lock | None:
+        """The lock on a file or a folder, whatever way it is named; None when it is open."""
+        with self.lock:
+            self.fresh()
+            target = real(path, base or self.home)
+            found = self.of_real(target, own_chat)
+            if found is None and self.ids:
+                same = self.ids.get(identity(target))
+                if same is not None and same != target:
+                    found = self.of_real(same, own_chat)  # another name of a closed file: a hard link
+            return found
+
+    def of_real(self, target: Path, own_chat="") -> Lock | None:
+        own = self.built_in(target)
+        if own is not None:
+            return None if own_chat and target.is_relative_to(Path(os.path.realpath(self.data)) / "runtime" / own_chat) else own
+        relative, inside = self.relative(target)
+        if self.broken and inside:
+            return Lock(relative, "", "nobody", False, False, "app", target)
+        is_dir = target.is_dir()
+        found = []
+        for row in self.rules:
+            rule = row["rule"]
+            whole = absolute(rule)
+            if whole:
+                place = whole if WILD.search(whole) else os.path.realpath(whole)
+                hit = bool(covered(["/" + Path(place).as_posix().lstrip("/")], target.as_posix().lstrip("/"), is_dir))
+            else:
+                hit = bool(covered([rule], relative, is_dir))
+            if hit:
+                found.append(Lock(relative, rule, row["who"], row["programs"], row["hide"], "user", target))
+        if inside:
+            for name, folder, texts in self.known_files():
+                if folder and not fold(relative).startswith(fold(folder) + "/"):
+                    continue
+                below = relative[len(folder) + 1:] if folder else relative
+                for text in texts:
+                    line = covered(tuple(text.splitlines()), below, is_dir)
+                    if line:
+                        found.append(Lock(relative, line, "ask", True, False, name, target))
+                        break
+        return strictest(found)
+
+    def known_files(self):
+        now = time.monotonic()
+        if self.known.get("until", 0) < now:
+            self.known["files"] = self.ignore_files()
+            self.known["until"] = now + 1.0
+        return self.known["files"]
+
+    def relative(self, target: Path) -> tuple[str, bool]:
+        best = None
+        for root in self.roots:
+            try:
+                inside = target.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if best is None or len(inside) < len(best):
+                best = inside
+        if best is not None:
+            return best, True
+        return target.as_posix().lstrip("/"), False
+
+    def active(self) -> bool:
+        """Whether anything is closed at all: with nothing closed no request is looked at."""
+        with self.lock:
+            self.fresh()
+            return self.broken or bool(self.rules) or any(texts for _name, _folder, texts in self.known_files())
+
+    # The closed files there are ----------------------------------------------------------------
+    def files(self, age=0.0) -> dict[Path, Lock]:
+        """The closed files in the project's folders. age: how old the last look may be, in seconds."""
+        with self.lock:
+            self.fresh()
+            if self.walked_at and time.monotonic() - self.walked_at <= age:
+                return dict(self.known.get("closed") or {})
+            closed, nested, count = {}, set(), 0
+            for root in self.roots:
+                waiting = [(root, False)]
+                while waiting and count < WALKED:
+                    folder, inside_lock = waiting.pop()
+                    try:
+                        entries = list(os.scandir(folder))
+                    except OSError:
+                        continue
+                    for entry in entries:
+                        count += 1
+                        path = Path(entry.path)
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                lock = self.of_real(path)
+                                if entry.name not in UNWALKED or lock is not None:
+                                    waiting.append((path, inside_lock or lock is not None))
+                                continue
+                            if not entry.is_file(follow_symlinks=False):
+                                continue
+                        except OSError:
+                            continue
+                        if entry.name == OWN_FILE and folder != root:
+                            nested.add(path.relative_to(root).as_posix())
+                        lock = self.of_real(path)
+                        if lock is not None:
+                            closed[path] = lock
+            if nested - set(self.known.get("nested", ())):
+                # An .aiignore further down was found on the way: what it closes may lie behind us.
+                self.known["nested"], self.known["until"] = nested, 0
+                return self.files()
+            for row in self.rules:  # a file named by its whole path, outside the project
+                place = Path(absolute(row["rule"]) or ".")
+                if place.is_absolute() and not WILD.search(row["rule"]):
+                    for path in ([place] if place.is_file() else list(place.rglob("*"))[:5000] if place.is_dir() else []):
+                        if path.is_file():
+                            closed[Path(os.path.realpath(path))] = self.of_real(Path(os.path.realpath(path)))
+            closed = {path: lock for path, lock in closed.items() if lock is not None}
+            self.ids = {one: path for path in closed if (one := identity(path)) is not None}
+            self.known["closed"], self.walked_at = closed, time.monotonic()
+            return dict(closed)
+
+    def under(self, folder: Path, age=2.0) -> list[Lock]:
+        """The locks on files inside a folder."""
+        return [lock for path, lock in self.files(age).items() if path.is_relative_to(folder)]
+
+    def suggestions(self) -> list[str]:
+        """Files that usually hold secrets and are not closed yet, for the page to offer."""
+        found = []
+        for root in self.roots[:1]:
+            count = 0
+            for folder, folders, names in os.walk(root):
+                folders[:] = [name for name in folders if name not in UNWALKED]
+                for name in names:
+                    count += 1
+                    path = Path(folder) / name
+                    relative = path.relative_to(root).as_posix()
+                    if not NOT_SUGGESTED.search(name) and covered(SUGGESTED, name) and self.of_real(path) is None:
+                        found.append(relative)
+                if count > WALKED or len(found) >= 200:
+                    break
+        return found
+
+    def close_chat(self, chat: str):
+        """A chat read a closed file: its own folder (its history, its long outputs) is closed to others."""
+        with self.lock:
+            self.fresh()
+            if chat not in self.closed_chats:
+                self.closed_chats.append(chat)
+                self.save()
+
+
+def adds(old: str, new: str) -> bool:
+    """Whether new closes all that old did: every line of old in its order, no new exception."""
+    before = [line.rstrip() for line in old.splitlines() if compiled(line)]
+    after = [line.rstrip() for line in new.splitlines() if compiled(line)]
+    at = iter(after)
+    if not all(line in at for line in before):
+        return False
+    rest = list(after)
+    for line in before:
+        rest.remove(line)
+    return not any(compiled(line)[1] for line in rest)

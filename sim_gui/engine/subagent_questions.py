@@ -280,7 +280,7 @@ class ParentDesk:
             return (None, "") if agent.get("can_ask") else ("", "")
         user = (None, "") if agent.get("can_ask") else ("n", "")
         text = str(message or "")
-        if not self.parent_answers or kind in PATH_KINDS or USER_RULE in text:
+        if not self.parent_answers or kind in PATH_KINDS or kind in {"lock", "lock_again", "lock_rules"} or USER_RULE in text:
             return user  # the user's own decisions
         action = action_of(text)
         step = self.begin(agent, "approval", action)
