@@ -2,7 +2,7 @@
 window.DesktopControls = (function desktopControls() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask,
+    const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask, engineRpc,
       toast, saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, closePopover,
       formatNumber, refreshDetails, updateSummary } = host;
     const $ = selector => document.querySelector(selector);
@@ -572,14 +572,17 @@ window.DesktopControls = (function desktopControls() {
           return true;
         case "message-save":
         case "message-resend":
-        case "message-delete-confirm":
-          showSession(await rpc("message_edit", { ...sessionArgs(), message_id: data.id, model: state.model, permission_mode: state.permission,
-            ...(action === "message-delete-confirm" ? { delete: true } : { text: value("message-edit-text"), resend: action === "message-resend" }) }));
+        case "message-delete-confirm": {
+          const changed = await engineRpc("message_edit", { ...sessionArgs(), message_id: data.id, model: state.model, permission_mode: state.permission,
+            ...(action === "message-delete-confirm" ? { delete: true } : { text: value("message-edit-text"), resend: action === "message-resend" }) });
+          if (!changed) return true; // what was written stays open
+          showSession(changed);
           closeModal();
           return true;
+        }
         case "continue-reply":
           node.disabled = true;
-          try { showSession(await rpc("continue", { ...sessionArgs(), model: state.model, permission_mode: state.permission })); }
+          try { showSession(await engineRpc("continue", { ...sessionArgs(), model: state.model, permission_mode: state.permission })); }
           finally { node.disabled = false; }
           return true;
         case "preview-code":

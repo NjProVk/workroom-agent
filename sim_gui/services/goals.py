@@ -70,8 +70,13 @@ def continuation(condition, reason):
             "Keep working toward the goal:\n" + condition)
 
 
-def judge_message(condition):
-    return JUDGE.format(condition=condition)
+def judge_message(condition, running=()):
+    """running: the commands the agent left running in the background, for the judge to know of."""
+    text = JUDGE.format(condition=condition)
+    if running:
+        text += ("\nStill running in the background, as the agent left them (a server never ends by itself; that alone "
+                 "is no reason to say the goal is not met): " + "; ".join(str(name)[:200] for name in running) + ".")
+    return text
 
 
 def strip_thinking(text):
@@ -83,9 +88,10 @@ def strip_thinking(text):
 def verdict_of(text):
     """The check's answer as (verdict, reason); ("unknown", …) when it gave none."""
     body = strip_thinking(text).strip()
-    for found in reversed(list(re.finditer(r"\{[^{}]*\}", body, re.S))):
+    decoder = json.JSONDecoder(strict=False)
+    for start in reversed([found.start() for found in re.finditer(r"\{", body)]):
         try:
-            data = json.loads(found.group(0))
+            data = decoder.raw_decode(body, start)[0]
         except ValueError:
             continue
         if not isinstance(data, dict) or "verdict" not in data:
@@ -120,7 +126,7 @@ def transcript(session, limit=60000):
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
-def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
+def ask_other_model(profile, key, condition, session, timeout=300, mask=None, running=()):
     """A check by a model of Settings -> Other models (a fresh judge that sees the conversation as text)."""
     from sim_gui.services import external_models
 
@@ -128,7 +134,7 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
     body = {"model": profile.get("model") or "", "stream": False,
             "messages": [{"role": "system", "content": JUDGE_SYSTEM},
                          {"role": "user", "content": "<conversation>\n" + transcript(session) + "\n</conversation>\n\n"
-                          + judge_message(condition)}],
+                          + judge_message(condition, running)}],
             **external_models.extra_body(provider, profile.get("reasoning") or "default",
                                          external_models.openrouter_routing(profile))}
     if mask:

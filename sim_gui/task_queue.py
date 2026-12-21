@@ -395,14 +395,15 @@ class TaskQueue:
             print("Channels: " + str(exc))
 
     # What the chats tell ---------------------------------------------------------------------
-    def chat_finished(self, sid):
-        """The turn of a task's chat is over, with nothing more on its way."""
+    def chat_finished(self, sid, stopped=False):
+        """The turn of a task's chat is over, with nothing more on its way. stopped: before its message
+        reached the model."""
         task = self.of_chat(sid)
         session = self.bridge.sessions.get(sid)
         if task is None or session is None:
             return
         answer = last_answer(session)
-        status = "stopped" if answer.get("cancelled") else "failed" if answer.get("interrupted") or not answer else "done"
+        status = "stopped" if stopped or answer.get("cancelled") else "failed" if answer.get("interrupted") or not answer else "done"
         note = None
         if status == "failed":
             said = next((block.get("text") for block in reversed(answer.get("blocks") or []) if block.get("type") == "error"), "")

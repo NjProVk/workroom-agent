@@ -1,9 +1,11 @@
 """Convert saved CLI and Desktop transcripts to the live block representation."""
 import base64
+from datetime import datetime
 import json
 import uuid
 from pathlib import Path
 
+from .settings import atomic_json
 from .store import apply_event
 
 
@@ -215,6 +217,62 @@ def cut_memory(path, text, later=0):
                 return {**data, "messages": rows[:index]}
             later -= 1
     return None
+
+
+# Steps of an answer the app shows by itself: no tool of the agent's ran.
+SHOWN_STEPS = {"planning", "compact_context", "subagent_setup", "subagent_question", "user_steering"}
+ENGINE_DIED = ("[The engine stopped here, in the middle of the turn: it crashed or was closed. What is above may be "
+               "incomplete: look at how things are before you go on.]")
+
+
+def add_lost_turn(path, messages, started=None) -> bool:
+    """The turn whose engine died before it saved its memory joins that memory, from what the chat holds
+    of it: the request, the calls with their results, the answer so far. Rebuilt only then: saving the
+    memory after every step would write all of a long chat (megabytes) each time. started: when the turn
+    began, in seconds; a memory saved since has it already."""
+    path, asked = Path(path), next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
+    if asked is None:
+        return False
+    if started is None:
+        try:
+            started = datetime.fromisoformat(str(messages[asked].get("at") or "")).timestamp()
+        except ValueError:
+            return False
+    try:
+        if path.stat().st_mtime > started:
+            return False
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    kept = data.get("messages") if isinstance(data, dict) and isinstance(data.get("messages"), list) else edited_memory(messages[:asked])["messages"]
+    answer = messages[-1] if messages[-1].get("role") == "assistant" else {}
+    blocks, went_on = answer.get("blocks") or [], answer.get("continued")
+    if went_on:  # the answer before the place it went on from is in the memory
+        at = int(went_on.get("block") or 0)
+        blocks = [{**block, "text": block["text"][int(went_on.get("length") or 0):]} if index == at and block.get("type") == "content" else block
+                  for index, block in enumerate(blocks) if index >= at]
+        rows = [{"role": "user", "content": "Go on with your previous answer."}]
+    else:
+        said = [str(messages[asked].get("text") or "")]
+        said += [f"[Sent while you worked:]\n{row.get('text') or ''}" for row in messages[asked + 1:] if row.get("role") == "steering"]
+        rows = [{"role": "user", "content": "\n\n".join(said)}]
+    text = ""
+    for block in blocks:
+        if block.get("type") == "content":
+            text = "\n\n".join(part for part in (text, str(block.get("text") or "").strip()) if part)
+        elif block.get("type") == "tool" and block.get("name") not in SHOWN_STEPS:
+            identifier = str(block.get("call_id") or "") or "call_" + uuid.uuid4().hex[:24]
+            result = str(block.get("result") or "") if block.get("state") in {"done", "error"} else \
+                "[No result: the engine stopped before this tool returned.]"
+            rows.append({"role": "assistant", "content": text, "tool_calls": [
+                {"name": str(block.get("name") or "tool"), "args": block.get("args") if isinstance(block.get("args"), dict) else {},
+                 "id": identifier, "type": "tool_call"}]})
+            rows.append({"role": "tool", "content": result if len(result) <= 8000 else result[:5000] + "\n…\n" + result[-3000:],
+                         "name": str(block.get("name") or "tool"), "tool_call_id": identifier})
+            text = ""
+    rows.append({"role": "assistant", "content": "\n\n".join(part for part in (text, ENGINE_DIED) if part)})
+    atomic_json(path, {**(data if isinstance(data, dict) else {}), "messages": [*kept, *rows]})
+    return True
 
 
 def attached_images(path, text) -> list:

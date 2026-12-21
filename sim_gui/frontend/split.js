@@ -4,7 +4,7 @@
 window.SplitView = (function splitView() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover, chatModel, keepDraft } = host;  // and subagentWrite()
+    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover, chatModel, keepDraft, engineRpc } = host;  // and subagentWrite()
     const $ = (selector) => document.querySelector(selector);
     const RUNNING = ["running", "starting", "waiting"];
 
@@ -118,13 +118,18 @@ window.SplitView = (function splitView() {
       sending = true;
       write(id, "");
       field.focus();
-      try {
-        // Sent from the pane: the open chat stays the one in front.
-        receive(await rpc("send", { id, text, split: true, model: chatModel(chat),
-          permission_mode: chat.options?.permission_mode || state.permission }));
-      } catch (error) {
+      const back = () => {
         const typed = state.drafts[id]?.text || "";
         write(id, typed.trim() ? `${text}\n\n${typed}` : text);
+      };
+      try {
+        // Sent from the pane: the open chat stays the one in front.
+        const sent = await engineRpc("send", { id, text, split: true, model: chatModel(chat),
+          permission_mode: chat.options?.permission_mode || state.permission });
+        if (sent) receive(sent);
+        else back();
+      } catch (error) {
+        back();
         toast(error.message, true);
       } finally {
         sending = false;

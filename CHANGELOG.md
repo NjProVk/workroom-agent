@@ -66,6 +66,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 - After a compaction, a model that takes a system message only at the beginning (Qwen3.5) goes on.
 - A parameter from Settings the model refuses (such as temperature) is left out, and the chat says so
   once.
+- Another model or setting, “Answer again”, an edit or a revert no longer stops the agent's background
+  commands and subagents without a word: the chat asks whether to stop them or stay as it is, marks
+  what was stopped, and the agent is told.
+- When the engine dies in the middle of a turn, the next answer knows of that turn: the request, the
+  calls with their results and the answer so far.
+- A goal is checked while a command runs in the background (a development server never ends); only
+  subagents are waited for. A verdict whose reason holds braces is read right.
+- A queue's task or a webhook's run stopped while its engine starts no longer holds up what follows.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the

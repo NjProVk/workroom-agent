@@ -1057,13 +1057,14 @@
   }
 
   function showSession(session) {
+    if (!session) return; // the user thought better of it (engineRpc)
     updateSummary(session);
     if (state.current?.id !== session.id) return; // another chat was opened while this one was asked for
     state.current = session;
     renderConversation();
   }
   const controls = DesktopControls.create({
-    ask,
+    ask, engineRpc,
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
     refreshDetails, updateSummary, transcript: () => transcript,
@@ -1302,7 +1303,7 @@
   const workbench = Workbench.create({ state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
-    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, keepDraft: (id, text) => keepDraft(id, text),
+    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
@@ -1378,7 +1379,7 @@
     compact: async () => {
       const session = requireChat();
       if (isRunning()) throw new Error(t("ctxCompactBusy"));
-      showSession(await rpc("send", { id: session.id, text: "/compact", model: state.model, permission_mode: state.permission }));
+      showSession(await engineRpc("send", { id: session.id, text: "/compact", model: state.model, permission_mode: state.permission }));
     },
   };
   function requireChat() {
@@ -2580,7 +2581,7 @@
     resizePrompt();
     renderComposer();
     try {
-      const session = await rpc("send", {
+      const session = await engineRpc("send", {
         id: fresh ? undefined : state.current?.id,
         text,
         // For a command of the user's own that names the open file.
@@ -2596,6 +2597,10 @@
         // A console opened in this new chat goes to the chat this message makes.
         terminal_draft: state.current ? "" : oldDraftKey,
       });
+      if (!session) {
+        giveBack(written, oldDraftKey);
+        return;
+      }
       state.lastSent = { ...written, session: session.id };
       state.sentHistory = [...(state.sentHistory || []), text].slice(-100);
       state.historyIndex = -1;
@@ -2609,6 +2614,7 @@
       if (!state.current) terminalPage.adopt(oldDraftKey, session.id);
       if (fresh || !state.current) state.draftMode = {};
       state.current = session;
+      state.model = chatModel(session); // the user may have stayed with the engine at work
       // The new chat a message was begun in keeps nothing of it: what is in the field now is for
       // the chat the message made.
       if (draftKey() !== oldDraftKey) {
@@ -3348,7 +3354,21 @@
   /* A question over what is open (a window stays as it is under it, the page has one of its own):
      Cancel or Esc answers no. In place of the browser's own confirm box, and of a dialog that would
      close the window it was asked from. */
-  function ask({ title, text = "", yes, danger = true }) {
+  /* What may end the chat's engine: while something of the agent's runs in the background, the user is
+     asked first whether to stop it or to stay with the engine as it is. null: neither. */
+  async function engineRpc(method, args) {
+    const result = await rpc(method, args);
+    if (result?.ask !== "background") return result;
+    const list = result.running.map((name) => `«${name}»`).join(", ");
+    const other = result.model && args.model && result.model !== args.model;
+    const choice = await ask({ title: t("backgroundAsk"), text: t("backgroundAskText").replace("{list}", list), yes: t("backgroundAskStop"),
+      other: !result.stay ? "" : other ? t("backgroundAskStay").replace("{model}", basename(result.model)) : t("backgroundAskSame") });
+    if (!choice) return null;
+    return rpc(method, { ...args, background: choice === "other" ? "stay" : "stop" });
+  }
+
+  /* other: a third choice, the answer "other". */
+  function ask({ title, text = "", yes, danger = true, other = "" }) {
     return new Promise((resolve) => {
       const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
       const host = layer || Object.assign(document.createElement("div"), { className: "modal-overlay" });
@@ -3359,6 +3379,7 @@
       box.setAttribute("aria-modal", "true");
       box.innerHTML = `<div class="settings-confirm-box"><h3>${escape(title)}</h3>${text ? `<p>${escape(text)}</p>` : ""}` +
         `<div class="settings-confirm-actions"><button class="btn" data-confirm="no">${escape(t("cancel"))}</button>` +
+        (other ? `<button class="btn" data-confirm="other">${escape(other)}</button>` : "") +
         `<button class="btn ${danger ? "danger" : "primary"}" data-confirm="yes">${escape(yes)}</button></div></div>`;
       box.answer = (value) => {
         box.remove();
@@ -3367,7 +3388,7 @@
       };
       box.addEventListener("click", (event) => {
         const choice = event.target.closest("[data-confirm]")?.dataset.confirm;
-        if (choice) box.answer(choice === "yes");
+        if (choice) box.answer(choice === "other" ? "other" : choice === "yes");
       });
       host.append(box);
       box.querySelector('[data-confirm="no"]').focus();
@@ -5564,7 +5585,8 @@
             break;
           }
           {
-            const result = await rpc("turn_revert", { id: state.current.id, message_id: button.dataset.message });
+            const result = await engineRpc("turn_revert", { id: state.current.id, message_id: button.dataset.message });
+            if (!result) break;
             closeModal();
             toast(t("turnRevertDone").replace("{count}", result.restored.length));
           }
@@ -5869,10 +5891,10 @@
           break;
         }
         case "message-regenerate":
-          showSession(await rpc("regenerate", { id: state.current.id, model: state.model, permission_mode: state.permission }));
+          showSession(await engineRpc("regenerate", { id: state.current.id, model: state.model, permission_mode: state.permission }));
           break;
         case "variant":
-          showSession(await rpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.index) }));
+          showSession(await engineRpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.index) }));
           break;
         case "hunks-apply":
           await answerHunks([...document.querySelectorAll("#question [data-hunk-check]")]

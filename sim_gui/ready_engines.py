@@ -122,7 +122,7 @@ class ReadyEngines(QObject):
             if bridge.same_engine(bridge.process_options.get(sid), options):
                 return False
             # It holds something of the user's (a command, a browser): replaced only for a message.
-            if session.get("background_running") or session.get("browser_connected"):
+            if bridge.running_work(session) or session.get("background_running") or session.get("browser_connected"):
                 return False
             bridge.replace_process(sid)
         self.let_idle_go(sid)

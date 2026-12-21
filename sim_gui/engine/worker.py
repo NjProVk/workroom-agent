@@ -1332,7 +1332,7 @@ class Worker:
         answer = strip_thinking(last.get("answer") or "").strip()
         if answer:
             messages.append({"role": "assistant", "content": answer})
-        messages.append({"role": "user", "content": judge_message(str(command.get("condition") or ""))})
+        messages.append({"role": "user", "content": judge_message(str(command.get("condition") or ""), command.get("running") or ())})
         body.update(messages=messages, stream=False)
         body.pop("stream_options", None)
         token = model_gate.GOAL_CHECK.set(True)

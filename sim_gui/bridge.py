@@ -226,6 +226,18 @@ STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline
 VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry")
 
 
+class WorkRunning(Exception):
+    """What the user asked for ends the chat's engine, and with it what the agent left running in the
+    background: the page asks first (Bridge.end_work)."""
+    def __init__(self, question):
+        super().__init__("Work is running in the background")
+        self.question = question
+
+
+# What the page asks for that may end the chat's engine: it can put the question.
+ENGINE_ENDS = {"send", "continue", "message_edit", "regenerate", "variant", "turn_revert"}
+
+
 class TaskSignals(QObject):
     done = Signal(object, object)
 
@@ -302,7 +314,7 @@ class Bridge(QObject):
         self.sessions = {s["id"]: s for s in self.store.list()}
         for session in self.sessions.values():
             # The time since the app closed was not spent working.
-            session.get("stats", {}).pop("turn_started", None)
+            started = session.get("stats", {}).pop("turn_started", None)
             if session.get("goal"):  # a check under way when the app closed is asked again
                 session["goal"].update(checking="", waiting=False)
             if (session.get("check") or {}).get("status") == "running":
@@ -312,6 +324,7 @@ class Bridge(QObject):
                 self.store.save(session)
             if session.get("status") != "idle":
                 apply_event(session, {"type": "worker_exit"})
+                self.lost_turn(session, started)
                 self.store.save(session)
             if session.get("background_running") or any(row.get("status") == "running" for row in session.get("background_tasks") or []):
                 stale_background(session)
@@ -629,6 +642,8 @@ class Bridge(QObject):
         this one is gone. then: what is done to the chat's files in between. patience: how long it
         may take to close its MCP servers, in milliseconds."""
         self.ready.forget(identifier)
+        if identifier in self.sessions:
+            self.work_ended(self.sessions[identifier])
         process = self.processes.pop(identifier, None)
         self.process_options.pop(identifier, None)
         before = self.leaving.get(identifier)
@@ -642,6 +657,57 @@ class Bridge(QObject):
         if then is not None:
             # Connected before the next engine's start is, so done before it.
             (process or before).exited.connect(then) if process or before else then()
+
+    # What the agent left running when its engine has to end ----------------------------------------
+    def running_work(self, session) -> list:
+        """The commands and subagents the agent left running in the background, by name."""
+        process = self.processes.get(session["id"])
+        if process is None or not process.alive():
+            return []
+        return [str(row.get("description") or row.get("label") or row.get("id") or "")[:200]
+                for row in session.get("background_tasks") or [] if row.get("status") == "running"] + \
+               [str(agent.get("name") or agent.get("id") or "")[:200]
+                for agent in (session.get("subagents") or {}).values() if agent.get("status") == "running"]
+
+    def end_work(self, session, args, running=None) -> bool:
+        """Before something that ends the chat's engine. The page is asked to ask the user; "stop":
+        the work ends, and the agent will hear of it. running: the options of the engine that could go
+        on instead, with what it was started with (True: it does; the default of what the app sends by itself)."""
+        work, choice = self.running_work(session), args.get("background")
+        if not work:
+            return False
+        if choice == "stop":
+            self.work_ended(session)
+            return False
+        if running is not None and choice != "ask":
+            return True
+        if choice == "ask":
+            raise WorkRunning({"ask": "background", "running": work, "stay": running is not None, "model": (running or {}).get("model") or ""})
+        raise ValueError(self.settings.text("backgroundStillRunning").replace("{list}", ", ".join(work)))
+
+    def work_ended(self, session):
+        """The engine goes, and its commands and subagents with it: marked so, and told to the agent
+        with the next message."""
+        work = self.running_work(session)
+        if not work:
+            return
+        stale_background(session)
+        for agent in (session.get("subagents") or {}).values():
+            if agent.get("status") == "running":
+                apply_event(agent, {"type": "turn_finished"})
+                agent["status"] = "interrupted"
+                self.dirty_agents.setdefault(session["id"], set()).add(agent["id"])
+        note = ("[The app started your engine again (the user changed the model, a setting or an earlier message). What you had "
+                "left running in the background was stopped and has no result: " + "; ".join(work) + ". Start it again if it is still needed.]")
+        session["pending_note"] = "\n\n".join(part for part in (session.get("pending_note"), note) if part)
+        self.mark(session, True)
+
+    def lost_turn(self, session, started=None):
+        """The engine went in the middle of a turn, before it saved its memory: the next one has to know of it."""
+        try:
+            transfers.add_lost_turn(self.settings.directory / "runtime" / session["id"] / "memory.json", session["messages"], started)
+        except OSError as exc:
+            print(f"The interrupted turn of {session['id']} is not in its memory: {exc}")
 
     def process_ready(self, identifier) -> bool:
         process = self.processes.get(identifier)
@@ -682,6 +748,9 @@ class Bridge(QObject):
         messages = session["messages"]
         if aside is None and messages and messages[-1]["role"] == "user":
             messages.pop()
+        self.queue.chat_finished(sid, stopped=True)
+        if sid in self.webhooks.runs:
+            self.webhooks.finished(sid, failed=True)
         fresh = sid in self.fresh_sessions
         self.fresh_sessions.discard(sid)
         if not messages and fresh:
@@ -1373,6 +1442,8 @@ class Bridge(QObject):
         try:
             message = json.loads(raw)
             identifier, method, args = message["id"], message["method"], message.get("args", {})
+            if method in ENGINE_ENDS:
+                args.setdefault("background", "ask")
             if method == "bootstrap":
                 self.incremental = args.get("incremental") is True
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
@@ -2166,6 +2237,8 @@ class Bridge(QObject):
                 self.reply(identifier, sum(s["status"] in {"running", "starting", "waiting"} for s in self.sessions.values()))
             else:
                 raise ValueError("Unknown Desktop method")
+        except WorkRunning as question:
+            self.reply(identifier, question.question)
         except Exception as exc:
             self.reply(identifier, error=str(exc))
 
@@ -2284,6 +2357,12 @@ class Bridge(QObject):
             prompt += f"\n\n<attached_file path={json.dumps(file['path'])}>\n{file['content']}\n</attached_file>"
         if len(prompt) > 700000:
             raise ValueError("Attachments exceed 700,000 characters; attach fewer files")
+        staying = None
+        if session is not None and session["status"] == "idle":
+            engine = self.process_options.get(session["id"])
+            if self.needs_restart({**(engine or {}), "permission_mode": current.get("permission_mode")}, self.place_options(dict(current), session)) \
+                    and self.end_work(session, args, engine or {}):
+                current = staying = {**engine, "permission_mode": current.get("permission_mode")}  # the engine at work goes on as it is
         if session is None:
             space = "" if temporary else self.settings.values["active_workspace"]
             # A git project's new chat may work on a branch of its own (Settings -> Agent).
@@ -2309,6 +2388,8 @@ class Bridge(QObject):
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
         self.place_options(current, session)
+        if staying:
+            current = staying
         images = []
         sent_with = {"images": [], "files": []}  # where the copies are, should the message be taken back
         # Inside the engine's session folder, which the agent may read without an approval.
@@ -2704,15 +2785,17 @@ class Bridge(QObject):
         index = next((i for i, row in enumerate(session["messages"]) if row["id"] == args.get("message_id")), None)
         if index is None:
             raise ValueError("Message no longer exists")
+        self.end_work(session, args)
         runtime = self.settings.directory / "runtime" / session["id"]
         restored = turns.revert(session["messages"], index, runtime)
         self.replace_process(session["id"])
         names = [Path(path).name for path in restored]
         apply_event(session, {"type": "notice", "payload": {"key": "turnReverted", "detail": ", ".join(names)[:300]}})
         apply_event(session, {"type": "turn_finished"})
-        session["pending_note"] = ("[The user reverted the file changes the agent made in an earlier turn and in every turn "
-                                   "after it. These files are back to how they were before that turn (a file it created is "
-                                   "gone): " + ", ".join(restored)[:4000] + ". Read them again before relying on them.]")
+        note = ("[The user reverted the file changes the agent made in an earlier turn and in every turn "
+                "after it. These files are back to how they were before that turn (a file it created is "
+                "gone): " + ", ".join(restored)[:4000] + ". Read them again before relying on them.]")
+        session["pending_note"] = "\n\n".join(part for part in (session.get("pending_note"), note) if part)
         self.mark(session, True)
         return {"restored": restored}
 
@@ -2791,9 +2874,9 @@ class Bridge(QObject):
             return
         if self.pending_steering.get(sid) or self.pending_background.get(sid):
             return  # the next turn starts anyway; the check comes when that one ends
-        if session.get("background_running") or any(agent.get("status") == "running"
-                                                     for agent in (session.get("subagents") or {}).values()):
-            # Work left running: its result starts a turn; the check waits for a turn after it.
+        if any(agent.get("status") == "running" for agent in (session.get("subagents") or {}).values()):
+            # A subagent at work: its report starts a turn; the check waits for a turn after it. A command
+            # in the background does not hold it: a server never ends, and the judge is told it runs.
             goal["waiting"] = True
             self.mark(session, True)
             return
@@ -2817,6 +2900,7 @@ class Bridge(QObject):
         check = uuid.uuid4().hex[:10]
         goal["checking"] = check
         self.mark(session, True)
+        running = [str(row.get("label") or row.get("id") or "")[:200] for row in session.get("background_tasks") or [] if row.get("status") == "running"]
         chosen = self.settings.values.get("goal_judge") or ""
         profile = next((row for row in self.settings.values.get("external_agents") or [] if row.get("id") == chosen), None)
         if profile is None:
@@ -2824,13 +2908,13 @@ class Bridge(QObject):
             if process is None:
                 self.goal_verdict(sid, check, "", "", "the chat's engine is not running")
             else:
-                process.write({"type": "goal_check", "id": check, "condition": goal["condition"]})
+                process.write({"type": "goal_check", "id": check, "condition": goal["condition"], "running": running})
             return
         key = external_models.keys([profile]).get(profile["id"], "")
         condition, copy = goal["condition"], json.loads(json.dumps(session))
         values = self.settings.values
         mask = {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")}
-        task = Task(lambda: goals.ask_other_model(profile, key, condition, copy, mask=mask))
+        task = Task(lambda: goals.ask_other_model(profile, key, condition, copy, mask=mask, running=running))
         self.tasks.add(task)
 
         def answered(result, error):
@@ -2912,15 +2996,15 @@ class Bridge(QObject):
             self.note_on_answer(session, "fallbackStarted", profile.get("name") or profile.get("model") or "")
             if not self.fallback_timer.isActive():
                 self.fallback_timer.start(60000)
-            self.plan_retry(session, 300)
+            self.plan_retry(session, 300, fallback=True)
             return True
         self.retries.pop(sid, None)
         return False
 
-    def plan_retry(self, session, delay):
+    def plan_retry(self, session, delay, fallback=False):
         """The answer that has just failed goes on by itself after delay milliseconds, unless the user
         stops that or writes something first."""
-        planned = {"message": session["messages"][-1]["id"], "at": time.time() + delay / 1000}
+        planned = {"message": session["messages"][-1]["id"], "at": time.time() + delay / 1000, **({"fallback": True} if fallback else {})}
         session["retry"] = planned
         QTimer.singleShot(delay, self, lambda: self.retry_turn(session["id"], planned))
 
@@ -3107,7 +3191,8 @@ class Bridge(QObject):
         if session["status"] != "idle" or last.get("id") != planned["message"] or not last.get("interrupted"):
             return
         try:
-            self.continue_answer({"id": sid, "automatic": True})
+            # Another model needs another engine, whatever this one still runs.
+            self.continue_answer({"id": sid, "automatic": True, **({"background": "stop"} if planned.get("fallback") else {})})
         except Exception as exc:
             apply_event(session, {"type": "notice", "payload": f"Retry failed: {exc}"})
             apply_event(session, {"type": "turn_finished"})
@@ -3610,6 +3695,7 @@ class Bridge(QObject):
             else:
                 row["text"] = text
                 row["attachments"] = []
+        self.end_work(session, args)
         if resend is None:
             self.drop_retry(session)
             self.rewind_memory(session, messages)
@@ -3668,6 +3754,7 @@ class Bridge(QObject):
         if self.settings.values.get("answer_variants", True):
             variants = deepcopy(old.get("variants") or [])
             variants.insert(min(len(variants), old.get("variant_index", len(variants))), self.variant_of(old))
+        self.end_work(session, args)
         with self.set_aside(session, "again"):
             self.rewind_memory(session, messages[:asked], (request.get("text"), 0))
             session["messages"] = messages[:asked + 1]
@@ -3701,6 +3788,7 @@ class Bridge(QObject):
         index = int(args.get("index", -1))
         if not 0 <= index < len(everyone):
             raise ValueError("No such variant")
+        self.end_work(session, args)
         chosen = everyone.pop(index)
         for key in self.VARIANT_KEYS:
             if key in chosen:
@@ -4319,7 +4407,14 @@ class Bridge(QObject):
             self.queue.chat_gone(identifier)  # the engine ended in the middle of a queue's task
         writing = {"": being_written(session), **{key: being_written(row) for key, row in (session.get("subagents") or {}).items()}} \
             if event["type"] in {"turn_finished", "worker_exit", "subagent_status"} else {}
+        started = (session.get("stats") or {}).get("turn_started")
+        died = event["type"] == "worker_exit" and session["status"] in {"running", "waiting", "starting"}
         apply_event(session, event)
+        if died:
+            self.lost_turn(session, started)
+        if event["type"] == "subagent_status" and (session.get("goal") or {}).get("waiting"):
+            # A subagent that was stopped starts no turn: the goal is not left waiting for one.
+            QTimer.singleShot(1500, self, lambda sid=identifier: self.goal_after_turn(sid))
         for key, answer in writing.items():
             if answer:
                 stamp_end(session if not key else session["subagents"][key], answer)
