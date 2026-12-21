@@ -644,6 +644,8 @@ class Worker:
                 elif kind == "keep":
                     self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
+                    if self.locks is not None and command.get("locks_sent"):
+                        self.locks.sent_by_user(command["locks_sent"])
                     if command.get("wait"):
                         self.hold(command.get("text", ""), command.get("id"))
                     else:

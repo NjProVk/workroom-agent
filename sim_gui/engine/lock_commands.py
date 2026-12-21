@@ -19,7 +19,7 @@ import os
 from pathlib import Path
 import re
 
-from sim_gui.services.locks import fold, plain, real
+from sim_gui.services.locks import covered, fold, plain, real
 
 # Commands that say a file is there, how large it is, or name it without opening it.
 LOOKING = {"ls", "dir", "gci", "get-childitem", "stat", "test", "[", "[[", "test-path", "get-item", "gi", "realpath", "readlink", "basename",
@@ -46,10 +46,11 @@ CODE = re.compile(r"(?i)(?:^|[\s;&|(/\\])(?:python[\d.]*|py|node|deno|bun|ruby|p
                   r"osascript|Rscript|julia|tclsh|awk|gawk|iex|invoke-expression|eval)(?:\.exe)?\b")
 SERVING = re.compile(r"(?i)-m\s+http\.server|SimpleHTTPServer|php\s+-S\b|ruby\s+-run\b|npx\s+(?:serve|http-server)|busybox\s+httpd|livereload")
 # A file given to a program, not to the reader of the command's output: allowed where programs are.
-GIVEN = re.compile(r"""(?ix)(?:--env-file(?:-if-exists)?[=\s]+|--env[=\s]+(?=\S*env)|(?:^|[;&|\s])(?:source|\.)\s+|(?:dotenv(?:x|-cli)?|env-cmd|
+GIVEN = re.compile(r"""(?ix)(?:--env-file(?:-if-exists)?[=\s]+|--env[=\s]+(?=\S*env)|(?:^|[;&|]\s*)(?:source|\.)\s+|(?:dotenv(?:x|-cli)?|env-cmd|
                    honcho|foreman)\b[^;&|]*?\s-(?:e|f|-file)[=\s]+|--dotenv[=\s]+)(?P<file>"[^"]+"|'[^']+'|[^\s;&|<>]+)""")
 EXCLUDED = re.compile(r"""(?ix)(?:--exclude(?:-dir|-from)?[=\s]+|--ignore(?:-file)?[=\s]+|--glob[=\s]+["']?!|-g\s*["']?!|\s-xr?!|/XF\s+|/XD\s+|
-                      -Exclude\s+|:!|:\(exclude\)|:\^)["']?[^\s"';&|]+["']?""")
+                      -Exclude\s+|:!|:\(exclude\)|:\^)["']?(?P<file>[^\s"';&|]+)["']?""")
+MESSAGE = re.compile(r"""(?:\s-\w*m|\s--message|\s--title|\s--body)(?:\s+|=)?(?:"[^"$`]*"|'[^']*')""")
 ASSIGN = re.compile(r"""(?:^|[;&|(\s])(?:export\s+|set\s+["']?|\$(?:env:|global:|script:)?|let\s+|const\s+|var\s+)?([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|]*)""")
 GLUE = re.compile(r"""["']\s*\+\s*["']|(?<=[\w.])["']\s*(?:\.\.|<>|\.)\s*["'](?=[\w.])""")
 CHARS = re.compile(r"""(?i)\[char\]\s*(?:\(\s*)?(0x[0-9a-f]+|\d+)\s*\)?|\bchr\(\s*(0x[0-9a-f]+|\d+)\s*\)|String\.fromCharCode\(([\d,\sx a-f]+)\)""")
@@ -85,7 +86,6 @@ class CommandReader:
             text = GLUE.sub("", text)
         text = self.variables(text)
         text = GLUE.sub("", text)
-        text = re.sub(r"\{([^{}\s,]*(?:,[^{}\s,]*)+)\}", lambda match: match.group(), text)
         out.append(text)
         # .e""nv, .e'n'v, .e^nv, .e`nv, .e\nv: signs inside a word that a shell drops.
         out.append(re.sub(r"(?<=\S)(?:\"\"|''|\^|`)|[\"'](?=\w)|(?<=\w)[\"']", "", text))
@@ -150,17 +150,20 @@ class CommandReader:
         if not self.closed and not self.locks.active():
             return []
         found = {}
-        for number, reading in enumerate(self.readings(command)):
-            for touch in self.reading(reading, disguised=number > 0):
+        if re.search(r"\b(?:git|gh)\b", command):
+            command = MESSAGE.sub(" ", command)  # a commit's own words name what they like
+        for reading in self.readings(command):
+            for touch in self.reading(reading):
                 key = (touch.lock.name, touch.lock.source)
                 # The strictest way it is reached: a file named openly and also given to a program is named.
                 if key not in found or found[key].how == "given" and touch.how != "given":
                     found[key] = touch
         return list(found.values())
 
-    def reading(self, text: str, disguised=False):
+    def reading(self, text: str):
         given = [match.group("file").strip("\"'") for match in GIVEN.finditer(text)]
         text = GIVEN.sub(lambda match: match.group()[:match.start("file") - match.start()] + " ", text)
+        self.left_out = [match.group("file") for match in EXCLUDED.finditer(text)]
         text = EXCLUDED.sub(" ", text)
         places = [self.cwd]
         for word in given:
@@ -333,6 +336,8 @@ class CommandReader:
         for folder in [*named, *(places[:1] if here and (any(name in FROM_HERE for name in names) or code or folders or lister or
                                                          SERVING.search(line) or any(name in RECURSIVE for name in names)) else ())]:
             for lock in self.locks.under(folder):
+                if self.left_out and covered(self.left_out, lock.name):
+                    continue
                 yield Touch(lock, "folder", os.path.basename(str(folder)) or str(folder))
 
 

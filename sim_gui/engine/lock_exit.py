@@ -170,7 +170,8 @@ class LockExit:
             changed = [self.walk(item, own, found, key, user) for item in value]
             return value if all(new is old for new, old in zip(changed, value)) else changed
         if isinstance(value, dict):
-            user = value.get("role") == "user" if "role" in value else user
+            # What the user wrote while the agent worked comes as a tool's message of this name.
+            user = value.get("role") == "user" or value.get("name") == "user_steering" if "role" in value else user
             source = value.get("source") if isinstance(value.get("source"), dict) else value
             data = source.get("data")
             if isinstance(data, str) and len(data) > 100 and ("media_type" in source or "mimeType" in source or value.get("type") in {"image", "input_audio"}):
@@ -214,8 +215,10 @@ class LockExit:
         from sim_gui.engine.model_gate import GENERATION_PATHS
         try:
             content = request.content
-        except Exception:
-            content = None  # a body sent piece by piece: read by nobody before it leaves
+        except Exception:  # a form with files: its pieces are in memory or on this disk
+            if not isinstance(request.stream, httpx.SyncByteStream):
+                raise
+            content = request.read()
         to_model = request.method == "POST" and request.url.path.rstrip("/").endswith((*GENERATION_PATHS, "/api/chat", "/api/generate"))
         body = None
         if content:
@@ -289,19 +292,21 @@ EXIT = LockExit()
 def install(module, leaving=EXIT):
     """The app's own process: what it sends out itself (channels, webhooks, a judge, speech, embeddings)
     is checked the same way. A chat's engine has this in model_gate, before everything else there."""
-    if getattr(module.Client.send, "_lock_exit", None) is not None:
+    if hasattr(module.Client.send, "_lock_exit"):
+        module.Client.send._lock_exit[0] = leaving  # wrapped once; the newest app's lists count
         return
+    holder = [leaving]
     plain_sync, plain_async = module.Client.send, module.AsyncClient.send
 
     def send(self, request, *args, **kwargs):
-        return plain_sync(self, leaving.request(module, request), *args, **kwargs)
+        return plain_sync(self, holder[0].request(module, request), *args, **kwargs)
 
     async def asend(self, request, *args, **kwargs):
         import asyncio
-        if leaving.on:
-            request = await asyncio.to_thread(leaving.request, module, request)
+        if holder[0].on:
+            request = await asyncio.to_thread(holder[0].request, module, request)
         return await plain_async(self, request, *args, **kwargs)
-    send._lock_exit = asend._lock_exit = leaving
+    send._lock_exit = asend._lock_exit = holder
     module.Client.send, module.AsyncClient.send = send, asend
 
 

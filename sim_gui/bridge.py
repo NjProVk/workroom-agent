@@ -22,6 +22,7 @@ from .engine.process import AgentProcess
 from .ready_engines import NEXT_SPARE, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
+from . import lock_desk
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
@@ -352,6 +353,8 @@ class Bridge(QObject):
         self.checks = AnswerChecks(self)
         from .library_hub import LibraryHub
         self.library = LibraryHub(self)
+        self.lock_desk = lock_desk.LockDesk(self)
+        self.lock_desk.guard_own_requests()
         # Engines on their way out (chat id -> process), and those started before they are needed.
         self.leaving = {}
         self.ready = ReadyEngines(self)
@@ -2187,6 +2190,8 @@ class Bridge(QObject):
         prompt = goals.directive(goal[1]) if goal else skills.skill_prompt(skill, call[1]) if skill else text
         if own:
             prompt = commands.prompt(own[0], own[1], text, self.command_context(args, project))
+        # Settings -> Locks: a closed file goes to a cloud model only at the user's word, once.
+        locks_sent = self.lock_desk.check_message(session, project, current, args.get("attachments", [])[:8], args.get("locks_agreed"))
         for relative in args.get("attachments", [])[:8]:
             file = workspace.read_file(project, str(relative))
             attachments.append({"path": file["path"], "size": file["size"]})
@@ -2264,7 +2269,7 @@ class Bridge(QObject):
             # then the user can take it back.
             wait = bool(self.settings.values.get("steering_wait", True))
             message_id = uuid.uuid4().hex
-            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id})
+            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id, "locks_sent": locks_sent})
             if wait and (sent_with["images"] or sent_with["files"]):
                 self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
@@ -2345,6 +2350,7 @@ class Bridge(QObject):
                       # Settings -> Experimental: secrets kept from a model on someone else's server.
                       "mask": {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")},
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
+                      "locks_sent": locks_sent, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
         for event in said:  # what its engine, started ahead, had to say
@@ -4011,6 +4017,9 @@ class Bridge(QObject):
             return
         if event["type"] in {"library_search", "library_read", "library_list"}:
             self.library.request(session, event)
+            return
+        if event["type"] in lock_desk.EVENTS:
+            self.lock_desk.event(session, event)
             return
         if event["type"] == "background_done":
             self.background_done(session, event.get("payload") or {})
