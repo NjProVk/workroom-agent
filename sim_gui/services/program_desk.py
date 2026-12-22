@@ -160,9 +160,11 @@ async def look_up(host: str) -> list[str]:
 
 
 class Desk:
-    def __init__(self, programs, on=lambda: True, resolve=look_up, proxies=lambda: [], machines=lambda: []):
-        """machines(): the user's other computers as the app knows them, each with its "id" and "name"."""
-        self.programs, self.on, self.resolve, self.proxies, self.machines = programs, on, resolve, proxies, machines
+    def __init__(self, programs, on=lambda: True, resolve=look_up, proxies=lambda: [], machines=lambda: [], tell=lambda chat, refusal: None):
+        """machines(): the user's other computers as the app knows them, each with its "id" and "name".
+        tell(chat, refusal): hears of each refusal ({"kind": why, "target", "rule", "detail", "tool", "who", "machine"}), and
+        with None that the chat works from another machine now; on whatever thread it happened."""
+        self.programs, self.on, self.resolve, self.proxies, self.machines, self.tell = programs, on, resolve, proxies, machines, tell
         self.seats, self.journals, self.paces = {}, {}, {}
         self.groups = OrderedDict()  # (program, chat or run) -> Group
         self.asking = {}             # (program, host in trouble) -> (seat, call) whose card asks about it now
@@ -382,8 +384,9 @@ class Desk:
         program = row.pop("program")
         self.journal(program).add(**row, **more)
 
-    def refuse(self, seat, program, who, tool, target, rule="", method="", note="", machine=""):
+    def refuse(self, seat, program, who, tool, target, rule="", method="", note="", machine="", detail=""):
         self.write(self.line(seat, program, who, tool, machine=machine, method=method, target=target, rule=rule, note=note), result="refused")
+        self.tell(seat.chat, {"kind": note, "target": target, "rule": rule, "detail": detail, "tool": tool, "who": who, "machine": machine})
 
     # What the gate and the network server ask ----------------------------------------------------------
     async def api(self, seat, action: str, body: dict) -> dict:
@@ -487,7 +490,7 @@ class Desk:
                 if reason not in reasons:
                     reasons.append(reason)
                 self.refuse(seat, program, who, tool, verdict.shown or text[:200], verdict.rule, note=noted(verdict),
-                            machine=machine)
+                            machine=machine, detail=verdict.detail)
             elif verdict.kind == "target":
                 host = str(address.hosts[0])
                 state = self.pace(program).state(host)
@@ -519,8 +522,9 @@ class Desk:
         if reasons:
             return {"allow": False, "reason": "\n".join(reasons[:5]) + (f"\n(and {len(reasons) - 5} more)" if len(reasons) > 5 else ""),
                     "verdicts": verdicts}
-        if machines or machine or verdicts:
+        if (machines or machine or verdicts) and seat.machine != machine:
             seat.machine = machine
+            self.tell(seat.chat, None)
         if len(seat.calls) > 200:
             seat.calls.pop(next(iter(seat.calls)))
         same = (frozenset(around), frozenset(row["shown"] for row in verdicts if row["kind"] in {"target", "unclear"}), machine, str(body.get("way") or ""))
@@ -635,7 +639,7 @@ class Desk:
             reason = (f"{verdict.shown} is a helper of the program \"{program['name']}\" (its line \"{verdict.rule}\"), not a target: it may "
                       f"only be read (GET, HEAD), not sent {method}.")
         if reason:
-            self.refuse(seat, program, who, tool, target, verdict.rule, method, "redirect" if body.get("hop") else noted(verdict))
+            self.refuse(seat, program, who, tool, target, verdict.rule, method, "redirect" if body.get("hop") else noted(verdict), detail=verdict.detail)
             if body.get("hop"):
                 reason = f"Stopped at a redirect: {str(body['hop'])[:300]} sends on to {target[:500]}. Nothing was sent there. {reason}"
             return {"allow": False, "reason": reason, "kind": verdict.kind}
@@ -743,7 +747,7 @@ class Desk:
             if not by_itself:
                 seat.note(use, verdict.shown or target[:200], words)
             self.refuse(seat, program, who, tool, verdict.shown or target[:200], verdict.rule, method,
-                        "browser" if by_itself else noted(verdict))
+                        "browser" if by_itself else noted(verdict), detail=verdict.detail)
             raise Refused(words)
         host, port = str(address.hosts[0]), address.port
         if verdict.kind == "own":

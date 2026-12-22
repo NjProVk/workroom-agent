@@ -188,7 +188,10 @@ def clean(entry: dict) -> dict:
         given = entry.get(where)
         kept[where] = clean_lines([row for row in HELPERS if row["group"] in USUAL] if given is None and where == "helpers" else given or [], where)
     kept["headers"] = clean_headers(entry.get("headers") or [])
-    kept["user_agent"] = one_line(entry.get("user_agent"), 500)
+    kept["user_agent"] = " ".join(str(entry.get("user_agent") or "").split())  # one line, however it was written
+    if len(kept["user_agent"]) > 1000:
+        raise RuleProblem("programTooLong", "user_agent", 0, "")
+    one_line(kept["user_agent"], 1000)
     kept["machines"], kept["here"] = clean_machines(entry.get("machines") or []), bool(entry.get("here", True))
     if not kept["here"] and not kept["machines"]:
         raise ValueError("programNowhere")

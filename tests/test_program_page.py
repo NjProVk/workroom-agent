@@ -57,6 +57,16 @@ def test_a_program_is_made_of_the_pages_text(app, ask):  # noqa: F811
         {"rule": "pypi.org", "note": "", "group": "packages"}, {"rule": "my.docs.example", "note": "ours"}]
 
 
+def test_a_long_user_agent_is_one_line_however_it_was_written(app, ask):  # noqa: F811
+    written = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)\n  AppleWebKit/537.36 (KHTML, like Gecko)\nmy-handle (bug bounty)\n"
+    row = ask("program_save", entry=entry(app, user_agent=written))["programs"][0]
+    assert row["user_agent"] == "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) my-handle (bug bounty)"
+    long = "x" * 1000
+    assert ask("program_save", entry={**entry(app, user_agent=long), "id": row["id"]})["programs"][0]["user_agent"] == long
+    told = ask("program_save", entry={**entry(app, user_agent=long + "x"), "id": row["id"]})
+    assert (told["problem"]["key"], told["problem"]["where"]) == ("programTooLong", "user_agent")
+
+
 @pytest.mark.parametrize("change, problem", [
     ({"targets": "shop.test\n\n# a remark\nnot an address"}, {"key": "programRuleBad", "where": "targets", "line": 4, "text": "not an address"}),
     ({"exclusions": "*.com"}, {"key": "programRuleWide", "where": "exclusions", "line": 1, "text": "*.com"}),
@@ -220,6 +230,23 @@ def test_a_broken_file_is_said_and_the_copy_before_comes_back(app, ask):  # noqa
     assert [row["name"] for row in ask("program_restore")["programs"]] == ["Shop"]
 
 
+def test_a_program_changed_by_hand_is_shown_whole_with_its_mistake(app, ask):  # noqa: F811
+    row = program(app)
+    programs = app.program_hub.programs
+    kept = json.loads(programs.path.read_text(encoding="utf-8"))
+    line = kept["programs"][0]
+    line["targets"].append({"rule": "not an address"})
+    line.update(helpers="pypi.org", rate="quick", exclusions=[7, {"rule": "admin.shop.test"}])
+    del line["machines"], line["name"]
+    programs.path.write_text(json.dumps(kept), encoding="utf-8")
+    programs.load()
+    (told,) = ask("programs")["programs"]
+    # What the page draws is there and of its kind, and what was written by hand is not thrown away unseen.
+    assert told["id"] == row["id"] and told["trouble"]["key"] == "programNoName" and told["folders"] == row["folders"]
+    assert told["machines"] == [] and told["helpers"] == [] and told["name"] == "" and told["rate"] == 5
+    assert told["targets"] == [{"rule": "shop.test", "note": ""}, {"rule": "not an address", "note": ""}] and told["exclusions"] == [{"rule": "admin.shop.test", "note": ""}]
+
+
 def test_how_much_the_journal_says_of_a_chat(app, ask):  # noqa: F811
     row = program(app)
     session, _engine = started(app, app.shop)
@@ -228,3 +255,27 @@ def test_how_much_the_journal_says_of_a_chat(app, ask):  # noqa: F811
         kept.add(chat=session["id"], target="https://shop.test", result=result)
     kept.add(chat="another", target="https://shop.test", result="refused")
     assert ask("program_chat_lines", id=session["id"]) == {"lines": 3, "refused": 1}
+
+
+# A scheme in the program's folder ----------------------------------------------------------------------------------
+def test_a_scheme_learns_what_the_program_of_its_folder_has(app, ask):  # noqa: F811
+    assert ask("program_folder", project=str(app.shop)) is None
+    row = program(app, targets=[{"rule": "*.shop.test", "note": "every subdomain"}, "10.0.0.0/24"], exclusions=["admin.shop.test"], machines=[{"id": "", "name": "kali-vps"}], rate=3)
+    told = ask("program_folder", project=str(app.shop))
+    assert told["id"] == row["id"] and told["name"] == "Shop" and told["rate"] == 3 and told["here"] is True and told["trouble"] is None
+    assert told["targets"] == ["*.shop.test", "10.0.0.0/24"] and told["exclusions"] == 1 and told["machines"] == ["kali-vps"]
+    assert ask("program_folder", project=str(app.other)) is None
+    # A scheme with no folder of its own works in the usual one.
+    app.settings.values["default_project"] = str(app.shop)
+    assert ask("program_folder", project="")["id"] == row["id"]
+    app.program_hub.set_mode(False)
+    assert ask("program_folder", project=str(app.shop)) is None
+
+
+def test_a_narrower_line_of_a_part_is_found_a_place_inside_the_program(app, ask):  # noqa: F811
+    program(app, targets=["shop.test", "*.shop.test", "10.0.0.0/24"], exclusions=["admin.shop.test"])
+    told = ask("program_part", project=str(app.shop), lines=["api.shop.test", "https://shop.test/cart/*", "10.0.0.7", "*.shop.test", "evil.test", "admin.shop.test", "not an address"])
+    assert told == [{"rule": "api.shop.test", "inside": "*.shop.test", "key": ""}, {"rule": "https://shop.test/cart/*", "inside": "shop.test", "key": ""},
+                    {"rule": "10.0.0.7", "inside": "10.0.0.0/24", "key": ""}, {"rule": "*.shop.test", "inside": "*.shop.test", "key": ""},
+                    {"rule": "evil.test", "inside": "", "key": "programPartOutside"}, {"rule": "admin.shop.test", "inside": "", "key": "programPartOutside"},
+                    {"rule": "not an address", "inside": "", "key": "programRuleBad"}]

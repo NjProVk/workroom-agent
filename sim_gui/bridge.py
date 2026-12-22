@@ -298,6 +298,9 @@ class Bridge(QObject):
     telegram_event = Signal(object)
     # A model server the app started answered, ended or was stopped: heard on its watcher's thread.
     servers_event = Signal()
+    # A security program refused a chat something, or the chat works from another machine now: heard on the
+    # thread of the connection or the call it was about.
+    program_event = Signal(str, object)
 
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
@@ -380,6 +383,7 @@ class Bridge(QObject):
         from .program_hub import ProgramHub
         from .program_page import ProgramPage
         self.program_hub = ProgramHub(self)
+        self.program_event.connect(self.program_heard)
         self.program_page = ProgramPage(self.program_hub)
         self.proxy_error = ""
         # The user's proxies on 127.0.0.1 (Settings -> Proxies): listening from the start, so a chat's
@@ -1145,6 +1149,10 @@ class Bridge(QObject):
 
     def notify(self, kind, payload):
         self.changed.emit(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False))
+
+    @Slot(str, object)
+    def program_heard(self, chat, refusal):
+        self.program_hub.hear(chat, refusal)
 
     def reply(self, identifier, result=None, error=None):
         self.response.emit(json.dumps({"id": identifier, "result": result, "error": error}, ensure_ascii=False))

@@ -17,14 +17,23 @@ from __future__ import annotations
 import copy
 from copy import deepcopy
 
+from PySide6.QtCore import QTimer
+
 from .services import proxies
 from .services.findings import Findings, Unusable
 from .services.program_desk import Desk
+from .services.program_log import masked
+from .services.program_scope import Unreadable, read
 from .services.programs import Programs
 from .services.proxy_relay import ASKED, RELAY
+from .services.store import apply_event
 from .terminal_host import DRAFT
 
 BUSY = {"running", "starting", "waiting"}
+# A notice in the chat's answer: of these refusals (the rest is between the app and the agent), one for all of
+# an answer, written once they stop coming for a moment (a page asks for thirty addresses at once).
+REFUSED, SHOWN = "programRefused", {"", "redirect", "excluded", "helper", "inner", "blocked", "unclear", "here", "machine", "part", "automation", "closed"}
+NOTICE_ROWS, NOTICE_WAIT = 40, 250
 UNREADABLE = {"id": "", "name": "", "updated": ""}  # what stands for the program of any chat while the file cannot be read
 
 FIRST = ("[This chat works under a security program the user set for its folder: only what the program names may be reached, and the app holds "
@@ -42,12 +51,25 @@ class ChatsBusy(ValueError):
         self.titles = titles
 
 
+def spot(target: str) -> str:
+    """The host of an address, with a port that is not the web's: what a line of the helpers would name."""
+    try:
+        address = read(target)
+    except Unreadable:
+        address = None
+    if address is None:
+        return target[:200]
+    return str(address.hosts[0]) + (f":{address.port}" if address.port not in {None, 80, 443} else "")
+
+
 class ProgramHub:
     def __init__(self, bridge):
         self.bridge = bridge
         self.programs = Programs(bridge.settings.directory)
         self.kept = {}  # program -> its Findings
-        self.desk = Desk(self.programs, on=self.on, proxies=lambda: self.values.get("proxies") or [], machines=self.machines)
+        self.refused = {}  # chat -> its refusals to be shown in a moment
+        self.desk = Desk(self.programs, on=self.on, proxies=lambda: self.values.get("proxies") or [], machines=self.machines,
+                         tell=lambda chat, refusal: bridge.program_event.emit(chat, refusal))
 
     @property
     def values(self):
@@ -170,6 +192,51 @@ class ProgramHub:
 
     def rows(self, session, row) -> list[dict]:
         return proxies.for_program(self.ports(session, row), proxies.for_engine(self.values.get("proxies") or []))
+
+    # What the chat shows of it ------------------------------------------------------------------------------
+    def hear(self, chat, refusal):
+        """From the desk, on the app's own thread by now (Bridge.program_event)."""
+        session = self.bridge.sessions.get(chat)
+        if refusal is None:
+            self.bridge.notify("programs", {"on": self.on(), "chat": chat})
+        elif refusal["kind"] in SHOWN and session is not None and self.busy(session):
+            if not self.refused:
+                QTimer.singleShot(NOTICE_WAIT, self.show)
+            self.refused.setdefault(chat, []).append(refusal)
+
+    def show(self):
+        waiting, self.refused = self.refused, {}
+        for chat, refusals in waiting.items():
+            session = self.bridge.sessions.get(chat)
+            if session is None:
+                continue
+            last = session["messages"][-1] if session.get("messages") else {}
+            block = next((block for block in last.get("blocks") or [] if block.get("key") == REFUSED), None)
+            rows = [dict(row) for row in block["params"]["rows"]] if block else []
+            for refusal in refusals:
+                kind, where = refusal["kind"] or "outside", masked(refusal["target"].split("?", 1)[0])
+                address = where[:300] if kind in {"unclear", "automation"} else spot(where)
+                row = next((row for row in rows if (row["kind"], row["address"], row["machine"]) == (kind, address, refusal["machine"])), None)
+                if row is None:
+                    rows.append({"address": address, "kind": kind, "count": 1, **{key: refusal[key] for key in ("rule", "detail", "tool", "who", "machine")}})
+                else:
+                    row["count"] += 1
+            params = {"program": self.desk.seats[chat].program if chat in self.desk.seats else "", "rows": rows[:NOTICE_ROWS]}
+            detail = ", ".join(row["address"] or row["machine"] for row in rows[:6]) + (f" (+{len(rows) - 6})" if len(rows) > 6 else "")
+            if block is None:
+                apply_event(session, {"type": "notice", "payload": {"key": REFUSED, "detail": detail, "params": params, "before": True}})
+            else:
+                block.update(text=detail, detail=detail, params=params)
+            self.bridge.mark(session, full=True)  # a block in the middle of an answer goes to the page only with the whole chat
+
+    def helped(self, session, rule):
+        """The user added the host to the helpers: the notices of the chat say so in place of the button."""
+        rows = [row for message in session["messages"] for block in message.get("blocks") or [] if block.get("key") == REFUSED
+                for row in block["params"]["rows"] if row["address"] == rule and row["kind"] in {"outside", "redirect"}]
+        for row in rows:
+            row["added"] = True
+        if rows:
+            self.bridge.mark(session, immediate=True)
 
     # What a chat's engine is started with -----------------------------------------------------------------
     def place(self, options, session) -> dict:

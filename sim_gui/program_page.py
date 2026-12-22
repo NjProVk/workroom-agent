@@ -11,13 +11,16 @@ import platform
 
 from PySide6.QtWidgets import QFileDialog
 
-from .program_hub import ChatsBusy
+from .program_hub import ChatsBusy, spot
+from .schemes import GOING
 from .services.program_scope import Unreadable, read
-from .services.programs import HELPERS, LISTS, NUMBERS, USUAL, DEFAULT_CHOICE, RuleProblem, clean_headers
+from .services.programs import HELPERS, LISTS, NUMBERS, USUAL, DEFAULT_CHOICE, RuleProblem, clean_headers, clean_lines
 
 LINES = 200  # of the journal at a time
 ASKED = ("the user allowed it", "the user refused", "allowed earlier")
 READY = {row["rule"]: row["group"] for row in HELPERS}
+# The lists of a program: what a line of each cannot be without, and what else it says.
+PARTS = {**{where: ("rule", "note") for where in (*LISTS, "addresses")}, "headers": ("name", "value"), "machines": ("name", "id")}
 
 
 def lines_of(text) -> tuple[list[dict], list[int]]:
@@ -59,6 +62,21 @@ def program_of_text(entry: dict) -> tuple[dict, dict]:
     return entry, numbers
 
 
+def whole(row: dict, fresh: dict) -> dict:
+    """A program the file holds wrongly (changed by hand) with every field there and of its kind, so that its
+    mistake can be shown and put right on the page."""
+    kept = dict(row)
+    for key, usual in fresh.items():
+        value = row.get(key)
+        if key in PARTS:
+            first, second = PARTS[key]
+            kept[key] = [{**line, first: line[first], second: str(line.get(second) or "")} for line in (value if isinstance(value, list) else [])
+                         if isinstance(line, dict) and isinstance(line.get(first), str)]
+        elif not isinstance(value, (int, float) if isinstance(usual, (int, float)) and not isinstance(usual, bool) else type(usual)):
+            kept[key] = usual
+    return kept
+
+
 def problem_of(exc: Exception, numbers=None) -> dict:
     told = {"key": str(exc)}
     if isinstance(exc, RuleProblem):
@@ -97,7 +115,7 @@ def way_through(scheme: dict) -> tuple[list[str], list[str]]:
 
 class ProgramPage:
     METHODS = ("programs", "program_save", "program_switch", "program_mode", "program_remove", "program_restore", "program_check", "program_journal",
-               "program_journal_about", "program_journal_export", "program_chat", "program_chat_lines", "program_helper")
+               "program_journal_about", "program_journal_export", "program_chat", "program_chat_lines", "program_helper", "program_folder", "program_part")
 
     def __init__(self, hub):
         self.hub, self.bridge = hub, hub.bridge
@@ -115,16 +133,18 @@ class ProgramPage:
             self.bridge.reply(identifier, work(args))
 
     # What the page shows ---------------------------------------------------------------------------------
+    FRESH = {"id": "", "name": "", "link": "", "folders": [], "targets": [], "exclusions": [], "headers": [], "user_agent": "", "forbidden": "", "contacts": "",
+             "helpers": [row for row in HELPERS if row["group"] in USUAL], "addresses": [], "machines": [], "here": True, "hide_targets": False, "proxy": "",
+             **{key: usual for key, (_low, _high, usual) in NUMBERS.items()}, **DEFAULT_CHOICE}
+
     def view(self) -> dict:
-        fresh = {"id": "", "name": "", "link": "", "folders": [], "targets": [], "exclusions": [], "headers": [], "user_agent": "", "forbidden": "", "contacts": "",
-                 "helpers": [row for row in HELPERS if row["group"] in USUAL], "addresses": [], "machines": [], "here": True, "hide_targets": False, "proxy": "",
-                 **{key: usual for key, (_low, _high, usual) in NUMBERS.items()}, **DEFAULT_CHOICE}
-        return {"on": self.hub.on(), "unreadable": self.programs.problem, "programs": [self.row(row) for row in self.programs.rows], "fresh": fresh,
+        return {"on": self.hub.on(), "unreadable": self.programs.problem, "programs": [self.row(row) for row in self.programs.rows], "fresh": self.FRESH,
                 "helpers": HELPERS, "here": {"name": platform.node() or "-", "system": f"{platform.system()} {platform.release()}".strip()},
                 "machines": self.hub.machines(), "proxies": [{"id": row["id"], "name": row.get("name") or row.get("host") or ""} for row in self.hub.values.get("proxies") or []]}
 
     def row(self, row) -> dict:
-        return {**row, "trouble": self.programs.wrong(row["id"]), "schemes": self.schemes(row)}
+        trouble = self.programs.wrong(row["id"])
+        return {**(whole(row, self.FRESH) if trouble else row), "trouble": trouble, "schemes": self.schemes(row)}
 
     def schemes(self, row) -> list[dict]:
         """The schemes that work in the program's folders, each with its last run."""
@@ -135,7 +155,7 @@ class ProgramPage:
                 continue
             flow, loop = way_through(scheme)
             runs = [run for run in runner.runs.values() if run["scheme_id"] == scheme["id"]]
-            live = [run for run in runs if run["status"] in {"running", "waiting", "checking"}]
+            live = [run for run in runs if run["status"] in GOING]
             found.append({"id": scheme["id"], "name": scheme["name"], "team": scheme.get("mode") == "team", "flow": flow, "loop": loop,
                           "run": runner.run_view((live or runs)[-1]) if runs else None})
         return found
@@ -226,6 +246,32 @@ class ProgramPage:
             Path(path).write_text(self.journal(args).export(kind), encoding="utf-8", newline="")
         return {"file": Path(path).name if path else ""}
 
+    # A scheme in the program's folder ----------------------------------------------------------------------------
+    def program_folder(self, args) -> dict | None:
+        """What the program over the folder has: a scheme's blocks may each have a part of it. None without one."""
+        row = self.hub.program_of({"id": "", "project": str(args.get("project") or self.hub.values.get("default_project") or "")})
+        if row is None:
+            return None
+        if not row["id"]:
+            return {"id": "", "name": "", "unreadable": self.programs.problem}
+        shown = self.row(row)
+        return {"id": row["id"], "name": shown["name"], "rate": shown["rate"], "here": shown["here"], "trouble": shown["trouble"], "exclusions": len(shown["exclusions"]),
+                "targets": [line["rule"] for line in shown["targets"]], "machines": [machine["name"] for machine in shown["machines"]]}
+
+    def program_part(self, args) -> list[dict]:
+        """For each line a block was given: the target it lies inside, or the key of what is wrong with it."""
+        told = self.program_folder(args)
+        scope = self.programs.scope(told["id"]) if told and told["id"] else None
+        rows = []
+        for line in [str(line).strip()[:500] for line in args.get("lines") or []][:200]:
+            try:
+                clean_lines([line], "targets")
+                inside = scope.holder(line) if scope is not None else ""
+                rows.append({"rule": line, "inside": inside, "key": "" if inside or scope is None else "programPartOutside"})
+            except RuleProblem as exc:
+                rows.append({"rule": line, "inside": "", "key": str(exc)})
+        return rows
+
     # A chat under a program --------------------------------------------------------------------------------------
     def session(self, args) -> dict | None:
         """The chat, or a folder's chat to come."""
@@ -242,9 +288,12 @@ class ProgramPage:
         if not row["id"]:
             return {"id": "", "name": "", "unreadable": self.programs.problem}
         seat = self.hub.desk.seats.get(session["id"])
+        machine = seat.machine if seat is not None else ""
+        # The user's own address the machine works from, where a line of theirs is remarked with its name.
+        address = next((line["rule"] for line in row.get("addresses") or [] if machine and line["note"].casefold() == machine.casefold()), "")
         return {"id": row["id"], "name": row["name"], "platform": row["platform"], "link": row["link"], "rate": row["rate"], "here": row.get("here", True),
                 **{where: len(row[where]) for where in LISTS}, "trouble": self.programs.wrong(row["id"]), "part": self.hub.part_of(session),
-                "machine": seat.machine if seat is not None else "", "machines": [machine["name"] for machine in row.get("machines") or []],
+                "machine": machine, "from": address, "machines": [machine["name"] for machine in row.get("machines") or []],
                 "resting": self.hub.desk.resting(row["id"])}
 
     def program_chat_lines(self, args) -> dict:
@@ -264,7 +313,9 @@ class ProgramPage:
             address = None
         if address is None:
             return {"problem": {"key": "programRuleBad", "where": "helpers", "line": 1, "text": str(args.get("address") or "")[:200]}}
-        rule = str(address.hosts[0]) + (f":{address.port}" if address.port not in {None, 80, 443} else "")
-        if any(line["rule"] == rule for line in row["helpers"]):
-            return self.view()
-        return self.changed(lambda: self.hub.save({**row, "helpers": [*row["helpers"], {"rule": rule, "note": ""}]}) and None)
+        rule, session = spot(str(args["address"])), self.session(args)
+        told = self.view() if any(line["rule"] == rule for line in row["helpers"]) else self.changed(
+            lambda: self.hub.save({**row, "helpers": [*row["helpers"], {"rule": rule, "note": ""}]}) and None)
+        if "problem" not in told and session.get("id"):
+            self.hub.helped(session, rule)
+        return told

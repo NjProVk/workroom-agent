@@ -512,7 +512,7 @@ def test_a_card_of_the_program_waits_for_the_user_however_long(app, monkeypatch)
     chat = run["chats"]["look"]
     app.receive(chat, {"type": "question", "payload": {"id": "q1", "kind": "program", "message": "This goes past the checks"}})
     assert "deadline" not in app.sessions[chat]["question"] and told == [(chat, "approval", "program")]
-    assert app.schemes.run_view(run)["waits"] == {"block": "Look", "chat": chat, "kind": "program"}
+    assert app.schemes.run_view(run)["waits"] == {"block": "Look", "chat": chat, "kind": "program", "what": "This goes past the checks"}
     app.receive(chat, {"type": "question_resolved", "payload": {"id": "q1"}})
     app.receive(chat, {"type": "question", "payload": {"id": "q2", "kind": "tool_confirm", "message": "Run it?"}})
     assert app.sessions[chat]["question"]["deadline"]
@@ -531,14 +531,15 @@ def test_a_loop_ends_at_its_last_round_and_the_work_goes_on(app):  # noqa: F811
     run = audit(app, loop={"rounds": 2})
     turn(app, run["chats"]["look"])
     rounds(app, run, 1)
-    assert app.schemes.run_view(run)["loop"] == {"round": 2, "rounds": 2, "why": ""} and "report" not in run["chats"]
+    going = lambda: {key: app.schemes.run_view(run)["loop"][key] for key in ("round", "rounds", "why")}  # noqa: E731
+    assert going() == {"round": 2, "rounds": 2, "why": ""} and "report" not in run["chats"]
     rounds(app, run, 1)  # unsure again, and there is no third round: the report gets what there is
     sent = app.processes[run["chats"]["report"]].sent()
     assert "The loop before you ended after round 2: all 2 rounds are used" in sent and '<input from="Repeat">' in sent
     assert [step["name"] for step in run["steps"]] == ["Look", "Check", "Repeat", "Check", "Repeat", "Report"]
     turn(app, run["chats"]["report"], "The report")
     assert (run["status"], run["result"]) == ("done", "The report") and "all 2 rounds are used" in run["reason"]
-    assert app.schemes.run_view(run)["loop"] == {"round": 2, "rounds": 2, "why": "rounds"}
+    assert going() == {"round": 2, "rounds": 2, "why": "rounds"}
 
 
 def looped(bridge, blocks, links, **extra):
@@ -738,3 +739,51 @@ def test_a_run_does_not_start_with_a_part_the_program_does_not_have(app):  # noq
     # Where no program is in force, a block's part says nothing.
     app.program_hub.set_mode(False)
     assert start({"targets": ["shop.test"]})["run"]
+
+
+# What the page shows of a run -----------------------------------------------------------------------------------------------------
+def test_a_run_that_goes_on_is_never_cut_from_the_list(app):  # noqa: F811
+    old = audit(app)
+    # Many a later run is over: the old one still goes on, and with it its Stop.
+    for number in range(40):
+        app.schemes.runs[f"later-{number}"] = {**old, "id": f"later-{number}", "status": "done", "chats": {}}
+    runs = app.schemes.public()["runs"]
+    assert runs[0]["id"] == old["id"] and runs[0]["status"] == "running"
+    assert [run["id"] for run in runs[1:]] == [f"later-{number}" for number in range(20, 40)]
+
+
+def test_a_run_says_whose_card_it_waits_for_and_what_is_asked(app):  # noqa: F811
+    run = audit(app)
+    chat = app.sessions[run["chats"]["look"]]
+    assert app.schemes.run_view(run)["waits"] is None
+    chat.update(status="waiting", question={"id": "q", "kind": "program", "message": "run_command", "view": {
+        "title": "This goes around the program's checks", "rows": [["$", "curl -s https://shop.test/orders/1\n  -H 'X: 1'"], ["Targets", "shop.test"]]}})
+    waits = app.schemes.run_view(run)["waits"]
+    assert waits["block"] == "Look" and waits["chat"] == chat["id"] and waits["what"] == "curl -s https://shop.test/orders/1 -H 'X: 1'"
+    chat["question"] = {"id": "q2", "kind": "text", "message": "Which of the two accounts may be changed? " * 20}
+    waits = app.schemes.run_view(run)["waits"]
+    assert waits["what"].startswith("Which of the two accounts") and len(waits["what"]) <= 200
+
+
+def test_a_run_says_how_far_its_loop_is_and_what_it_brought(app):  # noqa: F811
+    run = audit(app, loop={"rounds": 2, "repeated": True, "quiet": 2})
+    assert app.schemes.run_view(run)["loop"] == {"round": 1, "rounds": 2, "why": "", "limit": "", "found": 0, "repeated": 0, "news": 0}
+    turn(app, run["chats"]["look"])
+    app.program_hub.finding_save(app.sessions[run["chats"]["check"]], {"title": "Orders of others", "target": "api.shop.test", "kind": "CWE-639"})
+    loop = app.schemes.run_view(run)["loop"]
+    assert (loop["found"], loop["repeated"], loop["news"]) == (1, 0, 1)
+    turn(app, run["chats"]["check"])
+    turn(app, run["chats"]["repeat"], confident=False)
+    loop = app.schemes.run_view(run)["loop"]
+    assert (loop["round"], loop["found"], loop["news"]) == (2, 1, 0)
+    turn(app, run["chats"]["check"])
+    turn(app, run["chats"]["repeat"], confident=False)
+    loop = app.schemes.run_view(run)["loop"]
+    assert (loop["why"], loop["limit"], loop["round"]) == ("rounds", "2", 2)
+
+
+def test_a_loop_outside_a_program_has_no_findings_to_tell_of(app):  # noqa: F811
+    saved = app.schemes.save({"name": "Text", "project": str(app.other), "blocks": [{"id": "a", "name": "Write", "start": True}, {"id": "b", "name": "Edit"}],
+                              "links": [{"from": "a", "to": "b"}, {"from": "b", "to": "a", "kind": "unsure"}]})
+    run = app.schemes.runs[app.schemes.start(saved["id"], "Go")["run"]]
+    assert app.schemes.run_view(run)["loop"] == {"round": 1, "rounds": 0, "why": "", "limit": "", "found": None, "repeated": None, "news": None}

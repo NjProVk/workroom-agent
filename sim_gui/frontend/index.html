@@ -11,6 +11,7 @@
     <title>Workroom Agent</title>
     <link rel="icon" href="favicon.png" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="programs.css" />
     <script defer src="vendor/marked.js"></script>
     <script defer src="vendor/purify.js"></script>
     <script defer src="icons.js"></script>
@@ -49,7 +50,10 @@
     <script defer src="stats.js"></script>
     <script defer src="channels.js"></script>
     <script defer src="webhooks.js"></script>
+    <script defer src="programs.js"></script>
+    <script defer src="program_chat.js"></script>
     <script defer src="scheme_team.js"></script>
+    <script defer src="scheme_program.js"></script>
     <script defer src="schemes.js"></script>
     <script defer src="setup.js"></script>
     <script defer src="voice.js"></script>
@@ -199,6 +203,7 @@
                 data-i18n-title="showChangeCard"
                 hidden
               ><span data-icon="diff"></span><span>0</span></button>
+              <button class="program-badge" id="program-badge" data-action="program-badge" aria-haspopup="dialog" hidden></button>
               <button
                 class="icon-button"
                 data-action="bookmarks-open"
@@ -231,6 +236,7 @@
                   ><span data-i18n="runsLocally">Runs locally with</span
                   ><code id="welcome-model"></code>
                 </div>
+                <button class="program-badge" id="welcome-program" data-action="program-badge" aria-haspopup="dialog" hidden></button>
               </section>
               <div class="messages hidden" id="messages" aria-live="off"></div>
               <div id="change-card" class="change-card hidden"></div>

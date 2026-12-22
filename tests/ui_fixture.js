@@ -307,6 +307,12 @@
     request(raw) {
       const { id, method, args } = JSON.parse(raw);
       window.__fixture.calls.push({ method, args });
+      // Requests a test has the app's own code answer (tests/test_programs_page.py).
+      if ((window.fixtureAnswers || []).includes(method)) {
+        window.fixtureAnswer(method, JSON.stringify(args || {})).then((told) =>
+          callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...JSON.parse(told) }))));
+        return;
+      }
       let result = null;
       switch (method) {
         case "bootstrap":
@@ -346,7 +352,7 @@
           result = { ...settings };
           break;
         case "workspace_folder":
-          result = "F:/work/folder-" + (window.__fixture.folders = (window.__fixture.folders || 0) + 1);
+          result = window.fixtureFolder || "F:/work/folder-" + (window.__fixture.folders = (window.__fixture.folders || 0) + 1);
           break;
         case "cli_sessions":
           result = cliSessions;
@@ -1062,6 +1068,17 @@
           result = JSON.parse(JSON.stringify(view));
           break;
         }
+        case "programs":
+          // The security programs (Settings -> Bug bounty): none yet. Their own tests have the app's code answer.
+          result = window.__fixture.programs || { on: false, unreadable: "", programs: [], here: { name: "PC", system: "Windows 11" }, machines: [], proxies: [],
+            helpers: [{ rule: "docs.python.org", note: "", group: "docs" }, { rule: "pypi.org", note: "", group: "packages" }],
+            fresh: { id: "", name: "", platform: "own", link: "", folders: [], targets: [], exclusions: [], helpers: [{ rule: "pypi.org", note: "" }], headers: [], user_agent: "",
+              rate: 5, burst: 10, parallel: 4, automation: "unknown", forbidden: "", safe_harbor: "unknown", disclosure: "unknown", contacts: "", addresses: [], machines: [],
+              here: true, hide_targets: false, proxy: "" } };
+          break;
+        case "program_chat":
+          result = null;
+          break;
         case "webhooks":
         case "webhooks_configure":
         case "webhook_save":

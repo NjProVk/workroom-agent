@@ -311,7 +311,9 @@ window.Transcript = (() => {
             ? "error-block"
             : block.type === "check"
               ? "check-block"
-              : "notice-block",
+              : stands(block)
+                ? "bounty-notice"
+                : "notice-block",
       );
       node.dataset.block = key;
       node._view = { block, key };
@@ -533,6 +535,9 @@ window.Transcript = (() => {
       } else if (block.type === "check") {
         // A project's check that ran when the turn ended: what ran, how it went, what was done.
         markup(node, options.check ? options.check(block) : escape(block.text || ""));
+      } else if (stands(block) && options.refusals) {
+        // What a security program did not let through, with what the user may do about it.
+        markup(node, options.refusals(block, context) ?? escape(block.text || ""));
       } else {
         let label = block.key ? t(block.key) : block.text || "";
         // Numbers the words take: how long a waiting request waits, which try it is.
@@ -776,6 +781,9 @@ window.Transcript = (() => {
       }
     }
 
+    /* A notice the user may have to act on: it is not folded away with the work, wherever it came. */
+    const stands = (block) => block?.key === "programRefused" && !!block.params?.rows?.length;
+
     /* A finished answer leads with its result. Text, thinking and tool calls that came before
        the final text fold into one row and are built only when opened. */
     function workSplit(message, grouped) {
@@ -875,7 +883,7 @@ window.Transcript = (() => {
           foldable(work);
           view.work = work;
         }
-        const early = grouped.slice(0, split);
+        const early = grouped.slice(0, split).filter((group) => !stands(group.block));
         const tools = early.reduce((sum, group) => sum + (group.type === "sequence"
           ? group.blocks.filter((item) => item.block.type === "tool").length : 0), 0);
         const parts = [t("workLog")];
@@ -888,6 +896,7 @@ window.Transcript = (() => {
         work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
         fillWork(work);
         nodes.push(work);
+        for (const group of grouped.slice(0, split)) if (stands(group.block)) nodes.push(groupNode(view, group, message, context, grouped));
       }
       for (const group of grouped.slice(split))
         nodes.push(groupNode(view, group, message, context, grouped));

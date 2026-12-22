@@ -52,7 +52,7 @@ def test_a_new_program_comes_with_the_ready_helpers_and_keeps_what_the_user_made
     ({"platform": "nowhere"}, "programBadField"), ({"link": "javascript:alert(1)"}, "programBadLink"), ({"rate": 0}, "programBadNumber"),
     ({"rate": "fast"}, "programBadNumber"), ({"burst": 0}, "programBadNumber"), ({"parallel": 5000}, "programBadNumber"),
     ({"headers": [{"name": "X Bad", "value": "1"}]}, "programBadHeader"), ({"headers": [{"name": "X-A", "value": "1\r\nX-B: 2"}]}, "programBadHeader"),
-    ({"headers": [{"name": "Host", "value": "evil.test"}]}, "programBadHeader"), ({"user_agent": "a\nb"}, "programBadHeader"),
+    ({"headers": [{"name": "Host", "value": "evil.test"}]}, "programBadHeader"), ({"user_agent": "a\0b"}, "programBadHeader"),
     ({"automation": "maybe"}, "programBadField"), ({"machines": ["web 1"]}, "programBadMachine"), ({"machines": "all"}, "programBadMachine"),
     ({"machines": ["label:web"]}, "programBadMachine"), ({"machines": [{"id": "m 1", "name": "x"}]}, "programBadMachine"),
 ])

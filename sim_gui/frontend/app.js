@@ -122,6 +122,7 @@
           "export",
           "import",
           "import_cli",
+          "program_journal_export",
         ].includes(method)
           ? 900000
           : method === "external_test" ? 120000 : 30000,
@@ -691,6 +692,7 @@
       `${icon("folder")}<span>${escape(name || t("chooseFolder"))}</span>${icon("chevron-down")}`,
     );
     $("#composer-project").title = project || t("temporaryFolderHelp");
+    programChat.follow();
   }
 
   const permissions = [
@@ -1236,6 +1238,8 @@
     media: (root, chat) => chatMedia.enhance(root, chat),
     // A project's check at the end of an answer (Settings -> Experimental).
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
+    // What a security program did not let through (Settings -> Bug bounty).
+    refusals: (block, chat) => programChat.notice(block, chat),
     // The library's passages an answer cites: marks in its text, and the passages under it.
     cite: (root, message) => ProjectLibrary.cite(root, message, t),
     sources: (message) => ProjectLibrary.footer(message, { t, escape }),
@@ -1323,10 +1327,26 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
+  // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
+  const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, openTab: showSettingsTab,
+    hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
+    // A scheme by its id, or a ready one: kept first, once the user has let this window go.
+    openScheme: async (scheme) => {
+      if ((settingsChanged() || programsPage.unsaved()) && !await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) return;
+      const id = typeof scheme === "string" ? scheme : (await rpc("scheme_save", scheme)).id;
+      closeModal();
+      await schemesPage.open(id);
+    }, stopRun: (run) => rpc("scheme_stop", { run }) });
+  // The badge of a chat under a program, and the notices of what was not let through.
+  const programChat = ProgramChat.create({ state, rpc, t, escape, icon, plural, toast, markup: Transcript.markup, popover: (anchor, html) => popover(anchor, html), closePopover,
+    reason: programsPage.reason, platform: programsPage.platform, project: currentProject,
+    openJournal: async (program, chat, only) => { programsPage.openJournal(program, chat, only); await settingsModal("bounty"); },
+    openProgram: async (program) => { if (program) programsPage.openProgram(program); await settingsModal("bounty"); } });
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
   const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, closeModal: () => closeModal(),
-    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab),
+    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
+    openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
     // A team helper that opened a browser: its chat, on the browser's tab.
     openBrowser: async (chat) => { await selectSession(chat); openBrowserTab(); } });
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
@@ -2036,7 +2056,9 @@
     // then does what it does when nobody answers in time), a refusal goes without its reason.
     const skip = reason ? `<button class="btn" data-action="answer" data-value="">${escape(t("denyNoReason"))}</button>`
       : `<button class="btn" data-action="answer" data-value="" title="${escape(t(question.source ? "questionSkipGuardHelp" : "questionSkipHelp"))}">${escape(t("questionSkip"))}</button>`;
-    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a : t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a
+        // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
+        : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
   }
 
@@ -3332,7 +3354,7 @@
       if (await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) closeModal();
       return;
     }
-    if (!settingsChanged()) {
+    if (!settingsChanged() && !($(".settings-modal") && programsPage.unsaved())) {
       closeModal();
       return;
     }
@@ -4003,6 +4025,7 @@
     modelServers.reset();
     schedulePage.reset(); // the last and next runs are asked again
     phonePage.reset();
+    programsPage.reset();
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
@@ -4260,14 +4283,22 @@
     ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "keyboard"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
-    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
+    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["bounty", "target"],
       ["schedules", "clock"], ["webhooks", "link"]]],
     ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
-  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies"]);
+  // Another page of the open window; what was typed on the one before stays.
+  function showSettingsTab(tab) {
+    captureSettings();
+    if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
+    state.settingsTab = tab;
+    renderSettings();
+    controls.settingsOpened(tab);
+  }
+  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "bounty"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
@@ -4739,6 +4770,9 @@
       case "proxies":
         html += proxiesPage.page(indexing);
         break;
+      case "bounty":
+        html += programsPage.page(indexing);
+        break;
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
@@ -4926,6 +4960,10 @@
   async function saveSettings(close = true) {
     if (saving) return false;
     captureSettings();
+    if (programsPage.unsaved()) {  // a program still in its form is kept with the rest; its mistake is shown there
+      showSettingsTab("bounty");
+      if (!await programsPage.save()) return false;
+    }
     prompts.flush();
     ownCommands.flush();
     saving = true;
@@ -5146,7 +5184,8 @@
       closePopover();
       return;
     }
-    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action)) state.settingsTouched = true;
+    // The programs are kept by their own requests; what is typed there asks for itself (programsPage.unsaved).
+    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action) && !button.closest("#bounty-root")) state.settingsTouched = true;
     // A link the sidebar's shade folded away, picked from its menu: the menu goes, the link works.
     if (button.closest("#popover .folded-link")) closePopover();
     try {
@@ -5168,7 +5207,7 @@
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
           await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) ||
-          await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
+          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
           openPanel("activity");
@@ -5920,11 +5959,7 @@
           await saveSettings(true);
           break;
         case "settings-tab":
-          captureSettings();
-          if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
-          state.settingsTab = button.dataset.tab;
-          renderSettings();
-          controls.settingsOpened(state.settingsTab);
+          showSettingsTab(button.dataset.tab);
           break;
         case "settings-hit":
           showSetting(button.dataset.tab, button.dataset.key, button.dataset.label);
@@ -6132,7 +6167,7 @@
       renderSettingsSearch();
       return;
     }
-    if (target.closest?.(".settings-modal")) {
+    if (target.closest?.(".settings-modal") && !target.closest("#bounty-root")) {
       state.settingsTouched = true;
       refreshChanged(target);
     }
@@ -6175,7 +6210,7 @@
       animationChosen(event.target);
       return;
     }
-    if (event.target.closest?.(".settings-modal")) {
+    if (event.target.closest?.(".settings-modal") && !event.target.closest("#bounty-root")) {
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
@@ -6600,6 +6635,11 @@
     else if (event.type === "update") setup.showUpdate(event.payload);
     else if (event.type === "scheme_error") toast(event.payload, true);
     else if (event.type === "schemes") schemesPage.update(event.payload);
+    else if (event.type === "programs") {
+      programsPage.update();
+      programChat.refresh();
+      schemesPage.programsChanged();
+    }
     else if (event.type === "servers") modelServers.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);

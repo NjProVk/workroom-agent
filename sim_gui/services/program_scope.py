@@ -562,12 +562,16 @@ class Scope:
         return Verdict("outside", "", address.shown)
 
     def has(self, line) -> bool:
-        """Whether a line given to somebody else (a scheme's block may have a part of the program) lies
-        inside the targets. A star in it is tried with a name nobody has."""
+        return bool(self.holder(line))
+
+    def holder(self, line) -> str:
+        """The target that a line given to somebody else (a scheme's block may have a part of the program) lies
+        inside; "" for a line that does not. A star in it is tried with a name nobody has."""
         rule = read_rule(line)
         hosts = [str(net) for net in rule.nets] or [str(line).strip().replace("/*", "/").replace("*", "w0rkroom")]
         given = [read(host, rule.port) if rule.nets else read(host) for host in hosts]
-        return all(address is not None and self.decide(address).kind == "target" for address in given)
+        verdicts = [None if address is None else self.decide(address) for address in given]
+        return verdicts[0].rule if verdicts and all(verdict is not None and verdict.kind == "target" for verdict in verdicts) else ""
 
     @staticmethod
     def covered(rules, address, loose):

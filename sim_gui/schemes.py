@@ -44,6 +44,7 @@ CHECKED = {"always": "always", "confident": 'when you are sure of your part ("co
            "unsure": 'when you are not sure: something is missing, broken or unclear ("confident": false)'}
 MODES = {"", "default", "acceptEdits", "bypassPermissions", "plan"}
 GIT = {"none", "commit", "push"}
+GOING = {"running", "waiting", "checking"}  # a run that is not over
 LONG_HOLD = 600  # seconds: a pause of a target the user is told of
 NAME = re.compile(r"[\w .,()'&+/-]{1,40}")
 # A block's advanced settings: each one empty ("inherit") keeps the app's own.
@@ -120,6 +121,13 @@ def clean_block_part(raw, block_name: str) -> dict | None:
         raise ValueError(f'Block {block_name}: "{exc.text}" is not a target it can have') from None
     except ValueError:
         raise ValueError(f"Block {block_name}: one of its machines has a name no machine can have") from None
+
+
+def asked_in(question: dict) -> str:
+    """What a card is about, in a line: the command it shows, else its words."""
+    view = question.get("view") or {}
+    command = next((row[1] for row in view.get("rows") or [] if len(row) == 2 and row[0] == "$"), "")
+    return " ".join(str(command or question.get("message") or view.get("title") or "").split())[:200]
 
 
 HANDOFF = re.compile(r"<handoff>\s*(.*?)\s*</handoff>", re.S | re.I)
@@ -296,19 +304,26 @@ class SchemeRunner(QObject):
         inherited.update({option: bool(values.get(option)) for option in SWITCHES.values()})
         inherited.update(sampling=values.get("sampling") or {}, mcp_enabled=list(values.get("mcp_enabled") or []),
                          reasoning=values.get("reasoning_effort") if values.get("use_think") else "off")
-        return {"schemes": self.rows(), "runs": [self.run_view(run) for run in list(self.runs.values())[-20:]],
+        # A run that goes on is always there, however old: its Stop is with it. Of those that are over, the last ones.
+        over = [run["id"] for run in self.runs.values() if run["status"] not in GOING][:-20]
+        return {"schemes": self.rows(), "runs": [self.run_view(run) for run in list(self.runs.values()) if run["id"] not in over],
                 # Settings -> Experimental: whether the team mode may be chosen and run.
                 "team": bool(values.get("scheme_team_mode")),
                 "tools": tools, "mcp": mcp, "mcp_tools": mcp_tools, "profiles": profiles, "inherited": inherited,
                 "default_project": values.get("default_project", "")}
 
     def run_view(self, run: dict) -> dict:
+        end = run["loop_end"] or {}
+        # What the run brought to its security program, {} where none is in force.
+        told = self.bridge.program_hub.progress(self.bridge.sessions.get(run["chat"]), run["id"]) if run.get("team") is None else {}
         return {**{key: run[key] for key in ("id", "scheme_id", "name", "task", "status", "chat", "steps", "started",
                                              "finished", "result", "reason", "current_block")},
                 # What it waits for: a card of a block's chat, or a target of the security program that is left alone for a while.
                 "waits": self.waits(run), "hold": max(run["holds"].values(), key=lambda hold: hold["seconds"], default=None),
-                # A chain: which round it is, of how many, and why it goes round no more.
-                "loop": {"round": run["round"], "rounds": self.loop(run)["rounds"], "why": (run["loop_end"] or {}).get("why", "")},
+                # A chain: which round it is, of how many, why it goes round no more (with the limit that ended it), and
+                # its findings: how many, how many of them were done again, how much is new in this round.
+                "loop": {"round": run["round"], "rounds": self.loop(run)["rounds"], "why": end.get("why", ""), "limit": end.get("limit", ""),
+                         "found": told.get("found"), "repeated": told.get("repeated"), "news": told["news"].get(run["round"], 0) if told else None},
                 # A block asking the one before it, while that one answers.
                 "asking": ", ".join(f'{row["asker"]} → {row["answerer"]}' for row in (run.get("consults") or {}).values()),
                 # A team: who works, who waits for whom, the helpers at work (sim_gui/scheme_team.py).
@@ -319,7 +334,7 @@ class SchemeRunner(QObject):
         for chat in run["chats"].values() if run["status"] == "running" else ():
             session = self.bridge.sessions.get(chat) or {}
             if session.get("status") == "waiting" and session.get("question"):
-                return {"block": self.where(chat).get("block", ""), "chat": chat, "kind": session["question"].get("kind")}
+                return {"block": self.where(chat).get("block", ""), "chat": chat, "kind": session["question"].get("kind"), "what": asked_in(session["question"])}
         return None
 
     def where(self, chat: str) -> dict:
@@ -978,7 +993,7 @@ class SchemeRunner(QObject):
     def team_event(self, chat: str, event: dict):
         """A team block's tool asks the app (team_ask, team_finish...): a run that is over refuses."""
         run = self.runs.get(self.by_chat.get(chat, ""))
-        if run is None or run.get("team") is None or run["status"] not in {"running", "waiting", "checking"}:
+        if run is None or run.get("team") is None or run["status"] not in GOING:
             process = self.bridge.processes.get(chat)
             identifier = (event.get("payload") or {}).get("id")
             if process is not None and identifier and event["type"] != "team_cancel":
@@ -999,7 +1014,7 @@ class SchemeRunner(QObject):
 
     def stop(self, run_id: str) -> dict:
         run = self.runs.get(run_id)
-        if run is None or run["status"] not in {"running", "checking", "waiting"}:
+        if run is None or run["status"] not in GOING:
             raise ValueError("This run is not working")
         if run.get("team") is not None:
             self.team.stop(run)
