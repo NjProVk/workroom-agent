@@ -1773,7 +1773,8 @@
       node.querySelector("span").textContent = live.text;
     }
     // Its tab over the chat too: a subagent with no new token for a while is marked there.
-    for (const button of document.querySelectorAll('#agent-tabs [data-action="agent-tab"], #tabs-left [data-action="agent-tab"], #tabs-right [data-action="agent-tab"]')) {
+    const tabs = ["#agent-tabs", "#tabs-left", "#tabs-right"].flatMap((place) => [...($(place)?.querySelectorAll('[data-action="agent-tab"]') || [])]);
+    for (const button of tabs) {
       const agent = state.current?.subagents?.[button.dataset.id];
       button.closest(".surface-tab")?.classList.toggle("agent-silent", !!agent && agent.status === "running" && subagentLiveText(agent).warn);
     }

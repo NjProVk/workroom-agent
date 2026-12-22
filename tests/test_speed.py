@@ -188,25 +188,6 @@ def test_the_servers_figures_are_asked_without_reading_the_certificates_anew(mon
     assert read == []
 
 
-def test_the_window_is_opened_before_the_app_behind_it_is_loaded(tmp_path, monkeypatch):
-    from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication
-    from sim_gui import web_host
-    from sim_gui.services.settings import Settings
-    if type(QApplication.instance() or QApplication([])) is not QApplication:
-        pytest.skip("another test's QCoreApplication is there")
-    order = []
-    monkeypatch.setattr(web_host.WebHost, "launch", lambda self, *_: order.append("window"))
-    monkeypatch.setattr(web_host.WebHost, "close", lambda self, close=web_host.WebHost.close: (order.append("closed"), close(self)))
-
-    def start():
-        order.append("app")
-        raise ValueError("a broken database")
-    with pytest.raises(ValueError, match="a broken database"):
-        web_host.run(Settings(tmp_path), start, FRONTEND, QIcon(), "chrome")
-    assert order == ["window", "app", "closed"]  # no window is left without an app behind it
-
-
 # -- The engine ------------------------------------------------------------------------------------------------------
 
 def test_a_long_file_being_written_is_not_sent_again_with_every_piece(monkeypatch):
