@@ -44,6 +44,7 @@ class LockExit:
         self.granted = set()       # the names the user opened for this chat, for models of their own
         self.sent = set()          # the names the user sent in a message of theirs, for any model
         self.read = set()          # the closed files a model of the user's own has read here
+        self.model_hosts = set()   # host:port of the model servers this chat may use
         self.relays = {}           # host:port -> "own" or "cloud", the user's word
         self.asked = {}            # (host, model) -> whether the server says it runs the model itself
         self.last = {}             # which agent -> whether its model is the user's own
@@ -199,6 +200,10 @@ class LockExit:
                 return lock
         return None
 
+    def asks_own_server(self, url) -> bool:
+        from sim_gui.engine.model_gate import host_key
+        return secret_mask.local(url) and host_key(url) in self.model_hosts
+
     def closed_project(self):
         """The list of the chat's project when all of it is closed (sim_gui/home_desk.py), or None."""
         return next((book.locks for book in self.books if book.locks.home_lock["on"]), None)
@@ -234,7 +239,8 @@ class LockExit:
         own = self.own_model(request.url, model if isinstance(model, str) else "")
         with self.lock:
             home = self.closed_project()
-            if home is not None and not (own if to_model else home.lets_out(str(request.url))):
+            # A model server of the user's own in the home network is also asked what models it has, how it counts.
+            if home is not None and not (own if to_model else home.lets_out(str(request.url)) or self.asks_own_server(request.url)):
                 self.report("lock_event", {"result": "refused", "lock": "", "rule": "", "tool": "request", "target": request.url.host, "own": own})
                 raise LockedContent("The request was not sent: the user closed this project, and only models of their own work here. Tell them." if to_model
                                     else f"The request was not sent: {request.url.host} is not among the addresses this closed project may reach.")

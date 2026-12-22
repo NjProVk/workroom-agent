@@ -195,3 +195,10 @@ def test_a_cloud_model_gets_nothing_of_a_closed_project(tmp_path):
     with pytest.raises(LockedContent, match="not among the addresses"):
         send("https://mcp.example.com/mcp")
     assert send("http://127.0.0.1:8080/v1/chat/completions") and send("http://mcp.home.lan/mcp")
+    models = httpx.Request("GET", "http://192.168.1.7:8080/v1/models")
+    with pytest.raises(LockedContent):
+        leaving.request(httpx, models)
+    leaving.model_hosts = {"192.168.1.7:8080", "api.example.com:443"}
+    assert leaving.request(httpx, models) is models  # the chat's own model server, asked for its list
+    with pytest.raises(LockedContent):
+        leaving.request(httpx, httpx.Request("GET", "https://api.example.com/v1/models"))

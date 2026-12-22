@@ -169,3 +169,27 @@ def test_how_it_looks(page, theme, size):  # noqa: F811
         shot(page, f"settings-{theme}-{size[0]}-{number}")
     wide = page.evaluate("() => { const m = document.querySelector('.settings-main'); return m.scrollWidth - m.clientWidth; }")
     assert wide <= 1  # nothing pushes the page sideways: a wide table scrolls by itself
+
+
+@pytest.mark.parametrize("language", ["ar", "de", "bn"])
+def test_other_languages(page, language):  # noqa: F811
+    """Long words and right to left: no string is missing and nothing pushes the page sideways."""
+    filled(page, home=True)
+    page.evaluate("(language) => { window.__fixture.settings.language = language; window.__fixture.send('settings', window.__fixture.settings); }", language)
+    settings(page)
+    expect(page.locator('.journal tbody tr')).to_have_count(6)
+    assert page.evaluate("document.documentElement.lang") == language
+    assert not page.evaluate("() => [...document.querySelectorAll('#locks-root *')].some((e) => !e.children.length && /^lock[A-Z]\\w+$/.test(e.textContent.trim()))")
+    shot(page, f"settings-{language}")
+    page.locator('#lock-host').scroll_into_view_if_needed()
+    shot(page, f"settings-{language}-1")
+    assert page.evaluate("() => { const m = document.querySelector('.settings-main'); return m.scrollWidth - m.clientWidth; }") <= 1
+
+
+def test_the_strict_mode_is_an_experiment(page):  # noqa: F811
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    expect(page.locator('[data-experiment-switch="locks_strict"]')).not_to_be_checked()
+    expect(page.locator('[data-experiment="locks_strict"]')).to_contain_text('Строгие замки')
+    page.locator('[data-experiment="locks_strict"]').scroll_into_view_if_needed()
+    shot(page, "strict-light")

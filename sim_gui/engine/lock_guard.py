@@ -20,6 +20,7 @@ from agent_sim.core.permissions import CLOSED, call_paths
 from agent_sim.core.tool_meta import get_tool_meta
 from sim_gui.engine import lock_exit
 from sim_gui.engine.lock_commands import CommandReader, changes_rules, mark, without_sections
+from sim_gui.engine.model_gate import host_key
 from sim_gui.engine.turn_support import call_command
 from sim_gui.services.lock_prints import ProjectPrints
 from sim_gui.services.locks import OTHERS, OWN_FILE, Lock, LockList, real
@@ -52,6 +53,7 @@ class LockGuard:
         self.notes_path = data / "locks" / "private-notes.json"  # one for all projects: they share a notebook
         self.exit.open(worker.runtime, [self.prints])
         self.exit.relays = dict(options.get("locks_servers") or {})
+        self.exit.model_hosts = {host_key(host) for host in (options.get("ollama_host"), *(row.get("host") for row in options.get("external_agents") or [])) if host}
         self.exit.report = self.reported
         self.attended = True
         self.strict = self.kept = None
@@ -110,16 +112,15 @@ class LockGuard:
         of the user's own was let read."""
         own = self.own()
         files = {path: lock for path, lock in self.locks.files(2.0).items() if not self.may(lock, own)}
-        folders = []
-        for path in files:
-            for folder in reversed(path.parents):
-                if any(folder.is_relative_to(known) for known in folders):
-                    break
-                lock = self.locks.of_real(folder) if any(folder != root and folder.is_relative_to(root) for root in self.locks.roots) else None
-                if lock is not None and not self.may(lock, own):
-                    folders.append(folder)
-                    break
-        return list(files), folders
+        looked = {}  # a folder -> itself or the one above it that is closed whole, or None
+
+        def whole(folder):
+            if folder not in looked:
+                inside = any(folder != root and folder.is_relative_to(root) for root in self.locks.roots)
+                lock = self.locks.of_real(folder) if inside else None
+                looked[folder] = (whole(folder.parent) or (folder if lock is not None and not self.may(lock, own) else None)) if inside else None
+            return looked[folder]
+        return list(files), list({place for path in files if (place := whole(path.parent)) is not None})
 
     def hold(self, name):
         """A console the app keeps and an MCP server run nothing through run_command: on Windows the files

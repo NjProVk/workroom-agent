@@ -214,8 +214,8 @@ class LockDesk:
 
     @staticmethod
     def remove(locks, project, args):
-        """By its id, or the locks of the user's own that close one file and nothing else."""
-        wanted = str(args.get("id") or "")
+        """By its number ("id" is the chat's), or the locks of the user's own that close one file and nothing else."""
+        wanted = str(args.get("lock") or "")
         if args.get("path"):
             relative, _inside = locks.relative(real(str(args["path"]), project))
             lines = {line_for(relative), line_for(relative, True), line_for(relative)[1:], line_for(relative, True)[1:]}
@@ -227,8 +227,8 @@ class LockDesk:
     def choose(locks, project, args):
         """Who may read, and whether programs may use, what one line closes."""
         choice = clean_choice(args)
-        if args.get("id"):
-            locks.set_rules([{**row, **choice} if row["id"] == args["id"] else row for row in locks.rules])
+        if args.get("lock"):
+            locks.set_rules([{**row, **choice} if row["id"] == args["lock"] else row for row in locks.rules])
             return
         locks.file_rules[str(args.get("rule") or "").strip()[:1000]] = choice
         locks.set_rules(locks.rules)

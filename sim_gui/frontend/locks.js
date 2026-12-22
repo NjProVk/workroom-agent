@@ -224,6 +224,7 @@ window.LocksPage = (function locksPage() {
     // What the user does -----------------------------------------------------------------------------------
     const ERRORS = { lockRuleInvalid: "lockRuleInvalid", lockTooMany: "lockTooMany", lockHostInvalid: "lockHostInvalid", lockHasProgram: "lockHasProgram" };
     const report = (error) => toast(ERRORS[error.message] ? t(ERRORS[error.message]) : error.message, true);
+    /* A line's own number goes as "lock": "id" is the chat's. */
     async function change(method, args = {}) {
       try {
         view.data = await rpc(method, { ...projectArgs(), ...args });
@@ -253,7 +254,7 @@ window.LocksPage = (function locksPage() {
       if ("locksWho" in data || "locksPrograms" in data || "locksHide" in data) {
         const entry = view.data?.rules.find((row) => row.id === data.id && row.rule === data.rule);
         if (!entry) return true;
-        await change("locks_rule", { id: entry.id, rule: entry.rule, who: "locksWho" in data ? target.value : entry.who,
+        await change("locks_rule", { lock: entry.id, rule: entry.rule, who: "locksWho" in data ? target.value : entry.who,
           programs: "locksPrograms" in data ? target.checked : entry.programs, hide: "locksHide" in data ? target.checked : entry.hide });
         return true;
       }
@@ -297,7 +298,7 @@ window.LocksPage = (function locksPage() {
           }
           return true;
         case "lock-remove":
-          await change("locks_remove", { id: data.id });
+          await change("locks_remove", { lock: data.id });
           return true;
         case "lock-accept":
           await change("locks_accept", { file: data.file, keep: !!data.keep });

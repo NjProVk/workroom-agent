@@ -1137,10 +1137,10 @@
             box.suggestions = box.suggestions.filter((name) => !(args.paths || []).includes(name));
           }
           if (method === "locks_remove") {
-            box.rules = box.rules.filter((row) => args.path ? row.rule !== line(args.path) : row.id !== args.id);
+            box.rules = box.rules.filter((row) => args.path ? row.rule !== line(args.path) : row.id !== args.lock);
             box.files = box.files.filter((name) => name !== args.path);
           }
-          if (method === "locks_rule") Object.assign(box.rules.find((row) => row.id === args.id && row.rule === args.rule), { who: args.who, programs: args.programs, hide: args.hide });
+          if (method === "locks_rule") Object.assign(box.rules.find((row) => row.id === args.lock && row.rule === args.rule), { who: args.who, programs: args.programs, hide: args.hide });
           if (method === "locks_accept") box.waiting = box.waiting.filter((row) => row.file !== args.file);
           if (method === "locks_leave") box.suggestions = [];
           if (method === "locks_others") box.others = args.on;
