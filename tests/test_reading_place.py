@@ -131,6 +131,15 @@ READ = """() => { const box = document.querySelector('#conversation-scroll').get
   return [row.textContent.slice(0, 16), row.getBoundingClientRect().top - box.top]; }"""
 
 
+def long_chat(page):  # noqa: F811
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+    page.wait_for_selector("#messages [data-message]")  # opened: from now on its messages are drawn over, not anew
+    page.evaluate(LONG)
+    page.wait_for_selector('#messages [data-message="a79"]')
+    page.wait_for_function(AT_END)
+    page.wait_for_timeout(200)
+
+
 def place(page, text):  # noqa: F811
     return page.evaluate("""(text) => { const box = document.querySelector('#conversation-scroll').getBoundingClientRect();
       const row = [...document.querySelectorAll('#messages p, #messages .message-text')].find((node) => node.textContent.startsWith(text));
@@ -138,9 +147,7 @@ def place(page, text):  # noqa: F811
 
 
 def test_the_place_read_stays_when_the_chat_gets_narrower_or_wider(page):  # noqa: F811
-    page.locator('[data-action="session"][data-id="fixture-session"]').click()
-    page.evaluate(LONG)
-    page.wait_for_function(AT_END)
+    long_chat(page)
     page.evaluate("() => { const s = document.querySelector('#conversation-scroll'); s.scrollTop = s.scrollHeight / 2; }")
     page.wait_for_timeout(200)
     text, before = page.evaluate(READ)
@@ -157,9 +164,7 @@ def test_the_place_read_stays_when_the_chat_gets_narrower_or_wider(page):  # noq
 
 
 def test_the_end_stays_the_end_when_the_chat_gets_narrower(page):  # noqa: F811
-    page.locator('[data-action="session"][data-id="fixture-session"]').click()
-    page.evaluate(LONG)
-    page.wait_for_function(AT_END)
+    long_chat(page)
     page.set_viewport_size({"width": 1000, "height": 700})
     page.wait_for_timeout(300)
     page.wait_for_function(AT_END)
@@ -185,9 +190,7 @@ def test_text_selected_while_the_answer_is_written_does_not_cut_it_off(page):  #
 @pytest.mark.parametrize("width", [1440, 1000, 760])
 def test_the_buttons_of_a_long_message_are_all_in_view(page, width):  # noqa: F811
     page.set_viewport_size({"width": width, "height": 760})
-    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
-    page.evaluate(LONG)
-    page.wait_for_function(AT_END)
+    long_chat(page)
     message = page.locator(".message.user").nth(-1)
     message.scroll_into_view_if_needed()
     message.hover()
