@@ -136,6 +136,10 @@ window.Icons = (() => {
     });
     root.querySelectorAll("[data-logo]").forEach((el) => {
       el.innerHTML = logo("", el.dataset.logo === "animated");
+      // Five rounds (brand/mark-animated.svg), then it rests: a picture that never stops has the
+      // window drawn anew for as long as it is open.
+      const moving = el.querySelector('img[src$="mark-animated.svg"]');
+      if (moving) setTimeout(() => { moving.src = "brand/mark.svg"; }, 9000);
     });
   }
   return { icon, logo, hydrate, setCustom, builtin, own, names: () => Object.keys(paths), version: () => version };

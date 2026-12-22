@@ -313,21 +313,29 @@ class WebHost(QObject):
             raise OSError("Cannot open the local interface socket")
         self.sockets.newConnection.connect(self.accept)
         self.favicon = {"png": icon_png(icon)}
-        self.pages = PageServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon, getattr(bridge, "media_file", None)))
+        self.pages = PageServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon,
+                                                                 lambda ticket: (getattr(self.bridge, "media_file", None) or (lambda _: None))(ticket)))
         threading.Thread(target=self.pages.serve_forever, daemon=True).start()
         self.origin = f"http://127.0.0.1:{self.pages.server_port}"
         self.url = f"{self.origin}/index.html#ws={self.sockets.serverPort()}&token={self.token}"
         self.idle = QTimer(self)
         self.idle.setSingleShot(True)
         self.idle.timeout.connect(QApplication.instance().quit)
+        self.tray = None
+        self.executable, self.extra = "", ()
+        self.brand = None  # Windows: the app's icon and id on the browser's window (win_identity.py)
+        if bridge is not None:
+            self.attach(bridge)
+
+    def attach(self, bridge):
+        """The app behind the page. It may come after the window was opened: the page's connection is
+        taken by the event loop, which runs once all is there."""
+        self.bridge = bridge
         bridge.response.connect(lambda raw: self.send("r", raw))
         bridge.changed.connect(lambda raw: self.send("c", raw))
         bridge.dialog_owner = DialogOwner()
         # Commands from the tray reach the page when a window is open, else they wait for it.
         bridge.page_connected = lambda: self.client is not None
-        self.tray = None
-        self.executable, self.extra = "", ()
-        self.brand = None  # Windows: the app's icon and id on the browser's window (win_identity.py)
 
     def send(self, channel, raw):
         if self.client is not None:
@@ -485,12 +493,24 @@ def ask_running_instance(directory: Path) -> bool:
     return True
 
 
-def run(settings, bridge, frontend, icon, executable):
+def run(settings, start, frontend, icon, executable):
+    """The window first: the browser needs as long to start as the app's own modules and chats
+    (start(), which gives the bridge), so both happen at once."""
     from .tray import Tray, logo_icon
     icon_now = logo_icon(settings.values.get("app_logo") or "", icon)
     QApplication.instance().setWindowIcon(icon_now)
-    host = WebHost(bridge, frontend, icon_now, resolved_theme(settings), settings.directory)
+    host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory)
+    host.launch(executable, [] if settings.values["interface_gpu"] else ["--disable-gpu"])
+    server = single_instance(settings.directory, host.show_window)
+    try:
+        bridge = start()
+    except BaseException:
+        host.close()  # no window without an app behind it
+        raise
+    host.attach(bridge)
     host.tray = Tray(bridge, host.show_window, QApplication.instance().quit, lambda: host.client is not None, icon)
+    if host.tray.keeps_running():
+        host.idle.stop()  # a closed window does not end the app
     host.brand = windows_brand(settings.directory, icon_now)
     # The page's notifications go out through the tray, as the app's own.
     bridge.notifier = host.tray.notify
@@ -507,8 +527,6 @@ def run(settings, bridge, frontend, icon, executable):
                     host.brand_soon()  # the page fetches the new favicon too
 
     bridge.changed.connect(logo_changed)
-    server = single_instance(settings.directory, host.show_window)
-    host.launch(executable, [] if settings.values["interface_gpu"] else ["--disable-gpu"])
     code = QApplication.instance().exec()
     if server is not None:
         server.close()

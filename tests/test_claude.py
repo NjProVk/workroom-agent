@@ -196,7 +196,7 @@ def test_streamed_claude_tool_replays_signed_thinking(cached_worker):
         response = parts[0] + parts[1:]
         assert response.tool_calls[0]["args"] == {"a": 1}
         follow = model._get_request_payload([HumanMessage("test"), response, ToolMessage("result", tool_call_id="toolu_a")])
-        assert native_body(follow)["messages"][1]["content"][0] == {
+        assert native_body({**follow, **follow["extra_body"]})["messages"][1]["content"][0] == {
             "type": "thinking", "thinking": "plan", "signature": "test-signature"}
 
 

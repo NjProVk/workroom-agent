@@ -1,7 +1,7 @@
 /* Workspaces and their chats, one tree. A chat without a workspace sits under "Chats". */
 "use strict";
 window.Sidebar = (() => {
-  function create({ state, t, escape, icon, plural, basename, setMarkup }) {
+  function create({ state, t, escape, icon, plural, basename }) {
     const running = (session) => ["running", "starting", "waiting"].includes(session.status);
 
     function age(value) {
@@ -39,15 +39,33 @@ window.Sidebar = (() => {
       const active = state.settings.active_workspace === space.id;
       const folders = space.folders.length > 1 ? plural("folders", space.folders.length) : basename(space.folders[0]);
       const id = `data-id="${escape(space.id)}"`;
-      return `<section class="workspace-group">` +
+      const group = `<section class="workspace-group">` +
         `<div class="workspace-row ${active ? "active" : ""}" data-workspace="${escape(space.id)}">` +
         `<button class="workspace-toggle" data-action="workspace-toggle" ${id} aria-expanded="${!collapsed}" title="${escape(space.folders.join("\n"))}">` +
         `${icon(collapsed ? "chevron-right" : "chevron-down")}${icon("folder")}<span class="workspace-name"><strong>${escape(space.name)}</strong><small>${escape(folders)}</small></span></button>` +
         `<button class="icon-button small" data-action="workspace-chat" ${id} title="${escape(t("newChatHere"))}" aria-label="${escape(t("newChatHere"))}">${icon("plus")}</button>` +
         `<button class="icon-button small" data-action="workspace-more" ${id} title="${escape(t("workspaceActions"))}" aria-label="${escape(t("workspaceActions"))}">${icon("more")}</button></div>` +
-        (collapsed ? "" : `<div class="workspace-chats">${sessions.map((session) => row(session, true)).join("") ||
-          `<button class="workspace-empty" data-action="workspace-chat" ${id}>${escape(t("workspaceNoChats"))}</button>`}</div>`) +
-        `</section>`;
+        (collapsed ? "" : `<div class="workspace-chats"></div>`) + `</section>`;
+      return { key: "space " + space.id, html: group, inside: ".workspace-chats", rows: collapsed ? null : sessions.length ? rows(sessions, true)
+        : [{ key: "none", html: `<button class="workspace-empty" data-action="workspace-chat" ${id}>${escape(t("workspaceNoChats"))}</button>` }] };
+    }
+    const rows = (sessions, nested) => sessions.map((session) => ({ key: session.id, html: row(session, nested) }));
+
+    /* Each row is an element of its own, kept while it stays the same: with a thousand chats one that
+       starts or ends draws one row. inside: where a group's own rows go. */
+    function draw(target, items) {
+      const known = target._rows || new Map(), now = target._rows = new Map();
+      for (const { key, html, inside, rows: own } of items) {
+        let entry = known.get(key);
+        if (entry?.html !== html) {
+          const box = document.createElement("template");
+          box.innerHTML = html;
+          entry = { html, node: box.content.firstElementChild };
+        }
+        now.set(key, entry);
+        if (own) draw(entry.node.querySelector(inside), own);
+      }
+      Transcript.reconcile(target, [...now.values()].map((entry) => entry.node));
     }
 
     /* The chats in the order the sidebar shows them, for choosing a run of them with Shift. */
@@ -66,17 +84,16 @@ window.Sidebar = (() => {
       const known = new Set(spaces.map((space) => space.id));
       const sessions = state.sessions.filter((session) => !!session.archived === state.archive).sort(order);
       if (state.archive) {
-        setMarkup(target, sessions.map((session) => row(session, false)).join("") ||
-          `<div class="sidebar-empty">${escape(t("noArchive"))}</div>`);
+        draw(target, sessions.length ? rows(sessions, false) : [{ key: "none", html: `<div class="sidebar-empty">${escape(t("noArchive"))}</div>` }]);
         return;
       }
       const loose = sessions.filter((session) => !known.has(session.workspace_id));
-      const groups = spaces.map((space) => workspace(space, sessions.filter((session) => session.workspace_id === space.id))).join("");
-      const hint = spaces.length ? "" :
-        `<button class="workspace-hint" data-action="workspace-edit">${icon("folder-plus")}<span><strong>${escape(t("workspaceNew"))}</strong><small>${escape(t("workspaceHint"))}</small></span></button>`;
-      const chats = loose.length ? `<div class="tree-heading">${escape(t("recentSessions"))}</div>${loose.map((session) => row(session, false)).join("")}` :
-        (spaces.length ? "" : `<div class="sidebar-empty">${escape(t("emptySessions"))}</div>`);
-      setMarkup(target, groups + hint + chats);
+      const groups = spaces.map((space) => workspace(space, sessions.filter((session) => session.workspace_id === space.id)));
+      const hint = spaces.length ? [] : [{ key: "hint", html:
+        `<button class="workspace-hint" data-action="workspace-edit">${icon("folder-plus")}<span><strong>${escape(t("workspaceNew"))}</strong><small>${escape(t("workspaceHint"))}</small></span></button>` }];
+      const chats = loose.length ? [{ key: "heading", html: `<div class="tree-heading">${escape(t("recentSessions"))}</div>` }, ...rows(loose, false)] :
+        (spaces.length ? [] : [{ key: "none", html: `<div class="sidebar-empty">${escape(t("emptySessions"))}</div>` }]);
+      draw(target, [...groups, ...hint, ...chats]);
     }
 
     return { render, visibleOrder };

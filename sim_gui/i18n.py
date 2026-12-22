@@ -12,26 +12,35 @@ FOLDER = Path(__file__).resolve().parent / "frontend" / "locales"
 
 
 @lru_cache(maxsize=1)
-def tables() -> dict:
-    """Every language's strings, by language code."""
+def names() -> dict:
+    """Every language there is, by its code: its own name for itself. The files are not read whole:
+    fifteen of them take as long as the rest of the settings."""
     result = {}
-    for path in FOLDER.glob("*.json"):
-        if not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", path.stem):
-            continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(data, dict):
-            result[path.stem] = data
+    for path in sorted(FOLDER.glob("*.json")):
+        if re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", path.stem):
+            with path.open(encoding="utf-8") as source:
+                found = next((found for line in source if (found := re.search(r'"languageName"\s*:\s*("(?:[^"\\]|\\.)*")', line))), None)
+            result[path.stem] = json.loads(found[1]) if found else path.stem
     return result
+
+
+@lru_cache(maxsize=None)
+def strings(language: str) -> dict:
+    """A language's strings; none for one there is not."""
+    if language not in names():
+        return {}
+    try:
+        data = json.loads((FOLDER / f"{language}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def phrase(language: str | None, english: str, table: str = "channelTexts") -> str:
     """An English text written in code, in the language: each file holds a map of such texts
     ({English: translation}) under `table`. Unknown texts stay English."""
     if english and language and language != "en":
-        found = tables().get(language, {}).get(table)
+        found = strings(language).get(table)
         translated = found.get(english) if isinstance(found, dict) else None
         if isinstance(translated, str) and translated.strip():
             return translated
@@ -52,16 +61,14 @@ def _form(language: str, number: int) -> str:
 
 def count(language: str | None, key: str, number: int) -> str:
     """"3 errors": a number with its word, from a string that has plural forms."""
-    found = tables()
-    language = language if isinstance(found.get(language or "en", {}).get(key), dict) else "en"
-    forms = found.get(language, {}).get(key) or {}
+    language = language if isinstance(strings(language or "en").get(key), dict) else "en"
+    forms = strings(language).get(key) or {}
     return f"{number} {forms.get(_form(language, number)) or forms.get('other') or ''}".strip()
 
 
 def text(language: str | None, key: str, default: str | None = None, **values) -> str:
     """One string in the language, English when it has none; {name} placeholders filled in."""
-    found = tables()
-    value = found.get(language or "en", {}).get(key) or found.get("en", {}).get(key)
+    value = strings(language or "en").get(key) or strings("en").get(key)
     if not isinstance(value, str):
         value = key if default is None else default
     for name, filling in values.items():

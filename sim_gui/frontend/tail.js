@@ -98,6 +98,7 @@ window.Tail = (function tail() {
       if (scroller.clientWidth === width || !scroller.clientWidth) return;
       width = scroller.clientWidth;
       const kept = tail.on ? null : place.find(([node]) => node.isConnected);
+      if (tail.on) toEnd();
       if (!kept) return;
       const zoom = window.UiZoom?.get() || 1;
       const moved = kept[0].getBoundingClientRect().top - scroller.getBoundingClientRect().top - kept[1];

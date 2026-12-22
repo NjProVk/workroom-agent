@@ -60,6 +60,7 @@
     closedAgents: new Set(),
     openFile: null,
     pendingSend: null,
+    undo: null, // the message just sent, while it can be cancelled: { delay, timer, sent }
     lastSent: null,
   };
   const pending = new Map();
@@ -521,7 +522,9 @@
     for (const node of root.querySelectorAll("[data-since]"))
       node.textContent = " · " + duration(Math.max(0, Date.now() / 1000 - Number(node.dataset.since)));
   }
-  setInterval(() => tickCalls(document), 1000);
+  // Live lists, kept by the browser: nothing is looked for in a long chat while nothing runs.
+  const counting = document.getElementsByClassName("since"), atWork = document.getElementsByClassName("subagent-live");
+  setInterval(() => { if (counting.length) tickCalls(document); }, 1000);
 
   /* How much of the turn's prompts the server took from its cache and how much it read anew
      (Settings -> Appearance). A call that lost what the server held before is marked, with what
@@ -766,11 +769,11 @@
     $("#model-button").title = state.model;
     const running = isRunning();
     const hasPrompt = !!$("#prompt").value.trim() || state.images.length > 0 || state.files.length > 0;
-    const waiting = state.pendingSend;
+    const waiting = state.pendingSend || state.undo;
     const button = $("#send-button");
     button.classList.toggle("stop", running && !hasPrompt && !waiting);
     button.classList.toggle("pending", !!waiting);
-    // The ring empties while the message waits; the button takes the message back.
+    // The ring empties while the message can be cancelled; the button takes it back.
     setMarkup(button, waiting
       ? `${icon("close")}<svg class="send-countdown" viewBox="0 0 30 30" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="27" rx="8" pathLength="100" style="animation-duration:${waiting.delay}ms"></rect></svg>`
       : icon(running && !hasPrompt ? "stop" : "arrow-up"));
@@ -778,15 +781,16 @@
     const label = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : t("answer");
     button.setAttribute("aria-label", label);
     button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : state.settings.shortcuts?.send || "Enter";
-    $("#composer").classList.toggle("sending-soon", !!waiting);
+    $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
-      ? t("sendPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
+      ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : t(running ? "steerHint" : "composerHint")
       .replace(/^Enter/, state.settings.shortcuts?.send || "Enter");
     // The agent's suggestion for the next message (Settings -> Experimental): greyed out in the empty
     // box; Tab puts it in.
     const suggestion = !$("#prompt").value ? answerSuggestion() : "";
-    $("#prompt").placeholder = suggestion || t(running ? "steerPlaceholder" : "placeholder");
+    const placeholder = suggestion || t(running ? "steerPlaceholder" : "placeholder");
+    if ($("#prompt").placeholder !== placeholder) $("#prompt").placeholder = placeholder; // set anew, it is laid out anew
     $("#prompt").classList.toggle("suggested", !!suggestion);
     if (suggestion) $("#composer-hint").textContent = t("suggestionHint");
     renderChoices();
@@ -837,11 +841,11 @@
       ? t("subagentSilent").replace("{seconds}", formatNumber(Math.round(quiet / 1000))) : "";
   }
   function renderSilent() {
-    const node = document.querySelector("[data-run-silent]");
+    const node = $("#run-status").querySelector("[data-run-silent]");
     if (!node) return;
-    const text = silentText();
-    node.hidden = !text;
-    node.textContent = text ? " · " + text : "";
+    const text = silentText(), shown = text ? " · " + text : "";
+    if (node.hidden !== !text) node.hidden = !text;
+    if (node.textContent !== shown) node.textContent = shown;
   }
   setInterval(renderSilent, 1000);
   function renderRunStatus() {
@@ -1259,6 +1263,10 @@
     },
   });
   const setMarkup = Transcript.markup;
+  // The turning marks step at the same moments: one frame for all of them, not one for each.
+  document.addEventListener("animationstart", (event) => {
+    if (event.animationName === "spin") for (const turn of event.target.getAnimations()) turn.startTime = 0;
+  });
   const turnFacts = TurnFacts.create({ t, escape, icon, plural, setMarkup, unfollow: () => { follow.on = false; },
     ask: async (text) => {
       const session = await engineRpc("send", { id: state.current.id, text, model: state.model, permission_mode: state.permission });
@@ -1350,9 +1358,13 @@
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab),
     // A team helper that opened a browser: its chat, on the browser's tab.
     openBrowser: async (chat) => { await selectSession(chat); openBrowserTab(); } });
+  /* The words of a language that is only looked at so far (the first setup): the page starts with its own and English. */
+  async function learnLanguage(language) {
+    if (translations[language] && Object.keys(translations[language]).length < 2) translations[language] = await rpc("words", { language });
+  }
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
   const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, languages: languageList, closeModal: () => closeModal(),
-    applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), rerender: () => { renderConversation(); renderPinned(true); } });
+    applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), learnLanguage, rerender: () => { renderConversation(); renderPinned(true); } });
   function openTerminalTab() {
     if (state.settings.terminal_enabled === false) return;
     state.surfaceAgent = null;
@@ -1752,7 +1764,7 @@
       `<i class="subagent-live-dot"></i><span>${escape(live.text)}</span></span>`;
   }
   setInterval(() => {
-    for (const node of document.querySelectorAll("[data-subagent-live]")) {
+    for (const node of [...atWork]) {
       const agent = state.current?.subagents?.[node.dataset.subagentLive];
       if (!agent) continue;
       const live = subagentLiveText(agent);
@@ -2170,6 +2182,7 @@
   async function selectSession(identifier) {
     closePopover();
     cancelPendingSend(false);
+    settleSent();
     leaveOpening();
     saveDraft();
     // Text typed while the chat loads is for that chat: it stays, after the chat's own draft.
@@ -2290,6 +2303,7 @@
 
   function newSession(save = true) {
     cancelPendingSend(false);
+    settleSent();
     const loading = !!opening;
     leaveOpening();
     if (save) saveDraft();
@@ -2478,7 +2492,9 @@
     addDropped(event.dataTransfer.files);
   });
 
-  /* A message waits a moment before it leaves, so an accidental Enter can be taken back. */
+  /* How long an accidental Enter can be taken back (Settings -> General). A message leaves at once, and
+     the app lets no tool run meanwhile; one for an agent at work waits here: words the agent has read
+     in the middle of its turn cannot be taken out of it. */
   function sendDelay() {
     const value = Number(state.settings.send_delay_ms ?? 1000);
     return Number.isFinite(value) ? Math.max(0, Math.min(5000, value)) : 1000;
@@ -2492,24 +2508,39 @@
     return true;
   }
 
+  /* The message just sent stays sent. */
+  function settleSent() {
+    if (!state.undo) return;
+    clearTimeout(state.undo.timer);
+    state.undo = null;
+    renderComposer();
+  }
+
   /* Stop. While the engine is still starting or connecting the message has not reached the
-     model, so it is taken back into the composer at once instead of waiting for a connection. */
+     model, so it is taken back into the composer at once instead of waiting for a connection; a
+     message just sent is taken back even from the model. */
   async function stopRun() {
+    const undo = state.undo;
+    settleSent();
+    await undo?.sent; // first it gets where it is on its way to
     const id = state.current?.id;
     if (!id) return;
-    const result = await rpc("cancel", { id });
+    const result = await rpc("cancel", { id, ...(undo ? { undo: true } : {}) });
     if (!result?.withdrawn) return;
     const sent = state.lastSent?.session === id ? state.lastSent : null;
     if (result.deleted) {
       state.sessions = result.sessions || state.sessions.filter((session) => session.id !== id);
-      if (state.current?.id === id) newSession(false);
+      if (state.current?.id === id) {
+        newSession(false);
+        state.draftMode = sent?.mode || {};
+      }
     }
     const here = result.deleted ? !state.current : state.current?.id === id;
     // An answer to be written again, or gone on with: the chat is as it was, and only the new
     // words of an edited message are given back.
     const back = !result.restored ? sent : result.restored === "edit" ? { text: result.text } : null;
     if (back && here) giveBack(back);
-    toast(t(back ? "sendWithdrawn" : "answerKept"));
+    toast(t(!back ? "answerKept" : undo ? "sendCancelled" : "sendWithdrawn"));
   }
 
   /* A message that did not go returns to the field, before what was typed there since. */
@@ -2532,6 +2563,7 @@
   }
 
   async function send() {
+    if (state.undo) return stopRun();
     if (sending) return;
     if (cancelPendingSend()) return;
     const typed = $("#prompt").value.trim();
@@ -2566,7 +2598,7 @@
     const fresh = !!own && own.action === "chat";
     // Without a folder the app makes a temporary one for the chat.
     const delay = sendDelay();
-    if (!delay) return dispatch(text, fresh);
+    if (!delay || fresh || !isRunning()) return dispatch(text, fresh, delay);
     closePopover();
     state.pendingSend = { delay, text, fresh, timer: setTimeout(sendNow, delay) };
     renderComposer();
@@ -2592,9 +2624,16 @@
       ...(state.current ? {} : { mode: state.draftMode }) }).catch(() => {});
   }
 
-  /* fresh: the message starts a chat of its own, whichever chat is open. */
-  async function dispatch(text, fresh = false) {
+  /* fresh: the message starts a chat of its own, whichever chat is open. undo: for how long it can be
+     cancelled, in milliseconds. */
+  function dispatch(text, fresh = false, undo = 0) {
     if (sending) return;
+    if (undo) state.undo = { delay: undo, timer: setTimeout(settleSent, undo) };
+    const sent = sendMessage(text, fresh, undo);
+    if (state.undo) state.undo.sent = sent;
+    return sent;
+  }
+  async function sendMessage(text, fresh, undo) {
     sending = true;
     closePopover();
     // The field is free for the next message at once; what is in it when this one has gone stays.
@@ -2608,7 +2647,7 @@
     resizePrompt();
     renderComposer();
     try {
-      const session = await engineRpc("send", {
+      const answer = await engineRpc("send", {
         id: fresh ? undefined : state.current?.id,
         text,
         // For a command of the user's own that names the open file.
@@ -2623,12 +2662,18 @@
         ...(fresh || !state.current ? { mode: state.draftMode } : {}),
         // A console opened in this new chat goes to the chat this message makes.
         terminal_draft: state.current ? "" : oldDraftKey,
+        undo,
+        // The chat is here already: what is new in it comes as news, and the answer without its messages.
+        lean: !fresh && !!state.current,
       });
-      if (!session) {
+      if (!answer) {
+        settleSent();
         giveBack(written, oldDraftKey);
         return;
       }
-      state.lastSent = { ...written, session: session.id };
+      const { lean, ...session } = answer;
+      if (lean) Object.assign(session, state.current?.id === session.id ? { ...state.current, ...session } : { messages: [] });
+      state.lastSent = { ...written, session: session.id, mode: fresh || !state.current ? state.draftMode : null };
       state.sentHistory = [...(state.sentHistory || []), text].slice(-100);
       state.historyIndex = -1;
       updateSummary(session);
@@ -2654,6 +2699,7 @@
       scrollToEnd();
       if (/^\/goal(\s+status)?\s*$/i.test(text)) goalDialog();  // /goal alone: how the goal goes
     } catch (error) {
+      settleSent();
       giveBack(written, oldDraftKey);
       toast(error.message, true);
     } finally {
@@ -6412,9 +6458,9 @@
       event.preventDefault();
       return;
     }
-    if (event.key === "Escape" && state.pendingSend && !$("#modal-root").children.length) {
+    if (event.key === "Escape" && (state.pendingSend || state.undo) && !$("#modal-root").children.length) {
       event.preventDefault();
-      cancelPendingSend();
+      if (!cancelPendingSend()) stopRun().catch((error) => toast(error.message, true));
       return;
     }
     if (event.key === "Escape") {
@@ -6502,7 +6548,7 @@
       terminal: () => { if (!$("#modal-root").children.length) toggleTerminal(); },
       stop: () => {
         if (cancelPendingSend()) return;
-        if (isRunning()) stopRun().catch(error => toast(error.message, true));
+        if (state.undo || isRunning()) stopRun().catch(error => toast(error.message, true));
       },
     };
     if (command === "send" && event.target.matches?.("[data-subagent-prompt]")) {
@@ -6514,9 +6560,15 @@
     if (command === "send" && event.target.id === "prompt") {
       event.preventDefault();
       $("#command-picker").classList.add("hidden");
-      // Enter again while the message waits sends it now; the button and Esc take it back.
+      // Enter again while the message waits sends it now; the button and Esc take it back. An empty
+      // Enter right after one that has left is the same press twice.
+      const { value } = event.target, empty = !value.trim() && !state.images.length && !state.files.length;
       if (state.pendingSend) sendNow();
-      else send();
+      else if (!state.undo) send();
+      else if (!empty) {
+        settleSent();
+        send();
+      }
       return;
     }
     // Between messages and tabs (Settings -> Appearance): the key is left alone when switched off.
@@ -6687,6 +6739,9 @@
         )
           refreshDetails();
       }
+    } else if (event.type === "words") {
+      // Another language was chosen: its words come ahead of the settings that name it.
+      translations[event.payload.language] = event.payload.words;
     } else if (event.type === "settings") {
       const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
       state.settings = event.payload;
@@ -6794,7 +6849,7 @@
         : request.resolve(result.result);
     });
     desktop.changed.connect(receiveChanged);
-    const initial = await rpc("bootstrap", { incremental: true });
+    const initial = await rpc("bootstrap", { incremental: true, own_language: true });
     translations = initial.translations || window.__fixtureTranslations || {};
     state.settings = initial.settings;
     Icons.setCustom(state.settings.custom_icons, state.settings.app_logo);

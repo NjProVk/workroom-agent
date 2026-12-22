@@ -20,7 +20,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from .engine.process import AgentProcess
-from .ready_engines import NEXT_SPARE, ReadyEngines
+from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
 from .webhooks import WebhookServer
@@ -35,7 +35,7 @@ from .services.changes import ChangeTracker
 from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
-from . import answer_checks
+from . import answer_checks, i18n
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, server_config
@@ -225,6 +225,16 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
 VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry")
+# Large values that are replaced whole when they change, never written to: they go to the page then
+# and not with every piece of an answer.
+RARELY_CHANGED = ("changes", "context_breakdown", "options")
+# Events of a turn, dropped while the engine ends one whose message was cancelled (Bridge.undo).
+OF_A_TURN = SPOKEN | {"question", "telemetry", "stats", "status", "pause", "turn_usage", "turn_timeline", "turn_finished", "turn_files",
+                      "steering_left", "context_breakdown"}
+# How much of a chat being answered is written to the disk, in bytes a second (Bridge.flush).
+SAVED_A_SECOND = 150_000
+# After the page's own time to cancel a message (send_delay_ms) its last click is still on its way.
+UNDO_GRACE = 250
 
 
 class WorkRunning(Exception):
@@ -384,6 +394,9 @@ class Bridge(QObject):
         self.network_failed = {}  # chat id -> the network or server error that ended its turn
         self.retries = {}  # chat id -> automatic retries made since the last turn that went through
         self.aside = {}  # chat id -> the chat before its end was cut off, until the model is asked (set_aside)
+        self.sent = {}  # chat id -> the chat before the message just sent, while that can be cancelled (hold_sent)
+        self.page_languages = None  # the languages whose words the page has; None: all of them
+        self.undoing = {}  # chat id -> the cancelled message whose turn the engine is ending
         # OpenRouter's companies for a model, with their prices and quantization: model -> (when, list).
         # The chat's figures (an answer's precision, the next message's price) ask often; the list
         # changes slowly.
@@ -412,6 +425,7 @@ class Bridge(QObject):
         self.dirty_agents = {}
         self.published_summaries = {}
         self.published_catalogs = {}
+        self.published_parts = {}  # chat id -> what the page has of RARELY_CHANGED
         self.published_timelines = {}  # chat id -> the timeline version the page has
         self.split = None  # the chat shown beside the open one (split view)
         # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
@@ -488,6 +502,8 @@ class Bridge(QObject):
         self.last_diagnostics.pop(sid, None)
         self.pending_background.pop(sid, None)
         self.aside.pop(sid, None)
+        self.sent.pop(sid, None)
+        self.undoing.pop(sid, None)
         self.slots.pop(sid, None)
         self.terminal_host.forget(sid)
         self.checks.forget(sid)
@@ -495,7 +511,7 @@ class Bridge(QObject):
         if sid in self.slot_recent:
             self.slot_recent.remove(sid)
         for cache in (self.published, self.published_agents, self.dirty_agents,
-                      self.published_summaries, self.published_catalogs):
+                      self.published_summaries, self.published_catalogs, self.published_parts):
             cache.pop(sid, None)
         if self.visible == sid:
             self.visible = None
@@ -727,13 +743,15 @@ class Bridge(QObject):
 
     def withdraw(self, session, process):
         """Stop pressed while the engine was still starting or connecting: the message never
-        reached the model, so it is taken back instead of waiting for the connection first."""
+        reached the model, so it is taken back instead of waiting for the connection first. Also a
+        message cancelled right after it went (undo), when it began its chat."""
         sid = session["id"]
+        self.sent.pop(sid, None)
         options = self.process_options.get(sid)
         # The engine goes on starting for the corrected message, which usually follows at once. One
-        # that started from a memory cut for another answer cannot.
+        # that started from a memory cut for another answer cannot, nor one that has the message.
         kept = process is not None and process.alive() and self.ready.on() and not session.get("worktree") \
-            and not (self.aside.get(sid) or {}).get("cut")
+            and not (self.aside.get(sid) or {}).get("cut") and not process.ready
         if process is not None:
             # The message goes back; the mode chosen with it stays told, as the page shows it.
             process.outbox[:] = [command for command in process.outbox if command["type"] == "permission"]
@@ -777,6 +795,55 @@ class Bridge(QObject):
         self.mark(session, True)
         self.schemes.withdrawn(sid)  # a team chat's turn ends here: its message never reached the model
         return {"withdrawn": True, "deleted": False, **({"restored": aside["kind"], "text": aside["text"]} if aside else {})}
+
+    # A message just sent, while it can be cancelled ---------------------------------------------------
+    def hold_sent(self, session):
+        """The chat as it is before a message (fresh: the message made it)."""
+        fresh = session["id"] in self.fresh_sessions and not session["messages"]
+        chat = {key: deepcopy(session[key]) for key in self.ASIDE_KEYS if key in session and key != "messages"}
+        chat["messages"] = [*session["messages"][:-1], *deepcopy(session["messages"][-1:])]
+        return {"id": uuid.uuid4().hex, "fresh": fresh, "chat": chat, "events": []}
+
+    def settle(self, sid, message=None):
+        """The message can no longer be cancelled: its tools may run, and what its end brings (the
+        project's check, the goal's next turn, a notification) goes on."""
+        if sid not in self.sent or message not in {None, self.sent[sid]["id"]}:
+            return
+        held = self.sent.pop(sid)
+        process = self.processes.get(sid)
+        if process:
+            process.send({"type": "settle"})
+        for event in held["events"]:
+            self.receive(sid, event)
+
+    def undo(self, session, process):
+        """"Cancel" on a message just sent: its request is cut off, and the chat is as it was."""
+        sid = session["id"]
+        held = self.sent.pop(sid)
+        if held["fresh"]:
+            self.fresh_sessions.add(sid)
+            session["messages"] = []
+            return self.withdraw(session, process)
+        if process is None or not process.ready:
+            result = self.withdraw(session, process)
+        else:
+            self.undoing[sid] = held["id"]
+            process.write({"type": "undo", "id": held["id"]})
+            # An engine that does not end the turn is ended itself: its saved memory has no word of it.
+            QTimer.singleShot(6000, self, lambda: self.undoing.get(sid) == held["id"] and (self.undoing.pop(sid), self.replace_process(sid)))
+            self.queue.chat_finished(sid, stopped=True)
+            self.schemes.withdrawn(sid)
+            result = {"withdrawn": True, "deleted": False}
+        for key in (*self.ASIDE_KEYS, "question", "activity", "pause"):
+            session.pop(key, None)
+        session.update(held["chat"], status="idle")
+        if (session.get("check") or {}).get("status") == "running":
+            session.pop("check")  # the message ended it
+        self.mark(session, True)
+        for event in held["events"]:
+            if event["type"] not in OF_A_TURN:
+                self.receive(sid, event)  # what an earlier turn left at work ended meanwhile
+        return result
 
     # A chat cut for another answer -----------------------------------------------------------------
     ASIDE_KEYS = ("messages", "title", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
@@ -1277,10 +1344,20 @@ class Bridge(QObject):
             self.mark(row, True)
         self.background(identifier, lambda: worktrees.remove(info), lambda _done: self.summaries())
 
+    def tell_words(self):
+        """The page starts with its language and English (Settings.page_translations): the words of another
+        one go ahead of the first message after it was chosen, so the page is never without them."""
+        language = self.settings.values.get("language") or "en"
+        if self.page_languages is not None and language not in self.page_languages:
+            self.page_languages.add(language)
+            self.changed.emit(json.dumps({"type": "words", "payload": {"language": language, "words": i18n.strings(language)}}, ensure_ascii=False))
+
     def notify(self, kind, payload):
+        self.tell_words()
         self.changed.emit(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False))
 
     def reply(self, identifier, result=None, error=None):
+        self.tell_words()
         self.response.emit(json.dumps({"id": identifier, "result": result, "error": error}, ensure_ascii=False))
 
     def background(self, identifier, function, on_success=None):
@@ -1395,6 +1472,12 @@ class Bridge(QObject):
             previous = self.published.get(identifier)
             if self.incremental and not full and previous is not None and session["messages"]:
                 delta = {key: value for key, value in session.items() if key not in STREAM_EXCLUDED}
+                parts = self.published_parts.setdefault(identifier, {})
+                for key in RARELY_CHANGED:
+                    if key in session and parts.get(key) is not session[key]:
+                        delta[key] = parts[key] = session[key]
+                    else:
+                        delta.pop(key, None)
                 delta.update({key: None for key in VOLATILE_KEYS if key not in session})
                 tail, state = self.tail_delta(session, previous)
                 delta.update(tail)
@@ -1423,16 +1506,17 @@ class Bridge(QObject):
 
     def flush(self, force=True):
         """Dirty chats to the database. The timer's flush (force False) spares a large chat that is
-        still streaming: writing it whole every two seconds stalls the window, so it is saved every
-        fifteen seconds then, and in full when its turn ends."""
+        still streaming: written whole every two seconds, a chat of two megabytes comes to gigabytes an
+        hour. The larger it is the longer it waits, fifteen seconds at most, and it is saved in full
+        when its turn ends."""
         moment = time.monotonic()
         for identifier in list(self.dirty):
             session = self.sessions.get(identifier)
             if session is None:
                 self.dirty.discard(identifier)
                 continue
-            if (not force and session.get("status") == "running" and self.saved_size.get(identifier, 0) > 2_000_000
-                    and moment - self.saved_at.get(identifier, 0) < 15):
+            if not force and session.get("status") == "running" and \
+                    moment - self.saved_at.get(identifier, 0) < min(15, self.saved_size.get(identifier, 0) / SAVED_A_SECOND):
                 continue
             self.saved_size[identifier] = self.store.save_later(session) or 0
             self.saved_at[identifier] = moment
@@ -1448,9 +1532,13 @@ class Bridge(QObject):
                 args.setdefault("background", "ask")
             if method == "bootstrap":
                 self.incremental = args.get("incremental") is True
+                own = args.get("own_language") is True
+                self.page_languages = {"en", self.settings.values.get("language") or "en"} if own else None
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
-                                        "translations": self.settings.translations(), "version": VERSION, "layout": self.layout(),
+                                        "translations": self.settings.page_translations() if own else self.settings.translations(), "version": VERSION, "layout": self.layout(),
                                         "defaults": self.settings.defaults(), "commands": self.take_page_queue()})
+            elif method == "words":
+                self.reply(identifier, i18n.strings(str(args.get("language") or "")))
             elif method == "layout":
                 # Sizes of the app's own windows (the settings dialog), kept apart from the settings
                 # being edited, so a resize never mixes with an unsaved draft.
@@ -1482,7 +1570,12 @@ class Bridge(QObject):
                 self.visible = args.get("id")
                 self.reply(identifier, True)
             elif method == "send":
-                self.reply(identifier, self.send_message(args))
+                session = self.send_message(args)
+                if args.get("lean") and session["id"] == args.get("id") and session["id"] in self.published:
+                    # The page has the chat; what is new in it went ahead of this answer.
+                    session = {**{key: value for key, value in session.items() if key not in STREAM_EXCLUDED},
+                               "options": session["options"], "lean": True}
+                self.reply(identifier, session)
             elif method == "continue":
                 self.reply(identifier, self.continue_answer(args))
             elif method == "message_edit":
@@ -1620,11 +1713,14 @@ class Bridge(QObject):
                 if session["status"] == "idle" and session.get("retry"):
                     self.cancel_retry(session)
                     self.reply(identifier, {"withdrawn": False})
+                elif args.get("undo") and args["id"] in self.sent:
+                    self.reply(identifier, self.undo(session, process))
                 elif session["status"] == "starting" and (process is None or not process.ready):
                     self.reply(identifier, self.withdraw(session, process))
                 else:
                     if process:
                         process.stop_turn()
+                    self.settle(args["id"])
                     self.reply(identifier, {"withdrawn": False})
             elif method == "retry_cancel":
                 self.cancel_retry(self.session(args["id"]))
@@ -2330,6 +2426,10 @@ class Bridge(QObject):
         dropped = decode_files(args.get("files") or [])
         again = again or {"images": [], "files": []}
         session = self.session(args["id"]) if args.get("id") else None
+        if session is not None:
+            self.settle(session["id"])
+            if args.get("lean") and session["id"] in self.ui_dirty:
+                self.publish_dirty()  # what the last answer still had to tell: the news below are of the new message alone
         if session is not None and session.get("worktree") and not Path(session["project"]).is_dir():
             # Its branch was deleted (from another chat on it): the chat works in the project again.
             session["project"] = session.pop("worktree")["project"]
@@ -2463,7 +2563,8 @@ class Bridge(QObject):
                 session["messages"][-2], session["messages"][-1] = session["messages"][-1], session["messages"][-2]
             self.mark(session, True)
             return session
-        self.drop_retry(session)
+        held = self.hold_sent(session) if args.get("undo") else None
+        rewritten = self.drop_retry(session)  # something in the messages before this one changed
         if not args.get("automatic") and not args.get("continuation"):
             self.retries.pop(session["id"], None)
             # The user's word: a project's check under way is not waited for, and its fixes start anew.
@@ -2478,6 +2579,7 @@ class Bridge(QObject):
                 # The user's word: a goal that waited for it goes on, with its turn limit anew.
                 session["goal"].update(paused="", quiet=0, turns=0, unknown=0)
                 apply_event(session, {"type": "notice", "payload": {"key": "goalResumed", "detail": session["goal"]["condition"][:300]}})
+                rewritten = True
         note = session.pop("pending_note", None)
         if note:
             prompt = note + "\n\n" + prompt
@@ -2496,7 +2598,7 @@ class Bridge(QObject):
         # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
         session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
         session["status"] = "starting"
-        self.mark(session, True)
+        self.mark(session, True, full=rewritten or not args.get("lean"))
         process = self.processes.get(session["id"])
         said = draft["events"] if draft else self.ready.message_for(session["id"])
         running = self.process_options.get(session["id"]) if process else None
@@ -2513,7 +2615,11 @@ class Bridge(QObject):
             session["status"] = "running"
         self.schemes.turn_started(session["id"])  # a team run waiting for the user goes on
         values = self.settings.values
+        if held:
+            self.sent[session["id"]] = held
+            QTimer.singleShot(max(0, min(5000, int(args["undo"]))) + UNDO_GRACE, self, lambda: self.settle(session["id"], held["id"]))
         process.send({"type": "command" if text.startswith("/") and not goal and not skill and not own else "send", "text": prompt,
+                      "undo": held["id"] if held else "",
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
                       "planning": bool(current.get("planning_enabled", True)),
@@ -3839,6 +3945,7 @@ class Bridge(QObject):
 
     def take_process(self, session, options, process):
         self.processes[session["id"]] = process
+        self.undoing.pop(session["id"], None)
         self.process_options[session["id"]] = dict(options)
         process.event.connect(lambda event, sid=session["id"], proc=process:
                               self.receive(sid, event) if self.processes.get(sid) is proc else None)
@@ -4244,6 +4351,18 @@ class Bridge(QObject):
     def receive(self, identifier, event):
         session = self.session(identifier)
         if self.ready.holds(identifier, event):
+            return
+        if event["type"] == "turn_undone" or event["type"] == "worker_exit":
+            self.undoing.pop(identifier, None)
+        if event["type"] == "turn_undone":
+            self.flush_background(identifier)  # what ended meanwhile
+            return
+        if identifier in self.undoing and event["type"] in OF_A_TURN:
+            return
+        if event["type"] == "worker_exit":
+            self.settle(identifier)
+        elif identifier in self.sent and (event["type"] == "turn_finished" or self.sent[identifier]["events"]):
+            self.sent[identifier]["events"].append(event)  # an answer done before its message is settled
             return
         if self.terminal_host.request(identifier, event):
             return

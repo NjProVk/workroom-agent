@@ -85,6 +85,11 @@ class ChatMemory:
     def get_all(self) -> list[BaseMessage]:
         return list(self._messages)
 
+    def restore(self, messages: list[BaseMessage], compaction=None) -> None:
+        """The history as get_all() gave it earlier, with the compaction there was then."""
+        self._messages = list(messages)
+        self.last_compaction = compaction
+
     def clear(self) -> None:
         from agent_sim.core.summarize import SUMMARY_NAME, _clear_read_cache
 

@@ -12,7 +12,7 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 
 from test_frontend import page  # noqa: F401,E402 (fixture)
-from test_qt_bridge import bridge_with_chat  # noqa: E402
+from test_qt_bridge import FakeProcess, bridge_with_chat  # noqa: E402
 
 FRONTEND = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend"
 # Elements the whole chat is inside of: watched by :has(), each piece of an answer has the chat looked through.
@@ -64,6 +64,196 @@ def test_nothing_above_the_chat_is_watched_by_has():
                for part in re.split(r"[\s>+~]+", re.sub(r":has\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", ":HAS", selector))
                if ":HAS" in part and ABOVE_THE_CHAT & set(re.findall(r"\.([\w-]+)", part))]
     assert watched == []
+
+
+# -- What goes to the page -------------------------------------------------------------------------------------------
+
+def counted(bridge):
+    sent = []
+    for signal in (bridge.changed, bridge.response):
+        signal.connect(sent.append)
+    return sent
+
+
+def test_the_page_starts_with_its_own_language_and_the_names_of_the_others(tmp_path):
+    _app, bridge, _session = bridge_with_chat(tmp_path, {"language": "ru"})
+    sent = counted(bridge)
+    try:
+        bridge.request(json.dumps({"id": "b", "method": "bootstrap", "args": {"incremental": True, "own_language": True}}))
+        words = json.loads(sent[-1])["result"]["translations"]
+        assert len(words["ru"]) > 1000 and len(words["en"]) > 1000 and words["de"] == {"languageName": "Deutsch"} and len(words) == 15
+        assert len(sent[-1].encode()) < 1_200_000  # all fifteen: 3.7 MB
+        # Another language is chosen: its words are there before the settings that name it, and once only.
+        known = {"ru"}
+        for language in ("de", "de", "ru"):
+            sent.clear()
+            bridge.request(json.dumps({"id": "s", "method": "save_settings", "args": {"language": language}}))
+            told = [json.loads(raw) for raw in sent]
+            named = next(index for index, row in enumerate(told) if (row.get("payload") or row.get("result") or {}).get("language") == language
+                         and row.get("type") != "words")
+            words = [index for index, row in enumerate(told) if row.get("type") == "words"]
+            assert words == ([] if language in known else [0]) and named >= len(words)
+            known.add(language)
+    finally:
+        bridge.close()
+
+
+def test_a_sent_message_brings_only_what_is_new(tmp_path):
+    _app, bridge, session = bridge_with_chat(tmp_path)
+    session["messages"] = long_chat(400)
+    session["status"] = "idle"
+    bridge.start_process = lambda chat, options: bridge.processes.setdefault(chat["id"], FakeProcess())
+    sent = counted(bridge)
+    try:
+        for name, args in (("bootstrap", {"incremental": True}), ("get_session", {"id": session["id"]})):
+            bridge.request(json.dumps({"id": name, "method": name, "args": args}))
+        whole = len(sent[-1])
+        # The last answer still has something to tell when the message goes: it is told, too.
+        session["messages"][-1]["elapsed"] = 12.5
+        bridge.mark(session)
+        sent.clear()
+        bridge.request(json.dumps({"id": "s", "method": "send", "args": {"id": session["id"], "text": "and now?", "lean": True}}))
+        told = [json.loads(raw) for raw in sent]
+        answer = next(row for row in told if row.get("id") == "s")
+        assert answer["error"] is None and answer["result"]["lean"] and "messages" not in answer["result"]
+        news = [row["payload"] for row in told if row.get("type") == "session_delta"]
+        assert news[0]["tail"]["elapsed"] == 12.5 and news[0]["message_count"] == 400
+        assert news[-1]["tail"]["text"] == "and now?" and news[-1]["message_count"] == 401
+        assert sum(map(len, sent)) < 60_000 < whole
+        # Something before the new message changed as well: the chat goes whole.
+        session.update(status="idle", retry={"message": session["messages"][-2]["id"]})
+        sent.clear()
+        bridge.request(json.dumps({"id": "s", "method": "send", "args": {"id": session["id"], "text": "and?", "lean": True}}))
+        assert any(json.loads(raw).get("type") == "session" for raw in sent)
+    finally:
+        bridge.processes.clear()
+        bridge.close()
+
+
+def test_the_list_of_changed_files_goes_once_not_with_every_piece(tmp_path):
+    _app, bridge, session = bridge_with_chat(tmp_path)
+    sent = counted(bridge)
+    try:
+        for name, args in (("bootstrap", {"incremental": True}), ("get_session", {"id": session["id"]})):
+            bridge.request(json.dumps({"id": name, "method": name, "args": args}))
+        bridge.receive(session["id"], {"type": "content", "payload": "The beginning. "})
+        bridge.receive(session["id"], {"type": "file_changes", "payload": {"count": 300, "files": [
+            {"path": f"src/module_{index}/parser.py", "status": "M", "added": 3, "removed": 1} for index in range(300)]}})
+        bridge.publish_dirty()
+        assert "module_299" in sent[-1]
+        sent.clear()
+        for _ in range(10):
+            bridge.receive(session["id"], {"type": "content", "payload": "word "})
+            bridge.publish_dirty()
+        assert len(sent) == 10 and max(map(len, sent)) < 4000
+    finally:
+        bridge.close()
+
+
+def test_a_large_chat_is_not_written_whole_every_two_seconds_while_it_is_answered(tmp_path, monkeypatch):
+    from sim_gui import bridge as module
+    _app, bridge, session = bridge_with_chat(tmp_path)
+    clock, written = [1000.0], []
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    try:
+        for size, most in ((20_000, 60), (900_000, 10), (1_800_000, 5), (9_000_000, 4)):
+            monkeypatch.setattr(bridge.store, "save_later", lambda session, size=size: written.append(size) or size)
+            session["status"] = "running"
+            bridge.dirty.add(session["id"])
+            bridge.flush()
+            for _ in range(30):  # a minute of an answer, looked at every two seconds
+                clock[0] += 2
+                bridge.dirty.add(session["id"])
+                bridge.flush(force=False)
+            assert 4 <= written.count(size) <= most + 1, size
+            bridge.dirty.add(session["id"])
+            before = len(written)
+            bridge.flush()  # its end, a sent message: at once
+            assert len(written) == before + 1
+    finally:
+        monkeypatch.undo()
+        bridge.close()
+
+
+def test_the_servers_figures_are_asked_without_reading_the_certificates_anew(monkeypatch):
+    import ssl
+    from agent_sim.core.hosts import tls
+    from sim_gui.services import server_metrics
+    tls()
+    read = []
+    load = ssl.SSLContext.load_verify_locations
+    monkeypatch.setattr(ssl.SSLContext, "load_verify_locations", lambda self, *args, **kwargs: (read.append(1), load(self, *args, **kwargs))[1])
+    for _ in range(3):
+        server_metrics.fetch("http://127.0.0.1:9/v1", timeout=0.05)
+    assert read == []
+
+
+def test_the_window_is_opened_before_the_app_behind_it_is_loaded(tmp_path, monkeypatch):
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    from sim_gui import web_host
+    from sim_gui.services.settings import Settings
+    if type(QApplication.instance() or QApplication([])) is not QApplication:
+        pytest.skip("another test's QCoreApplication is there")
+    order = []
+    monkeypatch.setattr(web_host.WebHost, "launch", lambda self, *_: order.append("window"))
+    monkeypatch.setattr(web_host.WebHost, "close", lambda self, close=web_host.WebHost.close: (order.append("closed"), close(self)))
+
+    def start():
+        order.append("app")
+        raise ValueError("a broken database")
+    with pytest.raises(ValueError, match="a broken database"):
+        web_host.run(Settings(tmp_path), start, FRONTEND, QIcon(), "chrome")
+    assert order == ["window", "app", "closed"]  # no window is left without an app behind it
+
+
+# -- The engine ------------------------------------------------------------------------------------------------------
+
+def test_a_long_file_being_written_is_not_sent_again_with_every_piece(monkeypatch):
+    from agent_sim.core.tool_args_stream import iter_tool_args_events
+    from sim_gui.engine import worker as module
+    told, so_far = [], {}
+    monkeypatch.setattr(module, "emit", lambda kind, payload=None: told.append(json.dumps({"type": kind, "payload": payload})))
+    engine = module.Worker()
+    for call in range(2):
+        for index in range(300):
+            chunk = {"index": 0, "id": f"c{call}" if not index else None, "name": "write_file" if not index else None, "args": "a line of the file "}
+            for event in iter_tool_args_events([chunk], so_far):
+                engine.event(event.type, event.payload)
+        engine.event("tool_call", {"name": "write_file", "call_id": f"c{call}", "args": {}})
+        so_far.clear()
+    names = [json.loads(row)["payload"]["name"] for row in told if json.loads(row)["type"] == "tool_args"]
+    assert names == ["write_file"] * 2 and sum(map(len, told)) < 1000
+
+
+def test_an_engine_starts_without_the_consoles_and_ssh_libraries():
+    import subprocess
+    import sys
+    code = ("import sys; from sim_gui.engine import worker; worker.preload(); from agent_sim.core.summarize import _encoding; "
+            "print(sorted({'paramiko', 'prompt_toolkit', 'rich.markdown', 'markdown_it'} & set(sys.modules)), _encoding() is not None)")
+    said = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120)
+    assert "[] True" in said.stderr, said.stderr[-2000:]  # the engine keeps its own output for its events
+
+
+def test_the_sdk_does_not_look_through_the_whole_conversation():
+    """What it is given to turn into JSON is as small in a long chat as in a short one; the server gets it whole."""
+    import httpx
+    from langchain_core.messages import AIMessage, HumanMessage
+    from agent_sim.core.chat_client import ChatOpenAI
+    asked = []
+
+    def reply(request):
+        asked.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "a", "object": "chat.completion", "model": "test", "created": 1,
+                                         "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}]})
+    tool = {"type": "function", "function": {"name": "read_file", "parameters": {"type": "object", "properties": {}}}}
+    talk = [message for index in range(50) for message in (HumanMessage(f"Question {index}"), AIMessage(f"Answer {index}"))] + [HumanMessage("And now?")]
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        model = ChatOpenAI(model="test", api_key="test", base_url="http://test.invalid/v1", http_client=client)
+        assert model._get_request_payload(talk, tools=[tool])["messages"] == []
+        assert model.invoke(talk, tools=[tool]).content == "ok"
+    assert [row["content"] for row in asked[0]["messages"]] == [message.content for message in talk]
+    assert asked[0]["tools"] == [tool] and "extra_body" not in asked[0]
 
 
 # -- What the page does with it --------------------------------------------------------------------------------------
@@ -190,3 +380,48 @@ def test_a_message_not_drawn_over_a_selection_is_drawn_once_it_is_gone(page):  #
     assert "Answer 18" in page.evaluate(text)
     page.evaluate("getSelection().removeAllRanges()")
     page.wait_for_function(text + ".includes('Written anew.')")
+
+
+def test_a_chat_that_starts_draws_its_own_row_of_the_list_only(page):  # noqa: F811
+    changed = page.evaluate("""async () => { const f = window.__fixture, row = (i) => ({ id: 'row' + i, title: 'Chat ' + i, project: 'C:/p', updated: new Date(1.7e12 + i * 6e4).toISOString(),
+        created: '2026-12-01T00:00:00+00:00', status: 'idle', pinned: false, archived: false, workspace_id: i % 2 ? 'w' : '' });
+      f.settings.workspaces = [{ id: 'w', name: 'Work', folders: ['C:/p'] }]; f.send('settings', f.settings);
+      for (let i = 0; i < 60; i++) f.send('session_summary', row(i));
+      const added = [], seen = new MutationObserver((rows) => { for (const { addedNodes } of rows) added.push(...[...addedNodes].filter((node) => node.nodeType === 1).map((node) => node.dataset.id || node.className)); });
+      seen.observe(document.querySelector('#sessions'), { childList: true, subtree: true });
+      for (const i of [40, 41]) f.send('session_summary', { ...row(i), status: 'running' });
+      await new Promise((done) => setTimeout(done, 50));
+      return added; }""")
+    assert changed == ["row40", "row41"]
+    order = page.evaluate("[...document.querySelectorAll('#sessions .session-row')].map((node) => node.dataset.id).filter((id) => id.startsWith('row'))")
+    assert order == [f"row{index}" for index in (*range(59, 0, -2), *range(58, -1, -2))]
+    assert page.locator('.session-row[data-id="row41"] .row-running').count() == 1
+
+
+def test_nothing_moves_on_the_first_screen_once_it_was_seen(page):  # noqa: F811
+    logo = "document.querySelector('[data-logo=animated] img').getAttribute('src')"
+    assert page.evaluate(logo) == "brand/mark-animated.svg"
+    page.wait_for_timeout(9500)
+    assert page.evaluate(logo) == "brand/mark.svg"
+
+
+@pytest.mark.parametrize("place", ["subagent", "beside"])
+def test_the_end_of_a_list_beside_the_chat_stays_its_end_in_a_narrower_window(page, place):  # noqa: F811
+    show(page, 60, place)
+    rest = """(box) => { let node = document.querySelector(box); while (node.scrollHeight <= node.clientHeight + 1) node = node.parentElement; return node.scrollHeight - node.scrollTop - node.clientHeight; }"""
+    assert page.evaluate(rest, PLACES[place]) < 2
+    for width in (1000, 1440):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.wait_for_timeout(400)
+        assert page.evaluate(rest, PLACES[place]) < 2, width
+
+
+def test_another_language_comes_with_its_words_never_through_english(page):  # noqa: F811
+    seen = page.evaluate("""async () => { const f = window.__fixture, all = window.__fixtureTranslations, german = all.de, heading = document.querySelector('#session-heading'), seen = [];
+      all.de = { languageName: 'Deutsch' };  // as the page starts: another language by its name alone
+      new MutationObserver(() => seen.push(heading.textContent)).observe(heading, { childList: true, characterData: true, subtree: true });
+      f.send('words', { language: 'de', words: german }); f.send('settings', { ...f.settings, language: 'de' });
+      await new Promise((done) => setTimeout(done, 100));
+      return [heading.textContent, ...seen, german.workspaces, all.en.workspaces]; }""")
+    *shown, german, english = seen
+    assert shown[0] == german and english not in shown

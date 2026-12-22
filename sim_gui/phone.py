@@ -309,9 +309,9 @@ class PhoneServer(QObject):
         return next((row for row in self.devices() if row.get("id") == identifier and secrets.compare_digest(str(row.get("hash") or ""), mark)), None)
 
     def texts(self) -> dict:
-        from .i18n import tables
+        from .i18n import strings
         language = self.values.get("language") or "en"
-        english, own = tables().get("en", {}), tables().get(language, {})
+        english, own = strings("en"), strings(language)
         return {key: own.get(key) or value for key, value in english.items()
                 if (key.startswith("phone") or key in SHARED_TEXTS) and isinstance(value, str)}
 

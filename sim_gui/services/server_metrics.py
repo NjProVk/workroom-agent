@@ -16,13 +16,15 @@ def root_of(host):
 
 def fetch(host, api_key="", timeout=1.5):
     import httpx
+    from agent_sim.core.hosts import tls
 
     root = root_of(host)
     if not root:
         return None
     headers = {"Authorization": "Bearer " + api_key} if api_key else {}
     try:
-        response = httpx.get(root + "/metrics", headers=headers, timeout=timeout, follow_redirects=False)
+        # Asked every second or two while a chat works: reading the certificates anew took longer than all the rest.
+        response = httpx.get(root + "/metrics", headers=headers, timeout=timeout, follow_redirects=False, verify=tls())
         data = response.json() if response.status_code == 200 else None
     except Exception:
         return None

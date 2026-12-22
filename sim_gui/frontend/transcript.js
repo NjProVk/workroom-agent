@@ -39,15 +39,17 @@ window.Transcript = (() => {
     }
   }
   function reconcile(parent, nodes) {
+    // What goes, goes first: one left in its place would have every node after it moved.
+    const wanted = new Set(nodes);
+    for (let node = parent.firstElementChild; node;) {
+      const next = node.nextElementSibling;
+      if (!wanted.has(node)) node.remove();
+      node = next;
+    }
     let position = parent.firstElementChild;
     for (const node of nodes) {
       if (node === position) position = position.nextElementSibling;
       else parent.insertBefore(node, position);
-    }
-    while (position) {
-      const next = position.nextElementSibling;
-      position.remove();
-      position = next;
     }
   }
 
@@ -251,7 +253,7 @@ window.Transcript = (() => {
       if (!time) return "";
       return `<span class="tool-time" dir="ltr" title="${escape(time.title)}"><span>${escape(time.from)}</span>` +
         (ended ? `<span class="tool-to"> → ${escape(time.to)}</span><span> · ${escape(time.took)}</span>`
-          : `<span data-since="${Number(started)}"></span>`) + `</span>`;
+          : `<span class="since" data-since="${Number(started)}"></span>`) + `</span>`;
     }
 
     /* A long list folds from wherever the reader is in it: its row stays at the top of the view while
@@ -996,19 +998,36 @@ window.Transcript = (() => {
       if (waiting.size && (event.ctrlKey || event.metaKey || event.key === "F3")) for (const list of waiting) drawLate(list);
     }, true);
 
-    /* About how high a message will be, for the scrollbar: by its lines of text and of code. */
+    /* About how high a message will be inside its padding, for the scrollbar: by its lines, as styles.css draws
+       them in the usual width. A few per cent off, as measured; the real height takes its place once it was seen. */
     function guess(message) {
-      const lines = (text, width) => String(text || "").split("\n").reduce((sum, line) => sum + (line ? Math.ceil(line.length / width) : 0.6), 0);
+      const rows = (line, width) => Math.max(1, Math.ceil(line.length / width));
       if (message.role !== "assistant")
-        return 28 + 22 * lines(message.text, 88) + (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0);
+        return Math.round(20 + String(message.text || "").split("\n").reduce((sum, line) => sum + 22.1 * rows(line, 101), 0) +
+          (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0));
       const blocks = message.blocks || [];
       const work = blocks.findLastIndex((block) => !["content", "notice", "check"].includes(block.type));
-      let height = 74 + (work >= 0 ? 44 : 0);
-      for (const block of blocks.slice(message.complete ? work + 1 : 0))
-        if (block.type === "content")
-          String(block.text || "").split(/^```.*$/m).forEach((part, index) => {
-            height += index % 2 ? 50 + 19.3 * part.split("\n").length : 25 * lines(part, 100);
-          });
+      let height = 64 + (work >= 0 ? 41 : 0);
+      for (const block of blocks.slice(message.complete ? work + 1 : 0)) {
+        if (block.type !== "content") continue;
+        let code = 0; // the lines of a piece of code so far, its fence counted
+        for (const line of String(block.text || "").split("\n")) {
+          const fence = /^\s*(```|~~~)/.test(line);
+          if (code) {
+            code++;
+            if (fence) {
+              height += 40 + 19.25 * (code - 2);
+              code = 0;
+            }
+          } else if (fence) code = 1;
+          else if (!line.trim()) height += 7; // between two paragraphs, or a paragraph and a list
+          else if (/^#+ /.test(line)) height += 32;
+          else if (/^\s*\|/.test(line)) height += /^[\s|:-]+$/.test(line) ? 8 : 39;
+          else if (/^\s*([-*+]|\d+[.)]) /.test(line)) height += 6 + 23.4 * rows(line, 108);
+          else if (/^(---+|\*\*\*+)\s*$/.test(line)) height += 40;
+          else height += 7 + 23.4 * rows(line, 114);
+        }
+      }
       return Math.round(height);
     }
 

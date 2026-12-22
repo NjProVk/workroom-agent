@@ -50,6 +50,7 @@ def schema_text(tool):
 def server_tokenizer(host, api_key="", timeout=30.0):
     """Exact counts from the model server, or None when it has no /tokenize."""
     import httpx
+    from agent_sim.core.hosts import tls
 
     root = str(host or "").rstrip("/")
     root = root[:-3] if root.endswith("/v1") else root
@@ -61,7 +62,7 @@ def server_tokenizer(host, api_key="", timeout=30.0):
         if not text:
             return 0
         response = httpx.post(root + "/tokenize", json={"content": text, "add_special": False}, headers=headers,
-                              timeout=timeout, follow_redirects=False)
+                              timeout=timeout, follow_redirects=False, verify=tls())
         response.raise_for_status()
         tokens = response.json().get("tokens")
         if not isinstance(tokens, list):

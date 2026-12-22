@@ -79,6 +79,27 @@ def save_session_snapshot(mode) -> None:
         debug(f"Could not save conversation snapshot: {exc}")
 
 
+def archive_size() -> int:
+    archive = _directory() / "history.jsonl"
+    return archive.stat().st_size if archive.is_file() else 0
+
+
+def archive_back_to(size: int) -> None:
+    """Take out the messages written since the archive had this size: their turn was cancelled. A tool result
+    since then is of a subagent an earlier turn left at work: it stays."""
+    archive = _directory() / "history.jsonl"
+    try:
+        with _lock, archive.open("r+b") as target:
+            target.seek(size)
+            kept = [line for line in target if b'"kind": "tool_result"' in line]
+            target.seek(size)
+            target.truncate()
+            target.writelines(kept)
+    except OSError as exc:
+        from agent_sim.core.debug import debug
+        debug(f"Could not take a cancelled turn out of the session history: {exc}")
+
+
 def list_session_archives(*, include_current=False):
     current = _directory().resolve()
     archives = []

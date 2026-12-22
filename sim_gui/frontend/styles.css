@@ -304,6 +304,10 @@ code {
   height: 13px;
   color: var(--muted);
 }
+.session-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(46px * var(--text-scale, 1));
+}
 .sessions {
   flex: 1;
   overflow-y: auto;

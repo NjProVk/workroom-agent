@@ -112,8 +112,19 @@ def preload():
         from agent_sim.core import hosts
         from agent_sim.core.config import get_settings
         hosts.tls()
+        load_vocabulary()
         get_settings.cache_clear()
     except Exception:  # the start itself meets the same trouble, and tells the user
+        traceback.print_exc(file=sys.stderr)
+
+
+def load_vocabulary():
+    """With the vocabulary loaded the engine counts tokens by it from the start (summarize.py); without it, by
+    the text's length."""
+    try:
+        import tiktoken
+        tiktoken.get_encoding("cl100k_base")
+    except Exception:  # not on this computer, and no network to fetch it
         traceback.print_exc(file=sys.stderr)
 
 
@@ -167,6 +178,12 @@ class Worker:
         # they do not cut its reasoning off (Settings -> Agent; the app says so with each message).
         self.held = []
         self.steering_wait = True
+        # For a moment a message just sent can be cancelled (Settings -> General): no tool runs until
+        # it no longer can (settled). taken: the last message cancelled, by its id; before: what the
+        # engine held before the message, to go back to.
+        self.settled = threading.Event()
+        self.settled.set()
+        self.taken, self.before = "", None
         # The calls of the current turns, by id (the call an approval is about).
         self.recent_calls = {}
         self.latest_calls = {}  # by tool name, for calls a server sent without an id
@@ -374,6 +391,55 @@ class Worker:
                 self.held.remove(found)
         emit("steering_taken", {"id": identifier, "ok": found is not None})
 
+    # What a cancelled message leaves in no trace: told to the agent with it, they are told again.
+    TOLD = ("app_notes", "terminal_note", "told_titles", "told_permissions", "instructions_state", "shown_notes",
+            "previous_tools", "next_start", "server_tokens")
+
+    def remember(self, identifier):
+        from copy import copy
+        from agent_sim import embed
+        self.before = (identifier, {name: copy(getattr(self, name)) for name in self.TOLD}, embed.state(self.model))
+
+    def undo(self, identifier):
+        """The message was cancelled, and its turn has ended (stopped, or by itself): the engine is as it was before it."""
+        from agent_sim import embed
+        if self.before is not None and self.before[0] == identifier:
+            _, told, state = self.before
+            for name, value in told.items():
+                setattr(self, name, value)
+            embed.go_back(self.model, state)
+            self.before = None
+            try:
+                self.snapshot()
+            except OSError as exc:
+                emit("notice", "Memory snapshot could not be saved: " + str(exc))
+        self.settled.set()
+        emit("turn_undone", {"id": identifier})
+        self.publish_breakdown()
+
+    def wait_settled(self, identifier) -> bool:
+        """Until the message cannot be cancelled any more; False when it was, or its turn is stopped."""
+        end = time.monotonic() + 30  # the app says when; should it not, the agent is not left standing
+        while not self.settled.wait(0.05) and time.monotonic() < end:
+            if self.taken == identifier or (self.control.running and self.control.cancel.is_set()):
+                return False
+        return self.taken != identifier
+
+    def hold_tool(self, _payload):
+        """The hook before every tool: a message that can still be cancelled has changed nothing."""
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT
+        if self.settled.is_set() or CURRENT_SUBAGENT.get() is not None:  # a subagent at work since an earlier message
+            return None
+        identifier = self.before[0] if self.before else ""
+
+        def wait():
+            return None if self.wait_settled(identifier) else {"behavior": "deny", "reason": "The user cancelled the message."}
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return wait()
+        return asyncio.to_thread(wait)
+
     def mask_secrets(self, values):
         """Settings -> Experimental: which models are kept from the secrets, and the user's own list."""
         if isinstance(values, dict):
@@ -434,7 +500,17 @@ class Worker:
         emit("turn_finished")
         self.publish_breakdown()
 
+    writing = None  # the tool whose call is being written, as the app was last told
+
     def event(self, kind, payload=None):
+        if kind == "tool_args" and isinstance(payload, dict):
+            # The app says which tool is being written; the arguments so far would go whole with every piece of them.
+            if payload.get("name") == self.writing:
+                return
+            self.writing = payload.get("name")
+            payload = {"name": self.writing}
+        elif kind not in {"stats", "status"}:
+            self.writing = None
         if kind == "tool_call":
             payload = unwrapped(payload)
         elif kind == "subagent_event" and isinstance(payload, dict) and isinstance(payload.get("event"), dict) \
@@ -628,6 +704,14 @@ class Worker:
                     self.answer_all_on_stop()
                     if kind == "shutdown":
                         self.loop.call_soon_threadsafe(self.queue.put_nowait, command)
+                elif kind == "settle":
+                    self.settled.set()
+                elif kind == "undo":
+                    # Its turn stops; what it left is put back in the engine's own loop, after the turn (undo).
+                    self.taken = str(command.get("id") or "")
+                    if self.control:
+                        self.control.request_cancel()
+                    self.loop.call_soon_threadsafe(self.queue.put_nowait, command)
                 elif kind == "inject_cancel":
                     self.take_back(str(command.get("id") or ""))
                 elif kind == "inject_now":
@@ -681,6 +765,8 @@ class Worker:
                     threading.Thread(target=self.stop_background, args=(str(command.get("task_id", "")),),
                                      daemon=True, name="background-stop").start()
                 else:
+                    if kind in {"send", "command"}:
+                        (self.settled.clear if command.get("undo") else self.settled.set)()
                     self.loop.call_soon_threadsafe(self.queue.put_nowait, command)
             except (ValueError, TypeError) as exc:
                 emit("error", "Invalid GUI command: " + str(exc))
@@ -968,6 +1054,7 @@ class Worker:
         embed.configure_paths(runtime_project=project_file, sessions=runtime.parent,
                               external_access=runtime / "external-access.json")
         self.follow_language(options.get("language") or "en")
+        load_vocabulary()
         from agent_sim.core.tool_results import set_session_dir
         set_session_dir(runtime / "core")
         from agent_sim.core.run_control import RunControl, set_active_control
@@ -1071,6 +1158,7 @@ class Worker:
                        "reasoning": settings.reasoning_effort if options.get("use_think") else "off"})
         self.change_watch = asyncio.create_task(self.watch_changes())
         from agent_sim.core.hooks import register_hook
+        register_hook("pre_tool_use", self.hold_tool)
         register_hook("pre_tool_use", self.guard.pre_tool_use)
         if self.desktop_tools.research is not None:
             # Addresses in any tool's result are ones the agent may open.
@@ -1626,6 +1714,8 @@ class Worker:
             self.desktop_tools.research.user_text(text, self.brief_texts)
         text = self.attachments(text)
         self.control.reset_for_turn()
+        if self.before is not None and self.taken == self.before[0]:
+            self.control.cancel.set()  # cancelled before the turn began
         self.control.update_stats(in_tok=estimate_tokens(self.model.memory.get_all()) + count_tokens(text),
                                   ctx_limit=embed.context_limit(self.model) or self.control.ctx_limit)
         # The server's figure from the last answer plus this message beats re-estimating the
@@ -1889,7 +1979,10 @@ class Worker:
                     if command.get("system_prompt") is not None:
                         self.set_role_prompt(str(command["system_prompt"])[:20000])
                     self.steering_wait = bool(command.get("steering_wait", True))
-                    self.terminal_note = str(command.get("terminal") or "")[:100000]
+                    self.before = None
+                    if command.get("undo"):
+                        self.remember(str(command["undo"]))
+                    self.terminal_note = (self.terminal_note + "\n\n" + str(command.get("terminal") or "")).strip()[:100000]
                     # Deep research's brief: its texts come when the user is there to answer one.
                     self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
                     await self.turn(str(command.get("text", "")), command.get("planning", True))
@@ -1905,7 +1998,12 @@ class Worker:
                     from agent_sim.core.permissions import MODES
                     if command.get("mode") in MODES:
                         self.set_mode(command["mode"])
+                elif kind == "undo" and self.model:
+                    self.undo(str(command.get("id") or ""))
                 elif kind == "command" and self.model:
+                    self.before = None
+                    if command.get("undo") and not await asyncio.to_thread(self.wait_settled, str(command["undo"])):
+                        continue
                     self.brief_texts = None
                     if command.get("compact_cache") is not None:
                         self.summary_writer.enabled = bool(command["compact_cache"])  # /compact follows it too

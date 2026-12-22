@@ -5,7 +5,6 @@ the user's own (a SearXNG of theirs, a paid API) are kept in the settings, their
 them like every other key. Nothing here needs a package beyond httpx."""
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timezone
 import html
 from html.parser import HTMLParser
@@ -650,6 +649,7 @@ async def public_host(host):
         addresses = [ipaddress.ip_address(host)]
     except ValueError:
         try:
+            import asyncio
             found = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
         except OSError:
             return False
@@ -791,6 +791,7 @@ def try_service(service, query, key="", count=5, proxy=""):
         async with web_client(proxy, 20) as client:
             return await search(client, service, query, count=count, key=key)
 
+    import asyncio
     started = time.monotonic()
     try:
         results, error = asyncio.run(run())
