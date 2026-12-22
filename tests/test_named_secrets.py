@@ -49,6 +49,9 @@ ROWS = [
     ("app.ini", "pwd = {p}"),
     ("app.py", "P__hash = get_P_()\nx = 'not P__at_all'"),
     ("app.py", 'print("L_ page")\nclass L_:\n    pass'),
+    ("app.py", 'os.system("mysql -u {l} -p{p} shop")'),
+    ("app.py", 'run(["mysql", "-u", "{l}", "-p{p}", "shop"])'),
+    ("app.js", "exec(`mysql -u {l} -p{p} shop`);"),
     # Other languages.
     ("app.js", "const c = new Client({{ user: '{l}', password: '{p}' }});"),
     ("app.ts", 'const pwd: string = "{p}";\nconst login: string = `{l}`;'),
