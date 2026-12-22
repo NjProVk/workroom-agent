@@ -35,6 +35,12 @@ All notable changes to Workroom Agent are listed here. The format follows
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the
   chat beside the main one too, and stops as close under their edge as in the chat.
+- With a proxy chosen for HTTP tools, the app's network server sent requests to this computer through
+  it too: a server of the user's own could not be reached, and the proxy saw its address. This
+  computer and the local addresses the user allowed are asked without the proxy now, the rest
+  through it, on each step of a redirect anew. A proxy named in a call is used as named.
+- A client that is still sending when the app's relay refuses it (a proxy switched off, for one)
+  reads the reason instead of "connection reset".
 
 ## [0.9.1] - 2026-12-19
 

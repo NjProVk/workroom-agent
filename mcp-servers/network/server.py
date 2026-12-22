@@ -15,6 +15,8 @@ What it promises:
     checked is refused, and the connection goes to the very addresses that were checked;
   * redirects followed by hand: the method changes as HTTP says, and Authorization is dropped
     when the host changes;
+  * a configured proxy (AGENT_WEB_PROXY, HTTP(S)_PROXY) is for the internet: this computer and the
+    local addresses the user allowed are asked straight, each redirect hop decided anew;
   * retries with backoff and Retry-After for idempotent methods only;
   * the encoding found from headers, then <meta>, a BOM, UTF-8, then a guess;
   * HTML turned into clean text with <pre> blocks kept; long bodies cut head and tail, the whole
@@ -591,6 +593,33 @@ def _resolve_proxies(url: str, proxy: Optional[str], user: Optional[str],
     return {"http": proxy_url, "https": proxy_url}, None, explicit
 
 
+_STRAIGHT = {"http": "", "https": ""}  # no proxy, nor the environment's, which curl reads by itself
+
+
+def _near(url: str, addresses: List[str]) -> bool:
+    """On this computer or the local network, by the addresses the guard has checked: it let them
+    through, so the user allowed them."""
+    host = (urlparse(url).hostname or "").rstrip(".")
+    if _this_computer(host):
+        return True
+    try:
+        found = [ipaddress.ip_address(value) for value in addresses or [host]]
+    except ValueError:  # a name while the guard is switched off: nobody looked where it leads
+        return False
+    return all(not (getattr(ip, "ipv4_mapped", None) or ip).is_global for ip in found)
+
+
+def _way_out(url: str, addresses: List[str], named: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+    """The proxies of one request: the one the call names, else the configured one. That one is for the
+    internet: it cannot reach this computer or the user's network, and need not hear of them. Under a
+    security program everything goes through the application's relay."""
+    if named:
+        return named
+    if not _in_program() and _near(url, addresses):
+        return _STRAIGHT
+    return _resolve_proxies(url, None, None, None)[0]
+
+
 # ======================================================================================
 # A SECURITY PROGRAM
 # ======================================================================================
@@ -669,7 +698,10 @@ def _make_session(impersonate: Optional[str] = None) -> Session:
     last_error: Optional[Exception] = None
     for value in candidates:
         try:
-            return Session(impersonate=value) if value else Session()
+            session = Session(impersonate=value) if value else Session()
+            if _in_program():
+                session.trust_env = False  # a NO_PROXY of the user's would lead past the application's relay
+            return session
         except Exception as exc:
             last_error = exc
     raise last_error or RuntimeError("cannot create HTTP session")
@@ -1270,6 +1302,7 @@ def http_request(
     session: Optional[Session] = None
     response = None
     leave: Optional[_Leave] = None
+    way: Optional[Dict[str, str]] = proxies
     chain: List[str] = []
     notes: List[str] = []
     try:
@@ -1315,8 +1348,9 @@ def http_request(
                 "verify": bool(verify_ssl),
                 "stream": True,
             }
-            if proxies:
-                send_kwargs["proxies"] = proxies
+            way = _way_out(current_url, addresses, proxies if explicit_proxy else None)
+            if way:
+                send_kwargs["proxies"] = way
             if hop == 0 and params:
                 send_kwargs["params"] = params
             if cur_json is not None:
@@ -1394,8 +1428,8 @@ def http_request(
             notes.append(f"retried {attempts_total} time(s) after transient failures")
         if not verify_ssl:
             notes.append("TLS verification was DISABLED for this request")
-        if proxies and not explicit_proxy and not _in_program():
-            notes.append(f"proxy taken from configuration/environment: {_mask_url(next(iter(proxies.values())))}")
+        if way and way is not _STRAIGHT and not explicit_proxy and not _in_program():
+            notes.append(f"proxy taken from configuration/environment: {_mask_url(next(iter(way.values())))}")
         if declared_length and declared_length.isdigit() and int(declared_length) > len(raw):
             notes.append(f"server declared {_format_size(int(declared_length))}, kept {_format_size(len(raw))}")
 
@@ -1421,7 +1455,7 @@ def http_request(
     except Exception as exc:
         if leave is not None:
             leave.ended(type(exc).__name__)
-        return _build_error_response(exc, url, method_upper, using_proxy=bool(proxies))
+        return _build_error_response(exc, url, method_upper, using_proxy=bool(way) and way is not _STRAIGHT)
     finally:
         _close_response(response) if response is not None else None
         if entry is not None:
@@ -1650,9 +1684,8 @@ class _GuardRelay:
         loop = asyncio.get_running_loop()
         proxy = self.proxy
         if not proxy:
-            found, _error, _explicit = _resolve_proxies(_endpoint_url(host, port, "https" if port == 443 else "http"),
-                                                        None, None, None)
-            proxy = next(iter(found.values())) if found else None
+            way = _way_out(_endpoint_url(host, port, "https" if port == 443 else "http"), addresses, None)
+            proxy = next(iter((way or {}).values()), None)
         if not proxy:
             return await _open_first(addresses or [host], port)
         parsed = urlparse(proxy)
@@ -2092,6 +2125,7 @@ def http_download(
     session = None
     response = None
     leave: Optional[_Leave] = None
+    way: Optional[Dict[str, str]] = proxies
     temp_path: Optional[Path] = None
     try:
         session = _make_session()
@@ -2109,8 +2143,9 @@ def http_download(
                 return f"Error: {problem if _hop == 0 else _unmarked(problem)}"
             kwargs: Dict[str, Any] = {"headers": leave.headers(request_headers), "timeout": float(timeout),
                                       "allow_redirects": False, "verify": bool(verify_ssl), "stream": True}
-            if proxies:
-                kwargs["proxies"] = proxies
+            way = _way_out(current_url, addresses, proxies if explicit_proxy else None)
+            if way:
+                kwargs["proxies"] = way
             if not _pin(session, kwargs, [*_pin_entry(current_url, addresses), *proxy_pin]) \
                     and _policy() == "private":
                 return f"Error: {_UNPINNED}: {_mask_url(current_url)}"
@@ -2164,7 +2199,7 @@ def http_download(
     except Exception as exc:
         if leave is not None:
             leave.ended(type(exc).__name__)
-        return _build_error_response(exc, url, "GET", using_proxy=bool(proxies))
+        return _build_error_response(exc, url, "GET", using_proxy=bool(way) and way is not _STRAIGHT)
     finally:
         if temp_path is not None:
             try:
