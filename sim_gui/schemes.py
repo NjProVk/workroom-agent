@@ -33,7 +33,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer
 
 from .scheme_team import EVENTS as TEAM_EVENTS, TEAM_OFF, TEAM_TOOLS, TeamRunner, clean_helpers, clean_money
-from .services.programs import RuleProblem, clean_part
+from .services.programs import PROGRAM_TOOLS, RuleProblem, clean_part
 from .services.store import apply_event
 
 TOOL_MODES = {"all", "read", "chosen", "none"}
@@ -97,10 +97,10 @@ LOOP_ENDS = {"repeated": "every finding was reproduced", "quiet": "{limit} round
 
 
 def clean_loop(raw) -> dict:
-    """When going round ends: after "rounds" (0: only the scheme's step limit counts), when the run's
-    findings were all "repeated", after "quiet" rounds in a row that brought nothing new, after "minutes"
-    of work, or when "cost" dollars are spent (0: no such limit). The two about findings are None until the
-    user says; a scheme under a security program has them then, no other scheme has findings."""
+    """When going round ends: after "rounds", when the run's findings were all "repeated", after "quiet"
+    rounds in a row that brought nothing new, after "minutes" of work, or when "cost" dollars are spent (0:
+    no such limit, only the scheme's steps count). The two about findings are for schemes that look for them,
+    under a security program: a loop where a text goes from its writer to its editor has none to bring."""
     raw = raw if isinstance(raw, dict) else {}
 
     def whole(key, most):
@@ -108,8 +108,8 @@ def clean_loop(raw) -> dict:
             return max(0, min(most, int(float(raw.get(key) or 0))))
         except (TypeError, ValueError, OverflowError):
             return 0
-    return {"rounds": whole("rounds", 100), "repeated": None if raw.get("repeated") is None else bool(raw["repeated"]),
-            "quiet": None if raw.get("quiet") is None else whole("quiet", 20), "minutes": whole("minutes", 10080), "cost": clean_money(raw.get("cost"))}
+    return {"rounds": whole("rounds", 100), "repeated": bool(raw.get("repeated")), "quiet": whole("quiet", 20),
+            "minutes": whole("minutes", 10080), "cost": clean_money(raw.get("cost"))}
 
 
 def clean_block_part(raw, block_name: str) -> dict | None:
@@ -282,7 +282,7 @@ class SchemeRunner(QObject):
     def public(self) -> dict:
         tools = [{"name": row.get("name"), "read_only": bool(row.get("read_only")), "destructive": bool(row.get("destructive")),
                   "description": str(row.get("description") or "")[:160]} for row in self.bridge.tool_cache.get("builtins") or []
-                 if row.get("name") not in TEAM_TOOLS]  # a team block's own tools are never a choice
+                 if row.get("name") not in {*TEAM_TOOLS, *PROGRAM_TOOLS}]  # what a team or a security program brings is never a choice
         values = self.settings.values
         cache = self.bridge.tool_cache.get("mcp") or {}
         mcp = sorted(set(values.get("mcp_enabled") or []) | set(cache.keys()))
@@ -388,9 +388,8 @@ class SchemeRunner(QObject):
         if run["loop_end"] is None:
             loop, number = self.loop(run), run["round"]
             # What its rounds brought, where a security program is in force: {"found", "repeated", "news": {round: how much}}.
-            told = self.bridge.program_hub.progress(self.bridge.sessions.get(run["chat"]), run["id"])
-            quiet = 2 if loop["quiet"] is None else loop["quiet"]
-            if told and loop["repeated"] is not False and told["found"] and told["repeated"] >= told["found"]:
+            told, quiet = self.bridge.program_hub.progress(self.bridge.sessions.get(run["chat"]), run["id"]), loop["quiet"]
+            if told and loop["repeated"] and told["found"] and told["repeated"] >= told["found"]:
                 why, limit = "repeated", 0
             elif told and quiet and number >= quiet and not any(told["news"].get(row) for row in range(number - quiet + 1, number + 1)):
                 why, limit = "quiet", quiet
@@ -555,7 +554,8 @@ class SchemeRunner(QObject):
             if tool not in names:
                 disabled.add(tool)
             disabled.add(re.sub(r"[^a-zA-Z0-9_-]", "_", server) + "__" + tool)
-        result["disabled_tools"] = sorted(disabled)
+        # The rules of a security program and its findings are read and kept by every block under it.
+        result["disabled_tools"] = sorted(disabled - set(PROGRAM_TOOLS))
         # The model: one of Settings -> Other models (its server, provider and key), its name.
         profile = next((row for row in values.get("external_agents") or [] if row.get("id") == advanced["profile"]), None) \
             if advanced["profile"] else None

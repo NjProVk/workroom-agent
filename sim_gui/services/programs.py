@@ -40,6 +40,8 @@ HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}")
 # Headers that say where a request goes or how it is cut: a program's own value would break it.
 NOT_HEADERS = {"host", "content-length", "transfer-encoding", "connection", "proxy-authorization", "proxy-connection", "upgrade", "te"}
 PROXY = re.compile(r"|direct|[0-9a-f]{12}")
+# The tools a chat under a program has beside its own, whatever tools it was given.
+PROGRAM_TOOLS = ("program_rules", "finding_save", "finding_list")
 MACHINES, MACHINE_ID, MACHINE_NAME = 100, re.compile(r"[\w-]{0,64}"), re.compile(r"[\w.-]{1,40}")
 
 # What work needs besides the targets, ready for a new program; the user sees it and may change it.

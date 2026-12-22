@@ -25,6 +25,7 @@ from .channel_hub import ChannelHub
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
+from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
 from .services import answer_extras, proxies, workspace, worktrees
@@ -1022,14 +1023,18 @@ class Bridge(QObject):
         self.background(identifier, lambda: {**work(), "path": source}, changed)
 
     def agent_request(self, parent, event):
-        """The agent's start_session, session_status, proxy_list and program_rules tools; the answer goes
-        straight back."""
+        """The agent's start_session, session_status and proxy_list tools, and those of a security program;
+        the answer goes straight back."""
         payload = event.get("payload") or {}
         try:
             if event["type"] == "proxy_list":  # the proxies as they are now, switched on or off a moment ago
                 value = {"proxies": self.program_hub.told_proxies(parent)}
             elif event["type"] == "program_rules":
                 value = {"text": self.program_hub.desk.rules(parent["id"], payload.get("query") or "")}
+            elif event["type"] == "finding_save":
+                value = {"text": self.program_hub.finding_save(parent, payload)}
+            elif event["type"] == "finding_list":
+                value = {"text": self.program_hub.finding_list(parent, payload)}
             elif event["type"] == "spawn_session":
                 value = self.spawn_session(parent, payload)
             else:
@@ -4007,7 +4012,7 @@ class Bridge(QObject):
             return
         if self.terminal_host.request(identifier, event):
             return
-        if event["type"] in {"spawn_session", "session_status", "proxy_list", "program_rules"}:
+        if event["type"] in {"spawn_session", "session_status", "proxy_list", *PROGRAM_TOOLS}:
             self.agent_request(session, event)
             return
         if event["type"] in TEAM_EVENTS:

@@ -1,0 +1,149 @@
+"""The findings of a security program (sim_gui/services/findings.py): each kept once, however many blocks,
+rounds and chats come upon it; the agent finds, adds and does it again, and only the user confirms."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from sim_gui.services.findings import Findings, Unusable
+
+ORDER = {"title": "Somebody else's order opens by its number", "target": "https://api.shop.test", "place": "GET /orders/10481", "kind": "CWE-639",
+         "steps": "1. Log in as A. 2. Ask for B's order.", "evidence": "GET /orders/10481 -> 200, name and address of B"}
+
+
+def by(chat="chat-1", who="scheme: Check", number=1, run="run-1", **more):
+    return {"chat": chat, "title": "Check · Audit", "who": who, "run": run, "scheme": "Audit", "round": number, **more}
+
+
+@pytest.fixture
+def findings(tmp_path):
+    return Findings(tmp_path)
+
+
+def test_a_finding_is_kept_with_its_way_and_without_secrets(findings, tmp_path):
+    row, what = findings.save({**ORDER, "evidence": "GET /orders/10481\nCookie: session=abcdef123456\n-> 200", "evidence_title": "The answer"}, by())
+    assert (row["id"], what, row["state"], row["repeated"]) == ("F1", "found", "draft", None)
+    again = Findings(tmp_path)
+    kept = again.get("f1")
+    assert kept == row and [(line["what"], line["who"], line["round"], line["scheme"]) for line in kept["way"]] == [("found", "scheme: Check", 1, "Audit")]
+    (evidence,) = kept["evidence"]
+    assert evidence["title"] == "The answer" and "abcdef123456" not in again.text(evidence) and "-> 200" in again.text(evidence)
+    assert "abcdef123456" not in (tmp_path / "findings.json").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("change", [
+    {}, {"place": "GET /orders/10482"}, {"place": "/orders/{id}"}, {"place": "https://api.shop.test/orders/7?lang=en"}, {"place": "get /Orders/:id/"},
+    {"kind": "IDOR"}, {"kind": "Insecure Direct Object Reference (CWE-639)"}, {"target": "API.shop.test:443"},
+    {"place": "GET /orders/6f9619ff-8b86-d011-b42d-00cf4fc964ff"},
+])
+def test_the_same_place_and_class_is_the_same_finding(findings, change):
+    findings.save(ORDER, by())
+    row, what = findings.save({**ORDER, **change, "title": "Said in other words", "evidence": "And once more"}, by("chat-2", "scheme: Repeat"))
+    assert (row["id"], what, len(findings.rows), row["title"]) == ("F1", "added", 1, ORDER["title"])
+
+
+@pytest.mark.parametrize("change", [
+    {"place": "GET /orders/10481/items"}, {"place": "DELETE /orders/10481"}, {"target": "https://www.shop.test"}, {"target": "https://api.shop.test:8443"},
+    {"kind": "CWE-79"}, {"kind": "something of its own"}, {"place": "GET /orders?sort="},
+])
+def test_another_place_or_class_is_another_finding(findings, change):
+    findings.save(ORDER, by())
+    row, what = findings.save({**ORDER, **change}, by())
+    assert (row["id"], what) == ("F2", "found")
+
+
+def test_what_comes_later_is_added_and_what_was_said_stays(findings):
+    findings.save(ORDER, by())
+    row, what = findings.save({**ORDER, "steps": "Shorter", "impact": "Names and addresses of all buyers", "evidence": "A second answer"}, by("chat-2", number=2))
+    assert what == "added" and row["steps"] == ORDER["steps"] and row["impact"].startswith("Names") and len(row["evidence"]) == 2
+    # The same words bring nothing: no second copy of the evidence, and no line but that it was seen in another run.
+    row, what = findings.save({**ORDER, "evidence": "A second answer"}, by("chat-2", number=2))
+    assert what == "" and len(row["evidence"]) == 2 and [line["what"] for line in row["way"]] == ["found", "added"]
+    row, what = findings.save(ORDER, by("chat-9", run="run-2"))
+    assert what == "" and row["way"][-1]["what"] == "seen" and row["way"][-1]["run"] == "run-2"
+
+
+def test_by_its_number_a_draft_is_changed_and_a_confirmed_one_is_not(findings):
+    findings.save(ORDER, by())
+    row, what = findings.save({"id": "F1", "title": "Orders of others", "cvss": "CVSS:4.0/AV:N"}, by())
+    assert (row["title"], row["cvss"], what) == ("Orders of others", "CVSS:4.0/AV:N", "added")
+    findings.mark("F1", "confirmed")
+    row, _what = findings.save({"id": "F1", "title": "Changed after all", "evidence": "One more"}, by())
+    assert row["title"] == "Orders of others" and row["state"] == "confirmed" and len(row["evidence"]) == 2
+    with pytest.raises(Unusable, match="no finding F7"):
+        findings.save({"id": "F7", "title": "x"}, by())
+    with pytest.raises(ValueError):
+        findings.mark("F1", "great")
+
+
+@pytest.mark.parametrize("missing", ["title", "target", "kind"])
+def test_a_finding_says_what_and_where(findings, missing):
+    with pytest.raises(Unusable, match=missing):
+        findings.save({**ORDER, missing: " "}, by())
+
+
+def test_doing_it_again_is_for_another_conversation(findings):
+    # Not with the first word of it, and in a scheme not by the one that found it.
+    row, what = findings.save({**ORDER, "repeated": True}, by())
+    assert (row["repeated"], what) == (None, "found")
+    row, what = findings.save({"id": "F1", "repeated": True}, by())
+    assert row["repeated"] is None and what == ""
+    row, what = findings.save({"id": "F1", "repeated": False, "note": "The answer was 403"}, by("chat-2", "scheme: Repeat"))
+    assert (row["repeated"], what) == (False, "not repeated") and row["way"][-1]["note"] == "The answer was 403"
+    row, what = findings.save({"id": "F1", "repeated": True, "machine": "kali-vps"}, by("chat-3", "scheme: Repeat", 2))
+    assert (row["repeated"], what, row["way"][-1]["machine"]) == (True, "repeated", "kali-vps") and row["state"] == "draft"
+    # In a chat of its own the agent may do it again itself.
+    findings.save({**ORDER, "place": "/cart"}, by("chat-5", "agent", run=""))
+    row, what = findings.save({"id": "F2", "repeated": True}, by("chat-5", "agent", run=""))
+    assert (row["repeated"], what) == (True, "repeated")
+
+
+def test_what_a_run_has_brought_so_far(findings):
+    assert findings.progress("run-1") == {"found": 0, "repeated": 0, "news": {}}
+    findings.save(ORDER, by())
+    findings.save({**ORDER, "place": "/cart"}, by())
+    findings.save({"id": "F1", "repeated": True}, by("chat-2", number=1))
+    assert findings.progress("run-1") == {"found": 2, "repeated": 1, "news": {1: 3}}
+    findings.save(ORDER, by(number=2))  # nothing new in the second round
+    findings.save({"id": "F2", "repeated": False}, by("chat-2", number=2))
+    assert findings.progress("run-1") == {"found": 2, "repeated": 1, "news": {1: 3}}
+    findings.save({"id": "F2", "repeated": True}, by("chat-2", number=3))
+    assert findings.progress("run-1") == {"found": 2, "repeated": 2, "news": {1: 3, 3: 1}}
+    # What an earlier run found counts for this one when it comes upon it, and has to be done again in it.
+    findings.save(ORDER, by("chat-8", run="run-2"))
+    assert findings.progress("run-2") == {"found": 1, "repeated": 0, "news": {}}
+
+
+def test_a_file_that_cannot_be_read_is_never_written_over(tmp_path):
+    (tmp_path / "findings.json").write_text('{"findings": [', encoding="utf-8")
+    broken = Findings(tmp_path)
+    with pytest.raises(Unusable, match="cannot be read"):
+        broken.save(ORDER, by())
+    assert (tmp_path / "findings.json").read_text(encoding="utf-8") == '{"findings": ['
+
+
+def test_the_agent_reads_them_shortly_and_one_whole(findings):
+    findings.save(ORDER, by())
+    findings.save({**ORDER, "place": "/cart", "title": "The cart too"}, by(run="run-0"))
+    findings.save({"id": "F1", "repeated": True}, by("chat-2", "scheme: Repeat", 2))
+    told = findings.told(run="run-1")
+    assert "F1" in told and "F2" in told and "reproduced" in told.splitlines()[1] and "draft" in told and len(told.splitlines()) == 3
+    assert "F2" not in findings.told(which="run", run="run-1") and "F1" not in findings.told(which="to_repeat", run="")
+    whole = findings.told("F1")
+    assert ORDER["steps"] in whole and "name and address of B" in whole and "round 2" in whole and "confirm" in whole
+    assert "No finding" in findings.told("nothing like it")
+
+
+def test_there_is_an_end_to_what_is_kept(findings):
+    row, _what = findings.save({**ORDER, "title": "x" * 999, "steps": "y" * 99999, "evidence": "z" * 99999}, by())
+    assert len(row["title"]) == 200 and len(row["steps"]) == 8000 and len(findings.text(row["evidence"][0])) == 20000
+    for number in range(60):
+        row, _what = findings.save({"id": "F1", "evidence": f"answer {number}"}, by())
+    assert len(row["evidence"]) == 40
+
+
+def test_the_file_is_plain_to_read(findings, tmp_path):
+    findings.save(ORDER, by())
+    kept = json.loads((tmp_path / "findings.json").read_text(encoding="utf-8"))
+    assert kept["version"] == 1 and kept["next"] == 2 and kept["findings"][0]["id"] == "F1"

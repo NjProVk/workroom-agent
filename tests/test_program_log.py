@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import time
 
 import pytest
 
@@ -106,3 +107,9 @@ def test_it_is_given_out_as_jsonl_and_as_a_table(journal):
     table = list(csv.DictReader(io.StringIO(journal.export("csv").lstrip("\ufeff"))))
     assert table[0]["target"] == "https://example.com/a" and table[0]["print"]
     assert table[1]["target"].startswith("'=")  # a spreadsheet runs no formula out of an address
+
+
+def test_an_address_of_any_length_holds_nobody_up(journal):
+    began = time.monotonic()
+    journal.add(target="https://shop.test/?q=1&" + "token" * 50_000, note="a" * 200_000, tool="http_request")
+    assert time.monotonic() - began < 0.5 and len(journal.view()["rows"][0]["target"]) == 2000

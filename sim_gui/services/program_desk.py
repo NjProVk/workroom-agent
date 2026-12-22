@@ -655,6 +655,22 @@ class Desk:
             self.pace(program).resume(str(body.get("host") or ""))
         return {}
 
+    def finding_outside(self, chat, target) -> str:
+        """Why no finding of the chat's can be about this target, "" when the program names it. Nothing is
+        looked up for it: a name that is the program's only by where it leads is taken at its word."""
+        seat = self.seats.get(chat)
+        program, closed = self.standing(seat) if seat is not None else (None, "")
+        scope = self.programs.scope(program["id"]) if program is not None and not closed else None
+        if scope is None:
+            return closed or "No security program is in force over this chat: a finding has no place to be kept in."
+        try:
+            address = read(target)
+        except Unreadable as exc:
+            return self.words(seat, program, Verdict("unreadable", "", "", str(exc)), target)
+        verdict = scope.decide(address) if address is not None else Verdict("unreadable", "", "", "it names no host")
+        fine = verdict.kind in {"target", "unclear"} or (verdict.kind == "outside" and any(rule.nets for rule in scope.targets))
+        return "" if fine else self.words(seat, program, verdict, target)
+
     # Connections of the relay -----------------------------------------------------------------------
     def agent_of(self, seat, tool="", use="") -> str:
         """The subagent whose call this belongs to, when only one such call is under way."""

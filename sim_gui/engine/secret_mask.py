@@ -46,8 +46,9 @@ FORMATS = [
     (re.compile(r"\bpypi-[A-Za-z0-9_-]{50,}"), 0),
     (re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"), 0),
     (re.compile(r"(?i)\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{20,})"), 1),
-    # A password inside an address: scheme://user:password@host
-    (re.compile(r"[a-z][a-z0-9+.-]*://[^\s/:@]+:([^\s/@]{3,})@"), 1),
+    # A password inside an address: scheme://user:password@host. No scheme is longer than that: with no
+    # end to it, a long run of letters (a dump in hex) would be read anew from each of them.
+    (re.compile(r"[a-z][a-z0-9+.-]{0,30}://[^\s/:@]+:([^\s/@]{3,})@"), 1),
 ]
 # Values that are secrets because of the name they are given to: (pattern, the group); the value
 # must also look like one (likely), so that code such as TOKEN_LIMIT=100000 is left alone.

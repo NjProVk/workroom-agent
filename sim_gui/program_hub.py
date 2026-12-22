@@ -18,6 +18,7 @@ import copy
 from copy import deepcopy
 
 from .services import proxies
+from .services.findings import Findings, Unusable
 from .services.program_desk import Desk
 from .services.programs import Programs
 from .services.proxy_relay import ASKED, RELAY
@@ -45,6 +46,7 @@ class ProgramHub:
     def __init__(self, bridge):
         self.bridge = bridge
         self.programs = Programs(bridge.settings.directory)
+        self.kept = {}  # program -> its Findings
         self.desk = Desk(self.programs, on=self.on, proxies=lambda: self.values.get("proxies") or [], machines=self.machines)
 
     @property
@@ -105,9 +107,52 @@ class ProgramHub:
         row = self.program_of(session) if session else None
         return self.desk.paused(row["id"], part) if row else None
 
+    # What the chats find ----------------------------------------------------------------------------------
+    def findings(self, identifier) -> Findings:
+        if identifier not in self.kept:
+            self.kept[identifier] = Findings(self.programs.folder / identifier)
+        return self.kept[identifier]
+
+    def program_with_findings(self, session) -> str:
+        row = self.program_of(session)
+        if row is None or not row["id"]:
+            raise Unusable("There is no security program in force over this chat: a finding has no place to be kept in.")
+        return row["id"]
+
+    def finding_save(self, session, given) -> str:
+        """The agent's finding_save: what became of it, in words."""
+        findings, chat = self.findings(self.program_with_findings(session)), session["id"]
+        known = findings.get(given.get("finding"))
+        outside = "" if known and not given.get("target") else self.desk.finding_outside(chat, str(given.get("target") or "")) if given.get("target") else ""
+        if outside:
+            raise Unusable(outside)
+        work, seat = self.bridge.schemes.where(chat), self.desk.seats.get(chat)
+        done = {"yes": True, "true": True, "1": True, "no": False, "false": False, "0": False}.get(str(given.get("repeated") or "").strip().lower())
+        who = self.desk.who(seat, str(given.get("agent") or "")) if seat is not None else "agent"
+        row, what = findings.save({**given, "id": given.get("finding"), "repeated": done},
+                                  {**work, "chat": chat, "title": session.get("title") or "", "who": who})
+        name = f"{row['id']} ({row['title'][:80]})"
+        if what == "found":
+            return (f"Saved as {row['id']}. Once it was done again from the start, finding_save(finding=\"{row['id']}\", repeated=\"yes\" or \"no\") says so"
+                    + (": in this scheme another block does that." if work else "."))
+        if what in {"repeated", "not repeated"}:
+            return f"{name}: noted as {'reproduced' if what == 'repeated' else 'not reproduced'}. Only the user confirms it."
+        if done is not None:
+            return f"{name}: the one that found it in this run cannot say that it holds, another block does it again. " + ("The rest was added." if what else "")
+        locked = " The user has confirmed it, so its words stay as they are." if row["state"] != "draft" else ""
+        if what == "added":
+            return f"{name}: added." + locked if given.get("finding") else (f"{row['id']} was there already: \"{row['title'][:80]}\". What is new was added to it, what it says stays; "
+                                                                           f"finding=\"{row['id']}\" changes that." + locked)
+        return f"{row['id']} was there already: \"{row['title'][:80]}\", and nothing in this was new." + locked
+
+    def finding_list(self, session, given) -> str:
+        findings = self.findings(self.program_with_findings(session))
+        return findings.told(str(given.get("query") or "")[:200], str(given.get("which") or ""), self.bridge.schemes.where(session["id"]).get("run", ""))
+
     def progress(self, session, run) -> dict:
-        """What a run of a scheme has brought to the program so far: {} where no program is in force."""
-        return {}
+        """What a run of a scheme has brought to its program so far (Findings.progress): {} where none is in force."""
+        row = self.program_of(session) if session else None
+        return self.findings(row["id"]).progress(run) if row and row["id"] else {}
 
     def run_over(self, run):
         """What the user allowed in a run of a scheme ends with it."""

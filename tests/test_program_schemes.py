@@ -576,7 +576,7 @@ def progress(bridge, monkeypatch, **told):
 
 
 def test_a_loop_ends_when_every_finding_was_reproduced(app, monkeypatch):  # noqa: F811
-    run = audit(app)
+    run = audit(app, loop={"repeated": True})
     progress(app, monkeypatch, found=2, repeated=1, news={1: 2})
     turn(app, run["chats"]["look"])
     rounds(app, run, 1)
@@ -587,7 +587,7 @@ def test_a_loop_ends_when_every_finding_was_reproduced(app, monkeypatch):  # noq
 
 
 def test_a_loop_ends_after_rounds_that_brought_nothing_new(app, monkeypatch):  # noqa: F811
-    run = audit(app)  # two such rounds, where the user said nothing
+    run = audit(app, loop={"quiet": 2})
     progress(app, monkeypatch, found=1, news={1: 1})
     turn(app, run["chats"]["look"])
     rounds(app, run, 2)
@@ -597,8 +597,8 @@ def test_a_loop_ends_after_rounds_that_brought_nothing_new(app, monkeypatch):  #
     assert "2 rounds in a row brought nothing new" in app.processes[run["chats"]["report"]].sent()
 
 
-def test_the_user_switches_either_of_them_off(app, monkeypatch):  # noqa: F811
-    run = audit(app, loop={"quiet": 0, "repeated": False})
+def test_a_scheme_that_says_nothing_of_findings_goes_round_as_before(app, monkeypatch):  # noqa: F811
+    run = audit(app)
     progress(app, monkeypatch, found=1, repeated=1)
     turn(app, run["chats"]["look"])
     rounds(app, run, 4)
@@ -629,9 +629,83 @@ def test_what_every_round_cost_counts(app):  # noqa: F811
 
 
 @pytest.mark.parametrize("given, kept", [
-    (None, {"rounds": 0, "repeated": None, "quiet": None, "minutes": 0, "cost": 0.0}),
+    (None, {"rounds": 0, "repeated": False, "quiet": 0, "minutes": 0, "cost": 0.0}),
     ({"rounds": "7", "repeated": 1, "quiet": 0, "minutes": 1e9, "cost": "2.505"}, {"rounds": 7, "repeated": True, "quiet": 0, "minutes": 10080, "cost": 2.5}),
-    ({"rounds": -3, "quiet": 99, "minutes": "x", "cost": None}, {"rounds": 0, "repeated": None, "quiet": 20, "minutes": 0, "cost": 0.0}),
+    ({"rounds": -3, "quiet": 99, "minutes": "x", "cost": None}, {"rounds": 0, "repeated": False, "quiet": 20, "minutes": 0, "cost": 0.0}),
 ])
 def test_the_loops_settings_are_kept_within_reason(given, kept):
     assert clean_scheme({"name": "One", "blocks": [{"name": "Solo"}], "loop": given})["loop"] == kept
+
+
+# One finding over all rounds ---------------------------------------------------------------------------------------------------
+ORDER = {"title": "Somebody else's order opens by its number", "target": "https://api.shop.test", "place": "GET /orders/10481", "kind": "CWE-639", "steps": "Log in, ask."}
+
+
+def tool(bridge, chat, name, **payload):
+    """A tool of the agent's that asks the app: what it is told."""
+    bridge.receive(chat, {"type": name, "payload": {"id": "t1", **payload}})
+    value = [row for row in bridge.processes[chat].written if row.get("id") == "t1"][-1]["value"]
+    return value.get("text") or "Error: " + value["error"]
+
+
+def test_a_finding_of_two_rounds_is_one_and_ends_the_loop(app):  # noqa: F811
+    run = audit(app, loop={"repeated": True, "quiet": 2})
+    turn(app, run["chats"]["look"])
+    check = run["chats"]["check"]
+    assert "Saved as F1" in tool(app, check, "finding_save", **ORDER)
+    # The one that found it cannot say that it holds.
+    assert "another block" in tool(app, check, "finding_save", finding="F1", repeated="yes")
+    turn(app, check)
+    repeat = run["chats"]["repeat"]
+    assert "F1" in tool(app, repeat, "finding_list", which="to_repeat")
+    assert "not reproduced" in tool(app, repeat, "finding_save", finding="F1", repeated="no", note="403 this time")
+    turn(app, repeat, confident=False)
+    # The second round: found again, in other words and with another number, it is the same one.
+    check = run["chats"]["check"]
+    assert "F1 was there already" in tool(app, check, "finding_save", **{**ORDER, "place": "/orders/{id}", "evidence": "As buyer B: 200, all of A's order"})
+    turn(app, check)
+    assert "reproduced" in tool(app, run["chats"]["repeat"], "finding_save", finding="F1", repeated="yes", machine="kali-vps")
+    turn(app, run["chats"]["repeat"], confident=False)  # unsure of the rest, but there is nothing left to do again
+    assert "report" in run["chats"] and run["loop_end"]["why"] == "repeated"
+    (kept,) = app.program_hub.findings(app.program_hub.programs.rows[0]["id"]).rows
+    assert [(line["what"], line["who"], line["round"], line["machine"]) for line in kept["way"]] == [
+        ("found", "scheme: Check", 1, ""), ("not repeated", "scheme: Repeat", 1, ""), ("added", "scheme: Check", 2, ""), ("repeated", "scheme: Repeat", 2, "kali-vps")]
+    assert kept["state"] == "draft"  # confirmed it is by the user alone
+
+
+def test_a_loop_that_finds_nothing_more_ends_by_itself(app):  # noqa: F811
+    run = audit(app, loop={"repeated": True, "quiet": 2})
+    turn(app, run["chats"]["look"])
+    tool(app, run["chats"]["check"], "finding_save", **ORDER)
+    rounds(app, run, 2)
+    tool(app, run["chats"]["check"], "finding_save", **ORDER)  # the same once more is nothing new
+    rounds(app, run, 1)
+    assert run["loop_end"] == {"why": "quiet", "limit": "2", "round": 3, "told": True} and "report" in run["chats"]
+
+
+def test_a_finding_is_of_the_program_and_never_of_somebody_else(app):  # noqa: F811
+    program(app, targets=["*.shop.test"], exclusions=["admin.shop.test"])
+    session, _engine = started(app, app.shop)
+    chat = session["id"]
+    assert "outside the program" in tool(app, chat, "finding_save", **{**ORDER, "target": "https://evil.test"})
+    assert "excluded" in tool(app, chat, "finding_save", **{**ORDER, "target": "https://admin.shop.test"})
+    assert "outside the program" in tool(app, chat, "finding_save", **{**ORDER, "target": "https://pypi.org"})  # a helper is no target
+    assert "needs its kind" in tool(app, chat, "finding_save", **{**ORDER, "kind": ""})
+    assert "No finding is kept yet" in tool(app, chat, "finding_list")
+    assert "Saved as F1" in tool(app, chat, "finding_save", **ORDER, agent="Scout")
+    assert "found: subagent: Scout" in tool(app, chat, "finding_list", query="F1")
+    other, _engine = started(app, app.other)
+    assert "no security program" in tool(app, other["id"], "finding_save", **ORDER)
+    assert app.program_hub.progress(session, "run-1") == {"found": 0, "repeated": 0, "news": {}} and app.program_hub.progress(other, "run-1") == {}
+
+
+@pytest.mark.parametrize("tools", ["read", "chosen", "none"])
+def test_a_block_with_few_tools_still_reads_the_rules_and_keeps_its_findings(app, tools):  # noqa: F811
+    names = ["program_rules", "finding_save", "finding_list", "write_file", "read_file"]
+    app.tool_cache["builtins"] = [{"name": name, "read_only": name != "write_file"} for name in names]  # as a chat of the program told them
+    program(app)
+    saved = app.schemes.save({"name": "One", "project": str(app.shop), "blocks": [{"id": "a", "name": "A", "tools": tools, "tool_list": []}]})
+    run = app.schemes.runs[app.schemes.start(saved["id"], "Go")["run"]]
+    off = app.sessions[run["chats"]["a"]]["overrides"]["disabled_tools"]
+    assert not {"program_rules", "finding_save", "finding_list"} & set(off) and "write_file" in off
+    assert [row["name"] for row in app.schemes.public()["tools"]] == ["write_file", "read_file"]  # no choice of the editor's

@@ -32,6 +32,7 @@ HIDDEN = "***"
 HEADER = re.compile(r"(?im)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token)(\s*[:=]\s*)[^\r\n]+")
 PARAMETER = re.compile(r"(?i)([?&;](?:[\w.-]*(?:token|secret|password|passwd|session|signature|api[_-]?key|jwt)[\w.-]*|key|sig|auth|code|pwd)=)[^&#\s]+")
 BLOCK = 65536
+KEPT, READ = 2000, 8000  # characters of a field that are written, and that are looked through for a secret
 
 
 def masked(text) -> str:
@@ -61,7 +62,7 @@ class Journal:
     # Writing ----------------------------------------------------------------------------------
     def add(self, **fields):
         row = {"at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-               **{key: fields[key] if isinstance(fields[key], int) else masked(fields[key])[:2000]
+               **{key: fields[key] if isinstance(fields[key], int) else masked(str(fields[key])[:READ])[:KEPT]
                   for key in FIELDS if fields.get(key) not in (None, "")}}
         self.waiting.put(row)
         with self.lock:

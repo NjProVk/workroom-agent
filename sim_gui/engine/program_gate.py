@@ -43,6 +43,15 @@ TEXTS = {"content", "new_string", "old_string", "edits", "description"}  # what 
 RULES_DOC = ("The rules of the security program this chat works under, as the user set them in the app: what may be tested, what is excluded, the helper "
              "addresses that may only be read, the pace, the headers to send and the program's own rules. Call it before you reach any address, and "
              "again when a call is refused. query: an address or a word; then only the lines about it come back, and whether the address is in scope.")
+FINDING_DOC = ("Keep a finding of the security program this chat works under: what is wrong, where, and how to see it. The same target, place and "
+               "class is one finding, however often it is saved: what is new is added to it, so save it as soon as you see it, and again when you know "
+               "more. title: one line. target: the address, as https://host. place: the method, the path and the parameter, as GET /orders/{id}. kind: "
+               "its class, best as CWE-639. steps: how to see it, from the start. impact, fix; cvss: the vector, if you know it. evidence: the request "
+               "and the answer, or the command and its output (keys and cookies are hidden for you); evidence_title: what that is. After you did the "
+               "whole of it again from the start: finding=\"F1\" and repeated=\"yes\" or \"no\", with what you saw as evidence or note, and machine: where "
+               "you did it, if not on this computer. Only the user confirms a finding.")
+FINDINGS_DOC = ("List the findings of this chat's security program, or read one whole, with its steps, its evidence and who came upon it. query: a number "
+                "such as F1, or a word to look for. which: \"run\" for what this run of the scheme came upon, \"to_repeat\" for what was not done again yet.")
 CLOSED = ("This path holds the user's security programs, their journals or the app's settings. The agent's tools may not touch it: only the user "
           "changes what may be reached, in Settings -> Bug bounty.")
 

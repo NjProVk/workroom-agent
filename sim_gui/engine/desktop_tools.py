@@ -115,6 +115,9 @@ class DesktopTools:
             "proxy_list": {"read_only": True},
             # The security program over this chat (Settings -> Bug bounty), as the app holds it.
             "program_rules": {"read_only": True, "concurrency_safe": True},
+            # Its findings: kept by the app, beside its journal; nothing of the user's is touched.
+            "finding_save": {"read_only": True},
+            "finding_list": {"read_only": True, "concurrency_safe": True},
             # Goes to the user's own bot, before approvals: asking for approval to send it would defeat it.
             "send_notification": {"read_only": True},
             # The chat's console: running a command there asks like run_command; reading it does not.
@@ -596,12 +599,26 @@ class DesktopTools:
         # The chat's security program (Settings -> Bug bounty): a tool for the same reason, and one the
         # chat has from its first message or never.
         if self.options.get("program_tools"):
-            from sim_gui.engine.program_gate import RULES_DOC
+            from sim_gui.engine.program_gate import FINDING_DOC, FINDINGS_DOC, RULES_DOC, ProgramGate
+
+            def told(kind, payload) -> str:
+                reply = self.worker.request(kind, payload, timeout=30) or {}
+                return str(reply.get("text") or ("Error: " + str(reply["error"]) if reply.get("error") else "Error: the desktop app did not answer"))
 
             def program_rules(query: str = "") -> str:
-                reply = self.worker.request("program_rules", {"query": str(query or "")[:300]}, timeout=30)
-                return str((reply or {}).get("text") or (reply or {}).get("error") or "Error: the desktop app did not answer")
-            additions.append(StructuredTool.from_function(program_rules, name="program_rules", description=RULES_DOC))
+                return told("program_rules", {"query": str(query or "")[:300]})
+
+            def finding_save(title: str = "", target: str = "", place: str = "", kind: str = "", steps: str = "", impact: str = "", fix: str = "",
+                             cvss: str = "", evidence: str = "", evidence_title: str = "", finding: str = "", repeated: str = "", note: str = "",
+                             machine: str = "") -> str:
+                given = {"title": title, "target": target, "place": place, "kind": kind, "steps": steps, "impact": impact, "fix": fix, "cvss": cvss,
+                         "evidence": evidence, "evidence_title": evidence_title, "finding": finding, "repeated": repeated, "note": note, "machine": machine}
+                return told("finding_save", {**{key: str(value)[:30_000] for key, value in given.items() if value not in (None, "")}, "agent": ProgramGate.agent()})
+
+            def finding_list(query: str = "", which: str = "") -> str:
+                return told("finding_list", {"query": str(query or "")[:300], "which": str(which or "")[:20]})
+            for work, words in ((program_rules, RULES_DOC), (finding_save, FINDING_DOC), (finding_list, FINDINGS_DOC)):
+                additions.append(StructuredTool.from_function(work, name=work.__name__, description=words))
         if self.options.get("use_mcp"):
             additions.append(StructuredTool.from_function(coroutine=self.change_owned, name="session_mcp",
                              description="Add or update a session MCP using a local Python script or private-IP HTTP endpoint. Actions: add, restart, disable, remove. Only session-owned servers can be changed."))
