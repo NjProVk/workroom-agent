@@ -496,3 +496,11 @@ def test_the_programs_are_kept_from_the_agents_tools(tmp_path, monkeypatch):
         assert guard.pre_tool_use({"name": name, "args": args}) is None, (name, args)
     guard.paths = []
     assert guard.pre_tool_use({"name": "read_file", "args": {"path": str(inside)}}) is None
+
+
+def test_the_users_own_address_may_be_connected_to_and_nothing_more(chat):
+    here = chat(addresses=[{"rule": "198.51.100.23", "note": "vps"}])
+    assert call(here, "ssh_connect", {"hostname": "198.51.100.23", "username": "me"}) == (None, "ok") and here.worker.asked == []
+    for name, args in (("fetch", {"url": "http://198.51.100.23/"}), ("ssh_connect", {"hostname": "198.51.100.24"}), ("run_command", {"cmd_command": "nmap 198.51.100.23"})):
+        refused, _result = call(here, name, args)
+        assert refused and "outside the program" in refused, name

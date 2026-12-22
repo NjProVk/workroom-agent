@@ -40,8 +40,10 @@ def test_a_program_is_kept_in_a_file_of_its_own_and_comes_back(place):
 def test_a_new_program_comes_with_the_ready_helpers_and_keeps_what_the_user_made_of_them(place):
     programs = Programs(place / "data")
     saved = programs.save(entry(place))
-    assert [row["rule"] for row in saved["helpers"]] == [row["rule"] for row in HELPERS] and len(HELPERS) > 30
-    assert "pypi.org" in {row["rule"] for row in HELPERS}
+    ready = {row["rule"] for row in saved["helpers"]}
+    assert ready < {row["rule"] for row in HELPERS} and len(ready) > 30 and "pypi.org" in ready
+    # Where to sign in and the public name servers are ready too, for the user to add.
+    assert "accounts.google.com" in {row["rule"] for row in HELPERS} - ready
     assert programs.save({**saved, "helpers": []})["helpers"] == []
 
 

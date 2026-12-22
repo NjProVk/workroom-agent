@@ -174,6 +174,7 @@ class ProgramGate:
         answer = self.ask("gate", {"tool": name, "call": call, "use": use, "agent": agent, "addresses": named.addresses, "later": later,
                                    "scanners": named.scanners, "around": named.around, "blind": named.blind, "line": call_line(own_name(name), args),
                                    "proxy": named.proxy if own_way else "", "way": named.proxy, "machines": machines,
+                                   "login": own_name(name) in {"ssh_connect", "machine_add"},
                                    "machine": self.ssh if own_name(name) == "ssh_run_command" else ""})
         if answer is None:
             return {"behavior": "deny", "reason": SILENT} if named or machines is not None else None

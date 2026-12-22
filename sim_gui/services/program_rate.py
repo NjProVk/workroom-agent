@@ -167,11 +167,12 @@ class Pace:
         place.errors, place.until = 0, 0.0
         place.changed.set()
 
-    def resting(self) -> list[dict]:
-        """The hosts left alone now, each with the seconds to go; not those that wait for the user's word."""
+    def resting(self, asks=False) -> list[dict]:
+        """The hosts left alone now, each with the seconds to go; asks: those that wait for the user's word
+        too, with none."""
         now = self.clock()
-        return [{"host": host, "seconds": math.ceil(place.until - now)} for host, place in list(self.places.items())
-                if place.until > now and not place.asks]
+        return [{"host": host, "seconds": 0 if place.asks else math.ceil(place.until - now)} for host, place in list(self.places.items())
+                if (asks if place.asks else place.until > now)]
 
     def state(self, host: str) -> dict:
         place = self.places.get(host)

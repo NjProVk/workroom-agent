@@ -295,6 +295,20 @@ class ProgramHub:
         return (session["status"] in BUSY or bool(session.get("background_running")) or self.command(session["id"]) is not None
                 or any(agent.get("status") == "running" for agent in (session.get("subagents") or {}).values()))
 
+    def stop(self, sessions):
+        """The user's Stop for chats at work, and for the runs of schemes they belong to."""
+        runs = {self.bridge.schemes.where(session["id"]).get("run") for session in sessions} - {None}
+        for run in runs:
+            self.bridge.schemes.stop(run)
+        for session in sessions:
+            process = self.bridge.processes.get(session["id"])
+            if process is None:
+                continue
+            for task in session.get("background_tasks") or []:
+                if task.get("status") == "running":
+                    self.bridge.stop_background(session, task["id"])
+            process.stop_turn()
+
     def push_files(self):
         files = self.files()
         for sid, process in self.bridge.processes.items():

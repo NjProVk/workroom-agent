@@ -9,7 +9,7 @@ An entry: {"id", "name", "platform", "link", "folders", "enabled", "confirmed", 
 "parallel", "automation", "forbidden", "safe_harbor", "disclosure", "contacts", "hide_targets",
 "proxy" ("" as Settings -> Proxies say, "direct", or a proxy's id), "machines" (the user's other
 computers it may be worked from, each {"id", "name"}), "here" (whether targets may be reached from
-this one), "updated"}.
+this one), "addresses" (the user's own, which the tests come from, each {"rule", "note"}), "updated"}.
 
 What cannot be read closes instead of opening: a broken file lets nothing through in any chat, a
 program with a line that says nothing lets nothing through in its own folders.
@@ -24,7 +24,7 @@ import secrets
 import shutil
 from urllib.parse import urlsplit
 
-from .program_scope import Scope, read_rule
+from .program_scope import Scope, read_rule, rule_nets
 from .settings import atomic_json
 
 LISTS = ("targets", "exclusions", "helpers")
@@ -42,6 +42,7 @@ NOT_HEADERS = {"host", "content-length", "transfer-encoding", "connection", "pro
 PROXY = re.compile(r"|direct|[0-9a-f]{12}")
 # The tools a chat under a program has beside its own, whatever tools it was given.
 PROGRAM_TOOLS = ("program_rules", "finding_save", "finding_list")
+ADDRESSES = 100
 MACHINES, MACHINE_ID, MACHINE_NAME = 100, re.compile(r"[\w-]{0,64}"), re.compile(r"[\w.-]{1,40}")
 
 # What work needs besides the targets, ready for a new program; the user sees it and may change it.
@@ -62,6 +63,7 @@ HELPERS = [{"rule": rule, "note": "", "group": group} for group, rules in {
     "dns": "1.1.1.1 8.8.8.8 9.9.9.9",
 }.items() for rule in rules.split()]
 GROUPS = {row["group"] for row in HELPERS}
+USUAL = ("docs", "platforms", "packages", "code", "cdn")  # those a new program begins with
 
 
 class RuleProblem(ValueError):
@@ -139,6 +141,25 @@ def clean_part(part) -> dict | None:
     return None if kept == {"targets": None, "machines": None, "here": True} else kept
 
 
+def clean_addresses(rows) -> list[dict]:
+    """The user's own addresses: what the tests come from. Addresses only, a name may lead anywhere."""
+    if not isinstance(rows, (list, tuple)) or len(rows) > ADDRESSES:
+        raise ValueError("programTooLong")
+    kept = []
+    for number, row in enumerate(rows):
+        row = row if isinstance(row, dict) else {"rule": row}
+        text = str(row.get("rule") or "").strip()
+        try:
+            nets = rule_nets(text)
+        except ValueError:
+            nets = None
+        if nets is None:
+            raise RuleProblem("programBadAddress", "addresses", number, text[:200])
+        if text not in {other["rule"] for other in kept}:
+            kept.append({"rule": text, "note": " ".join(str(row.get("note") or "").split())[:300]})
+    return kept
+
+
 def same_machine(one: dict, other: dict) -> bool:
     """By id where both have one, else by name."""
     return one["id"] == other["id"] if one["id"] and other["id"] else one["name"].casefold() == other["name"].casefold()
@@ -165,12 +186,13 @@ def clean(entry: dict) -> dict:
     kept["link"] = link
     for where in LISTS:
         given = entry.get(where)
-        kept[where] = clean_lines(HELPERS if given is None and where == "helpers" else given or [], where)
+        kept[where] = clean_lines([row for row in HELPERS if row["group"] in USUAL] if given is None and where == "helpers" else given or [], where)
     kept["headers"] = clean_headers(entry.get("headers") or [])
     kept["user_agent"] = one_line(entry.get("user_agent"), 500)
     kept["machines"], kept["here"] = clean_machines(entry.get("machines") or []), bool(entry.get("here", True))
     if not kept["here"] and not kept["machines"]:
         raise ValueError("programNowhere")
+    kept["addresses"] = clean_addresses(entry.get("addresses") or [])
     for key, (low, high, usual) in NUMBERS.items():
         value = entry.get(key, usual)
         try:
@@ -220,11 +242,12 @@ class Programs:
         self.path = self.folder / "programs.json"
         self.rows, self.problem = [], ""  # problem: why the file could not be read; everything is closed then
         self.troubles, self.scopes = {}, {}
+        self.mistakes = {}  # the same troubles as the page shows them: {"key", "where", "line", "text"}
         self.load()
 
     # The file ----------------------------------------------------------------------------------
     def load(self):
-        self.rows, self.problem, self.troubles, self.scopes = [], "", {}, {}
+        self.rows, self.problem, self.troubles, self.scopes, self.mistakes = [], "", {}, {}, {}
         if not self.path.exists():
             return
         try:
@@ -242,6 +265,7 @@ class Programs:
                 self.rows.append({**row, **clean(row)})
             except RuleProblem as exc:
                 self.troubles[row["id"]] = f"{exc} ({exc.where}, line {exc.line + 1}): {exc.text}"
+                self.mistakes[row["id"]] = {"key": str(exc), "where": exc.where, "line": exc.line + 1, "text": exc.text}
                 self.rows.append(row)
             except ValueError as exc:
                 self.troubles[row["id"]] = str(exc)
@@ -340,6 +364,11 @@ class Programs:
         if row is None:
             return self.problem or "programUnknown"
         return self.troubles.get(identifier) or ("" if row["targets"] else "programNoTargets")
+
+    def wrong(self, identifier) -> dict | None:
+        """trouble() for the page, which says it in the reader's language."""
+        trouble = self.trouble(identifier)
+        return (self.mistakes.get(identifier) or {"key": trouble.split(" ", 1)[0]}) if trouble else None
 
     def beyond(self, identifier, part) -> str:
         """The first line or machine of a scheme's block's part (clean_part) that the program does not have."""

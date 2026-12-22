@@ -378,7 +378,9 @@ class Bridge(QObject):
         self.price_lists = {}
         # Settings -> Bug bounty: the security programs and whose chats they hold.
         from .program_hub import ProgramHub
+        from .program_page import ProgramPage
         self.program_hub = ProgramHub(self)
+        self.program_page = ProgramPage(self.program_hub)
         self.proxy_error = ""
         # The user's proxies on 127.0.0.1 (Settings -> Proxies): listening from the start, so a chat's
         # engine and the browser find them.
@@ -2090,6 +2092,8 @@ class Bridge(QObject):
                     raise ValueError("Only web links can be opened")
                 QDesktopServices.openUrl(url)
                 self.reply(identifier, True)
+            elif method in self.program_page.METHODS:
+                self.program_page.request(identifier, method, args)
             elif method == "active_sessions":
                 self.reply(identifier, sum(s["status"] in {"running", "starting", "waiting"} for s in self.sessions.values()))
             else:

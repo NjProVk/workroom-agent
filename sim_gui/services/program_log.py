@@ -32,6 +32,7 @@ HIDDEN = "***"
 HEADER = re.compile(r"(?im)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token)(\s*[:=]\s*)[^\r\n]+")
 PARAMETER = re.compile(r"(?i)([?&;](?:[\w.-]*(?:token|secret|password|passwd|session|signature|api[_-]?key|jwt)[\w.-]*|key|sig|auth|code|pwd)=)[^&#\s]+")
 BLOCK = 65536
+LOOKED, CHOICES = 50000, 100  # lines looked through for whose they are, and how many chats and runs are offered
 KEPT, READ = 2000, 8000  # characters of a field that are written, and that are looked through for a secret
 
 
@@ -168,8 +169,8 @@ class Journal:
             if rest.strip():
                 yield rest.decode("utf-8", "replace")
 
-    def view(self, limit=200, before=None, text="", **filters) -> dict:
-        """The page's lines, the newest first; before: only those with a smaller number."""
+    def view(self, limit=200, before=None, text="", only=(), **filters) -> dict:
+        """The page's lines, the newest first; before: only those with a smaller number; only: the results wanted."""
         self.flush()
         wanted = {key: str(value) for key, value in filters.items() if key in FIELDS and value not in (None, "")}
         words = str(text or "").casefold()
@@ -181,14 +182,44 @@ class Journal:
                 continue
             if not isinstance(row, dict) or (before is not None and int(row.get("n") or 0) >= int(before)):
                 continue
-            if any(str(row.get(key, "")) != value for key, value in wanted.items()):
+            if any(str(row.get(key, "")) != value for key, value in wanted.items()) or (only and row.get("result") not in only):
                 continue
-            if words and words not in " ".join(str(row.get(key, "")) for key in ("target", "who", "machine", "tool", "rule", "note", "title")).casefold():
+            if words and words not in " ".join(str(row.get(key, "")) for key in ("target", "who", "scheme", "machine", "tool", "rule", "note", "title")).casefold():
                 continue
             if len(rows) >= limit:
                 return {"rows": rows, "more": True}
             rows.append(row)
         return {"rows": rows, "more": False}
+
+    def places(self) -> dict:
+        """Whose lines the page may choose among: {"chats": [{"id", "title"}], "runs": [{"id", "scheme",
+        "rounds"}]}, the latest first, out of the last LOOKED lines."""
+        self.flush()
+        chats, runs = {}, {}
+        for number, line in enumerate(self.backwards()):
+            if number >= LOOKED:
+                break
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if row.get("chat"):
+                chats.setdefault(row["chat"], {"id": row["chat"], "title": row.get("title") or ""})
+            if row.get("run"):
+                run = runs.setdefault(row["run"], {"id": row["run"], "scheme": row.get("scheme") or "", "rounds": 1})
+                run["rounds"] = max(run["rounds"], int(row.get("round") or 1))
+        return {"chats": list(chats.values())[:CHOICES], "runs": list(runs.values())[:CHOICES]}
+
+    def count(self, chat) -> dict:
+        """How many of the last LOOKED lines are the chat's, and how many of those are refusals."""
+        self.flush()
+        lines = refused = 0
+        for number, line in enumerate(self.backwards()):
+            if number >= LOOKED:
+                break
+            if f'"chat": "{chat}"' in line:
+                lines, refused = lines + 1, refused + ('"result": "refused"' in line)
+        return {"lines": lines, "refused": refused}
 
     def check(self) -> dict:
         """Whether the lines are the ones that were written: {"ok", "lines", "line": the first that is not}."""

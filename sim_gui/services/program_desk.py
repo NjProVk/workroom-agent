@@ -26,7 +26,7 @@ import time
 from . import proxies as user_proxies
 from .program_log import Journal, masked
 from .program_rate import Later, NeedsWord, Pace
-from .program_scope import Address, Scope, Unreadable, Verdict, own, read, read_rule
+from .program_scope import Address, Scope, Unreadable, Verdict, own, read, read_rule, rule_nets
 from .programs import same_machine
 
 # Who comes through the relay, by the port they were given; and which of the user's proxies each goes
@@ -99,6 +99,7 @@ class Seat:
         self.program = self.title = self.block = ""   # title: text, or what gives it when asked
         self.part = self.scope = None        # what a scheme's block has of the program, and its targets as they are read
         self.work = dict                     # gives {"run", "scheme", "block", "round"} while the chat works in a run
+        self.machine = ""                    # the user's other machine its last call went out from
         self.calls = {}                      # the tool calls under way: id -> {"tool", "use", "agent", "named", ...} (gate)
         self.tunnels = Counter()             # connections open now, by (use, host)
         self.refused = deque(maxlen=200)     # what the relay refused: (number, use, address, words)
@@ -310,6 +311,30 @@ class Desk:
             found += [ip for ip in await self.addresses(name) if ip not in found]
         return scope.decide(address, found, loose), tuple(found)
 
+    async def tried(self, row, text) -> dict:
+        """What the program makes of an address the user tries on its page: {"kind", "rule", "shown", "detail",
+        "over": the target an exclusion is stronger than}. No chat's part, no turn taken, no line written."""
+        told = {"kind": "unreadable", "rule": "", "shown": masked(text)[:300], "detail": "", "over": ""}
+        try:
+            address = read(text)
+        except Unreadable as exc:
+            return {**told, "detail": str(exc)}
+        if address is None:
+            return told
+        if self.programs.scope(row["id"]) is None:
+            return {**told, "kind": "closed", "shown": address.shown}
+        verdict, found = await self.by_program(row, address)
+        told.update(kind=verdict.kind, rule=verdict.rule, shown=verdict.shown, detail=verdict.detail)
+        if verdict.kind == "excluded":
+            without = Scope([line["rule"] for line in row["targets"]], [], []).decide(address, found)
+            told["over"] = without.rule if without.kind == "target" else ""
+        return told
+
+    def resting(self, program) -> list[dict]:
+        """The hosts of a program in trouble now: {"host", "seconds" to go, or 0 where only the user's word helps}."""
+        pace = self.paces.get(program)
+        return pace.resting(asks=True) if pace is not None else []
+
     def words(self, seat, row, verdict: Verdict, text="") -> str:
         """A refusal as the agent reads it: which line decided, and what may be reached."""
         shown, name = verdict.shown or masked(text)[:200], row["name"]
@@ -369,6 +394,12 @@ class Desk:
         return await work(seat, body if isinstance(body, dict) else {})
 
     @staticmethod
+    def users_own(program, host) -> bool:
+        """Whether the host is an address the user gave as their own; a name is none, it may lead anywhere."""
+        return any(isinstance(host, (ipaddress.IPv4Address, ipaddress.IPv6Address)) and host.version == net.version and host in net
+                   for line in program.get("addresses") or [] for net in rule_nets(line["rule"]) or ())
+
+    @staticmethod
     def machines_for(seat, program) -> list[dict]:
         """The user's other machines the chat may work from: the program's, or those its block has of them."""
         allowed, part = program.get("machines") or [], (seat.part or {}).get("machines")
@@ -410,7 +441,8 @@ class Desk:
         """A tool call about to run: {"tool", "call", "use", "agent", "addresses": [{"text", "port"}],
         "scanners": [...], "around": the commands that go past the relay, "blind" (where it goes could not be
         read), "line" (the call itself, whole), "proxy" (the way out it picks itself), "way" (the same, where
-        that is shown and not refused), "later" (it is only started now), "machines" (the user's other
+        that is shown and not refused), "login" (it logs in to a machine, which may be one of the user's own
+        addresses), "later" (it is only started now), "machines" (the user's other
         computers it works on, as it names them), "machine" (the one an SSH session is on)}. Its addresses
         are judged together: one refused stops the call. "granted": the user has allowed it already."""
         program, closed = self.standing(seat)
@@ -439,6 +471,8 @@ class Desk:
                 return text, None, None
             if closed:
                 return text, address, Verdict("own" if all(own(host) for host in address.hosts) else "closed", "", address.shown)
+            if body.get("login") and all(self.users_own(program, host) for host in address.hosts):
+                return text, address, Verdict("own", "", address.shown)
             return text, address, (await self.decide(seat, program, address, away=bool(machine)))[0]
         named = body.get("addresses") or []
         judgements = [row for start in range(0, len(named), TOGETHER) for row in await asyncio.gather(*map(judged, named[start:start + TOGETHER]))]
@@ -485,6 +519,8 @@ class Desk:
         if reasons:
             return {"allow": False, "reason": "\n".join(reasons[:5]) + (f"\n(and {len(reasons) - 5} more)" if len(reasons) > 5 else ""),
                     "verdicts": verdicts}
+        if machines or machine or verdicts:
+            seat.machine = machine
         if len(seat.calls) > 200:
             seat.calls.pop(next(iter(seat.calls)))
         same = (frozenset(around), frozenset(row["shown"] for row in verdicts if row["kind"] in {"target", "unclear"}), machine, str(body.get("way") or ""))
@@ -788,6 +824,9 @@ class Desk:
                         "(machine_run). The app cannot check, slow down or log what goes out there, so the user is asked about each target.")
         if not (program.get("here", True) and (seat.part is None or seat.part["here"])):
             head.append("Targets are not to be reached from this computer" + (": only from those machines." if machines else "."))
+        if program.get("addresses"):
+            head.append("The tests come from the user's own addresses: " + ", ".join(line["rule"] + (f" ({line['note']})" if line["note"] else "")
+                                                                                     for line in program["addresses"]) + ".")
         sent = self.headers(program)
         if sent:
             head.append("Every request to a target carries: " + "; ".join(f"{name}: {value}" for name, value in sent.items())

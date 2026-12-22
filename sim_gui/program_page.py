@@ -1,0 +1,270 @@
+"""What the page asks of the security programs: Settings -> Bug bounty, the badge of a chat under one and
+its notices. The rules, the pace and the journal are services/program_desk.py's, the chats program_hub.py's;
+here the text of the page becomes a program, and a mistake comes back as {"problem": {"key", "where",
+"line", "text", "titles"}} for the page to show where it belongs.
+"""
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+import platform
+
+from PySide6.QtWidgets import QFileDialog
+
+from .program_hub import ChatsBusy
+from .services.program_scope import Unreadable, read
+from .services.programs import HELPERS, LISTS, NUMBERS, USUAL, DEFAULT_CHOICE, RuleProblem, clean_headers
+
+LINES = 200  # of the journal at a time
+ASKED = ("the user allowed it", "the user refused", "allowed earlier")
+READY = {row["rule"]: row["group"] for row in HELPERS}
+
+
+def lines_of(text) -> tuple[list[dict], list[int]]:
+    """The lines of a list as they are typed, "rule  # note", and the number of each; a line that is only a
+    remark says nothing of its own."""
+    rows, numbers = [], []
+    for number, line in enumerate(str(text or "").splitlines(), 1):
+        rule, _, note = line.partition("#")
+        if rule.strip():
+            rows.append({"rule": rule.strip(), "note": note.strip()})
+            numbers.append(number)
+    return rows, numbers
+
+
+def headers_of(text) -> list[dict]:
+    rows = []
+    for number, line in enumerate(str(text or "").splitlines(), 1):
+        if not line.strip():
+            continue
+        name, colon, value = line.partition(":")
+        try:
+            rows += clean_headers([{"name": name.strip(), "value": value.strip()}] if colon else [{}])
+        except ValueError as exc:
+            raise RuleProblem(str(exc), "headers", number - 1, line.strip()[:200]) from None
+    return rows
+
+
+def program_of_text(entry: dict) -> tuple[dict, dict]:
+    """The page's entry with its texts read, and the numbers of their lines (a mistake is told by them)."""
+    entry, numbers = dict(entry), {}
+    for where in (*LISTS, "addresses"):
+        if isinstance(entry.get(where), str):
+            entry[where], numbers[where] = lines_of(entry[where])
+    for row in entry.get("helpers") or []:
+        if row["rule"] in READY:
+            row["group"] = READY[row["rule"]]
+    if isinstance(entry.get("headers"), str):
+        entry["headers"] = headers_of(entry["headers"])
+    return entry, numbers
+
+
+def problem_of(exc: Exception, numbers=None) -> dict:
+    told = {"key": str(exc)}
+    if isinstance(exc, RuleProblem):
+        lines = (numbers or {}).get(exc.where)
+        told.update(where=exc.where, line=lines[exc.line] if lines else exc.line + 1, text=exc.text)
+    if isinstance(exc, ChatsBusy):
+        told["titles"] = exc.titles
+    return {"problem": told}
+
+
+def way_through(scheme: dict) -> tuple[list[str], list[str]]:
+    """A scheme in a line: its blocks from the start along the links, and those it goes round in."""
+    names = {block["id"]: block["name"] for block in scheme["blocks"]}
+    links = {key: [link["to"] for link in scheme["links"] if link["from"] == key] for key in names}
+    order, waiting = [], [next((block["id"] for block in scheme["blocks"] if block["start"]), next(iter(names)))]
+    while waiting:
+        key = waiting.pop(0)
+        if key not in order:
+            order.append(key)
+            waiting = links[key] + waiting
+
+    def returns(key) -> bool:
+        seen, ahead = set(), list(links[key])
+        while ahead:
+            step = ahead.pop()
+            if step == key:
+                return True
+            if step not in seen:
+                seen.add(step)
+                ahead += links[step]
+        return False
+    order += [key for key in names if key not in order]
+    team = scheme.get("mode") == "team"
+    return [names[key] for key in order], [] if team else [names[key] for key in order if returns(key)]
+
+
+class ProgramPage:
+    METHODS = ("programs", "program_save", "program_switch", "program_mode", "program_remove", "program_restore", "program_check", "program_journal",
+               "program_journal_about", "program_journal_export", "program_chat", "program_chat_lines", "program_helper")
+
+    def __init__(self, hub):
+        self.hub, self.bridge = hub, hub.bridge
+
+    @property
+    def programs(self):
+        return self.hub.programs
+
+    def request(self, identifier, method, args):
+        """A request of the page's, answered now, or from another thread where a journal or a name is read."""
+        work = getattr(self, method) if method != "programs" else lambda _args: self.view()
+        if method in {"program_check", "program_journal", "program_journal_about", "program_chat_lines"}:
+            self.bridge.background(identifier, lambda: work(args))
+        else:
+            self.bridge.reply(identifier, work(args))
+
+    # What the page shows ---------------------------------------------------------------------------------
+    def view(self) -> dict:
+        fresh = {"id": "", "name": "", "link": "", "folders": [], "targets": [], "exclusions": [], "headers": [], "user_agent": "", "forbidden": "", "contacts": "",
+                 "helpers": [row for row in HELPERS if row["group"] in USUAL], "addresses": [], "machines": [], "here": True, "hide_targets": False, "proxy": "",
+                 **{key: usual for key, (_low, _high, usual) in NUMBERS.items()}, **DEFAULT_CHOICE}
+        return {"on": self.hub.on(), "unreadable": self.programs.problem, "programs": [self.row(row) for row in self.programs.rows], "fresh": fresh,
+                "helpers": HELPERS, "here": {"name": platform.node() or "-", "system": f"{platform.system()} {platform.release()}".strip()},
+                "machines": self.hub.machines(), "proxies": [{"id": row["id"], "name": row.get("name") or row.get("host") or ""} for row in self.hub.values.get("proxies") or []]}
+
+    def row(self, row) -> dict:
+        return {**row, "trouble": self.programs.wrong(row["id"]), "schemes": self.schemes(row)}
+
+    def schemes(self, row) -> list[dict]:
+        """The schemes that work in the program's folders, each with its last run."""
+        runner, found = self.bridge.schemes, []
+        for scheme in runner.rows():
+            owner = self.programs.of(scheme.get("project") or self.hub.values.get("default_project") or "")
+            if owner is None or owner["id"] != row["id"]:
+                continue
+            flow, loop = way_through(scheme)
+            runs = [run for run in runner.runs.values() if run["scheme_id"] == scheme["id"]]
+            live = [run for run in runs if run["status"] in {"running", "waiting", "checking"}]
+            found.append({"id": scheme["id"], "name": scheme["name"], "team": scheme.get("mode") == "team", "flow": flow, "loop": loop,
+                          "run": runner.run_view((live or runs)[-1]) if runs else None})
+        return found
+
+    # The user's changes ------------------------------------------------------------------------------------
+    def changed(self, work, numbers=None) -> dict:
+        try:
+            more = work() or {}
+        except (RuleProblem, ChatsBusy) as exc:
+            return problem_of(exc, numbers)
+        except ValueError as exc:
+            if not str(exc).startswith("program"):
+                raise
+            return problem_of(exc)
+        self.bridge.notify("programs", {"on": self.hub.on()})  # the badges of the chats follow
+        return {**self.view(), **more}
+
+    def program_save(self, args) -> dict:
+        try:
+            entry, numbers = program_of_text(args.get("entry") or {})
+        except RuleProblem as exc:
+            return problem_of(exc)
+        return self.changed(lambda: {"saved": self.hub.save(entry)["id"]}, numbers)
+
+    def program_switch(self, args) -> dict:
+        identifier, on = str(args.get("id") or ""), args.get("on") is True
+        if not on and (asked := self.left_without([identifier], args.get("running"))):
+            return asked
+        return self.changed(lambda: self.hub.switch(identifier, on, args.get("confirmed") is True) and None)
+
+    def program_mode(self, args) -> dict:
+        if args.get("on") is not True and (asked := self.left_without([row["id"] for row in self.programs.rows], args.get("running"))):
+            return asked
+        return self.changed(lambda: self.hub.set_mode(args.get("on") is True))
+
+    def program_remove(self, args) -> dict:
+        identifier = str(args.get("id") or "")
+        if asked := self.left_without([identifier], args.get("running")):
+            return asked
+        return self.changed(lambda: self.hub.remove(identifier))
+
+    def program_restore(self, _args) -> dict:
+        return self.changed(lambda: self.programs.restore() and None)
+
+    def left_without(self, programs, running) -> dict | None:
+        """Without its program a chat at work would go on with no frames at all: the user says whether it may
+        ("keep") or stops ("stop"). What to ask them, or None."""
+        busy = [session for session in list(self.bridge.sessions.values()) if self.hub.busy(session)
+                and (self.hub.program_of(session) or {}).get("id") in programs]
+        if not busy or running == "keep":
+            return None
+        if running != "stop":
+            return {"problem": {"key": "programOffBusy", "titles": [session.get("title") or "" for session in busy]}}
+        self.hub.stop(busy)
+        return None
+
+    # An address tried ----------------------------------------------------------------------------------------
+    def programs_row(self, identifier) -> dict:
+        row = self.programs.get(str(identifier or ""))
+        if row is None:
+            raise ValueError("programUnknown")
+        return row
+
+    def program_check(self, args) -> dict:
+        return asyncio.run(self.hub.desk.tried(self.programs_row(args.get("id")), str(args.get("address") or "")[:2000]))
+
+    # The journal ----------------------------------------------------------------------------------------------
+    def journal(self, args):
+        return self.hub.desk.journal(self.programs_row(args.get("id"))["id"])
+
+    def program_journal(self, args) -> dict:
+        only = {"refused": ("refused",), "asked": ASKED}.get(str(args.get("only") or ""), ())
+        return self.journal(args).view(min(LINES, int(args.get("limit") or LINES)), args.get("before"), str(args.get("text") or "")[:200], only,
+                                       chat=args.get("chat"), run=args.get("run"), round=args.get("round"))
+
+    def program_journal_about(self, args) -> dict:
+        """Whose lines there are, for the filters, and whether they are the ones that were written."""
+        journal = self.journal(args)
+        return {**journal.places(), "check": journal.check()}
+
+    def program_journal_export(self, args) -> dict:
+        kind = "csv" if args.get("kind") == "csv" else "jsonl"
+        row, text = self.programs_row(args.get("id")), self.bridge.settings.text
+        name = "".join(letter if letter.isalnum() or letter in " -_." else "-" for letter in row["name"]).strip()[:60] or "journal"
+        path, _ = QFileDialog.getSaveFileName(self.bridge.dialog_parent(), text("bountyJournal"), str(Path.home() / f"{name}.{kind}"),
+                                              "CSV (*.csv)" if kind == "csv" else "JSON Lines (*.jsonl)")
+        if path:
+            Path(path).write_text(self.journal(args).export(kind), encoding="utf-8", newline="")
+        return {"file": Path(path).name if path else ""}
+
+    # A chat under a program --------------------------------------------------------------------------------------
+    def session(self, args) -> dict | None:
+        """The chat, or a folder's chat to come."""
+        if args.get("id") or args.get("chat"):
+            return self.bridge.sessions.get(str(args.get("id") or args["chat"]))
+        return {"id": "", "project": str(args["project"])} if args.get("project") else None
+
+    def program_chat(self, args) -> dict | None:
+        """What the chat's badge says; None where no program holds it."""
+        session = self.session(args)
+        row = self.hub.program_of(session) if session else None
+        if row is None:
+            return None
+        if not row["id"]:
+            return {"id": "", "name": "", "unreadable": self.programs.problem}
+        seat = self.hub.desk.seats.get(session["id"])
+        return {"id": row["id"], "name": row["name"], "platform": row["platform"], "link": row["link"], "rate": row["rate"], "here": row.get("here", True),
+                **{where: len(row[where]) for where in LISTS}, "trouble": self.programs.wrong(row["id"]), "part": self.hub.part_of(session),
+                "machine": seat.machine if seat is not None else "", "machines": [machine["name"] for machine in row.get("machines") or []],
+                "resting": self.hub.desk.resting(row["id"])}
+
+    def program_chat_lines(self, args) -> dict:
+        """How much the journal says of the chat."""
+        session = self.session(args)
+        row = self.hub.program_of(session) if session else None
+        return self.hub.desk.journal(row["id"]).count(session["id"]) if row and row["id"] else {"lines": 0, "refused": 0}
+
+    def program_helper(self, args) -> dict:
+        """The host of an address the agent was refused, added to the helpers of the chat's program."""
+        row = self.hub.program_of(self.session(args) or {})
+        if row is None or not row["id"]:
+            raise ValueError("programUnknown")
+        try:
+            address = read(str(args.get("address") or ""))
+        except Unreadable:
+            address = None
+        if address is None:
+            return {"problem": {"key": "programRuleBad", "where": "helpers", "line": 1, "text": str(args.get("address") or "")[:200]}}
+        rule = str(address.hosts[0]) + (f":{address.port}" if address.port not in {None, 80, 443} else "")
+        if any(line["rule"] == rule for line in row["helpers"]):
+            return self.view()
+        return self.changed(lambda: self.hub.save({**row, "helpers": [*row["helpers"], {"rule": rule, "note": ""}]}) and None)
