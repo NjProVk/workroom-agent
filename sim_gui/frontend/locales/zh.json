@@ -3504,6 +3504,7 @@
   "bountyTakeWatchHelp": "这些内容在计划范围之外，或可能在范围之外，但没有哪一行能准确表达。",
   "bountyTakeDoubt": "无法完全确定哪些在范围内、哪些不在。有疑问的地址已作为排除项：请检查列表。",
   "bountyTakeWhy_beside": "出现在目标旁边，未说明原因",
+  "bountyTakeWhy_reading": "只能读取，但没有任何机制强制这一点",
   "bountyTakeWhy_sentence": "在句子中提到，会关闭某个目标",
   "bountyTakeWhy_long": "太长",
   "bountyError_programImportBroken": "表格已损坏：某处引号没有闭合。请重新下载。"

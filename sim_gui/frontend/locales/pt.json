@@ -3546,6 +3546,7 @@
   "bountyTakeWatchHelp": "Está fora do escopo do programa, ou pode estar, e nenhuma linha diz isso com exatidão.",
   "bountyTakeDoubt": "Não está bem claro o que está no escopo e o que não está. Os endereços duvidosos foram tomados como exclusões: confira as listas.",
   "bountyTakeWhy_beside": "aparece ao lado de um alvo, sem dizer por quê",
+  "bountyTakeWhy_reading": "somente leitura, mas nada impõe isso",
   "bountyTakeWhy_sentence": "citado em uma frase e fecharia um alvo",
   "bountyTakeWhy_long": "longo demais",
   "bountyError_programImportBroken": "A tabela está danificada: há aspas sem fechar em algum lugar. Baixe-a de novo."

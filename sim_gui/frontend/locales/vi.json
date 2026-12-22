@@ -3504,6 +3504,7 @@
   "bountyTakeWatchHelp": "Những mục này nằm ngoài phạm vi chương trình hoặc có thể nằm ngoài, và không dòng nào diễn đạt được chính xác.",
   "bountyTakeDoubt": "Chưa thật rõ cái gì trong phạm vi và cái gì không. Địa chỉ còn nghi ngờ được lấy làm loại trừ: hãy xem lại các danh sách.",
   "bountyTakeWhy_beside": "đứng cạnh một mục tiêu, không nói lý do",
+  "bountyTakeWhy_reading": "chỉ được đọc, nhưng không có gì bắt buộc điều đó",
   "bountyTakeWhy_sentence": "được nhắc trong một câu và sẽ đóng một mục tiêu",
   "bountyTakeWhy_long": "quá dài",
   "bountyError_programImportBroken": "Bảng bị hỏng: có dấu ngoặc kép chưa đóng. Hãy tải lại."

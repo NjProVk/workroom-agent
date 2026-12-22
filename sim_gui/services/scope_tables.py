@@ -12,6 +12,7 @@ from typing import Callable, NamedTuple
 from .scope_words import ALSO_NO, ALSO_YES, ASIDE, EXCEPT, GONE, IN, NO, NOTHING_SAID, OUT, SCOPED, YES
 
 RULE = re.compile(r"[\s|:+=-]*-{2,}[\s|:+=-]*")  # |---|:-:| under the head of a Markdown table
+ASSETS = re.compile(r"(?:asset|target|host|hostname|domain|subdomain|url|uri|identifier|endpoint|address|website|name|scope)s?", re.I)  # the column of the addresses
 HEAD = re.compile(r"(?!.*(?://|\w\.\w|\*\.))[^@\\<>\"{}=]{0,48}")  # what may stand over a column: a few words, no address
 
 
@@ -125,7 +126,7 @@ def tabled(lines: list[str], named: Callable[[str], bool]) -> list[Line]:
         cells = cells_of(below, mark) if mark else []
         good = len(heads) > 1 and any(roles) and all(HEAD.fullmatch(cell) and len(cell.split()) < 7 for cell in heads) and any(map(named, cells)) and len(cells) <= len(heads)
         if good and mark in {",", ";"}:  # a line with commas is a table only where it surely is one
-            good = bool({"in", "out"} & set(roles)) and len(cells) == len(heads) and max(map(len, heads)) < 60
+            good = (bool({"in", "out"} & set(roles)) or any(ASSETS.fullmatch(cell.strip(" *_`")) for cell in heads)) and len(cells) == len(heads)
         if not good:
             told.append(Line(head))
             at += 1

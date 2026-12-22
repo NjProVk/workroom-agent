@@ -19,6 +19,7 @@ import csv
 from datetime import datetime, timezone
 from functools import cache
 import gzip
+import html
 import io
 import ipaddress
 import json
@@ -29,8 +30,8 @@ import time
 from typing import NamedTuple
 
 from .program_scope import PORTS, WEB, Scope, one_of, read as read_address, read_rule, rule_nets
-from .scope_tables import tabled
-from .scope_words import ALSO, ELSEWHERE, EXCEPT, GONE, IN, NO, OUT, PURE_OUT, THINGS, YES
+from .scope_tables import role_of, tabled, word_of
+from .scope_words import ALSO, ELSEWHERE, EXCEPT, GONE, IN, NO, OUT, PURE_OUT, READING, THINGS, YES
 
 MOST, NOTE, EXPANDED, FRESH = 5000, 160, 200, 3600
 MOST_TEXT, MOST_FREE, MOST_BYTES, MOST_WORDS = 30_000_000, 2_000_000, 80_000_000, 12_000
@@ -66,6 +67,10 @@ JOINED = re.compile(r"(?:[\s,;/&+|·•-]|\b(?:and|or|as well as|и|или|та|
 
 DECOR = " \t:,;.([{<*_~`'\"“„«»›|–—-"
 LINK = re.compile(r"\[([^\[\]\n]{0,300})\]\(<?([^\s()<>]{1,500})>?[^()\n]{0,100}\)")
+# A page saved as HTML: its tags begin it. PAIR: a line of YAML that says yes or no of the asset above it.
+TAGS = re.compile(r"<(?:!doctype|html|body|table|tr|td|ul|ol|li|div|p|h[1-6])\b[^<>]*>", re.I)
+PAIR = re.compile(r"[\"']?([\w -]{2,30}?)[\"']?\s*[:=]\s*[\"']?([\w./]{1,12})[\"']?,?")
+PLUS = re.compile(r"\+\s+(?=\S)")
 CHUNK = re.compile(r"[^\s,;|<>\"“”„«»]+")
 POSSIBLE = re.compile(r"[\w*)\]}]\\?\.[\w*({\[]|\w[\[({](?:\.|dot)[\])}]\w|[0-9a-f]{0,4}:[0-9a-f]{0,4}:|█|://", re.I)
 GROUP = re.compile(r"\((?:\?:)?([^()|\s]+(?:\|[^()|\s]+)+)\)")
@@ -346,6 +351,9 @@ class Reader:
         if (out or OUT.search(before) or OUT.search(after)) and EXCEPT.search(OUT.sub(" ", before)):
             self.doubt = True  # "everything except a.example is out of scope" may well ask to test it
         out = out or side_of(text, spots, out) == "out"
+        if not out and READING.search(f"{text} {note}"):
+            self.look(clean(f"{text} {note}"), "reading")
+            self.say(clean(f"{text} {note}"))
         if out:
             self.read_out(text, spots, note)
         else:
@@ -520,14 +528,71 @@ def side_of(text: str, spots: list[Spot], out: bool) -> str:
 
 
 # The sources --------------------------------------------------------------------------------------------------------------
+def unmarked(text: str) -> str:
+    """A page that was saved or copied as HTML, as the text it shows: cells apart by tabs, what was struck through marked."""
+    if text[:1] != "<" or not TAGS.search(text[:5000]):
+        return text
+    kept, at, low = [], 0, text.lower()
+    for match in re.finditer(r"<(script|style|svg|head)\b[^<>]*>", text, re.I):
+        end = low.find(f"</{match[1].lower()}", match.end()) if match.start() >= at else -1
+        if end > 0:
+            kept.append(text[at:match.start()])
+            at = end
+        if len(kept) > 2000:
+            break
+    text = re.sub(r"\s+", " ", "".join([*kept, text[at:]]))
+    text = re.sub(r"<a\b[^<>]{0,1000}?\bhref\s*=\s*[\"']([^\"'<>]{1,500})[\"'][^<>]*>([^<>]{0,300})</a\s*>", r"[\2](\1)", text, flags=re.I)
+    text = re.sub(r"</?(?:s|del|strike)(?:\s[^<>]*)?>", "~~", text, flags=re.I)
+    text = re.sub(r"</t[dh]\s*>", "\t", text, flags=re.I)
+    text = re.sub(r"</?(?:br|p|div|li|tr|h[1-6]|table|ul|ol|section|article|dl|dt|dd|pre|blockquote)(?:\s[^<>]*)?/?>", "\n", text, flags=re.I)
+    return html.unescape(re.sub(r"</?[a-z][\w-]*(?:\s[^<>]*)?/?>", "", text, flags=re.I))
+
+
+def of_json(data, reader: Reader):
+    """A list of assets in JSON of anybody's making: the side by the names of its keys, "in_scope": [...], "eligible": false."""
+    names = {"in": "in", "included": "in", "include": "in", "out": "out", "exclude": "out", "excluded": "out"}
+    side_of_key = lambda key: names.get(key.casefold()) or {"in": "in", "out": "out"}.get(role_of(key), "")  # noqa: E731
+
+    def walk(node, out, depth=0):
+        if depth > 8 or len(reader.targets) + len(reader.exclusions) > MOST:
+            return
+        if isinstance(node, str):
+            if spots_of(plain(node)):
+                reader.read(node, out, True)
+        elif isinstance(node, list):
+            for one in node:
+                walk(one, out, depth + 1)
+        elif isinstance(node, dict):
+            keys = {str(key): value for key, value in node.items()}
+            for key, value in keys.items():
+                word = word_of(str(value)) if isinstance(value, (bool, str, int)) else ""
+                if side_of_key(key) and word in {"yes", "no"}:
+                    out = (word == "no") == (side_of_key(key) == "in")
+            asset = next((value for key, value in keys.items() if isinstance(value, str) and ADDRESSED.fullmatch(key) and spots_of(plain(value))), "")
+            if asset:
+                reader.read(asset, out, True, next((value for key, value in keys.items() if isinstance(value, str) and REMARKED.fullmatch(key)), ""))
+            for key, value in keys.items():
+                if isinstance(value, (list, dict)):
+                    walk(value, {"in": False, "out": True}.get(side_of_key(key), out), depth + 1)
+    walk(data, False)
+
+
+ADDRESSED = re.compile(r"(?i)(?:asset|target|host|hostname|domain|url|uri|identifier|asset_?identifier|endpoint|address|website|value|name|scope|cidr|ip)")
+REMARKED = re.compile(r"(?i)(?:notes?|instructions?|description|comments?|remarks?)")
+
+
 def of_text(text: str, reader: Reader):
     """Text line by line. "Out of scope" on a line of its own is a heading over what follows, or, in a table copied cell
     by cell, the word on the address before it. Where both may be meant, an address is out when either says so."""
     rows = []  # ["mark", out, whether it says only that] | ["line", text, begins with an address, its own side, a remark] | ["else"]
     labels = False  # whether words of a table stand between the addresses
     named = cache(lambda text: bool(spots_of(plain(text))))
-    for line, column, note in tabled(struck([line.strip(" ") for line in text.splitlines() if line.strip()]), named):
+    lines = tabled(struck([line.strip(" ") for line in unmarked(text).splitlines() if line.strip()]), named)
+    signed = any(PLUS.match(line.text) and not line.side and named(line.text) for line in lines)  # "+ this one", "- not that one"
+    for line, column, note in lines:
         line = line.strip()
+        if signed and not column and re.match(r"[+-]\s+\S", line) and named(line):
+            line, column = line[1:].strip(), "in" if line[0] == "+" else "doubt"
         if column == "say":
             reader.say(line)
             continue
@@ -545,6 +610,9 @@ def of_text(text: str, reader: Reader):
             rows.append(["line", line, True, own, note])
             if own and not begins or (own and re.search(r":\s*$", clean(shown[:spots[0].start]))):
                 rows.append(["side", own == "out"])  # "Out of scope: a.example": the next lines go on with it
+        elif not spots and (pair := PAIR.fullmatch(body)) and role_of(pair[1]) in {"in", "out"} and word_of(pair[2]) in {"yes", "no"}:
+            rows.append(["mark", (word_of(pair[2]) == "no") == (role_of(pair[1]) == "in"), True])  # "in_scope: false" under its asset
+            labels = True
         elif not spots and GONE.search(words) and heading(GONE.sub("", body)):
             rows.append(["mark", True, True])  # "Retired assets"
         elif not spots and ELSEWHERE.fullmatch(words):
@@ -867,8 +935,12 @@ def read(text, targets=(), exclusions=()) -> dict:
     table = None if data is not None else of_table(text)
     if isinstance(data, dict):
         scope = data["target"].get("scope") if isinstance(data.get("target"), dict) else None
-        if isinstance(scope, dict):
+        if isinstance(scope, dict) and {"include", "exclude"} & set(scope):
             of_burp(scope, reader)
+        else:
+            of_json(data, reader)
+    elif isinstance(data, list):
+        of_json(data, reader)
     elif table is not None:
         of_rows(table, reader)
     elif data is None:

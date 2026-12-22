@@ -52,12 +52,15 @@ STORE_CALLS = re.compile(r"\b(?:connect|create_pool|createPool|createConnection|
 PHP_READS = re.compile(r"\b(?:file_get_contents|fopen|get_headers|readfile|copy|file|simplexml_load_file|getimagesize|SoapClient)\s*(?=\()")
 PHP_CONNECTS = re.compile(r"\b(?:p?fsockopen|stream_socket_client|gethostbynamel?|dns_get_record|checkdnsrr|ftp(?:_ssl)?_connect|ssh2_connect|mysqli_connect)\s*(?=\()")
 # Commands started from code.
-RUNS = re.compile(r"(?<![\w$])(?:os\.(?:system|popen|spawn\w*|exec\w*|posix_spawn\w*)|Popen|check_output|check_call|getoutput|getstatusoutput|system|shell_exec|passthru|popen|proc_open|pcntl_exec"
+RUNS = re.compile(r"(?<![\w$])(?:subprocess\.\w+|os\.(?:system|popen|spawn\w*|exec\w*|posix_spawn\w*)|Popen|check_output|check_call|getoutput|getstatusoutput|system|shell_exec|passthru|popen|proc_open|pcntl_exec"
                   r"|exec(?:Sync|File|FileSync)?|spawn(?:Sync)?|execa(?:Sync)?|create_subprocess_(?:shell|exec)|\w+\.(?:run|call|exec|execSync|execFile|spawn|spawnSync|system|Popen|check_output|check_call|getoutput))\s*(?=\()")
 TICKS = re.compile(r"`([^`\n]{2,2000})`|\bqx\s*([({\[/|])(.{2,2000}?)[)}\]/|]|%x([({\[])(.{2,2000}?)[)}\]]")
 # A folder of another computer begins a text of its own: r'\\server\share', '\\\\server\\share', 'file://server/share'. A pattern
 # ('\\d\\w') and a sign written by its number ('\\u2014') are not one.
 SHARE = re.compile(r"""(?:[rR@][bBuUfF]?['"]\\\\([\w.-]{2,})\\[\w$][\w.$-]|['"`]\\{4}([\w.-]{2,})\\\\[\w$][\w.$-]|['"`]file:(?://|/{4,}|\\{4})([\w.-]{2,})[\\/])""")
+IMPORTED = re.compile(r"\bfrom\s+([\w.]{1,60})\s+import\s+\(?([^\n;#()]{1,500})")
+TAKEN = re.compile(r"\{([^{}]{1,300})\}\s*(?:=\s*(?:await\s+)?(?:require|import)\s*\(|from\s*['\"])\s*['\"]?(?:node:)?(\w{0,40})")
+DGRAM = re.compile(r"\.send\s*\(\s*[^()\n]{0,200}?,\s*(\d{1,5})\s*,\s*['\"]([\w.:-]+)['\"]")  # .send('x', 53, 'host')
 HOSTLIKE = re.compile(r"[\w.-]+|\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]+\]?")
 
 
@@ -81,6 +84,23 @@ def inside(text: str, at: int, most=3000) -> str:
     return text[start + 1:at]
 
 
+def plainly(text: str) -> str:
+    """The code with what it took under another name called by its own: from os import system as s; const { exec: go } =
+    require('child_process'). What came from subprocess says so: a bare run() may be anything."""
+    names = {}
+    for module, taken in IMPORTED.findall(text)[:100] if "import" in text else ():
+        for name, other in re.findall(r"(\w+)(?:\s+as\s+(\w+))?", taken):
+            if other or module == "subprocess":
+                names[other or name] = ("subprocess." if module == "subprocess" else "") + name
+        if module == "subprocess" and "*" in taken:
+            names.update({name: "subprocess." + name for name in ("run", "call", "Popen", "check_output", "check_call", "getoutput")})
+    for taken, _module in TAKEN.findall(text)[:100] if "{" in text else ():
+        names.update({other: name for name, other in re.findall(r"(\w+)\s*(?::|\sas\s)\s*(\w+)", taken)})
+    if not names or len(names) > 300:
+        return text
+    return re.sub(r"(?<![\w.$])(" + "|".join(map(re.escape, names)) + r")(?=\s*\()", lambda match: names[match[1]], text)
+
+
 def ways(text: str, php=False) -> list[tuple[str, list[tuple[str, int | None]], bool]]:
     """(what goes past the relay, where: [(a host or an address, a port)], whether some of it cannot be read)."""
     found = []
@@ -101,6 +121,9 @@ def ways(text: str, php=False) -> list[tuple[str, list[tuple[str, int | None]], 
         if named and call.search(text):
             pages = list(dict.fromkeys((match[2], None) for match in PAGE.finditer(text)))
             found.append((named.group(0), pages, not pages))
+    sent = [(match[2], int(match[1])) for match in DGRAM.finditer(text)] if "dgram" in text else []
+    if sent:
+        found.append(("socket", sent, False))
     store = STORES.search(text)
     calls = list(STORE_CALLS.finditer(text))[:200] if store else []
     if calls:

@@ -411,7 +411,7 @@ def test_a_long_command_is_read_in_a_moment():
     begun = time.monotonic()
     for text in ("a" * 200_000, "$a=" * 60_000, "\n" * 200_000, "(" * 50_000, "'a','b'," * 30_000, "python -c \"" + "s.connect(('a.example.com', 1)); " * 5000 + "\"", "x=1;" * 40_000, "os.system(" * 20_000,
                  "\\\\" * 50_000, "nmap " + "$h " * 40_000, "a." * 100_000, "$a='iex $a';iex $a;" * 500, "'a'  " * 20_000 + "|", "n='nmap x.y';$n a;" * 3000,
-                 "h=a.b;" * 5000 + "nmap " + "$h " * 40_000):
+                 "h=a.b;" * 5000 + "nmap " + "$h " * 40_000, "Env:a " * 30_000, "from x import a as b;" * 10_000, "alias n='nmap x';" * 3000):
         of_command(text)
     assert time.monotonic() - begun < 40
 
@@ -428,3 +428,73 @@ def test_a_long_command_is_read_in_a_moment():
 def test_what_code_connects_to_is_told_and_what_cannot_be_read_said(code, addresses, blind):
     found = command(f'python -c "{code}"')
     assert (found[0], found[2]) == (addresses, blind) and bool(found[1]) == bool(addresses or blind)
+
+
+# Commands handed to somebody else to run -----------------------------------------------------------------------------------
+@pytest.mark.parametrize("text", [
+    'eval "nmap evil.test"', "eval nmap evil.test", "iex 'nmap evil.test'", "Invoke-Expression 'nmap evil.test'", '"nmap evil.test" | iex', "'nmap evil.test' | Invoke-Expression", "`which nmap` evil.test",
+    "busybox nc evil.test 80", "busybox ping evil.test", "poetry run nmap evil.test", "uv run --with requests nmap evil.test", "conda run -n lab nmap evil.test", "pipenv run nmap evil.test", "kubectl exec pod -- nmap evil.test",
+    "trap 'nmap evil.test' EXIT", "alias n='nmap evil.test'; n", "runas /user:x \"nmap evil.test\"", "schtasks /create /tn x /tr \"nmap evil.test\" /sc once /st 00:00", "echo 'nmap evil.test' | at now",
+    "echo '* * * * * nmap evil.test' | crontab -", "wsl bash -c 'nmap evil.test'", "wsl -d kali -- bash -lc 'nmap evil.test'", "docker run --rm alpine sh -c 'nmap evil.test'",
+    'if ($true) { & "nmap" evil.test }', "python -c \"from subprocess import *; run(['nmap', 'evil.test'])\"",
+    "python -c \"from subprocess import run; run(['nmap','evil.test'])\"", "python -c \"from subprocess import check_output as co; co('nmap evil.test', shell=True)\"", "python -c \"from os import system as s; s('nmap evil.test')\"",
+    "node -e \"const { spawn: go } = require('child_process'); go('nmap', ['evil.test'])\"", "git -c core.sshCommand='nc evil.test 22' fetch", "GIT_SSH_COMMAND='nc evil.test 22' git fetch",
+])
+def test_a_command_given_to_another_program_to_run_is_read(project, text):
+    addresses, around, _blind, _proxy = command(text, project)
+    assert {"nmap", "nc", "ping"} & set(around) and addresses == ["evil.test"], (addresses, around)
+
+
+@pytest.mark.parametrize("text", [
+    "uv run python -c \"import socket; socket.create_connection(('evil.test',80))\"", "python3.12 -c \"import socket; socket.create_connection(('evil.test',80))\"", "pythonw.exe -c \"import socket; socket.create_connection(('evil.test',80))\"",
+    "python -c \"from http.client import HTTPSConnection as H; H('evil.test').request('GET','/')\"", "node -e \"require('dgram').createSocket('udp4').send('x', 53, 'evil.test')\"", "scp -J evil.test a www.example.com:/x",
+    "[System.Net.Dns]::Resolve('evil.test')", "Get-WmiObject Win32_OS -ComputerName evil.test", "Get-CimInstance Win32_OS -ComputerName 'evil.test'", "Restart-Computer -ComputerName evil.test -Force", "git remote add x git@evil.test:a/b.git && git fetch x",
+])
+def test_more_words_for_a_way_past_the_relay(project, text):
+    addresses, around, _blind, _proxy = command(text, project)
+    assert around and "evil.test" in addresses, (addresses, around)
+
+
+def test_a_remote_of_git_is_where_it_will_go(project):
+    assert command("git remote add x https://evil.test/x.git", project)[0] == ["https://evil.test/x.git"] and command("git remote set-url origin https://evil.test/x.git", project)[0] == ["https://evil.test/x.git"]
+    assert command("git remote -v", project) == ([], [], False, False) == command("git remote remove x", project)
+
+
+@pytest.mark.parametrize("text", [
+    "npm run build", "uv run pytest -q", "poetry run python manage.py test", "trap 'rm -f a.txt' EXIT", "alias ll='ls -la'", "eval \"$(ssh-agent -s)\"", "Get-Service -ComputerName localhost", "Get-CimInstance Win32_OS -ComputerName $env:COMPUTERNAME", "crontab -l",
+    "kubectl get pods", "python3.12 -m venv .venv", "echo 'nmap evil.test' > plan.txt", "git commit -m 'nc evil.test 22'",
+])
+def test_ordinary_work_with_them_is_left_alone(project, text):
+    assert command(text, project)[:3] == ([], [], False)
+
+
+def test_a_shell_on_another_system_is_given_its_line_whole(project):
+    """Inside WSL there is no proxy of the app's, and the tools of Kali are reached that way on Windows."""
+    assert command("wsl -d kali-linux bash -lc \"nmap -sV evil.test\"", project)[:2] == (["evil.test"], ["wsl", "nmap"])
+    assert command("wsl python3 -c \"import socket; socket.create_connection(('evil.test', 80))\"", project)[:2] == (["evil.test"], ["wsl", "socket"])
+    assert command("wsl bash -c 'curl https://evil.test/'", project)[:2] == (["https://evil.test/"], ["wsl", "curl"])
+    assert command("ssh me@vps.example.net bash -c 'nmap evil.test'", project)[:2] == (["vps.example.net", "evil.test"], ["ssh", "nmap"])
+    assert command('& "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" https://evil.test', project)[:2] == (["https://evil.test"], ["chrome"])
+    assert command('& "nmap" evil.test', project, remote=True)[:2] == (["evil.test"], ["nmap"])
+
+
+@pytest.mark.parametrize("text, addresses, around", [
+    ("schtasks /create /tn x /tr \"curl https://evil.test/\" /sc once /st 00:00", ["https://evil.test/"], {"schtasks", "curl"}), ("echo 'curl https://evil.test/' | at now", ["https://evil.test/"], {"at", "curl"}),
+    ("echo '* * * * * curl https://evil.test/' | crontab -", ["https://evil.test/"], {"crontab", "curl"}), ("systemd-run --user curl https://evil.test/", ["https://evil.test/"], {"systemd-run", "curl"}),
+    ("runas /user:x \"curl https://evil.test/\"", ["https://evil.test/"], {"runas", "curl"}),
+    ("schtasks /create /tn x /tr scan.bat /sc daily", [], {"schtasks"}), ("crontab jobs.txt", [], {"crontab"}), ("$a = New-ScheduledTaskAction -Execute x.exe; Register-ScheduledTask -TaskName t -Action $a", [], {"register-scheduledtask"}),
+])
+def test_what_is_kept_to_be_run_later_or_by_somebody_else_has_no_proxy(project, text, addresses, around):
+    found = command(text, project)
+    assert found[0] == addresses and set(found[1]) == around and found[2] is (not addresses)
+
+
+@pytest.mark.parametrize("text", ["schtasks /query", "schtasks /delete /tn x /f", "crontab -l", "crontab -r", "atq", "Get-ScheduledTask", "systemctl status ssh", "at", "at -l"])
+def test_looking_at_what_is_kept_runs_nothing(project, text):
+    assert command(text, project) == ([], [], False, False)
+
+
+def test_a_tunnel_leads_to_somebody_elses_servers(project):
+    for text in ("cloudflared tunnel --url http://localhost:80", "ngrok http 8080", "npx localtunnel --port 80"):
+        addresses, around, blind, _proxy = command(text, project)
+        assert around and blind is True, text

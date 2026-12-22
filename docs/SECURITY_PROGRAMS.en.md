@@ -56,7 +56,8 @@ servers there.
 **Take from a file or a list** fills the form from what the platform gives:
 
 - text copied from the program's page: a heading such as “Out of scope” starts the exclusions, and in a
-  table the columns tell the side (“In scope: no”, “Eligible: ❌”, or a column for each side);
+  table the columns tell the side (“In scope: no”, “Eligible: ❌”, or a column for each side). A saved HTML
+  page and a list in JSON or YAML are read the same way;
 - HackerOne's CSV table, or a Burp Suite project file with a target scope;
 - a program found by its name in the open lists of
   [bounty-targets-data](https://github.com/arkadiyt/bounty-targets-data) (HackerOne, Bugcrowd, Intigriti,
@@ -72,7 +73,8 @@ Two things ask for your eyes. **Look at these yourself** lists what is out of sc
 exactly, such as a page told apart only by its parameters: nothing in the program will hold it. And when
 the text leaves it unclear on which side an address stands (a plain “no” beside it that may be about
 anything), it is taken as an exclusion, and the page says so. An address that is struck through, or said to
-be retired, removed or paused, is an exclusion too.
+be retired, removed or paused, is an exclusion too. One that may only be read stays a target and is listed
+there as well: the agent reads the rule, but nothing enforces it.
 
 ### Where the work goes from
 
@@ -107,12 +109,16 @@ and the port, not the page. A command that goes past the proxy, and any command 
 device, asks you with the targets named on the card, full access or not.
 
 What goes past the proxy is read in the command itself: a scanner or a console client by whatever path or
-variable it is called, code that opens a connection, starts a browser or runs such a command
-(`socket`, `aiohttp`, `paramiko`, PowerShell's `TcpClient`), and on Windows a path such as
-`\\server\share`, in a file tool as well. An address outside the program is refused there too.
+variable it is called, also inside WSL, `ssh`, `docker` or `uv run`; code that opens a connection, starts a
+browser or runs such a command (`socket`, `aiohttp`, `paramiko`, PowerShell's `TcpClient`); a command kept
+for later or given to another user (`schtasks`, `crontab`, `runas`), which has no proxy there; and on
+Windows a path such as `\\server\share`, in a file tool as well. An address outside the program is refused
+there too, and what cannot be read is said on the card.
 
-There is no firm guarantee for a program that ignores the proxy and whose name the app does not know. If
-you need one, run the work in a virtual machine whose network only lets the targets through.
+There is no firm guarantee. The app does not see a program whose name it does not know and that ignores the
+proxy, a name or an address put together while the command runs, a command inside a build file or an editor
+(`make`, `vim`), nor what an older Node.js asks for, which takes no proxy from its environment. If you need
+certainty, run the work in a virtual machine whose network only lets the targets through.
 
 ## In a chat
 

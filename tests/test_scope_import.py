@@ -605,3 +605,34 @@ def test_yes_and_no_in_every_language_of_the_app(yes, no):
 def test_what_a_column_says_beside_yes_is_told():
     told = scope_import.read("| Asset | Scope |\n|---|---|\n| app.shop.test | only the login page |\n| api.shop.test | yes, all of it |")
     assert [(row["rule"], row["note"]) for row in told["targets"]] == [("app.shop.test", "only the login page"), ("api.shop.test", "")]
+
+
+# Other shapes of the same lists -------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text", [
+    '{"in_scope": ["app.shop.test"], "out_of_scope": ["old.shop.test"]}', '[{"asset": "app.shop.test", "in_scope": true}, {"asset": "old.shop.test", "in_scope": false}]',
+    '{"program": "Shop", "scope": {"in": [{"target": "app.shop.test", "note": "see https://docs.other.test"}], "out": [{"target": "old.shop.test"}]}}', '{"assets": [{"identifier": "app.shop.test", "eligible_for_submission": true}, {"identifier": "old.shop.test", "eligible_for_submission": false}]}',
+    "in_scope:\n  - app.shop.test\nout_of_scope:\n  - old.shop.test", "- asset: app.shop.test\n  in_scope: true\n- asset: old.shop.test\n  in_scope: false",
+    "<ul><li>app.shop.test</li>\n<li><del>old.shop.test</del></li></ul>", "<h2>In scope</h2><p>app.shop.test</p><h2>Out of scope</h2><p>old.shop.test<br></p>",
+    "<table><tr><th>Asset</th><th>In scope</th></tr><tr><td>app.shop.test</td><td>Yes</td></tr><tr><td>old.shop.test</td><td>No</td></tr></table>",
+    "<!doctype html><html><head><style>.a{b:c}</style><script>var x = 'cdn.other.test';</script></head><body><table>\n<tr>\n<td>app.shop.test</td>\n<td>In&nbsp;scope</td>\n</tr>\n<tr>\n<td>old.shop.test</td>\n<td>Out of scope</td>\n</tr>\n</table></body></html>",
+    "В области\napp.shop.test\nИсключённые домены\nold.shop.test", "app.shop.test\nold.shop.test (исключён)",
+])
+def test_the_same_lists_in_other_shapes(text):
+    assert sides(text) == (["app.shop.test"], ["old.shop.test"], False)
+
+
+def test_a_list_with_plus_and_minus():
+    assert sides("+ app.shop.test\n+ api.shop.test\n- old.shop.test") == (["app.shop.test", "api.shop.test"], ["old.shop.test"], True)
+    assert sides("- app.shop.test\n- old.shop.test") == (["app.shop.test", "old.shop.test"], [], False)
+
+
+def test_a_table_of_commas_whose_no_is_about_something_else():
+    assert sides("asset,waf\napp.shop.test,true\nold.shop.test,false") == (["app.shop.test", "old.shop.test"], [], False)
+
+
+@pytest.mark.parametrize("remark", ["read-only testing", "(read only, do not write)", "только чтение", "lecture seule", "只读"])
+def test_an_address_that_may_only_be_read_is_said_to_be_so(remark):
+    """No line holds that: the user has to see it, and the agent to read it."""
+    told = scope_import.read(f"app.shop.test\nold.shop.test - {remark}")
+    assert lines(told["targets"]) == ["app.shop.test", "old.shop.test"] and [row["why"] for row in told["watch"]] == ["reading"]
+    assert "old.shop.test" in told["watch"][0]["text"] and "old.shop.test" in told["words"][0]

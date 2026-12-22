@@ -3567,6 +3567,7 @@
   "bountyTakeWatchHelp": "To jest poza zakresem programu albo może być, a żaden wiersz nie powie tego dokładnie.",
   "bountyTakeDoubt": "Nie do końca wiadomo, co jest w zakresie programu, a co nie. Sporne adresy potraktowano jako wykluczenia: przejrzyj listy.",
   "bountyTakeWhy_beside": "stoi obok celu, bez podanego powodu",
+  "bountyTakeWhy_reading": "tylko do odczytu, ale nic tego nie wymusza",
   "bountyTakeWhy_sentence": "wymienione w zdaniu, zamknęłoby cel",
   "bountyTakeWhy_long": "zbyt długie",
   "bountyError_programImportBroken": "Tabela jest uszkodzona: gdzieś nie zamknięto cudzysłowu. Pobierz ją ponownie."

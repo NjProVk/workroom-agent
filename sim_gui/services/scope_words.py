@@ -9,7 +9,7 @@ OUT = re.compile(
     rf"out{GAP}of{GAP}(?:the{GAP})?scope|outside{GAP}(?:of{GAP})?(?:the{GAP})?scope|off{GAP}limits|(?:\bnot|\bnever|n't|\bno{GAP}longer){GAP}(?:[^\s_-]+{GAP}){{0,6}}?in{GAP}(?:the{GAP})?scope"
     rf"|\b(?:ineligible|exempt|forbidden|prohibited)|!exclude|\bnot{GAP}(?:eligible|allowed|permitted|authori[sz]ed)|\bexclu(?:ded?s?|sions?)\b"
     rf"|(?:\bdo{GAP}not|\bdon't|\bnever|\bmust{GAP}not|\bmay{GAP}not|\bshould{GAP}not|\bcannot){GAP}(?:be{GAP})?(?:test|touch|attack|scan|target)|\bthird{GAP}part(?:y|ies)\b"
-    r"|вне\s+(?:области|скоупа|рамок|программы|зоны)|за\s+(?:рамками|пределами)|не\s+в\s+(?:скоупе|области)|исключен(?!ием)|не\s+(?:входит|входят|тестировать|трогать|проверять|тестируйте|трогайте)|запрещ|нельзя|недопустим"
+    r"|вне\s+(?:области|скоупа|рамок|программы|зоны)|за\s+(?:рамками|пределами)|не\s+в\s+(?:скоупе|области)|исключ[её]н(?!ием)|не\s+(?:входит|входят|тестировать|трогать|проверять|тестируйте|трогайте)|запрещ|нельзя|недопустим"
     r"|поза\s+(?:межами|областю|скоупом)|винят(?!ком)|виключен(?!ням)|не\s+(?:входить|входять|чіпати|тестувати|перевіряти)|заборон|не\s+можна"
     r"|außerhalb|ausserhalb|ausgeschlossen|ausschl[uü]ss|ausnahmen|nicht\s+(?:im\s+(?:scope|umfang)|erlaubt|testen|gestattet)|verboten"
     r"|hors\s+(?:du\s+|de\s+)?(?:la\s+)?(?:périmètre|perimetre|scope|champ|portée)|(?<!l')\bexclus|interdit|ne\s+pas\s+tester|non\s+autoris"
@@ -52,6 +52,9 @@ GONE = re.compile(r"\bretired\b|\bdecommission|\bdeprecated\b|\bdiscontinued\b|\
                   r"|\babgeschaltet\b|\beingestellt\b|\bpausiert\b|\bstillgelegt\b|\bentfernt\b|\bnicht\s+mehr\b|\bretirée?s?\b|\bsupprimée?s?\b|\bsuspendue?s?\b|\ben\s+pause\b|\bn'est\s+plus\b"
                   r"|\bretirad[oa]s?\b|\beliminad[oa]s?\b|\bsuspendid[oa]s?\b|\ben\s+pausa\b|\bya\s+no\b|\bremovid[oa]s?\b|\bdesativad[oa]s?\b|\bsuspens[oa]s?\b|\bjá\s+não\b|\busunięt|\bwycofan|\bwstrzyman|\bjuż\s+nie\b"
                   r"|đã\s+(?:gỡ|xóa|ngừng)|tạm\s+dừng|không\s+còn|已(?:移除|下线|停用|关闭|暂停|废弃)|不再|제거됨|중단|종료됨|폐기|더\s+이상|أزيل|متوقف|موقوف|لم\s+يعد|हटा\s+दिया|अब\s+नहीं|সরানো\s+হয়েছে|আর\s+নেই|ہٹا\s+دیا|اب\s+نہیں", re.I)
+# In scope, but nothing may be changed there: a line of the program cannot say it.
+READING = re.compile(r"\bread[\s-]*only\b|\bdo\s+not\s+(?:write|modify|change)\b|\bnon[\s-]*destructive\b|только\s+(?:для\s+)?чтени|лише\s+(?:для\s+)?читанн|тільки\s+(?:для\s+)?читанн|\bnur\s+(?:lesen|lesend)|\blecture\s+seule\b|\bsolo\s+lectura\b"
+                     r"|\b(?:somente|apenas|só)\s+leitura\b|\btylko\s+(?:do\s+)?odczyt|chỉ\s+đọc|只读|읽기\s*(?:전용|만)|للقراءة\s+فقط|केवल\s+पढ़|শুধু\s+পড়|صرف\s+پڑھ", re.I)
 # A heading over addresses that are there to be read, not to be tested.
 ELSEWHERE = re.compile(r"(?:known|open|accepted)\s+issues?|won'?t\s+fix|(?:(?:useful|related|important|other|external)\s+)?links?|references?|resources?|further\s+reading|contacts?(?:\s+(?:us|details|information))?|how\s+to\s+(?:contact|report).{0,40}"
                        r"|safe\s+harbou?r|(?:responsible\s+)?disclosure(?:\s+(?:policy|guidelines))?|(?:privacy|legal|security)\s+policy|hall\s+of\s+fame|acknowledge?ments?|faq|test\s+(?:accounts?|cards?|credentials)"

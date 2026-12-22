@@ -3546,6 +3546,7 @@
   "bountyTakeWatchHelp": "C’est hors du périmètre du programme, ou cela peut l’être, et aucune ligne ne le dit exactement.",
   "bountyTakeDoubt": "On ne voit pas bien ce qui est dans le périmètre et ce qui ne l’est pas. Les adresses douteuses ont été prises comme exclusions : vérifiez les listes.",
   "bountyTakeWhy_beside": "figure à côté d’une cible, sans raison donnée",
+  "bountyTakeWhy_reading": "lecture seule, mais rien ne l’impose",
   "bountyTakeWhy_sentence": "nommé dans une phrase, et fermerait une cible",
   "bountyTakeWhy_long": "trop long",
   "bountyError_programImportBroken": "Le tableau est endommagé : un guillemet n’est pas fermé quelque part. Téléchargez-le de nouveau."

@@ -3546,6 +3546,7 @@
   "bountyTakeWatchHelp": "Está fuera del alcance del programa, o puede estarlo, y ninguna línea lo dice con exactitud.",
   "bountyTakeDoubt": "No queda del todo claro qué está dentro del alcance y qué no. Las direcciones dudosas se tomaron como exclusiones: revisa las listas.",
   "bountyTakeWhy_beside": "está junto a un objetivo, sin decir por qué",
+  "bountyTakeWhy_reading": "solo lectura, pero nada lo impone",
   "bountyTakeWhy_sentence": "se nombra en una frase y cerraría un objetivo",
   "bountyTakeWhy_long": "demasiado largo",
   "bountyError_programImportBroken": "La tabla está dañada: hay unas comillas sin cerrar. Descárgala de nuevo."

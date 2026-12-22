@@ -29,7 +29,7 @@ ldapsearch snmpwalk snmpget snmp-check onesixtyone showmount xfreerdp rdesktop m
 openssl sslscan sslyze testssl testssl.sh nuclei httpx katana subfinder amass assetfinder ffuf gobuster feroxbuster dirsearch dirb wfuzz nikto
 sqlmap wpscan whatweb wafw00f gau waybackurls hakrawler gospider arjun dalfox commix xsstrike msfconsole msfvenom responder
 skipfish w3af wapiti joomscan droopescan ghauri jaeles kr kiterunner aquatone gowitness eyewitness httprobe meg x8 crlfuzz subjack subzy altdns tlsx
-zap zap.sh zaproxy zap-cli finger mount sshfs send-mailmessage pscp psftp plink winscp
+zap zap.sh zaproxy zap-cli finger mount sshfs send-mailmessage pscp psftp plink winscp cloudflared ngrok localtunnel bore chisel frpc gost
 docker docker-compose podman nerdctl wsl vagrant certutil bitsadmin start-bitstransfer winget test-netconnection tnc test-connection resolve-dnsname
 enter-pssession new-pssession invoke-command psexec mysql mysqldump mariadb psql pg_dump redis-cli mongo mongosh sqlcmd cqlsh
 explorer xdg-open open chrome google-chrome google-chrome-stable chromium chromium-browser msedge microsoft-edge firefox brave opera vivaldi iexplore
@@ -50,7 +50,12 @@ google-chrome-stable chromium chromium-browser msedge microsoft-edge firefox bra
 sensible-browser x-www-browser www-browser gio kde-open kde-open5 playwright cypress mount certutil rsync invoke-command bitsadmin""".split())
 LISTENERS = frozenset({"nc", "ncat", "netcat", "socat"})
 SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "iex", "invoke-expression", "eval"})
-RUNS_ITS_INPUT = SHELLS | {"python", "python3", "py", "node", "nodejs", "perl", "ruby", "php", "xargs", "ssh", "deno", "bun"}
+RUNS_ITS_INPUT = SHELLS | {"python", "python3", "py", "node", "nodejs", "perl", "ruby", "php", "xargs", "ssh", "deno", "bun", "at", "batch", "crontab"}
+EVALS = {"eval", "iex", "invoke-expression"}  # they run the words they are given
+HAND_ON = {"trap", "alias"}  # they keep a command to be run
+# They keep one for another time or give it to another user: there it has none of the app's variables, and so no proxy.
+LATER = {"at", "batch", "crontab", "schtasks", "register-scheduledtask", "systemd-run", "runas", "launchctl"}
+TUNNELS = {"cloudflared", "ngrok", "localtunnel", "bore", "chisel", "frpc", "gost"}  # to servers that no option names
 # They print, search or keep the words they are given; an address there is text.
 TEXT_ONLY = frozenset("""
 echo printf cat type grep egrep fgrep rg ag ack findstr select-string sls sed awk gawk jq yq tee tee-object set-content add-content out-file
@@ -71,7 +76,11 @@ KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "for", "foreac
 STARTERS = {"sudo": "-u -g -C -h -p -U -D", "doas": "-u -C", "env": "-u -C -S", "timeout": "-s -k --signal --kill-after", "stdbuf": "-i -o -e",
             "nice": "-n", "ionice": "-c -n", "watch": "-n", "xargs": "-a -I -n -P -d -L -E -s", "proxychains": "-f", "proxychains4": "-f",
             "torsocks": "", "torify": "", "sshpass": "-p -f -e", "npx": "-p --package", "uvx": "--from", "pipx": "", "bunx": "", "pnpx": "",
-            "winpty": "", "unbuffer": "", "script": "-c", "parallel": "-j -a"}
+            "busybox": "", "toybox": "", "winpty": "", "unbuffer": "", "script": "-c", "parallel": "-j -a"}
+# Programs that run another one, named after a word of theirs; their options before it that take a word.
+RUNNERS = {**dict.fromkeys(("uv", "poetry", "pipenv", "pdm", "hatch", "rye", "conda", "mamba", "micromamba"), {"run"}), "npm": {"exec", "x"},
+           "pnpm": {"exec", "dlx"}, "yarn": {"exec", "dlx"}, "bundle": {"exec"}, "kubectl": {"exec"}, "oc": {"exec"}}
+RUNNER_TAKES = frozenset("-n --name -p --prefix --with --with-requirements --extra --group --only-group --python --project --directory --env-file --package --cwd".split())
 OPENS = {"start", "start-process", "saps"}
 # What Start-Process is told besides the program and its arguments: the options that take a word, and the bare ones.
 OPEN_TAKES = ("-workingdirectory", "-windowstyle", "-verb", "-credential", "-redirectstandardinput", "-redirectstandardoutput", "-redirectstandarderror", "-environment")
@@ -98,12 +107,14 @@ PROXY_CHANGED = re.compile(rf"(?i)\b{PROXY_NAMES}\b|\bNODE_USE_ENV_PROXY\b")
 OWN_WAY = re.compile(
     r"(?i)\bconfig\s+set\s+\S*proxy\b|\benv\s+(?:-\S+\s+)*(?:-i\b|-\s|--ignore-environment)|\bDefaultWebProxy\b|(?<![\w-])--?no-?proxy\b|\btrust_env\s*=\s*False\b"
     r"|\bProxyHandler\(\s*\{\s*\}\s*\)|\bhttps?\.proxy\b|\buse_proxy\s*=\s*(?:no|off)\b|\bproxychains4?\b|\btorsocks\b|\btorify\b"
-    r"|\bUseProxy\s*=\s*(?:\$?false|0)\b|\.Proxy\s*=\s*(?:\$?null|None|\[)|\bunset\s+[\"']?\$|\bEnv:[^\n;]*\bproxy\b[^\n;]*\bRemove-Item\b"
+    r"|\bUseProxy\s*=\s*(?:\$?false|0)\b|\.Proxy\s*=\s*(?:\$?null|None|\[)|\bunset\s+[\"']?\$|\bEnv:[^\n;]{0,200}\bproxy\b[^\n;]{0,200}\bRemove-Item\b"
     r"|\bproxies\s*=\s*(?:\{|dict\()|(?<![\w-])--?(?:proxy(?:-server|1\.0|-string)?|preproxy|socks[45]\w*(?:-hostname)?|all-proxy|https?-proxy)(?=[\s=:]|$)")
 TCP_CLIENT = re.compile(r"""(?i)\b(?:Tcp|Udp|Smtp)Client['"]?\]?(?:::new)?(?:\s*\(|\s+-Arg\w*|(?=\s+['"$]))\s*[@(]*\s*['"]?([^'",)\s;|]+)['"]?(?:\s*,\s*(\d{1,5})\b)?""")
-NET_CALL = re.compile(r"""(?i)(?:\.|::)(Connect|ConnectAsync|BeginConnect|GetHost(?:Addresses|Entry|ByName)(?:Async)?|SendPingAsync|Send(?:Async)?)\s*\(\s*(?:(['"])([^'"]+)\2|(\$[\w:.]+))"""
+NET_CALL = re.compile(r"""(?i)(?:\.|::)(Connect|ConnectAsync|BeginConnect|GetHost(?:Addresses|Entry|ByName)(?:Async)?|Resolve|SendPingAsync|Send(?:Async)?)\s*\(\s*(?:(['"])([^'"]+)\2|(\$[\w:.]+))"""
                       r"""\s*(,\s*(?:(\d{1,5})\b|\$\w+))?""")
 NET_KIND = re.compile(r"(?i)\b(TcpClient|UdpClient|SmtpClient|Sockets\.Socket|Net\.Dns|NetworkInformation\.Ping)\b")
+COMPUTER = re.compile(r"""(?i)\s-(?:ComputerName|CN)(?:\s+|:)\s*@?\(?\s*(?:(['"])([^'"]+)\1|([^\s'",;|)]+))""")  # Get-CimInstance … -ComputerName shop
+GIT_RUNS = re.compile(r"""(?i)\b(?:core\.(?:sshCommand|gitProxy)|GIT_SSH(?:_COMMAND)?|GIT_PROXY_COMMAND)\s*=\s*(?:(['"])(.*?)\1|(\S+))""")
 PROCESS = re.compile(r"(?i)\bDiagnostics\.Process\]::Start\s*(?=\()")
 DEV_TCP = re.compile(r"/dev/(?:tcp|udp)/([^/\s'\"]+)/(\d{1,5})")
 # n=/usr/bin/nmap, $n = '…', export N=…, set N=…: what a variable is given in the line itself; and one that stands where a program would.
@@ -111,7 +122,9 @@ ASSIGNED = re.compile(r"""(?m)(?:^|[;&|({]|\b(?:export|declare|local|readonly|se
 EACH = re.compile(r"""(?i)\bfor(?:each)?[ \t]*\(?[ \t]*\$?(\w+)[ \t]+in[ \t]+([^\n;)$(]+)|((?:(["'])[^"'\n]+\4[ \t]*(?:,[ \t]*)?){1,200})\|[ \t]*(?:%|foreach-object)[ \t]*\{""")
 NAMES = re.compile(r"\$\{?(?:(?:env|global|script|local):)?(\w+)\}?|%(\w+)%")
 CALLED = re.compile(r"""\s*(["']?)(?:\$\{?(?:(?:env|global|script|local):)?(\w+)\}?|%(\w+)%)\1(?=\s*$|\s+(?![-+*/%]?=|[+*/%|<>).&-]\s))""")
-ANSWERED = re.compile(r"""\s*\$?\(([^()]*)\)(?:\.\w+)*\s+(?=[^\s|)}=+*<>-]|-\w)""")
+ANSWERED = re.compile(r"""\s*(?:\$?\(([^()]*)\)(?:\.\w+)*|`([^`\n]*)`)\s+(?=[^\s|)}=+*<>-]|-\w)""")
+VERSIONED = re.compile(r"(python|pypy|ipython|ruby|perl|php|node)w?(\d*)(?:\.\d+)*")  # python3.12, pythonw, node18
+CRON = re.compile(r"[\d*/,-]+")
 SOCAT = re.compile(r"(?i)(?:TCP|UDP|SCTP|OPENSSL|SSL|SOCKS4A?|PROXY)[46]?(?:-CONNECT)?:(\[[^\]]+\]|[^:,\s]+):(\d{1,5})")
 SCRIPTS = {".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd"}
 MOST_VALUES = 100  # of one variable that are looked at
@@ -211,8 +224,11 @@ def words_of(segment: str) -> list[str]:
 
 
 def program_of(word: str) -> str:
-    name = re.split(r"[\\/]", word.strip("()&;"))[-1].lower()
-    return re.sub(r"\.(?:exe|com|bat|cmd)$", "", name)
+    name = re.sub(r"\.(?:exe|com|bat|cmd)$", "", re.split(r"[\\/]", word.strip("()&;"))[-1].lower())
+    kind = VERSIONED.fullmatch(name)
+    if not kind:
+        return name
+    return "python3" if kind[1] in {"pypy", "ipython"} or kind[1] == "python" and kind[2] == "3" else kind[1]
 
 
 def line_of(words) -> str:
@@ -314,6 +330,8 @@ def leading(words: list[str]) -> tuple[str, list[str], list[str]]:
     """(the program of a command, its arguments, what started it): sudo, env, xargs and the like stand
     before the one that matters."""
     started, index = [], 0
+    if len(words) > 5 and all(map(CRON.fullmatch, words[:5])):  # a line of a crontab
+        index = 5
     while index < len(words):
         word = words[index]
         name = program_of(word)
@@ -323,6 +341,15 @@ def leading(words: list[str]) -> tuple[str, list[str], list[str]]:
         if name in OPENS:
             program, rest = opened(name, words[index + 1:])
             return program, rest, started if program == name else [*started, name]
+        after = next((at for at in range(index + 1, min(index + 4, len(words))) if words[at] in RUNNERS[name]), 0) if name in RUNNERS else 0
+        if after:
+            started.append(name)
+            index = after + 1
+            if name in {"kubectl", "oc", "npm"} and "--" in words[index:]:
+                index = words.index("--", index) + 1
+            while index < len(words) and words[index].startswith("-"):
+                index += 2 if words[index] in RUNNER_TAKES else 1
+            continue
         if name in STARTERS:
             started.append(name)
             index += 1
@@ -382,7 +409,7 @@ def of_code(text: str, program="", project=None, depth=0) -> Named:
 
 def reached(text: str, program="", project=None, depth=0) -> Named:
     """What code reaches with no word to a proxy (program_code.py): by itself, and by the commands it runs."""
-    found = Named()
+    found, text = Named(), program_code.plainly(text)
     found.folders += program_code.shares(text)
     for name, places, blind in program_code.ways(text, php=program == "php" or "<?php" in text[:2000]):
         found.goes(name)
@@ -469,7 +496,7 @@ def spelled(stage: str, values) -> str:
         program = known_in(name.replace("_", " "))
         return f"{program} {stage[match.end():]}" if program else stage
     match = ANSWERED.match(stage)
-    program = known_in(match[1]) if match else ""
+    program = known_in(match[1] or match[2] or "") if match else ""
     return f"{program} {stage[match.end():]}" if program else stage
 
 
@@ -534,7 +561,7 @@ def of_command(text, project=None, env=None, remote=False, depth=0, values=None)
         found.take(script(piece, suffix, project, depth) if suffix else of_code(piece, next(iter(takers & {"php", "ruby", "perl"}), ""), project, depth))
         if not suffix and takers & SHELLS and depth < 3:
             found.take(script(piece, ".sh", project, depth))
-        if not suffix and takers & {"ssh", "wsl"} and depth < 3:
+        if not suffix and takers & {"ssh", "wsl", *LATER} and depth < 3:
             found.take(of_command(piece, project, remote=True, depth=depth + 1))
     values = {**(values or {}), **assigned(text)}
     of_net(found, text, project, depth)
@@ -545,8 +572,9 @@ def of_command(text, project=None, env=None, remote=False, depth=0, values=None)
     for statement in _split_top_level(text, split_pipes=False):
         stages = _split_top_level(statement)
         run = runs_input(statement)
+        away = remote or any(leading(words_of(stage))[0] in LATER for stage in stages[1:])
         for stage in stages:
-            of_stage(found, spelled(stage, values), project, remote, run, depth, values)
+            of_stage(found, spelled(stage, values), project, away, run, depth, values)
     if found.proxy and not found.around:
         found.goes(next((name for name in (leading(words_of(stage))[0] for stage in _split_top_level(text)) if name), "") or "shell")
     return found
@@ -556,6 +584,15 @@ def of_stage(found: Named, stage: str, project, remote, run, depth, values):
     """One command of a line, added to found."""
     words = words_of(stage)
     program, rest, started = leading(words)
+    if program in LATER:
+        kept_for_later(found, program, rest, run, project, depth, values)
+        return
+    if program in HAND_ON:
+        for word in rest if depth < 3 else ():
+            inner = of_command(word.partition("=")[2] if program == "alias" else word, project, remote=remote, depth=depth + 1, values=values) if " " in word else Named()
+            if inner.around or inner.folders:
+                found.take(inner)
+        return
     payloads = inline(program, stage, rest) if depth < 3 else []
     for word in rest[:20] if program in SHELLS and depth < 2 else ():  # iex $cmd, bash -c "$CMD"
         name = CALLED.fullmatch(word)
@@ -586,10 +623,22 @@ def of_stage(found: Named, stage: str, project, remote, run, depth, values):
                 found.take(inner)
         if program in SHELLS or program in RUNS_ITS_INPUT or Path(program).suffix in SCRIPTS:
             found.take(of_script(program, next((word for word in words if program_of(word) == program), ""), rest, project, depth))
-    if program in TEXT_ONLY or (not started and stage.lstrip()[:1] in "'\"" and is_value(stage)) or (program == "git" and not set(rest) & GIT_REACHES):
+    for _quote, whole, bare in GIT_RUNS.findall(stage) if program == "git" and depth < 3 else ():
+        found.take(of_command(whole or bare, project, remote=remote, depth=depth + 1, values=values))
+    value = not started and stage.lstrip()[:1] in "'\"" and is_value(stage)
+    named_remote = program == "git" and "remote" in rest[:3] and {"add", "set-url"} & set(rest)
+    if program in TEXT_ONLY or value or (program == "git" and not set(rest) & GIT_REACHES and not named_remote):
         if run:
-            found.take(of_command(" ".join(rest), project, remote=remote, depth=depth + 1, values=values) if depth < 3 else of_code(stage))
+            line = " ".join(words if value else rest)
+            found.take(of_command(line, project, remote=remote, depth=depth + 1, values=values) if depth < 3 else of_code(stage))
         return
+    if "-" in program and program not in AROUND:  # Get-CimInstance and its kin ask another computer, past any proxy
+        for _quote, whole, bare in COMPUTER.findall(stage):
+            host = whole or bare
+            if host.casefold() not in {".", "localhost", "$env:computername"}:
+                found.goes(program)
+                found.blind |= bool(VARIABLE.search(host))
+                found.add("" if VARIABLE.search(host) else host)
     for payload in payloads:
         found.take(of_code(payload, program, project, depth))
     if program in AROUND and not (rest and set(rest) <= HELP) and (rest or "xargs" in started):
@@ -616,8 +665,26 @@ def of_stage(found: Named, stage: str, project, remote, run, depth, values):
         found.goes(program or "shell")
 
 
+def kept_for_later(found: Named, program, rest, run, project, depth, values):
+    """A command given to be run at another time or by another user: what it reaches from there, or that it cannot be read."""
+    first = rest[0].lower() if rest else ""
+    idle = {"schtasks": not {"/create", "/change", "/run"} & set(map(str.lower, rest)), "crontab": first in {"-l", "-r"} or not rest and not run, "at": not rest or bool(re.fullmatch(r"-[lqcrdv]", first)),
+            "launchctl": first not in {"submit", "load", "bootstrap", "start", "kickstart"}}
+    if idle.get(program, not rest and program != "register-scheduledtask") or set(rest) <= HELP and rest:
+        return
+    found.goes(program)
+    lines = [word for word in rest if " " in word]
+    if program == "systemd-run":
+        lines = [line_of(rest[next((at for at, word in enumerate(rest) if not word.startswith("-")), len(rest)):])]
+    for line in lines if depth < 3 else ():
+        found.take(of_command(line, project, remote=True, depth=depth + 1, values=values))
+    found.blind = found.blind or not found.addresses
+
+
 def inline(program, stage, rest) -> list[str]:
     """What an interpreter is told to run on its own line: bash -lc '...', cmd /c ..., node -e '...'."""
+    if program in EVALS:
+        return [line] if (line := " ".join(word for word in rest if word.lower() != "-command")) else []
     if program in SHELLS:
         for index, word in enumerate(rest):
             if re.fullmatch(r"-[A-Za-z]*c", word) and program not in {"cmd", "powershell", "pwsh"}:
@@ -659,6 +726,10 @@ def past(found: Named, program, rest, started, project, depth, values) -> bool:
         return False
     if program in CONTAINERS and not {"run", "exec", "pull", "push", "up", "start"} & set(rest[:5]):
         return False
+    if program in TUNNELS:
+        found.goes(program)
+        found.blind = True
+        return True
     remote_command = ""
     if program == "wsl" or program == "ssh":
         host, remote_command, rest = remote_parts(program, rest)
@@ -667,7 +738,10 @@ def past(found: Named, program, rest, started, project, depth, values) -> bool:
         servers = [address(rest[index + 1]) for index, word in enumerate(rest[:-1]) if re.fullmatch(r"(?i)-smtp\w*", word)]
         names, blind = [(place, 25) for place in servers if place not in (None, BLIND)], None in servers or BLIND in servers or not servers
     elif program in {"scp", "sftp", "rsync", "pscp", "psftp"}:
-        for word in rest:
+        for index, word in enumerate(rest):
+            if index and rest[index - 1] == "-J":  # by way of another one
+                names += [(place, 22) for hop in word.split(",") if (place := address(hop)) not in (None, BLIND)]
+                continue
             match = SCP.match(word)
             if match and not re.fullmatch(r"[A-Za-z]", match.group(1)):
                 place = address(match.group(1), None)
@@ -696,7 +770,7 @@ def past(found: Named, program, rest, started, project, depth, values) -> bool:
                 for place in [place] if place not in (None, BLIND) else [one for text in filled(piece, values) if (one := address(text, project)) not in (None, BLIND)]:
                     names.append((place, ports[0] if one_port else 22 if program == "ssh" and ":" not in place and ":" not in word else None))
     inner = of_command(remote_command, project, remote=True, depth=depth + 1) if remote_command and depth < 3 else Named()
-    for word in rest if program == "ssh" and depth < 3 else ():
+    for word in rest if program in {"ssh", "scp", "sftp"} and depth < 3 else ():
         if word.lower().startswith("proxycommand"):
             inner.take(of_command(re.split(r"[= ]", word, maxsplit=1)[-1], project, depth=depth + 1))
     if not names and not blind and program in LOCAL_TOO:
@@ -713,6 +787,10 @@ def past(found: Named, program, rest, started, project, depth, values) -> bool:
             image = re.split(r"[:@]", program_of(word))[0]
             if image in AROUND:
                 found.goes(image)
+            if " " in word and depth < 3:  # sh -c 'nmap …'
+                within = of_command(word, None, remote=True, depth=depth + 1)
+                if within.around:
+                    inner.take(within)
     found.take(inner)
     found.scanners += [name for name in found.around if name in SCANNERS and name not in found.scanners]
     found.blind = found.blind or blind or not (names or inner.addresses)
@@ -750,7 +828,7 @@ def remote_parts(program, rest) -> tuple[str, str, list[str]]:
         words, index = rest, 0
         while index < len(words) and words[index].startswith("-"):
             index += 2 if words[index] in {"-d", "-u", "--distribution", "--user", "--cd"} else 1
-        return "", " ".join(words[index:]), []
+        return "", given_whole(words[index:]), []
     kept, index = [], 0
     while index < len(rest):
         word = rest[index]
@@ -766,7 +844,12 @@ def remote_parts(program, rest) -> tuple[str, str, list[str]]:
     index = next((position for position in range(index, len(rest)) if position not in taken and not rest[position].startswith("-")), len(rest))
     kept += [rest[position] for position in sorted(taken) if position < len(rest)]
     host = rest[index] if index < len(rest) else ""
-    return host, " ".join(rest[index + 1:]), ([host] if host else []) + kept
+    return host, given_whole(rest[index + 1:]), ([host] if host else []) + kept
+
+
+def given_whole(words) -> str:
+    """The command after ssh's host, or wsl's options: one word may be the whole of it."""
+    return words[0] if len(words) == 1 else line_of(words)
 
 
 # Other tools -------------------------------------------------------------------------------------------------

@@ -3504,6 +3504,7 @@
   "bountyTakeWatchHelp": "프로그램 범위 밖이거나 범위 밖일 수 있지만, 한 줄로 정확히 적을 수 없는 항목입니다.",
   "bountyTakeDoubt": "무엇이 범위 안이고 무엇이 밖인지 완전히 분명하지 않습니다. 애매한 주소는 제외 항목으로 넣었습니다. 목록을 확인하세요.",
   "bountyTakeWhy_beside": "대상 옆에 있지만 이유가 적혀 있지 않음",
+  "bountyTakeWhy_reading": "읽기만 허용되지만, 이를 강제하는 것은 없음",
   "bountyTakeWhy_sentence": "문장에 언급되어 있고 대상을 막게 됨",
   "bountyTakeWhy_long": "너무 김",
   "bountyError_programImportBroken": "표가 손상되었습니다. 어딘가에 닫히지 않은 따옴표가 있습니다. 다시 내려받으세요."

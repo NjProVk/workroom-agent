@@ -3456,6 +3456,7 @@
   "bountyTakeWatchHelp": "They are out of the program's scope, or may be, and no line says it exactly.",
   "bountyTakeDoubt": "It is not quite clear what is in scope and what is not. Where in doubt, an address was taken as an exclusion: look over the lists.",
   "bountyTakeWhy_beside": "stands beside a target, and nothing says why",
+  "bountyTakeWhy_reading": "may only be read, and nothing enforces that",
   "bountyTakeWhy_sentence": "named in a sentence, and would close a target",
   "bountyTakeWhy_long": "too long",
   "bountyError_programImportBroken": "The table is damaged: a quotation mark is left open somewhere. Download it again."

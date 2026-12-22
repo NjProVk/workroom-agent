@@ -3609,6 +3609,7 @@
   "bountyTakeWatchHelp": "هذا خارج نطاق البرنامج أو قد يكون كذلك، ولا يعبّر عنه سطر بدقة.",
   "bountyTakeDoubt": "ليس واضحًا تمامًا ما يقع ضمن النطاق وما لا يقع. أُخذت العناوين المشكوك فيها استثناءات: راجع القوائم.",
   "bountyTakeWhy_beside": "يقف بجانب هدف دون ذكر السبب",
+  "bountyTakeWhy_reading": "للقراءة فقط، ولا شيء يفرض ذلك",
   "bountyTakeWhy_sentence": "مذكور في جملة وقد يغلق هدفًا",
   "bountyTakeWhy_long": "طويل جدًا",
   "bountyError_programImportBroken": "الجدول تالف: توجد علامة اقتباس غير مغلقة. نزّله من جديد."

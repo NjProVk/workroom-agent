@@ -161,7 +161,7 @@
 #welcome-program { margin: 14px auto 0; }
 #welcome-program span { font-size: calc(11.5px * var(--text-scale, 1)); }
 /* In a narrow window the chat's title and the badge give way both. */
-.session-topline:has(.program-badge:not([hidden])) > div:first-child { flex: 1 0 min(38%, 200px); }
+.session-topline.with-program > div:first-child { flex: 1 0 min(38%, 200px); }
 .session-topline .program-badge { overflow: hidden; }
 .session-topline .program-badge span { color: inherit; font-size: calc(11.5px * var(--text-scale, 1)); }
 .program-badge svg { flex: none; width: 14px; height: 14px; }

@@ -3525,6 +3525,7 @@
   "bountyTakeWatchHelp": "Das liegt außerhalb des Programmumfangs oder könnte es, lässt sich aber in keiner Zeile genau sagen.",
   "bountyTakeDoubt": "Es ist nicht ganz klar, was zum Programmumfang gehört und was nicht. Unklare Adressen wurden als Ausnahmen übernommen: Prüfen Sie die Listen.",
   "bountyTakeWhy_beside": "steht neben einem Ziel, ohne Begründung",
+  "bountyTakeWhy_reading": "darf nur gelesen werden, nichts erzwingt das",
   "bountyTakeWhy_sentence": "steht in einem Satz und würde ein Ziel sperren",
   "bountyTakeWhy_long": "zu lang",
   "bountyError_programImportBroken": "Die Tabelle ist beschädigt: Irgendwo ist ein Anführungszeichen offen. Laden Sie sie erneut herunter."

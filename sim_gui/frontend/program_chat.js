@@ -35,6 +35,7 @@ window.ProgramChat = (function programChat() {
     function draw() {
       const told = view.told, shown = document.getElementById(state.current ? "program-badge" : "welcome-program");
       for (const node of document.querySelectorAll(".program-badge")) node.hidden = node !== shown || !told;
+      document.getElementById("session-topline").classList.toggle("with-program", !!state.current && !!told);
       if (told && shown) badge(shown, told);
     }
     function badge(node, told) {
