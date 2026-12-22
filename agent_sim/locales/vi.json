@@ -300,5 +300,7 @@
   "lock.netTitle": "Cho lệnh này ra mạng?",
   "lock.netWhere": "Đến đâu",
   "lock.netAnywhere": "không nêu rõ",
-  "lock.netNote": "Dự án đã đóng, và không gì ra ngoài nếu bạn chưa đồng ý. Câu trả lời chỉ áp dụng cho một lệnh này."
+  "lock.netNote": "Dự án đã đóng, và không gì ra ngoài nếu bạn chưa đồng ý. Câu trả lời chỉ áp dụng cho một lệnh này.",
+  "lock.scriptTitle": "Chạy {file}? Tệp này mở {name}",
+  "lock.scriptNote": "Tác tử đã viết chương trình này trong cuộc trò chuyện này. Những gì nó in ra được kiểm tra, nhưng chương trình có thể biến đổi nội dung khiến việc kiểm tra không nhận ra."
 }

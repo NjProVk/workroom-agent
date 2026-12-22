@@ -91,6 +91,11 @@ class Strict:
         return (mac if MAC else bubble)(list(args), inside, folders), lambda: None
 
 
+def able() -> bool:
+    """Whether this system can keep files from a command with nothing to install."""
+    return NT or MAC or shutil.which("bwrap") is not None
+
+
 def bubble(args, files, folders) -> list[str]:
     tool = shutil.which("bwrap")
     if tool is None:

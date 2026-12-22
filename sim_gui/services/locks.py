@@ -188,6 +188,9 @@ def identity(path):
 
 
 # The list ------------------------------------------------------------------------------------
+OWN_CODE = tuple(Path(os.path.realpath(Path(__file__).resolve().parents[2] / name)) for name in ("sim_gui", "agent_sim"))
+
+
 @dataclass(frozen=True)
 class Lock:
     """What closes one file."""
@@ -389,12 +392,18 @@ class LockList:
 
     # Asking ----------------------------------------------------------------------------------
     def built_in(self, target: Path) -> Lock | None:
-        """The list itself, the chats' own database, and the chats that read closed files."""
+        """The list itself and the settings that switch it off, the answers about secrets, the chats' own
+        database, the chats that read closed files, and the app's own code: an agent that may not open a
+        file could otherwise change what keeps it from the file. Whoever works on the app itself, with its
+        folder as the project, has the code open."""
+        for folder in OWN_CODE:
+            if target.is_relative_to(folder) and not any(folder.is_relative_to(root) for root in self.roots):
+                return Lock(target.name, "", "nobody", False, False, "app", target)
         try:
             inside = target.relative_to(os.path.realpath(self.data)).as_posix().casefold()
         except ValueError:
             return None
-        if inside == "locks" or inside.startswith("locks/") or inside.startswith("sessions.sqlite3"):
+        if inside == "locks" or inside.startswith(("locks/", "secrets/", "settings.json")) or inside == "secrets" or inside.startswith("sessions.sqlite3"):
             return Lock(target.name, "", "nobody", False, False, "app", target)
         for chat in self.closed_chats:
             if inside == "runtime/" + chat.casefold() or inside.startswith("runtime/" + chat.casefold() + "/"):

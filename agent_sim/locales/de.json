@@ -300,5 +300,7 @@
   "lock.netTitle": "Diesen Befehl ins Netzwerk lassen?",
   "lock.netWhere": "Wohin",
   "lock.netAnywhere": "nicht angegeben",
-  "lock.netNote": "Das Projekt ist gesperrt, und ohne Ihre Zustimmung geht nichts hinaus. Die Antwort gilt nur für diesen einen Befehl."
+  "lock.netNote": "Das Projekt ist gesperrt, und ohne Ihre Zustimmung geht nichts hinaus. Die Antwort gilt nur für diesen einen Befehl.",
+  "lock.scriptTitle": "{file} ausführen? Es öffnet {name}",
+  "lock.scriptNote": "Der Agent hat dieses Programm in diesem Chat geschrieben. Seine Ausgabe wird geprüft, aber ein Programm kann den Inhalt so verändern, dass die Prüfung ihn nicht erkennt."
 }

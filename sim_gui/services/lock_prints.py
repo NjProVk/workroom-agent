@@ -44,11 +44,14 @@ STOCK = re.compile(r"(?:import|from\w+import|require|include|using|package|expor
                    r"(?:return\w{0,12}|raise\w{0,24}|throw\w{0,24}|except\w*|catch\w{0,12}|try|else|finally|pass|break|continue|"
                    r"(?:async)?def(?:init|close|run|main|get|set|str|repr)self\w{0,20}|ifisinstance\w{1,16}|contenttypeapplicationjson\w{0,12})?$")
 SHORT = 8           # the shortest value looked for on its own
+MOVED_LIMIT = 500_000  # characters of one text looked through for a cipher that moves letters
+NEXT = 80           # characters around a cut where the shorter values of the same file count too
 ENTRIES = 300_000   # prints held in memory before a larger share of them is left out
 FILE_LIMIT, TOTAL_LIMIT = 16 * 1024 * 1024, 64 * 1024 * 1024
 OPEN_FILE, OPEN_TOTAL = 1024 * 1024, 48 * 1024 * 1024
 PAST_LIMIT = 8 * 1024 * 1024
 DROP = {code: None for code in range(128) if not chr(code).isalnum()}
+LETTERS = frozenset("abcdefghijklmnopqrstuvwxyz")
 CAPITALS = {code: None for code in range(128) if not chr(code).isupper()}
 WORDLESS = re.compile(r"[\W_]+")
 # One character written with several: \n, \u0041, \x41, \101, &#65;, &lt;, and the colours of a console.
@@ -193,6 +196,18 @@ def values(text: str, settings: bool) -> list[str]:
     return list(dict.fromkeys(value for value in found if len(value) >= SHORT - 1 and squeeze(value) not in words))
 
 
+def short_values(text: str) -> list[str]:
+    """Values too short to be told anywhere (a port, a user's name): they count right beside others of
+    their file, as in "connecting to user:password@host:port"."""
+    found = []
+    for line in text.splitlines()[:5000]:
+        pair = PAIR.match(line[:400])
+        value = re.split(r"\s+#", pair.group(2))[0].strip().strip("\"'") if pair else ""
+        if 3 <= len(value) < SHORT and value.casefold() not in PLAIN_VALUES and not re.search(r"\s", value):
+            found.append(value)
+    return list(dict.fromkeys(found))[:300]
+
+
 def forms(value: str) -> set[str]:
     """A value as it may be met, squeezed: as it is, backwards, in rot13, in hex, and inside a longer
     text in base64, where it starts at any of three places."""
@@ -203,6 +218,19 @@ def forms(value: str) -> set[str]:
         # Only the characters this value alone decides: the ones at its ends depend on its neighbours.
         out.add(squeeze(text[-(-shift * 8 // 6):(shift + len(raw)) * 8 // 6]))
     return {form for form in out if len(form) >= SHORT}
+
+
+def steps(text: str, letters=False) -> str:
+    """How each character differs from the one before it: the same for a text whose every character was
+    moved by one number, whatever the number. letters: the place in the alphabet, which goes round."""
+    codes = [ord(char) for char in text]
+    if letters:
+        return "".join([chr(0x100 + (after - before) % 26) for before, after in zip(codes, codes[1:])])
+    return "".join([chr(0x8000 + max(-0x3000, min(0x3000, after - before))) for before, after in zip(codes, codes[1:])])
+
+
+def only_letters(text: str) -> str:
+    return re.sub(r"[^a-z]+", "", text.lower())
 
 
 # The prints ----------------------------------------------------------------------------------
@@ -223,6 +251,10 @@ class Prints:
         self.lines = {}             # the first SHORT characters of a squeezed line -> [(squeezed, source)]
         self.whole = {}             # digest of a whole file -> source, for pictures and other binaries
         self.known_lines = {}       # each of those lines -> source
+        self.first = {}             # such steps -> the character they start from
+        self.moved = {}             # the first steps of a value or a line -> [(all its steps, source)]
+        self.round = {}             # the same of its letters alone, round the alphabet
+        self.small = {}             # name -> the short values of a settings file
         self.beside = {}            # name -> its short and usual lines: they count only beside the others
         self.common = set()         # pieces that also stand in open files
         self.done = {}              # (name, digest) -> True: what is in already
@@ -262,21 +294,25 @@ class Prints:
                 if number == 0:
                     self.stock[len(self.texts)] = stock_places(text)
                 self.texts.append((squeezed, source))
-        for line in dict.fromkeys(squeeze(line) for line in text.splitlines()) if not past and len(text) <= 1_000_000 else ():
+        for line, raw_line in {squeeze(line): line.strip() for line in text.splitlines()}.items() if not past and len(text) <= 1_000_000 else ():
             if LINE > len(line) or len(set(line)) <= 4 or STOCK.match(line):
                 if len(line) >= 5:
                     self.beside.setdefault(name, []).append(line)
             elif line not in self.known_lines:
                 self.known_lines[line] = source
+                self.move(raw_line, source)
                 self.lines.setdefault(line[:SHORT], []).append((line, source))
         suffix = path.suffix.lower() if not path.name.startswith(".env") else ".env"
         settings = suffix in SETTINGS or path.name.startswith(".")
+        if settings:
+            self.small[name] = list(dict.fromkeys([*self.small.get(name, ()), *short_values(text)]))
         for value in values(text, settings) if settings or not past and len(text) <= 400_000 else ():
             if len(self.values) > 50_000:
                 break
             if value in self.values:
                 continue
             self.values[value] = source
+            self.move(value, source)
             if len(squeeze(value)) < SHORT:
                 self.odd.append(value)
             for one in forms(value):
@@ -285,6 +321,30 @@ class Prints:
                     rows.append((one, source))
         self.version += 1
         return True
+
+    def move(self, value, source):
+        """A value or a squeezed line, to be found with every character moved by the same number."""
+        letters = only_letters(value)
+        for steps_of, heads, least, first in ((steps(value), self.moved, SHORT, value[:1]), (steps(letters, True), self.round, 12, letters[:1])):
+            if len(steps_of) >= least - 1 and len(set(steps_of)) >= 5:
+                heads.setdefault(steps_of[:7], []).append((steps_of, source))
+                self.first.setdefault(steps_of, first)
+
+    def shifted(self, text: str) -> list[tuple[int, int, int]]:
+        """(from, to, source) of closed values and lines in a cipher that moves each character alike. One
+        that stands as it is written (moved by nothing) is for the other rules, which know what is usual."""
+        if not self.moved and not self.round or len(text) > MOVED_LIMIT:
+            return []
+        found = []
+        for start, end, source, what in self.met(steps(text), self.moved, 7):
+            if text[start] != self.first[what]:
+                found.append((start, end + 1, source))
+        letters = only_letters(text)
+        hits = [row for row in self.met(steps(letters, True), self.round, 7) if letters[row[0]] != self.first[row[3]]]
+        if hits:
+            places = [at for at, char in enumerate(text) if char.lower() in LETTERS]
+            found += [(places[start], places[min(end, len(places) - 1)] + 1, source) for start, end, source, _ in hits]
+        return found
 
     def build(self):
         """The pieces of everything added: called once after a round of add()."""
@@ -375,7 +435,7 @@ class Prints:
         return found
 
     @staticmethod
-    def met(text: str, heads) -> list[tuple[int, int, int, str]]:
+    def met(text: str, heads, size=SHORT) -> list[tuple[int, int, int, str]]:
         """(from, to, source, what) of each value or line of heads in a squeezed text."""
         if not heads:
             return []
@@ -387,8 +447,8 @@ class Prints:
                     places.append(at)
                     at = text.find(head, at + 1)
         else:
-            places = [at for at in range(len(text) - SHORT + 1) if text[at:at + SHORT] in heads]
-        return [(at, at + len(value), source, value) for at in places for value, source in heads[text[at:at + SHORT]]
+            places = [at for at in range(len(text) - size + 1) if text[at:at + size] in heads]
+        return [(at, at + len(value), source, value) for at in places for value, source in heads[text[at:at + size]]
                 if text.startswith(value, at)]
 
     def short(self, text: str) -> list[tuple[int, int, int]]:
@@ -460,9 +520,14 @@ class Prints:
             while at >= 0:
                 found.append((at, at + len(value), self.values[value]))
                 at = text.find(value, at + len(value))
-        found += self.places(text)
+        found += self.places(text) + self.shifted(text)
         if len(text) >= 24:
             found += self.hidden(text)
+        for start, end, source in list(found):
+            for value in self.small.get(self.names[source], ()):
+                low = max(0, start - NEXT)
+                for match in re.finditer(r"(?<![A-Za-z0-9_])" + re.escape(value) + r"(?![A-Za-z0-9_])", text[low:end + NEXT]):
+                    found.append((low + match.start(), low + match.end(), source))
         merged = []
         for start, end, source in sorted(found):
             if merged and start <= merged[-1][1]:
@@ -503,7 +568,7 @@ class Prints:
             return None
         text = decoded(raw[:8_000_000])
         squeezed = squeeze(text)
-        hits = self.runs(squeezed) + self.short(squeezed)
+        hits = self.runs(squeezed) + self.short(squeezed) or self.shifted(text)
         if hits:
             return hits[0][2]
         if depth < 2 and len(raw) >= 24:
@@ -717,6 +782,7 @@ class ProjectPrints:
     def __init__(self, locks):
         self.locks, self.prints = locks, Prints()
         self.stamps = {}
+        self.blobs = {}  # git's own name of each version of a closed file -> the file
         self.settling, self.again = None, None  # the thread that looks for what open files share
         self.shared_path = locks.folder / "shared.json"
 
@@ -788,6 +854,7 @@ class ProjectPrints:
                                         input="".join(blob + "\n" for blob, _name in blobs).encode(), capture_output=True, timeout=30).stdout
             except (OSError, subprocess.SubprocessError):
                 continue
+            self.blobs.update(blobs)
             at = 0
             for _blob, name in blobs:
                 end = answer.find(b"\n", at)

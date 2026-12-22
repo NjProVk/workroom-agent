@@ -300,5 +300,7 @@
   "lock.netTitle": "Deixar este comando sair para a rede?",
   "lock.netWhere": "Destino",
   "lock.netAnywhere": "não informado",
-  "lock.netNote": "O projeto está fechado, e nada sai sem a sua permissão. A resposta vale só para este comando."
+  "lock.netNote": "O projeto está fechado, e nada sai sem a sua permissão. A resposta vale só para este comando.",
+  "lock.scriptTitle": "Executar {file}, que abre {name}?",
+  "lock.scriptNote": "O agente escreveu este programa neste chat. O que ele exibe é verificado, mas um programa pode alterar o conteúdo de forma que a verificação não o reconheça."
 }

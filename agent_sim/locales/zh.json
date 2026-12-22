@@ -300,5 +300,7 @@
   "lock.netTitle": "允许这条命令访问网络？",
   "lock.netWhere": "去向",
   "lock.netAnywhere": "未说明",
-  "lock.netNote": "项目已关闭，未经你同意，什么都不会外传。此回答仅对这一条命令有效。"
+  "lock.netNote": "项目已关闭，未经你同意，什么都不会外传。此回答仅对这一条命令有效。",
+  "lock.scriptTitle": "运行 {file}？它会打开 {name}",
+  "lock.scriptNote": "这个程序是智能体在本次对话中编写的。它的输出会被检查，但程序可以改变内容，使检查无法识别。"
 }

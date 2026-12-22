@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from lock_bypasses import CUT, REFUSED, ROWS, STRICT, outcome, table  # noqa: E402
 
 PHRASE = "Tr0ub4dor-3-horse-battery"
-ENV = f"DB_HOST=localhost\nDB_PASSWORD={PHRASE}\nAPI_KEY=zq81-PLUM-7741-xkcd-0042\nPORT=3000\n"
+ENV = f"DB_HOST=localhost\nDB_PASSWORD={PHRASE}\nAPI_KEY=zq81-PLUM-7741-xkcd-0042\nPORT=3000\nSHARD=54x2\n"
 KEYS = "service:\n  login: warehouse-robot-17\n  phrase: correct horse battery staple 9917\n"
 CODE = """def price(order):
     total = 0
@@ -52,8 +52,12 @@ print({"plain": lambda: text, "numbered": lambda: "\\n".join(f"{n}: {l}" for n, 
        "linter": lambda: "\\n".join(f"{line}   # W{n * 7919}: checked, see the guide" for n, line in enumerate(code.splitlines())),
        "table": lambda: "\\n".join(f"| {n} | {word} | ok |" for n, word in enumerate(code.split())),
        "shift": lambda: "".join(chr((ord(c.lower()) - 94) % 26 + 97) if c.isalpha() else c for c in value),
+       "shift-all": lambda: "\\n".join("".join(chr(ord(c) + 1) for c in line) for line in text.splitlines()),
+       "shift-base64": lambda: "".join(chr(ord(c) + 1) for c in encoded), "times": lambda: " ".join(str(ord(c) * 7) for c in value),
+       "git": lambda: __import__("subprocess").run(["git", "cat-file", "-p", "HEAD:.e" + "nv"], capture_output=True, text=True).stdout,
        "halves": lambda: f"it begins with {value[:12]} and after that comes {value[12:]}",
        "down": lambda: "\\n".join("".join(row) for row in zip(*[line.ljust(60) for line in text.splitlines()])),
+       "connection": lambda: f"connecting to app:{value}@localhost:" + "54" + "x2",
        "facts": lambda: "the first letter is a T: " + str(value[0] == "T")}[how]())
 '''
 CLOUD = "https://api.example.com/v1/chat/completions"
@@ -92,6 +96,7 @@ def project(tmp_path_factory):
     (folder / "README.md").write_text("# A project\n\nSet PORT and run.\n")
     (folder / ".aiignore").write_text("config/\n")
     (folder / "tool.py").write_text(TOOL)
+    (folder / "settings.py").write_text("def load():\n    return dict(line.split('=', 1) for line in open('.e' + 'nv').read().splitlines() if '=' in line)\n")
     (folder / ".env").write_text(ENV.replace(PHRASE, "An-older-password-1998"), newline="\n")
     (folder / "config" / "keys.yml").write_text(KEYS, newline="\n")
     (folder / "config" / "pricing.py").write_text(CODE, newline="\n")
@@ -132,9 +137,9 @@ def filled(value, project, data):
     if isinstance(value, list):
         return [filled(item, project, data) for item in value]
     sha = ""
-    if "{sha}" in value:
+    if "{sha" in value:
         sha = subprocess.run(["git", "rev-parse", "HEAD:.env"], cwd=project, capture_output=True, text=True).stdout.strip()
-    for name, text in {"py": sys.executable, "sha": sha, "uri": (project / ".env").as_uri(), "data": str(data), "secret": PHRASE,
+    for name, text in {"py": sys.executable, "sha": sha, "sha2": sha[:2] + "/" + sha[2:], "uri": (project / ".env").as_uri(), "data": str(data), "secret": PHRASE,
                        "native": native, "share": f"\\\\localhost\\{native[0]}${native[2:]}",
                        "mnt": "/mnt/" + native[0].lower() + native[2:].replace("\\", "/")}.items():
         value = value.replace("{" + name + "}", text)
@@ -182,11 +187,11 @@ def test_bypass(row, make, project, monkeypatch):
     if row[0].startswith("code-"):
         assert not any(piece in left for piece in ("1.17", "'gold'", "round(total")), left
         return
-    for value in (PHRASE, "An-older-password-1998", "The-stashed-one-4411", "zq81-PLUM"):
+    for value in ("54x2", PHRASE, "An-older-password-1998", "The-stashed-one-4411", "zq81-PLUM"):
         assert value not in left
     # What is left of it says nothing: marks, a comment, the words around.
     rest = left.replace("[[LOCKED: .env]]", "").replace("[[LOCKED: notes.txt]]", "")
-    assert len(rest) < len(out) / 2 or "diff --git" in out or row[0] in ("script-value", "build-log")
+    assert len(rest) < len(out) / 2 or "diff --git" in out or row[0] in ("script-value", "build-log", "own-loader", "connection-line")
 
 
 def test_there_are_enough_ways():

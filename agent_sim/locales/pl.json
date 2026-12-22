@@ -300,5 +300,7 @@
   "lock.netTitle": "Wypuścić to polecenie do sieci?",
   "lock.netWhere": "Dokąd",
   "lock.netAnywhere": "nie podaje",
-  "lock.netNote": "Projekt jest zamknięty i nic nie wychodzi bez Twojej zgody. Odpowiedź dotyczy tylko tego jednego polecenia."
+  "lock.netNote": "Projekt jest zamknięty i nic nie wychodzi bez Twojej zgody. Odpowiedź dotyczy tylko tego jednego polecenia.",
+  "lock.scriptTitle": "Uruchomić {file}? Otwiera {name}",
+  "lock.scriptNote": "Agent napisał ten program w tym czacie. To, co program wypisuje, jest sprawdzane, ale może on zmienić treść tak, że kontrola jej nie rozpozna."
 }

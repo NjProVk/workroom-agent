@@ -8,7 +8,7 @@ window.LocksPage = (function locksPage() {
   document.addEventListener("submit", (event) => {
     if (event.target.matches?.("[data-locks-form]")) event.preventDefault(); // Enter presses the form's button
   });
-  const CARDS = new Set(["lock", "lock_again", "lock_rules", "lock_net"]);
+  const CARDS = new Set(["lock", "lock_again", "lock_rules", "lock_net", "lock_script"]);
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, projectArgs, redraw } = host;
@@ -71,6 +71,8 @@ window.LocksPage = (function locksPage() {
         return { icon: "alert", tone: "warn", actions: button("n", "lockStop", true) + button("y", "lockGoOn") };
       if (question.kind === "lock")
         return { icon: "lock", tone: "", actions: button("y", "lockOnce", true) + button("a", "lockThisChat") + button("n", "lockRefuse") };
+      if (question.kind === "lock_script")
+        return { icon: "alert", tone: "warn", actions: button("n", "lockRefuse", true) + button("y", "lockOnce") };
       return { icon: question.kind === "lock_net" ? "globe" : "lock", tone: "", actions: button("y", "lockOnce", true) + button("n", "lockRefuse") };
     }
 

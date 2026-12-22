@@ -300,5 +300,7 @@
   "lock.netTitle": "Let this command out to the network?",
   "lock.netWhere": "Where to",
   "lock.netAnywhere": "it does not say",
-  "lock.netNote": "The project is closed, and nothing leaves it without your word. The answer holds for this one command."
+  "lock.netNote": "The project is closed, and nothing leaves it without your word. The answer holds for this one command.",
+  "lock.scriptTitle": "Run {file}, which opens {name}?",
+  "lock.scriptNote": "The agent wrote this program in this chat. What it prints is checked, but a program can change the content so that the check does not recognise it."
 }

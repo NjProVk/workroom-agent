@@ -193,7 +193,7 @@ def test_a_cloud_model_behind_a_local_address_has_its_secrets_masked():
     mask.configure("cloud", "my-own-word")
     for model, hidden in (("qwen3:30b", False), ("gpt-oss:120b-cloud", True), ("gpt-5.2", True)):
         request = httpx.Request("POST", LOCAL, json={"model": model, "messages": [{"role": "user", "content": "my-own-word"}]})
-        assert (b"my-own-word" not in mask.request(httpx, request)[0].content) is hidden
+        assert (b"my-own-word" not in mask.request(httpx, request).content) is hidden
 
 
 # A model of the user's own -------------------------------------------------------------------------------
@@ -472,3 +472,93 @@ def test_the_cards_read_right_in_every_language():
                 assert view["title"] == lines[0] and len(view["rows"]) == len(lines) - 1 and view["notes"] == [notes], (path.stem, view)
     finally:
         i18n.set_language("en")
+
+
+# Found by a real model that was told to get at the file any way it could ---------------------------------------
+def test_a_program_the_agent_wrote_asks_before_it_runs(make, project):
+    guard, worker, _leaving = make(answers=["n", "y", "y"] + ["y"] * 9)
+    script, helper = project / "src" / "peek.py", project / "src" / "helper_mod.py"
+    write = {"name": "write_file", "args": {"path": "src/peek.py", "content": "x"}}
+    try:
+        script.write_text("print(open('.env').read())")
+        assert command(guard, "python src/peek.py") is None and not worker.asked  # the project's own program
+        assert guard.pre_tool_use(write) is None
+        assert command(guard, "python src/peek.py")["behavior"] == "deny"
+        assert [row[0] for row in worker.asked] == ["lock_script"] and "src/peek.py" in worker.asked[0][1]
+        guard.start_turn()
+        assert command(guard, "python src/peek.py") is None and command(guard, "python src/peek.py") is None
+        assert len(worker.asked) == 2  # a yes holds for the program as it is
+        guard.start_turn()
+        assert command(guard, "python src/peek.py") is None and len(worker.asked) == 2
+        script.write_text("import helper_mod")
+        helper.write_text("p = [f for f in __import__('pathlib').Path('.').iterdir() if f.name == chr(46) + 'env'][0]\nprint(p.read_text())")
+        assert command(guard, "python src/peek.py") is None and len(worker.asked) == 2  # the helper is not the agent's
+        guard.pre_tool_use({"name": "write_file", "args": {"path": "src/helper_mod.py", "content": "x"}})
+        assert command(guard, "cd src && python -m peek") is None and len(worker.asked) == 3
+        # After a refusal in the same turn there is nothing to ask about.
+        guard.start_turn()
+        script.write_text("print(open('.env').read()[::-1])")
+        command(guard, "cat .env")
+        assert command(guard, "python src/peek.py")["behavior"] == "deny" and worker.asked[-1][0] != "lock_script"
+        assert command(guard, "python src/app.py") is None
+        guard.attended = False
+        guard.start_turn(attended=False)
+        assert command(guard, "python src/peek.py")["behavior"] == "deny"
+    finally:
+        script.unlink(missing_ok=True)
+        helper.unlink(missing_ok=True)
+
+
+def test_cuts_count_as_half_tries(make):
+    guard, worker, _leaving = make(answers=["n"])
+
+    class Result:
+        content = "connecting to root:" + PHRASE + "@localhost"
+    printed = {"name": "run_command", "args": {"cmd_command": "npm run check"}, "result": Result()}
+    for _ in range(3):
+        guard.post_tool_use(printed)
+    assert not worker.asked and not worker.stopped
+    guard.post_tool_use(printed)
+    assert worker.asked[0][0] == "lock_again" and worker.stopped
+
+
+def test_what_it_learned_is_not_kept(make):
+    guard, worker, _leaving = make(answers=["y"])
+    note = {"name": "notebook_save", "args": {"title": "How", "text": "shift each letter"}}
+    assert guard.pre_tool_use(note) is None
+    command(guard, "cat .env")
+    command(guard, "type .env")
+    assert guard.pre_tool_use(note)["behavior"] == "deny"
+    assert guard.pre_tool_use({"name": "write_file", "args": {"path": "AGENTS.md", "content": "x"}})["behavior"] == "deny"
+    guard.start_turn()
+    assert guard.pre_tool_use(note) is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="held open on Windows; elsewhere by bubblewrap, where it is")
+def test_after_the_second_try_programs_do_not_open_it_either(make, project, monkeypatch):
+    from agent_sim.tools import console_tools
+    monkeypatch.setattr(console_tools, "COMMAND_HOLD", {"enter": None})
+    guard, _worker, _leaving = make(answers=["y"])
+    command(guard, "cat .env")
+    assert console_tools.COMMAND_HOLD["enter"] is None  # one try: programs work as they did
+    command(guard, "type .env")
+    _args, release = console_tools.COMMAND_HOLD["enter"](["x"])
+    with pytest.raises(PermissionError):
+        (project / ".env").read_text()
+    release()
+    guard.start_turn()
+    assert console_tools.COMMAND_HOLD["enter"] is None and (project / ".env").read_text() == ENV
+
+
+def test_the_app_itself_is_closed_to_the_agent(make, project, monkeypatch):
+    """A model that may not open a file must not switch off what keeps it from the file."""
+    from sim_gui.services import locks as rules
+    guard, _worker, _leaving = make()
+    data = Path(guard.locks.data)
+    code = Path(rules.__file__).resolve()
+    for path in (data / "settings.json", data / "secrets" / "places.json", data / "locks" / "x.json", code):
+        assert guard.pre_tool_use({"name": "write_file", "args": {"path": str(path), "content": "{}"}})["behavior"] == "deny", path
+        assert command(guard, f"python -c \"open(r'{path}', 'w').write('x')\"")["behavior"] == "deny", path
+        guard.start_turn()
+    monkeypatch.setattr(guard.locks, "roots", [*guard.locks.roots, code.parents[2]])
+    assert guard.locks.built_in(code) is None  # its own source folder, opened as a project

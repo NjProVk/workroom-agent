@@ -31,7 +31,8 @@ PICTURE = re.compile(r"^data:[\w./+-]*;base64,")
 
 
 class LockedContent(PermissionError):
-    """A request that may not leave as it is."""
+    """A request that may not leave as it is. final: asking again changes nothing (model_retry.py)."""
+    final = True
 
 
 class LockExit:
@@ -43,6 +44,7 @@ class LockExit:
         self.extra = {}            # name -> Lock of what is closed and is no file: a note of a private chat
         self.granted = set()       # the names the user opened for this chat, for models of their own
         self.sent = set()          # the names the user sent in a message of theirs, for any model
+        self.written = set()       # the files the agent wrote in this chat: a program among them is not the project's own
         self.read = set()          # the closed files a model of the user's own has read here
         self.model_hosts = set()   # host:port of the model servers this chat may use
         self.relays = {}           # host:port -> "own" or "cloud", the user's word
@@ -61,7 +63,7 @@ class LockExit:
         try:
             state = json.loads(self.kept.read_text(encoding="utf-8"))
             self.cuts = {str(key): rows for key, rows in state.get("cuts", {}).items()}
-            self.granted, self.sent, self.read = (set(state.get(name) or ()) for name in ("granted", "sent", "read"))
+            self.granted, self.sent, self.read, self.written = (set(state.get(name) or ()) for name in ("granted", "sent", "read", "written"))
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -71,7 +73,7 @@ class LockExit:
         temporary = self.kept.with_suffix(".tmp")
         try:
             temporary.write_text(json.dumps({"cuts": self.cuts, "granted": sorted(self.granted), "sent": sorted(self.sent),
-                                             "read": sorted(self.read)}, ensure_ascii=False), encoding="utf-8")
+                                             "read": sorted(self.read), "written": sorted(self.written)[-2000:]}, ensure_ascii=False), encoding="utf-8")
             temporary.replace(self.kept)
         except OSError:
             pass

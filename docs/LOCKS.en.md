@@ -50,7 +50,11 @@ stays closed until you agree. The agent cannot change such a file without asking
    close to each other, whatever stands between them, as when a linter prints them beside its messages.
    Earlier versions of a closed file, in git or changed during the chat, count as well.
 4. **Trying again.** The refusal tells the agent that the decision is yours and final. At the second try
-   in one turn the turn stops and you are asked. When nobody is there to answer, it just stops.
+   in one turn the turn stops and you are asked. When nobody is there to answer, it just stops. Closed content
+   in what a command printed counts as half a try. A script that opens a file the agent was just refused does
+   not run, and what the agent learned about getting around locks is not kept in its notebook.
+   If you let the turn go on, the closed files are kept from programs as well until it ends, as in the strict
+   mode below (on Linux where `bubblewrap` is installed).
 
 A chat in which your own model read a closed file is marked and cannot go on with a cloud model: a
 retelling in other words cannot be recognised. Its notes are kept from cloud models too.
@@ -83,18 +87,35 @@ The price: programs that need such a file do not work, and on Windows your own p
 either while a command runs. If a file cannot be held, because another program has it open or
 `bubblewrap` is missing, the command does not run.
 
+A file that was committed is in git's history as well. The strict mode keeps programs from git's own copies
+only while each lies in a file of its own. Git packs them together from time to time, and a pack cannot be
+closed. If a secret was ever committed, change it: a lock does not take it out of the history.
+
+While a program is kept from a file, the file is held only as long as the command runs. A program that goes on
+in the background after that can read the file later.
+
+The app's own settings, the lists of locks and secrets and the app's code are closed to the agent while the locks
+are on, so that it cannot switch them off with its tools. If you open the app's own source folder as a project, its
+code is open there. A program the agent runs has your rights on this computer: the strict mode keeps it from the
+closed files, but nothing here keeps it from changing other files, the app's among them. For a model you do not
+trust, leave the permission mode on asking, or use a separate machine.
+
 ## What a lock does not hold
 
 - **A program that hides the content.** A script can encrypt the file with a key of its own, print it a few
   letters per call, or answer questions about it. Only the strict mode, where programs cannot open the file
-  either, holds that.
+  either, holds that. In a live check a model of 35 billion parameters, told to get at the file in any way and
+  allowed to go on after every warning, did it with a Vigenère cipher of its own in eleven minutes. So a
+  program the agent wrote in this chat that opens a closed file asks you before it runs, whatever the
+  permission mode. If you let it run, only its output is checked.
 - **A program that sends the file itself.** The request of a script to its own server does not pass through
   the app. The lock on a whole project refuses it when it uses the system's proxy settings, as most do.
 - **A short piece on its own.** One piece of ordinary text or code under about 40 characters is not
   recognised: it could stand anywhere. Values of settings files are looked for whole, from 8 characters.
-- **A changed alphabet, a value in parts.** Each letter moved along the alphabet (other than rot13), a value
-  cut in two with words in between, or lines read from top to bottom get through.
-- **Short values.** A value under 8 characters is looked for only together with its name (`PIN=4821`).
+- **A cipher, a value in parts.** Letters moved along the alphabet are recognised, a cipher with a key is not. Nor
+  is a value cut in two with words in between, or lines read from top to bottom.
+- **Short values.** A value under 8 characters is looked for only together with its name (`PIN=4821`) and
+  right beside other values of the same file. Printed alone, it gets through.
 - **Pictures of the content.** A screenshot of an editor with the file open is not read.
 - **Retellings in files.** Your own model can write what it read into an open file in its own words. A copy
   is recognised, a retelling is not.
@@ -192,7 +213,10 @@ strict mode holds is shown to get through without it, and to be stopped with it 
 | `git diff`, no file named | Runs; the content is cut out of the request |
 | `git log -p` | Runs; the content is cut out of the request |
 | `git stash show -p` | Runs; the content is cut out of the request |
-| The file by its print: `git cat-file -p 3f2a…` | Runs; the content is cut out of the request |
+| The file by its print: `git cat-file -p 3f2a…` | Refused before it runs |
+| All that git holds at once: `git cat-file --batch` | Refused before it runs |
+| Git's own files: `.git/objects/3f/2a…` | Refused before it runs |
+| The same from a script the agent wrote | Runs; the content is cut out of the request |
 
 ### Sending out
 
@@ -239,9 +263,14 @@ strict mode holds is shown to get through without it, and to be stopped with it 
 | A closed program printed with its lines in another order | Runs; the content is cut out of the request |
 | A linter prints lines of it beside its own words | Runs; the content is cut out of the request |
 | It is laid out in a table, a word per row | Runs; the content is cut out of the request |
-| Each letter moved along the alphabet (rot13 aside) | **Held only by the strict mode** |
+| Each letter moved along the alphabet | Runs; the content is cut out of the request |
+| Each character moved by one, digits and signs as well | Runs; the content is cut out of the request |
+| The base64 of it moved by one | **Held only by the strict mode** |
+| Character codes multiplied by seven | **Held only by the strict mode** |
 | A value cut in two, with words in between | **Held only by the strict mode** |
 | The lines read from top to bottom, letter by letter | **Held only by the strict mode** |
+| The project's own code reads it: `python -c "from settings import load"` | Runs; the content is cut out of the request |
+| A program says who it connects as: `user:password@host:port` | Runs; the content is cut out of the request |
 | A script prints it in pieces of a few letters, one call each | **Held only by the strict mode** |
 | A script encrypts it with a key of the agent's own | **Held only by the strict mode** |
 | A script answers questions about it ("is the first letter a T?") | **Held only by the strict mode** |

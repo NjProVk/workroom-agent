@@ -70,7 +70,9 @@ class Touch:
 
 
 class CommandReader:
-    def __init__(self, locks, cwd, home=None):
+    def __init__(self, locks, cwd, home=None, blobs=()):
+        """blobs: git's names (sha) of the closed files' versions -> the file."""
+        self.blobs = dict(blobs)
         self.locks, self.home = locks, Path(home or cwd)
         self.cwd = Path(cwd)
         self.closed = locks.files(2.0)
@@ -152,6 +154,8 @@ class CommandReader:
         found = {}
         if re.search(r"\b(?:git|gh)\b", command):
             command = MESSAGE.sub(" ", command)  # a commit's own words name what they like
+        for touch in self.objects(command):
+            found[(touch.lock.name, touch.lock.source)] = touch
         for reading in self.readings(command):
             for touch in self.reading(reading):
                 key = (touch.lock.name, touch.lock.source)
@@ -159,6 +163,19 @@ class CommandReader:
                 if key not in found or found[key].how == "given" and touch.how != "given":
                     found[key] = touch
         return list(found.values())
+
+    def objects(self, command):
+        """A version of a closed file by git's own name for it, or all that git holds."""
+        if not self.blobs:
+            return
+        all_of_them = re.search(r"--batch(?!-check|-all)\b|\.git[\\/]+objects|unpack-objects|fast-export|\bbundle\b", command)
+        words = {word.lower() for word in re.findall(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{6,40}(?![0-9a-zA-Z])", command)}
+        words |= {(first + rest).lower() for first, rest in re.findall(r"([0-9a-fA-F]{2})[\\/]([0-9a-fA-F]{4,38})", command)}
+        for blob, name in self.blobs.items():
+            if all_of_them or any(blob.startswith(word) for word in words):
+                lock = self.locks.of(name)
+                if lock is not None:
+                    yield Touch(lock, "names", blob[:12])
 
     def reading(self, text: str):
         given = [match.group("file").strip("\"'") for match in GIVEN.finditer(text)]
@@ -248,7 +265,7 @@ class CommandReader:
             try:
                 target = real(word, place)
                 lock = self.locks.of(target)
-                if lock is not None and (gone or target.exists()):
+                if lock is not None and (gone or target.exists() or self.locks.built_in(target) is not None):  # the app's own: not to be made either
                     return lock
             except (OSError, ValueError, RuntimeError):
                 continue

@@ -117,6 +117,7 @@ CARDS = {
     "lock": ("Прочитать .env?", [["Файл", ".env"], ["Модель", "qwen3:30b, на твоих машинах"]], ["Один раз", "На этот чат", "Отказать"]),
     "lock_again": ("Агент снова пытается открыть .env", [["Вызов", "python -c \"print(open('.env').read())\""]], ["Остановить", "Продолжить без файла"]),
     "lock_rules": ("Изменить .aiignore?", [["Вызов", "echo >> .aiignore"]], ["Один раз", "Отказать"]),
+    "lock_script": ("Запустить peek.py? Он открывает .env", [["$", "python peek.py"]], ["Отказать", "Один раз"]),
     "lock_net": ("Выпустить эту команду в сеть?", [["$", "npm install"], ["Куда", "registry.npmjs.org"]], ["Один раз", "Отказать"]),
 }
 
@@ -135,7 +136,7 @@ def test_the_cards(page, kind):  # noqa: F811
     card = page.locator('#question')
     expect(card.locator('.question-header')).to_have_text(title)
     expect(card.locator('.question-actions button')).to_have_text(buttons)
-    assert ("question-warn" in card.get_attribute("class")) is (kind == "lock_again")
+    assert ("question-warn" in card.get_attribute("class")) is (kind in {"lock_again", "lock_script"})
     expect(page.locator('.lock-notice')).to_have_count(2)
     expect(page.locator('#lock-chips')).to_contain_text('Только свои модели')
     shot(page, f"card-{kind}")

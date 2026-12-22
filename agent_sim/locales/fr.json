@@ -300,5 +300,7 @@
   "lock.netTitle": "Laisser cette commande sortir sur le réseau ?",
   "lock.netWhere": "Destination",
   "lock.netAnywhere": "non précisée",
-  "lock.netNote": "Le projet est fermé, et rien ne sort sans votre accord. La réponse ne vaut que pour cette commande."
+  "lock.netNote": "Le projet est fermé, et rien ne sort sans votre accord. La réponse ne vaut que pour cette commande.",
+  "lock.scriptTitle": "Lancer {file}, qui ouvre {name} ?",
+  "lock.scriptNote": "L’agent a écrit ce programme dans ce chat. Ce qu’il affiche est vérifié, mais un programme peut modifier le contenu au point que la vérification ne le reconnaisse pas."
 }

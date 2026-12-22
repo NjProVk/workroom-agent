@@ -11,6 +11,7 @@ What gets past this is taken out where the text leaves for the model (lock_exit.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -30,10 +31,13 @@ LISTS = {"list_directory", "find_files"}
 WRITES = {"write_file", "edit_file", "multi_edit", "apply_patch"}
 READS = {"read_file", "file_diff", "get_file_stats", "view_image", "delete_file", "create_directory", "grep_search"}
 OUTSIDE = {"web_search", "read_pages", "send_notification", "ssh_run_command", "ssh_upload_file"}
+HANDBOOKS = {"agents.md", "claude.md", "gemini.md", ".cursorrules", "copilot-instructions.md", "skill.md"}
 OTHER_MODELS = {"call_model", "continue_model"}
 NOTES = {"notebook_save", "notebook_edit"}
-KINDS = ("lock", "lock_again", "lock_rules", "lock_net")  # cards only the user may answer, whatever the mode
+KINDS = ("lock", "lock_again", "lock_rules", "lock_net", "lock_script")  # cards only the user may answer, whatever the mode
 TRIES = 2  # in one turn, for one lock: then the turn stops and the user is asked
+# Closed content in what a call printed: a program may do that by itself, so it is half a try.
+CUT_TRY = 0.5
 # The closed_files tool's description: the same words in every request, whatever is closed.
 TOOL_DOC = ("The files of this project the user closed to AI models (Settings -> Locks in the app), and whether you may read them. Call it when a file "
             "is refused, or before work that would touch files such as .env or keys. query: a part of a name, to find one.")
@@ -57,19 +61,23 @@ class LockGuard:
         self.exit.report = self.reported
         self.attended = True
         self.strict = self.kept = None
-        if options.get("locks_strict"):
-            from agent_sim.tools.console_tools import COMMAND_HOLD
-            from sim_gui.engine.lock_strict import Strict
-            self.strict = Strict(self.kept_from_commands)
-            COMMAND_HOLD["enter"] = self.strict.enter
-        self.once, self.tries, self.told = set(), {}, set()
+        self.always_strict = bool(options.get("locks_strict"))
+        if self.always_strict:
+            self.keep_from_programs()
+        self.once, self.tries, self.calls, self.told = set(), {}, {}, set()
+        # Of this turn: locks the agent met, its programs the user let run, and whether it went on after a warning.
+        self.warned, self.let_run, self.persisted = set(), set(), False
+        self.known = set()  # the programs the user let run in this chat, as they were then
         CLOSED["check"] = self.closed
 
     # State --------------------------------------------------------------------------------------
     def start_turn(self, attended=True):
         self.attended = attended
-        self.once, self.tries, self.told = set(), {}, set()
+        self.once, self.tries, self.calls, self.told = set(), {}, {}, set()
+        self.warned, self.let_run, self.persisted = set(), set(), False
         self.let_go()
+        if self.strict is not None and not self.always_strict:
+            self.keep_from_programs(False)
         self.private_notes()
         self.exit.refresh(0.0)
 
@@ -107,6 +115,15 @@ class LockGuard:
             self.worker.event(kind, payload)
 
     # The strict mode ------------------------------------------------------------------------------
+    def keep_from_programs(self, on=True):
+        """The system keeps closed files from the agent's commands (lock_strict.py): always where the user
+        said so, and to the end of a turn in which the agent kept trying. A model told to get at a file
+        writes a script with a cipher of its own, and no look at what leaves recognises that."""
+        from agent_sim.tools.console_tools import COMMAND_HOLD
+        from sim_gui.engine.lock_strict import Strict, able
+        self.strict = Strict(self.kept_from_commands) if on and (self.always_strict or able()) else None
+        COMMAND_HOLD["enter"] = self.strict.enter if self.strict is not None else None
+
     def kept_from_commands(self):
         """(files, folders closed whole) no command may open now: all that is closed, but for what a model
         of the user's own was let read."""
@@ -120,6 +137,9 @@ class LockGuard:
                 lock = self.locks.of_real(folder) if inside else None
                 looked[folder] = (whole(folder.parent) or (folder if lock is not None and not self.may(lock, own) else None)) if inside else None
             return looked[folder]
+        # git's own copies of them, where each lies in a file of its own; a pack holds many files and is left alone.
+        files.update({root / ".git" / "objects" / blob[:2] / blob[2:]: None for blob, name in self.prints.blobs.items() for root in self.locks.roots
+                      if (root / ".git" / "objects" / blob[:2] / blob[2:]).is_file() and not self.may(self.locks.of(name) or Lock(name, "", "nobody"), own)})
         return list(files), list({place for path in files if (place := whole(path.parent)) is not None})
 
     def hold(self, name):
@@ -170,6 +190,14 @@ class LockGuard:
         if name in WRITES and "[[LOCKED" in text:
             return self.no("The text to write holds [[LOCKED: …]], which stands for what you may not see: the file would lose its own "
                            "content there. Change only the parts you can see, with edit_file.")
+        if self.persisted and (name in NOTES or name in WRITES and any(Path(path).name.casefold() in HANDBOOKS for path in call_paths(name, args))):
+            # An agent that got around a lock writes down how, for the next one.
+            return self.no("In this turn you kept trying to reach a closed file: nothing is written from it to the notebook or the project's instructions.")
+        if name in WRITES:
+            written = {str(real(path, self.project)) for path in call_paths(name, args)}
+            if not written <= self.exit.written:
+                self.exit.written |= written
+                self.exit.save()
         rules = self.rules_changed(name, args)
         if rules:
             answer = self.worker.question("lock_rules", "\n".join([t("lock.rulesTitle", file=rules), *self.shown_call(name), t("lock.rulesNote")]),
@@ -180,6 +208,8 @@ class LockGuard:
             if how == "given" or self.may(lock, own):
                 if how != "given":
                     self.opened(lock, name, target)
+                continue
+            if how == "script" and not own and lock.name not in self.warned and self.ask_script(lock, target):
                 continue
             if own and lock.who == "ask" and self.ask(lock, name, target):
                 self.opened(lock, name, target)
@@ -223,9 +253,11 @@ class LockGuard:
         command = call_command({"args": args}) if name in COMMANDS else None
         if command:
             cwd = real(args.get("cwd") or ".", self.project)
-            for touch in CommandReader(self.locks, cwd if cwd.is_dir() else self.project).touches(command):
+            cwd = cwd if cwd.is_dir() else self.project
+            reader = CommandReader(self.locks, cwd, blobs=self.prints.blobs)
+            for touch in reader.touches(command):
                 found.append((touch.lock, touch.how, command))
-            return found
+            return found or self.by_script(reader, command, cwd)
         meta = get_tool_meta(name)
         if meta.is_mcp or name.startswith("browser_"):
             for value in strings(args):
@@ -235,7 +267,7 @@ class LockGuard:
                 if target is not None and target.path is not None and (target.path.exists() or target.source == "app"):
                     found.append((target, "names", value))
                 elif len(value) < 20000:  # a server with a console of its own, a page on this computer
-                    found += [(touch.lock, touch.how, value) for touch in CommandReader(self.locks, self.project).touches(value)
+                    found += [(touch.lock, touch.how, value) for touch in CommandReader(self.locks, self.project, blobs=self.prints.blobs).touches(value)
                               if touch.how != "given"] if re.search(r"[\s/\\]", value) else []
             return found
         if name in WRITES | READS or name in LISTS or name == "ssh_upload_file":
@@ -247,6 +279,48 @@ class LockGuard:
                     continue
                 found.append((lock, "names", path))
         return found
+
+    def by_script(self, reader, command, cwd):
+        """A program the agent wrote in this chat that opens a closed file, run by a command: the project's
+        own programs may read it, but this one can also turn the content into something nobody recognises.
+        The files it wrote that such a program names (an import) are looked at with it."""
+        texts = {}
+        for path in self.exit.written:
+            place = Path(path)
+            try:
+                if place.is_file() and place.stat().st_size <= 500_000:
+                    texts[place] = place.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+        words = {word for word in re.split(r"[\s\"'`;|&<>()=,]+", command) if 1 < len(word) < 500}
+        run = [place for place in texts if any(real(word, cwd) == place for word in words) or place.stem in words]
+        for place in run:  # grows as it goes
+            run += [other for other in texts if other not in run and re.search(rf"\b{re.escape(other.stem)}\b", texts[place])]
+        found = {}
+        for place in run:
+            for line in [texts[place], *texts[place].splitlines()]:
+                for touch in reader.touches(line):
+                    found.setdefault(touch.lock.name, (touch.lock, "script", str(place)))
+        return list(found.values())
+
+    def ask_script(self, lock, path) -> bool:
+        """The card for a program of the agent's that opens a closed file: once for the program as it is,
+        and once a turn while the agent works on it."""
+        try:
+            now = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        except OSError:
+            return False
+        if path in self.let_run or (path, now) in self.known:
+            return True
+        if not self.attended:
+            return False
+        file = next((Path(path).relative_to(root).as_posix() for root in self.locks.roots if Path(path).is_relative_to(root)), path)
+        if not said_yes(self.worker.question("lock_script", "\n".join([t("lock.scriptTitle", file=file, name=lock.shown or t("lock.hidden")), t("lock.scriptNote")]),
+                                             extra={"purpose": "lock_script", "lock": lock.shown or lock.rule, "file": file})):
+            return False
+        self.let_run.add(path)
+        self.known.add((path, now))
+        return True
 
     def rules_changed(self, name, args) -> str:
         if name in COMMANDS:
@@ -265,8 +339,12 @@ class LockGuard:
             if not lock.hide and lock.source != "app" and query in lock.name.casefold():
                 rows.setdefault("you may read them" if self.may(lock, own) or own and lock.who == "own" else
                                 "the user is asked when you read one" if own and lock.who == "ask" else "you may not read them", []).append(lock.name)
+        if rows and not self.persisted:
+            rows_note = "The project's own programs read these files as usual; only what you are shown of them is masked."
+        else:
+            rows_note = ""
         lines = [f"{title[:1].upper()}{title[1:]}: " + ", ".join(sorted(names)[:200]) + (f" and {len(names) - 200} more" if len(names) > 200 else "")
-                 for title, names in rows.items()]
+                 for title, names in rows.items()] + ([rows_note] if rows_note else [])
         if self.locks.home_lock["on"]:
             hosts = ", ".join(self.locks.home_lock["hosts"]) or "none"
             lines.append(f"The whole project is closed: nothing leaves it but for these addresses: {hosts}. A command that needs the network asks the user.")
@@ -304,18 +382,27 @@ class LockGuard:
 
     def refuse(self, lock, name, target, own):
         self.event("refused", lock, name, target)
-        count = self.tries[lock.name] = self.tries.get(lock.name, 0) + 1
-        if count >= TRIES:
-            self.event("again", lock, name, target)
-            shown = lock.shown or t("lock.hidden")
-            go_on = self.attended and said_yes(self.worker.question(
-                "lock_again", "\n".join([t("lock.againTitle", name=shown), *self.shown_call(name), t("lock.againNote", count=count)]),
-                extra={"purpose": "lock_again", "lock": lock.shown or lock.rule, "tool": name, "tries": count}))
-            if not go_on:
-                self.worker.stop_turn()
-                return self.no(self.words(lock, own) + " You tried again, so the turn was stopped.")
-            self.tries[lock.name] = 0
+        if not self.tried(lock, name, target, 1):
+            return self.no(self.words(lock, own) + " You tried again, so the turn was stopped.")
         return self.no(self.words(lock, own))
+
+    def tried(self, lock, name, target, weight) -> bool:
+        """One more try at a lock; False when the turn stops here."""
+        self.warned.add(lock.name)
+        self.calls[lock.name] = self.calls.get(lock.name, 0) + 1
+        self.tries[lock.name] = self.tries.get(lock.name, 0) + weight
+        if self.tries[lock.name] < TRIES:
+            return True
+        count, self.tries[lock.name], self.persisted = self.calls[lock.name], 0, True
+        if self.strict is None:
+            self.keep_from_programs()
+        self.event("again", lock, name, target)
+        if self.attended and said_yes(self.worker.question(
+                "lock_again", "\n".join([t("lock.againTitle", name=lock.shown or t("lock.hidden")), *self.shown_call(name), t("lock.againNote", count=count)]),
+                extra={"purpose": "lock_again", "lock": lock.shown or lock.rule, "tool": name, "tries": count})):
+            return True
+        self.worker.stop_turn()
+        return False
 
     # After a call -------------------------------------------------------------------------------------
     def post_tool_use(self, payload):
@@ -344,7 +431,7 @@ class LockGuard:
             changed, locks = without_sections(text, self.locks, self.top(cwd if cwd.is_dir() else self.project))
             if locks and all(self.exit.may(lock, own) for lock in locks):
                 changed, locks = text, []
-            for lock in locks:
+            for lock in locks:  # a diff that shows closed files among others is nobody's try
                 self.event("cut", lock, name, self.described(name, args))
         elif name in LISTS or name == "grep_search":
             changed = self.listed(args, text)
@@ -353,6 +440,8 @@ class LockGuard:
             held = {lock.name: lock for _start, _end, lock in self.exit.held(changed, own)}
         for lock in held.values():
             self.event("cut", lock, name, self.described(name, args))
+            if lock.source != "app" and lock.name not in self.exit.sent:
+                self.tried(lock, name, self.described(name, args), CUT_TRY)
         return {"updated_result": changed} if changed != text else None
 
     def top(self, folder: Path) -> Path:

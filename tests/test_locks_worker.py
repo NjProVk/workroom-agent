@@ -132,3 +132,25 @@ def test_requests_are_the_same_with_nothing_closed(tmp_path, api):
         sent.append(re.sub(r"duration: [\d.]+s", "duration", body))
     assert PHRASE not in sent[0] and "read from the environment" in sent[0]
     assert sent[0] == sent[1]
+
+
+def test_a_request_held_back_is_not_tried_again(tmp_path, api):
+    """The client's library calls it a lost connection, which is asked again four times over half a minute."""
+    api.main_script = moves(("read_file", {"path": ".env"}))
+    client = start(tmp_path, api, cloud=False)
+    try:
+        client.send(type="send", text="Read it", planning=False)
+        finish(client, "y")
+    finally:
+        client.close()
+    api.requests.clear()
+    (tmp_path / "project" / "more").mkdir()
+    again = Client(tmp_path, api, mode="agent", runtime=tmp_path / "data" / "runtime" / "chat1", permission="bypassPermissions", extra_options={
+        "locks_enabled": True, "locks_servers": {f"127.0.0.1:{api.server_port}": "cloud"}})
+    try:
+        again.send(type="send", text="Go on", planning=False)
+        with pytest.raises(AssertionError, match="read files closed to cloud models"):
+            finish(again)
+        assert not api.requests and not [event for event in again.seen if event["type"] == "notice"]
+    finally:
+        again.close()
