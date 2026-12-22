@@ -12311,7 +12311,6 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   align-items: flex-start;
   gap: 8px;
   max-width: 100%;
-  margin-inline-start: -8px;
   padding: 5px 8px;
   border: 0;
   border-radius: 8px;
@@ -12603,7 +12602,6 @@ button.facts-row:hover small {
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  margin-inline-start: -8px;
   padding: 5px 8px;
   border-radius: 8px;
   list-style: none;
@@ -12639,6 +12637,13 @@ button.facts-row:hover small {
 .advice-row > summary:hover .advice-price,
 button.facts-head:hover {
   color: var(--ink);
+}
+.advice-body > :first-child {
+  margin-top: 0;
+}
+.advice-body > :last-child,
+.advice-body > :last-child > li:last-child {
+  margin-bottom: 0;
 }
 .advice-body {
   margin-top: 6px;

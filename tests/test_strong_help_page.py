@@ -118,6 +118,10 @@ def test_the_advice_is_a_folded_row_with_its_price(page):  # noqa: F811
     expect(row.locator('.advice-body ol li')).to_have_text("Then run it.")
     look = "(node) => { const style = getComputedStyle(node); return [style.fontFamily, style.color]; }"
     assert row.locator('.advice-body p').evaluate(look) == page.locator('[data-message="a"] .markdown p').evaluate(look)  # words, not a log
+    # The row and the box under it begin at one line, and the text has as much room under it as over it.
+    edges = row.evaluate("""(node) => { const at = (selector) => node.querySelector(selector).getBoundingClientRect(), box = at('.advice-body');
+      return [at('summary').left - box.left, at('.advice-body > :first-child').top - box.top, box.bottom - at('.advice-body > :last-child').bottom]; }""")
+    assert abs(edges[0]) < 1 and abs(edges[1] - edges[2]) < 2, edges
     # Not the user's message: nothing to edit, delete or take back.
     expect(row.locator('.message-actions button:visible')).to_have_count(0)
     second = page.locator('[data-message="adv2"]')

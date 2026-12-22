@@ -120,6 +120,7 @@ def test_the_details_lead_to_each_call(page):  # noqa: F811
     head.click()
     expect(head).to_have_attribute("aria-expanded", "true")
     body = page.locator('.facts-body')
+    assert abs(head.bounding_box()["x"] - body.bounding_box()["x"]) < 1  # the line and its box begin at one place
     expect(body.locator('h5')).to_have_text(["Правки: 2", "Проверки по порядку", "Не выполнено", "Работает в фоне", "Названо в ответе, но не запускалось в этом ходе"])
     expect(body.locator('.facts-row')).to_have_text([
         re.compile(r"src/parser\.py"), re.compile(r"README\.md\s*документ"), re.compile(r"src/<b>\.py\s*командой ruff format"),

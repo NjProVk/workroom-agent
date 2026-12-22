@@ -34,6 +34,14 @@ All notable changes to Workroom Agent are listed here. The format follows
   agent to check or to fix, and a switch of its own tells the agent by itself, once for a message.
   Your own check commands can be named, for one project too. Channels, webhook answers (`facts`) and
   a scheme's blocks show the same line. No model is asked.
+- Settings → Experimental, “Help of a stronger model” (off). When the app's own record says that the
+  chat's model is stuck (a check that failed three times with changes in between, five failed calls in
+  a row, the loop guard, a project check with no fixes left, a goal that stands still), a card offers to
+  ask another model: whom, why, about what it costs, and the exact text that would leave, a short
+  summary without secrets. The advice is added at the end of the chat, so the server keeps its cache.
+  It may be asked by itself within ceilings per chat, day and month; they hold for the paid models the
+  agent calls (`call_model`) too. The agent can ask with `ask_stronger_model`, the user from the chat's
+  menu; what other models cost is in the chat's cost and in the statistics.
 - The README says how to check a release file's build provenance (`gh attestation verify`).
 
 ### Fixed
