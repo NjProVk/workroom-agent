@@ -338,6 +338,18 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
     return {"text": final, "tokens": tokens(final), "hidden": {name: value for name, value in hide.found.items() if name in final}}
 
 
+# -- What the agent is told -------------------------------------------------------------------------
+
+GIVE_UP = """[From the app, not typed by the user: another model advised twice on this task, and the work is stuck again. Stop trying \
+variations. Tell the user plainly what you tried, what still does not work, what you think the cause is, and what you need from them.]"""
+
+
+def told(advice) -> str:
+    return (f"[Advice from another model, {advice['name']}, not typed by the user. The app asked it because {why(advice['sign'])}. It saw "
+            "only a short summary, not this chat or the project, so weigh it against what you know, then act on what fits and check the "
+            "result." + (" Its answer was cut off at its end." if advice["cut"] else "") + f"]\n\n<advice>\n{advice['text']}\n</advice>")
+
+
 # -- The way out ------------------------------------------------------------------------------------
 
 class NoAdvice(Exception):

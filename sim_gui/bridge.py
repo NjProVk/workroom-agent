@@ -224,7 +224,7 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                "scheme_team", "turn_limit_enabled"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
-VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry")
+VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help")
 
 
 class WorkRunning(Exception):
@@ -282,7 +282,8 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
-    "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks", "library_mode", "library_embed_url", "library_embed_model",
+    "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
+    "strong_help_model", "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -366,6 +367,8 @@ class Bridge(QObject):
         # Settings -> Experimental: a project's check before the answer, its library, the phone page.
         from .answer_checks import AnswerChecks
         self.checks = AnswerChecks(self)
+        from .strong_help import StrongHelp
+        self.help = StrongHelp(self)
         from .library_hub import LibraryHub
         self.library = LibraryHub(self)
         # Engines on their way out (chat id -> process), and those started before they are needed.
@@ -491,6 +494,7 @@ class Bridge(QObject):
         self.slots.pop(sid, None)
         self.terminal_host.forget(sid)
         self.checks.forget(sid)
+        self.help.forget(sid)
         self.queue.chat_gone(sid)
         if sid in self.slot_recent:
             self.slot_recent.remove(sid)
@@ -1617,6 +1621,7 @@ class Bridge(QObject):
             elif method == "cancel":
                 session = self.session(args["id"])
                 process = self.processes.get(args["id"])
+                self.help.stopped(session)
                 if session["status"] == "idle" and session.get("retry"):
                     self.cancel_retry(session)
                     self.reply(identifier, {"withdrawn": False})
@@ -1638,6 +1643,8 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "goal":
                 self.reply(identifier, self.goal_action(args))
+            elif method == "help":
+                self.reply(identifier, self.help.action(args))
             elif method == "regenerate":
                 self.reply(identifier, self.regenerate(args))
             elif method == "variant":
@@ -2457,7 +2464,8 @@ class Bridge(QObject):
             if wait and (sent_with["images"] or sent_with["files"]):
                 self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
-                                        "images": images, "at": now(), **({"pending": True} if wait else {})})
+                                        "images": images, "at": now(), **({"pending": True} if wait else {}),
+                                        **({"automatic": True, "advice": args["advice"]} if args.get("advice") else {})})
             # Keep the running assistant as the final message so stream events append to its blocks.
             if len(session["messages"]) >= 2 and session["messages"][-2]["role"] == "assistant":
                 session["messages"][-2], session["messages"][-1] = session["messages"][-1], session["messages"][-2]
@@ -2470,6 +2478,7 @@ class Bridge(QObject):
             self.checks.forget(session["id"])
             session["check_fixes"] = 0
             session.pop("facts_sent", None)
+            self.help.user_wrote(session)
             if (session.get("check") or {}).get("status") == "running":
                 session.pop("check", None)
             if goal:
@@ -2490,6 +2499,7 @@ class Bridge(QObject):
                                         **({"goal": True} if args.get("goal") or goal else {}),
                                         **({"check": True} if args.get("check") else {}),
                                         **({"facts": True} if args.get("facts") else {}),
+                                        **({"advice": args["advice"]} if args.get("advice") else {}),
                                         **({"skill": skill["name"]} if skill else {}),
                                         **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
@@ -2879,6 +2889,8 @@ class Bridge(QObject):
             return
         if self.pending_steering.get(sid) or self.pending_background.get(sid):
             return  # the next turn starts anyway; the check comes when that one ends
+        if self.help.hold(session, lambda: self.goal_after_turn(sid)):
+            return  # advice of a stronger model starts the next turn
         if any(agent.get("status") == "running" for agent in (session.get("subagents") or {}).values()):
             # A subagent at work: its report starts a turn; the check waits for a turn after it. A command
             # in the background does not hold it: a server never ends, and the judge is told it runs.
@@ -2947,6 +2959,17 @@ class Bridge(QObject):
             return
         goal["unknown"] = goal.get("unknown", 0) + 1 if verdict == "unknown" else 0
         self.note_on_answer(session, "goalNotYet" if verdict != "unknown" else "goalUnclear", reason)
+        if verdict == "not_met" and session["status"] == "idle" \
+                and self.help.goal_missed(session, goal, reason, lambda: self.goal_next(session, goal, reason)):
+            self.mark(session, True)
+            return
+        self.goal_next(session, goal, reason)
+
+    def goal_next(self, session, goal, reason):
+        """The goal is not met yet: another turn toward it, unless it stands still or its turns are spent."""
+        sid = session["id"]
+        if session.get("goal") is not goal or goal.get("paused"):
+            return
         values = self.settings.values
         limit = int(values.get("goal_max_turns", 30) or 0)
         if session["status"] != "idle":
@@ -4267,6 +4290,9 @@ class Bridge(QObject):
         if event["type"] == "notify_send":
             self.notification_request(session, event.get("payload") or {})
             return
+        if event["type"] in {"strong_help", "model_budget", "model_spent"}:
+            self.help.request(session, event)
+            return
         if event["type"] in {"library_search", "library_read", "library_list"}:
             self.library.request(session, event)
             return
@@ -4437,6 +4463,10 @@ class Bridge(QObject):
         started = (session.get("stats") or {}).get("turn_started")
         died = event["type"] == "worker_exit" and session["status"] in {"running", "waiting", "starting"}
         apply_event(session, event)
+        if event["type"] == "tool_result" and session["messages"]:
+            self.help.tool_done(session, next((block for block in reversed(session["messages"][-1].get("blocks") or []) if block["type"] == "tool"), {}))
+        if event["type"] == "question" and (event.get("payload") or {}).get("source") == "loop_guard":
+            self.help.loop(session)
         if died:
             self.lost_turn(session, started)
         if event["type"] == "subagent_status" and (session.get("goal") or {}).get("waiting"):
@@ -4502,7 +4532,7 @@ class Bridge(QObject):
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
             # The project's check runs first (Settings -> Experimental): the turn is over when it
             # passes, or when the fixes it allows are spent.
-            if not self.checks.begin(session) and not self.facts_back(session):
+            if not self.checks.begin(session) and not self.facts_back(session) and not self.help.turn_ends(session):
                 self.turn_done(identifier)
         if event["type"] == "question_resolved":
             self.queue.chat_resolved(identifier)
@@ -4734,7 +4764,8 @@ class Bridge(QObject):
         if not self.settings.values.get("stats_page", True):
             raise ValueError("Statistics are switched off in Settings")
         return chat_stats_service.compute(list(self.sessions.values()), int(args.get("days") or 30),
-                                          day=str(args.get("day") or "")[:10] or None)
+                                          day=str(args.get("day") or "")[:10] or None,
+                                          advice=[row for row in self.help.book.rows if row.get("kind") == "help"])
 
     def what_if(self, args):
         """The requests of a chat, of a project's chats or of all of them, counted for other prices

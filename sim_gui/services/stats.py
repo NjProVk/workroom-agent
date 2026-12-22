@@ -59,9 +59,10 @@ def cache_of(usage):
     return 0, 0
 
 
-def compute(sessions, days=30, today=None, top=10, day=None):
+def compute(sessions, days=30, today=None, top=10, day=None, advice=()):
     """day: one day of the period (YYYY-MM-DD): the totals, models, longest turns and chats
-    count that day only; the bars still show every day."""
+    count that day only; the bars still show every day. advice: what a stronger model was asked
+    (services/spending.py), a line of its own: the chats' answers do not have it in their price."""
     days = max(1, min(366, int(days or 30)))
     local = (today or datetime.now().astimezone()).astimezone()
     start = (local - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -129,6 +130,23 @@ def compute(sessions, days=30, today=None, top=10, day=None):
             counted = True
         if counted:
             total["chats"] += 1
+    asked = {"calls": 0, "read": 0, "written": 0, "cost": 0.0}
+    for row in advice:
+        moment = when(row.get("at"))
+        if moment is None or moment.astimezone() < start:
+            continue
+        key, cost = moment.astimezone().date().isoformat(), float(row.get("cost") or 0)
+        if key in by_day:
+            by_day[key]["cost"] += cost
+        if day and key != day:
+            continue
+        asked["calls"] += 1
+        asked["read"] += int(row.get("read") or 0)
+        asked["written"] += int(row.get("written") or 0)
+        asked["cost"] = round(asked["cost"] + cost, 6)
+        total["cost"] += cost
+    if asked["calls"]:
+        total["advice"] = asked
     for row in [total, *by_day.values(), *by_model.values(), *by_chat.values()]:
         row["seconds"] = round(row["seconds"], 1)
         row["cost"] = round(row["cost"], 6)

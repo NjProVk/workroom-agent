@@ -29,7 +29,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "schedules",
          # What decides whether the agent asks first: the user sets it on this computer.
          "permission_mode", "permission_allow", "permission_ask", "permission_deny", "external_access_mode",
-         "subagents_permission_mode", "hunk_review_full_access",
+         "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode",
          # The addresses of this computer's own network the agent may reach.
          "web_allow_hosts"}
 

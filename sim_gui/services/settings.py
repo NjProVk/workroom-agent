@@ -255,6 +255,11 @@ DEFAULTS = {
     # Experimental: a line under an answer with what the app itself recorded of its turn (turn_facts.py);
     # the agent told once that its edits were not checked; the user's own check commands, one per line.
     "turn_facts": False, "turn_facts_return": False, "turn_facts_checks": "",
+    # Experimental: a stronger model of Other models (its id) asked when the chat's own is stuck
+    # (sim_gui/strong_help.py). mode: "ask" the user each time, "auto" within the ceilings, "button" only.
+    # The ceilings are in dollars, 0 is none; calls: a day, for a model whose price is not known.
+    "strong_help": False, "strong_help_model": "", "strong_help_mode": "ask",
+    "strong_help_chat_limit": 0.5, "strong_help_day_limit": 2.0, "strong_help_month_limit": 10.0, "strong_help_calls": 10,
     # Experimental: a project's documents the agent answers from, naming the page. Searched by
     # "words" (no model), by "meaning" (vectors from the embeddings address below) or "both".
     "project_library": False, "library_mode": "words", "library_embed_url": "", "library_embed_model": "",
@@ -735,6 +740,17 @@ class Settings:
         from sim_gui import answer_checks
         candidate["answer_checks"] = answer_checks.clean(candidate["answer_checks"])
         candidate["turn_facts_checks"] = str(candidate["turn_facts_checks"] or "")[:10000]
+        if candidate["strong_help_mode"] not in {"ask", "auto", "button"}:
+            raise ValueError("Help of a stronger model: unknown mode")
+        for key, most in (("strong_help_chat_limit", 10000), ("strong_help_day_limit", 10000), ("strong_help_month_limit", 10000),
+                          ("strong_help_calls", 1000)):
+            try:
+                value = float(candidate[key] or 0)
+            except (TypeError, ValueError):
+                value = -1
+            if not 0 <= value <= most:
+                raise ValueError(f"Help of a stronger model: a ceiling is a number from 0 to {most}")
+            candidate[key] = int(value) if key == "strong_help_calls" else value
         candidate["library_embed_url"] = str(candidate["library_embed_url"] or "").strip()
         if candidate["library_embed_url"] and (urlparse(candidate["library_embed_url"]).scheme not in {"http", "https"}
                                                or not urlparse(candidate["library_embed_url"]).netloc):

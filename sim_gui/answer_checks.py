@@ -296,6 +296,8 @@ class AnswerChecks:
                 self.bridge.note_on_answer(session, "checkNotSent", str(exc)[:300])
         session["check_fixes"] = 0
         self.bridge.mark(session, True)
+        if not ok and not skipped and self.bridge.help.check_failed(session, failed, check["attempts"]):
+            return  # a stronger model is asked first (sim_gui/strong_help.py)
         self.bridge.turn_done(sid)
 
     def forget(self, sid):
