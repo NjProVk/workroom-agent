@@ -21,12 +21,16 @@ from urllib.parse import urlsplit
 from .. import model_catalog
 from ..proxy_relay import loopback
 from ..secrets import forget_key, protect, unprotect
-from . import engines, gguf, hardware, models, profile, trial
+from . import belongings, engines, gguf, hardware, models, profile, trial
+from .belongings import intact, same
 from .downloads import SPARE, Control, Stopped, Trouble, Web, download, inside, part_of, settle, unpack
 
 TOKEN = "hugging-face-token"
 UNPACKED = 2.5  # an unpacked engine, as many times its archives (b13368: 1.3 for CUDA to 2.6 for Vulkan)
-EMPTY = {"engines_dir": "", "models_dir": "", "mirror": "", "table": "", "job": None}
+OLLAMA = "workroom-ollama"  # where Ollama keeps what the app has it fetch: "ollama" may be the user's own
+# brought: the models downloaded, each {"name", "root", "main", "vision", "table", "files": [{"path", "size"}]}
+# (Ollama's: {"root", "folder"}); homes: the engines' folders; moving: a move that has not ended.
+EMPTY = {"engines_dir": "", "models_dir": "", "mirror": "", "table": "", "job": None, "brought": [], "homes": [], "moving": None}
 
 
 class OwnModel:
@@ -46,9 +50,13 @@ class OwnModel:
         self.releases: dict = {}  # (engine, version) -> its files, as GitHub listed them
         self.looked: dict = {}  # repository -> its row, as models.repository() read it
         try:
-            self.state = {**EMPTY, **json.loads(self.path.read_text(encoding="utf-8"))}
+            self.state = {**copy.deepcopy(EMPTY), **json.loads(self.path.read_text(encoding="utf-8"))}
         except (OSError, ValueError, TypeError):
-            self.state = dict(EMPTY)
+            self.state = copy.deepcopy(EMPTY)
+        if self.state["moving"]:  # the app ended in the middle of a move
+            belongings.put_back([(Path(old), Path(new)) for old, new in self.state["moving"]["pairs"]], self.state["moving"]["stop"])
+            self.state["moving"] = None
+            self.keep()
         job = self.state["job"]
         if job and job["state"] == "running":
             job.update(state="paused", interrupted=True)  # the app was closed: nothing goes on without a press
@@ -86,7 +94,7 @@ class OwnModel:
             for name in ("engines_dir", "models_dir"):
                 if name in values:
                     folder = str(values[name] or "").strip()
-                    if folder and not Path(folder).is_absolute():
+                    if folder and (not Path(folder).is_absolute() or Path(folder).is_file()):
                         raise Trouble("folder", folder)
                     self.state[name] = folder
             if "mirror" in values:
@@ -133,11 +141,11 @@ class OwnModel:
         here, and what would be downloaded otherwise. folders: where the profiles' models are."""
         computer, places = self.computer(), self.folders()
         memory = models.budget(computer)
-        installed = engines.installed(places["engines"])
+        installed = self.engines()
         found = [{"engine": row["engine"], "program": row["program"]} for row in installed] + [
             {"engine": name, "program": path} for name in ("llamacpp", "koboldcpp", "ollama", "lmstudio", "strata")
                  for path in model_catalog.find_programs(name)["found"][:1]]
-        roots = [Path(places["models"]), *model_catalog.model_roots(list(folders))]
+        roots = [Path(places["models"]), *model_catalog.model_roots([*folders, *(row["value"] for row in self.brought())])]
         engine = self.engine_for(computer)
         # Ollama found is offered beside, not first: its library has fewer models to choose from.
         here = next((row for name in ("llamacpp", "koboldcpp") for row in found if row["engine"] == name), None)
@@ -235,7 +243,7 @@ class OwnModel:
 
         choice: "engine" and either "program" (one that is here) or "build" (with "version", one that
         versions() listed, or "archive" {"url", "sha256"} of the user's own); and either
-        "file" (a model that is here, with "vision_file") or "model" (an id of the table, or
+        "file" (a model that is here, with "vision_file" and "table_file") or "model" (an id of the table, or
         "repo" for one that look() read) with "model_build" and "vision". "only": "engine" leaves the model
         out: another version of an engine that is in use."""
         computer, places = self.computer(), self.folders()
@@ -250,7 +258,8 @@ class OwnModel:
         elif not Path(made["program"]).is_file():
             raise Trouble("gone", made["program"])
         memory = models.budget(computer)
-        card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "", "table": "", "need": 0,
+        card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "",
+                "table": str(choice.get("table_file") or ""), "need": 0,
                 "memory": "processor" if made["build"] == "cpu" else memory["kind"]}
         if choice.get("only") == "engine":
             pass
@@ -298,10 +307,12 @@ class OwnModel:
             files = engines.release_files(engine, release["version"], row, release["assets"])
         home = Path(folder) / engines.folder_name(engine, made["version"], made["build"])
         made["folder"] = str(home)
-        ready = next((row for row in engines.installed(folder) if Path(row["folder"]) == home), None)
+        ready = next((row for row in self.engines(folder) if same(Path(row["folder"]).name, home.name)), None)
         if ready:
-            made["program"] = ready["program"]
+            made.update(program=ready["program"], folder=ready["folder"])
             return []
+        if not engines.vacant(home):
+            raise Trouble("taken", str(home))
         return [{"kind": "engine", "target": str(Path(folder) / ".downloads" / f"{home.name}-{file['name']}"), **file} for file in files]
 
     def model_items(self, engine, choice, memory, folder, card) -> list[dict]:
@@ -324,7 +335,7 @@ class OwnModel:
             # Its registry packs the model anew: the size is near, not exact.
             size = models.size_of(own, own["builds"][0]) if own else models.size_of(model, build)
             return [{"kind": "pull", "url": "https://registry.ollama.ai" if own else "https://hf.co", "name": name,
-                     "target": str(Path(folder) / "ollama"), "size": size, "sha256": ""}]
+                     "target": str(Path(folder) / OLLAMA), "size": size, "sha256": ""}]
         if card["memory"] == "processor":
             memory = {**memory, "kind": "processor"}
         verdict = models.judge(model, build, memory)
@@ -332,6 +343,9 @@ class OwnModel:
         rows = models.files_of(model, build, self.hub(), vision=bool(sees))
         items = [{"kind": "model", "target": str(Path(folder) / inside(row["place"])), **{key: row[key] for key in ("url", "name", "size", "sha256")}}
                  for row in rows]
+        for item in items:
+            if Path(item["target"]).exists() and Path(item["target"]).stat().st_size != item["size"] and not self.owns(item["target"]):
+                raise Trouble("taken", item["target"])
         card.update(table=next((item["target"] for item, row in zip(items, rows) if row["ple"]), ""),
                     name=f"{model['name']} {build['name']}", file=items[0]["target"], sees=sees, vision=items[-1]["target"] if sees else "",
                     license=model.get("license", ""), license_url=model.get("license_url", ""))
@@ -387,16 +401,17 @@ class OwnModel:
     def start(self, plan: dict) -> dict:
         """The plan as it was shown, set going. One job at a time."""
         with self.lock:
-            if self.busy():
+            if self.busy() or self.state["moving"]:
                 raise Trouble("busy", (self.state["job"] or {}).get("model", {}).get("name", ""))
             short = next((row for row in self.disks(plan["items"], plan["folders"]) if row["short"]), None)
             if short:
                 raise Trouble("space", f"{short['folder']}|{short['need'] + SPARE - short['free']}")
-            old = self.state["job"]
+            old, before = self.state["job"], []
             if old and old["state"] != "ready":
+                before = [item["target"] for item in old["items"] if item.get("mine") and item.get("done")]
                 # What the job given up had fetched goes, but for what this one needs too.
                 self.clear(old, keep={path for item in plan["items"] for path in (Path(item["target"]), part_of(Path(item["target"]), item))})
-            items = [{**item, "mine": not Path(item["target"]).exists()} for item in plan["items"]]
+            items = [{**item, "mine": item["target"] in before or not Path(item["target"]).exists()} for item in plan["items"]]
             # Kept from now on: the roomiest disk may be another one tomorrow, and what is downloaded stays here.
             for kind in ("engines", "models"):
                 self.state[f"{kind}_dir"] = plan["folders"][kind]
@@ -409,7 +424,7 @@ class OwnModel:
             job = self.state["job"]
             if not job or job["state"] in ("running", "ready"):
                 return self.view()
-            if self.busy():
+            if self.busy() or self.state["moving"]:
                 raise Trouble("busy", job["model"]["name"])  # paused, and its last request has not ended yet
             job.update(state="running", error=None, interrupted=False)
             self.control = Control()
@@ -455,7 +470,8 @@ class OwnModel:
             if item["kind"] == "pull":
                 continue  # Ollama tidies its own folder
             target = Path(item["target"])
-            for path in [part_of(target, item)] + ([target] if item.get("mine") else []):
+            # Not finished, yet a file is there: another program has put it.
+            for path in [part_of(target, item)] + ([target] if item.get("mine") and item.get("done") else []):
                 if path not in keep:
                     try:
                         path.unlink(missing_ok=True)
@@ -497,6 +513,7 @@ class OwnModel:
             with self.web() as web:
                 self.fetch_engine(web, job, control)
                 self.fetch_model(web, job, control)
+                self.remember(job)
         except Stopped:
             state = "paused"
         except Trouble as trouble:
@@ -522,7 +539,7 @@ class OwnModel:
         token = self.token() if item["url"].startswith(models.HUB + "/") else ""
         if token:  # never kept with the job
             file["headers"] = models.bearer(models.HUB, token)
-        download(web, file, Path(item["target"]), control, self.progress)
+        download(web, file, Path(item["target"]), control, self.progress, replace=item["kind"] == "engine" or self.owns(item["target"]))
         self.came(item, Path(item["target"]).stat().st_size)
 
     def fetch_engine(self, web, job, control):
@@ -555,13 +572,18 @@ class OwnModel:
             inner = program.relative_to(fresh)
             engines.record(fresh, engine=made["engine"], version=made["version"], label=made.get("label", ""), build=made["build"], program=str(inner),
                            installed=time.time(), checked=bool(made.get("checked")))
-            if home.exists():
-                shutil.rmtree(home)
+            if engines.recorded(home):
+                engines.remove(home)
+            if home.is_dir() and not any(home.iterdir()):
+                home.rmdir()
+            if os.path.lexists(home):
+                raise Trouble("taken", str(home))
             settle(fresh, home)
         finally:
             shutil.rmtree(fresh, ignore_errors=True)
         with self.lock:
             made["program"] = str(home / inner)
+            self.state["homes"] = [folder for folder in self.state["homes"] if not same(folder, home)] + [str(home)]
             self.keep()
         for item in items:
             Path(item["target"]).unlink(missing_ok=True)
@@ -599,13 +621,60 @@ class OwnModel:
                             sees=card["sees"], folder=pulled, port=port, profiles=profiles)
 
     # -- What was downloaded, later --------------------------------------------------------------------
+    # The folders are the user's, with whatever else is in them: what is listed, moved and deleted is what
+    # the app has written down as its own, wherever it lies.
+    def remember(self, job) -> None:
+        """A finished download, written down: the files that came with it, not the ones it found there."""
+        items = [item for item in job["items"] if item["kind"] == "model"]
+        root, card = job["folders"]["models"], job["model"]
+        with self.lock:
+            rows = self.state["brought"]
+            for item in job["items"]:
+                if item["kind"] == "pull" and not any(same(row.get("folder", ""), item["target"]) for row in rows):
+                    rows.append({"root": root, "folder": item["target"]})
+            ours = [item for item in items if item["mine"] or self.owns(item["target"])]
+            parts = [item for item in items if models.SHARD.sub("", item["name"]) == models.SHARD.sub("", items[0]["name"])] if items else []
+            if any(item not in ours for item in parts):
+                ours = [item for item in ours if item not in parts]  # the user's model, whole now: its parts stay together
+            if ours:
+                rows[:] = [row for row in rows if not same(row.get("main", ""), card["file"])]
+                rows.append({"name": card["name"], "root": root, "main": card["file"], "vision": card["vision"], "table": card.get("table", ""),
+                             "files": [{"path": item["target"], "size": item["size"]} for item in ours]})
+            self.keep()
+
+    @staticmethod
+    def files_of(row) -> list[str]:
+        """The files of a download that are still there as they came, the model's own first."""
+        rows = [file["path"] for file in row.get("files") or [] if intact(file["path"], file["size"])]
+        return sorted(rows, key=lambda path: not same(path, row.get("main", "")))
+
+    def owns(self, path) -> bool:
+        return any(same(path, file) for row in self.state["brought"] for file in self.files_of(row))
+
+    def brought(self, running=()) -> list[dict]:
+        """The models downloaded, for the page. A part two of them share is counted once."""
+        rows, counted, root = [], set(), self.folders()["models"]
+        for row in self.state["brought"]:
+            files = self.files_of(row)
+            if not files:
+                continue
+            main = Path(files[0])
+            rows.append({"value": str(main), "label": models.SHARD.sub("", main.name).removesuffix(".gguf"),
+                         "size": sum(os.lstat(path).st_size for path in files if path not in counted),
+                         "where": main.parent.name if same(row["root"], root) else str(main.parent),
+                         "vision": row["vision"] if Path(row["vision"]).is_file() else "", "table": row["table"],
+                         "used": any(used(path, running) for path in files)})
+            counted.update(files)
+        return rows
+
+    def engines(self, folder="") -> list[dict]:
+        return engines.installed(folder or self.folders()["engines"], self.state["homes"])
+
     def shelf(self, running=()) -> dict:
         """For the page that manages it: engines with their versions, model files with sizes. running: the
         commands of the servers that run now; what they use is marked, and cannot be deleted."""
-        places = self.folders()
-        return {"folders": places, "places": hardware.places(),
-                "engines": [{**row, "used": used(row["folder"], running)} for row in engines.installed(places["engines"])],
-                "models": [{**row, "used": used(row["value"], running)} for row in model_catalog.gguf_files([Path(places["models"])])]}
+        return {"folders": self.folders(), "places": hardware.places(), "models": self.brought(running),
+                "engines": [{**row, "used": used(row["folder"], running)} for row in self.engines()]}
 
     def versions(self, engine: str) -> list[dict]:
         """The engine's versions on GitHub, each with the builds that run here."""
@@ -616,11 +685,15 @@ class OwnModel:
         return [row for row in rows if row["builds"]]
 
     def remove_engine(self, folder, running=()) -> None:
+        if not any(same(folder, row["folder"]) for row in self.engines()):
+            raise Trouble("not_ours", str(folder))
         if used(folder, running):
             raise Trouble("in_use", folder)
-        root = self.folders()["engines"]
-        engines.remove(root, folder)
-        self.tidy(root)
+        engines.remove(folder)
+        with self.lock:
+            self.state["homes"] = [home for home in self.state["homes"] if not same(home, folder)]
+            self.keep()
+        self.tidy(Path(folder).parent)
 
     @staticmethod
     def tidy(root):
@@ -633,73 +706,134 @@ class OwnModel:
                 pass
 
     def remove_model(self, path, running=()) -> int:
-        """A model with all its parts, from the app's own folder only; its vision part too, when no other
-        model is left beside it. Returns the bytes freed."""
-        root, path = Path(self.folders()["models"]).resolve(), Path(path).resolve()
-        if root not in path.parents or path.suffix.lower() != ".gguf" or not path.is_file():
+        """A model the app downloaded, with all its parts. A vision part or a table stays when another model
+        beside needs it, the app's or the user's own. Returns the bytes freed."""
+        row = next((row for row in self.state["brought"] if self.files_of(row) and same(self.files_of(row)[0], path)), None)
+        if row is None:
             raise Trouble("not_ours", str(path))
-        if used(str(path), running):
-            raise Trouble("in_use", path.name)
-        stem = models.SHARD.sub("", path.name)
-        gone = [file for file in path.parent.glob("*.gguf") if models.SHARD.sub("", file.name) == stem]
-        rest = [file for file in path.parent.glob("*.gguf") if file not in gone]
-        if all("mmproj" in file.name.lower() for file in rest):
-            gone += rest
-        freed = 0
-        for file in gone:
-            size = file.stat().st_size
-            file.unlink()
-            freed += size
-        folder = path.parent
-        while folder != root and not any(folder.iterdir()):
-            folder.rmdir()
-            folder = folder.parent
-        self.tidy(root)
+        others = [file for other in self.state["brought"] if other is not row for file in self.files_of(other)]
+        gone = []
+        for file in self.files_of(row):
+            aside = same(file, row["vision"]) or same(file, row["table"])
+            if not any(same(file, other) for other in others) and not (aside and self.foreign_beside(file)):
+                gone.append(file)
+        if any(used(file, running) for file in gone) or (self.busy() and any(same(file, item["target"]) for item in self.state["job"]["items"] for file in gone)):
+            raise Trouble("in_use", Path(path).name)
+        freed = belongings.drop(gone, row["root"])
+        with self.lock:
+            self.state["brought"].remove(row)
+            self.keep()
+        self.tidy(row["root"])
         return freed
 
-    def move(self, kind: str, folder, running=()) -> dict:
-        """The folder of engines or models to another place, whole: copied and compared by size, then the
-        old one deleted. Returns {"old", "new"} for the profiles that name it."""
-        if self.busy():
-            raise Trouble("busy", "")
-        old, new = Path(self.folders()[kind]).absolute(), Path(str(folder)).absolute()
-        if used(old, running):
-            raise Trouble("in_use", str(old))
-        if new == old or old in new.parents or new in old.parents:
-            raise Trouble("folder", str(new))
-        if new.exists() and any(new.iterdir()):
-            raise Trouble("not_empty", str(new))
-        if old.is_dir():
-            new.parent.mkdir(parents=True, exist_ok=True)
-            if old.stat().st_dev == new.parent.stat().st_dev:
-                if new.exists():
-                    new.rmdir()
-                settle(old, new)
-            else:
-                self.copy_over(old, new)
-        with self.lock:
-            self.state[f"{kind}_dir"] = str(new)
-            job = self.state["job"]
-            if job and job["state"] != "ready":
-                # Its files are named by the old place: chosen again, they are found where they are now.
-                job.update(state="failed", error={"key": "moved", "detail": str(new)})
-            self.keep()
-        return {"old": str(old), "new": str(new)}
+    def foreign_beside(self, file) -> bool:
+        """Whether a model of the user's own lies in the same folder."""
+        return any(not models.NOT_A_MODEL.search(path.name) and not self.owns(path) for path in Path(file).parent.glob("*.gguf"))
 
-    @staticmethod
-    def copy_over(old, new):
-        size = engines.size_of(old)
-        free = hardware.free_space(new)
-        if free < size + SPARE:
-            raise Trouble("space", f"{new}|{size + SPARE - free}")
+    def move(self, kind: str, folder, running=()) -> dict:
+        """What the app brought ("engines" or "models") to another folder, a stopped download with it; all
+        else in the old one stays. The new one may hold anything, but for files of the same names. Returns
+        {"pairs": [[old, new]]} for the profiles that name them."""
+        new = Path(str(folder or "").strip())
+        if not new.is_absolute() or new.is_file():
+            raise Trouble("folder", str(new))
+        if self.busy() or self.state["moving"]:
+            raise Trouble("busy", "")
+        files, folders = self.lying_about(kind)
+        ahead = [(Path(path), Path(root)) for path, root in self.still_to_come(kind)]
+        to = lambda path, root: new / path.relative_to(root)
+        pairs = {str(path): (path, to(path, root)) for path, root in files if not same(path, to(path, root))}
+        whole = {str(path): (path, to(path, root)) for path, root in folders if not same(path, to(path, root))}
+        if any(used(path, running) for path in [*pairs, *whole]):
+            raise Trouble("in_use", str(folder))
+        moves, stop = list(pairs.values()), belongings.standing(new)
+        belongings.check(moves)
+        self.state["moving"] = {"pairs": [[str(old), str(there)] for old, there in moves], "stop": str(stop)}
+        self.keep()
         try:
-            shutil.copytree(old, new, symlinks=True, dirs_exist_ok=True)
-            if engines.size_of(new) != size:
-                raise OSError("the copy is not whole")
-        except (OSError, shutil.Error) as error:
-            shutil.rmtree(new, ignore_errors=True)
-            raise Trouble("write", str(error)) from error
-        shutil.rmtree(old, ignore_errors=True)
+            copied = belongings.carry(moves, stop)
+        except Trouble:
+            self.state["moving"] = None
+            self.keep()
+            raise
+        with self.lock:
+            self.renamed(kind, new, {**pairs, **whole, **{str(path): (path, to(path, root)) for path, root in ahead}})
+            self.state["moving"] = None
+            self.keep()
+        for path in copied:
+            try:
+                path.unlink()
+            except OSError:
+                pass  # held by a program: a copy is left, and nothing is lost
+        for path, root in files:
+            belongings.prune(path.parent, root)
+            self.tidy(root)
+        # An engine's files are named by its folder; a model's by themselves, since its folder is not the app's.
+        return {"pairs": [[str(old), str(there)] for old, there in [*whole.values(), *(moves if kind == "models" else [])]]}
+
+    def lying_about(self, kind) -> tuple[list, list]:
+        """The app's files of this kind, and its folders that profiles name whole: [(path, the root it is under)]."""
+        files, folders, job = [], [], self.state["job"]
+        if kind == "engines":
+            for home in (Path(row["folder"]) for row in self.engines()):
+                files += [(path, home.parent) for path in engines.files_in(home)]
+                folders.append((home, home.parent))
+        else:
+            for row in self.state["brought"]:
+                files += [(Path(path), Path(row["root"])) for path in self.files_of(row)]
+                if row.get("folder"):
+                    folders.append((Path(row["folder"]), Path(row["root"])))
+        if job and job["state"] != "ready":
+            root = Path(job["folders"][kind])
+            for item in job["items"]:
+                target = Path(item["target"])
+                if (item["kind"] == "engine") != (kind == "engines"):
+                    continue
+                if item["kind"] == "pull":
+                    folders.append((target, root))
+                    continue
+                files += [(path, root) for path in (part_of(target, item), *([target] if item.get("done") and item.get("mine") else [])) if path.is_file()]
+        for folder, root in folders if kind == "models" else []:
+            files += [(path, root) for path in sorted(folder.rglob("*")) if path.is_file()]  # Ollama's: all of it came with the app
+        return files, folders
+
+    def still_to_come(self, kind) -> list:
+        """The places of a stopped job's files that are not there yet: they move with the rest."""
+        job = self.state["job"]
+        if not job or job["state"] == "ready":
+            return []
+        rows = [item["target"] for item in job["items"] if (item["kind"] == "engine") == (kind == "engines") and not item.get("done")]
+        if kind == "engines" and not job["engine"]["program"]:
+            rows.append(job["engine"]["folder"])
+        return [(path, job["folders"][kind]) for path in rows if path]
+
+    def renamed(self, kind, new: Path, moved: dict) -> None:
+        """Every path the app has written down, after a move."""
+        exact = {os.path.normcase(old): str(there) for old, (_path, there) in moved.items()}
+
+        def now(path):
+            for old, there in exact.items():
+                if os.path.normcase(path) == old:
+                    return there
+            for old, there in exact.items():  # a program in an engine's folder
+                if os.path.normcase(path).startswith(old + os.sep):
+                    return there + path[len(old):]
+            return path
+        self.state[f"{kind}_dir"] = str(new)
+        self.state["homes"] = [now(home) for home in self.state["homes"]]
+        for row in self.state["brought"] if kind == "models" else []:
+            row.update({key: now(row[key]) for key in ("main", "vision", "table", "folder") if key in row}, root=str(new))
+            for file in row.get("files") or []:
+                file["path"] = now(file["path"])
+        job = self.state["job"]
+        if job:
+            job["folders"][kind] = str(new)
+            job["engine"].update({key: now(job["engine"][key]) for key in ("program", "folder")})
+            job["model"].update({key: now(job["model"].get(key, "")) for key in ("file", "vision", "table")})
+            job["choice"].update({key: now(job["choice"][key]) for key in ("program", "file", "vision_file", "table_file") if job["choice"].get(key)})
+            job["choice"].pop(f"{kind}_dir", None)
+            for item in job["items"]:
+                item["target"] = now(item["target"])
 
 
 def used(path, running) -> bool:

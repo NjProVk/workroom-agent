@@ -238,7 +238,7 @@ window.OwnModel = (function ownModel() {
         acts.push(button("own-fresh-engine", t("ownFreshEngine"), "import", "primary"));
       } else if (trial) {
         acts.push(button("own-launch", t("ownStartAgain"), "refresh", "primary"));
-      } else if (!["moved", "no_program"].includes(error.key)) {
+      } else if (error.key !== "no_program") {
         acts.push(button("own-resume", t("ownResume"), "refresh", "primary"));
       }
       if (trial?.smaller) acts.push(button("own-smaller", put("ownSmaller", { name: trial.smaller.name, size: size(trial.smaller.size) }), "", "", `data-model="${escape(trial.smaller.model)}" data-build="${escape(trial.smaller.build)}"`));
@@ -503,10 +503,11 @@ window.OwnModel = (function ownModel() {
         return line(escape(name) + (item.used ? running : ""), `${buildName(item.build)} · ${size(item.size)}`, acts + (item.used ? "" : bin("own-remove-engine", item.folder, name, item.servers)));
       }).join("");
       const modelRows = models.map((item) => line(escape(item.label) + (item.used ? running : ""), [item.vision && t("ownSees"), size(item.size), item.where].filter(Boolean).join(" · "),
-        (item.used ? "" : button("own-run", t("launchStart"), "zap", "", `data-key="${escape(item.value)}" data-vision="${escape(item.vision || "")}"`)) +
+        (item.used ? "" : button("own-run", t("launchStart"), "zap", "", `data-key="${escape(item.value)}" data-vision="${escape(item.vision || "")}" data-table="${escape(item.table || "")}"`)) +
         `<button class="icon-button small" data-action="own-show" data-key="${escape(item.value)}" title="${escape(t("ownShowInFolder"))}" aria-label="${escape(t("ownShowInFolder") + ": " + item.label)}">${icon("folder")}</button>` +
         (item.used ? "" : bin("own-remove-model", item.value, item.label, item.servers)))).join("");
-      const folderRow = (kind, rows) => line(escape(folders[kind]), `${t("ownFolder_" + kind)} · ${size(sum(rows))}`, button("own-move", t("ownMove"), "", "", `data-key="${kind}"`));
+      const folderRow = (kind, rows) => line(escape(folders[kind]), `${t("ownFolder_" + kind)} · ${size(sum(rows))}`,
+        shelf.moving === kind ? spinner : shelf.moving || !rows.length ? "" : button("own-move", t("ownMove"), "", "", `data-key="${kind}"`));
       return `<section class="own-shelf"><div class="prompt-section-head"><h4>${escape(t("ownShelf"))}</h4><small>${escape(size(sum(engines) + sum(models)))}</small></div>` +
         (engineRows ? `<div class="own-card">${engineRows}</div>` : "") + (modelRows ? `<div class="own-card">${modelRows}</div>` : "") +
         `<div class="own-card">${folderRow("models", models)}${folderRow("engines", engines)}</div></section>`;
@@ -584,13 +585,18 @@ window.OwnModel = (function ownModel() {
       "own-show": (data) => call("show", { path: data.key }),
       "own-move": async (data) => {
         const path = await rpc("own_model_file", { kind: "folder", title: t("ownMove"), folder: shelf.data.folders[data.key] });
-        if (path && await ask({ title: put("ownMoveAsk", { folder: path }), yes: t("ownMove") })) shelf.data = await call("move", { kind: data.key, folder: path });
+        const whole = shelf.data[data.key].reduce((sum, item) => sum + item.size, 0);
+        if (!path || !await ask({ title: put("ownMoveAsk", { folder: path, size: size(whole) }), text: t("ownMoveHelp"), yes: t("ownMove"), danger: false })) return;
+        shelf.moving = data.key; // to another disk it takes minutes
+        renderSettings();
+        try { shelf.data = await call("move", { kind: data.key, folder: path }); } finally { shelf.moving = ""; }
+        if (view.data) view.data.folders = { ...shelf.data.folders };
       },
       "own-run": async (data) => {
         if (!view.data) await load();
         const choice = first() || {};
         for (const name of ["model", "model_build"]) delete choice[name];
-        await start({ ...choice, file: data.key, vision_file: data.vision });
+        await start({ ...choice, file: data.key, vision_file: data.vision, table_file: data.table });
         view.shown = true;
       },
     };

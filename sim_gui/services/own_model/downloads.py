@@ -174,9 +174,10 @@ def room(folder: Path, needed: int) -> None:
         raise Trouble("space", f"{folder}|{needed + SPARE - free}")
 
 
-def download(web: Web, file: dict, target: Path, control: Control, progress=None) -> Path:
+def download(web: Web, file: dict, target: Path, control: Control, progress=None, replace=False) -> Path:
     """file ({"url", "size", "sha256", "headers"}) at target. progress(state, bytes there) follows it:
-    "check" while what is there is read over, "load" as it grows, "wait" between tries."""
+    "check" while what is there is read over, "load" as it grows, "wait" between tries. Another file under
+    this name is somebody's: it is left alone, unless replace says it is the app's own."""
     import httpx
     tell = progress or (lambda state, done: None)
     size, wanted = int(file.get("size") or 0), str(file.get("sha256") or "").lower()
@@ -186,6 +187,8 @@ def download(web: Web, file: dict, target: Path, control: Control, progress=None
     if target.is_file() and wanted and (not size or target.stat().st_size == size):
         if digest_of(target, control, lambda done: tell("check", done)).hexdigest() == wanted:
             return target
+    if os.path.lexists(target) and not replace:
+        raise Trouble("taken", str(target))
     part, failures = part_of(target, file), 0
     digest, done = hashlib.sha256(), 0
     if part.is_file():
@@ -246,6 +249,8 @@ def download(web: Web, file: dict, target: Path, control: Control, progress=None
     if wanted and digest.hexdigest() != wanted:
         part.unlink(missing_ok=True)
         raise Trouble("digest", target.name)
+    if os.path.lexists(target) and not replace:  # it came while this one was on its way
+        raise Trouble("taken", str(target))
     settle(part, target)
     return target
 

@@ -8,9 +8,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 from pathlib import Path
 
+from .belongings import drop, intact
+from .downloads import Trouble, inside
 from .hardware import BLACKWELL, TURING, main_card, number
 
 GITHUB, API = "https://github.com", "https://api.github.com"
@@ -139,31 +140,53 @@ def program_in(folder: Path, engine: str) -> Path | None:
 
 
 def record(folder: Path, **values) -> None:
-    (folder / RECORD).write_text(json.dumps(values, ensure_ascii=False, indent=1), encoding="utf-8")
+    """What this folder is and every file of it: later only these are moved and deleted, since a model of
+    the user's own may well be put beside the program."""
+    files = [[path.relative_to(folder).as_posix(), os.lstat(path).st_size] for path in sorted(folder.rglob("*"))
+             if (path.is_symlink() or path.is_file()) and path != folder / RECORD]
+    (folder / RECORD).write_text(json.dumps({**values, "files": files}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def size_of(folder: Path) -> int:
-    return sum(path.stat().st_size for path in folder.rglob("*") if path.is_file() and not path.is_symlink())
+def recorded(folder: Path) -> dict | None:
+    try:
+        row = json.loads((folder / RECORD).read_text(encoding="utf-8"))
+        return row if row.get("engine") and isinstance(row.get("files"), list) else None
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
-def installed(root) -> list[dict]:
-    """The engines the app fetched into this folder, the newest installed first."""
+def files_in(folder: Path) -> list[Path]:
+    """The engine's own files that are there, its program first and the record last."""
+    row = recorded(folder) or {"files": []}
+    program = Path(str(row.get("program") or ""))
+    rows = [folder / inside(name) for name, size in row["files"] if intact(folder / inside(name), size)]
+    return sorted(rows, key=lambda path: path != folder / program) + ([folder / RECORD] if (folder / RECORD).is_file() else [])
+
+
+def installed(root, homes=()) -> list[dict]:
+    """The engines the app fetched, the newest installed first: in this folder, and in the homes it had
+    before the user chose another."""
+    folders = {os.path.normcase(str(mark.parent)): mark.parent for mark in (Path(root).glob(f"*/{RECORD}") if Path(root).is_dir() else [])}
+    folders |= {os.path.normcase(str(home)): Path(home) for home in homes if os.path.normcase(str(home)) not in folders}
     rows = []
-    for mark in Path(root).glob(f"*/{RECORD}") if Path(root).is_dir() else []:
-        try:
-            row = json.loads(mark.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        program = mark.parent / str(row.get("program") or "")
-        if row.get("engine") and program.is_file():
-            rows.append({**row, "program": str(program), "folder": str(mark.parent), "size": size_of(mark.parent)})
+    for folder in folders.values():
+        row = recorded(folder)
+        if row and (folder / str(row.get("program") or "")).is_file():
+            size = sum(os.lstat(path).st_size for path in files_in(folder)[:-1])
+            rows.append({**{key: value for key, value in row.items() if key != "files"}, "program": str(folder / row["program"]),
+                         "folder": str(folder), "size": size})
     return sorted(rows, key=lambda row: -float(row.get("installed") or 0))
 
 
-def remove(root, folder) -> None:
-    """An engine the app fetched, and only such: a folder right inside its own, with its record."""
-    root, folder = Path(root).resolve(), Path(folder).resolve()
-    if folder.parent != root or not (folder / RECORD).is_file():
-        raise ValueError("This is not an engine the app installed")
-    (folder / RECORD).unlink()  # first: a folder left half deleted is no engine any more
-    shutil.rmtree(folder)
+def vacant(folder: Path) -> bool:
+    """Whether an engine may be put here: nothing is there, or an engine of the app's own (a broken one is
+    fetched again)."""
+    return not os.path.lexists(folder) or recorded(folder) is not None or (folder.is_dir() and not any(folder.iterdir()))
+
+
+def remove(folder) -> None:
+    """An engine the app fetched; what else lies in its folder stays, and the folder with it."""
+    folder = Path(folder)
+    if recorded(folder) is None:
+        raise Trouble("not_ours", str(folder))
+    drop(files_in(folder), folder.parent)

@@ -64,9 +64,9 @@ class OwnModelHub(QObject):
             return {"trouble": {"key": trouble.key, "detail": trouble.detail}}
 
     def after(self, action, result):
-        """What only the window's own thread may do: the profiles that name a folder that moved."""
-        if action == "move" and "old" in (result or {}):
-            self.point(result["old"], result["new"])
+        """What only the window's own thread may do: the profiles that name what moved or went."""
+        if action == "move" and "pairs" in (result or {}):
+            self.point(*result["pairs"])
             return self.safely("shelf", {})
         if action in ("remove_engine", "remove_model") and "gone" in (result or {}):
             self.left_without(result["gone"], result["instead"])
@@ -77,7 +77,7 @@ class OwnModelHub(QObject):
         """A file or an engine was deleted: the servers that ran it run the other version, or go from the
         list (the page said so before), and a finished job made of it is over."""
         if instead:
-            self.point(gone, instead)
+            self.point((gone, instead))
         else:
             lost = {row["id"] for row in self.servers_of(gone)}
             if lost:
@@ -202,14 +202,14 @@ class OwnModelHub(QObject):
 
         from .services import workspace
         target = Path(str(args.get("path") or "")).resolve()
-        if Path(self.own.folders()["models"]).resolve() not in target.parents or not target.is_file():
+        if not self.own.owns(str(args.get("path") or "")):
             raise Trouble("gone", target.name)
         if not workspace.reveal(target):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.parent)))
         return True
 
     def do_move(self, args):
-        kind = args.get("kind") if args.get("kind") in ("engines", "models") else "models"
+        kind = "engines" if args.get("kind") == "engines" else "models"
         return self.own.move(kind, str(args.get("folder") or ""), self.running())
 
     def do_use_engine(self, args):
@@ -218,7 +218,7 @@ class OwnModelHub(QObject):
         chosen = next((row for row in shelf if row["folder"] == args.get("folder")), None)
         if chosen is None:
             raise Trouble("gone", str(args.get("folder") or ""))
-        changed = sum(self.point(row["folder"], chosen["folder"]) for row in shelf if row["engine"] == chosen["engine"] and row is not chosen)
+        changed = sum(self.point((row["folder"], chosen["folder"])) for row in shelf if row["engine"] == chosen["engine"] and row is not chosen)
         return {**self.own.shelf(self.running()), "changed": changed}
 
     # -- The agent's tools (Settings -> Experimental) ----------------------------------------------------
@@ -284,8 +284,11 @@ class OwnModelHub(QObject):
         return [f"{row['command']}\n{row.get('env') or ''}" for row in self.profiles()
                 if self.bridge.servers.state(row["id"])["state"] in ("starting", "ready")]
 
-    def point(self, old: str, new: str) -> int:
-        rows = profiles.repoint(self.profiles(), old, new)
+    def point(self, *pairs) -> int:
+        """The profiles that name these paths name the others: [(from, to)]. Returns how many changed."""
+        rows = self.profiles()
+        for old, new in pairs:
+            rows = profiles.repoint(rows, old, new)
         changed = sum(before != after for before, after in zip(self.profiles(), rows))
         if changed:
             self.bridge.settings.values["model_servers"] = model_servers.clean(rows)

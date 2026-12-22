@@ -9,7 +9,7 @@ import pytest
 
 from sim_gui.services import model_catalog
 from sim_gui.services.own_model import trial
-from test_own_model import BARE, ONLY, computer, gguf, head, sha, site, world  # noqa: F401 (fixtures)
+from test_own_model import BARE, ONLY, computer, gguf, head, sha, site, until, world  # noqa: F401 (fixtures)
 from test_qt_bridge import bridge_with_chat, spin_until
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -278,12 +278,36 @@ def test_what_was_downloaded_is_looked_after_in_settings(desk, tmp_path):
 
 
 def test_the_card_in_settings_keeps_its_button_after_something_is_deleted(desk, tmp_path):
-    gguf(tmp_path / "Мои модели" / "a" / "old.gguf")
+    own = desk.bridge.own_model.own
+    own.start(own.plan(desk.world.choice(program=str(gguf(tmp_path / "server.exe")))))
+    until(own, "ready")
+    own.forget()
+    gguf(tmp_path / "Мои модели" / "a" / "theirs.gguf")  # lies in the same folder, and is no download of the app
     desk.settings()
+    expect(desk.page.locator('[data-action="own-remove-model"]')).to_have_count(1)
     desk.page.locator('[data-action="own-remove-model"]').click()
     desk.page.locator('.settings-confirm [data-confirm="yes"]').click()
     expect(desk.page.locator(".own-shelf")).to_have_count(0)
     expect(desk.card().locator('[data-action="own-show-card"]')).to_be_visible()
+
+
+def test_a_move_names_what_goes_and_leaves_the_rest(desk, tmp_path):
+    page, folder = desk.page, tmp_path / "Мои модели"
+    gguf(folder / "a" / "theirs.gguf")
+    desk.settings()
+    page.locator('[data-action="own-show-card"]').click()
+    desk.card().locator('[data-action="own-start"]').click()
+    desk.spin(lambda: "работает" in desk.card().inner_text() and page.locator(".own-shelf .own-row").count() == 4)
+    page.evaluate("(path) => { window.__fixture.picked = path; }", str(tmp_path / "there"))
+    page.locator('[data-action="own-move"][data-key="models"]').click()
+    asked = page.locator(".settings-confirm")
+    expect(asked).to_contain_text(f"Перенести в {tmp_path / 'there'} скачанное приложением")
+    expect(asked).to_contain_text("Остальные файлы останутся на месте")
+    asked.locator('[data-confirm="yes"]').click()
+    expect(page.locator(".own-shelf")).to_contain_text(str(tmp_path / "there"))
+    assert (folder / "a" / "theirs.gguf").is_file() and (tmp_path / "there" / "org" / "M" / "M-Q4.gguf").is_file()
+    row = desk.bridge.settings.values["model_servers"][0]
+    assert str(tmp_path / "there") in row["command"] and str(folder) not in row["command"]
 
 
 def test_the_agents_tools_are_there_only_in_chats_begun_with_them(desk, monkeypatch):

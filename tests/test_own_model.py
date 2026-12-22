@@ -906,6 +906,262 @@ def test_an_engine_from_an_address_of_ones_own(world):
         app.plan(world.choice(archive={"url": "http://example.com/x.zip"}))
 
 
+def follow(rows, moved):
+    """The profiles after a move, as the app points them (own_model_hub.point)."""
+    for old, new in moved["pairs"]:
+        rows = profile.repoint(rows, old, new)
+    return rows
+
+
+def lies(folder: Path) -> dict:
+    """Every file under a folder with what is in it."""
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+@pytest.fixture
+def shared(world, tmp_path, monkeypatch):
+    """A folder with the user's own things in it, chosen for the app's downloads too; the model and the
+    engine are downloaded there. shared.theirs: what must stay as it is, whatever the app does."""
+    from sim_gui.services import model_catalog
+    monkeypatch.setattr(model_catalog, "SMALL", 0)
+    mine = tmp_path / "AI, моё"
+    gguf(mine / "lmstudio" / "qwen" / "qwen.gguf", size=5000)
+    gguf(mine / "org" / "Other" / "other.gguf", size=5000)
+    (mine / "photos").mkdir()
+    (mine / "photos" / "cat.jpg").write_bytes(b"cat")
+    (mine / "notes.txt").write_text("mine", encoding="utf-8")
+    world.theirs, world.mine = lies(mine), mine
+    app = world.app()
+    app.options({"models_dir": str(mine), "engines_dir": str(mine)})
+    app.start(app.plan(world.choice()))
+    assert until(app, "ready", "failed")["state"] == "ready"
+    world.own = app
+    return world
+
+
+@pytest.fixture(params=["the same disk", "another disk"])
+def disks(request, monkeypatch):
+    """Moving within a disk renames; to another one it copies, and deletes only once all is there."""
+    from sim_gui.services.own_model import belongings
+    if request.param == "another disk":
+        monkeypatch.setattr(belongings, "same_disk", lambda _one, _two: False)
+    return request.param
+
+
+def test_a_move_takes_what_the_app_brought_and_nothing_of_the_users(shared, tmp_path, disks):
+    app, mine, new = shared.own, shared.mine, tmp_path / "Новое" / "место"
+    (new / "work").mkdir(parents=True)  # a folder with something in it is as good as an empty one
+    (new / "work" / "plan.txt").write_text("plan", encoding="utf-8")
+    row, foreign = app.profile(), {"engine": "llamacpp", "manual": True, "fields": {"model": str(mine / "lmstudio" / "qwen" / "qwen.gguf")},
+                                   "command": f'server -m "{mine / "lmstudio" / "qwen" / "qwen.gguf"}"'}
+    # A server that runs the user's own model does not stand in the way.
+    after, still = follow([row, foreign], app.move("models", new, [foreign["command"]]))
+    assert lies(new) == {"work/plan.txt": b"plan", "org/M/M-Q4.gguf": DATA, "org/M/mmproj.gguf": b"sight" * 1000}
+    assert after["fields"]["model"] == str(new / "org" / "M" / "M-Q4.gguf") and str(new / "org" / "M" / "mmproj.gguf") in after["command"]
+    assert (still["command"], still["fields"]) == (foreign["command"], foreign["fields"])
+    after = follow([after], app.move("engines", tmp_path / "Движки"))[0]
+    assert Path(after["fields"]["program"]).is_file() and str(tmp_path / "Движки") in after["command"]
+    assert lies(mine) == shared.theirs and not (mine / "org" / "M").exists() and (mine / "org" / "Other").is_dir()
+    # Made again from the job, the profile names the files where they are now; and the page lists them there.
+    assert app.profile()["fields"]["model"] == after["fields"]["model"] and app.profile()["fields"]["program"] == after["fields"]["program"]
+    shelf = OwnModel(shared.folder, computer=computer()).shelf()
+    assert [entry["value"] for entry in shelf["models"]] == [after["fields"]["model"]] and [entry["program"] for entry in shelf["engines"]] == [after["fields"]["program"]]
+
+
+def test_only_what_the_app_brought_is_listed_and_deleted(shared):
+    app, mine = shared.own, shared.mine
+    assert [entry["label"] for entry in app.shelf()["models"]] == ["M-Q4"]
+    for path in (mine / "lmstudio" / "qwen" / "qwen.gguf", mine / "org" / "Other" / "other.gguf"):
+        with pytest.raises(Trouble) as said:
+            app.remove_model(path)
+        assert said.value.key == "not_ours"
+    # The user's models are still found, to be started from where they lie.
+    assert {Path(row["value"]).name for row in app.overview()["files"]} >= {"qwen.gguf", "other.gguf"}
+    # A model of the user's beside the app's one sees by the same vision part: that part stays.
+    gguf(mine / "org" / "M" / "M-Q8-mine.gguf")
+    app.remove_model(mine / "org" / "M" / "M-Q4.gguf")
+    assert {path.name for path in (mine / "org" / "M").iterdir()} == {"M-Q8-mine.gguf", "mmproj.gguf"}
+    app.remove_engine(app.shelf()["engines"][0]["folder"])
+    assert {name: data for name, data in lies(mine).items() if not name.startswith("org/M/")} == shared.theirs
+    assert app.shelf()["models"] == [] and app.shelf()["engines"] == []
+
+
+def test_a_file_put_into_the_engines_own_folder_outlives_the_engine(shared, tmp_path, disks):
+    app = shared.own
+    home = Path(app.shelf()["engines"][0]["folder"])
+    (home / "my model.gguf").write_bytes(b"mine")
+    (home / "logs").mkdir()
+    app.move("engines", tmp_path / "Движки")
+    assert lies(home) == {"my model.gguf": b"mine"}
+    there = Path(app.shelf()["engines"][0]["folder"])
+    (there / "my model.gguf").write_bytes(b"mine too")
+    app.remove_engine(there)
+    assert lies(there) == {"my model.gguf": b"mine too"}
+    # What is left is no engine, and its place is the user's now: nothing is unpacked over it.
+    with pytest.raises(Trouble) as said:
+        app.plan(shared.choice(engines_dir=str(tmp_path / "Движки")))
+    assert said.value.key == "taken"
+
+
+def test_a_file_of_the_same_name_is_never_written_over(world, tmp_path):
+    app = world.app()
+    theirs = tmp_path / "Мои модели" / "org" / "M" / "M-Q4.gguf"
+    theirs.parent.mkdir(parents=True)
+    theirs.write_bytes(b"another model")
+    with pytest.raises(Trouble) as said:
+        app.plan(world.choice())
+    assert said.value.key == "taken" and "M-Q4.gguf" in said.value.detail
+    theirs.unlink()
+    plan = app.plan(world.choice())
+    theirs.write_bytes(b"x" * len(DATA))  # it came between the plan and the download, and is as long
+    app.start(plan)
+    assert until(app, "ready", "failed")["error"]["key"] == "taken" and theirs.read_bytes() == b"x" * len(DATA)
+    app.cancel()
+    assert theirs.is_file()
+    # To a place where one of the names is taken nothing goes, not even the other files.
+    theirs.unlink()
+    app.start(app.plan(world.choice()))
+    until(app, "ready")
+    (tmp_path / "there" / "org" / "M").mkdir(parents=True)
+    (tmp_path / "there" / "org" / "M" / "mmproj.gguf").write_bytes(b"theirs")
+    before = lies(tmp_path / "Мои модели")
+    with pytest.raises(Trouble) as said:
+        app.move("models", tmp_path / "there")
+    assert said.value.key == "taken" and lies(tmp_path / "Мои модели") == before and lies(tmp_path / "there") == {"org/M/mmproj.gguf": b"theirs"}
+
+
+def test_the_users_own_copy_of_the_model_is_used_and_stays_theirs(world, tmp_path):
+    app = world.app()
+    theirs = tmp_path / "Мои модели" / "org" / "M" / "M-Q4.gguf"
+    theirs.parent.mkdir(parents=True)
+    theirs.write_bytes(DATA)
+    app.start(app.plan(world.choice()))
+    until(app, "ready")
+    assert not any("M-Q4" in row[0] for row in world.site.seen)
+    app.move("models", tmp_path / "there")
+    assert theirs.read_bytes() == DATA and lies(tmp_path / "there") == {"org/M/mmproj.gguf": b"sight" * 1000}
+    fields = app.profile()["fields"]
+    assert fields["model"] == str(theirs) and fields["vision"] == str(tmp_path / "there" / "org" / "M" / "mmproj.gguf")
+
+
+def test_a_move_that_fails_or_is_cut_off_leaves_everything_where_it_was(shared, tmp_path, monkeypatch):
+    from sim_gui.services.own_model import belongings
+    app, new = shared.own, tmp_path / "there"
+    before, copy = lies(shared.mine), shutil.copy2
+    monkeypatch.setattr(belongings, "same_disk", lambda _one, _two: False)
+
+    def breaks(source, target, **values):
+        if "mmproj" in str(source):
+            raise OSError("the disk was taken out")
+        return copy(source, target, **values)
+    monkeypatch.setattr(belongings.shutil, "copy2", breaks)
+    with pytest.raises(Trouble) as said:
+        app.move("models", new)
+    assert said.value.key == "write" and lies(shared.mine) == before and not new.exists() and app.folders()["models"] == str(shared.mine)
+
+    def dies(source, target, **values):
+        if "mmproj" in str(source):
+            raise KeyboardInterrupt  # the app is gone: nothing after this line runs
+        return copy(source, target, **values)
+    monkeypatch.setattr(belongings.shutil, "copy2", dies)
+    with pytest.raises(KeyboardInterrupt):
+        app.move("models", new)
+    assert (new / "org" / "M" / "M-Q4.gguf").is_file()
+    monkeypatch.setattr(belongings.shutil, "copy2", copy)
+    fresh = OwnModel(shared.folder, computer=computer())
+    assert lies(shared.mine) == before and lies(new) == {} and [entry["label"] for entry in fresh.shelf()["models"]] == ["M-Q4"]
+    fresh.move("models", new)
+    assert lies(new)["org/M/M-Q4.gguf"] == DATA
+
+
+def test_files_renamed_before_one_that_cannot_be_return(tmp_path, monkeypatch):
+    from sim_gui.services.own_model import belongings
+    old, new = tmp_path / "old", tmp_path / "new"
+    for name in ("a", "b", "c"):
+        (old / name).mkdir(parents=True)
+        (old / name / "file").write_text(name, encoding="utf-8")
+    pairs, settle = [(old / name / "file", new / name / "file") for name in ("a", "b", "c")], belongings.settle
+
+    def held(source, target):
+        if source == old / "b" / "file":
+            raise Trouble("write", "held by a program")
+        settle(source, target)
+    monkeypatch.setattr(belongings, "settle", held)
+    before = lies(old)
+    with pytest.raises(Trouble):
+        belongings.carry(pairs, tmp_path)
+    assert lies(old) == before and not new.exists()
+
+
+def test_a_paused_download_moves_with_the_folder_and_goes_on_there(world, tmp_path, disks):
+    app = world.app()
+    world.site.slow = 0.02
+    app.start(app.plan(world.choice()))
+    while app.view()["item"] != "M-Q4.gguf" or app.view()["done"] < app.view()["size"] / 3:
+        time.sleep(0.01)
+    app.pause()
+    there = app.view()["done"]
+    app.move("models", tmp_path / "there")
+    world.site.slow = 0
+    assert app.view()["state"] == "paused" and app.view()["done"] == there and not lies(tmp_path / "Мои модели")
+    asked = len(world.site.seen)
+    app.resume()
+    assert until(app, "ready", "failed")["state"] == "ready"
+    assert world.site.seen[asked][1].startswith("bytes=") and lies(tmp_path / "there")["org/M/M-Q4.gguf"] == DATA
+    assert Path(app.profile()["fields"]["model"]) == tmp_path / "there" / "org" / "M" / "M-Q4.gguf"
+
+
+def test_what_ollama_fetched_for_the_app_moves_and_the_users_ollama_stays(world, tmp_path, disks, monkeypatch):
+    app, root = world.app(), tmp_path / "Мои модели"
+    (root / "ollama" / "blobs").mkdir(parents=True)
+    (root / "ollama" / "blobs" / "sha256-1").write_bytes(b"theirs")
+
+    def pull(_program, _name, folder, *_more):
+        (Path(folder) / "blobs").mkdir()
+        (Path(folder) / "blobs" / "sha256-2").write_bytes(b"ours")
+    monkeypatch.setattr(trial, "pull", pull)
+    row = {**models.table()[0], "ollama": {"name": "m:4b", "size": 10, "vision": 0}}
+    monkeypatch.setattr(models, "table", lambda: [row])
+    app.start(app.plan({"engine": "ollama", "program": str(gguf(tmp_path / "ollama.exe")), "model": "m"}))
+    assert until(app, "ready", "failed")["state"] == "ready"
+    row = follow([app.profile()], app.move("models", tmp_path / "there"))[0]
+    assert lies(root) == {"ollama/blobs/sha256-1": b"theirs"} and lies(tmp_path / "there") == {"workroom-ollama/blobs/sha256-2": b"ours"}
+    assert row["env"].splitlines()[0] == f"OLLAMA_MODELS={tmp_path / 'there' / 'workroom-ollama'}" == app.profile()["env"].splitlines()[0]
+
+
+def test_what_a_given_up_job_brought_belongs_to_the_next_one(world, tmp_path):
+    app = world.app()
+    sight = world.site.files.pop("/org/M/resolve/r1/mmproj.gguf")  # the model comes, its vision part does not
+    app.start(app.plan(world.choice()))
+    assert until(app, "ready", "failed")["error"]["key"] == "gone"
+    world.site.files["/org/M/resolve/r1/mmproj.gguf"] = sight
+    app.start(app.plan(world.choice(build="vulkan")))
+    assert until(app, "ready", "failed")["state"] == "ready"
+    assert app.owns(tmp_path / "Мои модели" / "org" / "M" / "M-Q4.gguf") and len([row for row in world.site.seen if "M-Q4" in row[0]]) == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows keeps a file that is open")
+def test_a_model_held_by_a_running_program_is_not_deleted_by_halves(shared):
+    app, folder = shared.own, shared.mine / "org" / "M"
+    with (folder / "M-Q4.gguf").open("rb"):
+        with pytest.raises(Trouble) as said:
+            app.remove_model(folder / "M-Q4.gguf")
+    assert said.value.key == "in_use" and {path.name for path in folder.iterdir()} == {"M-Q4.gguf", "mmproj.gguf"}
+    assert app.remove_model(folder / "M-Q4.gguf") > 0
+
+
+def test_a_new_folder_is_for_new_downloads_and_the_old_ones_are_still_looked_after(shared, tmp_path):
+    app = shared.own
+    app.options({"models_dir": str(tmp_path / "new"), "engines_dir": str(tmp_path / "new")})
+    shelf = app.shelf()
+    assert [entry["label"] for entry in shelf["models"]] == ["M-Q4"] and len(shelf["engines"]) == 1
+    # The engine that is here serves the new choice too: it is not downloaded a second time.
+    assert not [item for item in app.plan(shared.choice())["items"] if item["kind"] == "engine"]
+    app.move("models", tmp_path / "new")
+    app.move("engines", tmp_path / "new")
+    assert lies(shared.mine) == shared.theirs and "org/M/M-Q4.gguf" in lies(tmp_path / "new")
+
+
 def test_what_was_downloaded_is_listed_moved_and_deleted_and_nothing_else_is(world, tmp_path, monkeypatch):
     from sim_gui.services import model_catalog
     monkeypatch.setattr(model_catalog, "SMALL", 0)
@@ -922,14 +1178,13 @@ def test_what_was_downloaded_is_listed_moved_and_deleted_and_nothing_else_is(wor
         with pytest.raises(Trouble) as said:
             ask()
         assert said.value.key == "in_use"
-    moved = app.move("models", tmp_path / "Новое место")
-    after = profile.repoint([row], moved["old"], moved["new"])[0]
+    after = follow([row], app.move("models", tmp_path / "Новое место"))[0]
     assert Path(after["fields"]["model"]).read_bytes() == DATA and after["fields"]["model"] in after["command"] and not Path(model).exists()
     other = gguf(tmp_path / "elsewhere" / "other.gguf")
     for path in (other, tmp_path / "Новое место" / ".." / "elsewhere" / "other.gguf"):
         with pytest.raises(Trouble):
             app.remove_model(path)
-    with pytest.raises(ValueError):
+    with pytest.raises(Trouble):
         app.remove_engine(tmp_path / "elsewhere")
     assert app.remove_model(after["fields"]["model"]) == len(DATA) + 5000 and other.is_file()
     assert list((tmp_path / "Новое место").iterdir()) == []
