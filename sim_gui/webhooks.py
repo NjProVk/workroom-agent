@@ -322,7 +322,9 @@ class WebhookServer(QObject):
         answer = next((block.get("text", "") for message in reversed(session.get("messages") or [])
                        if message.get("role") == "assistant" for block in reversed(message.get("blocks") or [])
                        if block.get("type") == "content"), "")
-        return {"ok": True, "chat_id": chat, "status": run.get("status", "running"), "answer": answer[-8000:],
+        last = next((message for message in reversed(session.get("messages") or []) if message.get("role") == "assistant"), {})
+        facts = {"facts": {**last["facts"], **self.bridge.facts_line(last)}} if last.get("facts") else {}  # Settings -> Experimental
+        return {"ok": True, "chat_id": chat, "status": run.get("status", "running"), "answer": answer[-8000:], **facts,
                 "after": run.get("after") or [], "started": run.get("started"), "finished": run.get("finished")}
 
     def handle_run(self, payload):
@@ -503,9 +505,10 @@ class WebhookServer(QObject):
             return
         # The agent's run, or a scheme that never started: the webhook tells the channels.
         if hook.get("notify", True) and (session is not None or run.get("scheme")):
-            answer = self.status_of(chat, run)["answer"]
+            told = self.status_of(chat, run)
             lines = [self.settings.text("webhookDone" if status == "done" else "webhookFailed").replace("{name}", hook.get("name", "")),
-                     "", answer[-1500:]]
+                     "", told["answer"][-1500:]]
+            lines += ["", told["facts"]["text"]] if told.get("facts") else []
             lines += [step_line(row) for row in steps]
             self.bridge.channels.notify("webhook", f"Workroom Agent · {hook.get('name', '')}", "\n".join(lines).strip(),
                                         session, "normal" if status == "done" else "high")

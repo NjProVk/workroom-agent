@@ -283,6 +283,7 @@ class AnswerChecks:
                  + ", ".join(step["command"] for step in steps)}
         if answer is not None:
             answer["blocks"].append(block)
+            self.bridge.tell_facts(session, answer)
         session["check"] = {"status": "passed" if ok else "skipped" if skipped else "failed", "answer": state.get("answer"),
                             "command": failed["command"] if failed else "", "fix": fixes, "fixes": check["attempts"]}
         if again:

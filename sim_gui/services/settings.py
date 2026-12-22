@@ -252,6 +252,9 @@ DEFAULTS = {
     # Experimental: a project's commands run before a turn counts as finished, and what fails goes
     # back to the agent to fix. answer_checks: one row per project folder (sim_gui/answer_checks.py).
     "answer_check": False, "answer_checks": [],
+    # Experimental: a line under an answer with what the app itself recorded of its turn (turn_facts.py);
+    # the agent told once that its edits were not checked; the user's own check commands, one per line.
+    "turn_facts": False, "turn_facts_return": False, "turn_facts_checks": "",
     # Experimental: a project's documents the agent answers from, naming the page. Searched by
     # "words" (no model), by "meaning" (vectors from the embeddings address below) or "both".
     "project_library": False, "library_mode": "words", "library_embed_url": "", "library_embed_model": "",
@@ -731,6 +734,7 @@ class Settings:
             candidate[key] = str(candidate[key] or "").strip()[:200]
         from sim_gui import answer_checks
         candidate["answer_checks"] = answer_checks.clean(candidate["answer_checks"])
+        candidate["turn_facts_checks"] = str(candidate["turn_facts_checks"] or "")[:10000]
         candidate["library_embed_url"] = str(candidate["library_embed_url"] or "").strip()
         if candidate["library_embed_url"] and (urlparse(candidate["library_embed_url"]).scheme not in {"http", "https"}
                                                or not urlparse(candidate["library_embed_url"]).netloc):

@@ -34,7 +34,8 @@ from .services.outputs import Outputs
 from .services.changes import ChangeTracker
 from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, research, sampling, schedules, skills, themes, transfers, turns
-from .services import stats as chat_stats_service, voice
+from .services import stats as chat_stats_service, turn_facts, voice
+from . import answer_checks
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, server_config
@@ -281,7 +282,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
-    "task_queue", "task_board", "answer_check", "answer_checks", "library_mode", "library_embed_url", "library_embed_model",
+    "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks", "library_mode", "library_embed_url", "library_embed_model",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -2468,6 +2469,7 @@ class Bridge(QObject):
             # The user's word: a project's check under way is not waited for, and its fixes start anew.
             self.checks.forget(session["id"])
             session["check_fixes"] = 0
+            session.pop("facts_sent", None)
             if (session.get("check") or {}).get("status") == "running":
                 session.pop("check", None)
             if goal:
@@ -2487,6 +2489,7 @@ class Bridge(QObject):
                                         "at": now(), **({"automatic": True} if args.get("automatic") else {}),
                                         **({"goal": True} if args.get("goal") or goal else {}),
                                         **({"check": True} if args.get("check") else {}),
+                                        **({"facts": True} if args.get("facts") else {}),
                                         **({"skill": skill["name"]} if skill else {}),
                                         **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
@@ -3725,7 +3728,7 @@ class Bridge(QObject):
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted", "ended_as", "model", "model_id")
+                    "reverted", "ended_as", "model", "model_id", "facts", "commands_followed")
 
     @classmethod
     def variant_of(cls, answer):
@@ -3992,7 +3995,8 @@ class Bridge(QObject):
                                   "detail": " ".join(detail.split())[:300], "elapsed": last.get("elapsed") if not question else None,
                                   "failed": failed, "subagent": (question or {}).get("subagent_name") or ""})
         try:
-            self.channels.attention(session, "failed" if failed else kind, question, " ".join(detail.split())[:1500])
+            facts = "\n\n" + self.facts_line(last)["text"] if not question and last.get("facts") else ""
+            self.channels.attention(session, "failed" if failed else kind, question, " ".join(detail.split())[:1500] + facts)
         except Exception as exc:  # a broken channel never stops the chat
             print("Channels: " + str(exc))
 
@@ -4390,6 +4394,10 @@ class Bridge(QObject):
                      "status": str(row.get("status") or "")[:20], "started": row.get("started"), "ended": row.get("ended"),
                      "exit_code": row.get("exit_code"), "output": str(row.get("output") or "")[:1000]}
                     for row in payload["tasks"][-BACKGROUND_SHOWN:] if isinstance(row, dict)]
+            for message in session["messages"][-60:]:  # a check left in the background may have ended
+                facts = message.get("facts") if message.get("role") == "assistant" else None
+                if facts and (facts["running"] or any(check["result"] == "running" for check in facts["checks"])):
+                    self.tell_facts(session, message)
             self.mark(session)
             return
         if event["type"] == "worker_exit":
@@ -4482,6 +4490,8 @@ class Bridge(QObject):
             answer = session["messages"][-1] if session["messages"] and session["messages"][-1]["role"] == "assistant" else None
             if answer is not None and answer_extras.apply(answer):
                 self.published.pop(identifier, None)
+        if event["type"] in {"turn_finished", "worker_exit"} and session["messages"] and session["messages"][-1]["role"] == "assistant":
+            self.tell_facts(session, session["messages"][-1])
         if event["type"] == "turn_finished":
             failure = self.network_failed.pop(identifier, None)
             if failure:
@@ -4492,7 +4502,7 @@ class Bridge(QObject):
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
             # The project's check runs first (Settings -> Experimental): the turn is over when it
             # passes, or when the fixes it allows are spent.
-            if not self.checks.begin(session):
+            if not self.checks.begin(session) and not self.facts_back(session):
                 self.turn_done(identifier)
         if event["type"] == "question_resolved":
             self.queue.chat_resolved(identifier)
@@ -4522,6 +4532,46 @@ class Bridge(QObject):
             QTimer.singleShot(0, lambda sid=identifier: self.flush_schedules(sid))
             if not retrying:  # a retried turn is checked when it ends
                 QTimer.singleShot(0, lambda sid=identifier: self.goal_after_turn(sid))
+
+    # What a turn really did (Settings -> Experimental, services/turn_facts.py) ----------------------
+    def tell_facts(self, session, answer):
+        """The facts of a finished answer, kept on it: the page, the channels, webhooks and schemes show them."""
+        values = self.settings.values
+        if not values.get("turn_facts") or not answer.get("complete"):
+            return
+        found = turn_facts.kept(session, answer, turn_facts.patterns_for(values.get("turn_facts_checks"), answer_checks.home(session)))
+        if found == answer.get("facts"):
+            return
+        if found:
+            answer["facts"] = found
+        else:
+            answer.pop("facts", None)
+        self.mark(session, full=answer is not session["messages"][-1])
+
+    def facts_line(self, answer) -> dict:
+        return turn_facts.said(answer["facts"], self.settings.values.get("language"))
+
+    def facts_back(self, session) -> bool:
+        """The agent is told that its edits were not checked: once for each message of the user's."""
+        values, answer = self.settings.values, session["messages"][-1] if session["messages"] else {}
+        facts = answer.get("facts") or {}
+        if not (values.get("turn_facts") and values.get("turn_facts_return") and facts) or session.get("facts_sent") \
+                or answer.get("cancelled") or answer.get("interrupted") or (session.get("options") or {}).get("permission_mode") == "plan" \
+                or not {"unchecked", "stale"} & {facts["state"], *facts["also"]}:
+            return False
+        session["facts_sent"] = True
+        sid, text = session["id"], turn_facts.reminder(facts)
+
+        def send():
+            if self.sessions.get(sid) is not session or session["status"] != "idle":
+                return  # the user wrote first
+            try:
+                self.send_message({"id": sid, "text": text, "automatic": True, "facts": True})
+            except Exception as exc:  # the engine would not start: the turn is over as it is
+                print(f"The agent was not told of its unchecked edits: {exc}")
+                self.turn_done(sid)
+        QTimer.singleShot(0, self, send)  # once this turn's end has been told to everyone
+        return True
 
     def turn_done(self, identifier):
         """A turn is over with nothing more on its way (no retry, no message waiting, no goal going on,

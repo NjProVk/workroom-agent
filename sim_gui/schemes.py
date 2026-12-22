@@ -263,9 +263,22 @@ class SchemeRunner(QObject):
                 "tools": tools, "mcp": mcp, "mcp_tools": mcp_tools, "profiles": profiles, "inherited": inherited,
                 "default_project": values.get("default_project", "")}
 
+    def facts_of(self, run: dict) -> dict:
+        """What each block's last turn really did, in one line (Settings -> Experimental)."""
+        team = run.get("team")
+        chats = {block: row.get("chat") for block, row in team["blocks"].items()} if team is not None else \
+            {step["block"]: step.get("chat") for step in run["steps"]}
+        found = {}
+        for block, chat in chats.items():
+            last = next((row for row in reversed((self.bridge.sessions.get(chat) or {}).get("messages") or []) if row.get("role") == "assistant"), {})
+            if last.get("facts"):
+                found[block] = self.bridge.facts_line(last)
+        return found
+
     def run_view(self, run: dict) -> dict:
+        facts = self.facts_of(run)
         return {**{key: run[key] for key in ("id", "scheme_id", "name", "task", "status", "chat", "steps", "started",
-                                             "finished", "result", "reason", "current_block")},
+                                             "finished", "result", "reason", "current_block")}, **({"facts": facts} if facts else {}),
                 # A block asking the one before it, while that one answers.
                 "asking": ", ".join(f'{row["asker"]} → {row["answerer"]}' for row in (run.get("consults") or {}).values()),
                 # A team: who works, who waits for whom, the helpers at work (sim_gui/scheme_team.py).

@@ -38,6 +38,26 @@ def phrase(language: str | None, english: str, table: str = "channelTexts") -> s
     return english
 
 
+def _form(language: str, number: int) -> str:
+    """The plural form of a whole number, as the page's Intl.PluralRules gives it."""
+    ten, hundred = number % 10, number % 100
+    if language in {"ru", "uk", "pl"}:
+        if number == 1 if language == "pl" else ten == 1 and hundred != 11:
+            return "one"
+        return "few" if 2 <= ten <= 4 and not 12 <= hundred <= 14 else "many"
+    if language == "ar":
+        return {0: "zero", 1: "one", 2: "two"}.get(number) or ("few" if 3 <= hundred <= 10 else "many" if hundred >= 11 else "other")
+    return "one" if number == 1 or (number == 0 and language in {"fr", "pt", "hi", "bn"}) else "other"
+
+
+def count(language: str | None, key: str, number: int) -> str:
+    """"3 errors": a number with its word, from a string that has plural forms."""
+    found = tables()
+    language = language if isinstance(found.get(language or "en", {}).get(key), dict) else "en"
+    forms = found.get(language, {}).get(key) or {}
+    return f"{number} {forms.get(_form(language, number)) or forms.get('other') or ''}".strip()
+
+
 def text(language: str | None, key: str, default: str | None = None, **values) -> str:
     """One string in the language, English when it has none; {name} placeholders filled in."""
     found = tables()

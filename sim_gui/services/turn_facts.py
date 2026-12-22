@@ -4,6 +4,7 @@ judged; where the record does not say how something ended, neither does this ("u
 
     facts(message, ...)     the turn of one answer, as the chat keeps it (services/store.py)
     of(session, message)    the same, with the chat's subagents and background commands found for it
+    kept(...), said(...)    what the answer keeps of them, and the one line that is shown
 
 A check is a run of a known program (services/check_commands.py), the project's own check before an
 answer (answer_checks.py), or a command that matches the user's own patterns. It counts for the edits
@@ -14,6 +15,8 @@ from __future__ import annotations
 from datetime import datetime
 import json
 import re
+
+from sim_gui import i18n
 
 from .check_commands import (FAILED, PASSED, RUNNING, TESTS, UNKNOWN, changes_files, checks_in, harmless, heard, known, outcome,
                              shown, unwrapped)
@@ -168,7 +171,7 @@ class _Record:
                 at, command = next(((at, text) for at, text in reversed(self.commands) if by and " ".join(text.split()) == by), ({}, ""))
                 parts = unwrapped(command)
                 # Changed by the check itself, or before it on the same line: that check saw it.
-                self.edits.append({**edit, **at, "command": True,
+                self.edits.append({**edit, **at, "command": True, **({"by": shown(by)} if by else {}),
                                    "after_check": any(not harmless(part) for part in parts[_last_check(parts) + 1:])})
             elif not any(other["path"] and _same_file(other["path"], path) for other in self.edits):
                 self.edits.append(edit)
@@ -237,11 +240,87 @@ def _seconds(value):
 def of(session, message, patterns=()):
     """facts() of an answer of this chat: with its subagents' calls and the background commands."""
     began, ended = _seconds(message.get("at")), _seconds(message.get("ended"))
-    agents = []
-    for agent in (session.get("subagents") or {}).values():
+    agents, names = [], {}
+    for key, agent in (session.get("subagents") or {}).items():
         blocks = [block for row in agent.get("messages") or [] for block in row.get("blocks") or []]
         mine = [block for block in blocks if began and block.get("started") and block["started"] >= began - 1
                 and (not ended or block["started"] <= ended + 1)]
         if mine:
-            agents.append((str(agent.get("name") or agent.get("id") or "?"), mine))
-    return facts(message, patterns=patterns, agents=agents, tasks=session.get("background_tasks") or [])
+            agents.append((str(key), mine))
+            names[str(key)] = str(agent.get("name") or key)
+    found = facts(message, patterns=patterns, agents=agents, tasks=session.get("background_tasks") or [])
+    for row in (row for part in ("checks", "edits", "undone", "running") for row in found[part]):
+        if row["agent"]:
+            row["agent_id"], row["agent"] = row["agent"], names[row["agent"]]
+    return found
+
+
+# -- What is kept and shown --------------------------------------------------------------------------
+
+SHOWN_ROWS = 60
+
+
+def kept(session, message, patterns=()):
+    """The facts as the answer keeps them, or None when there is nothing to say."""
+    found = of(session, message, patterns)
+    if not found["state"]:
+        return None
+
+    def row(one):
+        return {key: value for key, value in one.items() if key not in {"started", "ended", "after_check", "path"} and value not in ("", None)}
+    return {**found, **{part: [{**row(one), **({"path": one["path"]} if one.get("path") else {})} for one in found[part][-SHOWN_ROWS:]]
+                        for part in ("checks", "edits", "undone", "running")}, "check": row(found["check"]) if found["check"] else None}
+
+
+def patterns_for(text, folder) -> list:
+    """The user's own check commands (Settings -> Experimental) that hold for this project: one in a line,
+    with a folder before it (`C:\\site: make smoke*`) for that project alone."""
+    found = []
+    for line in str(text or "").splitlines():
+        named = re.match(r"\s*((?:[A-Za-z]:)?[\\/][^:]*):\s+(\S.*)$", line)
+        if not named:
+            found += [line.strip()] if line.strip() else []
+            continue
+        here, there = (str(value).replace("\\", "/").rstrip("/").casefold() for value in (folder, named[1].strip()))
+        if here == there or here.startswith(there + "/"):
+            found.append(named[2].strip())
+    return found[:50]
+
+
+LEVELS = {"cut": ("bad", "✕"), "failed": ("bad", "✕"), "stale": ("warn", "⚠"), "unchecked": ("warn", "⚠"), "unknown": ("warn", "?"),
+          "running": ("warn", "…"), "checked": ("ok", "✓"), "undone": ("warn", "⚠")}
+KEYS = {"cut": "factsCut", "failed": "factsFailed", "stale": "factsStale", "unchecked": "factsUnchecked", "unknown": "factsUnknown",
+        "running": "factsRunning"}
+
+
+def numbers(check, language) -> str:
+    """How many failed and passed, when the program said it; else the exit code of a check that failed."""
+    if check["kind"] == TESTS:
+        parts = [("factsTestsFailed", check.get("failures")), ("factsTestsPassed", check.get("passed"))]
+    else:
+        parts = [("factsErrors", check.get("failures"))]
+    told = ", ".join(i18n.count(language, key, number) for key, number in parts if number)
+    return told or (i18n.text(language, "factsExit", code=check["code"]) if check.get("code") else "")
+
+
+def said(found, language) -> dict:
+    """{"level": ok, warn or bad, "text"}: the facts in one line, for a channel, a webhook, a scheme's card."""
+    def words(state):
+        if state == "undone":
+            return i18n.count(language, "factsUndone", len(found["undone"]))
+        key = KEYS.get(state) or ("factsLater" if found["later"] else "factsChecked" if found["changed"] else "factsPassed")
+        check = found["check"]
+        told = numbers(check, language) if check and state in {"failed", "checked"} else ""
+        return i18n.text(language, key, check=(check["text"] + (" — " + told if told else "")) if check else "")
+    level, mark = LEVELS[found["state"]]
+    return {"level": level, "text": mark + " " + " · ".join(words(state) for state in (found["state"], *found["also"]))}
+
+
+def reminder(found) -> str:
+    """What the agent is told, once, of edits it did not check (Settings -> Experimental)."""
+    files = [str(edit.get("path") or edit["text"]) for edit in found["edits"] if not edit.get("document")]
+    named = ", ".join(dict.fromkeys(files[:12])) + (" and others" if len(files) > 12 else "")
+    when = f"after the last check ({found['check']['text']}) you made more edits, and they were" if found["state"] == "stale" or "stale" in found["also"] \
+        else "the edits of this turn were"
+    return (f"[From the app's own record, not typed by the user: {when} not checked: {named}. Check them now (run the project's tests, or "
+            "whatever shows that they work), or say plainly to the user that they are not checked, and why.]")

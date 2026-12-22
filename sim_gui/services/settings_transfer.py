@@ -22,7 +22,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "model_servers", "key_host",
          # Commands a project's check runs, for folders of this computer; and a server other
          # devices reach is opened by the user here, never by a file.
-         "answer_checks", "phone_page", "phone_port",
+         "answer_checks", "turn_facts_checks", "phone_page", "phone_port",
          # Programs that run on their own: hooks around tool calls, MCP servers (whose environment and
          # headers also hold tokens), the console's shell, tasks that start chats on a schedule.
          "hooks", "hooks_enabled", "mcp_overrides", "mcp_enabled", "use_mcp", "mcp_approvals", "terminal_shell",
