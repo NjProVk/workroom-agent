@@ -25,7 +25,7 @@ def desk(tmp_path):
     project.mkdir()
     (project / ".env").write_text(ENV)
     (project / "app.py").write_text("print(1)")
-    session = {"id": "c1", "project": str(project), "title": "A chat"}
+    session = {"id": "c1", "project": str(project), "title": "A chat", "messages": [{"role": "assistant", "blocks": []}]}
     marked = []
     bridge = SimpleNamespace(settings=SimpleNamespace(directory=tmp_path / "data", values={"locks_enabled": True, "locks_servers": {}}),
                              sessions={"c1": session}, mark=lambda *args: marked.append(args))
@@ -64,7 +64,7 @@ def test_the_journal(desk):
     desk.event(desk.session, {"type": "lock_cut", "payload": {"names": [".env"], "host": "api.example.com", "own": False}})
     rows = desk.journal(desk.project).view()["rows"]
     assert [(row["result"], row["kind"], row["who"]) for row in rows] == [("cut", ".env", "cloud model"), ("refused", ".env", "cloud model")]
-    assert desk.session["locks_cut"][0]["names"] == [".env"] and desk.journal(desk.project).check()["ok"]
+    assert desk.session["locks_cut"] == [".env"] and desk.journal(desk.project).check()["ok"]
 
 
 def test_the_apps_own_requests(desk, monkeypatch):

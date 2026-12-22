@@ -111,7 +111,8 @@ def test_a_model_of_the_users_own_after_a_no(tmp_path, api):
 
 
 def test_requests_are_the_same_with_nothing_closed(tmp_path, api):
-    """Locks switched on in a project without closed files change no byte of what the model gets."""
+    """Locks switched on in a project without closed files add one tool with a fixed description, and change
+    no other byte of what the model gets."""
     sent = []
     for number, enabled in enumerate((False, True)):
         api.requests.clear()
@@ -123,6 +124,10 @@ def test_requests_are_the_same_with_nothing_closed(tmp_path, api):
             finish(client)
         finally:
             client.close()
+        for request in api.requests:
+            names = [tool["function"]["name"] for tool in request.get("tools") or []]
+            assert ("closed_files" in names) is enabled
+            request["tools"] = [tool for tool in request.get("tools") or [] if tool["function"]["name"] != "closed_files"]
         body = re.sub(r"(same_wit\w*?[\\/]+)[01]\b", r"\1N", json.dumps(api.requests, sort_keys=True))
         sent.append(re.sub(r"duration: [\d.]+s", "duration", body))
     assert PHRASE not in sent[0] and "read from the environment" in sent[0]
