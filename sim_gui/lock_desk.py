@@ -11,6 +11,7 @@ from sim_gui.engine import secret_mask
 from sim_gui.engine.lock_exit import LockExit, install
 from sim_gui.engine.model_gate import host_key
 from sim_gui.home_desk import HomeDesk
+from sim_gui.secret_desk import SecretDesk
 from sim_gui.services import proxies
 from sim_gui.services.app_requests import LISTENERS
 from sim_gui.services.lock_prints import ProjectPrints
@@ -49,6 +50,14 @@ class AppExit(LockExit):
         self.relays = self.desk.servers()
         return super().on
 
+    @property
+    def looks(self) -> bool:
+        return self.on or bool(self.desk.own_secrets().rows)
+
+    def request(self, httpx, request, agent=None):
+        """The user's own secrets go by name here too, whether or not there are locks."""
+        return self.desk.own_secrets().request(httpx, super().request(httpx, request, agent))
+
     def checked(self, httpx, request, agent):
         request = super().checked(httpx, request, agent)
         if not secret_mask.local(request.url):
@@ -64,12 +73,16 @@ class LockDesk:
     def __init__(self, bridge):
         self.bridge, self.lists, self.journals = bridge, {}, {}
         self.lock = threading.RLock()
+        self.secret_desk = SecretDesk(bridge)
         self.exit = AppExit(self)
         self.network = HomeDesk(lambda session: self.list(self.home(session)), self.write, proxies=lambda: self.values().get("proxies") or [])
         LISTENERS[:] = [self.app_sent]
 
     def values(self):
         return self.bridge.settings.values
+
+    def own_secrets(self) -> SecretDesk:
+        return self.secret_desk
 
     def enabled(self) -> bool:
         return bool(self.values().get("locks_enabled"))

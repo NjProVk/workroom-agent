@@ -302,5 +302,15 @@
   "lock.netAnywhere": "không nêu rõ",
   "lock.netNote": "Dự án đã đóng, và không gì ra ngoài nếu bạn chưa đồng ý. Câu trả lời chỉ áp dụng cho một lệnh này.",
   "lock.scriptTitle": "Chạy {file}? Tệp này mở {name}",
-  "lock.scriptNote": "Tác tử đã viết chương trình này trong cuộc trò chuyện này. Những gì nó in ra được kiểm tra, nhưng chương trình có thể biến đổi nội dung khiến việc kiểm tra không nhận ra."
+  "lock.scriptNote": "Tác tử đã viết chương trình này trong cuộc trò chuyện này. Những gì nó in ra được kiểm tra, nhưng chương trình có thể biến đổi nội dung khiến việc kiểm tra không nhận ra.",
+  "secret.useTitle": "Đưa bí mật vào lệnh gọi này?",
+  "secret.fileTitle": "Ghi bí mật vào tệp này?",
+  "secret.secret": "Bí mật",
+  "secret.where": "Gửi đến",
+  "secret.file": "Tệp",
+  "secret.nowhere": "không nêu rõ",
+  "secret.note": "Mô hình không thấy giá trị. Câu trả lời được ghi nhớ cho bí mật này và địa chỉ này, địa chỉ mới sẽ hỏi lại.",
+  "secret.noteFile": "Mô hình không thấy giá trị, nhưng giá trị sẽ nằm trong tệp. Câu trả lời được ghi nhớ cho bí mật này và tệp này.",
+  "secret.noteOnce": "Mô hình không thấy giá trị. Không thể biết chắc giá trị sẽ đi đâu, nên câu trả lời chỉ áp dụng cho đúng lệnh gọi này.",
+  "secret.noteCommand": "Mô hình không thấy giá trị. Câu trả lời được ghi nhớ cho bí mật này và đúng lệnh này."
 }

@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import uuid
 
@@ -252,7 +253,7 @@ class Task(QRunnable):
 PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
-PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
+PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "engine_ready",
@@ -359,6 +360,7 @@ class Bridge(QObject):
         self.library = LibraryHub(self)
         self.lock_desk = lock_desk.LockDesk(self)
         self.lock_desk.guard_own_requests()
+        threading.Thread(target=self.lock_desk.secret_desk.warm, daemon=True).start()
         # Engines on their way out (chat id -> process), and those started before they are needed.
         self.leaving = {}
         self.ready = ReadyEngines(self)
@@ -1911,6 +1913,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.proxy_save(args))
             elif method == "proxy_remove":
                 self.reply(identifier, self.proxy_remove(args))
+            elif method.startswith("secrets_"):
+                self.secret_request(identifier, method, args)
             elif method.startswith("locks_"):
                 self.lock_request(identifier, method, args)
             elif method == "proxy_switch":
@@ -2369,7 +2373,7 @@ class Bridge(QObject):
                       # What a compaction keeps: standing instructions, pinned messages, the archive.
                       "keep": self.compaction_keep(session),
                       # Settings -> Experimental: secrets kept from a model on someone else's server.
-                      "mask": {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")},
+                      "mask": self.lock_desk.secret_desk.request_mask(),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "locks_sent": locks_sent, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
@@ -2752,7 +2756,7 @@ class Bridge(QObject):
         key = external_models.keys([profile]).get(profile["id"], "")
         condition, copy = goal["condition"], json.loads(json.dumps(session))
         values = self.settings.values
-        mask = {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")}
+        mask = {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")}  # the user's own: lock_desk.AppExit
         task = Task(lambda: goals.ask_other_model(profile, key, condition, copy, mask=mask))
         self.tasks.add(task)
 
@@ -2931,6 +2935,27 @@ class Bridge(QObject):
         if before != self.restart_options():
             self.configuration_revision += 1
         self.notify("settings", self.settings.public())
+
+    def lock_project(self, args) -> str:
+        """The open chat's project, or the one chosen for a new chat."""
+        session = self.session(args["id"]) if args.get("id") else None
+        project = self.lock_desk.home(session) if session else str(args.get("project") or self.settings.values.get("default_project") or "")
+        if session is None and project and str(Path(project).resolve()) != str(Path(self.settings.values.get("default_project") or ".").resolve()):
+            raise ValueError("Choose this project using the folder selector first")
+        return project if project and Path(project).is_dir() else ""
+
+    def secret_request(self, identifier, method, args):
+        """Settings -> Locks -> Secrets. A change counts from the next request on, in the chats at work too."""
+        project, desk = self.lock_project(args), self.lock_desk.secret_desk
+        quiet = method in {"secrets_view", "secrets_reveal", "secrets_find", "secrets_look", "secrets_advice"}
+
+        def tell(found):
+            if not quiet:
+                mask = desk.request_mask()
+                for process in list(self.processes.values()):
+                    process.send({"type": "mask", "mask": mask})
+                self.notify("settings", self.settings.public())
+        self.background(identifier, lambda: desk.call(method, args, project), tell)
 
     def lock_request(self, identifier, method, args):
         """Settings -> Locks, a file's menu and the marks of the panels: for the open chat's project, or

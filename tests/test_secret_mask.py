@@ -151,7 +151,7 @@ def test_the_model_gets_placeholders_and_its_tool_call_runs_with_the_real_value_
         if mode == "all":
             assert KEY not in wire and HEAD in wire and "placeholders such as" in wire and asked == ["secret_use"]
             assert f"Saved {HEAD}" in answer and KEY not in answer
-            assert {"key": "secretsHidden", "detail": "1", "names": {}} in notices
+            assert {"key": "secretsHidden", "detail": "1"} in notices
         else:
             assert KEY in wire and HEAD not in wire and f"Saved {KEY} to deploy.env." in answer and not asked and not [row for row in notices if row.get("key") == "secretsHidden"]
     finally:
@@ -167,11 +167,12 @@ def test_the_setting_rides_on_each_message_and_is_off_as_it_comes(tmp_path, monk
     try:
         assert bridge.settings.values["secret_mask"] == "off"
         bridge.send_message({"id": sid, "text": "Hello"})
-        assert bridge.processes[sid].outbox[-1]["mask"] == {"mode": "off", "words": ""}
+        assert bridge.processes[sid].outbox[-1]["mask"] == {"mode": "off", "words": "", "secrets": [], "names_mode": "all", "missing": []}
         session["status"] = "idle"
         bridge.settings.save({"secret_mask": "all", "secret_mask_words": " Project Falcon \n\nProject Falcon\n/acct-\\d+/ "})
         bridge.send_message({"id": sid, "text": "Again"})
-        assert bridge.processes[sid].outbox[-1]["mask"] == {"mode": "all", "words": "Project Falcon\n/acct-\\d+/"}
+        mask = bridge.processes[sid].outbox[-1]["mask"]
+        assert (mask["mode"], mask["words"]) == ("all", "Project Falcon\n/acct-\\d+/")
         with pytest.raises(ValueError):
             bridge.settings.save({"secret_mask": "sometimes"})
     finally:

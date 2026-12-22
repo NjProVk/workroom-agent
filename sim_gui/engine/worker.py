@@ -381,6 +381,10 @@ class Worker:
             from sim_gui.engine.secret_mask import MASK
             MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""),
                            values.get("secrets") or (), values.get("names_mode") or "all")
+            missing = ", ".join(str(name) for name in values.get("missing") or [] if values.get("names_mode") != "off")
+            if missing and missing != getattr(self, "told_missing", ""):
+                self.event("notice", {"key": "secretsMissing", "detail": missing})
+            self.told_missing = missing
 
     @staticmethod
     def compaction_keep(keep):
@@ -645,6 +649,8 @@ class Worker:
                         local_access.set_listed(command.get("web_allow_hosts") or [])
                 elif kind == "program_files" and hasattr(self, "program_files"):
                     self.program_files.paths = [str(path) for path in command.get("paths") or []]
+                elif kind == "mask":  # the list of secrets changed in Settings: from the next request on
+                    self.mask_secrets(command.get("mask"))
                 elif kind == "keep":
                     self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
@@ -1867,8 +1873,12 @@ class Worker:
             from sim_gui.engine.secret_mask import MASK
             hidden = MASK.take()
             if hidden:
-                self.event("notice", {"key": "secretsHidden", "detail": str(len(hidden)),
-                                      "names": {name: places for name, places in hidden.items() if not name.startswith("_")}})
+                # The user's own by name, "shop password ×2"; the ones found without a name by their number.
+                own = {MASK.labels.get(name, name): places for name, places in hidden.items() if not name.startswith(("_", "hidden_"))}
+                if own:
+                    self.event("notice", {"key": "secretsNamed", "detail": ", ".join(name + (f" ×{places}" if places > 1 else "") for name, places in own.items())})
+                if len(hidden) > len(own):
+                    self.event("notice", {"key": "secretsHidden", "detail": str(len(hidden) - len(own))})
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),

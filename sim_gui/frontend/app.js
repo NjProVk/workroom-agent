@@ -984,6 +984,7 @@
     if (links) html = ChatAids.linkPaths(html, chatAids.known);
     if (images.length) html = placeImages(html, images, media);
     if (html.includes("<table")) html = tablePaths(html);
+    html = SecretsPage.names(html, icon); // a hidden secret by its name (secrets.js)
     // Finished answers come back on every chat switch; streaming tails never repeat.
     if (!transient) {
       if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);

@@ -302,5 +302,15 @@
   "lock.netAnywhere": "nicht angegeben",
   "lock.netNote": "Das Projekt ist gesperrt, und ohne Ihre Zustimmung geht nichts hinaus. Die Antwort gilt nur für diesen einen Befehl.",
   "lock.scriptTitle": "{file} ausführen? Es öffnet {name}",
-  "lock.scriptNote": "Der Agent hat dieses Programm in diesem Chat geschrieben. Seine Ausgabe wird geprüft, aber ein Programm kann den Inhalt so verändern, dass die Prüfung ihn nicht erkennt."
+  "lock.scriptNote": "Der Agent hat dieses Programm in diesem Chat geschrieben. Seine Ausgabe wird geprüft, aber ein Programm kann den Inhalt so verändern, dass die Prüfung ihn nicht erkennt.",
+  "secret.useTitle": "Ein Geheimnis in diesen Aufruf einsetzen?",
+  "secret.fileTitle": "Ein Geheimnis in diese Datei schreiben?",
+  "secret.secret": "Geheimnis",
+  "secret.where": "Wohin",
+  "secret.file": "Datei",
+  "secret.nowhere": "nicht angegeben",
+  "secret.note": "Das Modell sieht den Wert nicht. Die Antwort wird für dieses Geheimnis und diese Adresse gemerkt, bei einer neuen Adresse werden Sie wieder gefragt.",
+  "secret.noteFile": "Das Modell sieht den Wert nicht, aber er wird in der Datei stehen. Die Antwort wird für dieses Geheimnis und diese Datei gemerkt.",
+  "secret.noteOnce": "Das Modell sieht den Wert nicht. Wohin er geht, lässt sich nicht sicher sagen, daher gilt die Antwort nur für genau diesen Aufruf.",
+  "secret.noteCommand": "Das Modell sieht den Wert nicht. Die Antwort wird für dieses Geheimnis und genau diesen Befehl gemerkt."
 }

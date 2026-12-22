@@ -302,5 +302,15 @@
   "lock.netAnywhere": "não informado",
   "lock.netNote": "O projeto está fechado, e nada sai sem a sua permissão. A resposta vale só para este comando.",
   "lock.scriptTitle": "Executar {file}, que abre {name}?",
-  "lock.scriptNote": "O agente escreveu este programa neste chat. O que ele exibe é verificado, mas um programa pode alterar o conteúdo de forma que a verificação não o reconheça."
+  "lock.scriptNote": "O agente escreveu este programa neste chat. O que ele exibe é verificado, mas um programa pode alterar o conteúdo de forma que a verificação não o reconheça.",
+  "secret.useTitle": "Colocar um segredo nesta chamada?",
+  "secret.fileTitle": "Escrever um segredo neste arquivo?",
+  "secret.secret": "Segredo",
+  "secret.where": "Para onde",
+  "secret.file": "Arquivo",
+  "secret.nowhere": "não informado",
+  "secret.note": "O modelo não vê o valor. A resposta é lembrada para este segredo e este endereço; um endereço novo pergunta de novo.",
+  "secret.noteFile": "O modelo não vê o valor, mas ele ficará no arquivo. A resposta é lembrada para este segredo e este arquivo.",
+  "secret.noteOnce": "O modelo não vê o valor. Não dá para saber com certeza para onde ele vai, por isso a resposta vale só para esta chamada.",
+  "secret.noteCommand": "O modelo não vê o valor. A resposta é lembrada para este segredo e exatamente este comando."
 }

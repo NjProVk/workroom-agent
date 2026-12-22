@@ -302,5 +302,15 @@
   "lock.netAnywhere": "未说明",
   "lock.netNote": "项目已关闭，未经你同意，什么都不会外传。此回答仅对这一条命令有效。",
   "lock.scriptTitle": "运行 {file}？它会打开 {name}",
-  "lock.scriptNote": "这个程序是智能体在本次对话中编写的。它的输出会被检查，但程序可以改变内容，使检查无法识别。"
+  "lock.scriptNote": "这个程序是智能体在本次对话中编写的。它的输出会被检查，但程序可以改变内容，使检查无法识别。",
+  "secret.useTitle": "在这次调用中填入密钥？",
+  "secret.fileTitle": "将密钥写入此文件？",
+  "secret.secret": "密钥",
+  "secret.where": "去向",
+  "secret.file": "文件",
+  "secret.nowhere": "未说明",
+  "secret.note": "模型看不到真实值。回答会针对此密钥和此地址记住，新地址会再次询问。",
+  "secret.noteFile": "模型看不到真实值，但它会出现在文件中。回答会针对此密钥和此文件记住。",
+  "secret.noteOnce": "模型看不到真实值。无法确定它会发往哪里，因此回答仅对这一次调用有效。",
+  "secret.noteCommand": "模型看不到真实值。回答会针对此密钥和这条完全相同的命令记住。"
 }

@@ -302,5 +302,15 @@
   "lock.netAnywhere": "nie podaje",
   "lock.netNote": "Projekt jest zamknięty i nic nie wychodzi bez Twojej zgody. Odpowiedź dotyczy tylko tego jednego polecenia.",
   "lock.scriptTitle": "Uruchomić {file}? Otwiera {name}",
-  "lock.scriptNote": "Agent napisał ten program w tym czacie. To, co program wypisuje, jest sprawdzane, ale może on zmienić treść tak, że kontrola jej nie rozpozna."
+  "lock.scriptNote": "Agent napisał ten program w tym czacie. To, co program wypisuje, jest sprawdzane, ale może on zmienić treść tak, że kontrola jej nie rozpozna.",
+  "secret.useTitle": "Wstawić sekret do tego wywołania?",
+  "secret.fileTitle": "Zapisać sekret w tym pliku?",
+  "secret.secret": "Sekret",
+  "secret.where": "Dokąd",
+  "secret.file": "Plik",
+  "secret.nowhere": "nie podano",
+  "secret.note": "Model nie widzi wartości. Odpowiedź zostanie zapamiętana dla tego sekretu i tego adresu, nowy adres zapyta ponownie.",
+  "secret.noteFile": "Model nie widzi wartości, ale znajdzie się ona w pliku. Odpowiedź zostanie zapamiętana dla tego sekretu i tego pliku.",
+  "secret.noteOnce": "Model nie widzi wartości. Nie da się ustalić na pewno, dokąd trafi, dlatego odpowiedź dotyczy tylko tego wywołania.",
+  "secret.noteCommand": "Model nie widzi wartości. Odpowiedź zostanie zapamiętana dla tego sekretu i dokładnie tego polecenia."
 }

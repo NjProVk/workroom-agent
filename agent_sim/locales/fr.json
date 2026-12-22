@@ -302,5 +302,15 @@
   "lock.netAnywhere": "non précisée",
   "lock.netNote": "Le projet est fermé, et rien ne sort sans votre accord. La réponse ne vaut que pour cette commande.",
   "lock.scriptTitle": "Lancer {file}, qui ouvre {name} ?",
-  "lock.scriptNote": "L’agent a écrit ce programme dans ce chat. Ce qu’il affiche est vérifié, mais un programme peut modifier le contenu au point que la vérification ne le reconnaisse pas."
+  "lock.scriptNote": "L’agent a écrit ce programme dans ce chat. Ce qu’il affiche est vérifié, mais un programme peut modifier le contenu au point que la vérification ne le reconnaisse pas.",
+  "secret.useTitle": "Mettre un secret dans cet appel ?",
+  "secret.fileTitle": "Écrire un secret dans ce fichier ?",
+  "secret.secret": "Secret",
+  "secret.where": "Destination",
+  "secret.file": "Fichier",
+  "secret.nowhere": "non précisée",
+  "secret.note": "Le modèle ne voit pas la valeur. La réponse est retenue pour ce secret et cette adresse ; une nouvelle adresse vous sera demandée de nouveau.",
+  "secret.noteFile": "Le modèle ne voit pas la valeur, mais elle figurera dans le fichier. La réponse est retenue pour ce secret et ce fichier.",
+  "secret.noteOnce": "Le modèle ne voit pas la valeur. Sa destination ne peut pas être établie avec certitude, la réponse ne vaut donc que pour cet appel.",
+  "secret.noteCommand": "Le modèle ne voit pas la valeur. La réponse est retenue pour ce secret et exactement cette commande."
 }

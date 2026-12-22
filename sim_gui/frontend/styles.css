@@ -13050,3 +13050,329 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   padding: 11px 14px;
   margin: 8px 0;
 }
+/* The page's two halves, and the user's own secrets (secrets.js). */
+.locks-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 14px;
+}
+.locks-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-tabs button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.locks-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 550;
+}
+.locks-tabs svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.secret-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  container: secrets / inline-size;
+}
+.secret-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, auto) auto;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 11px 13px;
+}
+.secret-row + .secret-row {
+  border-top: 1px solid var(--line);
+}
+.secret-row.editing {
+  display: block;
+}
+.secret-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
+.secret-main strong {
+  font-size: calc(13px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.secret-kind {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 7px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+}
+.locks code.secret-value {
+  color: var(--muted);
+}
+.locks code.secret-value.open {
+  color: var(--ink);
+  user-select: text;
+}
+.secret-tools {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 86px;
+  gap: 2px;
+}
+.secret-status,
+.secret-wide,
+.secret-marks {
+  grid-column: 1 / -1;
+}
+.secret-status {
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.secret-missing {
+  vertical-align: top;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--warn);
+}
+.secret-missing svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-top: 2px;
+}
+.secret-wide {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-marks {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-marks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.secret-marks li > span {
+  flex: none;
+  color: var(--muted);
+}
+.secret-marks code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.secret-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.secret-form input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.secret-form input.mono {
+  font-family: var(--font-code);
+}
+.secret-form #secret-value {
+  grid-column: 1 / 3;
+}
+/* A long choice breaks inside its button: the arrow stays in it. */
+.secret-form .inline-select-trigger,
+.secret-mode .inline-select-trigger {
+  overflow-wrap: anywhere;
+}
+.secret-body {
+  container: secret-page / inline-size;
+}
+.secret-send {
+  display: flex;
+  gap: 6px;
+}
+.secret-send .btn {
+  flex: 1;
+  justify-content: center;
+}
+.secret-advice {
+  margin-top: 7px;
+}
+.secret-mode .inline-select {
+  flex: 0 0 210px;
+  width: 210px;
+}
+.secret-found {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  margin: 10px 0;
+  max-height: 260px;
+  overflow: auto;
+}
+.secret-found label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+}
+.secret-found label + label {
+  border-top: 1px solid var(--line);
+}
+.secret-found small {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.secret-code {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 9px 0;
+  max-height: 420px;
+  overflow: auto;
+  font-family: var(--font-code);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.75;
+}
+.secret-line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  padding-inline-end: 12px;
+}
+.secret-line i {
+  flex: none;
+  width: 44px;
+  padding-inline-end: 12px;
+  text-align: end;
+  font-style: normal;
+  color: var(--muted);
+  user-select: none;
+}
+.secret-line span {
+  white-space: pre;
+}
+.secret-gap {
+  color: var(--muted);
+  padding-inline-start: 28px;
+}
+.secret-spot {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border-radius: 4px;
+}
+.secret-spot.masked {
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 5px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+.secret-spot.doubt {
+  outline: 1px dashed var(--accent);
+}
+.secret-spot.missed {
+  border-radius: 0;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 4px;
+}
+.secret-spot.on {
+  outline: 2px solid var(--accent);
+}
+.secret-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 9px 0 0;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 5px;
+  padding: 0 6px;
+  font-size: 0.94em;
+}
+.secret-name svg {
+  width: 0.85em;
+  height: 0.85em;
+  align-self: center;
+  flex: none;
+}
+@container secrets (max-width: 430px) {
+  .secret-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .secret-row .secret-value {
+    grid-row: 2;
+  }
+  .secret-row .secret-tools {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .secret-marks li {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .secret-marks li > span {
+    flex: 1 0 100%;
+  }
+  .secret-marks code {
+    flex: 1;
+  }
+}
+@container secret-page (max-width: 520px) {
+  .secret-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .secret-form #secret-name,
+  .secret-form #secret-value,
+  .secret-form .secret-send {
+    grid-column: 1 / -1;
+  }
+}
+@container secret-page (max-width: 340px) {
+  .secret-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .secret-mode {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .secret-mode .inline-select {
+    flex: none;
+    width: 100%;
+  }
+}

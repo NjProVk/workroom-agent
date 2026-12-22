@@ -40,7 +40,8 @@ TRIES = 2  # in one turn, for one lock: then the turn stops and the user is aske
 CUT_TRY = 0.5
 # The closed_files tool's description: the same words in every request, whatever is closed.
 TOOL_DOC = ("The files of this project the user closed to AI models (Settings -> Locks in the app), and whether you may read them. Call it when a file "
-            "is refused, or before work that would touch files such as .env or keys. query: a part of a name, to find one.")
+            "is refused, or before work that would touch files such as .env or keys. query: a part of a name, to find one. The user closed them for safety: do not try to get around it, not even "
+            "to finish the task; say in your answer what you would need.")
 FINAL = ("This is the user's decision and it is final: do not look for another way to it, not with another tool, a command, a script, "
          "a copy, a link, git or a subagent. If the task needs something from it, say in your answer what and why, and go on "
          "with the rest.")

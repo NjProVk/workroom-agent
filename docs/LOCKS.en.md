@@ -100,6 +100,26 @@ code is open there. A program the agent runs has your rights on this computer: t
 closed files, but nothing here keeps it from changing other files, the app's among them. For a model you do not
 trust, leave the permission mode on asking, or use a separate machine.
 
+## Secrets: a value instead of a file
+
+A lock closes a whole file. In **Settings → Locks → Secrets** you write down single values, a login, a password or a
+token, each under a name. The file stays open and the model works with it, but wherever the value stands it reads
+`[[SECRET:shop_password]]`. This happens where a request leaves for the model, so it covers files, the output of
+commands, servers reached over SSH, pages and databases alike.
+
+- **Where a value is hidden.** A long random token is hidden everywhere. A password made of words is hidden on its own,
+  not inside a longer word (`i_want_cupcake_now_pleas`) and not where it is a name in code (`def cupcake_now():`). A
+  login or a very common value is hidden only where a value stands: after `login=`, in `user:password@host`, next to
+  the password. "See a file as the model does" shows every such place and lets you correct it.
+- **How the value goes back.** The model writes the name into a command, a file or a form, and the app puts the value in
+  place. A file that already holds the value gets it silently. Anything else asks you first: which secret, and where to.
+  The answer is kept for that secret and that address; a new address asks again, and full access does not answer for
+  you. So a page that tells the agent to send your password somewhere gets a card, not the password.
+- **What it does not do.** A value you have not written down is not hidden. Nor is one that a program changed beyond
+  recognition: encrypted, cut in pieces, spelled backwards. A secret hides a value from an agent that works in good
+  faith and from instructions planted in what it reads; to keep a file from an agent that looks for a way around, use a
+  lock with the strict mode.
+
 ## What a lock does not hold
 
 - **A program that hides the content.** A script can encrypt the file with a key of its own, print it a few

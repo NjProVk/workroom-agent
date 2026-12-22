@@ -77,7 +77,7 @@ def test_another_file_asks_and_the_answer_is_for_that_file(make):
     assert call(keeper, "write_file", path=".env", content=f"A=1\nPASSWORD={S}")[0] and len(keeper.worker.asked) == 2
     assert call(keeper, "write_file", path="other.env", content=S)[0] and len(keeper.worker.asked) == 3
     kind, message, extra = keeper.worker.asked[1]
-    assert kind == "secret_use" and "shop" in message and WORD not in message and extra["secrets"] == ["shop"] and extra["where"] == ".env"
+    assert kind == "secret_use" and "shop" in message and WORD not in message and extra["secrets"] == ["shop"] and extra["where"] == ".env" and "File: .env" in message
 
 
 def test_a_login_in_a_file_as_a_word_is_not_there_as_a_value(make):
@@ -144,7 +144,7 @@ def test_a_yes_for_good_outlives_the_chat(make):
 def test_a_command_without_an_address_is_asked_about_as_it_stands(make):
     keeper = make("y")
     assert call(keeper, "run_command", cmd_command=f"python deploy.py {S}")[0] and call(keeper, "run_command", cmd_command=f"python deploy.py {S}")[0]
-    assert len(keeper.worker.asked) == 1 and "python deploy.py" in keeper.worker.asked[0][1]
+    assert len(keeper.worker.asked) == 1 and "exactly this command" in keeper.worker.asked[0][1] and keeper.worker.asked[0][2]["keep"]
     assert call(keeper, "run_command", cmd_command=f"python other.py {S}")[0] is None
 
 
@@ -250,6 +250,15 @@ def test_a_call_the_model_wrote_is_judged_by_its_file(make):
     assert content == f"def {WORD}():\n    pass\nurl = '{S}'"
 
 
+@pytest.mark.parametrize("tool", ["ssh_run_command", "machine_run", "browser_get_page_content", "db_query"])
+def test_where_a_text_comes_from_does_not_matter(make, tool):
+    """A server over SSH, another computer, a page, a database: what they say goes to the model the same way."""
+    call_row = {"role": "assistant", "content": "", "tool_calls": [{"id": "s1", "type": "function", "function": {"name": tool, "arguments": '{"cmd_command": "cat /srv/shop/.env"}'}}]}
+    body = sent(make().mask, [call_row, {"role": "tool", "tool_call_id": "s1", "name": tool,
+                                         "content": f"DB_USER=anna\nDB_PASSWORD={WORD}\nOTHER_PASSWORD=only-on-the-server\n[exit code: 0]"}])
+    assert body["messages"][2]["content"] == f"DB_USER=[[SECRET:who]]\nDB_PASSWORD={S}\nOTHER_PASSWORD=only-on-the-server\n[exit code: 0]"
+
+
 def test_for_which_models(make):
     mask, message = make().mask, [{"role": "user", "content": f"password={WORD}"}]
     local = "http://127.0.0.1:8080/v1/chat/completions"
@@ -296,6 +305,6 @@ def test_an_agent_works_with_a_value_it_never_sees(tmp_path, api):  # noqa: F811
         assert (client.project / ".env").read_text(encoding="utf-8").splitlines() == [f"DB_PASSWORD={WORD}", "PORT=1"]
         assert [card["kind"] for card in cards] == ["secret_use", "secret_use"] and "evil.invalid" in cards[1]["message"]  # full access does not answer
         notices = [event["payload"] for event in client.seen if event["type"] == "notice" and isinstance(event["payload"], dict)]
-        assert any(row.get("key") == "secretsHidden" and "shop" in row["names"] for row in notices)
+        assert any(row.get("key") == "secretsNamed" and row["detail"].startswith("shop") for row in notices)
     finally:
         client.close()

@@ -57,6 +57,11 @@ class LockExit:
     def on(self) -> bool:
         return bool(self.extra or self.read) or any(book.locks.active() for book in self.books)
 
+    @property
+    def looks(self) -> bool:
+        """Whether a request is to be looked at at all."""
+        return self.on
+
     # A chat's state ---------------------------------------------------------------------------
     def open(self, runtime, books):
         self.books, self.kept = list(books), Path(runtime) / "locks-chat.json"
@@ -322,7 +327,7 @@ def install(module, leaving=EXIT):
 
     async def asend(self, request, *args, **kwargs):
         import asyncio
-        if holder[0].on:
+        if holder[0].looks:
             request = await asyncio.to_thread(holder[0].request, module, request)
         return await plain_async(self, request, *args, **kwargs)
     send._lock_exit = asend._lock_exit = holder

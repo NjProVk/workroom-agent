@@ -1149,6 +1149,49 @@
           result = structuredClone({ enabled: !!settings.locks_enabled, project: "F:/work/atlas", name: "atlas", count: box.files.length, home: box.home_lock.on, ...box });
           break;
         }
+        case "secrets_view": case "secrets_save": case "secrets_remove": case "secrets_choose": case "secrets_mode": case "secrets_forget":
+        case "secrets_excuse": case "secrets_unexcuse": case "secrets_include": case "secrets_take": case "secrets_move": {
+          // Settings -> Locks -> Secrets: a list in memory, answered in the shape secret_desk.py answers.
+          const box = window.__fixture.secrets = window.__fixture.secrets || { rows: [], mode: "all", words: 0 };
+          const row = box.rows.find((entry) => entry.id === args.secret);
+          const add = (name, kind, extra = {}) => box.rows.push({ id: "s" + (box.rows.length + 1), name, kind, source: "kept", from: "", everywhere: false, missing: false,
+            start: "", way: kind === "login" ? "value" : "whole", not_here: [], places: [], ...extra });
+          if (method === "secrets_save") {
+            if (!args.name.trim()) throw new Error("secretNameEmpty");
+            if (row) Object.assign(row, { name: args.name, kind: args.kind, source: args.source, from: args.source === "kept" ? "" : args.value });
+            else add(args.name, args.kind, { source: args.source, from: args.source === "kept" ? "" : args.value, start: args.value.length > 7 ? args.value.slice(0, 2) : "" });
+          }
+          if (method === "secrets_remove") box.rows = box.rows.filter((entry) => entry !== row);
+          if (method === "secrets_choose") Object.assign(row, { everywhere: args.everywhere, way: args.everywhere ? "random" : "whole" });
+          if (method === "secrets_mode") box.mode = args.mode;
+          if (method === "secrets_forget") row.places = row.places.filter((place) => place !== args.place);
+          if (method === "secrets_excuse") row.not_here.push(args.path || args.line.replace("\0", "…"));
+          if (method === "secrets_unexcuse") row.not_here.splice(args.index, 1);
+          if (method === "secrets_take") for (const pick of args.picks) add(pick.name, pick.kind);
+          if (method === "secrets_move") { add(args.name + " 1", "other"); box.words = 0; }
+          result = structuredClone(box);
+          break;
+        }
+        case "secrets_advice":
+          result = args.value.length < 3 ? "short" : /^\d+$/.test(args.value) ? "value" : "";
+          break;
+        case "secrets_reveal":
+          result = "cupcake_now";
+          break;
+        case "secrets_find":
+          result = [{ file: ".env", name: "SMTP_PASSWORD", kind: "password" }, { file: "deploy/config.yml", name: "api_key", kind: "token" }];
+          break;
+        case "secrets_look": {
+          const spot = (t, hidden, why, more = {}) => ({ t, secret: "s1", name: "пароль магазина", hidden, doubt: false, why, mark: "a \0 b", ...more });
+          const login = { t: "логин магазина", secret: "s2", name: "логин магазина", hidden: true, doubt: false, why: "named", mark: "m" };
+          result = { path: args.path, hidden: 5, left: 2, lines: [
+            { n: 1, pieces: [{ t: 'login(lg="' }, login, { t: '", pwd="' }, spot("пароль магазина", true, "named"), { t: '")' }] },
+            { n: 2, pieces: [{ t: "# old password was " }, spot("пароль магазина", true, "whole", { doubt: true })] },
+            { n: 3, pieces: [{ t: 'note = "i_want_' }, spot("cupcake_now", false, "part"), { t: '_pleas"' }] },
+            { n: 4, pieces: [] },
+            { n: 40, pieces: [{ t: "def " }, spot("cupcake_now", false, "name"), { t: "():" + " # ".padEnd(160, "x") }] }] };
+          break;
+        }
         case "locks_check":
           result = { path: "config/keys.yml", there: true, lock: /env|keys/i.test(args.path) ? { rule: "config/", source: ".aiignore", who: "ask", programs: true } : null };
           break;

@@ -12,7 +12,8 @@ window.LocksPage = (function locksPage() {
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, projectArgs, redraw } = host;
-    const view = { data: null, error: "", adding: "", check: null, path: "", journal: null, text: "", host: "" };
+    const secrets = SecretsPage.create({ ...host, redraw: () => draw() });
+    const view = { tab: "locks", data: null, error: "", adding: "", check: null, path: "", journal: null, text: "", host: "" };
     // What the marks need of the open chat's project: loaded apart from the settings page.
     const marks = { key: "", enabled: false, count: 0, files: new Set(), home: false };
 
@@ -64,6 +65,8 @@ window.LocksPage = (function locksPage() {
 
     // The agent's cards ------------------------------------------------------------------------------
     function card(question) {
+      const secret = secrets.card(question);
+      if (secret) return secret;
       if (!CARDS.has(question.kind)) return null;
       const button = (value, label, primary = false) =>
         `<button class="btn${primary ? " primary" : ""}" data-action="answer" data-value="${value}">${escape(t(label))}</button>`;
@@ -86,13 +89,21 @@ window.LocksPage = (function locksPage() {
 
     // The settings page --------------------------------------------------------------------------------
     function page(indexing) {
-      if (!indexing) load();
-      return `<div id="locks-root" class="locks">${indexing ? index() : body()}</div>`;
+      if (indexing) return `<div class="locks">${index()}${secrets.index()}</div>`;
+      secrets.leave(); // drawn anew: what was shown or half typed is gone
+      open();
+      return `<div id="locks-root" class="locks">${tabs()}</div>`;
     }
     const heading = (name) => `<h4 class="settings-subheading">${escape(t(name))}</h4>`;
     function index() {
       return heading("lockEnable") + heading("lockCheckPath") + heading("lockHomeTitle") + heading("lockServersTitle") + heading("lockJournalTitle") + heading("lockOthers");
     }
+    /* Two pages in one: what is closed as a whole, and values hidden by name. */
+    function tabs() {
+      const tab = (name, label, ic) => `<button type="button" role="tab" id="locks-tab-${name}" aria-selected="${view.tab === name}" class="${view.tab === name ? "active" : ""}" data-action="locks-tab" data-tab="${name}">${icon(ic)}<span>${escape(t(label))}</span></button>`;
+      return `<div class="locks-tabs" role="tablist">${tab("locks", "lockTabFiles", "lock")}${tab("secrets", "lockTabSecrets", "key")}</div>` + (view.tab === "secrets" ? secrets.body() : body());
+    }
+    const open = () => view.tab === "secrets" ? secrets.load() : load();
     async function load() {
       try {
         view.data = await rpc("locks_view", projectArgs());
@@ -107,7 +118,7 @@ window.LocksPage = (function locksPage() {
       const root = document.getElementById("locks-root");
       if (!root) return;
       const at = document.activeElement?.id, place = document.activeElement?.selectionStart;
-      root.innerHTML = body();
+      root.innerHTML = tabs();
       root.querySelectorAll("select").forEach(InlineSelect.attach);
       const field = at && document.getElementById(at);
       if (field && root.contains(field)) {
@@ -241,6 +252,7 @@ window.LocksPage = (function locksPage() {
       }
     }
     async function changed(target) {
+      if (await secrets.changed(target)) return true;
       const data = target?.dataset || {};
       if (data.locksSwitch) {
         const on = target.checked, name = data.locksSwitch;
@@ -264,6 +276,7 @@ window.LocksPage = (function locksPage() {
     }
     let typing = 0;
     function typed(target) {
+      if (secrets.typed(target)) return true;
       if (target.id === "lock-new") view.adding = target.value;
       else if (target.id === "lock-path") view.path = target.value;
       else if (target.id === "lock-host") view.host = target.value;
@@ -276,8 +289,16 @@ window.LocksPage = (function locksPage() {
     }
 
     async function handle(action, data) {
+      if (action.startsWith("secret-") && await secrets.handle(action, data)) return true;
       switch (action) {
+        case "locks-tab":
+          view.tab = data.tab;
+          secrets.leave();
+          draw();
+          open();
+          return true;
         case "locks-open":
+          view.tab = "locks";
           host.open();
           return true;
         case "lock-file": {

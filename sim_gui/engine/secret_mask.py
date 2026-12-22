@@ -33,8 +33,8 @@ HEAD = "[[SECRET_"
 PLACEHOLDER = re.compile(r"\[\[SECRET_([0-9a-f]{8})\]\]")
 NOTE = ("\n\nSecrets in this conversation (logins, passwords, keys, tokens) are replaced with placeholders such as [[SECRET:name]] or "
         "[[SECRET_xxxxxxxx]] (eight characters in place of the x). Wherever a value is needed, in a command, a file or a tool call, write its "
-        "placeholder exactly as it stands: the real value is put in place when the call runs, and the user may be asked first. Do not ask "
-        "for the real value.")
+        "placeholder exactly as it stands: the real value is put in place when the call runs, and the user may be asked first. The user "
+        "hid these values for safety: do not ask for a real value, and do not try to get at one in another way.")
 # Formats that are secrets wherever they stand: (pattern, the group that is the secret).
 FORMATS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), 0),
@@ -118,6 +118,7 @@ class Mask:
         self.mode, self.names_mode, self.salt = "off", "off", b"workroom"
         self.named = NamedSecrets()   # the user's own, by name
         self.listed = NamedSecrets()  # the user's old list of words: secrets without a name, for the models of mode
+        self.labels = {}  # a name as it stands in a placeholder -> as the user wrote it
         self.keys, self.patterns = [], []
         self.known = {}  # the found secrets: a placeholder's eight characters -> the value
         self.cache = {}  # a text's digest -> what it is with its secrets replaced; None: nothing to replace
@@ -138,6 +139,7 @@ class Mask:
             elif len(line) >= 4:
                 literal.append(line)
         salt = bytes(salt or b"workroom")
+        self.labels = {str(row["name"]): str(row.get("label") or row["name"]) for row in secrets or () if isinstance(row, dict)}
         rows = [row if isinstance(row, Secret) else Secret(str(row["name"]), str(row["value"]), str(row.get("kind") or "password"), bool(row.get("everywhere")),
                                                           tuple(row.get("not_here") or ())) for row in secrets or ()]
         mode, names_mode = (value if value in ("cloud", "all") else "off" for value in (mode, names_mode))

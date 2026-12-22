@@ -302,5 +302,15 @@
   "lock.netAnywhere": "it does not say",
   "lock.netNote": "The project is closed, and nothing leaves it without your word. The answer holds for this one command.",
   "lock.scriptTitle": "Run {file}, which opens {name}?",
-  "lock.scriptNote": "The agent wrote this program in this chat. What it prints is checked, but a program can change the content so that the check does not recognise it."
+  "lock.scriptNote": "The agent wrote this program in this chat. What it prints is checked, but a program can change the content so that the check does not recognise it.",
+  "secret.useTitle": "Put a secret into this call?",
+  "secret.fileTitle": "Write a secret into this file?",
+  "secret.secret": "Secret",
+  "secret.where": "Where to",
+  "secret.file": "File",
+  "secret.nowhere": "it does not say",
+  "secret.note": "The model does not see the value. The answer is remembered for this secret and this address, and a new address asks again.",
+  "secret.noteFile": "The model does not see the value, but it will stand in the file. The answer is remembered for this secret and this file.",
+  "secret.noteOnce": "The model does not see the value. Where it goes cannot be told for sure, so the answer holds only for this very call.",
+  "secret.noteCommand": "The model does not see the value. The answer is remembered for this secret and exactly this command."
 }
