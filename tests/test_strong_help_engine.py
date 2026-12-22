@@ -70,6 +70,33 @@ def test_advice_changes_nothing_that_the_server_has_read(start):
     assert "Look at line 3." in json.dumps(api.requests[-1]["messages"][-3:])
 
 
+def test_what_the_app_says_while_the_agent_works_is_not_the_users_word(start):
+    """Advice is another model's opinion, and "stop trying" must not come with "do not finish yet"."""
+    worker, api, _ = start(lambda request, number: text_plan("Done."))
+
+    def told(*texts):
+        first = len(api.requests)
+
+        def script(request, number):
+            if number == first:
+                for text in texts:
+                    worker.send(type="inject", text=text, wait=True)
+                return tool_plan([(f"c{number}", "list_directory", {"path": "."})])
+            return text_plan("Done.")
+        api.server.script = script
+        worker.turn("List the files")
+        return next(message["content"] for message in reversed(api.requests[-1]["messages"]) if message["role"] == "tool")
+    for text in (ADVICE, strong_model.GIVE_UP):
+        heard = told(text)
+        assert text in heard and "not from the user" in heard
+        assert "The user interrupted you" not in heard and "Do NOT produce a final answer" not in heard
+    assert "the user's own instructions stay in force" in ADVICE
+    users = told("Use the other file")
+    assert "The user interrupted you" in users and "not from the user" not in users
+    both = told("Use the other file", ADVICE)
+    assert both.index("The user interrupted you") < both.index("Use the other file") < both.index("not from the user") < both.index("Look at line 3.")
+
+
 def test_the_agent_may_ask_for_advice_where_the_experiment_is_on(start):
     script = lambda request, number: tool_plan([("c", "ask_stronger_model", {"question": "Why is the lock never freed?"})]) if number == 0 else text_plan("Ok.")  # noqa: E731
     for state, word in (("offered", "asked the user"), ("asking", "comes as a message"), ("no", "without it")):

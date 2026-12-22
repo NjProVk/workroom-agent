@@ -1138,7 +1138,7 @@
   "factsExit": "código {code}",
   "factsAskCheck": "Pedir que lo compruebe",
   "factsAskFix": "Pedir que lo arregle",
-  "factsSayCheck": "Tus ediciones de este turno no están comprobadas. Compruébalas y dime cómo terminó.",
+  "factsSayCheck": "Tus ediciones de este turno no están comprobadas. Compruébalas (ejecuta las pruebas del proyecto si las hay) y dime cómo terminó.",
   "factsSayStale": "Hubo más ediciones después de {check}. Ejecuta la comprobación de nuevo y dime cómo terminó.",
   "factsSayFix": "La comprobación no pasó: {check}. Encuentra la causa, arréglala y ejecuta la comprobación de nuevo.",
   "factsAskLabel": "La aplicación pregunta por las comprobaciones",

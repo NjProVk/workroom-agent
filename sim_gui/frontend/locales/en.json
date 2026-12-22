@@ -1064,7 +1064,7 @@
   "factsExit": "code {code}",
   "factsAskCheck": "Ask to check",
   "factsAskFix": "Ask to fix",
-  "factsSayCheck": "Your edits of this turn were not checked. Check them and tell me how it ended.",
+  "factsSayCheck": "Your edits of this turn were not checked. Check them (run the project's tests if there are any) and tell me how it ended.",
   "factsSayStale": "There were more edits after {check}. Run the check again and tell me how it ended.",
   "factsSayFix": "The check did not pass: {check}. Find the cause, fix it and run the check again.",
   "factsAskLabel": "The app asks about the checks",

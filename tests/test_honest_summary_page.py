@@ -75,7 +75,7 @@ def test_a_problem_has_a_button_beside_it_in_the_last_answer_alone(page):  # noq
         "Проверка не прошла: `pytest -q` — 1 упал, 123 прошло. Найди причину, исправь и запусти проверку снова."
     assert not sent.get("automatic") and not sent.get("facts")
     expect(page.locator('#prompt')).to_have_value('черновик')  # what was being typed stays
-    for state, text in (("unchecked", "Правки этого хода не проверены. Проверь их и скажи, чем кончилось."),
+    for state, text in (("unchecked", "Правки этого хода не проверены. Проверь их (запусти тесты проекта, если они есть) и скажи, чем кончилось."),
                         ("stale", "После `pytest -q` были ещё правки. Запусти проверку снова и скажи, чем кончилось.")):
         show(page, {"facts": facts(state)})
         expect(ask).to_have_text("Попросить проверить")

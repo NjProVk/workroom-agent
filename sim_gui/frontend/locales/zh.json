@@ -1128,7 +1128,7 @@
   "factsExit": "代码 {code}",
   "factsAskCheck": "请它检查",
   "factsAskFix": "请它修复",
-  "factsSayCheck": "你这一轮的修改未经检查。请检查并告诉我结果。",
+  "factsSayCheck": "你这一轮的修改未经检查。请检查（如果项目有测试，请运行测试）并告诉我结果。",
   "factsSayStale": "在 {check} 之后还有修改。请重新运行检查并告诉我结果。",
   "factsSayFix": "检查未通过：{check}。请找出原因，修复后重新运行检查。",
   "factsAskLabel": "应用询问检查情况",

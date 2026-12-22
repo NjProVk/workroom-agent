@@ -1138,7 +1138,7 @@
   "factsExit": "code {code}",
   "factsAskCheck": "Demander de vérifier",
   "factsAskFix": "Demander de corriger",
-  "factsSayCheck": "Tes modifications de ce tour n’ont pas été vérifiées. Vérifie-les et dis-moi le résultat.",
+  "factsSayCheck": "Tes modifications de ce tour n’ont pas été vérifiées. Vérifie-les (lance les tests du projet s’il y en a) et dis-moi le résultat.",
   "factsSayStale": "Il y a eu d’autres modifications après {check}. Relance la vérification et dis-moi le résultat.",
   "factsSayFix": "La vérification a échoué : {check}. Trouve la cause, corrige-la et relance la vérification.",
   "factsAskLabel": "L’application demande ce qu’il en est des vérifications",

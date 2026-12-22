@@ -1138,7 +1138,7 @@
   "factsExit": "código {code}",
   "factsAskCheck": "Pedir para verificar",
   "factsAskFix": "Pedir para corrigir",
-  "factsSayCheck": "Suas edições deste turno não foram verificadas. Verifique-as e me diga como terminou.",
+  "factsSayCheck": "Suas edições deste turno não foram verificadas. Verifique-as (rode os testes do projeto, se houver) e me diga como terminou.",
   "factsSayStale": "Houve mais edições depois de {check}. Execute a verificação de novo e me diga como terminou.",
   "factsSayFix": "A verificação não passou: {check}. Encontre a causa, corrija e execute a verificação de novo.",
   "factsAskLabel": "O aplicativo pergunta sobre as verificações",

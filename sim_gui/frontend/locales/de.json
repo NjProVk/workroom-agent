@@ -1133,7 +1133,7 @@
   "factsExit": "Code {code}",
   "factsAskCheck": "Prüfen lassen",
   "factsAskFix": "Beheben lassen",
-  "factsSayCheck": "Deine Änderungen in diesem Durchlauf sind nicht geprüft. Prüfe sie und sag mir, wie es ausging.",
+  "factsSayCheck": "Deine Änderungen in diesem Durchlauf sind nicht geprüft. Prüfe sie (führe die Tests des Projekts aus, falls es welche gibt) und sag mir, wie es ausging.",
   "factsSayStale": "Nach {check} gab es weitere Änderungen. Führe die Prüfung erneut aus und sag mir, wie es ausging.",
   "factsSayFix": "Die Prüfung ist nicht bestanden: {check}. Finde die Ursache, behebe sie und führe die Prüfung erneut aus.",
   "factsAskLabel": "Die App fragt nach der Prüfung",

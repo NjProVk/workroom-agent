@@ -1128,7 +1128,7 @@
   "factsExit": "코드 {code}",
   "factsAskCheck": "검사 요청",
   "factsAskFix": "수정 요청",
-  "factsSayCheck": "이번 턴의 수정이 검사되지 않았습니다. 검사하고 결과를 알려 주세요.",
+  "factsSayCheck": "이번 턴의 수정이 검사되지 않았습니다. 검사하고(프로젝트에 테스트가 있으면 실행하고) 결과를 알려 주세요.",
   "factsSayStale": "{check} 이후에 수정이 더 있었습니다. 검사를 다시 실행하고 결과를 알려 주세요.",
   "factsSayFix": "검사를 통과하지 못했습니다: {check}. 원인을 찾아 고치고 검사를 다시 실행하세요.",
   "factsAskLabel": "앱이 검사에 대해 묻습니다",

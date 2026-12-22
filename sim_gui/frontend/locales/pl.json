@@ -1143,7 +1143,7 @@
   "factsExit": "kod {code}",
   "factsAskCheck": "Poproś o sprawdzenie",
   "factsAskFix": "Poproś o naprawę",
-  "factsSayCheck": "Twoje zmiany z tej tury nie zostały sprawdzone. Sprawdź je i powiedz, jak się skończyło.",
+  "factsSayCheck": "Twoje zmiany z tej tury nie zostały sprawdzone. Sprawdź je (uruchom testy projektu, jeśli są) i powiedz, jak się skończyło.",
   "factsSayStale": "Po {check} były jeszcze zmiany. Uruchom sprawdzenie ponownie i powiedz, jak się skończyło.",
   "factsSayFix": "Sprawdzenie nie przeszło: {check}. Znajdź przyczynę, napraw ją i uruchom sprawdzenie ponownie.",
   "factsAskLabel": "Aplikacja pyta o sprawdzenie",

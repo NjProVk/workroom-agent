@@ -179,8 +179,20 @@ def set_active_control(control: RunControl | None) -> None:
     _active_control = control
 
 
+# How a text of the app itself begins when it comes in while the agent works (another model's advice).
+APP_NOTE = "[From the app, not typed by the user:"
+
+
 def format_user_steering(texts: list[str]) -> str:
-    body = "\n\n".join(t.strip() for t in texts if t and t.strip())
+    texts = [t.strip() for t in texts if t and t.strip()]
+    # The app's own notes have none of the user's authority, and may well ask to finish.
+    notes = "\n\n".join(t for t in texts if t.startswith(APP_NOTE))
+    body = "\n\n".join(t for t in texts if not t.startswith(APP_NOTE))
+    if notes:
+        notes = ("SYSTEM EVENT: A note from the app, not from the user and not a new user turn. Treat it like a tool result, "
+                 "and go on with the original task unless the note says otherwise.\n\n" + notes)
+    if not body:
+        return notes
     return (
         "SYSTEM EVENT: Mid-run user steering — NOT a new user turn and NOT task completion.\n"
         "The user interrupted you to correct course. Treat this exactly like a tool result.\n"
@@ -192,7 +204,7 @@ def format_user_steering(texts: list[str]) -> str:
         "- Only then give a final answer, incorporating this guidance.\n"
         "- Never call a tool named user_steering; the system injects it.\n\n"
         f"{body}"
-    )
+    ) + ("\n\n" + notes if notes else "")
 
 
 def absorb_graph_messages(messages: list, event_data: object) -> None:

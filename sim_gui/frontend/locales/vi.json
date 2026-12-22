@@ -1128,7 +1128,7 @@
   "factsExit": "mã {code}",
   "factsAskCheck": "Yêu cầu kiểm tra",
   "factsAskFix": "Yêu cầu sửa",
-  "factsSayCheck": "Các sửa đổi trong lượt này chưa được kiểm tra. Hãy kiểm tra và cho biết kết quả.",
+  "factsSayCheck": "Các sửa đổi trong lượt này chưa được kiểm tra. Hãy kiểm tra (chạy các bài kiểm thử của dự án nếu có) và cho biết kết quả.",
   "factsSayStale": "Sau {check} còn có sửa đổi khác. Hãy chạy lại kiểm tra và cho biết kết quả.",
   "factsSayFix": "Kiểm tra không đạt: {check}. Hãy tìm nguyên nhân, sửa rồi chạy lại kiểm tra.",
   "factsAskLabel": "Ứng dụng hỏi về việc kiểm tra",
