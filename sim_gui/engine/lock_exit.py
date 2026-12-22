@@ -199,6 +199,10 @@ class LockExit:
                 return lock
         return None
 
+    def closed_project(self):
+        """The list of the chat's project when all of it is closed (sim_gui/home_desk.py), or None."""
+        return next((book.locks for book in self.books if book.locks.home_lock["on"]), None)
+
     # A request on its way ----------------------------------------------------------------------
     def request(self, httpx, request, agent=None):
         """The request as it may leave. Raises LockedContent when it may not."""
@@ -229,6 +233,13 @@ class LockExit:
         model = body.get("model") if isinstance(body, dict) else ""
         own = self.own_model(request.url, model if isinstance(model, str) else "")
         with self.lock:
+            home = self.closed_project()
+            if home is not None and not (own if to_model else home.lets_out(str(request.url))):
+                self.report("lock_event", {"result": "refused", "lock": "", "rule": "", "tool": "request", "target": request.url.host, "own": own})
+                raise LockedContent("The request was not sent: the user closed this project, and only models of their own work here. Tell them." if to_model
+                                    else f"The request was not sent: {request.url.host} is not among the addresses this closed project may reach.")
+            if home is not None and not secret_mask.local(request.url):
+                self.report("lock_sent", {"host": request.url.host, "size": len(content or b"")})
             if to_model:
                 self.last[agent] = own
                 if self.read and not own:

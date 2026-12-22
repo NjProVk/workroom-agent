@@ -25,9 +25,10 @@ import threading
 from sim_gui.engine.secret_mask import FORMATS
 
 # machine: the user's other computer the action came from; none: this one. run, scheme, round: the run
-# of a scheme the chat works in, the scheme's name, and which time its block works.
-FIELDS = ("n", "at", "chat", "title", "run", "scheme", "round", "who", "machine", "tool", "method", "target", "kind", "result", "rule", "note", "before",
-          "print")
+# of a scheme the chat works in, the scheme's name, and which time its block works. size: the bytes sent
+# (the journal of locks, lock_desk.py, which is one of these as well).
+FIELDS = ("n", "at", "chat", "title", "run", "scheme", "round", "who", "machine", "tool", "method", "target", "kind", "result", "size", "rule", "note",
+          "before", "print")
 HIDDEN = "***"
 HEADER = re.compile(r"(?im)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token)(\s*[:=]\s*)[^\r\n]+")
 PARAMETER = re.compile(r"(?i)([?&;](?:[\w.-]*(?:token|secret|password|passwd|session|signature|api[_-]?key|jwt)[\w.-]*|key|sig|auth|code|pwd)=)[^&#\s]+")

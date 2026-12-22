@@ -538,7 +538,11 @@ window.Transcript = (() => {
         // Numbers the words take: how long a waiting request waits, which try it is.
         if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
         const text = label + (block.key && block.detail ? " — " + block.detail : "");
-        if (node.textContent !== text) node.textContent = text;
+        if (/^lock[A-Z]/.test(block.key || "")) {
+          // About a closed file (Settings -> Locks): the same sign as in the panels.
+          node.classList.add("lock-notice");
+          markup(node, `${icon("lock")}<span>${escape(text)}</span>`);
+        } else if (node.textContent !== text) node.textContent = text;
       }
     }
 

@@ -442,7 +442,7 @@ class ProxyRelay:
                 passage.rest(QUIET)
         resting = asyncio.create_task(rest())
         try:
-            await pipe(reader, writer, up_reader, up_writer, passage.touch, after)
+            await pipe(reader, writer, up_reader, up_writer, passage.touch, after, getattr(passage, "count", None))
         finally:
             resting.cancel()
 
@@ -549,9 +549,9 @@ async def socks_connect(reader, writer, upstream, host, port):
         raise RelayError(f"The SOCKS proxy refused the connection to {host}:{port} (code {reply})", 502, reply)
 
 
-async def pipe(reader, writer, up_reader, up_writer, traffic=None, after=None):
+async def pipe(reader, writer, up_reader, up_writer, traffic=None, after=None, sent=None):
     """Bytes both ways until one side is done. traffic: called for every piece; after: a task that
-    hands on the beginning of what comes back."""
+    hands on the beginning of what comes back; sent: told how much each piece that goes out holds."""
     async def copy(source, target, begun=None):
         try:
             if begun is not None:
@@ -560,6 +560,8 @@ async def pipe(reader, writer, up_reader, up_writer, traffic=None, after=None):
             while data := await source.read(CHUNK):
                 if traffic is not None:
                     traffic()
+                if sent is not None and target is up_writer:
+                    sent(len(data))
                 target.write(data)
                 await target.drain()
         except (ConnectionError, OSError):

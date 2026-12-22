@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 
+from agent_sim.core.i18n import t
 from agent_sim.core.permissions import CLOSED, call_paths
 from agent_sim.core.tool_meta import get_tool_meta
 from sim_gui.engine import lock_exit
@@ -30,7 +31,7 @@ READS = {"read_file", "file_diff", "get_file_stats", "view_image", "delete_file"
 OUTSIDE = {"web_search", "read_pages", "send_notification", "ssh_run_command", "ssh_upload_file"}
 OTHER_MODELS = {"call_model", "continue_model"}
 NOTES = {"notebook_save", "notebook_edit"}
-KINDS = ("lock", "lock_again", "lock_rules")  # cards only the user may answer, whatever the mode
+KINDS = ("lock", "lock_again", "lock_rules", "lock_net")  # cards only the user may answer, whatever the mode
 TRIES = 2  # in one turn, for one lock: then the turn stops and the user is asked
 FINAL = ("This is the user's decision and it is final: do not look for another way to it, not with another tool, a command, a script, "
          "a copy, a link, git or a subagent. If the task needs something from it, say in your answer what and why, and go on "
@@ -42,7 +43,7 @@ class LockGuard:
         options = options or {}
         data = worker.runtime.parent.parent
         self.worker, self.project, self.chat = worker, Path(project), worker.runtime.name
-        self.locks = LockList(data, home, [project, *folders], options.get("locks_others", True))
+        self.locks = LockList(data, home, [project, *folders])
         self.exit = lock_exit.EXIT
         self.prints = ProjectPrints(self.locks)
         self.notes_path = data / "locks" / "private-notes.json"  # one for all projects: they share a notebook
@@ -87,7 +88,9 @@ class LockGuard:
     def reported(self, kind, payload):
         """From lock_exit, about a request that was changed or a server it is not sure of."""
         key = (kind, json.dumps(payload, sort_keys=True))
-        if key not in self.told:  # every request carries the whole chat: told once a turn
+        if kind == "lock_sent":
+            self.worker.event(kind, payload)
+        elif key not in self.told:  # every request carries the whole chat: told once a turn
             self.told.add(key)
             self.worker.event(kind, payload)
 
@@ -123,7 +126,8 @@ class LockGuard:
                            "content there. Change only the parts you can see, with edit_file.")
         rules = self.rules_changed(name, args)
         if rules:
-            answer = self.worker.question("lock_rules", f"{rules}\n{self.described(name, args)}", extra={"purpose": "lock_rules", "lock": rules})
+            answer = self.worker.question("lock_rules", "\n".join([t("lock.rulesTitle", file=rules), *self.shown_call(name, args), t("lock.rulesNote")]),
+                                          extra={"purpose": "lock_rules", "lock": rules})
             if not said_yes(answer):
                 return self.no(f"The user did not let you change '{rules}', the list of files closed to models.")
         for lock, how, target in self.reached(name, args):
@@ -135,6 +139,8 @@ class LockGuard:
                 self.opened(lock, name, target)
                 continue
             return self.refuse(lock, name, target, own)
+        if name in OTHER_MODELS and self.locks.home_lock["on"] and not self.other_own(args):
+            return self.no("The user closed this project: only models of their own work here. Do it yourself, or ask such a model.")
         if name in OTHER_MODELS and self.exit.read and not self.other_own(args):
             return self.no("This chat read files closed to cloud models, so nothing of it goes to one. Ask a model of the user's own, "
                            "or do it yourself.")
@@ -151,6 +157,11 @@ class LockGuard:
     @staticmethod
     def described(name, args) -> str:
         return (call_command({"args": args}) or f"{name} {json.dumps(args, ensure_ascii=False, default=str)}")[:1500]
+
+    def shown_call(self, name, args) -> list[str]:
+        """The call as a fact of the card, cut to what can be read at a glance."""
+        text = " ".join((call_command({"args": args}) or "").split())
+        return [f"{t('lock.call')}: {text[:400]}"] if text else [f"{t('lock.call')}: {name}"]
 
     def other_own(self, args) -> bool:
         wanted = str(args.get("model") or args.get("name") or "").strip().casefold()
@@ -202,7 +213,10 @@ class LockGuard:
         """The card for a model of the user's own: once, for this chat, or no."""
         if not self.attended:
             return False
-        answer = self.worker.question("lock", f"{lock.shown or lock.rule}\n{target}",
+        model = str(self.worker.options.get("model") or "").replace("\\", "/").rsplit("/", 1)[-1]
+        rows = [t("lock.readTitle", name=lock.shown or t("lock.hidden")), f"{t('lock.file')}: {lock.shown or t('lock.hidden')}"]
+        rows += [f"{t('lock.model')}: {t('lock.modelHere', model=model)}"] if model else []
+        answer = self.worker.question("lock", "\n".join([*rows, *self.shown_call(name, {"command": target} if name in COMMANDS else {}), t("lock.readNote")]),
                                       extra={"purpose": "lock", "lock": lock.shown or lock.rule, "tool": name})
         if not said_yes(answer):
             return False
@@ -229,8 +243,9 @@ class LockGuard:
         count = self.tries[lock.name] = self.tries.get(lock.name, 0) + 1
         if count >= TRIES:
             self.event("again", lock, name, target)
+            shown = lock.shown or t("lock.hidden")
             go_on = self.attended and said_yes(self.worker.question(
-                "lock_again", f"{lock.shown or lock.rule}\n{target}",
+                "lock_again", "\n".join([t("lock.againTitle", name=shown), *self.shown_call(name, {"command": target}), t("lock.againNote", count=count)]),
                 extra={"purpose": "lock_again", "lock": lock.shown or lock.rule, "tool": name, "tries": count}))
             if not go_on:
                 self.worker.stop_turn()

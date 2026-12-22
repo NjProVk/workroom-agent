@@ -12808,3 +12808,241 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
     animation: none;
   }
 }
+/* Locks: files closed to the models (locks.js). */
+.lock-chips {
+  display: flex;
+  gap: 7px;
+  margin-inline: auto 6px;
+  flex: none;
+}
+.lock-chips:empty {
+  display: none;
+}
+.lock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 7px;
+  padding: 4px 9px;
+  color: var(--ink);
+}
+.session-topline .lock-chip span {
+  font-size: calc(11px * var(--text-scale, 1));
+  color: inherit;
+  white-space: nowrap;
+}
+.lock-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.lock-chip:hover {
+  background: var(--hover);
+}
+.lock-chip.home,
+.lock-chip.own {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+/* In a narrow window the signs stay, their words are in the tip. */
+@container app (max-width: 1080px) {
+  .lock-chip span {
+    display: none;
+  }
+}
+.lock-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-inline-start: auto;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.lock-mark svg,
+.file-row .lock-mark svg {
+  width: 12px;
+  height: 12px;
+}
+.notice-block.lock-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.notice-block.lock-notice svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+.notice-block.lock-notice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.question.question-warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+.question.question-warn .question-header {
+  background: color-mix(in srgb, var(--warn) 13%, var(--card));
+  color: var(--warn);
+}
+.locks code {
+  font-family: var(--font-code);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.locks-scroll {
+  overflow-x: auto;
+}
+.locks-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-table th {
+  font-weight: 500;
+  color: var(--muted);
+  text-align: start;
+  font-size: calc(11px * var(--text-scale, 1));
+  padding: 6px 7px;
+  border-bottom: 1px solid var(--line);
+}
+.locks-table td {
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.locks-table td:first-child {
+  min-width: 110px;
+}
+.locks-table td small {
+  display: block;
+  color: var(--muted);
+}
+.locks-table td:last-child {
+  text-align: end;
+}
+.locks-table .inline-select {
+  min-width: 165px;
+}
+.locks-table.journal td {
+  white-space: nowrap;
+}
+.locks-table.journal td:nth-child(3) {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.locks-table.journal td:last-child {
+  text-align: start;
+}
+.locks-note {
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+.locks-note svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+  margin-inline-end: 6px;
+}
+.locks-add {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.locks-add input,
+#lock-search {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-add input.mono {
+  font-family: var(--font-code);
+}
+#lock-search {
+  width: 100%;
+  margin: 4px 0 8px;
+}
+.locks-box {
+  display: flex;
+  gap: 11px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+.locks-box > svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.locks-box > div {
+  min-width: 0;
+}
+.locks-box strong,
+.locks-box span,
+.locks-box small {
+  display: block;
+}
+.locks-box small {
+  color: var(--muted);
+}
+.locks-box .channel-actions {
+  margin-top: 9px;
+}
+.locks-box.warn {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--warn) 7%, var(--card));
+}
+.locks-box.warn > svg {
+  color: var(--warn);
+}
+.locks-label {
+  display: block;
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 14px 0 6px;
+}
+.locks-host,
+.locks-server {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 2px;
+}
+.locks-server small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.locks-server > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.locks-server .inline-select {
+  flex: 0 0 210px;
+  width: 210px;
+}
+.locks-sum {
+  font-size: calc(12.5px * var(--text-scale, 1));
+  background: var(--accent-soft);
+  border-radius: 10px;
+  padding: 11px 14px;
+  margin: 8px 0;
+}

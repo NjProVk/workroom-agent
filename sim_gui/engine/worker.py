@@ -768,7 +768,7 @@ class Worker:
             return False
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
-        if kind in {"secret", "trifecta", "program", "lock", "lock_again", "lock_rules"}:
+        if kind in {"secret", "trifecta", "program", "lock", "lock_again", "lock_rules", "lock_net"}:
             # A key on its way out by git (secret_guard), or a call that completes the chain a prompt
             # injection needs (rule_of_two): what leaves this computer is gone for good. Or a call
             # that goes past the checks of a security program (program_gate), or a file closed to the
@@ -1112,6 +1112,13 @@ class Worker:
             self.locks = LockGuard(self, self.project, self.home_project, self.extra_folders, options)
             register_hook("pre_tool_use", self.locks.pre_tool_use)
             register_hook("post_tool_use", self.locks.post_tool_use)
+            # The whole project closed: the network of the agent's tools.
+            home = (command.get("secrets") or {}).get("home") or {}
+            if home.get("url"):
+                from sim_gui.engine.home_gate import HomeGate
+                gate = HomeGate(self, home)
+                register_hook("pre_tool_use", gate.pre_tool_use)
+                register_hook("post_tool_use", gate.post_tool_use)
         # Settings -> Experimental: the rule of two (outside content, private data, a call out).
         if options.get("rule_of_two"):
             from sim_gui.engine.rule_of_two import RuleOfTwo

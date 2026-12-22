@@ -483,6 +483,7 @@ class Bridge(QObject):
         self.slots.pop(sid, None)
         self.terminal_host.forget(sid)
         self.program_hub.forget(sid)
+        self.lock_desk.forget(sid)
         self.checks.forget(sid)
         self.queue.chat_gone(sid)
         if sid in self.slot_recent:
@@ -1861,7 +1862,8 @@ class Bridge(QObject):
                 project = self.session(args["id"])["project"] if args.get("id") else args["project"]
                 if not args.get("id") and str(Path(project).resolve()) != str(Path(self.settings.values["default_project"]).resolve()):
                     raise ValueError("Choose this project using the folder selector first")
-                functions = {"files": workspace.list_directory, "read_file": workspace.read_file, "diff": workspace.diff_file}
+                # Settings -> Locks: a closed file or folder is marked in the list.
+                functions = {"files": lambda project, path: self.lock_desk.mark_files(project, workspace.list_directory(project, path)), "read_file": workspace.read_file, "diff": workspace.diff_file}
                 self.background(identifier, lambda: workspace.git_status(project) if method == "git_status" else functions[method](project, args.get("path", "")))
             elif method == "models":
                 # This task receives the credential only in Python, never through the WebChannel.
@@ -1909,6 +1911,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.proxy_save(args))
             elif method == "proxy_remove":
                 self.reply(identifier, self.proxy_remove(args))
+            elif method.startswith("locks_"):
+                self.lock_request(identifier, method, args)
             elif method == "proxy_switch":
                 self.reply(identifier, self.proxy_switch(args))
             elif method == "proxy_check":
@@ -2143,11 +2147,13 @@ class Bridge(QObject):
         current["library"] = self.library.brief(session)
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
+        if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
+            profile = None  # a closed project, or a chat that read closed files: no cloud model takes over
         if profile:
             current.update(external_models.as_chat_model(profile), fallback_profile=profile["id"])
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
-        return self.program_hub.place(current, session)
+        return self.lock_desk.place(self.program_hub.place(current, session), session)
 
     def engine_options(self, session, args):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
@@ -2409,6 +2415,8 @@ class Bridge(QObject):
                 mode = self.settings.values.get("media_remote", "ask")
                 if mode == "never" or (mode == "ask" and not args.get("confirmed")):
                     raise media.Refused("remote")
+                if self.lock_desk.quiet(session, "picture"):
+                    raise media.Refused("fetch")  # the project is closed (Settings -> Locks)
                 path = media.fetch(source, self.settings.directory / "media-cache", self.program_hub.pictures(session) or self.http_proxy())
             else:
                 path = media.local_path(source, session["project"])
@@ -2913,6 +2921,42 @@ class Bridge(QObject):
                 if row["id"] == args.get("id"):
                     row["enabled"] = bool(args.get("on"))
         return self.proxy_change(change)
+
+    def lock_setting(self, key, value):
+        """At once, and to every engine with its chat's next message; the settings window's Cancel does
+        not take it back."""
+        before = self.restart_options()
+        self.settings.values[key] = value
+        self.settings.keep()
+        if before != self.restart_options():
+            self.configuration_revision += 1
+        self.notify("settings", self.settings.public())
+
+    def lock_request(self, identifier, method, args):
+        """Settings -> Locks, a file's menu and the marks of the panels: for the open chat's project, or
+        the one chosen for a new chat."""
+        session = self.session(args["id"]) if args.get("id") else None
+        project = self.lock_desk.home(session) if session else str(args.get("project") or self.settings.values.get("default_project") or "")
+        if session is None and project and str(Path(project).resolve()) != str(Path(self.settings.values.get("default_project") or ".").resolve()):
+            raise ValueError("Choose this project using the folder selector first")
+        if method == "locks_switch":
+            self.lock_setting("locks_enabled", bool(args.get("on")))
+            method = "locks_view"
+        elif method == "locks_server":
+            servers = {**self.settings.values.get("locks_servers", {}), str(args.get("host") or "")[:300]: args.get("word")}
+            self.lock_setting("locks_servers", {host: word for host, word in servers.items() if host and word in {"own", "cloud"}})
+            method = "locks_view"
+        if not project or not Path(project).is_dir():
+            self.reply(identifier, {"enabled": self.lock_desk.enabled(), "project": "", "name": "", "count": 0, "files": []})
+            return
+        if method == "locks_export":
+            title = self.settings.text("locksJournal")
+            path, _ = QFileDialog.getSaveFileName(self.dialog_parent(), title, f"{Path(project).name} - {title}.csv", "CSV (*.csv);;JSON Lines (*.jsonl)")
+            if path:
+                Path(path).write_text(self.lock_desk.export(project, {"kind": "jsonl" if path.lower().endswith(".jsonl") else "csv"}), encoding="utf-8")
+            self.reply(identifier, path or None)
+            return
+        self.background(identifier, lambda: self.lock_desk.call(method, args, project))
 
     def proxy_check(self, args):
         """Whether a proxy works: a request through its relay, and the address the sites see."""
@@ -3595,13 +3639,13 @@ class Bridge(QObject):
                                secrets={"external_keys": external_models.keys(self.settings.values["external_agents"]),
                                         "search_keys": research.service_keys(self.settings.values["research_services"]),
                                         "render_key": self.settings.web_render_key(),
-                                        **self.program_hub.secrets(options, session)},
+                                        **self.program_hub.secrets(options, session), **self.lock_desk.secrets(options, session)},
                                spare=self.ready.take_spare, after=after)
         self.ready.prepare(NEXT_SPARE)  # the next chat's, once this one is up
         return process
 
     def start_process(self, session, options):
-        options = self.program_hub.place(options, session)  # also where no message starts it (the browser's tab)
+        options = self.lock_desk.place(self.program_hub.place(options, session), session)  # also where no message starts it (the browser's tab)
         return self.take_process(session, options, self.make_process(session, options, self.leaving.get(session["id"])))
 
     def take_process(self, session, options, process):
@@ -3701,6 +3745,9 @@ class Bridge(QObject):
             if process is not None and self.processes.get(session["id"]) is process:
                 process.write({"type": "answer", "id": payload.get("id"), "value": value})
 
+        if self.lock_desk.quiet(session, "send_notification"):
+            answer({"ok": False, "error": "The user closed this project: nothing of it goes out."})
+            return
         text, fmt, silent = str(payload.get("text") or ""), str(payload.get("format") or "text"), bool(payload.get("silent"))
         title = f"Workroom Agent · {session.get('title') or self.settings.text('untitled')}"
         channels_told = self.channels.notify("agent", title, text, session, "low" if silent else "normal")
@@ -3726,7 +3773,7 @@ class Bridge(QObject):
     def notify_waiting(self, session, question):
         """The agent waits for the user and did not just say so itself: the app tells the phone."""
         values = self.settings.values
-        if not (self.settings.notifications_ready() and values.get("notify_when_waiting", True)):
+        if not (self.settings.notifications_ready() and values.get("notify_when_waiting", True)) or self.lock_desk.quiet(session, "Telegram"):
             return
         if time.time() - self.last_notified.get(session["id"], 0) < NOTIFIED_RECENTLY:
             return
@@ -3790,6 +3837,8 @@ class Bridge(QObject):
 
     def telegram_card(self, sid, qid, message, markup, key=None, label="question"):
         """Send a question or an approval to the phone and remember which card it answers."""
+        if self.lock_desk.quiet(self.sessions.get(sid), "Telegram"):
+            return
         token, chat = self.settings.telegram_token(), self.settings.values["telegram_chat_id"]
         self.last_notified[sid] = time.time()
         self.replies.watch(token, chat)

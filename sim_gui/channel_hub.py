@@ -200,6 +200,8 @@ class ChannelHub(QObject):
     def notify(self, event: str, title: str, text: str, session: dict | None = None, priority: str = "normal",
                extra: dict | None = None) -> int:
         """A plain notification to every channel that wants this event; how many were asked."""
+        if session and self.bridge.lock_desk.quiet(session, "channel"):
+            return 0  # its project is closed (Settings -> Locks): nothing of it goes out
         rows = self.wanting(event)
         for row in rows:
             self.send(row, Note(event, title, text, chat=(session or {}).get("title") or "",
@@ -224,7 +226,7 @@ class ChannelHub(QObject):
         asking = question.get("kind") == "text"
         event = "question" if asking else "approval"
         rows = self.wanting(event)
-        if not rows:
+        if not rows or self.bridge.lock_desk.quiet(session, "channel"):
             return
         view = question.get("view") or {}
         lines = [text("notifyAsked" if asking else "notifyApproval")]

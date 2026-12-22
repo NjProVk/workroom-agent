@@ -1,0 +1,137 @@
+"""The lock on a whole project (Settings -> Locks) at the agent's tools: what needs the network.
+
+The web tools, notifications and other computers are refused; a command that needs the network asks the
+user, each time and whatever the mode, and only that one command goes out. What was not foreseen is
+refused by the app's relay (sim_gui/home_desk.py), and the reason comes with the command's result.
+Which model may work here is held where requests leave (lock_exit.py)."""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import subprocess
+
+from agent_sim.core.i18n import t
+from agent_sim.core.tool_meta import get_tool_meta
+from sim_gui.engine.program_calls import of_command
+from sim_gui.engine.program_gate import COMMANDS, READERS, ProgramGate, aside
+
+CLOSED = ("The user closed this project: nothing leaves it but for the addresses they listed in Settings -> Locks. {what} Do not try to reach "
+          "the network another way; go on without it, and say in your answer what you would need and why.")
+REFUSED = {"web_search": "The web search is switched off here.", "send_notification": "Messages to the user's channels are switched off here.",
+           "research_brief": "The web research is switched off here."}
+# Programs that fetch or send without an address in the command line.
+FETCHES = re.compile(r"(?i)(?:^|[\s;&|(/\\])(?:(?:npm|pnpm|yarn|bun)(?:\.cmd|\.exe)?\s+(?:i|install|ci|add|update|upgrade|publish|audit|outdated|create|dlx|exec|view|login)\b|"
+                     r"(?:npx|bunx|uvx|pipx)(?:\.cmd|\.exe)?\s|(?:pip[\d.]*|uv\s+pip)(?:\.exe)?\s+(?:install|download|index|search)|python[\d.]*\s+-m\s+pip\s+(?:install|download)|"
+                     r"uv\s+(?:sync|add|lock|publish|tool)|poetry\s+(?:install|add|update|publish)|cargo\s+(?:install|add|fetch|update|publish|search)|"
+                     r"go\s+(?:get|install|mod\s+(?:download|tidy))|gem\s+install|bundle\s+install|composer\s+(?:install|require|update)|dotnet\s+(?:restore|add)|"
+                     r"docker\s+(?:pull|push|login|search)|brew\s+(?:install|update|upgrade)|apt(?:-get)?\s+(?:install|update|upgrade)|winget\s|choco\s|"
+                     r"gh\s|curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|rclone|aws\s|gcloud\s|az\s)")
+GIT = re.compile(r"(?i)(?:^|[\s;&|(])git(?:\s+-C\s+(\"[^\"]+\"|\S+))?[^;&|]*?\s(fetch|pull|push|clone|ls-remote|submodule\s+(?:update|add))\b")
+
+
+class HomeGate(ProgramGate):
+    """The way to the app and the ends of calls are the program's gate's; the questions are its own."""
+
+    def __init__(self, worker, access):
+        super().__init__(worker, access)
+        self.again = set()  # commands the relay refused something to: asked about the next time
+
+    def pre_tool_use(self, payload):
+        name, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
+        if self.worker.locks is None or not self.worker.locks.locks.home_lock["on"]:
+            return None
+        if name in REFUSED:
+            return self.closed(REFUSED[name])
+        meta = get_tool_meta(name)
+        if name not in COMMANDS and name not in {"ssh_connect", "read_pages", "start_session"} and not meta.is_mcp:
+            return None
+        return aside(lambda: self.judge_call(str(payload.get("tool_call_id") or ""), name, args, meta))
+
+    @staticmethod
+    def closed(what):
+        return {"behavior": "deny", "reason": CLOSED.format(what=what)}
+
+    def lets_out(self, address) -> bool:
+        return self.worker.locks.locks.lets_out(address)
+
+    def judge_call(self, call, name, args, meta):
+        if name == "ssh_connect":
+            host = f"{args.get('hostname')}:{args.get('port') or 22}"
+            return None if self.lets_out(host) else self.closed(f"{host} is not one of them.")
+        if name == "read_pages":
+            outside = [str(url) for url in args.get("urls") or [] if not self.lets_out(str(url))]
+            return self.closed(f"{outside[0]} is not one of them.") if outside else None
+        if name == "start_session":
+            folder = str(args.get("project") or args.get("folder") or "")
+            same = not folder or Path(folder).resolve() == Path(self.worker.project).resolve()
+            return None if same else self.closed("A session in another folder would take this project's work out of it.")
+        if name not in COMMANDS:
+            self.ask("gate", {"call": call, "tool": name, "use": "mcp", "agent": self.agent()}, 10)
+            self.open[call] = self.agent()
+            return None
+        command = str(args.get(COMMANDS[name]) or "")
+        named = of_command(command, Path(self.worker.project) / str(args.get("cwd") or ""), env=args.get("env") if isinstance(args.get("env"), dict) else {})
+        addresses = [row["text"] if not row["port"] else f"{row['text']}:{row['port']}" for row in named.addresses]
+        told = self.ask("gate", {"call": call, "tool": name, "use": "console", "agent": self.agent(), "addresses": addresses}, 10)
+        if told is None:
+            return self.closed("The app did not answer whether this may go out.")
+        self.open[call] = command
+        outside, remote = told.get("outside") or [], self.git_goes(command, args)
+        needs = outside or named.around and not addresses or named.blind or remote or command in self.again \
+            or not addresses and FETCHES.search(command)
+        if not needs:
+            return None
+        where = ", ".join(outside[:5] or remote[:5])
+        yes = self.word(command, where)
+        self.ask("asked", {"call": call, "tool": name, "agent": self.agent(), "target": where or command[:300], "yes": yes})
+        self.again.discard(command)
+        if yes:
+            return {"behavior": "allow", "reason": "The user let this one command out."}
+        self.end(call, ran=False)
+        return self.closed("The user did not let this command out to the network.")
+
+    def git_goes(self, command, args) -> list[str]:
+        """The remotes outside the list that a git command would talk to."""
+        found = GIT.search(command)
+        if found is None:
+            return []
+        if found.group(2).lower() == "clone":
+            return ["git clone"] if not of_command(command).addresses else []
+        folder = Path(self.worker.project, str(args.get("cwd") or ""), (found.group(1) or "").strip('"'))
+        try:
+            listed = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(folder), "remote", "-v"], capture_output=True, text=True, timeout=10,
+                                    stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ["git"]
+        hosts = set()
+        for line in listed.splitlines():
+            url = (line.split("\t") + [""])[1].split(" ")[0]
+            match = re.match(r"(?:\w+://)?(?:[^@/]+@)?(\[[^\]]+\]|[^:/]+)(?::(\d+))?", url)
+            if match and not Path(url).exists():
+                hosts.add(match.group(1) + (f":{match.group(2)}" if match.group(2) else ""))
+        return sorted(host for host in hosts if not self.lets_out(host))
+
+    def word(self, command, where) -> bool:
+        from sim_gui.engine.lock_guard import said_yes
+        if not self.worker.attended:
+            return False
+        shown = " ".join(command.split())
+        message = "\n".join([t("lock.netTitle"), f"{t('lock.call')}: {shown[:400]}", f"{t('lock.netWhere')}: {where or t('lock.netAnywhere')}", t("lock.netNote")])
+        return said_yes(self.worker.question("lock_net", message, extra={"purpose": "lock_net"}))
+
+    def post_tool_use(self, payload):
+        name, call = str(payload.get("name") or ""), str(getattr(payload.get("result"), "tool_call_id", "") or "")
+        if call not in self.open and name not in READERS:
+            return None
+        return aside(lambda: self.end(call, ["console", "mcp"] if name in READERS else ["console"] if name in COMMANDS else ["mcp", "network", "browser"]))
+
+    def end(self, call, uses=(), ran=True):
+        command = self.open.pop(call, None)
+        refused = (self.ask("ended", {"call": call, "uses": list(uses)}, 10) or {}).get("refused") or []
+        if not refused or not ran:
+            return None
+        if command and "console" in uses:
+            self.again.add(command)
+        return {"note": f"[While this ran, the app refused it the network ({', '.join(refused)}): the user closed this project. "
+                        + ("If the task cannot go on without it, run the same command again: the user is asked then.]" if "console" in uses else
+                           "Only the user adds an address, in Settings -> Locks.]")}

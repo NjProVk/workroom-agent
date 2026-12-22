@@ -836,6 +836,8 @@
                 { name: "src", path: "src", directory: true },
                 { name: "README.md", path: "README.md", directory: false },
               ];
+          for (const file of result)  // closed in Settings -> Locks, as lock_desk.mark_files says
+            if (window.__fixture.settings.locks_enabled && window.__fixture.locks?.files.includes(file.path)) file.locked = { rule: "/" + file.path, source: "user" };
           break;
         case "read_file":
           result = {
@@ -902,6 +904,7 @@
           result = "[worker] Ready. No errors.";
           break;
         case "send":
+          { const refused = window.__fixture.refuseSend?.(args); if (refused) throw new Error(refused); }
           session.messages.push(
             { id: "send-user", role: "user", text: args.text, attachments: [] },
             {
@@ -1117,6 +1120,45 @@
               { tag: "google-vertex", name: "Google Vertex", quantization: "", context: 131072, prompt: 0, completion: 0, uptime: 99.6, throughput: 102, latency: 7.5, tools: true },
               { tag: "meta", name: "Meta", quantization: "fp8", context: 128000, prompt: 0, completion: 0, uptime: 97.2, throughput: 186, latency: 2.3, tools: true },
             ] };
+          break;
+        case "locks_view": case "locks_switch": case "locks_add": case "locks_remove": case "locks_rule": case "locks_accept":
+        case "locks_leave": case "locks_others": case "locks_home": case "locks_server": {
+          // Settings -> Locks: a list in memory, answered in the shape lock_desk.py answers.
+          const box = window.__fixture.locks = window.__fixture.locks || { rules: [], waiting: [], suggestions: ["deploy/id_rsa", "server.key"],
+            others: true, home_lock: { on: false, hosts: [] }, files: [], servers: [{ host: "localhost:11434", model: "qwen3:30b", word: "", own: true }] };
+          const settings = window.__fixture.settings;
+          if (method === "locks_switch") settings.locks_enabled = !!args.on;
+          const line = (path) => "/" + path + (/\.\w+$|^\./.test(path) ? "" : "/");
+          if (method === "locks_add") {
+            if (/^[!#]/.test(args.rule || "")) throw new Error("lockRuleInvalid");
+            for (const rule of [...(args.paths || []).map(line), ...(args.rule ? [args.rule] : [])])
+              box.rules.push({ id: "r" + (box.next = (box.next || 0) + 1), rule, source: "user", who: "ask", programs: true, hide: false, met: 1 });
+            box.files.push(...(args.paths || []));
+            box.suggestions = box.suggestions.filter((name) => !(args.paths || []).includes(name));
+          }
+          if (method === "locks_remove") {
+            box.rules = box.rules.filter((row) => args.path ? row.rule !== line(args.path) : row.id !== args.id);
+            box.files = box.files.filter((name) => name !== args.path);
+          }
+          if (method === "locks_rule") Object.assign(box.rules.find((row) => row.id === args.id && row.rule === args.rule), { who: args.who, programs: args.programs, hide: args.hide });
+          if (method === "locks_accept") box.waiting = box.waiting.filter((row) => row.file !== args.file);
+          if (method === "locks_leave") box.suggestions = [];
+          if (method === "locks_others") box.others = args.on;
+          if (method === "locks_server") Object.assign(box.servers.find((row) => row.host === args.host), { word: args.word, own: args.word !== "cloud" });
+          if (method === "locks_home") box.home_lock = { on: args.on, hosts: [...box.home_lock.hosts, ...(args.add ? [args.add] : [])].filter((name) => name !== args.remove) };
+          result = structuredClone({ enabled: !!settings.locks_enabled, project: "F:/work/atlas", name: "atlas", count: box.files.length, home: box.home_lock.on, ...box });
+          break;
+        }
+        case "locks_check":
+          result = { path: "config/keys.yml", there: true, lock: /env|keys/i.test(args.path) ? { rule: "config/", source: ".aiignore", who: "ask", programs: true } : null };
+          break;
+        case "locks_journal": {
+          const rows = (window.__fixture.lockJournal || []).filter((row) => !args.before || row.n < args.before).filter((row) => JSON.stringify(row).includes(args.text || ""));
+          result = { rows: rows.slice(0, args.limit), more: rows.length > args.limit, failed: "", sent: { bytes: 0, refused: rows.length } };
+          break;
+        }
+        case "locks_export":
+          result = "C:/Users/me/atlas.csv";
           break;
         case "proxy_save": {
           // Settings -> Proxies: kept like the app keeps it, with an address on 127.0.0.1 and no login shown.

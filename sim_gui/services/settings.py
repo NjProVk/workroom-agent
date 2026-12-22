@@ -281,7 +281,7 @@ DEFAULTS = {
     # A key written where git would take it is told; a commit or a push that would carry one out asks
     # first, full access or not (engine/secret_guard.py). An MCP tool its server changed since it was
     # allowed is held back until the user accepts the change (agent_sim/mcp_client/tool_prints.py).
-    "locks_enabled": False, "locks_others": True, "locks_servers": {},
+    "locks_enabled": False, "locks_servers": {},
     "secret_guard": True, "mcp_tool_changes": True,
     # Settings -> Experimental: a call that would send something out, from a chat that read outside
     # content and touched private data, asks first, full access or not (engine/rule_of_two.py).
@@ -367,7 +367,8 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
 MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
-                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled"}
+                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
+                "locks_enabled", "locks_servers"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -760,8 +761,6 @@ class Settings:
             dict.fromkeys(line.strip()[:80] for line in str(candidate["script_guard_words"] or "").splitlines() if line.strip()))
         if len(candidate["script_guard_words"]) > 8000:
             raise ValueError("Experimental: the list of words to leave alone is at most 8,000 characters")
-        candidate["locks_servers"] = {str(host)[:300]: word for host, word in dict(candidate["locks_servers"] or {}).items()
-                                      if word in {"own", "cloud"}}
         candidate["secret_mask_words"] = "\n".join(
             dict.fromkeys(line.strip()[:400] for line in str(candidate["secret_mask_words"] or "").splitlines() if line.strip()))
         if len(candidate["secret_mask_words"]) > 8000:

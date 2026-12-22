@@ -217,14 +217,26 @@ def project_key(project) -> str:
     return hashlib.sha1(os.path.normcase(os.path.abspath(str(project))).encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
+def clean_choice(row) -> dict:
+    row = row if isinstance(row, dict) else {}
+    return {"who": row.get("who") if row.get("who") in WHO else "ask", "programs": row.get("programs") is not False, "hide": bool(row.get("hide"))}
+
+
+def line_for(relative: str, folder=False) -> str:
+    """The line that closes one file or folder and nothing else of its name."""
+    text = re.sub(r"([\\*?\[])", r"\\\1", relative.replace("\\", "/").strip("/"))
+    if text.endswith(" "):
+        text = text[:-1] + "\\ "
+    return "/" + text + ("/" if folder else "")
+
+
 def clean_rule(row) -> dict:
     row = row if isinstance(row, dict) else {"rule": row}
     text = str(row.get("rule") or "").strip()
     if not text or len(text) > 1000 or "\n" in text or text.startswith(("#", "!")):
         raise ValueError("lockRuleInvalid")
     return {"id": str(row.get("id") or secrets.token_hex(6))[:40], "rule": text,
-            "who": row.get("who") if row.get("who") in WHO else "ask",
-            "programs": row.get("programs") is not False, "hide": bool(row.get("hide"))}
+            **clean_choice(row)}
 
 
 class LockList:
@@ -238,6 +250,9 @@ class LockList:
         self.path = self.folder / "locks.json"
         self.others, self.broken = others, False
         self.rules, self.seen = [], {}
+        self.file_rules = {}         # a line of an ignore file -> what the user chose for it: who, programs, hide
+        self.home_lock = {"on": False, "hosts": []}  # nothing leaves the project but for these addresses
+        self.left = []               # suggestions the user does not want
         self.closed_chats = []       # folders of chats that read closed files: their history tells of them
         self.lock = threading.RLock()
         self.stamp, self.ids, self.walked_at, self.known = None, {}, 0.0, {}
@@ -252,6 +267,10 @@ class LockList:
                 self.seen = {str(name): [str(text) for text in texts] for name, texts in (kept.get("seen") or {}).items()}
                 self.others = bool(kept.get("others", self.others))
                 self.closed_chats = [str(name) for name in kept.get("closed_chats") or []]
+                self.file_rules = {str(line): clean_choice(row) for line, row in (kept.get("file_rules") or {}).items()}
+                home = kept.get("home_lock") or {}
+                self.home_lock = {"on": bool(home.get("on")), "hosts": [str(host) for host in home.get("hosts") or []]}
+                self.left = [str(name) for name in kept.get("left") or []]
                 self.broken = False
             except (OSError, ValueError, AttributeError, TypeError):
                 self.broken = True
@@ -267,7 +286,8 @@ class LockList:
     def save(self):
         self.folder.mkdir(parents=True, exist_ok=True)
         atomic_json(self.path, {"version": 1, "project": str(self.home), "rules": self.rules, "seen": self.seen,
-                                "others": self.others, "closed_chats": self.closed_chats})
+                                "others": self.others, "closed_chats": self.closed_chats, "file_rules": self.file_rules,
+                                "home_lock": self.home_lock, "left": self.left})
         self.stamp = self.stamp_now()
 
     def fresh(self):
@@ -348,8 +368,16 @@ class LockList:
                 continue
         return ""
 
-    def accept(self, name):
-        """The user agrees with what the ignore file says now."""
+    def accept(self, name, keep=False):
+        """The user agrees with what the ignore file says now. keep: what it no longer closes becomes
+        their own lock, and the file's change is settled all the same."""
+        if keep:
+            gone = [line for row in self.waiting() if row["file"] == name for line in (*row["gone"], *(one[1:] for one in row["excepted"]))]
+            folder = name.rpartition("/")[0]
+            own = {row["rule"] for row in self.rules}
+            lines = [line if not folder else line_for(folder)[1:] + "/" + ("" if "/" in line.strip().rstrip("/") else "**/") + line.lstrip("/")
+                     for line in dict.fromkeys(gone)]
+            self.set_rules([*self.rules, *({"rule": line.strip(), **(self.file_rules.get(line.strip()) or {})} for line in lines if line.strip() not in own)])
         with self.lock:
             text = self.read_now(name)
             if text:
@@ -412,7 +440,9 @@ class LockList:
                 for text in texts:
                     line = covered(tuple(text.splitlines()), below, is_dir)
                     if line:
-                        found.append(Lock(relative, line, "ask", True, False, name, target))
+                        chosen = self.file_rules.get(line.strip()) or {}
+                        found.append(Lock(relative, line, chosen.get("who", "ask"), chosen.get("programs", True), chosen.get("hide", False),
+                                          name, target))
                         break
         return strictest(found)
 
@@ -440,7 +470,7 @@ class LockList:
         """Whether anything is closed at all: with nothing closed no request is looked at."""
         with self.lock:
             self.fresh()
-            return self.broken or bool(self.rules) or any(texts for _name, _folder, texts in self.known_files())
+            return self.broken or self.home_lock["on"] or bool(self.rules) or any(texts for _name, _folder, texts in self.known_files())
 
     # The closed files there are ----------------------------------------------------------------
     def quick(self):
@@ -525,11 +555,44 @@ class LockList:
                     count += 1
                     path = Path(folder) / name
                     relative = path.relative_to(root).as_posix()
-                    if not NOT_SUGGESTED.search(name) and covered(SUGGESTED, name) and self.of_real(path) is None:
+                    if relative not in self.left and not NOT_SUGGESTED.search(name) and covered(SUGGESTED, name) and self.of_real(path) is None:
                         found.append(relative)
                 if count > WALKED or len(found) >= 200:
                     break
         return found
+
+    # The whole project ---------------------------------------------------------------------------
+    def set_home(self, on=None, add="", remove=""):
+        """Nothing leaves the project but for the addresses of the list."""
+        from .program_scope import read_rule
+        with self.lock:
+            hosts = [host for host in self.home_lock["hosts"] if host != remove]
+            if str(add).strip():
+                text = re.sub(r"(?i)^(?:https?|ssh|git)://", "", str(add).strip()).rstrip("/").rpartition("@")[2]
+                try:
+                    read_rule(text, wide=True)
+                except ValueError:
+                    raise ValueError("lockHostInvalid") from None
+                hosts = list(dict.fromkeys([*hosts, text]))[:200]
+            self.home_lock = {"on": self.home_lock["on"] if on is None else bool(on), "hosts": hosts}
+            self.save()
+
+    def lets_out(self, address) -> bool:
+        """Whether an address (a host, host:port or a URL) is one a closed project may reach."""
+        from .program_scope import Scope, Unreadable, own, read
+        self.fresh()
+        if not self.home_lock["on"]:
+            return True
+        try:
+            place = read(str(address))
+            if place is None:
+                return False
+            if all(own(host) for host in place.hosts):
+                return True
+            # An address with no port, as a command names it, is the same place as the one with.
+            return Scope([], [], self.home_lock["hosts"]).decide(place, (), True).kind in {"helper", "inner", "unclear"}
+        except (Unreadable, ValueError):
+            return False
 
     def close_chat(self, chat: str):
         """A chat read a closed file: its own folder (its history, its long outputs) is closed to others."""
