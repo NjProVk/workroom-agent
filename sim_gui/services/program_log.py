@@ -24,8 +24,10 @@ import threading
 
 from sim_gui.engine.secret_mask import FORMATS
 
-# machine: the user's other computer the action came from; none: this one.
-FIELDS = ("n", "at", "chat", "title", "who", "machine", "tool", "method", "target", "kind", "result", "rule", "note", "before", "print")
+# machine: the user's other computer the action came from; none: this one. run, scheme, round: the run
+# of a scheme the chat works in, the scheme's name, and which time its block works.
+FIELDS = ("n", "at", "chat", "title", "run", "scheme", "round", "who", "machine", "tool", "method", "target", "kind", "result", "rule", "note", "before",
+          "print")
 HIDDEN = "***"
 HEADER = re.compile(r"(?im)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token)(\s*[:=]\s*)[^\r\n]+")
 PARAMETER = re.compile(r"(?i)([?&;](?:[\w.-]*(?:token|secret|password|passwd|session|signature|api[_-]?key|jwt)[\w.-]*|key|sig|auth|code|pwd)=)[^&#\s]+")
@@ -59,7 +61,8 @@ class Journal:
     # Writing ----------------------------------------------------------------------------------
     def add(self, **fields):
         row = {"at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-               **{key: masked(fields[key])[:2000] for key in FIELDS if fields.get(key) not in (None, "")}}
+               **{key: fields[key] if isinstance(fields[key], int) else masked(fields[key])[:2000]
+                  for key in FIELDS if fields.get(key) not in (None, "")}}
         self.waiting.put(row)
         with self.lock:
             if self.thread is None or not self.thread.is_alive():

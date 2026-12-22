@@ -8,7 +8,8 @@ An entry: {"id", "name", "platform", "link", "folders", "enabled", "confirmed", 
 "exclusions", "helpers" (each line {"rule", "note"}), "headers", "user_agent", "rate", "burst",
 "parallel", "automation", "forbidden", "safe_harbor", "disclosure", "contacts", "hide_targets",
 "proxy" ("" as Settings -> Proxies say, "direct", or a proxy's id), "machines" (the user's other
-computers it may be worked from, each {"id", "name"}), "updated"}.
+computers it may be worked from, each {"id", "name"}), "here" (whether targets may be reached from
+this one), "updated"}.
 
 What cannot be read closes instead of opening: a broken file lets nothing through in any chat, a
 program with a line that says nothing lets nothing through in its own folders.
@@ -123,6 +124,19 @@ def clean_machines(rows) -> list[dict]:
     return kept
 
 
+def clean_part(part) -> dict | None:
+    """What a block of a scheme gets of the program of its folder: {"targets": lines, or None for all
+    of them, "machines": the same, "here": whether targets are reached from this computer}; None for the
+    whole program. A line outside the program gives nothing: the program is asked first."""
+    part = part if isinstance(part, dict) else {}
+    targets, machines = part.get("targets"), part.get("machines")
+    if targets is not None:
+        targets = [row["rule"] for row in clean_lines([line for line in targets if str(line or "").strip()] if isinstance(targets, (list, tuple))
+                                                      else targets, "targets")]
+    kept = {"targets": targets, "machines": None if machines is None else clean_machines(machines), "here": bool(part.get("here", True))}
+    return None if kept == {"targets": None, "machines": None, "here": True} else kept
+
+
 def clean(entry: dict) -> dict:
     """The entry as it is kept, or ValueError with the key of what is wrong (RuleProblem for a line).
     Its id, whether it is on and the user's word that it may be tested are not the page's to set."""
@@ -147,7 +161,9 @@ def clean(entry: dict) -> dict:
         kept[where] = clean_lines(HELPERS if given is None and where == "helpers" else given or [], where)
     kept["headers"] = clean_headers(entry.get("headers") or [])
     kept["user_agent"] = one_line(entry.get("user_agent"), 500)
-    kept["machines"] = clean_machines(entry.get("machines") or [])
+    kept["machines"], kept["here"] = clean_machines(entry.get("machines") or []), bool(entry.get("here", True))
+    if not kept["here"] and not kept["machines"]:
+        raise ValueError("programNowhere")
     for key, (low, high, usual) in NUMBERS.items():
         value = entry.get(key, usual)
         try:

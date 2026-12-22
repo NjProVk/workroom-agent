@@ -6,7 +6,8 @@ go, over the chat's own port of the relay: the rules, the pace and the journal a
 
 What only the gate sees:
 - a command that goes past the relay (nmap, ping, ssh, curl --noproxy) can be neither slowed down nor
-  written down there, so the user reads its targets on a card, full access or not;
+  written down there, so the user reads its targets on a card, full access or not. What was allowed is
+  kept by the app, for the chat or for the whole run of a scheme: its next round does not ask again;
 - a host that keeps answering with errors is left alone until the user says to go on;
 - a page or a command hears only "403" of what the relay refused, so the reason comes with the result.
 
@@ -18,6 +19,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -32,6 +34,7 @@ MACHINES = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("
 # They read what a command left running has printed, and with it what it was refused meanwhile.
 READERS = {"task_output", "task_wait", "terminal_read"}
 ANSWERS = 90.0  # seconds: a call may name many hosts, each looked up first
+LOOKS = 1.0     # seconds between two looks, while a card is open, at whether another card allowed the same
 SILENT = ("The app did not answer whether the security program of this chat lets this go, so nothing was sent. Try once more; if it stays so, "
           "tell the user.")
 PATHS = {"read_file", "write_file", "edit_file", "multi_edit", "apply_patch", "list_directory", "create_directory", "delete_file", "grep_search",
@@ -74,6 +77,14 @@ def machines_of(name, args) -> list[str] | None:
     return found
 
 
+def call_line(name, args) -> str:
+    """The call as the user allows it: a command with the place it runs in, or a tool's arguments whole. How
+    long to wait for it, and what the agent says it is for, change nothing of what it does."""
+    command = {**COMMANDS, **REMOTE}.get(name)
+    kept = {key: args.get(key) for key in (command, "cwd", "env")} if command else {key: value for key, value in args.items() if key != "description"}
+    return json.dumps([name, kept], ensure_ascii=False, sort_keys=True, default=str)
+
+
 class ProgramGate:
     def __init__(self, worker, access, browsers=(), networks=()):
         """access: {"url", "token"} of the chat's seat. browsers, networks: the MCP servers by name whose
@@ -82,16 +93,15 @@ class ProgramGate:
         self.url, self.token = str(access["url"]), str(access["token"])
         self.browsers, self.networks = set(browsers), set(networks)
         self.open = {}        # calls the app was told of and not of their end: id -> the subagent's name
-        self.allowed = set()  # what the user allowed for the chat: (programs, targets, own way out, machine)
         self.ssh = ""         # the host the chat's SSH session is on
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def ask(self, action, body) -> dict | None:
+    def ask(self, action, body, patience=ANSWERS) -> dict | None:
         """The app's answer, or None."""
         request = urllib.request.Request(self.url + action, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
                                          headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
         try:
-            with self.opener.open(request, timeout=ANSWERS) as answer:
+            with self.opener.open(request, timeout=patience) as answer:
                 told = json.loads(answer.read())
         except (OSError, ValueError):
             return None
@@ -153,8 +163,9 @@ class ProgramGate:
         agent = self.agent()
         later = any(args.get(key) for key in ("background", "run_in_background", "wait_for"))
         answer = self.ask("gate", {"tool": name, "call": call, "use": use, "agent": agent, "addresses": named.addresses, "later": later,
-                                   "scanners": named.scanners, "around": bool(named.around), "proxy": named.proxy if own_way else "",
-                                   "machines": machines, "machine": self.ssh if own_name(name) == "ssh_run_command" else ""})
+                                   "scanners": named.scanners, "around": named.around, "blind": named.blind, "line": call_line(own_name(name), args),
+                                   "proxy": named.proxy if own_way else "", "way": named.proxy, "machines": machines,
+                                   "machine": self.ssh if own_name(name) == "ssh_run_command" else ""})
         if answer is None:
             return {"behavior": "deny", "reason": SILENT} if named or machines is not None else None
         if answer.get("free"):
@@ -166,17 +177,16 @@ class ProgramGate:
             self.ssh = str(args.get("hostname") or "")
         for host in answer.get("asks") or []:
             decision = self.trouble(host)
-            self.ask("asked", {"tool": name, "agent": agent, "target": host["host"], "note": "errors", "yes": bool(decision)})
+            self.ask("asked", {"tool": name, "agent": agent, "target": host["host"], "note": "errors", "yes": bool(decision), "call": call})
             if not decision:
                 return self.stop(call, decision, f"The user declined to go on with {host['host']}, which keeps answering with errors.")
             self.ask("resume", {"host": host["host"]})
         targets = [row for row in answer.get("verdicts") or [] if row.get("kind") in {"target", "unclear"}]
         if not named.around or not (targets or named.blind) or self.refused_anyway(name, args):
             return None
-        machine = str(answer.get("machine") or "")
-        decision = self.card(answer.get("program"), named, targets, machine)
+        decision, how = (True, "earlier") if answer.get("granted") else self.card(call, answer, named, targets)
         self.ask("asked", {"tool": name, "agent": agent, "target": ", ".join(row["shown"] for row in targets) or "?",
-                           "note": ", ".join(named.around), "yes": bool(decision), "call": call, "machine": machine})
+                           "note": ", ".join(named.around), "yes": bool(decision), "how": how, "call": call, "machine": str(answer.get("machine") or "")})
         if not decision:
             return self.stop(call, decision, "The user declined this command.")
         return {"behavior": "allow", "reason": "The user allowed it on the program's card."}
@@ -198,14 +208,29 @@ class ProgramGate:
         return confirm_action(t("program.errors", count=host.get("errors") or 0), title=t("program.errorsTitle", host=host["host"]),
                               default=False, prompt_kind="program")
 
-    def card(self, program, named, targets, machine):
-        """The card of a call that goes past the relay. "a" allows the same programs, targets and machine in
-        this chat; what could not be read is asked about each time."""
+    def card(self, call, answer, named, targets):
+        """The card of a call that goes past the relay: (the decision, how it came: "once", "session", or
+        "earlier" when the same was allowed on another card while this one was open). "a" allows the same
+        programs, targets and machine to the end of the chat or of the scheme's run; what could not be read
+        is asked about each time."""
         from agent_sim.core.confirmation import confirm_action
         from agent_sim.core.i18n import t
+        work, how, looked = answer.get("work") or {}, ["once"], [time.monotonic()]
+
+        def allowed() -> bool:
+            if time.monotonic() - looked[0] < LOOKS:
+                return False
+            told = self.ask("granted", {"call": call}, 5) or {}
+            looked[0] = time.monotonic()
+            if told.get("granted") is True:
+                how[0] = "earlier"
+            return how[0] == "earlier"
         lines = [t("program.past", names=", ".join(named.around))]
-        if machine:
-            lines.append(f"{t('program.machine')}: {machine}")
+        if work.get("run"):
+            block, number = str(work.get("block") or ""), int(work.get("round") or 1)
+            lines.append(f"{t('program.scheme')}: {work.get('scheme')}: " + (t("program.round", block=block, number=number) if number > 1 else block))
+        if answer.get("machine"):
+            lines.append(f"{t('program.machine')}: {answer['machine']}")
         if targets:
             lines.append(f"{t('program.targets')}: " + ", ".join(
                 t("program.only", address=row["shown"], rule=row["rule"]) if row["kind"] == "unclear" else row["shown"] for row in targets))
@@ -213,11 +238,14 @@ class ProgramGate:
             lines.append(t("program.blind"))
         if named.proxy:
             lines.append(f"{t('program.ownWay')}: {named.proxy}")
-        lines.append(f"{t('program.name')}: {program or ''}")
-        key = (frozenset(named.around), frozenset(row["shown"] for row in targets), named.proxy, machine)
-        return confirm_action("\n".join(lines), title=t("program.pastTitle"), default=False, prompt_kind="program",
-                              **({} if named.blind else {"is_allowed": lambda: key in self.allowed, "session_scope": t("program.scope"),
-                                                         "allow_session": lambda: self.allowed.add(key)}))
+        lines.append(f"{t('program.name')}: {answer.get('program') or ''}")
+        if work.get("run") and not named.blind:
+            lines.append(t("program.repeat"))
+        decision = confirm_action("\n".join(lines), title=t("program.pastTitle"), default=False, prompt_kind="program",
+                                  **({} if named.blind else {
+                                      "is_allowed": allowed, "session_scope": t("program.scopeRun" if work.get("run") else "program.scope"),
+                                      "allow_session": lambda: how.__setitem__(0, "session")}))
+        return decision, how[0]
 
     # After it ----------------------------------------------------------------------------------------------
     def post_tool_use(self, payload):
