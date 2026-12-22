@@ -265,8 +265,8 @@ class LockDesk:
         return True
 
     def ports(self, session) -> list[dict]:
-        rows = proxies.for_engine(self.values().get("proxies") or [])
-        return proxies.for_program(RELAY.guard(self.network, self.network.seat(session)), rows)
+        """Only the relay's: the user's own proxies would be a way around it."""
+        return proxies.for_program(RELAY.guard(self.network, self.network.seat(session)), [])
 
     def place(self, options, session) -> dict:
         """What a chat's engine is started with: in a closed project it goes out by ports of its own."""

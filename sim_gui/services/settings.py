@@ -281,7 +281,7 @@ DEFAULTS = {
     # A key written where git would take it is told; a commit or a push that would carry one out asks
     # first, full access or not (engine/secret_guard.py). An MCP tool its server changed since it was
     # allowed is held back until the user accepts the change (agent_sim/mcp_client/tool_prints.py).
-    "locks_enabled": False, "locks_servers": {},
+    "locks_enabled": False, "locks_servers": {}, "locks_strict": False,
     "secret_guard": True, "mcp_tool_changes": True,
     # Settings -> Experimental: a call that would send something out, from a chat that read outside
     # content and touched private data, asks first, full access or not (engine/rule_of_two.py).

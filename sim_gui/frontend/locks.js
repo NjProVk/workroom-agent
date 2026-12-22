@@ -193,7 +193,7 @@ window.LocksPage = (function locksPage() {
         `<select data-locks-server="${escape(entry.host)}" aria-label="${escape(entry.host)}">${["", "own", "cloud"].map((word) =>
           `<option value="${word}"${entry.word === word ? " selected" : ""}>${escape(t("lockServer_" + (word || "auto")))}</option>`).join("")}</select></div>`).join("");
     }
-    const bytes = (size) => size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1048576).toFixed(1)} MB`;
+    const bytes = (size) => host.fileSize(Number(size) || 0);
     function log() {
       const data = view.journal;
       if (!data) return "";

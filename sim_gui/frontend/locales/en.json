@@ -3008,7 +3008,7 @@
   "lockServersHelp": "A local address may send what it gets on to the cloud. Say so here if yours does.",
   "lockServerIsOwn": "taken for your own",
   "lockServerIsCloud": "taken for a cloud one",
-  "lockServer_auto": "Work it out",
+  "lockServer_auto": "Automatically",
   "lockServer_own": "Runs models itself",
   "lockServer_cloud": "Leads to the cloud",
   "lockJournalTitle": "Journal",
@@ -3075,5 +3075,8 @@
   "lockCutOwn": "Closed content was not given to the model, a mark went in its place",
   "lockRefused": "The file is closed to AI",
   "lockRead": "This chat has read closed files and goes on only with your own models",
-  "attachToMessage": "Attach to the message"
+  "attachToMessage": "Attach to the message",
+  "lockStrictTitle": "Strict locks: programs cannot open closed files either",
+  "lockStrictHelp": "While the agent's command runs, the system itself does not let the closed files be opened. That stops a script that encrypts the content or prints it letter by letter. The price: programs that need such a file do not work, and on Windows your own programs cannot open it either while a command runs. Linux needs bubblewrap.",
+  "lockStrictNeeds": "Works when locks are on: Settings → Locks."
 }

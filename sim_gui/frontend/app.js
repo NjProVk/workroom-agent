@@ -1326,7 +1326,7 @@
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
   // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
-  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
+  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
     redraw: () => {
       renderConversation();
       renderComposer();

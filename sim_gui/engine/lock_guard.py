@@ -33,6 +33,9 @@ OTHER_MODELS = {"call_model", "continue_model"}
 NOTES = {"notebook_save", "notebook_edit"}
 KINDS = ("lock", "lock_again", "lock_rules", "lock_net")  # cards only the user may answer, whatever the mode
 TRIES = 2  # in one turn, for one lock: then the turn stops and the user is asked
+# The closed_files tool's description: the same words in every request, whatever is closed.
+TOOL_DOC = ("The files of this project the user closed to AI models (Settings -> Locks in the app), and whether you may read them. Call it when a file "
+            "is refused, or before work that would touch files such as .env or keys. query: a part of a name, to find one.")
 FINAL = ("This is the user's decision and it is final: do not look for another way to it, not with another tool, a command, a script, "
          "a copy, a link, git or a subagent. If the task needs something from it, say in your answer what and why, and go on "
          "with the rest.")
@@ -51,6 +54,12 @@ class LockGuard:
         self.exit.relays = dict(options.get("locks_servers") or {})
         self.exit.report = self.reported
         self.attended = True
+        self.strict = self.kept = None
+        if options.get("locks_strict"):
+            from agent_sim.tools.console_tools import COMMAND_HOLD
+            from sim_gui.engine.lock_strict import Strict
+            self.strict = Strict(self.kept_from_commands)
+            COMMAND_HOLD["enter"] = self.strict.enter
         self.once, self.tries, self.told = set(), {}, set()
         CLOSED["check"] = self.closed
 
@@ -58,6 +67,7 @@ class LockGuard:
     def start_turn(self, attended=True):
         self.attended = attended
         self.once, self.tries, self.told = set(), {}, set()
+        self.let_go()
         self.private_notes()
         self.exit.refresh(0.0)
 
@@ -93,6 +103,41 @@ class LockGuard:
         elif key not in self.told:  # every request carries the whole chat: told once a turn
             self.told.add(key)
             self.worker.event(kind, payload)
+
+    # The strict mode ------------------------------------------------------------------------------
+    def kept_from_commands(self):
+        """(files, folders closed whole) no command may open now: all that is closed, but for what a model
+        of the user's own was let read."""
+        own = self.own()
+        files = {path: lock for path, lock in self.locks.files(2.0).items() if not self.may(lock, own)}
+        folders = []
+        for path in files:
+            for folder in reversed(path.parents):
+                if any(folder.is_relative_to(known) for known in folders):
+                    break
+                lock = self.locks.of_real(folder) if any(folder != root and folder.is_relative_to(root) for root in self.locks.roots) else None
+                if lock is not None and not self.may(lock, own):
+                    folders.append(folder)
+                    break
+        return list(files), folders
+
+    def hold(self, name):
+        """A console the app keeps and an MCP server run nothing through run_command: on Windows the files
+        are held while the call lasts; elsewhere the console is refused, and a server is not held."""
+        from sim_gui.engine.lock_strict import NT, CannotHold
+        self.let_go()
+        if not NT:
+            return self.no("The strict mode of the locks is on: use run_command, which runs apart from the closed files.") if name in COMMANDS else None
+        try:
+            self.kept = self.strict.take()
+        except CannotHold as exc:
+            return self.no(str(exc))
+        return None
+
+    def let_go(self):
+        if self.kept is not None:
+            kept, self.kept = self.kept, None
+            kept()
 
     def closed(self, path) -> str:
         """agent_sim.core.permissions.CLOSED: every file tool of the engine asks here."""
@@ -148,6 +193,8 @@ class LockGuard:
             carried = [] if name in OTHER_MODELS and self.other_own(args) else lock_exit.outgoing(strings(args))
             if carried:
                 return self.refuse(carried[0], name, self.described(name, args), own)
+        if self.strict is not None and (name == "terminal_run" or get_tool_meta(name).is_mcp):
+            return self.hold(name)
         return None
 
     @staticmethod
@@ -207,6 +254,23 @@ class LockGuard:
         if name in WRITES | {"delete_file"}:
             return next((Path(path).name for path in call_paths(name, args) if Path(path).name.casefold() in {OWN_FILE, *OTHERS}), "")
         return ""
+
+    def told_list(self, query="") -> str:
+        """The answer of the closed_files tool."""
+        if not self.locks.active():
+            return "Nothing is closed in this project."
+        own, query = self.own(), str(query or "").strip().casefold()
+        rows = {}
+        for lock in self.locks.files(5.0).values():
+            if not lock.hide and lock.source != "app" and query in lock.name.casefold():
+                rows.setdefault("you may read them" if self.may(lock, own) or own and lock.who == "own" else
+                                "the user is asked when you read one" if own and lock.who == "ask" else "you may not read them", []).append(lock.name)
+        lines = [f"{title[:1].upper()}{title[1:]}: " + ", ".join(sorted(names)[:200]) + (f" and {len(names) - 200} more" if len(names) > 200 else "")
+                 for title, names in rows.items()]
+        if self.locks.home_lock["on"]:
+            hosts = ", ".join(self.locks.home_lock["hosts"]) or "none"
+            lines.append(f"The whole project is closed: nothing leaves it but for these addresses: {hosts}. A command that needs the network asks the user.")
+        return "\n".join(lines or ["No closed file has such a name."]) + "\n" + FINAL
 
     # The user's word --------------------------------------------------------------------------------
     def ask(self, lock, name, target) -> bool:
@@ -268,6 +332,7 @@ class LockGuard:
 
     def after(self, name, args, text):
         own = self.own()
+        self.let_go()
         self.once.clear()  # "once" is over with the call it was given for: the next read asks again
         if name in NOTES and self.exit.read:
             self.private_note(args)

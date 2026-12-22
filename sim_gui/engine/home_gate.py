@@ -77,7 +77,7 @@ class HomeGate(ProgramGate):
             return self.closed("The app did not answer whether this may go out.")
         self.open[call] = command
         outside, remote = told.get("outside") or [], self.git_goes(command, args)
-        needs = outside or named.around and not addresses or named.blind or remote or command in self.again \
+        needs = outside or named.proxy or named.around and not addresses or named.blind or remote or command in self.again \
             or not addresses and FETCHES.search(command)
         if not needs:
             return None

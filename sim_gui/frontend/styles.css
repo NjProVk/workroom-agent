@@ -12848,7 +12848,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   border-color: transparent;
 }
 /* In a narrow window the signs stay, their words are in the tip. */
-@container app (max-width: 1080px) {
+@container app (max-width: 880px) {
   .lock-chip span {
     display: none;
   }
@@ -13028,6 +13028,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .locks-server small {
   display: block;
+  font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -13038,6 +13039,9 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .locks-server .inline-select {
   flex: 0 0 210px;
   width: 210px;
+}
+.locks .locks-scroll + .channel-actions {
+  margin-top: 10px;
 }
 .locks-sum {
   font-size: calc(12.5px * var(--text-scale, 1));
