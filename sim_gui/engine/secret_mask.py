@@ -34,12 +34,15 @@ NOTE = ("\n\nSecrets in this conversation (keys, tokens, passwords) are replaced
 PLACES = ("\n\nThe names and addresses of the hosts under test in this conversation are replaced with placeholders such as [[SECRET_xxxxxxxx]] too: "
           "api.[[SECRET_xxxxxxxx]] is a host under such a name. Wherever one is needed, in an address, a command or a tool call, write its placeholder "
           "exactly as it stands: the real name is put back before anything runs. Do not ask for the real name.")
-# A name of a host, and an IPv6 address, wherever they stand: read from the start of a word only, so a
-# long run of letters (a dump in hex) is looked at once.
-DOTTED = re.compile(r"(?<![\w-])[^\W_][\w-]*(?:\.[\w-]+)+")
-COLONS = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]{2,39}(?![\w:]))[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}")
-# What may be glued to the start of a word: %2F of an encoded address, \n of a text inside JSON.
-GLUED = {"%": re.compile(r"[0-9A-Fa-f]{2}"), "\\": re.compile(r"u[0-9A-Fa-f]{4}|[bfnrt]")}
+# Words joined by dots, hyphens and underscores, a dot of a pattern (shop\\.example) too. Read from the start of a
+# word only: a long run of letters (a dump in hex) is looked at once.
+DOTTED = re.compile(r"(?<![\w-])[\w-]+(?:\\?\.[\w-]+)+")
+RUN = re.compile(r"[^\W_]+")
+# What an encoding glues to the first letter of a word: %2F and %252F, \n and \x0c of a text in quotes, [32m of a colour.
+GLUED = re.compile(r"(?<=%)(?:25)*[0-9A-Fa-f]{2}|(?<=\\)(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[abefnrtv0])|(?<=[\[;])[0-9]{1,3}m")
+DIGITS = re.compile(r"(?:(?<![\d.])|(?<=%[0-9A-Fa-f]{2}))(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)")
+COLONS = re.compile(r"(?:(?<![0-9A-Za-z:.])|(?<=%[0-9A-Fa-f]{2})|(?<=\\[nrt]))(?=[0-9A-Fa-f:]{2,39}(?![0-9A-Za-z:]))[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}")
+PICTURE = re.compile(r"data:[^,\s]{0,200};base64,")
 # Formats that are secrets wherever they stand: (pattern, the group that is the secret).
 FORMATS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), 0),
@@ -63,13 +66,14 @@ FORMATS = [
     (re.compile(r"[a-z][a-z0-9+.-]{0,30}://[^\s/:@]+:([^\s/@]{3,})@"), 1),
 ]
 # Values that are secrets because of the name they are given to: (pattern, the group); the value
-# must also look like one (likely), so that code such as TOKEN_LIMIT=100000 is left alone.
+# must also look like one (likely), so that code such as TOKEN_LIMIT=100000 is left alone. A name is
+# read once and whole (the ++), however long a run of letters and hyphens it is.
 NAMED = [
     # NAME=value, as in .env files and shell exports.
-    (re.compile(r"(?m)^[ \t]*(?:export[ \t]+|set[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|"
-                r"PRIVATE_?KEY|CREDENTIAL)[A-Z0-9_]*[ \t]*=[ \t]*[\"']?([^\s\"'#]{8,})"), 1),
+    (re.compile(r"(?m)^[ \t]*(?:export[ \t]+|set[ \t]+)?(?=[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|"
+                r"PRIVATE_?KEY|CREDENTIAL))[A-Z0-9_]++[ \t]*=[ \t]*[\"']?([^\s\"'#]{8,})"), 1),
     # "name": "value" and name = "value", as in code and configuration files.
-    (re.compile(r"(?i)[\"']?\b[\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.-]*[\"']?"
+    (re.compile(r"(?i)(?<![\w.-])(?=[\w.-]*?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key))[\w.-]++[\"']?"
                 r"\s*[:=]\s*([\"'])([^\"'\s]{8,})\1"), 2),
 ]
 NOT_A_SECRET = re.compile(r"(?i)example|changeme|change_me|your[_-]|placeholder|xxxx|\*\*\*|redacted|dummy|<|>|\(|\)|\$\{|%\(")
@@ -128,7 +132,7 @@ class Mask:
         self.mode, self.salt = "off", b"workroom"
         self.words, self.patterns = [], []
         self.names, self.nets = frozenset(), ()  # the hosts under test: names, each with all under it, and networks
-        self.longest = 0  # the parts of the longest name
+        self.longest = 0  # the words of the longest name
         self.inside = {}  # an address -> whether it is in one of the networks
         self.cache = {}  # a text's digest -> what it is with its secrets replaced; None: nothing to replace
         self.seen = set()  # the secrets hidden since the count was last taken
@@ -157,7 +161,7 @@ class Mask:
                 self.mode, self.words, [pattern.pattern for pattern in self.patterns], self.salt, self.names, self.nets):
             self.cache.clear()
             self.inside.clear()
-            self.longest = max((name.count(".") + 1 for name in names), default=0)
+            self.longest = max((len(RUN.findall(name)) for name in names), default=0)
         self.mode, self.words, self.patterns, self.salt, self.names, self.nets = mode, literal, patterns, salt, names, nets
 
     def kinds(self, url=None) -> tuple[bool, bool]:
@@ -172,28 +176,27 @@ class Mask:
         return hmac.new(self.salt, secret.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:8]
 
     def places(self, text: str) -> list[tuple[int, int]]:
-        """Where a host under test stands: the name the program gives, without what is before it, or an address
-        of its networks. A name of the program with more after it (shop.example.org) is hidden too: better so."""
+        """Where a host under test stands: the name the program gives, without what is before it, or an address of
+        its networks. A name of the program with more round it (my-shop.example, shop.example.org) is hidden too:
+        better so than a file named after it left to be read."""
         found = []
-        for match in DOTTED.finditer(text):
-            start, glued = match.start(), GLUED.get(text[match.start() - 1:match.start()])
-            cut = glued.match(match.group(0)) if glued else None
-            labels, at, starts = match.group(0).split("."), start, []
-            for label in labels:
-                starts.append(at)
-                at += len(label) + 1
-            if self.nets and len(labels) >= 4 and self.address(".".join(labels[:4])):
-                found.append((start, starts[3] + len(labels[3])))
-                continue
-            free = 0  # what stands before this is hidden already
-            for first in range(len(labels) - 1):
-                for last in range(min(len(labels), first + self.longest), max(first + 1, free), -1):
-                    name = ".".join(labels[first:last]).lower()
-                    skipped = 0 if name in self.names else cut.end() if cut and first == 0 and name[cut.end():] in self.names else -1
-                    if skipped >= 0 and first >= free:
-                        found.append((starts[first] + skipped, starts[last - 1] + len(labels[last - 1])))
-                        free = last
-                        break
+        for match in DOTTED.finditer(text) if self.names else ():
+            token, base = match.group(0), match.start()
+            runs = [run.span() for run in RUN.finditer(token)]
+            first = 0
+            while first < len(runs):
+                start = runs[first][0]
+                glued = GLUED.match(text, base + start)
+                starts = [start, *([glued.end() - base] if glued and glued.end() - base <= runs[first][1] else [])]
+                last = next((last for last in range(min(len(runs), first + self.longest) - 1, first - 1, -1)
+                             if (begin := next((one for one in starts if token[one:runs[last][1]].replace("\\", "").lower() in self.names), None)) is not None), -1)
+                if last < 0:
+                    first += 1
+                    continue
+                found.append((base + begin, base + runs[last][1]))
+                first = last + 1
+        if self.nets:
+            found += [match.span() for match in DIGITS.finditer(text) if self.address(match.group(0))]
         if any(net.version == 6 for net in self.nets):
             found += [match.span() for match in COLONS.finditer(text) if self.address(match.group(0))]
         return found
@@ -237,7 +240,7 @@ class Mask:
         """text with its secrets replaced; found gathers placeholder name -> secret. kinds: what to replace
         (kinds()), by default all that is kept from a cloud model."""
         kinds = self.kinds() if kinds is None else kinds
-        if len(text) < (3 if kinds[1] else 8) or text.startswith("data:"):
+        if len(text) < (3 if kinds[1] else 8) or PICTURE.match(text):
             return text
         digest = kinds, hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
         if digest in self.cache:

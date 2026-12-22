@@ -24,10 +24,11 @@ import threading
 import time
 
 from . import proxies as user_proxies
-from .program_log import Journal, masked
+from .program_log import Journal
 from .program_rate import Later, NeedsWord, Pace
 from .program_scope import Address, Scope, Unreadable, Verdict, own, read, read_rule, rule_nets
 from .programs import same_machine
+from .quiet_text import masked
 
 # Who comes through the relay, by the port they were given; and which of the user's proxies each goes
 # on through when the program leaves that to Settings -> Proxies.

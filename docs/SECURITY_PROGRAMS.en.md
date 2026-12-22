@@ -34,8 +34,9 @@ before the last change).
 After `#` comes your remark. A line that would open a whole zone (`*.com`, `*.github.io`) is refused.
 
 **Exclusions** are written the same way, are always stronger than targets, and are read the wide way: a
-name closes everything under it too. An address with `https://` closes only that site or page, so
-`*.example.com` as a target with `https://example.com/` as an exclusion leaves out the root alone.
+name closes everything under it too. An address with `https://` closes only that site or that page, on
+every port unless it names one, so `*.example.com` as a target with `https://www.example.com/` as an
+exclusion leaves out that one site alone.
 
 **Helpers** are not targets, but the work needs them: documentation, package registries, CDNs, a sign-in
 page. They may only be read (`GET` and `HEAD`). A new program starts with a ready list, which you can see
@@ -64,6 +65,11 @@ What was found is shown first. Apps, source code, names the platform covers and 
 surely an address are left out and listed with the reason. A pattern that cannot be said exactly is left
 out too: nothing is made wider than it was written. Rules given in words (“no social engineering”) can go
 into **What is not allowed**. If an exclusion closes one of the targets, the page points at it.
+
+Two things ask for your eyes. **Look at these yourself** lists what is out of scope and fits no line
+exactly, such as a page told apart only by its parameters: nothing in the program will hold it. And when
+the text leaves it unclear on which side an address stands, it is taken as an exclusion, and the page says
+so.
 
 ### Where the work goes from
 
@@ -119,7 +125,7 @@ then gets one more try. If that fails too, the app asks you.
 
 One line for every network action and every refusal: the time, the chat, who did it (the agent, a
 subagent, a scheme's block and its round), the tool, the device, the address, the result and the line that
-decided. Keys, tokens and cookies are masked. It can be filtered and saved as CSV or JSON Lines.
+decided. Keys, tokens, passwords and cookies are masked. It can be filtered and saved as CSV or JSON Lines.
 
 Every line carries the hash of the one before it, so an accidental or a late change shows. It is no proof
 against the owner of the computer.
@@ -135,7 +141,11 @@ all, the gravest first.
 - **The class** is shown by its CWE number, its category in Bugcrowd's taxonomy and its test in the OWASP
   Web Security Testing Guide.
 - **Evidence** is a request with its answer, a command with its output, a HAR recording or a picture. Each
-  piece has its time, its device and its SHA-256. Cookies and keys are hidden before it is kept.
+  piece has its time, its device and its SHA-256.
+- **Secrets** are taken out before anything is kept: keys, tokens, passwords and cookies, by the names they
+  are given to and by their looks. An attack typed into such a field (`password=' OR '1'='1`) stays, since it
+  is the proof. A picture is kept as it is, and personal data in an answer is not recognised: look the
+  evidence over before you send it.
 - **The state** is yours: a finding stays a draft until you confirm it. The agent cannot confirm one, and
   cannot change one you have confirmed. After that you mark it as sent or closed.
 - **Own** adds a finding of your own.

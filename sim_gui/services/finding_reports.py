@@ -13,13 +13,14 @@ import hashlib
 import io
 import json
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 import zipfile
 
 from ..version import VERSION
 from . import cvss, weaknesses
-from .findings import METHOD, WSTG, Findings, class_of, host_of, place_of
-from .program_log import masked
+from .findings import METHOD, WHOLE_ADDRESS, WSTG, Findings, class_of, host_of, place_of
+from .program_scope import Unreadable, read
+from .quiet_text import masked, quiet_value, sound
 from .updates import REPOSITORY
 
 PLATFORMS = {"hackerone": "HackerOne", "bugcrowd": "Bugcrowd", "intigriti": "Intigriti", "yeswehack": "YesWeHack", "own": "", "contract": ""}
@@ -33,7 +34,7 @@ def where(row) -> tuple[str, str]:
     """(the method or "", the whole address), as they stand in a request."""
     method = METHOD.match(row["place"])
     path = (row["place"][method.end():] if method else row["place"]).strip()
-    if "://" in path:
+    if WHOLE_ADDRESS.match(path):
         address = path
     else:
         address = row["target"].rstrip("/") + ("" if not path or path[0] in "/?#" else " ") + path
@@ -62,11 +63,21 @@ def chosen(findings: Findings, ids=None) -> list[dict]:
 
 
 # Markdown ------------------------------------------------------------------------------------------------------------
+def longest_run(text: str) -> int:
+    return max((len(run) for run in re.findall(r"`+", text)), default=0)
+
+
 def fenced(text: str) -> str:
     """The text in a frame of code that nothing in it can end."""
-    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
-    fence = "`" * max(3, longest + 1)
+    fence = "`" * max(3, longest_run(text) + 1)
     return f"{fence}\n{text}\n{fence}"
+
+
+def code(text: str) -> str:
+    """One line of code that nothing in it can end."""
+    text, fence = " ".join(text.split()), "`" * (longest_run(text) + 1)
+    space = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{space}{text}{space}{fence}"
 
 
 def proofs(program, findings, row, names=None) -> str:
@@ -76,7 +87,7 @@ def proofs(program, findings, row, names=None) -> str:
         head = f"* **{number}. {entry['title'] or 'Evidence'}** ({entry['at'][:16].replace('T', ' ')} UTC" + (f", from {entry['machine']}" if entry["machine"] else "") + f", SHA-256 `{entry['print']}`)"
         file = (names or {}).get((row["id"], entry["print"]))
         if file:
-            head += f", file `{file}`"
+            head += f", file {code(file)}"
         text = findings.text(entry)
         if entry.get("kind") == "image":
             head += "" if file else ", a picture: attach it to the report"
@@ -88,9 +99,10 @@ def proofs(program, findings, row, names=None) -> str:
     addresses = ", ".join(line["rule"] + (f" ({line['note']})" if line.get("note") else "") for line in program.get("addresses") or [])
     if addresses:
         parts.append(f"* Tested from: {addresses}")
-    carried = [f"{header['name']}: {masked(header['value'])}" for header in program.get("headers") or []] + ([f"User-Agent: {program['user_agent']}"] if program.get("user_agent") else [])
+    carried = [f"{header['name']}: {quiet_value(header['name'], header['value'])}" for header in program.get("headers") or []]
+    carried += [f"User-Agent: {masked(program['user_agent'])}"] if program.get("user_agent") else []
     if carried:
-        parts.append("* The requests carried: " + ", ".join(f"`{line}`" for line in carried))
+        parts.append("* The requests carried: " + ", ".join(code(line) for line in carried))
     return "\n".join(parts) or "None."
 
 
@@ -99,17 +111,17 @@ def one(program, findings, row, platform, names=None) -> str:
     known, score = class_words(row), cvss.score(row["cvss"])
     weakness = " ".join(part for part in (known["cwe"], known["name"]) if part)
     severity = f"{score['level'].capitalize()} ({score['score']:.1f}), `{score['vector']}`" if score else "not scored"
-    place, proof = f"{method} {address}".strip(), proofs(program, findings, row, names)
+    place, proof = code(f"{method} {address}"), proofs(program, findings, row, names)
     steps, impact, fix = (row[key].strip() or "Not described." for key in ("steps", "impact", "fix"))
     lines = [f"# {row['title']}", ""] + ([DRAFT, ""] if row["state"] == "draft" else [])
     if platform == "bugcrowd":
-        lines += [f"**Target:** {row['target']}", f"**VRT:** {known['vrt_name'] or 'choose the category in the form'}", f"**Weakness:** {weakness}", f"**URL / Location of vulnerability:** `{place}`",
+        lines += [f"**Target:** {row['target']}", f"**VRT:** {known['vrt_name'] or 'choose the category in the form'}", f"**Weakness:** {weakness}", f"**URL / Location of vulnerability:** {place}",
                   f"**Severity:** {severity}", "", "## Description", "", "### Steps to Reproduce", "", steps, "", "### Proof of Concept", "", proof, "", "## Demonstrated Impact", "", impact, "", "## Suggested Fix", "", fix]
     elif platform == "intigriti":
-        lines += [f"**Domain:** {row['target']}", f"**Endpoint / vulnerable component:** `{place}`", f"**Type:** {weakness}", f"**Severity:** {score['vector'] if score else 'not scored'}" + (f" ({score['score']:.1f})" if score else ""),
+        lines += [f"**Domain:** {row['target']}", f"**Endpoint / vulnerable component:** {place}", f"**Type:** {weakness}", f"**Severity:** {score['vector'] if score else 'not scored'}" + (f" ({score['score']:.1f})" if score else ""),
                   "", "## Proof of concept", "", "### Steps to reproduce", "", steps, "", "### Attachments and evidence", "", proof, "", "## Impact", "", impact, "", "## Recommended solution", "", fix]
     else:
-        lines += ["## Summary:", "", f"**Asset:** {row['target']}", f"**Place:** `{place}`", f"**Weakness:** {weakness}", f"**Severity:** {severity}", "", "## Steps To Reproduce:", "", steps, "",
+        lines += ["## Summary:", "", f"**Asset:** {row['target']}", f"**Place:** {place}", f"**Weakness:** {weakness}", f"**Severity:** {severity}", "", "## Steps To Reproduce:", "", steps, "",
                   "## Supporting Material/References:", "", proof] + ([f"* Suggested fix: {fix}"] if row["fix"].strip() else []) + ["", "## Impact", "", impact]
     # A line with a name in bold ends in two spaces: the next one begins on its own line.
     return "\n".join(line + "  " if line.startswith("**") and not line.endswith("  ") else line for line in lines).rstrip() + "\n"
@@ -117,7 +129,7 @@ def one(program, findings, row, platform, names=None) -> str:
 
 def markdown(program, findings: Findings, platform="hackerone", ids=None, names=None) -> str:
     """The findings one after another, each laid out for the platform."""
-    return "\n---\n\n".join(one(program, findings, row, platform, names) for row in chosen(findings, ids)) or "No findings.\n"
+    return sound("\n---\n\n".join(one(program, findings, row, platform, names) for row in chosen(findings, ids))) or "No findings.\n"
 
 
 # JSON and SARIF ---------------------------------------------------------------------------------------------------------
@@ -138,15 +150,21 @@ def as_json(program, findings: Findings, names=None) -> str:
                           **({"file": names[row["id"], entry["print"]]} if names else {"text": findings.text(entry)} if entry.get("kind") != "image" else {})} for entry in row["evidence"]],
             "history": [{key: line[key] for key in ("what", "at", "who", "scheme", "round", "machine", "note")} for line in row["way"]],
             "created": row["created"], "updated": row["updated"]})
-    return json.dumps({"made_by": f"Workroom Agent {VERSION}", "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "program": told_program(program), "findings": rows},
-                      ensure_ascii=False, indent=2) + "\n"
+    return sound(json.dumps({"made_by": f"Workroom Agent {VERSION}", "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "program": told_program(program), "findings": rows},
+                            ensure_ascii=False, indent=2)) + "\n"
 
 
 def address_of(address: str) -> str:
-    """An address whose every character may stand in a URI ("{id}" may not)."""
-    text = address if "://" in address else "https://" + address
-    parts = urlsplit(text)
-    return f"{parts.scheme}://{parts.netloc}" + quote(parts.path, safe="/%:@!$&'()*+,;=~-._") + ("?" + quote(parts.query, safe="/%:@!$&'()*+,;=~-._?[]") if parts.query else "")
+    """An address whose every character may stand in a URI ("{id}" may not), whatever was written for one."""
+    scheme, _, rest = (address if WHOLE_ADDRESS.match(address) else "https://" + address).partition("://")
+    host, path, query = re.fullmatch(r"([^/?#]*)([^?#]*)(.*)", rest, re.S).groups()
+    try:
+        told = read("https://" + host)
+        host = (f"[{told.hosts[0]}]" if ":" in str(told.hosts[0]) else str(told.hosts[0])) + (host[host.rindex(":"):] if re.search(r":\d+$", host) else "")
+    except Unreadable:
+        host = quote(host, safe="%:@!$&'()*+,;=~-._", errors="replace")
+    allowed = "/%:@!$&'()*+,;=~-._"
+    return scheme.lower() + "://" + re.sub(r"%(?![0-9A-Fa-f]{2})", "%25", host + quote(path, safe=allowed, errors="replace") + quote(query, safe=allowed + "?", errors="replace"))
 
 
 def sarif(program, findings: Findings) -> str:
@@ -172,7 +190,7 @@ def sarif(program, findings: Findings) -> str:
                            **({"wstg": known["wstg"]} if known["wstg"] else {}), **({"vrt": known["vrt"]} if known["vrt"] else {})}})
     run = {"tool": {"driver": {"name": "Workroom Agent", "version": VERSION, "informationUri": f"https://github.com/{REPOSITORY}", "rules": list(rules.values())}}, "results": results, "columnKind": "utf16CodeUnits",
            "properties": {"program": told_program(program)}}
-    return json.dumps({"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [run]}, ensure_ascii=False, indent=2) + "\n"
+    return sound(json.dumps({"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [run]}, ensure_ascii=False, indent=2)) + "\n"
 
 
 # The archive ---------------------------------------------------------------------------------------------------------------
@@ -184,7 +202,7 @@ def archive(program, findings: Findings) -> bytes:
             data = findings.data(entry)
             if not data:
                 continue
-            title = FORBIDDEN.sub(" ", entry["title"]).replace("..", " ").strip(" .")[:60]
+            title = FORBIDDEN.sub(" ", sound(entry["title"])).replace("..", " ").strip(" .")[:60]
             ending = entry.get("ending", ".txt")
             title = title[:-len(ending)].rstrip(" .") if title.lower().endswith(ending) else title
             name = f"evidence/{row['id']}-{number}" + (f" {title}" if title else "") + ending

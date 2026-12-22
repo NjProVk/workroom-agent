@@ -25,6 +25,7 @@ import shutil
 from urllib.parse import urlsplit
 
 from .program_scope import Scope, read_rule, rule_nets
+from .quiet_text import sound
 from .settings import atomic_json
 
 LISTS = ("targets", "exclusions", "helpers")
@@ -168,6 +169,7 @@ def same_machine(one: dict, other: dict) -> bool:
 def clean(entry: dict) -> dict:
     """The entry as it is kept, or ValueError with the key of what is wrong (RuleProblem for a line).
     Its id, whether it is on and the user's word that it may be tested are not the page's to set."""
+    entry = json.loads(sound(json.dumps(entry, ensure_ascii=False)))
     name = " ".join(str(entry.get("name") or "").split())[:120]
     if not name:
         raise ValueError("programNoName")

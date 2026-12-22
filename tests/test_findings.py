@@ -2,6 +2,7 @@
 rounds and chats come upon it; the agent finds, adds and does it again, and only the user confirms."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 
@@ -176,6 +177,47 @@ def test_a_recording_of_requests_loses_its_cookies_and_tokens(findings, tmp_path
     text = findings.text(evidence)
     assert evidence["kind"] == "har" and evidence["title"] == "order.har"
     assert "topsecret" not in text and "abc123secret" not in text and "Oslo" in text and json.loads(text)["log"]["entries"][0]["response"]["status"] == 200
+
+
+def test_a_recording_loses_what_its_bodies_hold(findings, tmp_path):
+    answer = base64.b64encode(json.dumps({"access_token": "topsecret1", "city": "Oslo"}).encode()).decode()
+    picture = base64.b64encode(PNG).decode()
+    entry = {"request": {"method": "POST", "url": "https://api.shop.test/login", "headers": [{"name": "Authorization", "value": "Bearer topsecret2"}, {"name": "X-Session-Id", "value": "topsecret3"}],
+                         "queryString": [{"name": "code", "value": "topsecret4"}, {"name": "page", "value": "2"}], "postData": {"mimeType": "application/json", "text": json.dumps({"login": "anna", "password": "topsecret5", "pin": 98765})}},
+             "response": {"status": 200, "headers": [{"name": "Set-Cookie", "value": "sid=topsecret6; Path=/; HttpOnly"}], "content": {"mimeType": "application/json", "text": answer, "encoding": "base64"}},
+             "_webSocketMessages": [{"type": "send", "data": "token=topsecret7&room=1"}]}
+    image = {"request": {"method": "GET", "url": "https://shop.test/a.png"}, "response": {"content": {"mimeType": "image/png", "text": picture, "encoding": "base64"}}}
+    file = tmp_path / "login.har"
+    file.write_text(json.dumps({"log": {"version": "1.2", "entries": [entry, image]}}), encoding="utf-8")
+    row, _what = findings.save({**ORDER, "evidence": ""}, by())
+    text = findings.text(findings.attach(row, file, "", by()))
+    first, second = json.loads(text)["log"]["entries"]
+    assert "topsecret" not in text and "98765" not in text and answer not in text
+    assert json.loads(first["request"]["postData"]["text"]) == {"login": "anna", "password": "***", "pin": "***"} and first["request"]["queryString"][1]["value"] == "2"
+    # An answer kept as base64 is told as the text it is; a picture stays as it was.
+    assert json.loads(first["response"]["content"]["text"]) == {"access_token": "***", "city": "Oslo"} and "encoding" not in first["response"]["content"]
+    assert first["response"]["headers"][0]["value"] == "sid=***; Path=/; HttpOnly" and second["response"]["content"] == image["response"]["content"]
+
+
+def test_the_words_of_a_finding_stay_whole(findings):
+    said = {**ORDER, "title": "Missing authorization: any user reads the orders of others", "steps": "1. Log in as anna, password: Zq1zq2.\n2. curl -H \"Authorization: Bearer zq3\" https://api.shop.test/orders/7", "impact": "Session: never ends."}
+    row, _what = findings.save(said, by())
+    assert row["title"] == said["title"] and row["impact"] == said["impact"]
+    assert row["steps"] == "1. Log in as anna, password: ***.\n2. curl -H \"Authorization: Bearer ***\" https://api.shop.test/orders/7"
+    # The user's own words go the same way, and a second time changes nothing.
+    assert findings.edit("F1", {"steps": row["steps"], "title": "SQL injection: password=' OR '1'='1"})["steps"] == row["steps"] and findings.get("F1")["title"] == "SQL injection: password=' OR '1'='1"
+
+
+def test_half_a_sign_does_not_stop_the_file(findings, tmp_path):
+    row, _what = findings.save({**ORDER, "title": "Cut \ud83d", "steps": "\ud83d\ude00 whole", "evidence": "x \udcff"}, by(title="Chat \ud83d"))
+    assert row["title"] == "Cut \ufffd" and row["steps"] == "\U0001f600 whole" and Findings(tmp_path).get("F1") == row and findings.text(row["evidence"][0]) == "x \ufffd"
+
+
+@pytest.mark.parametrize("target, place", [("https://api.shop.test", "https://[target]/orders/7"), ("https://api.shop.test", "GET http://[::1/x?a=1"), ("[shop", "//[x]:y/z"), ("https://[target]", "/a")])
+def test_a_place_no_program_reads_is_still_a_place(findings, target, place):
+    findings.save({**ORDER, "target": target, "place": place}, by())
+    row, what = findings.save({**ORDER, "target": target, "place": place, "evidence": "Once more"}, by("chat-2"))
+    assert (row["id"], what, len(findings.rows)) == ("F1", "added", 1)
 
 
 def test_a_text_file_is_evidence_without_its_secrets(findings, tmp_path):

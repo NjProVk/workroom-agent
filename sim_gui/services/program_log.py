@@ -19,30 +19,17 @@ import json
 import os
 from pathlib import Path
 import queue
-import re
 import threading
 
-from sim_gui.engine.secret_mask import FORMATS
+from .quiet_text import masked
 
 # machine: the user's other computer the action came from; none: this one. run, scheme, round: the run
 # of a scheme the chat works in, the scheme's name, and which time its block works.
 FIELDS = ("n", "at", "chat", "title", "run", "scheme", "round", "who", "machine", "tool", "method", "target", "kind", "result", "rule", "note", "before",
           "print")
-HIDDEN = "***"
-HEADER = re.compile(r"(?im)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token)(\s*[:=]\s*)[^\r\n]+")
-PARAMETER = re.compile(r"(?i)([?&;](?:[\w.-]*(?:token|secret|password|passwd|session|signature|api[_-]?key|jwt)[\w.-]*|key|sig|auth|code|pwd)=)[^&#\s]+")
 BLOCK = 65536
 LOOKED, CHOICES = 50000, 100  # lines looked through for whose they are, and how many chats and runs are offered
 KEPT, READ = 2000, 8000  # characters of a field that are written, and that are looked through for a secret
-
-
-def masked(text) -> str:
-    """The text without the secrets it may hold."""
-    text = str(text if text is not None else "")
-    for pattern, group in FORMATS:
-        text = pattern.sub(lambda match: match.group(0)[:match.start(group) - match.start()] + HIDDEN
-                           + match.group(0)[match.end(group) - match.start():], text)
-    return PARAMETER.sub(r"\1" + HIDDEN, HEADER.sub(r"\1\2" + HIDDEN, text))
 
 
 def print_of(row: dict) -> str:

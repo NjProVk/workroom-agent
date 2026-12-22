@@ -13,6 +13,7 @@ model of Settings -> Other models, which gets the conversation as text.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 
@@ -98,22 +99,23 @@ def verdict_of(text):
     return "unknown", " ".join(body.split())[:300]
 
 
-def transcript(session, limit=60000):
-    """The conversation as text for a check by another model: newest kept when it is long."""
+def transcript(session, limit=60000, clean=str):
+    """The conversation as text for a check by another model: newest kept when it is long. clean: what hides in it
+    what that model is not to see, before anything is cut: half a name is no name to look for."""
     parts = []
     for message in session.get("messages") or []:
         role = message.get("role")
         if role in {"user", "steering"}:
-            parts.append(("App" if message.get("automatic") else "User") + ": " + str(message.get("text") or ""))
+            parts.append(("App" if message.get("automatic") else "User") + ": " + clean(str(message.get("text") or "")))
             continue
         if role != "assistant":
             continue
         for block in message.get("blocks") or []:
             if block.get("type") == "content" and str(block.get("text") or "").strip():
-                parts.append("Agent: " + str(block["text"]))
+                parts.append("Agent: " + clean(str(block["text"])))
             elif block.get("type") == "tool":
-                arguments = json.dumps(block.get("args") or {}, ensure_ascii=False)[:600]
-                result = str(block.get("result") or block.get("content") or "")
+                arguments = clean(json.dumps(block.get("args") or {}, ensure_ascii=False))[:600]
+                result = clean(str(block.get("result") or block.get("content") or ""))
                 parts.append(f"Tool call {block.get('name', '')} {arguments}\nResult: "
                              + (result if len(result) <= 1500 else result[:700] + " … " + result[-700:]))
     text = "\n\n".join(parts)
@@ -125,22 +127,24 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
     from sim_gui.services import external_models
 
     provider = external_models.provider_of(profile, key)
-    body = {"model": profile.get("model") or "", "stream": False,
-            "messages": [{"role": "system", "content": JUDGE_SYSTEM},
-                         {"role": "user", "content": "<conversation>\n" + transcript(session) + "\n</conversation>\n\n"
-                          + judge_message(condition)}],
-            **external_models.extra_body(provider, profile.get("reasoning") or "default",
-                                         external_models.openrouter_routing(profile))}
-    hidden = {}
+    hidden, hide, kinds = {}, None, (False, False)
     if mask:
         # Settings -> Experimental: the judge reads the conversation without its secrets too, and without a
         # security program's hosts where the program keeps them from such a model.
         from sim_gui.engine.secret_mask import Mask
         hide = Mask()
-        hide.configure(mask.get("mode"), mask.get("words"), [key], hosts=mask.get("hosts"))
+        hide.configure(mask.get("mode"), mask.get("words"), [key], os.urandom(16), hosts=mask.get("hosts"))
         kinds = hide.kinds(external_models.chat_base(profile.get("host")))
-        if any(kinds):
-            body, hidden = hide.body(body, kinds)
+    told = transcript(session, clean=(lambda text: hide.text(text, hidden, kinds)) if any(kinds) else str)
+    body = {"model": profile.get("model") or "", "stream": False,
+            "messages": [{"role": "system", "content": JUDGE_SYSTEM},
+                         {"role": "user", "content": "<conversation>\n" + told + "\n</conversation>\n\n"
+                          + judge_message(condition)}],
+            **external_models.extra_body(provider, profile.get("reasoning") or "default",
+                                         external_models.openrouter_routing(profile))}
+    if any(kinds):
+        body, more = hide.body(body, kinds)
+        hidden.update(more)
     response = external_models.ask(profile, key, body, timeout)
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")

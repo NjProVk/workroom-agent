@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import zipfile
 
 import pytest
@@ -100,3 +101,48 @@ def test_what_a_name_may_not_be_in_an_archive(tmp_path):
     with zipfile.ZipFile(io.BytesIO(finding_reports.archive(PROGRAM, kept))) as packed:
         (name,) = [name for name in packed.namelist() if name.startswith("evidence/")]
     assert ".." not in name and not set(name.split("/", 1)[1]) & set('\\:*?<>|"/') and name.endswith(".txt")
+
+
+HOSTILE = {"title": "Open `redirect` <b>\ud83d", "target": "https://shop.test", "place": "GET /go?next=https://evil.example/`x`\n# Not a heading", "kind": "CWE-601", "steps": "1. Open it.", "evidence": "a \udcff b", "evidence_title": "The\nanswer `1`"}
+
+
+def spoiled(tmp_path, **more):
+    kept = Findings(tmp_path / "p3")
+    kept.save({**HOSTILE, **more}, {"who": "agent"})
+    return kept
+
+
+def test_an_address_inside_an_address_does_not_replace_its_host(tmp_path):
+    kept = spoiled(tmp_path, place="GET /go?next=https://evil.example/")
+    text = finding_reports.markdown(PROGRAM, kept, "hackerone")
+    assert "GET https://shop.test/go?next=https://evil.example/" in text
+    (result,) = json.loads(finding_reports.sarif(PROGRAM, kept))["runs"][0]["results"]
+    assert result["webRequest"]["target"] == "https://shop.test/go?next=https://evil.example/"
+    whole = spoiled(tmp_path / "2", place="GET https://api.shop.test/orders/7")
+    assert "GET https://api.shop.test/orders/7" in finding_reports.markdown(PROGRAM, whole, "hackerone")
+
+
+@pytest.mark.parametrize("platform", ["hackerone", "bugcrowd", "intigriti"])
+def test_a_place_cannot_break_out_of_its_frame(tmp_path, platform):
+    text = finding_reports.markdown(PROGRAM, spoiled(tmp_path), platform)
+    (line,) = [line for line in text.splitlines() if "/go?next=" in line]
+    assert "``GET https://shop.test/go?next=https://evil.example/`x` # Not a heading``" in line and "\n# Not a heading" not in text
+    assert [line for line in text.splitlines() if line.startswith("# ")] == ["# Open `redirect` <b>\ufffd"]
+    assert "The answer `1`" in text
+
+
+@pytest.mark.parametrize("target, place", [("https://shop.test", "GET http://[::1/x"), ("https://[target]", "/a"), ("shop.test", ""), ("[", "?a={b}"), ("https://shop.test:port", "/x y"), ("\ud83d", "/\udcff")])
+def test_whatever_stands_there_every_report_is_made(tmp_path, target, place):
+    kept = spoiled(tmp_path, target=target, place=place)
+    for text in (finding_reports.markdown(PROGRAM, kept, "hackerone"), finding_reports.as_json(PROGRAM, kept), finding_reports.sarif(PROGRAM, kept)):
+        text.encode("utf-8")
+    uri = json.loads(finding_reports.sarif(PROGRAM, kept))["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+    assert re.fullmatch(r"[a-z]+://[A-Za-z0-9/%:@!$&'()*+,;=~._?\[\]-]*", uri), uri
+    with zipfile.ZipFile(io.BytesIO(finding_reports.archive(PROGRAM, kept))) as packed:
+        assert packed.testzip() is None and {"report.md", "findings.json", "findings.sarif"} <= set(packed.namelist())
+
+
+def test_the_headers_of_a_program_are_told_without_their_secrets(findings):
+    program = {**PROGRAM, "headers": [{"name": "X-Bug-Bounty", "value": "me"}, {"name": "Cookie", "value": "beta=zq1"}, {"name": "X-Api-Key", "value": "zq2"}, {"name": "Authorization", "value": "Basic zq3"}, {"name": "X-Research", "value": "a`b"}]}
+    text = finding_reports.markdown(program, findings, "hackerone", ["F1"])
+    assert "zq" not in text and "`X-Bug-Bounty: me`" in text and "`Cookie: beta=***`" in text and "`X-Api-Key: ***`" in text and "`Authorization: Basic ***`" in text and "``X-Research: a`b``" in text

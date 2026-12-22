@@ -137,3 +137,62 @@ def test_a_check_by_another_model_hides_them_too_and_answers_in_plain_words(monk
     session = {"messages": [{"role": "user", "text": "Open shop.test"}]}
     _verdict, reason = goals.ask_other_model({"model": "judge", "host": "https://api.models.example/v1"}, "", "shop.test was opened", session, mask={"mode": "off", "words": "", "hosts": HOSTS})
     assert "shop.test" not in json.dumps(asked[0]) and HEAD not in reason and "shop.test" in reason
+
+
+@pytest.mark.parametrize("text", [
+    "scan_shop.test.txt", "shop.test-scan.txt", "_shop.test_ and **shop.test**", "my-shop.test", "shop.test.", "https%253A%252F%252Fshop.test%252Fx", "\x1b[32mshop.test\x1b[0m", "\x1b[1;32mshop.test", "\\x1b[32mshop.test", "\x0cshop.test", "\\x0cshop.test",
+    r"^shop\.test$", r"(?:shop\.test|pay\.test)", "data: shop.test", "data:shop.test", json.dumps(json.dumps({"a": "x\nshop.test"})), "\u00e9shop.test/shop.test"])
+def test_a_name_is_hidden_beside_any_sign(text):
+    told, found = hidden(text)
+    assert "shop.test" not in told.replace("\u00e9shop.test", "").replace("\\", "") and "shop.test" in [value.replace("\\", "") for value in found.values()], told
+    back = Unmasker(found, False)
+    assert back.plain(told, escaped=False) == text
+
+
+@pytest.mark.parametrize("text, left", [
+    ("203.0.113.5-20", "-20"), ("203.0.113.7-203.0.113.9", "-"), ("nmap_203.0.113.7.xml", "nmap_"), (json.dumps({"content": "a\n203.0.113.7\t203.0.113.8"}), "content"), ("http%3A%2F%2F203.0.113.7%2F", "%2F"), ("203.0.113.7.nip.io", ".nip.io"), ("v203.0.113.7", "v"),
+    (json.dumps({"content": "a\n2001:db8:5::7"}), "content"), ("%2F2001:db8:5::7", "%2F"), ("[2001:db8:5::7]:443", ":443"), ("2001:db8:5::7_x", "_x")])
+def test_an_address_is_hidden_beside_any_sign(text, left):
+    told, found = hidden(text)
+    assert "203.0.113" not in told and "2001:db8:5" not in told and found and left in told, told
+
+
+def test_what_is_no_address_of_the_program_stays():
+    for text in ("1.203.0.113.7", "203.0.113.7.8", "203.0.113.700", "203.0.113.16", "the release 2.5.1", "node.js", "myshop.test", "shop.tests", "data:image/png;base64,c2hvcC50ZXN0"):
+        assert hidden(text)[0] == text
+
+
+def test_a_page_with_another_address_in_it_hides_its_own_host(app):  # noqa: F811
+    row = program(app, targets=["https://web.shop.test/r/https://x.test/*", "*.lab.test"], exclusions=["https://api-*.dev.shop.test/x"])
+    app.program_hub.save({**row, "hide_targets": True, "enabled": True})
+    session, _engine = started(app, app.shop)
+    assert app.program_hub.hidden(session)["names"] == ["web.shop.test", "lab.test", "dev.shop.test"]
+
+
+def test_the_rest_of_the_patterns_reads_a_long_run_of_letters_once():
+    one = mask("cloud")
+    began = time.time()
+    for text in ("a-" * 100_000, "token-" * 50_000, "TOKEN_" * 50_000 + "\n", "password." * 30_000, "a.b-" * 50_000, "secret " * 30_000):
+        one.text(text, {})
+    assert time.time() - began < 8
+    # And finds what it found.
+    found = {}
+    one.text('config = {"client_secret": "aB3dE5gH7jK9mN1p"}\nmy-api-key: \'Zx9-Yw8-Vu7-Ts6\'\nexport DB_PASSWORD="Tr0ub4dor&3xyz"', found)
+    assert sorted(found.values()) == ["Tr0ub4dor&3xyz", "Zx9-Yw8-Vu7-Ts6", "aB3dE5gH7jK9mN1p"]
+
+
+def test_the_judge_gets_no_name_that_can_be_guessed_and_no_half_of_one(monkeypatch):
+    asked = []
+
+    def ask(profile, key, body, timeout):
+        asked.append(json.dumps(body))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "MET"}}]}, request=httpx.Request("POST", CLOUD))
+    from sim_gui.services import external_models
+    monkeypatch.setattr(external_models, "ask", ask)
+    # A result cut in the middle, with the name across the cut.
+    result = "x" * 690 + "https://shop.test/" + "y" * 1500 + " shop.test " + "z" * 690
+    session = {"messages": [{"role": "assistant", "blocks": [{"type": "tool", "name": "fetch", "args": {"url": "https://shop.test/" + "a" * 700}, "result": result}]}]}
+    for _ in range(2):
+        goals.ask_other_model({"model": "judge", "host": "https://api.models.example/v1"}, "", "shop.test was opened", session, mask={"mode": "off", "words": "", "hosts": HOSTS})
+    assert "shop.t" not in asked[0] and "https://sho" not in asked[0]
+    assert PLACEHOLDER.search(asked[0]).group(1) != PLACEHOLDER.search(asked[1]).group(1)  # keyed anew: nobody makes a list of them

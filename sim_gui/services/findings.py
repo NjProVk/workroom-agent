@@ -12,6 +12,7 @@ replaced before anything is written; a picture is kept as it is, the user sees w
 """
 from __future__ import annotations
 
+import base64
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -20,12 +21,13 @@ from pathlib import Path
 import re
 from urllib.parse import unquote, urlsplit
 
-from .program_log import masked
 from .program_scope import Unreadable, read
+from .quiet_text import HIDDEN, masked, quiet_value, sound
 from .settings import atomic_json
 
 STATES = ("draft", "confirmed", "sent", "closed")
 TEXTS = {"title": 200, "target": 300, "place": 500, "kind": 120, "steps": 8000, "impact": 8000, "fix": 8000, "cvss": 300}
+LINES = ("title", "target", "place", "kind", "cvss")  # those that are one line
 NEEDED = ("title", "target", "kind")
 EVIDENCE, EVIDENCE_TEXT, WAY, MOST = 40, 20000, 200, 5000
 SHOWN, SHOWN_TEXT = 60, 4000  # lines of a list, and characters of one piece of evidence, as the agent reads them
@@ -34,9 +36,9 @@ NEWS = {"found", "added", "repeated"}
 PICTURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8", ".webp": b"RIFF"}
 WRITINGS = {".txt", ".log", ".json", ".xml", ".html", ".htm", ".md", ".csv", ".http", ".yaml", ".yml", ".nmap", ".js", ".sh", ".py", ".ps1", ".curl"}
 PICTURE_SIZE, RECORD_SIZE, WRITING_SIZE = 10_000_000, 4_000_000, 200_000
-# What a header, a cookie or a field is called that holds a secret, in a recording of requests.
-SECRET_FIELD = re.compile(r"(?i)^(?:proxy-)?authorization$|cookie|token|secret|passw|api[_-]?key|session|signature|^x-auth|^auth$|^pwd$|^pin$|^otp$")
 METHOD = re.compile(r"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|CONNECT)\s+", re.I)
+WHOLE_ADDRESS = re.compile(r"[a-z][a-z0-9+.-]{0,30}://", re.I)
+NO_TEXT = re.compile(r"(?i)\s*(?:image|audio|video|font)/")
 CWE = re.compile(r"\bCWE[-\s]?(\d{1,5})\b", re.I)
 WSTG = re.compile(r"\bWSTG-[A-Z]{4}-\d{2}\b", re.I)
 # A part of a path that names one thing of many: a number, a UUID, a long hash, or how a route writes it.
@@ -65,7 +67,13 @@ def now() -> str:
 
 def hidden(text, limit) -> str:
     """The text without its secrets, no longer than that. A secret at the very end is looked at whole."""
-    return masked(str(text if text is not None else "").strip()[:limit + 4000])[:limit]
+    return masked(sound(str(text if text is not None else "").strip()[:limit + 4000]))[:limit]
+
+
+def written(given: dict) -> dict:
+    """The words of a finding as they are kept."""
+    said = {key: hidden(given.get(key), limit) for key, limit in TEXTS.items() if key in given}
+    return {key: " ".join(text.split()) if key in LINES else text for key, text in said.items()}
 
 
 def quiet_record(text: str) -> str:
@@ -79,8 +87,14 @@ def quiet_record(text: str) -> str:
 
     def quiet(node, cookies=False):
         if isinstance(node, dict):
-            hides = isinstance(node.get("name"), str) and "value" in node and (cookies or SECRET_FIELD.search(node["name"]))
-            return {key: "***" if hides and key == "value" and value else quiet(value, key == "cookies") for key, value in node.items()}
+            if node.get("encoding") == "base64" and isinstance(node.get("text"), str) and not NO_TEXT.match(str(node.get("mimeType"))):
+                try:  # an answer in base64: told as the text it is, unless it is none
+                    node = {**{key: value for key, value in node.items() if key != "encoding"}, "text": base64.b64decode(node["text"]).decode("utf-8")}
+                except ValueError:
+                    pass
+            named = isinstance(node.get("name"), str) and not isinstance(node.get("value", {}), (dict, list))
+            told = {key: quiet(value, key == "cookies") for key, value in node.items() if not named or key != "value"}
+            return {key: told[key] if key in told else HIDDEN if cookies and value else quiet_value(node["name"], value) for key, value in node.items()}
         if isinstance(node, list):
             return [quiet(value, cookies) for value in node]
         return masked(node) if isinstance(node, str) else node
@@ -104,7 +118,10 @@ def place_of(place) -> tuple[str, str, frozenset]:
     method = METHOD.match(text)
     if method:
         text = text[method.end():]
-    parts = urlsplit(text if "://" in text else "x://x/" + text.lstrip("/"))
+    try:
+        parts = urlsplit(text if WHOLE_ADDRESS.match(text) else "x://x/" + text.lstrip("/"))
+    except ValueError:  # https://[target]/x: no address, and still the same words
+        return method.group(1).upper() if method else "", text.casefold(), frozenset()
     path = "/".join("*" if ONE_OF_MANY.fullmatch(part) else part for part in unquote(parts.path).casefold().split("/") if part)
     names = frozenset(row.partition("=")[0].casefold() for row in parts.query.split("&") if row) - {"lang", "locale", "utm_source", "utm_medium", "utm_campaign"}
     return method.group(1).upper() if method else "", path, names
@@ -155,8 +172,7 @@ class Findings:
         "repeated", "not repeated", or "" for nothing new."""
         if self.problem:
             raise Unusable(f"The findings of this program cannot be read ({self.problem}), so nothing is written over them: tell the user.")
-        said = {key: hidden(given.get(key), limit) for key, limit in TEXTS.items()}
-        said["title"], said["kind"] = " ".join(said["title"].split()), " ".join(said["kind"].split())
+        said = {**dict.fromkeys(TEXTS, ""), **written(given)}
         row = None
         if str(given.get("id") or "").strip():
             row = self.get(given["id"])
@@ -251,7 +267,7 @@ class Findings:
 
     def passed(self, row, what, given, by) -> tuple[dict, str]:
         """A line of the finding's way, and the file written."""
-        line = {"what": what, "at": now(), "chat": by.get("chat") or "", "title": by.get("title") or "", "who": by.get("who") or "",
+        line = {"what": what, "at": now(), "chat": by.get("chat") or "", "title": sound(by.get("title") or ""), "who": sound(by.get("who") or ""),
                 "run": by.get("run") or "", "scheme": by.get("scheme") or "", "round": int(by.get("round") or 1),
                 "machine": str(given.get("machine") or "")[:40], "note": " ".join(hidden(given.get("note"), 500).split())}
         row["way"] = [*row["way"], line][-WAY:]
@@ -280,8 +296,7 @@ class Findings:
         if self.problem:
             raise ValueError("findingsUnreadable")
         row = self.known(identifier) if identifier else {"id": f"F{self.next}", **dict.fromkeys(TEXTS, ""), "state": "draft", "repeated": None, "evidence": [], "way": [], "created": now()}
-        said = {key: hidden(given[key], limit) for key, limit in TEXTS.items() if key in given}
-        said.update({key: " ".join(said[key].split()) for key in ("title", "kind") if key in said})
+        said = written(given)
         if any(not {**row, **said}[key] for key in NEEDED):
             raise ValueError("findingEmpty")
         if not identifier:

@@ -23,7 +23,7 @@ from PySide6.QtCore import QTimer
 from .services import proxies
 from .services.findings import Findings, Unusable
 from .services.program_desk import Desk
-from .services.program_log import masked
+from .services.quiet_text import masked
 from .services.program_scope import Unreadable, read, read_rule
 from .services.programs import Programs
 from .services.proxy_relay import ASKED, RELAY
@@ -140,12 +140,10 @@ class ProgramHub:
             return {}
         names, nets = [], []
         for line in (*row["targets"], *row["exclusions"]):
-            found = read_rule(line["rule"], wide=True).nets
-            nets += [str(net) for net in found]
-            if not found:
-                host = line["rule"].split("://")[-1].split("/")[0].split(":")[0]
-                host = (host.rpartition("*")[2].partition(".")[2] if "*" in host else host).rstrip(".").lower()
-                names += [host, *map(str, read("https://" + host).hosts)]
+            rule = read_rule(line["rule"], wide=True)
+            nets += [str(net) for net in rule.nets]
+            if not rule.nets:  # as it was written, and as it is compared: a name in letters of another script has two forms
+                names += [rule.host.rpartition("*")[2].partition(".")[2] if rule.pattern else rule.host, rule.top]
         return {"names": list(dict.fromkeys(names)), "nets": list(dict.fromkeys(nets))}
 
     def paused(self, session, part=None) -> dict | None:

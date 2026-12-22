@@ -37,6 +37,12 @@ def test_a_program_is_kept_in_a_file_of_its_own_and_comes_back(place):
     assert Programs(place / "data").rows == []
 
 
+def test_half_a_sign_in_its_words_does_not_stop_the_file(place):
+    programs = Programs(place / "data")
+    saved = programs.save(entry(place, name="Shop \ud83d", forbidden="\ud83d\ude00", exclusions=[{"rule": "admin.example.com", "note": "x\udcff"}]))
+    assert saved["name"] == "Shop \ufffd" and saved["forbidden"] == "\U0001f600" and saved["exclusions"][0]["note"] == "x\ufffd" and Programs(place / "data").rows == [saved]
+
+
 def test_a_new_program_comes_with_the_ready_helpers_and_keeps_what_the_user_made_of_them(place):
     programs = Programs(place / "data")
     saved = programs.save(entry(place))
