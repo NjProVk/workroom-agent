@@ -531,6 +531,7 @@ def test_the_badge_tells_what_may_be_done_and_leads_on(talk):
     lines = talk.locator('.bounty-table tbody tr')
     expect(lines).to_have_count(3)
     expect(talk.locator('#bounty-log-whose')).to_have_value('chat:fixture-session')
+    expect(talk.locator('#settings-nav-tabs .active')).to_be_in_viewport()  # low in the list, and still to be seen
     talk.keyboard.press('Escape')
     talk.locator('#program-badge').click()
     box.locator('[data-action="program-setup"]').click()

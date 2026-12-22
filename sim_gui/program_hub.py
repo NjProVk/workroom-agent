@@ -265,7 +265,11 @@ class ProgramHub:
                     row["count"] += 1
             params = {"program": self.desk.seats[chat].program if chat in self.desk.seats else "", "rows": rows[:NOTICE_ROWS]}
             detail = ", ".join(row["address"] or row["machine"] for row in rows[:6]) + (f" (+{len(rows) - 6})" if len(rows) > 6 else "")
-            if block is None:
+            if block is None and last.get("role") == "assistant" and last.get("complete"):
+                # The answer ended while the refusals were gathered: the notice is still about it, not a message after it.
+                blocks = last["blocks"]
+                blocks.insert(len(blocks) - bool(blocks and blocks[-1]["type"] == "content"), {"type": "notice", "key": REFUSED, "text": detail, "detail": detail, "params": params})
+            elif block is None:
                 apply_event(session, {"type": "notice", "payload": {"key": REFUSED, "detail": detail, "params": params, "before": True}})
             else:
                 block.update(text=detail, detail=detail, params=params)

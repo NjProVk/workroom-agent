@@ -20,8 +20,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A journal of every network action and refusal in a program's chats, chained by hashes, with filters,
   saved as CSV or JSON Lines.
 - Findings: a tab of the side panel where the agent writes down what it found, with steps and evidence
-  (cookies and keys hidden), and the user scores it in CVSS 4.0 or 3.1, confirms it, and takes it out as a
-  report for HackerOne, Bugcrowd or Intigriti, JSON, SARIF 2.1.0 or an archive. Nothing is sent anywhere.
+  (keys, tokens, passwords and cookies taken out); the user scores it in CVSS 4.0 or 3.1, confirms it,
+  and takes it out as a report for HackerOne, Bugcrowd or Intigriti, JSON, SARIF 2.1.0 or an archive.
+  Nothing is sent anywhere.
 - Schemes in a program's folder share one rate and one permission; a block may have only a part of the
   program; a target that answers with errors pauses the whole scheme. Three ready schemes to start from.
 - A loop of a scheme says when it stops: after so many rounds, minutes of work or dollars, and under a
@@ -63,6 +64,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   reads the reason instead of "connection reset".
 - With "Hide secrets from the model" on, a very long run of letters and digits (a dump in hex, say)
   held each request up for a minute or more; it is read at once now.
+- Settings opened from elsewhere at a page low in the list (Bug bounty, Proxies) show that page in the
+  list too, not only its content.
 
 ## [0.9.1] - 2026-12-19
 

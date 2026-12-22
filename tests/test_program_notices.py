@@ -91,9 +91,13 @@ def test_a_chat_at_rest_is_not_written_in(app, work):  # noqa: F811
 def test_a_refusal_at_the_very_end_of_a_turn_is_told_too(app, work):  # noqa: F811
     tries(app, work, "https://a.test/")
     QCoreApplication.instance().processEvents()
+    work["messages"][-1]["blocks"].append({"type": "content", "text": "Done."})
     work["status"] = "idle"
     work["messages"][-1]["complete"] = True
+    before = len(work["messages"])
     assert [row["address"] for row in shown(app, work)] == ["a.test"]
+    # In the answer it is about, over its last words, and no message of its own after it.
+    assert len(work["messages"]) == before and [block["type"] for block in work["messages"][-1]["blocks"]] == ["tool", "notice", "content"]
 
 
 def test_a_refusal_on_the_relays_thread_is_written_on_the_apps_own(app, work, monkeypatch):  # noqa: F811

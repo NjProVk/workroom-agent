@@ -4074,6 +4074,7 @@
     WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
+    $("#settings-nav-tabs .active")?.scrollIntoView({ block: "nearest" }); // the list is longer than the window
     try {
       const catalog = await rpc("catalog");
       const changed = JSON.stringify(catalog) !== JSON.stringify(state.catalog);

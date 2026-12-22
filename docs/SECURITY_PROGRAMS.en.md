@@ -46,7 +46,8 @@ An address is compared after it is brought to one form: letter case, a final dot
 every way to write an IPv4 address. One that different programs read differently
 (`https://target@elsewhere`, a backslash in the host) is refused. Every step of a redirect is checked
 again. An address in your own network stays closed unless a line names it, and a cloud's metadata services
-are closed whatever a line says.
+are closed whatever a line says. This computer itself (`localhost`) stays open: the agent runs its own
+servers there.
 
 **Try an address** below the list says what the rules decide and by which line.
 
