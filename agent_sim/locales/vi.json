@@ -285,5 +285,20 @@
   "rag.noteInBase": "Một ghi chú trong cơ sở dữ liệu",
   "rag.importedErrors": "Đã thêm: {count}. Lỗi: {errors}",
   "rag.imported": "Tài liệu đã thêm hoặc cập nhật: {count}",
-  "rag.deleteQuestion": "Xóa «{name}» và mọi đoạn của nó khỏi RAG?"
+  "rag.deleteQuestion": "Xóa «{name}» và mọi đoạn của nó khỏi RAG?",
+  "lock.readTitle": "Cho mô hình đọc {name}?",
+  "lock.file": "Tệp",
+  "lock.model": "Mô hình",
+  "lock.modelHere": "{model}, trên máy của bạn",
+  "lock.hidden": "một tệp bị đóng",
+  "lock.call": "Lệnh gọi",
+  "lock.readNote": "Tệp này đóng với AI. Nếu bạn cho phép, cuộc trò chuyện này chỉ có thể tiếp tục với mô hình của bạn: mô hình đám mây sẽ biết nội dung qua lời kể lại.",
+  "lock.againTitle": "Tác tử lại đang cố mở {name}",
+  "lock.againNote": "Số lần thử trong lượt này: {count}, đều bị từ chối. Mô hình không nhận được nội dung tệp.",
+  "lock.rulesTitle": "Cho tác tử sửa {file}?",
+  "lock.rulesNote": "Tệp này liệt kê những gì đóng với AI. Những gì tác tử xóa khỏi đó vẫn đóng cho đến khi bạn đồng ý trong Cài đặt → Khóa.",
+  "lock.netTitle": "Cho lệnh này ra mạng?",
+  "lock.netWhere": "Đến đâu",
+  "lock.netAnywhere": "không nêu rõ",
+  "lock.netNote": "Dự án đã đóng: không gì ra ngoài nếu bạn chưa đồng ý. Câu trả lời chỉ áp dụng cho một lệnh này."
 }

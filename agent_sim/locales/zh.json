@@ -285,5 +285,20 @@
   "rag.noteInBase": "库中的笔记",
   "rag.importedErrors": "已添加：{count}。错误：{errors}",
   "rag.imported": "已添加或更新的文档：{count}",
-  "rag.deleteQuestion": "从 RAG 中删除“{name}”及其全部片段？"
+  "rag.deleteQuestion": "从 RAG 中删除“{name}”及其全部片段？",
+  "lock.readTitle": "允许模型读取 {name}？",
+  "lock.file": "文件",
+  "lock.model": "模型",
+  "lock.modelHere": "{model}，在你自己的机器上",
+  "lock.hidden": "一个已关闭的文件",
+  "lock.call": "调用",
+  "lock.readNote": "该文件对 AI 关闭。如果允许，此对话以后只能使用你自己的模型：云端模型会从转述中得知其内容。",
+  "lock.againTitle": "智能体再次尝试打开 {name}",
+  "lock.againNote": "本轮尝试次数：{count}，全部被拒绝。模型没有得到文件内容。",
+  "lock.rulesTitle": "允许智能体修改 {file}？",
+  "lock.rulesNote": "此文件列出了对 AI 关闭的内容。智能体从中删去的内容仍保持关闭，直到你在“设置 → 锁”中同意。",
+  "lock.netTitle": "允许这条命令访问网络？",
+  "lock.netWhere": "去向",
+  "lock.netAnywhere": "未说明",
+  "lock.netNote": "项目已关闭：未经你同意，什么都不会外传。此回答仅对这一条命令有效。"
 }

@@ -285,5 +285,20 @@
   "rag.noteInBase": "Notatka w bazie",
   "rag.importedErrors": "Dodano: {count}. Błędy: {errors}",
   "rag.imported": "Dodane lub zaktualizowane dokumenty: {count}",
-  "rag.deleteQuestion": "Usunąć «{name}» i wszystkie jego fragmenty z RAG?"
+  "rag.deleteQuestion": "Usunąć «{name}» i wszystkie jego fragmenty z RAG?",
+  "lock.readTitle": "Pozwolić modelowi odczytać {name}?",
+  "lock.file": "Plik",
+  "lock.model": "Model",
+  "lock.modelHere": "{model}, na Twoich komputerach",
+  "lock.hidden": "zamknięty plik",
+  "lock.call": "Wywołanie",
+  "lock.readNote": "Plik jest zamknięty przed AI. Jeśli zezwolisz, ten czat będzie mógł działać dalej tylko z własnymi modelami: model w chmurze poznałby treść z jej omówienia.",
+  "lock.againTitle": "Agent znowu próbuje otworzyć {name}",
+  "lock.againNote": "Próby w tej turze: {count}, wszystkie odrzucone. Model nie otrzymał treści pliku.",
+  "lock.rulesTitle": "Pozwolić agentowi zmienić {file}?",
+  "lock.rulesNote": "Ten plik wymienia to, co jest zamknięte przed AI. To, co agent z niego usunie, pozostanie zamknięte, dopóki nie zgodzisz się w Ustawienia → Blokady.",
+  "lock.netTitle": "Wypuścić to polecenie do sieci?",
+  "lock.netWhere": "Dokąd",
+  "lock.netAnywhere": "nie podaje",
+  "lock.netNote": "Projekt jest zamknięty: nic nie wychodzi bez Twojej zgody. Odpowiedź dotyczy tylko tego jednego polecenia."
 }

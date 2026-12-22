@@ -285,5 +285,20 @@
   "rag.noteInBase": "Une note dans la base",
   "rag.importedErrors": "Ajoutés : {count}. Erreurs : {errors}",
   "rag.imported": "Documents ajoutés ou mis à jour : {count}",
-  "rag.deleteQuestion": "Supprimer « {name} » et tous ses fragments de RAG ?"
+  "rag.deleteQuestion": "Supprimer « {name} » et tous ses fragments de RAG ?",
+  "lock.readTitle": "Laisser le modèle lire {name} ?",
+  "lock.file": "Fichier",
+  "lock.model": "Modèle",
+  "lock.modelHere": "{model}, sur vos propres machines",
+  "lock.hidden": "un fichier fermé",
+  "lock.call": "Appel",
+  "lock.readNote": "Le fichier est fermé à l’IA. Si vous l’autorisez, cette discussion ne pourra continuer qu’avec vos modèles : un modèle dans le cloud apprendrait le contenu par ce qui en est raconté.",
+  "lock.againTitle": "L’agent essaie de nouveau d’ouvrir {name}",
+  "lock.againNote": "Essais pendant ce tour : {count}, tous refusés. Le modèle n’a pas reçu le contenu du fichier.",
+  "lock.rulesTitle": "Laisser l’agent modifier {file} ?",
+  "lock.rulesNote": "Ce fichier énumère ce qui est fermé à l’IA. Ce que l’agent en retire reste fermé jusqu’à votre accord dans Paramètres → Verrous.",
+  "lock.netTitle": "Laisser cette commande sortir sur le réseau ?",
+  "lock.netWhere": "Destination",
+  "lock.netAnywhere": "non précisée",
+  "lock.netNote": "Le projet est fermé : rien ne sort sans votre accord. La réponse ne vaut que pour cette commande."
 }

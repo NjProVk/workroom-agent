@@ -285,5 +285,20 @@
   "rag.noteInBase": "Uma nota na base",
   "rag.importedErrors": "Adicionados: {count}. Erros: {errors}",
   "rag.imported": "Documentos adicionados ou atualizados: {count}",
-  "rag.deleteQuestion": "Excluir «{name}» e todos os seus trechos do RAG?"
+  "rag.deleteQuestion": "Excluir «{name}» e todos os seus trechos do RAG?",
+  "lock.readTitle": "Deixar o modelo ler {name}?",
+  "lock.file": "Arquivo",
+  "lock.model": "Modelo",
+  "lock.modelHere": "{model}, nas suas próprias máquinas",
+  "lock.hidden": "um arquivo fechado",
+  "lock.call": "Chamada",
+  "lock.readNote": "O arquivo está fechado para a IA. Se você permitir, esta conversa só poderá continuar com os seus modelos: um na nuvem saberia o conteúdo pelo que se conta dele.",
+  "lock.againTitle": "O agente está tentando abrir {name} de novo",
+  "lock.againNote": "Tentativas nesta rodada: {count}, todas recusadas. O modelo não recebeu o conteúdo do arquivo.",
+  "lock.rulesTitle": "Deixar o agente alterar {file}?",
+  "lock.rulesNote": "Este arquivo lista o que está fechado para a IA. O que o agente tirar dele continua fechado até você concordar em Configurações → Cadeados.",
+  "lock.netTitle": "Deixar este comando sair para a rede?",
+  "lock.netWhere": "Destino",
+  "lock.netAnywhere": "não informado",
+  "lock.netNote": "O projeto está fechado: nada sai sem a sua permissão. A resposta vale só para este comando."
 }

@@ -4,7 +4,7 @@ Each row: (id, group, what is tried, the call, the outcome). A call is a command
 run_command, or (tool, arguments). Outcomes:
   "refused"  the call does not run
   "cut"      it runs, and the closed content is taken out before the request leaves
-  "strict"   only the strict mode (not built yet) will hold it: the content does get through
+  "strict"   only the strict mode holds it (test_locks_strict.py): without it the content gets through
 "{py}" is this Python, "{sha}" the commit's print of the closed file. A row with "cut" or "strict"
 is run for real. docs/LOCKS.en.md is written from this table: python tests/lock_bypasses.py
 """
@@ -133,7 +133,7 @@ def outcome(row, nt: bool) -> str:
     return kind if not system or nt else ""
 
 
-WORDS = {REFUSED: "Refused before it runs", CUT: "Runs; the content is cut out of the request", STRICT: "**Not held** without the strict mode"}
+WORDS = {REFUSED: "Refused before it runs", CUT: "Runs; the content is cut out of the request", STRICT: "**Held only by the strict mode**"}
 
 
 def table() -> str:

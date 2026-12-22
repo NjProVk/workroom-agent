@@ -285,5 +285,20 @@
   "rag.noteInBase": "Eine Notiz in der Basis",
   "rag.importedErrors": "Hinzugefügt: {count}. Fehler: {errors}",
   "rag.imported": "Dokumente hinzugefügt oder aktualisiert: {count}",
-  "rag.deleteQuestion": "«{name}» und alle seine Abschnitte aus RAG löschen?"
+  "rag.deleteQuestion": "«{name}» und alle seine Abschnitte aus RAG löschen?",
+  "lock.readTitle": "Darf das Modell {name} lesen?",
+  "lock.file": "Datei",
+  "lock.model": "Modell",
+  "lock.modelHere": "{model}, auf Ihren eigenen Rechnern",
+  "lock.hidden": "eine gesperrte Datei",
+  "lock.call": "Aufruf",
+  "lock.readNote": "Die Datei ist für KI gesperrt. Wenn Sie es erlauben, kann dieser Chat nur mit eigenen Modellen weitergehen: Ein Cloud-Modell würde den Inhalt aus der Nacherzählung erfahren.",
+  "lock.againTitle": "Der Agent versucht erneut, {name} zu öffnen",
+  "lock.againNote": "Versuche in diesem Zug: {count}, alle abgelehnt. Das Modell hat den Inhalt der Datei nicht erhalten.",
+  "lock.rulesTitle": "Darf der Agent {file} ändern?",
+  "lock.rulesNote": "Diese Datei führt auf, was für KI gesperrt ist. Was der Agent daraus entfernt, bleibt gesperrt, bis Sie unter Einstellungen → Sperren zustimmen.",
+  "lock.netTitle": "Diesen Befehl ins Netzwerk lassen?",
+  "lock.netWhere": "Wohin",
+  "lock.netAnywhere": "nicht angegeben",
+  "lock.netNote": "Das Projekt ist gesperrt: Ohne Ihre Zustimmung geht nichts hinaus. Die Antwort gilt nur für diesen einen Befehl."
 }

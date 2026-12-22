@@ -309,7 +309,8 @@ def labels_from(text) -> dict:
                                                     "goalResumed", "goalPaused_stopped", "goalPaused_error",
                                                     "goalPaused_stalled", "goalPaused_limit", "goalPaused_unclear",
                                                     "hookFailed", "hookFeedback", "modelRetryLimit", "modelRetryBusy",
-                                                    "modelRetryOffline", "modelRetryGaveUp", "modelRetryLong")}
+                                                    "modelRetryOffline", "modelRetryGaveUp", "modelRetryLong",
+                                                    "lockCut", "lockCutOwn", "lockRefused", "lockRead")}
     return labels
 
 

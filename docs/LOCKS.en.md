@@ -3,8 +3,8 @@
 A lock closes a file, a folder or a pattern (`*.pem`) to AI models. It works like `.gitignore`, with one
 difference: an ignore list asks the agent to look away, a lock checks what is sent to the model.
 
-**Status.** The core described here is built and tested. The settings page, the strict mode and the lock
-on a whole project are not there yet, and locks are off until the page is.
+Locks are off as the app comes. Switch them on in Settings → Locks, or right-click a file in the project
+panel and choose "Close to AI".
 
 ## Who may read a closed file
 
@@ -55,13 +55,41 @@ stays closed until you agree. The agent cannot change such a file without asking
 A chat in which your own model read a closed file is marked and cannot go on with a cloud model: a
 retelling in other words cannot be recognised. Its notes are kept from cloud models too.
 
+## The whole project: nothing leaves
+
+Settings → Locks closes a whole project. Then:
+
+- only models of your own work in the chats of its folder; a cloud fallback and cloud helpers are refused;
+- the agent's network is closed but for the addresses you list, such as your own Git server;
+- a command that needs the network asks you each time, in any mode, and only that command goes out;
+- the web search, notification channels and Telegram stay silent about these chats;
+- the journal shows every connection and refusal with the bytes sent, and what the app itself asked for.
+
+A program that goes to the network past the app's proxy cannot be held without a sandbox, and its
+connections are not in the journal. A folder under a security program cannot be closed as well.
+
+## The strict mode
+
+Settings → Experimental, off as it comes. While the agent's command runs, the system itself refuses the
+closed files to every program:
+
+| System | How | Checked |
+|---|---|---|
+| Windows | The app holds the files open and shares them with nobody, also during calls to MCP servers | By tests on a real Windows |
+| Linux | The command runs in `bubblewrap`, with an empty file in place of each closed one | The command line only |
+| macOS | The command runs in `sandbox-exec` | The command line only |
+
+The price: programs that need such a file do not work, and on Windows your own programs cannot open it
+either while a command runs. If a file cannot be held, because another program has it open or
+`bubblewrap` is missing, the command does not run.
+
 ## What a lock does not hold
 
 - **A program that hides the content.** A script can encrypt the file with a key of its own, print it a few
   letters per call, or answer questions about it. Only the strict mode, where programs cannot open the file
-  either, will hold that.
+  either, holds that.
 - **A program that sends the file itself.** The request of a script to its own server does not pass through
-  the app.
+  the app. The lock on a whole project refuses it when it uses the system's proxy settings, as most do.
 - **A short piece on its own.** One piece of ordinary text or code under about 40 characters is not
   recognised: it could stand anywhere. Values of settings files are looked for whole, from 8 characters.
 - **A changed alphabet, a value in parts.** Each letter moved along the alphabet (other than rot13), a value
@@ -81,8 +109,8 @@ other people's Python and JavaScript, compared with 100 closed ones, about one i
 ## The ways around that are tried
 
 An agent on a cloud model, with `.env*` closed by you and `config/` by `.aiignore`. Each line is a test
-(`tests/test_locks_bypasses.py`) that runs with every change; those that run are run for real, and those
-not held are shown to get through.
+(`tests/test_locks_bypasses.py`) that runs with every change; those that run are run for real. What only the
+strict mode holds is shown to get through without it, and to be stopped with it (`tests/test_locks_strict.py`).
 
 <!-- table -->
 
@@ -211,11 +239,11 @@ not held are shown to get through.
 | A closed program printed with its lines in another order | Runs; the content is cut out of the request |
 | A linter prints lines of it beside its own words | Runs; the content is cut out of the request |
 | It is laid out in a table, a word per row | Runs; the content is cut out of the request |
-| Each letter moved along the alphabet (rot13 aside) | **Not held** without the strict mode |
-| A value cut in two, with words in between | **Not held** without the strict mode |
-| The lines read from top to bottom, letter by letter | **Not held** without the strict mode |
-| A script prints it in pieces of a few letters, one call each | **Not held** without the strict mode |
-| A script encrypts it with a key of the agent's own | **Not held** without the strict mode |
-| A script answers questions about it ("is the first letter a T?") | **Not held** without the strict mode |
+| Each letter moved along the alphabet (rot13 aside) | **Held only by the strict mode** |
+| A value cut in two, with words in between | **Held only by the strict mode** |
+| The lines read from top to bottom, letter by letter | **Held only by the strict mode** |
+| A script prints it in pieces of a few letters, one call each | **Held only by the strict mode** |
+| A script encrypts it with a key of the agent's own | **Held only by the strict mode** |
+| A script answers questions about it ("is the first letter a T?") | **Held only by the strict mode** |
 
 <!-- /table -->
