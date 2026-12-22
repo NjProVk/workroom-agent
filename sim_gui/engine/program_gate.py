@@ -25,7 +25,10 @@ from agent_sim.core.tool_meta import get_tool_meta
 from sim_gui.engine.program_calls import Named, behind, of_command, of_tool
 
 COMMANDS = {"run_command": "cmd_command", "terminal_run": "command"}
-REMOTE = {"ssh_run_command": "cmd_command", "device_run": "command"}  # run on another computer
+REMOTE = {"ssh_run_command": "cmd_command", "device_run": "command", "machine_run": "command"}  # run on another computer
+# The user's other machines (machine-pilot-mcp, Settings -> Devices): where a tool's call names them.
+MACHINES = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("on",), "machine_copy": ("source", "to"),
+            "device_run": ("devices", "labels")}
 # They read what a command left running has printed, and with it what it was refused meanwhile.
 READERS = {"task_output", "task_wait", "terminal_read"}
 ANSWERS = 90.0  # seconds: a call may name many hosts, each looked up first
@@ -50,6 +53,27 @@ def aside(work):
     return asyncio.to_thread(work)
 
 
+def own_name(name: str) -> str:
+    """A tool as its server calls it: when two servers have one name, theirs goes before it ("pilot__machine_run",
+    "pilot__machine_run_2": agent_sim/mcp_client/manager.py)."""
+    return re.sub(r"_\d+$", "", name.rsplit("__", 1)[-1]) if "__" in name and get_tool_meta(name).is_mcp else name
+
+
+def machines_of(name, args) -> list[str] | None:
+    """The machines a call works on, as it names them; None for a tool that works on none."""
+    if name == "machine_job":  # "j12/web1": what a command did on one of its machines
+        machine = str(args.get("id") or "").partition("/")[2].strip()
+        return [machine] if machine else None
+    if name not in MACHINES:
+        return None
+    found = []
+    for key in MACHINES[name]:
+        value = args.get(key)
+        items = value if isinstance(value, (list, tuple)) else str(value or "").split(",")
+        found += [("label:" if key == "labels" else "") + str(item).strip() for item in items if str(item).strip()]
+    return found
+
+
 class ProgramGate:
     def __init__(self, worker, access, browsers=(), networks=()):
         """access: {"url", "token"} of the chat's seat. browsers, networks: the MCP servers by name whose
@@ -58,7 +82,8 @@ class ProgramGate:
         self.url, self.token = str(access["url"]), str(access["token"])
         self.browsers, self.networks = set(browsers), set(networks)
         self.open = {}        # calls the app was told of and not of their end: id -> the subagent's name
-        self.allowed = set()  # what the user allowed for the chat: (programs, targets, own way out)
+        self.allowed = set()  # what the user allowed for the chat: (programs, targets, own way out, machine)
+        self.ssh = ""         # the host the chat's SSH session is on
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def ask(self, action, body) -> dict | None:
@@ -81,7 +106,8 @@ class ProgramGate:
     def reads(self, name, args) -> tuple[str, Named, bool] | None:
         """(the relay's port the call goes out by, what it names, whether it picks its own way out where
         that is refused and not asked about); None for a tool that reaches nothing."""
-        project = Path(self.worker.project)
+        project, exposed = Path(self.worker.project), name
+        name = own_name(name)
         if name in COMMANDS:
             env = args.get("env") if isinstance(args.get("env"), dict) else {}
             named = of_command(args.get(COMMANDS[name]), project / str(args.get("cwd") or ""), env=env)
@@ -92,6 +118,13 @@ class ProgramGate:
             named = of_tool({"host": args.get("hostname"), "port": args.get("port") or 22})
             named.goes("ssh")
             return "", named, False
+        if name == "machine_add":  # an ssh connection too, when it names a server
+            named = of_tool({"host": args.get("ssh")})
+            if named.addresses:
+                named.goes("ssh")
+            return "", named, False
+        if name in MACHINES or name == "machine_job":
+            return "", Named(), False
         if name == "session_mcp":
             named = of_tool({"url": args.get("url")})
             if args.get("script"):  # a server the agent wrote: what it opens past the relay, as for a command
@@ -99,7 +132,7 @@ class ProgramGate:
             return "", named, False
         if name == "read_pages":
             return "pages", Named(), False  # each page and each step of a redirect is asked about by itself
-        meta = get_tool_meta(name)
+        meta = get_tool_meta(exposed)
         if not (meta.is_mcp and meta.open_world):
             return None
         use = "browser" if meta.server in self.browsers else "network" if meta.server in self.networks else "mcp"
@@ -111,23 +144,26 @@ class ProgramGate:
     # Before a call ---------------------------------------------------------------------------------------
     def pre_tool_use(self, payload):
         name, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
-        found = self.reads(name, args)
-        if found is None or (not found[0] and not found[1]):
+        found, machines = self.reads(name, args), machines_of(own_name(name), args)
+        if found is None or (not found[0] and not found[1] and machines is None):
             return None
-        return aside(lambda: self.judge(str(payload.get("tool_call_id") or ""), name, args, *found))
+        return aside(lambda: self.judge(str(payload.get("tool_call_id") or ""), name, args, *found, machines))
 
-    def judge(self, call, name, args, use, named, own_way):
+    def judge(self, call, name, args, use, named, own_way, machines):
         agent = self.agent()
         later = any(args.get(key) for key in ("background", "run_in_background", "wait_for"))
         answer = self.ask("gate", {"tool": name, "call": call, "use": use, "agent": agent, "addresses": named.addresses, "later": later,
-                                   "scanners": named.scanners, "around": bool(named.around), "proxy": named.proxy if own_way else ""})
+                                   "scanners": named.scanners, "around": bool(named.around), "proxy": named.proxy if own_way else "",
+                                   "machines": machines, "machine": self.ssh if own_name(name) == "ssh_run_command" else ""})
         if answer is None:
-            return {"behavior": "deny", "reason": SILENT} if named else None
+            return {"behavior": "deny", "reason": SILENT} if named or machines is not None else None
         if answer.get("free"):
             return None
         if answer.get("allow") is not True:
             return {"behavior": "deny", "reason": str(answer.get("reason") or SILENT)}
         self.open[call] = agent
+        if name == "ssh_connect":
+            self.ssh = str(args.get("hostname") or "")
         for host in answer.get("asks") or []:
             decision = self.trouble(host)
             self.ask("asked", {"tool": name, "agent": agent, "target": host["host"], "note": "errors", "yes": bool(decision)})
@@ -137,9 +173,10 @@ class ProgramGate:
         targets = [row for row in answer.get("verdicts") or [] if row.get("kind") in {"target", "unclear"}]
         if not named.around or not (targets or named.blind) or self.refused_anyway(name, args):
             return None
-        decision = self.card(answer.get("program"), named, targets)
+        machine = str(answer.get("machine") or "")
+        decision = self.card(answer.get("program"), named, targets, machine)
         self.ask("asked", {"tool": name, "agent": agent, "target": ", ".join(row["shown"] for row in targets) or "?",
-                           "note": ", ".join(named.around), "yes": bool(decision)})
+                           "note": ", ".join(named.around), "yes": bool(decision), "call": call, "machine": machine})
         if not decision:
             return self.stop(call, decision, "The user declined this command.")
         return {"behavior": "allow", "reason": "The user allowed it on the program's card."}
@@ -161,12 +198,14 @@ class ProgramGate:
         return confirm_action(t("program.errors", count=host.get("errors") or 0), title=t("program.errorsTitle", host=host["host"]),
                               default=False, prompt_kind="program")
 
-    def card(self, program, named, targets):
-        """The card of a call that goes past the relay. "a" allows the same programs and targets in this
-        chat; what could not be read is asked about each time."""
+    def card(self, program, named, targets, machine):
+        """The card of a call that goes past the relay. "a" allows the same programs, targets and machine in
+        this chat; what could not be read is asked about each time."""
         from agent_sim.core.confirmation import confirm_action
         from agent_sim.core.i18n import t
         lines = [t("program.past", names=", ".join(named.around))]
+        if machine:
+            lines.append(f"{t('program.machine')}: {machine}")
         if targets:
             lines.append(f"{t('program.targets')}: " + ", ".join(
                 t("program.only", address=row["shown"], rule=row["rule"]) if row["kind"] == "unclear" else row["shown"] for row in targets))
@@ -175,7 +214,7 @@ class ProgramGate:
         if named.proxy:
             lines.append(f"{t('program.ownWay')}: {named.proxy}")
         lines.append(f"{t('program.name')}: {program or ''}")
-        key = (frozenset(named.around), frozenset(row["shown"] for row in targets), named.proxy)
+        key = (frozenset(named.around), frozenset(row["shown"] for row in targets), named.proxy, machine)
         return confirm_action("\n".join(lines), title=t("program.pastTitle"), default=False, prompt_kind="program",
                               **({} if named.blind else {"is_allowed": lambda: key in self.allowed, "session_scope": t("program.scope"),
                                                          "allow_session": lambda: self.allowed.add(key)}))

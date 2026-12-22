@@ -122,6 +122,7 @@
   "trifecta.now": "Maintenant",
   "program.pastTitle": "Cela contourne les contrôles du programme",
   "program.past": "Cet appel accède au réseau par lui-même ({names}). L’application ne peut ici ni vérifier chaque adresse, ni tenir le rythme, ni rien consigner. Vérifiez donc les cibles.",
+  "program.machine": "Appareil",
   "program.targets": "Cibles",
   "program.only": "{address} (le programme ne mentionne que {rule})",
   "program.blind": "Impossible de lire où va cet appel.",

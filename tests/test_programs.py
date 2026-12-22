@@ -51,11 +51,20 @@ def test_a_new_program_comes_with_the_ready_helpers_and_keeps_what_the_user_made
     ({"rate": "fast"}, "programBadNumber"), ({"burst": 0}, "programBadNumber"), ({"parallel": 5000}, "programBadNumber"),
     ({"headers": [{"name": "X Bad", "value": "1"}]}, "programBadHeader"), ({"headers": [{"name": "X-A", "value": "1\r\nX-B: 2"}]}, "programBadHeader"),
     ({"headers": [{"name": "Host", "value": "evil.test"}]}, "programBadHeader"), ({"user_agent": "a\nb"}, "programBadHeader"),
-    ({"automation": "maybe"}, "programBadField"),
+    ({"automation": "maybe"}, "programBadField"), ({"machines": ["web 1"]}, "programBadMachine"), ({"machines": "all"}, "programBadMachine"),
+    ({"machines": ["label:web"]}, "programBadMachine"), ({"machines": [{"id": "m 1", "name": "x"}]}, "programBadMachine"),
 ])
 def test_what_makes_no_sense_is_refused_with_a_reason(place, change, problem):
     with pytest.raises(ValueError, match=f"^{problem}$"):
         Programs(place / "data").save(entry(place, **change))
+
+
+def test_the_machines_a_program_is_worked_from_are_kept_by_id_and_name(place):
+    programs = Programs(place / "data")
+    assert programs.save(entry(place))["machines"] == []
+    saved = programs.save(entry(place, id=programs.rows[0]["id"], machines=[{"id": "m-0a1b2c3d", "name": "kali-vps", "online": True}, "vps-2", "VPS-2"]))
+    assert saved["machines"] == [{"id": "m-0a1b2c3d", "name": "kali-vps"}, {"id": "", "name": "vps-2"}]
+    assert Programs(place / "data").rows[0]["machines"] == saved["machines"]
 
 
 def test_a_bad_line_is_named(place):

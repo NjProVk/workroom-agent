@@ -122,6 +122,7 @@
   "trifecta.now": "Now",
   "program.pastTitle": "This goes past the security program's checks",
   "program.past": "This call reaches the network by itself ({names}). The app cannot check each address, keep the pace or write a journal here, so look at the targets yourself.",
+  "program.machine": "Device",
   "program.targets": "Targets",
   "program.only": "{address} (the program names only {rule})",
   "program.blind": "Where it goes could not be read.",

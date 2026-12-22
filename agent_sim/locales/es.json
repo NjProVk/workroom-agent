@@ -122,6 +122,7 @@
   "trifecta.now": "Ahora",
   "program.pastTitle": "Esto se salta las comprobaciones del programa",
   "program.past": "Esta llamada sale a la red por su cuenta ({names}). Aquí la aplicación no puede comprobar cada dirección, mantener el ritmo ni llevar un registro, así que revisa los objetivos.",
+  "program.machine": "Dispositivo",
   "program.targets": "Objetivos",
   "program.only": "{address} (el programa solo incluye {rule})",
   "program.blind": "No se pudo leer adónde va.",

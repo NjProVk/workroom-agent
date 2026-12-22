@@ -24,7 +24,8 @@ import threading
 
 from sim_gui.engine.secret_mask import FORMATS
 
-FIELDS = ("n", "at", "chat", "title", "who", "tool", "method", "target", "kind", "result", "rule", "note", "before", "print")
+# machine: the user's other computer the action came from; none: this one.
+FIELDS = ("n", "at", "chat", "title", "who", "machine", "tool", "method", "target", "kind", "result", "rule", "note", "before", "print")
 HIDDEN = "***"
 HEADER = re.compile(r"(?im)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token)(\s*[:=]\s*)[^\r\n]+")
 PARAMETER = re.compile(r"(?i)([?&;](?:[\w.-]*(?:token|secret|password|passwd|session|signature|api[_-]?key|jwt)[\w.-]*|key|sig|auth|code|pwd)=)[^&#\s]+")
@@ -178,7 +179,7 @@ class Journal:
                 continue
             if any(str(row.get(key, "")) != value for key, value in wanted.items()):
                 continue
-            if words and words not in " ".join(str(row.get(key, "")) for key in ("target", "who", "tool", "rule", "note", "title")).casefold():
+            if words and words not in " ".join(str(row.get(key, "")) for key in ("target", "who", "machine", "tool", "rule", "note", "title")).casefold():
                 continue
             if len(rows) >= limit:
                 return {"rows": rows, "more": True}

@@ -122,6 +122,7 @@
   "trifecta.now": "Agora",
   "program.pastTitle": "Isto passa por fora das verificações do programa",
   "program.past": "Esta chamada acessa a rede por conta própria ({names}). Aqui o aplicativo não consegue verificar cada endereço, manter o ritmo nem registrar nada, então confira os alvos.",
+  "program.machine": "Dispositivo",
   "program.targets": "Alvos",
   "program.only": "{address} (o programa só inclui {rule})",
   "program.blind": "Não foi possível ler para onde ela vai.",

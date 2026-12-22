@@ -299,6 +299,10 @@ def test_the_browser_opened_without_a_message_has_the_ports_too(app):
     assert engine.options["program"]["id"] and engine.secrets["program"]["token"]
 
 
+def test_without_the_devices_tab_there_are_no_other_machines(app):
+    assert app.program_hub.machines() == [] and app.program_hub.desk.machines() == []
+
+
 def test_the_journal_names_the_block_of_a_scheme(app):
     row = program(app)
     parent, _engine = started(app, app.shop)

@@ -376,6 +376,13 @@ def test_tunnels_keep_to_the_rate(place):
 
 
 # The rules as the agent reads them ---------------------------------------------------------------------------
+def test_the_agent_reads_which_machines_it_may_work_from(place):
+    here = place()
+    assert "machine" not in here.desk.rules("chat-1")
+    here.programs.save({**here.programs.get(here.row["id"]), "machines": [{"id": "m-0a1b2c3d", "name": "kali-vps"}]})
+    assert "kali-vps" in here.desk.rules("chat-1") and "machine_run" in here.desk.rules("chat-1")
+
+
 def test_the_agent_can_read_the_rules_and_search_them(place):
     here = place(targets=["*.example.com", *(f"shop{number}.example.org" for number in range(300))], automation="forbidden",
                  forbidden="No load tests.\nNo password guessing.", headers=[{"name": "X-Bug-Bounty", "value": "me"}], rate=2)

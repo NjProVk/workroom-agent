@@ -36,8 +36,13 @@ def mcp_tools():
     tool_meta.define("http_request", is_mcp=True, server="network")
     tool_meta.define("nmap_scan", is_mcp=True, server="recon")
     tool_meta.define("run", is_mcp=True, server="nuclei-mcp")
+    # The tools of machine-pilot-mcp as it marks them: the user's other machines.
+    for name, open_world in (("machine_list", False), ("machine_run", True), ("machine_job", True), ("machine_label", False), ("machine_add", False),
+                             ("machine_read", False), ("machine_write", True), ("machine_copy", True)):
+        tool_meta.define(name, is_mcp=True, server="machine-pilot", open_world=open_world)
     yield
-    for name in ("fetch", "notes_save", "browser_navigate", "http_request", "nmap_scan", "run"):
+    for name in [name for name in tool_meta.TOOL_META if name.startswith("machine_")] + ["fetch", "notes_save", "browser_navigate", "http_request",
+                                                                                         "nmap_scan", "run"]:
         tool_meta.TOOL_META.pop(name, None)
 
 
@@ -207,6 +212,101 @@ def test_a_command_on_another_machine_is_all_past_the_relay(chat):
     assert len(here.worker.asked) == 1
     call(here, "ssh_run_command", {"cmd_command": "ls /srv"})
     assert len(here.worker.asked) == 1
+
+
+# The user's other machines --------------------------------------------------------------------------------------
+KALI = {"id": "m-0a1b2c3d", "name": "kali-vps"}
+
+
+def test_only_the_programs_machines_are_worked_from(chat):
+    here = chat(machines=[KALI])
+    for on in (["kali-vps"], "KALI-VPS", ["m-0a1b2c3d"], "kali-vps, m-0a1b2c3d"):
+        assert call(here, "machine_run", {"command": "ls /srv", "on": on}) == (None, "ok"), on
+    for name, args in (("machine_run", {"command": "uptime", "on": ["web1"]}), ("machine_run", {"command": "uptime", "on": "kali-vps,web1"}),
+                       ("machine_job", {"id": "j12/web1"}), ("machine_read", {"on": "web1", "path": "/etc/hosts"}),
+                       ("machine_write", {"on": ["web1"], "path": "/tmp/a", "content": "x"}), ("machine_copy", {"source": "local", "path": "a", "to": ["web1"], "to_path": "b"}),
+                       ("machine_copy", {"source": "web1", "path": "a", "to": ["local"], "to_path": "b"}), ("device_run", {"command": "ls", "devices": ["web1"]})):
+        refused, _result = call(here, name, args)
+        assert refused and '"web1" is not one of the machines' in refused and "kali-vps" in refused and "Settings -> Bug bounty" in refused, (name, args)
+    for name, args in (("machine_job", {"id": "j12"}), ("machine_job", {}), ("machine_list", {}), ("machine_read", {"on": "kali-vps", "path": "/etc/hosts"}),
+                       ("machine_copy", {"source": "kali-vps", "path": "a", "to": ["local"], "to_path": "b"}), ("device_run", {"command": "ls", "devices": ["kali-vps"]})):
+        assert call(here, name, args) == (None, "ok"), (name, args)
+    assert here.worker.asked == []
+    row = here.desk.journal(here.row["id"]).view()["rows"][-1]
+    assert (row["tool"], row["target"], row["result"], row["note"]) == ("machine_run", "web1", "refused", "machine")
+
+
+def test_a_tool_renamed_because_two_servers_have_it_is_the_same_tool(chat):
+    here = chat(machines=[KALI])
+    for name in ("pilot__machine_run", "pilot__machine_run_2"):
+        tool_meta.define(name, is_mcp=True, server="pilot")
+        try:
+            assert "is not one of the machines" in call(here, name, {"command": "ls", "on": "web1"})[0], name
+            assert "outside the program" in call(here, name, {"command": "curl https://evil.test/", "on": "kali-vps"})[0], name
+        finally:
+            tool_meta.TOOL_META.pop(name)
+
+
+def test_a_group_of_machines_is_to_be_named_one_by_one(chat):
+    """What a label means is known where the machines are kept: until their names come here, it is a no."""
+    here = chat(machines=[KALI])
+    for name, args in (("machine_run", {"command": "ls", "on": "all"}), ("machine_run", {"command": "ls", "on": ["label:web+prod", "kali-vps"]}),
+                       ("machine_run", {"command": "ls"}), ("device_run", {"command": "ls", "labels": ["web"]})):
+        refused, _result = call(here, name, args)
+        assert refused and "by their names" in refused and "kali-vps" in refused, (name, args)
+
+
+def test_a_program_that_names_no_machine_is_worked_from_here_only(chat):
+    here = chat()
+    refused, _result = call(here, "machine_run", {"command": "ls", "on": "kali-vps"})
+    assert "names no other machine" in refused and "Settings -> Bug bounty" in refused
+    here.programs.switch(here.row["id"], False)
+    assert call(here, "machine_run", {"command": "ls", "on": "web1"}) == (None, "ok")
+
+
+def test_the_list_of_the_users_machines_tells_an_id_from_a_name_that_was_taken_over(chat):
+    here = chat(machines=[KALI])
+    here.desk.machines = lambda: [KALI, {"id": "m-ffffffff", "name": "web1"}]
+    call(here, "machine_run", {"command": "nmap www.target.test", "on": ["m-0a1b2c3d"]})
+    assert "kali-vps" in here.worker.asked[0][1] and "m-0a1b2c3d" not in here.worker.asked[0][1]  # the user reads names
+    here.desk.machines = lambda: [{"id": "m-ffffffff", "name": "kali-vps"}]  # the old one is gone, another took its name
+    refused, _result = call(here, "machine_run", {"command": "ls", "on": ["kali-vps"]})
+    assert "is not one of the machines" in refused
+
+
+def test_a_command_on_another_machine_shows_the_machine_and_the_targets(chat):
+    here = chat(answer="a", machines=[KALI, "vps-2"])
+    assert decision(here, "machine_run", {"command": "curl https://www.target.test/", "on": ["kali-vps"]})["behavior"] == "allow"
+    kind, message = here.worker.asked[0]
+    assert kind == "program" and "kali-vps" in message and "www.target.test" in message
+    row = here.desk.journal(here.row["id"]).view()["rows"][0]
+    assert (row["tool"], row["machine"], row["target"], row["result"]) == ("machine_run", "kali-vps", "https://www.target.test", "the user allowed it")
+    # Allowed for the chat: the same command to the same target from the same machine.
+    decision(here, "machine_run", {"command": "curl -s https://www.target.test/", "on": ["kali-vps"]})
+    assert len(here.worker.asked) == 1
+    decision(here, "machine_run", {"command": "curl https://www.target.test/", "on": ["vps-2"]})
+    assert len(here.worker.asked) == 2
+    refused, _result = call(here, "machine_run", {"command": "curl https://evil.test/", "on": ["kali-vps"]})
+    row = here.desk.journal(here.row["id"]).view()["rows"][0]
+    assert "outside the program" in refused and (row["machine"], row["target"], row["result"]) == ("kali-vps", "https://evil.test", "refused")
+
+
+def test_what_goes_past_the_relay_without_a_card_is_written_down_too(chat):
+    here = chat(machines=[KALI])
+    call(here, "machine_run", {"command": "curl https://helper.test/list.txt", "on": ["kali-vps"]})
+    call(here, "ssh_connect", {"hostname": "helper.test", "username": "me"})
+    call(here, "ssh_run_command", {"cmd_command": "nmap www.target.test"})
+    assert [(row["tool"], row.get("machine"), row["target"], row["result"]) for row in here.desk.journal(here.row["id"]).view()["rows"][::-1]] == [
+        ("machine_run", "kali-vps", "https://helper.test/list.txt", "no connection seen"), ("ssh_connect", None, "helper.test:22", "no connection seen"),
+        ("ssh_run_command", "helper.test", "www.target.test", "the user allowed it")]
+
+
+def test_a_machine_added_over_ssh_is_a_connection_like_any_other(chat):
+    here = chat(machines=[KALI])
+    refused, _result = call(here, "machine_add", {"ssh": "root@evil.test:2222", "name": "new"})
+    assert "evil.test:2222 is outside" in refused
+    for args in ({"ssh": "me@helper.test"}, {"code": "MP-ABC"}, {}):
+        assert call(here, "machine_add", args) == (None, "ok"), args
 
 
 def test_automated_tools_are_refused_where_the_program_forbids_them(chat):

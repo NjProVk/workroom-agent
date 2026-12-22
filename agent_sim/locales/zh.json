@@ -122,6 +122,7 @@
   "trifecta.now": "现在",
   "program.pastTitle": "此调用绕过安全计划的检查",
   "program.past": "此调用会自行访问网络（{names}）。应用在这里无法检查每个地址、控制速度或写入日志，请你自己核对目标。",
+  "program.machine": "设备",
   "program.targets": "目标",
   "program.only": "{address}（计划中只有 {rule}）",
   "program.blind": "无法读出它要访问哪里。",

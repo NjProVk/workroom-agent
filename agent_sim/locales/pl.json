@@ -122,6 +122,7 @@
   "trifecta.now": "Teraz",
   "program.pastTitle": "To omija kontrole programu",
   "program.past": "To wywołanie samo wychodzi do sieci ({names}). Aplikacja nie może tu sprawdzić każdego adresu, utrzymać tempa ani zapisać dziennika, więc sprawdź cele.",
+  "program.machine": "Urządzenie",
   "program.targets": "Cele",
   "program.only": "{address} (program wymienia tylko {rule})",
   "program.blind": "Nie udało się odczytać, dokąd idzie.",

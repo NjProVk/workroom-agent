@@ -45,11 +45,16 @@ class ProgramHub:
     def __init__(self, bridge):
         self.bridge = bridge
         self.programs = Programs(bridge.settings.directory)
-        self.desk = Desk(self.programs, on=self.on, proxies=lambda: self.values.get("proxies") or [])
+        self.desk = Desk(self.programs, on=self.on, proxies=lambda: self.values.get("proxies") or [], machines=self.machines)
 
     @property
     def values(self):
         return self.bridge.settings.values
+
+    def machines(self) -> list[dict]:
+        """The user's other computers, each with its "id" and "name", as Settings -> Devices keeps them;
+        nothing while the app has no such list."""
+        return []
 
     def on(self) -> bool:
         return bool(self.values.get("programs_enabled"))
