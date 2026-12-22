@@ -29,7 +29,7 @@ ldapsearch snmpwalk snmpget snmp-check onesixtyone showmount xfreerdp rdesktop m
 openssl sslscan sslyze testssl testssl.sh nuclei httpx katana subfinder amass assetfinder ffuf gobuster feroxbuster dirsearch dirb wfuzz nikto
 sqlmap wpscan whatweb wafw00f gau waybackurls hakrawler gospider arjun dalfox commix xsstrike msfconsole msfvenom responder
 skipfish w3af wapiti joomscan droopescan ghauri jaeles kr kiterunner aquatone gowitness eyewitness httprobe meg x8 crlfuzz subjack subzy altdns tlsx
-zap zap.sh zaproxy zap-cli finger mount sshfs send-mailmessage
+zap zap.sh zaproxy zap-cli finger mount sshfs send-mailmessage pscp psftp plink winscp
 docker docker-compose podman nerdctl wsl vagrant certutil bitsadmin start-bitstransfer winget test-netconnection tnc test-connection resolve-dnsname
 enter-pssession new-pssession invoke-command psexec mysql mysqldump mariadb psql pg_dump redis-cli mongo mongosh sqlcmd cqlsh
 explorer xdg-open open chrome google-chrome google-chrome-stable chromium chromium-browser msedge microsoft-edge firefox brave opera vivaldi iexplore
@@ -153,6 +153,7 @@ class Named:
     around: list = field(default_factory=list)     # the programs that go past the relay
     scanners: list = field(default_factory=list)
     blind: bool = False                            # one of them, and where it goes cannot be read
+    folders: list = field(default_factory=list)    # the computers whose folders it names (\\\\server\\share); "" for one not read
     proxy: str = ""                                # what takes the app's way out away, or names another
 
     def add(self, text, port=None):
@@ -169,6 +170,7 @@ class Named:
         for program in other.around:
             self.goes(program)
         self.scanners += [name for name in other.scanners if name not in self.scanners]
+        self.folders += [host for host in other.folders if host not in self.folders]
         self.blind, self.proxy = self.blind or other.blind, self.proxy or other.proxy
 
     def __bool__(self):
@@ -381,9 +383,7 @@ def of_code(text: str, program="", project=None, depth=0) -> Named:
 def reached(text: str, program="", project=None, depth=0) -> Named:
     """What code reaches with no word to a proxy (program_code.py): by itself, and by the commands it runs."""
     found = Named()
-    for host in program_code.shares(text):
-        found.goes("smb")
-        found.add(host, 445)
+    found.folders += program_code.shares(text)
     for name, places, blind in program_code.ways(text, php=program == "php" or "<?php" in text[:2000]):
         found.goes(name)
         found.blind = found.blind or blind
@@ -391,7 +391,7 @@ def reached(text: str, program="", project=None, depth=0) -> Named:
             found.add(host, port)
     for line in program_code.commands(text, ticks=program in {"php", "ruby", "perl"}) if depth < 3 else ():
         inner = of_command(line, project, depth=depth + 1)
-        if inner.around:
+        if inner.around or inner.folders:
             found.take(inner)
     return found
 
@@ -426,7 +426,7 @@ def script(text, suffix, project, depth) -> Named:
     values = assigned(lines)
     for statement in _split_top_level(lines, split_pipes=False):
         inner = of_command(statement, project, depth=depth + 1, values=values)
-        if inner.around:
+        if inner.around or inner.folders:
             found.take(inner)
     return found
 
@@ -495,7 +495,7 @@ def folders_in(line, project=None) -> list[str]:
         for payload in inline(program, stage, rest) if program in RUNS_ITS_INPUT and program not in SHELLS else rest if program in AWKS else ():
             line = line.replace(payload, " ") if payload else line
     named = shares(line)
-    return list(dict.fromkeys(host_of(folder) for folder in foreign(line, str(project or "")) if folder in named))
+    return list(dict.fromkeys("" if VARIABLE.search(host_of(folder)) else host_of(folder) for folder in foreign(line, str(project or "")) if folder in named))
 
 
 def of_net(found: Named, text: str, project, depth):
@@ -528,10 +528,7 @@ def of_command(text, project=None, env=None, remote=False, depth=0, values=None)
     match = PROXY_CHANGED.search(PROXY_READ.sub(" ", text)) or OWN_WAY.search(text)
     found.proxy = changed or (match.group(0).strip(" =") if match else "")
     text, code = without_texts(text)
-    for host in folders_in(text, project):
-        found.goes("smb")
-        found.blind |= bool(VARIABLE.search(host))
-        found.add("" if VARIABLE.search(host) else host, 445)
+    found.folders += folders_in(text, project)
     takers = {leading(words_of(stage))[0] for stage in _split_top_level(text)} if code else set()
     for piece, suffix in code:
         found.take(script(piece, suffix, project, depth) if suffix else of_code(piece, next(iter(takers & {"php", "ruby", "perl"}), ""), project, depth))
@@ -669,7 +666,7 @@ def past(found: Named, program, rest, started, project, depth, values) -> bool:
     if program == "send-mailmessage":  # the letter's own addresses are no computers
         servers = [address(rest[index + 1]) for index, word in enumerate(rest[:-1]) if re.fullmatch(r"(?i)-smtp\w*", word)]
         names, blind = [(place, 25) for place in servers if place not in (None, BLIND)], None in servers or BLIND in servers or not servers
-    elif program in {"scp", "sftp", "rsync"}:
+    elif program in {"scp", "sftp", "rsync", "pscp", "psftp"}:
         for word in rest:
             match = SCP.match(word)
             if match and not re.fullmatch(r"[A-Za-z]", match.group(1)):
@@ -678,10 +675,10 @@ def past(found: Named, program, rest, started, project, depth, values) -> bool:
                     blind = True
                 else:
                     names.append((place, 22))
-            elif URL.match(word) or (program == "sftp" and not word.startswith("-")):
+            elif URL.match(word) or (program in {"sftp", "psftp"} and not word.startswith("-")):
                 place = address(word, project)
                 names += [(place, None)] if place not in (None, BLIND) else []
-        if not names and not blind and program != "sftp":
+        if not names and not blind and program not in {"sftp", "psftp"}:
             return False  # a copy on this computer
     else:
         ports = [int(word) for word in rest if word.isdigit() and 0 < int(word) < 65536]

@@ -128,13 +128,15 @@ class ProgramGate:
     def reads(self, name, args) -> tuple[str, Named, bool] | None:
         """(the relay's port the call goes out by, what it names, whether it picks its own way out where
         that is refused and not asked about); None for a tool that reaches nothing."""
-        found, folders = self.goes(name, args), self.folders(name, args)
+        found = self.goes(name, args)
+        folders = dict.fromkeys([*(found[1].folders if found else []), *self.folders(name, args)])
         if not folders:
             return found
         found = found or ("", Named(), False)
         for host in folders:  # a path that Windows opens on another computer, past the relay
             found[1].goes("smb")
             found[1].add(host, 445)
+        found[1].blind = found[1].blind or "" in folders
         return found
 
     def folders(self, name, args) -> list[str]:
