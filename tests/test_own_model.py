@@ -397,50 +397,135 @@ def test_a_table_of_ones_own_comes_first_and_a_row_that_says_too_little_is_left_
     assert said.value.key == "table"
 
 
-def test_a_repository_is_read_with_its_split_files_together_through_a_mirror(site):
-    part = lambda path, text: {"path": path, "size": len(text), "lfs": {"oid": sha(text)}}
-    site.files["/api/models/org/M-GGUF?expand%5B%5D=sha&expand%5B%5D=gguf&expand%5B%5D=cardData&expand%5B%5D=gated"] = json.dumps(
-        {"sha": "abc123", "gated": "manual", "cardData": {"license": "other", "license_name": "lfm1.0"},
-         "gguf": {"architecture": "qwen35", "context_length": 4096, "total": 9 * 10 ** 9, "chat_template": "{% if tools %}"}}).encode()
-    site.files["/api/models/org/M-GGUF/tree/abc123?recursive=true"] = json.dumps(
-        [part("Q8/M-Q8_0-00002-of-00002.gguf", b"22"), part("Q8/M-Q8_0-00001-of-00002.gguf", b"1"), part("M-UD-Q4_K_XL.gguf", b"4"),
-         part("cut-Q2_K-00001-of-00003.gguf", b"2"), part("mmproj-BF16.gguf", b"see"), part("MTP/mtp-M-Q4_0.gguf", b"d"), {"path": "README.md", "size": 1}]).encode()
-    with Web() as web:
-        row = models.repository(web, "org/M-GGUF", site.url, token="hf_secret")
-    assert [(build["name"], [file["path"][-10:] for file in build["files"]]) for build in row["builds"]] == [
-        ("UD-Q4_K_XL", ["_K_XL.gguf"]), ("Q8_0", ["00002.gguf", "00002.gguf"])]
-    assert [file["size"] for file in row["builds"][1]["files"]] == [1, 2] and row["vision"]["path"] == "mmproj-BF16.gguf"
-    assert row["license"] == "lfm1.0" and row["tools"] and row["gated"] and models.sound(row)
-    files = models.files_of(row, row["builds"][1], site.url, token="hf_secret")
-    assert files[0]["url"] == site.url + "/org/M-GGUF/resolve/abc123/Q8/M-Q8_0-00001-of-00002.gguf"
-    # The key is Hugging Face's: a mirror never gets it.
-    assert all("headers" not in file for file in files) and all(seen[2] is None for seen in site.seen)
-    assert models.files_of(row, row["builds"][0], token="hf_secret")[0]["headers"] == {"Authorization": "Bearer hf_secret"}
-
-
-def gguf(path, name="Some Model", template="{% for tool in tools %}", size=0):
+def head(template="{% if tools %}", tensors=("token_embd.weight",), name="Some Model", part=None, **keys) -> bytes:
+    """The head of a GGUF file: a model with a split's part (number, parts, tensors in all) and any other keys."""
     import struct
     text = lambda value: struct.pack("<Q", len(value.encode())) + value.encode()
     pairs = [("general.architecture", 8, text("qwen35")), ("general.name", 8, text(name)), ("qwen35.context_length", 4, struct.pack("<I", 262144)),
              ("tokenizer.ggml.tokens", 9, struct.pack("<IQ", 8, 2) + text("a") + text("bc")), ("tokenizer.ggml.scores", 9, struct.pack("<IQff", 6, 2, 1, 2)),
              ("tokenizer.chat_template", 8, text(template))]
-    head = b"GGUF" + struct.pack("<IQQ", 3, 0, len(pairs)) + b"".join(text(key) + struct.pack("<I", kind) + value for key, kind, value in pairs)
+    for key, value in keys.items():
+        pairs.append(("qwen35." + key.replace("__", "."), 9, struct.pack("<IQ", 4, len(value)) + struct.pack(f"<{len(value)}I", *value)) if isinstance(value, list)
+                     else ("qwen35." + key.replace("__", "."), 4, struct.pack("<I", value)))
+    if part:
+        pairs += [("split.no", 2, struct.pack("<H", part[0])), ("split.count", 2, struct.pack("<H", part[1])), ("split.tensors.count", 5, struct.pack("<i", part[2]))]
+    rows = b"".join(text(tensor) + struct.pack("<IQIQ", 1, 32, 0, index * 1000) for index, tensor in enumerate(tensors))
+    return b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(pairs)) + b"".join(text(key) + struct.pack("<I", kind) + value for key, kind, value in pairs) + rows
+
+
+def gguf(path, size=0, **values):
     path.parent.mkdir(parents=True, exist_ok=True)
+    data = head(**values)
     with path.open("wb") as out:
-        out.write(head)
-        out.truncate(max(size, len(head)))
+        out.write(data)
+        out.truncate(max(size, len(data)))
     return path
 
 
+PAIRS = "per_layer_token_embd.weight"
+BARE, FULL, ONLY = {"ple__layers": [1]}, {"ple__layers": [1], "tensors": ("a", PAIRS, "b")}, {"tensors": (PAIRS,)}
+
+
+@pytest.fixture
+def hub(site, tmp_path, monkeypatch):
+    """hub({path: the file's head or bytes}): a repository org/M laid out so, read by the app."""
+    monkeypatch.setattr(models, "SMALL", 0)
+
+    def offered(files, computer_=None):
+        rows = {path: value if isinstance(value, bytes) else head(**value) for path, value in files.items()}
+        site.files["/api/models/org/M?expand%5B%5D=sha&expand%5B%5D=gguf&expand%5B%5D=cardData&expand%5B%5D=gated"] = json.dumps(
+            {"sha": "abc", "gated": "manual", "cardData": {"license": "other", "license_name": "lfm1.0"}, "gguf": {"total": 9 * 10 ** 9}}).encode()
+        site.files["/api/models/org/M/tree/abc?recursive=true"] = json.dumps(
+            [{"path": path, "size": len(data), "lfs": {"oid": sha(data)}} for path, data in rows.items()] + [{"path": "README.md", "size": 1}]).encode()
+        site.files |= {"/org/M/resolve/abc/" + path: data for path, data in rows.items()}
+        app = OwnModel(tmp_path / "app", computer=computer_ or computer())
+        app.options({"mirror": site.url, "models_dir": str(tmp_path / "models"), "token": ""})
+
+        def takes(build="", table="", **more):
+            row = app.look("org/M", build, table)
+            plan = app.plan({"engine": "llamacpp", "repo": "org/M", "model_build": row["build"], "vision": False, **more})
+            return [item["name"] for item in plan["items"] if item["kind"] == "model"], plan, row
+        return app, takes
+    return offered
+
+
+def test_builds_side_by_side_in_one_folder_are_never_mixed(hub, site):
+    app, takes = hub({"M-Q4_K_M.gguf": {}, "M-Q8_0-00001-of-00002.gguf": {"part": (0, 2, 2)}, "M-Q8_0-00002-of-00002.gguf": {"part": (1, 2, 2), "tensors": ("z",)},
+                      "M-UD-Q4_K_XL.gguf": {}, "M-Q2_K-00002-of-00003.gguf": {}, "mmproj-F16.gguf": {}, "mtp-M-Q4_0.gguf": {}, "M-lora.gguf": {}, "M-imatrix.gguf": {}})
+    assert takes("Q4_K_M")[0] == ["M-Q4_K_M.gguf"]
+    assert takes("Q8_0")[0] == ["M-Q8_0-00001-of-00002.gguf", "M-Q8_0-00002-of-00002.gguf"]
+    names, plan, row = takes("UD-Q4_K_XL", vision=True)
+    assert names == ["M-UD-Q4_K_XL.gguf", "mmproj-F16.gguf"] and {build["name"] for build in row["builds"]} == {"Q4_K_M", "Q8_0", "UD-Q4_K_XL"}
+    assert row["license"] == "lfm1.0" and row["tools"] and row["gated"] and row["tables"] == []
+    assert next(item["url"] for item in plan["items"] if item["kind"] == "model") == site.url + "/org/M/resolve/abc/M-UD-Q4_K_XL.gguf"
+    # A build whose parts do not add up is an upload not finished.
+    _app, takes = hub({"M-Q8_0-00001-of-00002.gguf": {"part": (0, 2, 5)}, "M-Q8_0-00002-of-00002.gguf": {"part": (1, 2, 5), "tensors": ("z",)}})
+    with pytest.raises(Trouble) as said:
+        takes()
+    assert said.value.key == "broken_build"
+
+
+def test_a_build_without_its_table_of_word_pairs_brings_the_one_table_it_needs(hub, tmp_path):
+    tables = {"ngram/M-ngram-BF16.gguf": {**ONLY, "name": "x" * 90}, "ngram/M-ngram-Q8_0.gguf": {**ONLY, "name": "x" * 60}, "ngram/M-ngram-IQ4_NL.gguf": ONLY}
+    # The table is the split's second part and lies in a folder of its own: one for every build.
+    app, takes = hub({"M-Q4_K_S-00001-of-00002.gguf": {**BARE, "part": (0, 2, 2)}, "M-Q6_K-00001-of-00002.gguf": {**BARE, "part": (0, 2, 2)}, **tables})
+    names, plan, row = takes("Q4_K_S")
+    assert names == ["M-Q4_K_S-00001-of-00002.gguf", "M-ngram-IQ4_NL.gguf"] and plan["model"]["table"].endswith("M-ngram-IQ4_NL.gguf")
+    assert next(build["size"] for build in row["builds"] if build["name"] == "Q4_K_S") == plan["download"] - sum(item["size"] for item in plan["items"] if item["kind"] == "engine")
+    assert takes("Q6_K")[0][1] == "M-ngram-Q8_0.gguf"  # a finer build, a finer table
+    assert takes("Q4_K_S", "ngram/M-ngram-BF16.gguf")[0][1] == "M-ngram-BF16.gguf"  # or the one the user picks
+    # All in one heap, whole builds beside bare ones: each takes only what it lacks.
+    _app, takes = hub({"M-S-Q4_0-noPLE.gguf": BARE, "M-S-Q4_0.gguf": FULL, "M-PLE-IQ4_NL.gguf": {**ONLY, **BARE}})
+    assert takes("Q4_0-noPLE")[0] == ["M-S-Q4_0-noPLE.gguf", "M-PLE-IQ4_NL.gguf"] and takes("Q4_0")[0] == ["M-S-Q4_0.gguf"]
+    # Tables to swap, and builds that say nothing in their names but have one: the file itself is asked.
+    _app, takes = hub({"M-Q4_K_M.gguf": FULL, "M-Q6_K.gguf": BARE, "engram/M-engram-Q8_0.gguf": ONLY})
+    assert takes("Q4_K_M")[0] == ["M-Q4_K_M.gguf"] and takes("Q6_K")[0] == ["M-Q6_K.gguf", "M-engram-Q8_0.gguf"]
+
+
+def test_a_name_alone_makes_no_table_and_a_table_that_is_nowhere_is_said(hub):
+    _app, takes = hub({"Writer-ngram-v2.Q4_K_M.gguf": {}, "Writer-ngram-v2.Q8_0.gguf": {}})
+    assert takes("Q4_K_M")[0] == ["Writer-ngram-v2.Q4_K_M.gguf"]
+    _app, takes = hub({"M-Q4_0-noPLE.gguf": BARE})
+    with pytest.raises(Trouble) as said:
+        takes()
+    assert said.value.key == "no_table"
+    _app, takes = hub({"M-ngram-Q4_0.gguf": ONLY})
+    with pytest.raises(Trouble) as said:
+        takes()
+    assert said.value.key == "no_models"
+
+
+def test_the_key_of_hugging_face_is_never_told_to_a_mirror(hub, site):
+    app, takes = hub({"M-Q4_0.gguf": {}})
+    app.token = lambda: "hf_secret"
+    takes()
+    assert site.seen and all(row[2] is None for row in site.seen)
+    row = models.table()[0]
+    assert models.files_of(row, row["builds"][0], token="hf_secret")[0]["headers"] == {"Authorization": "Bearer hf_secret"}
+
+
+def test_the_cache_is_counted_from_the_layers_the_file_has():
+    from sim_gui.services.own_model import gguf as heads
+    keys = {"block_count": 5, "nextn_predict_layers": 1, "attention__head_count": 8, "attention__head_count_kv": 2, "attention__key_length": 64, "attention__value_length": 64}
+    about = lambda **values: heads.about(heads.parse(head(**values)))
+    assert about(**keys)["kv"] == 4 * 2 * 128 * 2
+    assert about(**keys, tensors=("blk.0.ssm_a", "blk.1.ssm_a", "blk.2.attn_k"))["kv"] == 2 * 2 * 128 * 2  # two layers keep a state instead
+    slides = about(**keys, attention__sliding_window=1024, attention__sliding_window_pattern=[1, 1, 1, 0, 0])
+    assert slides["kv"] == 2 * 128 * 2 and slides["fixed"] == 3 * 2 * 128 * 2 * 1536
+    assert about(**keys, loop__count=3, loop__start=1, loop__end=3)["kv"] == (2 + 2 * 3) * 2 * 128 * 2
+
+
 def test_a_model_file_says_what_it_is_and_only_ones_that_call_tools_are_offered(tmp_path):
-    good, plain = gguf(tmp_path / "good.gguf"), gguf(tmp_path / "plain.gguf", template="no")
-    assert models.gguf_info(good) == {"architecture": "qwen35", "name": "Some Model", "context": 262144, "tools": True}
+    from sim_gui.services.own_model import gguf as heads
+    good, plain, bare = gguf(tmp_path / "good.gguf"), gguf(tmp_path / "plain.gguf", template="no"), gguf(tmp_path / "bare.gguf", **BARE)
+    said = heads.local(good)
+    assert (said["architecture"], said["name"], said["context"], said["tools"], said["table"]) == ("qwen35", "Some Model", 262144, True, "")
     (tmp_path / "broken.gguf").write_bytes(good.read_bytes()[:80])
-    assert models.gguf_info(tmp_path / "broken.gguf") == {} and models.gguf_info(tmp_path / "none.gguf") == {}
+    assert heads.local(tmp_path / "broken.gguf") == {} and heads.local(tmp_path / "none.gguf") == {}
     row = lambda path, size: {"value": str(path), "label": path.stem, "size": size}
     known = models.table()[3]
-    file = tmp_path / known["builds"][0]["files"][0]["path"]
-    found = models.at_hand([row(good, 5 * GB), row(plain, 6 * GB), row(good, 90 * GB), row(file, known["builds"][0]["files"][0]["size"])],
+    file = gguf(tmp_path / known["builds"][0]["files"][0]["path"])
+    found = models.at_hand([row(good, 5 * GB), row(plain, 6 * GB), row(bare, 6 * GB), row(good, 90 * GB), row(file, known["builds"][0]["files"][0]["size"])],
                            models.table(), models.budget(computer(memory=12)))
     assert [(entry["name"], entry["known"]) for entry in found] == [(known["name"], known["name"]), ("Some Model", "")]
 
@@ -451,6 +536,11 @@ def test_the_profile_leaves_the_layers_and_the_context_to_the_engine(monkeypatch
     made = profile.make("llamacpp", r"F:\Мои движки\llama-server.exe", r"F:\m\a.gguf", name="A", memory="card", vision=r"F:\m\v.gguf", sees="cpu",
                         profiles=[{"url": "http://127.0.0.1:8080/v1"}])
     assert made["command"] == r'"F:\Мои движки\llama-server.exe" -m F:\m\a.gguf --mmproj F:\m\v.gguf --host 127.0.0.1 --port 8081 -np 1 --jinja --fit-ctx 32768 --no-mmproj-offload'
+    # A table kept apart is named to both engines that take one, and follows a folder moved to a place with a space.
+    for engine in ("llamacpp", "koboldcpp"):
+        apart = profile.make(engine, "server", "/m/a.gguf", name="A", memory="card", table="/m/ngram.gguf")
+        assert apart["command"].endswith(' --ple "/m/ngram.gguf"')
+        assert ' --ple "/мои модели/ngram.gguf"' in profile.repoint([apart], "/m", "/мои модели")[0]["command"]
     cpu = profile.make("llamacpp", "llama-server", "a.gguf", name="A", memory="processor")["command"]
     assert " -c 32768 " in cpu and "--fit" not in cpu and "-ngl" not in cpu
     assert "--fit-target 4096" in profile.make("llamacpp", "llama-server", "a.gguf", name="A", memory="unified")["command"]
@@ -755,7 +845,7 @@ def test_a_build_that_does_not_start_is_found_before_the_model_and_the_next_is_o
 
 
 def test_an_engine_and_a_model_that_are_here_need_no_site(world, tmp_path):
-    program, file = tmp_path / ("llama-server" + TAIL), gguf(tmp_path / "свой файл.gguf", "Own")
+    program, file = tmp_path / ("llama-server" + TAIL), gguf(tmp_path / "свой файл.gguf", name="Own")
     program.write_bytes(b"program")
     app = world.app()
     plan = app.plan({"engine": "llamacpp", "program": str(program), "file": str(file)})

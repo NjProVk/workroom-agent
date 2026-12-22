@@ -60,10 +60,10 @@ def taken_ports(profiles) -> set:
     return {int(found[1]) for row in profiles or [] if (found := re.search(r":(\d+)(?:/|$)", str(row.get("url") or "")))}
 
 
-def make(engine: str, program: str, model: str, *, name: str, memory: str, vision: str = "", sees: str = "", folder: str = "",
+def make(engine: str, program: str, model: str, *, name: str, memory: str, vision: str = "", sees: str = "", table: str = "", folder: str = "",
          profiles=()) -> dict:
     """memory: "card", "unified" or "processor" (models.budget); sees: where the vision part runs, "gpu"
-    or "cpu"; folder: where Ollama keeps its models."""
+    or "cpu"; table: the model's table of word pairs, when it is a file of its own; folder: where Ollama keeps its models."""
     from ..model_servers import ENGINES
     fields = {"program": program, "model": model, "vision": vision, "port": str(free_port(ENGINES[engine][1], taken_ports(profiles))),
               "context": "", "gpu": "", "slots": "", "extra": ""}
@@ -80,6 +80,11 @@ def make(engine: str, program: str, model: str, *, name: str, memory: str, visio
                       (" --mmprojcpu" if vision and sees == "cpu" else ""))
     else:
         fields.update(slots="1", context=str(CONTEXT), vision="")
+    if table:
+        # Always in quotes: a folder moved later may bring a space. A comma would part it in two files.
+        if "," in table:
+            raise ValueError(f"A folder with a comma in its name cannot hold this model: {table}")
+        fields["extra"] += f' --ple "{table}"'
     built = command(engine, fields)
     if engine == "ollama" and folder:
         built["env"] = f"OLLAMA_MODELS={folder}\n{built['env']}"
@@ -101,8 +106,10 @@ def repoint(profiles: list[dict], old: str, new: str) -> list[dict]:
             # Only the paths, each with the quotes it needs: written anew, a line of an earlier version of
             # the app would change in other ways too.
             lines = {key: str(row.get(key) or "") for key in LINES}
-            for before, after in {value: fields[key] for key, value in (row.get("fields") or {}).items() if fields[key] != value}.items():
+            for before, after in {value: fields[key] for key, value in (row.get("fields") or {}).items() if fields[key] != value and key != "extra"}.items():
                 lines = {key: line.replace(quote(before), quote(after)) for key, line in lines.items()}
+            if (row.get("fields") or {}).get("extra"):
+                lines["command"] = lines["command"].replace(row["fields"]["extra"], fields["extra"])
         if lines:
             row = {**row, **lines, "cwd": change(row.get("cwd")), "fields": fields}
         # A line of the environment is NAME=value to its end: no quotes there.

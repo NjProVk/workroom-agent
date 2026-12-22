@@ -120,6 +120,25 @@ class Web:
         return body.decode("utf-8", "replace")
 
 
+    def start(self, url, count: int, headers=None) -> bytes:
+        """The first bytes of a file."""
+        import httpx
+        try:
+            answer = self.open(url, {**(headers or {}), "Range": f"bytes=0-{count - 1}"})
+            try:
+                refuse(answer)
+                body = bytearray()
+                for chunk in answer.iter_raw(65536):  # a site that knows no Range is left in the middle
+                    body += chunk
+                    if len(body) >= count:
+                        break
+            finally:
+                answer.close()
+        except httpx.HTTPError as error:
+            raise Trouble("offline", f"{urlsplit(url).hostname}: {type(error).__name__}") from error
+        return bytes(body[:count])
+
+
 def refuse(answer) -> None:
     """An answer that is no file: said by what the user can do about it."""
     code, host = answer.status_code, answer.request.url.host

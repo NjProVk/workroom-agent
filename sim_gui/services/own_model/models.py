@@ -6,12 +6,11 @@ decide (llama.cpp's --fit), so nothing here ends up in its command."""
 from __future__ import annotations
 
 import json
-import mmap
 import re
-import struct
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
+from . import gguf
 from .downloads import Trouble
 from .hardware import main_card
 
@@ -21,12 +20,17 @@ CONTEXT = 32768              # the least an agent needs: its tools, a file or tw
 BUFFERS = 600_000_000        # an engine's own memory while it computes
 MARGIN = 1024 * 2 ** 20      # what llama.cpp's --fit leaves free on a card
 DESKTOP = 500_000_000        # the system's own windows on the card
+SMALL = 50 * 2 ** 20         # a file this small is no model
 OWN_KV = 40_000              # bytes per token of context of a model the table does not know
 SLOW_BYTES = 4_000_000_000   # read from memory for one token: more than this is too slow for a processor
 REPO = re.compile(r"[\w.-]{1,96}/[\w.-]{1,96}")
 SHARD = re.compile(r"-(\d{5})-of-(\d{5})(?=\.gguf$)", re.IGNORECASE)
-QUANT = re.compile(r"(?:UD-)?(?:I?Q\d+(?:_[A-Z0-9]+)*|BF16|F16|F32)", re.IGNORECASE)
-NOT_A_MODEL = re.compile(r"(^|[/._-])(mmproj|mtp|dflash\d*|dspark|imatrix|draft)([/._-]|$)", re.IGNORECASE)
+QUANT = re.compile(r"(?:UD-)?(?:[IT]?Q\d+(?:_[A-Z0-9]+)*|BF16|F16|F32)", re.IGNORECASE)
+# What lies beside models under the same ending: drafts, adapters, vision parts, tables for quantizing.
+NOT_A_MODEL = re.compile(r"(^|[/._-])(mmproj|mtp|dflash-?\d*|dspark|eagle\d*|imatrix|draft|lora|cvec|vectors?|token-embd|vocab)([/._-]|$)", re.IGNORECASE)
+# A file that may be the table of word pairs alone (gguf.py), and a build that says it comes without one.
+MAYBE_TABLE = re.compile(r"(^|[/._-])(n-?gram|engram|ple)(?=[/._-]|I?Q|BF|MXFP|$)", re.IGNORECASE)
+NO_TABLE = re.compile(r"no-?(ple|n-?gram|engram)", re.IGNORECASE)
 
 
 # -- The table -------------------------------------------------------------------------------------------
@@ -82,7 +86,8 @@ def weights(build: dict) -> int:
 
 def resident(model: dict, build: dict) -> int:
     """The weights that must be in memory: a table read from disk as needed is not among them."""
-    return sum(file["size"] for index, file in enumerate(build["files"]) if index != model.get("on_disk"))
+    whole = sum(file["size"] for index, file in enumerate(build["files"]) if index != model.get("on_disk"))
+    return max(0, whole - int(build.get("disk") or 0))
 
 
 def budget(computer: dict) -> dict:
@@ -103,7 +108,7 @@ def judge(model: dict, build: dict, memory: dict, context=CONTEXT) -> dict:
     """How a build of a model would sit in this memory: {"fits": "fast" | "partly" | "no", "need",
     "spill": the share of its weights outside the fast memory, "vision": "" | "gpu" | "cpu"}."""
     base = resident(model, build)
-    need = base + model["kv"] * min(context, model.get("context") or context) + model.get("fixed", 0) + BUFFERS
+    need = base + build.get("kv", model["kv"]) * min(context, model.get("context") or context) + build.get("fixed", model.get("fixed", 0)) + BUFFERS
     vision = (model.get("vision") or {}).get("size", 0)
     if memory["kind"] == "processor":
         return {"fits": "partly" if need <= memory["slow"] else "no", "need": need, "spill": 1.0,
@@ -181,9 +186,9 @@ def files_of(model: dict, build: dict, hub: str = HUB, vision=True, token="") ->
     way LM Studio keeps them, so other programs find them too."""
     wanted = build["files"] + ([model["vision"]] if vision and model.get("vision") else [])
     # The key goes to Hugging Face alone, never to a mirror.
-    headers = {"Authorization": "Bearer " + token} if token and hub == HUB else {}
-    return [{"url": f"{hub}/{model['repo']}/resolve/{model['revision']}/{quote(file['path'])}", "name": file["path"].split("/")[-1],
-             "size": file["size"], "sha256": file["sha256"], "place": f"{model['repo']}/{file['path'].split('/')[-1]}",
+    headers = bearer(hub, token)
+    return [{"url": address(hub, model["repo"], model["revision"], file["path"]), "name": file["path"].split("/")[-1],
+             "size": file["size"], "sha256": file["sha256"], "ple": bool(file.get("ple")), "place": f"{model['repo']}/{file.get('place') or file['path'].split('/')[-1]}",
              **({"headers": headers} if headers else {})} for file in wanted]
 
 
@@ -216,8 +221,9 @@ def calls_tools(template) -> bool:
 
 
 def repository(web, repo: str, hub: str = HUB, token="") -> dict:
-    """A repository as a row of the table: its builds (the parts of a split one together) with sizes and
-    SHA-256, pinned to the commit they were read at."""
+    """A repository as a row of the table, pinned to the commit it was read at: each build with its own
+    files and no others, however they are laid out. "tables": the files of the table of word pairs, when
+    they are kept apart; whether a build needs one is told by inspect(), from the build itself."""
     if not REPO.fullmatch(repo):
         raise Trouble("gone", repo)
     headers = bearer(hub, token)
@@ -226,70 +232,138 @@ def repository(web, repo: str, hub: str = HUB, token="") -> dict:
     tree = json.loads(web.text(f"{hub}/api/models/{repo}/tree/{quote(revision, safe='')}?recursive=true", headers))
     files = [{"path": row["path"], "size": row["size"], "sha256": row["lfs"]["oid"]} for row in tree
              if row.get("path", "").lower().endswith(".gguf") and (row.get("lfs") or {}).get("oid") and safe(row["path"])]
+    names = [file["path"].split("/")[-1].lower() for file in files]
+    for file in files:
+        if names.count(file["path"].split("/")[-1].lower()) > 1:
+            file["place"] = file["path"]  # the same name in two folders: each keeps its own
     groups: dict[str, list] = {}
     for file in files:
-        if not NOT_A_MODEL.search(file["path"]):
+        if not NOT_A_MODEL.search(file["path"]) and file["size"] >= SMALL:
             groups.setdefault(SHARD.sub("", file["path"]), []).append(file)
+    read = lambda file: gguf.remote(web, address(hub, repo, revision, file["path"]), file["size"], headers)
+    tables = tables_among(groups, read)
     builds = []
     for path, parts in groups.items():
         parts.sort(key=lambda file: file["path"])
         shard = SHARD.search(parts[0]["path"])
-        if shard and len(parts) != int(shard[2]):
+        short = int(shard[2]) - len(parts) if shard else 0
+        # A split build may leave out the one part that is the table; any other gap is a broken upload.
+        if short > 1 or (short and (not tables or shard[1] != "00001")):
             continue
-        stem = path.split("/")[-1][:-len(".gguf")]
-        names = QUANT.findall(stem)
-        builds.append({"name": names[-1] if names else stem, "files": parts})
+        builds.append({"path": path, "files": parts, "apart": bool(tables and (short or NO_TABLE.search(path)))})
+    named(builds)
+    for build in builds:
+        if build["apart"]:  # its size is said with the table from the start; inspect() makes sure of both
+            build["files"].append({**fitting_table(tables, build["name"]), "ple": True})
+            build["disk"] = build["files"][-1]["size"]
     sight = sorted((file for file in files if "mmproj" in file["path"].lower()), key=lambda file: (abs(file["size"] - 10 ** 9), file["path"]))
-    gguf, card = about.get("gguf") or {}, about.get("cardData") or {}
+    said, card = about.get("gguf") or {}, about.get("cardData") or {}
     link = str(card.get("license_link") or "")
-    billions = (gguf.get("total") or 0) / 1e9
     return {"id": repo.replace("/", "--"), "name": repo.split("/")[1], "maker": repo.split("/")[0], "repo": repo, "revision": revision,
             "license": license_of(card), "license_url": link if link.startswith("https://") else f"{HUB}/{repo}", "ollama": None,
-            "architecture": gguf.get("architecture") or "", "context": gguf.get("context_length") or 0, "kv": OWN_KV, "fixed": 0,
-            "active": billions or 1.0, "moe": False, "rank": 0, "tools": calls_tools(gguf.get("chat_template")), "gated": bool(about.get("gated")),
-            "sources": [f"{HUB}/{repo}"], "vision": sight[0] if sight else None, "builds": sorted(builds, key=weights)}
+            "architecture": said.get("architecture") or "", "context": said.get("context_length") or 0, "kv": OWN_KV, "fixed": 0,
+            "active": (said.get("total") or 0) / 1e9 or 1.0, "moe": False, "rank": 0, "tools": calls_tools(said.get("chat_template")),
+            "gated": bool(about.get("gated")), "sources": [f"{HUB}/{repo}"], "vision": sight[0] if sight else None, "tables": tables,
+            "builds": sorted(builds, key=weights)}
+
+
+def address(hub, repo, revision, path) -> str:
+    return f"{hub}/{repo}/resolve/{revision}/{quote(path)}"
+
+
+def tables_among(groups: dict, read) -> list[dict]:
+    """The files that are a table of word pairs and nothing else, taken out of the groups; the smallest
+    first. A name only hints ("ngram" may be the model's own name), the file itself says."""
+    hinted = [path for path, parts in groups.items() if MAYBE_TABLE.search(path) and not NO_TABLE.search(path) and len(parts) == 1]
+    if len(hinted) == len(groups) and hinted and read(groups[hinted[0]][0])["table"] != "only":
+        return []  # every file is called so: it is the model's name
+    found = []
+    for path in hinted[:24]:
+        file = groups[path][0]
+        if read(file)["table"] == "only":
+            found.append(file)
+            del groups[path]
+    return sorted(found, key=lambda file: file["size"])
+
+
+def named(builds: list[dict]) -> None:
+    """A short name for each build: what its file's name has beyond the ones of the others."""
+    stems = [build.pop("path").removesuffix(".gguf") for build in builds]
+    words = [re.split(r"(?<=[-.])", stem.split("/")[-1]) for stem in stems]
+    same = 0
+    while len(words) > 1 and all(len(row) > same + 1 and row[same] == words[0][same] for row in words):
+        same += 1
+    for build, stem, row in zip(builds, stems, words):
+        kinds = QUANT.findall(stem.split("/")[-1])
+        build["name"] = "".join(row[same:]) if same else kinds[-1] if kinds else stem.split("/")[-1]
+    names = [build["name"] for build in builds]
+    for build, stem in zip(builds, stems):
+        if names.count(build["name"]) > 1:
+            build["name"] = stem
+
+
+def bits(name: str) -> int:
+    """Roughly how many bits a weight takes, by a file's name; 0 when it does not say."""
+    found = re.findall(r"(?:Q|MXFP)\W*(\d+)|BF\W*16|(?<![A-Z])F\W*(16|32)", name.upper())
+    return int(found[-1][0] or found[-1][1] or 16) if found else 0
+
+
+def fitting_table(tables: list[dict], build: str) -> dict:
+    """The table for a build: the smallest that is no coarser than the build, with four bits enough for the
+    small ones and eight for the large ones. (Its publishers pair them so; a finer one changes little.)"""
+    wanted = min(8, max(4, bits(build)))
+    return next((file for file in tables if bits(file["path"].split("/")[-1]) >= wanted), tables[-1])
+
+
+def inspect(web, model: dict, build: dict, hub: str = HUB, token="", table: str = "") -> dict:
+    """The build as it must be downloaded, told by the heads of its files: with the table of word pairs when
+    the model needs one and the build has none ("ple", and "table" its name), and without when it has its own.
+    table: the path of the one the user picked. Its memory is counted from what the files say."""
+    parts = [file for file in build["files"] if not file.get("ple")]
+    heads = [gguf.remote(web, address(hub, model["repo"], model["revision"], file["path"]), file["size"], bearer(hub, token)) for file in parts]
+    first = heads[0]
+    holds = any(head["table"] in ("inside", "only") for head in heads)
+    needs = first["table"] == "missing" and not holds
+    count, tables = sum(head["tensors"] for head in heads), model.get("tables") or []
+    if first["parts"] > 1 and first["declared"] and count + (1 if needs else 0) != first["declared"]:
+        raise Trouble("broken_build", build["name"])
+    if needs and not tables:
+        raise Trouble("no_table", build["name"])
+    kv, fixed = gguf.cache(first["architecture"], first["head"]["keys"], [name for head in heads for name in head["head"]["tensors"]])
+    extra = [{**(next((file for file in tables if file["path"] == table), None) or fitting_table(tables, build["name"])), "ple": True}] if needs else []
+    return {**build, "files": parts + extra, "apart": bool(extra), "seen": True, "table": extra[0]["path"] if extra else "",
+            "disk": sum(head["disk"] for head in heads) + sum(file["size"] for file in extra), "tools": first["tools"],
+            "kv": kv or OWN_KV, "fixed": fixed, "moe": first["moe"]}
+
+
+def learn(model: dict, seen: dict) -> None:
+    """What one build's head said, taken for the others until theirs is read: they are the same model."""
+    for build in model["builds"]:
+        if not build.get("seen"):
+            build.update({key: seen[key] for key in ("kv", "fixed", "moe")})
+            if not build["apart"] and not seen["apart"]:
+                build["disk"] = min(seen["disk"], weights(build))
+
+
+def judged(model: dict, memory: dict) -> list[dict]:
+    """The builds of a repository with how each would sit here, and "best" at the one to begin with: the
+    largest that fits the fast memory, between three bits (fewer spoil a model) and eight (more give
+    nothing); a model of experts may keep a third of itself outside."""
+    rows = []
+    for build in model["builds"]:
+        verdict = judge(model, build, memory)
+        rows.append({**build, "size": weights(build), **{key: verdict[key] for key in ("fits", "spill", "vision", "need")}})
+    good = [row for row in rows if row["fits"] != "no" and (3 <= bits(row["name"]) <= 8 or not bits(row["name"]))]
+    order = ([row for row in good if row["fits"] == "fast"], [row for row in good if row.get("moe") and row["spill"] <= 1 / 3],
+             [row for row in rows if row["fits"] == "fast"])
+    best = next((max(found, key=lambda row: row["size"]) for found in order if found), None) or \
+        min(good or [row for row in rows if row["fits"] != "no"], key=lambda row: row["need"], default=None)
+    for row in rows:
+        row["best"] = row is best
+    return rows
 
 
 # -- Files that are here already --------------------------------------------------------------------------------
-def gguf_info(path) -> dict:
-    """What a model file says of itself, from its head: {"architecture", "name", "context", "tools"};
-    {} when it is no GGUF file."""
-    form = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
-    try:
-        with open(path, "rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            if data[:4] != b"GGUF":
-                return {}
-            count, = struct.unpack_from("<Q", data, 16)
-            at, wanted = 24, {}
-            length = struct.Struct("<Q").unpack_from  # a tokenizer's words are hundreds of thousands
-            for _ in range(min(count, 4096)):
-                size, = length(data, at)
-                key, at = data[at + 8:at + 8 + min(size, 1000)].decode("utf-8", "replace"), at + 8 + size
-                kind, = struct.unpack_from("<I", data, at)
-                at += 4
-                if kind == 8:
-                    size, = length(data, at)
-                    if key in ("general.architecture", "general.name", "tokenizer.chat_template"):
-                        wanted[key.split(".")[-1]] = data[at + 8:at + 8 + size].decode("utf-8", "replace")
-                    at += 8 + size
-                elif kind == 9:
-                    inner, size = struct.unpack_from("<IQ", data, at)
-                    at += 12
-                    if inner == 8:
-                        for _word in range(size):
-                            at += 8 + length(data, at)[0]
-                    else:
-                        at += struct.calcsize("<" + form[inner]) * size
-                else:
-                    if key.endswith(".context_length"):
-                        wanted["context"], = struct.unpack_from("<" + form[kind], data, at)
-                    at += struct.calcsize("<" + form[kind])
-            return {"architecture": wanted.get("architecture", ""), "name": wanted.get("name", ""),
-                    "context": wanted.get("context", 0), "tools": calls_tools(wanted.get("chat_template"))}
-    except (OSError, ValueError, KeyError, IndexError, struct.error):
-        return {}
-
-
 def at_hand(files: list[dict], models: list[dict], memory: dict) -> list[dict]:
     """Model files found on this computer (model_catalog.gguf_files) that would run here and call tools:
     the ones of the table first, then the largest. Each gets "known": the table's name for it."""
@@ -304,8 +378,11 @@ def at_hand(files: list[dict], models: list[dict], memory: dict) -> list[dict]:
         verdict = judge(shape, build if model else {"files": [{"size": file["size"]}]}, memory)
         if verdict["fits"] == "no" or (verdict["spill"] > 1 / 3 and memory["kind"] != "processor" and not model):
             continue
-        said = gguf_info(file["value"])
-        if said.get("tools") or model:
+        said = gguf.local(file["value"])
+        # A build without its table of word pairs does not start by itself (a split one may have it in another part).
+        if not said or (said["table"] == "missing" and not SHARD.search(name)):
+            continue
+        if said["tools"] or model:
             rows.append({**file, "known": model["name"] if model else "", "rank": model["rank"] if model else 0, "fits": verdict["fits"],
                          "name": model["name"] if model else said.get("name") or file["label"]})
     return sorted(rows, key=lambda row: (-row["rank"], row["fits"] != "fast", -row["size"]))

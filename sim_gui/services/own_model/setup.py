@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from .. import model_catalog
 from ..proxy_relay import loopback
 from ..secrets import forget_key, protect, unprotect
-from . import engines, hardware, models, profile, trial
+from . import engines, gguf, hardware, models, profile, trial
 from .downloads import SPARE, Control, Stopped, Trouble, Web, download, inside, part_of, settle, unpack
 
 TOKEN = "hugging-face-token"
@@ -43,6 +43,7 @@ class OwnModel:
         self.told = 0.0
         self.live = {"done": 0, "doing": ""}
         self.table: list[dict] | None = None  # the user's own, once read
+        self.looked: dict = {}  # repository -> its row, as models.repository() read it
         try:
             self.state = {**EMPTY, **json.loads(self.path.read_text(encoding="utf-8"))}
         except (OSError, ValueError, TypeError):
@@ -163,14 +164,45 @@ class OwnModel:
                         "license": known[name]["license"], "site": f"https://github.com/{known[name]['repo']}"}
         return None
 
+    def search(self, query: str) -> list[dict]:
+        with self.web() as web:
+            return models.search(web, query, self.hub(), self.token())
+
+    def look(self, repo: str, build: str = "", table: str = "") -> dict:
+        """A repository on Hugging Face and one build of it (the best for this computer when none is named),
+        read by the heads of its files: what the build is made of, down to the table it needs. The page
+        gets sizes and names; the files themselves stay here for plan()."""
+        with self.web() as web:
+            if repo not in self.looked:
+                self.looked[repo] = models.repository(web, repo, self.hub(), self.token())
+            row, memory = self.looked[repo], models.budget(self.computer())
+            if not row["builds"]:
+                raise Trouble("no_models", repo)
+            for _again in range(3):  # what a head says may make another build the best one
+                name = build or next((entry["name"] for entry in models.judged(row, memory) if entry["best"]), row["builds"][0]["name"])
+                chosen = next((entry for entry in row["builds"] if entry["name"] == name), None)
+                if chosen is None:
+                    raise Trouble("gone", f"{repo}: {name}")
+                if chosen.get("seen") and (not table or table == chosen["table"]):
+                    break
+                seen = models.inspect(web, row, chosen, self.hub(), self.token(), table)
+                row["builds"][row["builds"].index(chosen)] = seen
+                row["tools"] = row["tools"] or seen["tools"]
+                models.learn(row, seen)
+        keep = ("name", "size", "fits", "spill", "vision", "best", "table")
+        return {**{key: row[key] for key in ("repo", "name", "license", "license_url", "tools", "gated", "architecture", "context")}, "build": name,
+                "builds": [{key: entry.get(key, "") for key in keep} for entry in models.judged(row, memory)],
+                "tables": [{"path": file["path"], "name": file["path"].split("/")[-1], "size": file["size"]} for file in row["tables"]],
+                "vision": (row["vision"] or {}).get("size", 0)}
+
     # -- What will be downloaded -----------------------------------------------------------------------
     def plan(self, choice: dict) -> dict:
         """The files, their sizes and places for a choice, nothing asked and nothing changed.
 
         choice: "engine" and either "program" (one that is here) or "build" (with "release" {"version",
         "assets"} for another version, or "archive" {"url", "sha256"} of the user's own); and either
-        "file" (a model that is here, with "vision_file") or "model" (an id of the table, or a row
-        models.repository() made) with "model_build" and "vision"."""
+        "file" (a model that is here, with "vision_file") or "model" (an id of the table, or
+        "repo" for one that look() read) with "model_build" and "vision"."""
         computer, places = self.computer(), self.folders()
         places = {"engines": str(choice.get("engines_dir") or places["engines"]), "models": str(choice.get("models_dir") or places["models"])}
         engine = str(choice.get("engine") or "llamacpp")
@@ -183,14 +215,14 @@ class OwnModel:
         elif not Path(made["program"]).is_file():
             raise Trouble("gone", made["program"])
         memory = models.budget(computer)
-        card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "",
+        card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "", "table": "",
                 "memory": "processor" if made["build"] == "cpu" else memory["kind"]}
         if not card["file"]:
             items += self.model_items(engine, choice, memory, places["models"], card)
         elif not Path(card["file"]).is_file():
             raise Trouble("gone", card["file"])
         else:
-            card.update(name=models.gguf_info(card["file"]).get("name") or Path(card["file"]).stem, sees="gpu")
+            card.update(name=gguf.local(card["file"]).get("name") or Path(card["file"]).stem, sees="gpu")
         for item in items:
             target = Path(item["target"])
             there = target if target.is_file() else part_of(target, item)
@@ -228,16 +260,20 @@ class OwnModel:
         return [{"kind": "engine", "target": str(Path(folder) / ".downloads" / f"{home.name}-{file['name']}"), **file} for file in files]
 
     def model_items(self, engine, choice, memory, folder, card) -> list[dict]:
-        wanted = choice.get("model")
-        model = wanted if isinstance(wanted, dict) else next((row for row in self.models() if row["id"] == wanted), None)
-        if model is None or not models.sound(model):
-            raise Trouble("model", str(wanted.get("repo") if isinstance(wanted, dict) else wanted)[:80])
+        repo = str(choice.get("repo") or "")
+        model = self.looked.get(repo) if repo else next((row for row in self.models() if row["id"] == choice.get("model")), None)
+        if model is None or not model["builds"]:
+            raise Trouble("model", repo or str(choice.get("model"))[:80])
         build = next((row for row in model["builds"] if row["name"] == choice.get("model_build")), model["builds"][0])
+        if repo and not build.get("seen"):
+            raise Trouble("model", f"{repo}: {build['name']}")  # its parts are not known yet
         if engine == "ollama":
             own = next(iter(models.for_ollama([model])), None)
             name = own["builds"][0]["name"] if own else f"hf.co/{model['repo']}:{build['name']}" if len(build["files"]) == 1 else ""
             if not name:
                 raise Trouble("ollama_model", model["name"])
+            if build.get("table"):
+                raise Trouble("ollama_model", model["name"])  # it cannot be given a table kept apart
             card.update(name=model["name"], file=name, license=model.get("license", ""), license_url=model.get("license_url", ""))
             # Its registry packs the model anew: the size is near, not exact.
             size = models.size_of(own, own["builds"][0]) if own else models.size_of(model, build)
@@ -246,9 +282,11 @@ class OwnModel:
         if card["memory"] == "processor":
             memory = {**memory, "kind": "processor"}
         sees = models.judge(model, build, memory)["vision"] if choice.get("vision", True) else ""
+        rows = models.files_of(model, build, self.hub(), vision=bool(sees))
         items = [{"kind": "model", "target": str(Path(folder) / inside(row["place"])), **{key: row[key] for key in ("url", "name", "size", "sha256")}}
-                 for row in models.files_of(model, build, self.hub(), vision=bool(sees))]
-        card.update(name=f"{model['name']} {build['name']}", file=items[0]["target"], sees=sees, vision=items[-1]["target"] if sees else "",
+                 for row in rows]
+        card.update(table=next((item["target"] for item, row in zip(items, rows) if row["ple"]), ""),
+                    name=f"{model['name']} {build['name']}", file=items[0]["target"], sees=sees, vision=items[-1]["target"] if sees else "",
                     license=model.get("license", ""), license_url=model.get("license_url", ""))
         return items
 
@@ -507,7 +545,7 @@ class OwnModel:
             raise Trouble("not_ready", "")
         made, card = job["engine"], job["model"]
         pulled = next((item["target"] for item in job["items"] if item["kind"] == "pull"), "")
-        return profile.make(made["engine"], made["program"], card["file"], name=card["name"], memory=card["memory"], vision=card["vision"],
+        return profile.make(made["engine"], made["program"], card["file"], name=card["name"], memory=card["memory"], vision=card["vision"], table=card.get("table", ""),
                             sees=card["sees"], folder=pulled, profiles=profiles)
 
     # -- What was downloaded, later --------------------------------------------------------------------
