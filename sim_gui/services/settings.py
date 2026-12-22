@@ -207,6 +207,9 @@ DEFAULTS = {
     # Tabs above the chat: the browser and the file changes stay at this side of the row and
     # never scroll away; other tabs (a subagent, an extension) stay put once pinned.
     "browser_tab_side": "left", "changes_tab_side": "left", "pinned_tabs": [],
+    # The sides of the window (Settings -> Accessibility), by the way the language is read: start is
+    # where a line begins. The left-handed mode is all four on the other side.
+    "sidebar_side": "start", "tab_close_side": "end", "split_side": "end", "menu_side": "end",
     # "View changes" opens the changes in a tab above the chat instead of the side panel.
     "changes_open_in_tab": False,
     # The agent may run any MCP tool in the background, as it does a console command.
@@ -687,6 +690,7 @@ class Settings:
             "subagents_permission_mode": {"inherit", "plan", "default", "acceptEdits", "bypassPermissions"},
             "turn_limit_default": {"continue", "stop", "answer"},
             "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
+            **dict.fromkeys(("sidebar_side", "tab_close_side", "split_side", "menu_side"), {"start", "end"}),
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
             "script_guard": {"off", "mark", "fix"}, "script_guard_way": {"auto", "prefill", "message"},
             "secret_mask": {"off", "cloud", "all"}, "library_mode": {"words", "meaning", "both"},

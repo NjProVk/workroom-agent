@@ -584,7 +584,7 @@ window.SchemesPage = (function schemesPage() {
         (view.data.team || scheme.mode === "team" ? field(t("schemeMode"), select("mode", [["chain", t("schemeMode_chain")], ["team", t("schemeMode_team")]], scheme.mode),
           t(scheme.mode === "team" ? "schemeModeHelp_team" : "schemeModeHelp_chain")) : "") +
         (scheme.mode === "team" && !view.data.team ? `<p class="settings-description scheme-team-off">${escape(t("schemeTeamOff"))}</p>` : "") +
-        field(t("webhookFolder"), `<div class="webhook-folder"><input data-scheme-field="project" value="${escape(scheme.project)}" spellcheck="false"><button class="btn" data-action="scheme-folder">${icon("folder")}</button></div>`) +
+        field(t("webhookFolder"), `<div class="webhook-folder"><input data-scheme-field="project" value="${escape(scheme.project)}" spellcheck="false"><button class="btn" data-action="scheme-folder" title="${escape(t("chooseFolder"))}" aria-label="${escape(t("chooseFolder"))}">${icon("folder")}</button></div>`) +
         check("worktree", t("schemeWorktree"), scheme.worktree) +
         `<small class="scheme-hint">${escape(t("schemeWorktreeHelp"))}</small>` +
         `<h4 class="settings-subheading">${icon("zap")}${escape(t("schemeStarts"))}</h4>` +

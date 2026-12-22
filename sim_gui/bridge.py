@@ -267,6 +267,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "tray_enabled", "tray_close_to_tray", "tray_notifications", "tray_items", "custom_icons", "app_logo",
     "setup_done", "update_check", "update_skipped", "update_checked",
     "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
+    "sidebar_side", "tab_close_side", "split_side", "menu_side",
     # Sent with each message, or the app's own: none of them needs a new engine.
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",

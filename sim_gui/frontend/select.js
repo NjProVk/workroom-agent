@@ -15,7 +15,10 @@ window.InlineSelect = (() => {
   function refresh(select) {
     const trigger = views.get(select);
     if (!trigger) return;
-    trigger.firstChild.textContent = select.selectedOptions[0]?.textContent || "—";
+    const chosen = select.selectedOptions[0]?.textContent || "—";
+    trigger.firstChild.textContent = chosen;
+    // Its name with what is chosen, as it stands on the button: a voice command says what it sees.
+    trigger.setAttribute("aria-label", [trigger.dataset.name, chosen.trim()].filter(Boolean).join(": "));
     trigger.disabled = select.disabled || !select.options.length;
   }
   function show(select, trigger) {
@@ -23,7 +26,7 @@ window.InlineSelect = (() => {
     const menu = document.createElement("div");
     menu.className = "inline-select-menu";
     menu.setAttribute("role", "listbox");
-    menu.setAttribute("aria-label", trigger.getAttribute("aria-label"));
+    menu.setAttribute("aria-label", trigger.dataset.name || trigger.getAttribute("aria-label"));
     const options = [...select.options].filter(option => !option.disabled);
     if (!options.length) return;
     let group = null;
@@ -84,9 +87,9 @@ window.InlineSelect = (() => {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "inline-select-trigger";
-    // Its name for a screen reader: the select's own, its field's label, else the app's word for it.
-    trigger.setAttribute("aria-label", select.getAttribute("aria-label") || select.labels[0]?.textContent ||
-      select.closest(".setting-field")?.querySelector("label")?.textContent?.trim() || api.fallbackLabel);
+    // Its name for a screen reader: the select's own, its field's label (without the mark that it was changed), else the app's word for it.
+    const label = select.labels[0] || select.closest(".setting-field")?.querySelector("label");
+    trigger.dataset.name = select.getAttribute("aria-label") || (label?.querySelector("[data-label]") || label)?.textContent.trim() || api.fallbackLabel;
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.append(document.createTextNode(""), document.createElement("i"));

@@ -34,8 +34,11 @@ window.Transcript = (() => {
   }
   function markup(node, html) {
     if (node._markup !== html) {
+      // The focus stays on its button when the part it stands in is drawn anew (access.js).
+      const held = node !== document.activeElement && node.contains(document.activeElement) ? document.activeElement : null;
       node.innerHTML = html;
       node._markup = html;
+      if (held) window.Access?.again(held, node)?.focus({ preventScroll: true });
     }
   }
   function reconcile(parent, nodes) {
@@ -95,7 +98,7 @@ window.Transcript = (() => {
   /* A visual from the agent (a mockup, a diagram, a small chart): an HTML fragment drawn in the
      chat in the app's own colours, so it follows the theme, with the app's icons (data-icon) and
      sendPrompt(text), which puts the text into the message box for the user to send. */
-  const VISUAL_VARS = ["--bg", "--sidebar", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--hover",
+  const VISUAL_VARS = ["--bg", "--sidebar", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--field-line", "--hover",
     "--accent", "--accent-hover", "--accent-soft", "--on-accent", "--green", "--danger", "--warn", "--code",
     "--font-ui", "--font-serif", "--font-code", "--text-scale"];
   const VISUAL_STYLE = "html,body{margin:0;background:transparent}*{box-sizing:border-box}" +
@@ -103,7 +106,7 @@ window.Transcript = (() => {
     "h1,h2,h3,h4{font-weight:600;line-height:1.3;margin:0 0 .5em}p{margin:0 0 .6em}" +
     "button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}" +
     "button:hover{background:var(--hover)}" +
-    "input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}" +
+    "input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--field-line);border-radius:8px;padding:6px 10px}" +
     "input[type=range]{accent-color:var(--accent);padding:0;border:0;background:transparent}" +
     "a{color:var(--accent)}code{font-family:var(--font-code);font-size:.92em}" +
     "[data-icon]{display:inline-flex;align-items:center;vertical-align:-.15em}[data-icon] svg{width:1.1em;height:1.1em;stroke-width:1.8}";

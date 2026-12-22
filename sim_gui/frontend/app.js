@@ -97,6 +97,8 @@
   // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
   const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
   const dotted = (parts) => parts.filter(Boolean).map(apart).join(" · ");
+  // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
+  const access = Access.create({ t, icon: Icons.icon });
   // A string with its {places} filled in; a number is written as the language writes it.
   const filled = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
     text.replaceAll(`{${name}}`, () => typeof value === "number" ? value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: 2 }) : apart(value ?? "")), t(key));
@@ -257,7 +259,10 @@
     const scale = Math.max(0.7, Math.min(2, (Number(settings.ui_scale) || 100) / 100));
     document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
     document.documentElement.style.setProperty("--ui-zoom", String(scale));
+    access.sides(settings);
   }
+  // Settings seen at once while they are being chosen, before they are saved.
+  const SEEN_AT_ONCE = new Set(["theme", "theme_light", "theme_dark", "font_size", "ui_scale", ...access.SIDES]);
 
   /* The theme shown now: the one chosen or, following the system, the one picked for the
      system's light or dark look (Settings → Appearance). */
@@ -366,6 +371,9 @@
       all.forEach((link, index) => link.classList.toggle("folded", index < hide));
       more.hidden = !hide;
       more.querySelector(".sidebar-more-count").textContent = hide ? String(hide) : "";
+      grip.setAttribute("aria-valuemin", "1");
+      grip.setAttribute("aria-valuemax", String(all.length));
+      grip.setAttribute("aria-valuenow", String(shown()));
     }
     function fit() {
       const side = box.closest(".sidebar");
@@ -855,6 +863,7 @@
   }
   setInterval(renderSilent, 1000);
   function renderRunStatus() {
+    access.listen(state.current);
     const running = isRunning();
     // The turn is over, but its project's check still runs (Settings -> Experimental).
     const checking = running ? "" : answerChecks.running();
@@ -1099,14 +1108,13 @@
     } else {
       // Keep one element so a click during streaming is not lost to a rebuilt button.
       if (!target._indicator) {
-        setMarkup(target, `<button data-action="show-activity" class="context-indicator"><span class="context-ring"></span><span class="context-text"></span><span class="context-speed"></span></button>`);
+        setMarkup(target, `<button data-action="show-activity" class="context-indicator"><span class="context-ring"></span><span class="context-text"></span> <span class="context-speed"></span></button>`);
         target._indicator = target.firstElementChild;
       }
       const label = `${t("contextUsed")} · ${percent}% · ${t(exact ? "contextFromServer" : "contextEstimated")}`;
       const indicator = target._indicator;
       if (indicator.title !== label) {
         indicator.title = label;
-        indicator.setAttribute("aria-label", label);
         indicator.firstElementChild.style.setProperty("--fill", percent + "%");
         indicator.classList.toggle("warn", percent >= 80);
       }
@@ -1115,6 +1123,7 @@
       const speed = stats?.tps ? `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps)} ${t("tokenSecond")}` : "";
       if (indicator.children[1].textContent !== text) indicator.children[1].textContent = text;
       if (indicator.children[2].textContent !== speed) indicator.children[2].textContent = speed;
+      indicator.setAttribute("aria-label", `${text} ${speed}`.trim() + ". " + label);  // what is read on it, and what it means
     }
     renderPause();
     renderBackgroundChip();
@@ -1317,7 +1326,7 @@
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite,
-    subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
+    subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
@@ -1328,7 +1337,7 @@
   const chatAids = ChatAids.create({ state, t, escape, icon, rpc, redraw: () => renderConversation() });
   const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber, plural,
     openTurn: async (chat, message) => {
-      closeModal();
+      closeModal(true);
       if (state.current?.id !== chat) await selectSession(chat);
       if (message) setTimeout(() => revealMessage(message), 80);
     } });
@@ -1665,9 +1674,12 @@
       const pins = chatAids.ordered(tabs.filter((tab) => tab.side === side && !TOOL_TABS.has(tab.key)).sort((a, b) => order(a.key) - order(b.key)));
       return (side === "left" ? [...tools, ...pins] : [...pins, ...tools]).map((tab) => tab.html).join("");
     };
+    const held = document.activeElement?.closest(".agent-tab");
     setMarkup($("#tabs-left"), zone("left"));
     setMarkup($("#agent-tabs"), chatAids.ordered(tabs.filter((tab) => !tab.side)).map((tab) => tab.html).join(""));
     setMarkup($("#tabs-right"), zone("right"));
+    // The tab that had the focus was closed: the focus goes to the chat's own tab, not to nowhere.
+    if (held && !held.isConnected && document.activeElement === document.body) $("#code-tab").focus();
     chatAids.bindDrag((order) => rpc("save_settings", { tab_order: order }).then((settings) => {
       state.settings = settings;
       renderAgentTray();
@@ -1690,7 +1702,7 @@
       : key.startsWith("agent:") ? "agent-tab-close" : "";
     const agent = key.startsWith("agent:") ? tab.querySelector('[data-action="agent-tab"]')?.dataset.id || "" : "";
     if (agent && state.settings.split_view !== false)
-      html += `<button class="menu-item" data-action="split-agent" data-id="${escape(agent)}">${icon("panel-right")}<span>${escape(t("splitOpen"))}</span></button>`;
+      html += `<button class="menu-item" data-action="split-agent" data-id="${escape(agent)}">${icon("panel-" + access.side("split_side"))}<span>${escape(t("splitOpen"))}</span></button>`;
     if (close)
       html += `<div class="menu-separator"></div><button class="menu-item" data-action="${close}"${agent ? ` data-id="${escape(agent)}"` : ""}>${icon("close")}<span>${escape(t("close"))}</span></button>`;
     popover(tab, html, event);
@@ -2682,14 +2694,12 @@
     target.classList.remove("hidden");
     // The button it opened from: a second click there closes it.
     target._anchor = point ? null : anchor;
-    const screen = point ? { left: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
+    const screen = point ? { left: point.clientX, right: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
     // In the page's pixels, whatever the interface's scale (UiZoom).
-    const box = { left: UiZoom.page(screen.left), top: UiZoom.page(screen.top), bottom: UiZoom.page(screen.bottom) };
-    target.style.left =
-      Math.min(
-        UiZoom.page(window.innerWidth) - target.offsetWidth - 16,
-        Math.max(10, box.left),
-      ) + "px";
+    const box = { left: UiZoom.page(screen.left), right: UiZoom.page(screen.right), top: UiZoom.page(screen.top), bottom: UiZoom.page(screen.bottom) };
+    // From its button or the pointer toward the side chosen in Settings -> Accessibility.
+    const from = access.side("menu_side") === "left" ? box.right - target.offsetWidth : box.left;
+    target.style.left = Math.min(UiZoom.page(window.innerWidth) - target.offsetWidth - 16, Math.max(10, from)) + "px";
     // Held by the edge next to its button: what the menu gets later (a list of models that came in
     // after it opened, a filter typed into it) grows it away from the button, never past the window.
     const high = UiZoom.page(window.innerHeight), above = box.top > high / 2;
@@ -2741,12 +2751,12 @@
           toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
           // What the research is for: the profile, chosen here or in Settings -> Deep research.
           (mode.researching
-            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
+            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu" role="menuitem">${icon("layers")}` +
               `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
             : "") +
           `<div class="menu-separator"></div>`
         : "") +
-      `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
+      `<button class="menu-item mode-prompts" data-action="prompt-menu" role="menuitem">${icon("quote")}` +
       `<span>${escape(t("prompts"))}<small>${escape(mode.role ? mode.role.name : t("noSystemPrompt"))}</small></span>${icon("chevron-right")}</button></div>`);
   }
   const modeMenuOpen = () => !!$("#popover:not(.hidden) .mode-menu");
@@ -2840,7 +2850,7 @@
     if (state.settings.answer_check && state.current && session.id === state.current.id && !session.temporary)
       menu.push(["check-open", "shield", t("checkMenu")]);
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
-      menu.splice(1, 0, ["split-open", "panel-right", t("splitOpen")]);
+      menu.splice(1, 0, ["split-open", "panel-" + access.side("split_side"), t("splitOpen")]);
     popover(anchor, menu.map(([action, ic, label]) =>
       `<button class="menu-item" data-action="${action}" data-id="${escape(session.id)}">${icon(ic)}<span>${escape(label)}</span></button>`).join("") +
       (moves.length ? `<div class="menu-separator"></div><div class="menu-label">${escape(t("moveToWorkspace"))}</div>${moves.join("")}` : "") +
@@ -3407,7 +3417,8 @@
     dialog.querySelector('[data-action="settings-keep"]').focus();
   }
 
-  function closeModal() {
+  /* toPrompt: what was chosen in the window leads to the chat. Else the focus goes back to what opened it (access.js). */
+  function closeModal(toPrompt = false) {
     InlineSelect.close();
     closePopover();
     if (state.settingsDraft) {
@@ -3415,7 +3426,7 @@
       applyTheme();
     }
     $("#modal-root").replaceChildren();
-    $("#prompt").focus();
+    access.follow(toPrompt);
   }
 
   /* What one turn changed with the file tools; it can be put back (with every later turn). */
@@ -3539,7 +3550,7 @@
       ["bookmark", t("bookmarksAll"), "", () => bookmarksDialog("all")],
       chat && ["bookmark", t("bookmarksChat"), "", () => bookmarksDialog("chat")],
       ["panel-left", t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
-      ["panel-right", t("shortcutDetails"), key("details"), () => toggleDetails()],
+      ["panel-" + access.side("details"), t("shortcutDetails"), key("details"), () => toggleDetails()],
       chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
       chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
       ["plan", t(chatMode().planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
@@ -3730,7 +3741,7 @@
 
   /* Open the chat of a search hit and bring its message into view. */
   async function showSearchHit(data) {
-    closeModal();
+    closeModal(true);
     if (state.current?.id !== data.id) await selectSession(data.id);
     if (data.agent) {
       state.closedAgents.delete(data.agent);
@@ -4123,6 +4134,22 @@
     });
   }
 
+  /* Settings -> Accessibility: the sides of the window, turned all at once by one switch or chosen one by one. */
+  function sidesSection() {
+    return `<div class="setting-toggle"><span><strong data-label>${escape(t("leftHanded"))}</strong><small data-help>${escape(t("leftHandedHelp"))}</small></span>` +
+      `<input class="switch" type="checkbox" id="left-handed" aria-label="${escape(t("leftHanded"))}"></div>` +
+      `<div class="field-pair">` + field("sidebar_side", "sidebarSide", "sidebarSideHelp", access.choices()) + field("tab_close_side", "tabCloseSide", "", access.choices()) + `</div>` +
+      `<div class="field-pair">` + field("split_side", "splitSide", "", access.choices()) + field("menu_side", "menuSide", "", access.choices(t("menuToLeft"), t("menuToRight"))) + `</div>` +
+      `<p class="settings-description">${escape(t("leftHandedMouse"))}</p>`;
+  }
+  function leftHanded(on) {
+    captureSettings();
+    Object.assign(state.settingsDraft, access.turned(on));
+    renderSettings();
+    $("#left-handed")?.focus();
+    applyTheme(state.settingsDraft);
+  }
+
   /* Settings -> Appearance: where the browser and changes tabs stand, and the pinned tabs. */
   function tabsSection() {
     const sides = [["left", t("tabSideLeft")], ["right", t("tabSideRight")]];
@@ -4319,7 +4346,7 @@
 
   // In groups, so seventeen pages stay easy to find; "About" sits at the bottom on its own.
   const SETTINGS_GROUPS = [
-    ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
+    ["app", [["general", "settings"], ["appearance", "palette"], ["accessibility", "access"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "keyboard"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
     ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["bounty", "target"],
@@ -4355,6 +4382,7 @@
     if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
     $("#settings-main").innerHTML = settingsPage(state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
+    access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
     if (state.settingsTab === "generation") {
       renderSamplingState();
@@ -4522,6 +4550,9 @@
           toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp") +
           toggle("desktop_notification_sound", "desktopNotificationSound", "desktopNotificationSoundHelp") +
           `<div style="height:12px"></div><button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>`;
+        break;
+      case "accessibility":
+        html += `<p class="settings-description">${escape(t("accessibilityHelp"))}</p>` + sidesSection();
         break;
       case "appearance":
         html +=
@@ -5676,7 +5707,7 @@
           searchModal();
           break;
         case "search-select":
-          closeModal();
+          closeModal(true);
           await selectSession(button.dataset.id);
           break;
         case "search-hit":
@@ -6012,7 +6043,7 @@
           const main = $("#settings-main"), top = main.scrollTop;
           renderSettings();
           main.scrollTop = top;
-          if (["theme", "theme_light", "theme_dark", "font_size", "ui_scale"].includes(key)) applyTheme(state.settingsDraft);
+          if (SEEN_AT_ONCE.has(key)) applyTheme(state.settingsDraft);
           toast(t("settingResetDone"));
           break;
         }
@@ -6255,6 +6286,7 @@
     }
     // An experiment's switch shows or hides its settings.
     if (event.target.id === "theme-follow-system") themeFollow(event.target.checked);
+    if (event.target.id === "left-handed") leftHanded(event.target.checked);
     if (event.target.dataset?.experimentSwitch) {
       captureSettings();
       renderSettings();
@@ -6325,8 +6357,8 @@
     if (event.target.dataset.setting && state.settingsDraft) {
       captureSettings();
       if (event.target.dataset.setting === "theme") themeChosen(state.settingsDraft, event.target.value);
-      if (["theme", "theme_light", "theme_dark", "font_size", "ui_scale"].includes(event.target.dataset.setting))
-        applyTheme(state.settingsDraft);
+      if (SEEN_AT_ONCE.has(event.target.dataset.setting)) applyTheme(state.settingsDraft);
+      access.mark(state.settingsDraft);
     }
     controls.changed(event);
     channelsPage.changed(event.target);
@@ -6523,24 +6555,6 @@
     }
   });
 
-  $("#resize-handle").addEventListener("pointerdown", (event) => {
-    const start = event.clientX,
-      width = $("#details").offsetWidth;
-    const move = (e) =>
-      document.documentElement.style.setProperty(
-        "--details-width",
-        Math.max(
-          290,
-          Math.min(UiZoom.page(window.innerWidth) * 0.55, width + UiZoom.page(start - e.clientX)),
-        ) + "px",
-      );
-    const stop = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", stop);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", stop);
-  });
   // The system turns light or dark: the theme for that look, the one being chosen while Settings is open.
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () =>
     applyTheme($(".settings-modal") && state.settingsDraft ? state.settingsDraft : state.settings),

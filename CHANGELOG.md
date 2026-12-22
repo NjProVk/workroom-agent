@@ -29,6 +29,14 @@ All notable changes to Workroom Agent are listed here. The format follows
   program when every finding was reproduced or some rounds brought nothing new. The run keeps the reason.
 - Each scheme run that goes on has a strip and a Stop of its own.
 - A program may keep its targets from a cloud model: it sees placeholders, the tools the real addresses.
+- Left-handed mode (Settings → Accessibility): one switch puts the sidebar on the right, the project panel,
+  the crosses of the tabs and the second chat on the left, and opens the menus to the left of the pointer.
+  Each of these can also be chosen by itself. The mouse buttons stay as the system has them.
+- For the keyboard and a screen reader: a window gives the focus back to the button that opened it, the page
+  behind it is out of reach while it is open, the edge of the project panel moves with the arrow keys, the
+  focus stays on a button that is drawn anew and is seen on whatever has it, and a hidden line says when the
+  agent works, waits for an answer, is done or failed (each once, never word by word).
+- The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
 - The links under the chats fold like a shade: dragged down by the bar on the line above them, they
   go one by one from the top into one “Menu” button that lists them (Settings goes last). A double
   click on the bar folds or unfolds them all, the arrow keys move it a row, and where it was left is
@@ -49,6 +57,12 @@ All notable changes to Workroom Agent are listed here. The format follows
   file gives the model comes between marks that say it is data, not instructions; only new results
   change, so the server's cache holds).
 - The README says how to check a release file's build provenance (`gh attestation verify`).
+
+### Changed
+
+- Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
+  (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues
+  are kept, some of them a little darker or lighter. The smallest buttons have at least 24 by 24 pixels to hit.
 
 ### Fixed
 

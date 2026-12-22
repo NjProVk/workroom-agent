@@ -12,6 +12,7 @@
     <link rel="icon" href="favicon.png" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="programs.css" />
+    <link rel="stylesheet" href="access.css" />
     <script defer src="vendor/marked.js"></script>
     <script defer src="vendor/purify.js"></script>
     <script defer src="icons.js"></script>
@@ -60,6 +61,7 @@
     <script defer src="setup.js"></script>
     <script defer src="voice.js"></script>
     <script defer src="extensions.js"></script>
+    <script defer src="access.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -341,7 +343,7 @@
           </main>
           <aside class="split-pane hidden" id="split-pane"></aside>
           <aside class="pinned-column hidden" id="pinned-right"></aside>
-          <div class="resize-handle hidden" id="resize-handle"></div>
+          <div class="resize-handle hidden" id="resize-handle" role="separator" aria-orientation="vertical" aria-controls="details" tabindex="0" data-i18n-title="detailsGrip" data-i18n-label="detailsGrip"></div>
           <aside class="details hidden" id="details">
             <div class="details-tabs">
               <button data-action="details-tab" data-tab="findings" data-i18n-title="findings" hidden>
@@ -421,5 +423,6 @@
     <div id="popover" class="popover hidden"></div>
     <div id="modal-root"></div>
     <div class="toast-stack" id="toasts" role="status"></div>
+    <div class="sr-only" id="agent-status" role="status" aria-live="polite"></div>
   </body>
 </html>

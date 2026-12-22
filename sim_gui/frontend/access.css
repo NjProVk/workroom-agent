@@ -1,0 +1,79 @@
+/* For whoever sees less, works from the keyboard or holds the mouse in the left hand. Loaded after the other sheets. */
+
+/* What a screen reader hears of the agent's state (access.js); at the top, or it would make the page a line longer. */
+#agent-status { inset-block-start: 0; inset-inline-start: 0; }
+
+/* The focus is seen on whatever has it, not only on buttons and links --------------------------------------------------- */
+:is(input:is([type="checkbox"], [type="radio"], [type="range"]), summary, select, [tabindex="0"]:not(textarea, input, .resize-handle, .settings-splitter, .scheme-splitter, .sidebar-grip)):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Targets: 24 by 24 to hit (WCAG 2.5.8), however small the picture on them ------------------------------------------- */
+.tab-close { width: 24px; height: 24px; margin-inline: -2px -4px; border-radius: 5px; }
+.topbar-project, .context-indicator, .tab-button { min-height: 24px; }
+.link-button[data-action="setting-reset"] { min-height: 24px; margin-block: -5px; }
+.settings-search { padding-block: 0; }
+.settings-search input { min-height: 31px; }
+.search-header input { min-height: 28px; margin-block: -4px; }
+.scheme-segments.small span { padding-block: 5px; }
+/* The side panel's edge is taken hold of a little inside the panel too, never over the chat's scrollbar. */
+.resize-handle { position: relative; }
+.resize-handle::after { content: ""; position: absolute; inset-block: 0; inset-inline: 0 -8px; }
+
+/* The sides of the window (Settings -> Accessibility): said as start and end, so a page read from right to left turns round
+   as a whole, and a left-handed one is its mirror again ------------------------------------------------------------------ */
+:root[data-sidebar="end"] .app-shell { flex-direction: row-reverse; }
+:root[data-sidebar="end"] .sidebar { border-inline-end: 0; border-inline-start: 1px solid var(--line); }
+:root[data-sidebar="end"] .sidebar-hidden .sidebar-reopen { margin-inline-end: 0; }
+/* The project panel across from the sidebar, its edge between it and the chat. */
+.workspace-body > #pinned-left { order: -2; }
+:root[data-sidebar="end"] .workspace-body > .details { order: -4; border-inline-start: 0; border-inline-end: 1px solid var(--panel-divider, var(--line)); }
+:root[data-sidebar="end"] .workspace-body > .resize-handle { order: -3; margin-inline: -2px 0; }
+:root[data-sidebar="end"] .resize-handle::after { inset-inline: -8px 0; }
+@container app (max-width: 900px) {
+  :root[data-sidebar="end"] .workspace-body > .details { inset-inline: 0 auto; box-shadow: 14px 0 32px rgba(15, 23, 42, 0.18); }
+}
+@container app (max-width: 1260px) {
+  :root[data-sidebar="end"] .workspace-body:has(> .split-pane:not(.hidden)) > .details { inset-inline: 0 auto; box-shadow: 14px 0 32px rgba(15, 23, 42, 0.18); }
+}
+:root[data-split="start"] .workspace-body > .split-pane { order: -1; border-inline-start: 0; border-inline-end: 1px solid var(--line); }
+:root[data-tab-close="start"] .tab-close { order: -1; margin-inline: -4px -2px; }
+/* The one switch of the left-handed mode, when only some of the sides are turned. */
+.switch:indeterminate { background: color-mix(in srgb, var(--accent) 45%, var(--field-line)); }
+.switch:indeterminate:before { inset-inline-start: 9px; }
+
+/* The system asks for more contrast: every text at 7:1, and every line seen -------------------------------------------- */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: color-mix(in srgb, var(--ink) 88%, var(--bg)) !important;
+    --subtle: color-mix(in srgb, var(--ink) 80%, var(--bg)) !important;
+    --line: color-mix(in srgb, var(--ink) 42%, var(--bg)) !important;
+    --field-line: color-mix(in srgb, var(--ink) 75%, var(--bg)) !important;
+  }
+  /* The app's own light theme; a theme of the user's keeps the accent it names. */
+  :root[data-theme="light"]:not([style*="--accent:"]) { --accent: #07594f; --accent-hover: #054039; --green: #25583a; --danger: #8c332d; --warn: #8c3421; }
+  :root[data-theme="dark"]:not([style*="--accent:"]) { --danger: #eba39d; --warn: #f0a08e; }
+  button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline-width: 3px; }
+}
+
+/* The system's own colours (Windows contrast themes): it paints text, grounds and edges itself and takes shadows and
+   pictures away. What was told by a ground alone is told by an edge here, or keeps a colour of the system's. */
+@media (forced-colors: active) {
+  :is(button, .session-row, .workspace-row, .theme-row, .profile-row, .palette-row, .scheme-block, .agent-chip, .preset-chip):is(.active, .selected),
+  [role="option"][aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .surface-tab.active::after, .details-tabs button.active::after { forced-color-adjust: none; background: Highlight; }
+  .switch, .mode-switch { forced-color-adjust: none; border: 1px solid ButtonText; background: Canvas; }
+  .switch::before, .mode-switch::before { background: ButtonText; margin: -1px; }
+  .switch:checked, .mode-switch.on { border-color: Highlight; background: Highlight; }
+  .switch:checked::before, .mode-switch.on::before { background: HighlightText; }
+  .switch:disabled { border-color: GrayText; }
+  .context-ring { forced-color-adjust: none; background: conic-gradient(Highlight var(--fill), GrayText 0); }
+  :is(.status-dot, .tiny-dot, .mcp-dot, .subagent-live-dot, .background-dot, .scheme-dot, .bounty-machine em i) { forced-color-adjust: none; background: CanvasText; }
+  :is(.mcp-dot.failed, .background-row:is(.error, .timeout) .background-dot) { border: 2px solid CanvasText; background: Canvas; }
+  .resize-handle:is(:hover, :focus-visible), .settings-splitter:is(:hover, :focus-visible) { forced-color-adjust: none; background: Highlight; }
+  .sidebar-grip::after { forced-color-adjust: none; background: ButtonText; }
+  .param-range::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(to right, Highlight var(--fill, 50%), ButtonText var(--fill, 50%)); }
+  .send-button { border: 1px solid ButtonText; }
+  .icon-button:hover, .menu-item:hover { outline: 1px solid ButtonText; outline-offset: -1px; }
+}
