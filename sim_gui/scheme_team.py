@@ -249,7 +249,7 @@ class TeamRunner:
         session = self.bridge.store.create(run["project"], self.runner.settings.public())
         session.update(title=f"{block['name']} · {run['scheme']['name']}", parent_id=run["chat"],
                        workspace_id=parent.get("workspace_id", ""), scheme_block=block["id"],
-                       overrides=self.overrides(run, block))
+                       overrides=self.overrides(run, block), **({"program_part": block["program"]} if block.get("program") else {}))
         self.bridge.sessions[session["id"]] = session
         slot["chat"] = run["chats"][block["id"]] = session["id"]
         self.runner.by_chat[session["id"]] = run["id"]
@@ -258,6 +258,7 @@ class TeamRunner:
     def deliver(self, run: dict, block: dict, text: str):
         """A turn of the block with this message (the block is free)."""
         chat = self.chat_of(run, block)
+        run["visits"][block["id"]] = run["visits"].get(block["id"], 0) + 1
         scheme = run["scheme"]
         try:
             self.bridge.send_message({"id": chat, "text": text, "system_prompt": self.system(run, block),
@@ -358,6 +359,8 @@ class TeamRunner:
         """A free block takes the first message of its queue."""
         team = run["team"]
         slot = team["blocks"][block["id"]]
+        if any(team["requests"][key]["status"] == "queued" for key in slot["queue"]) and self.runner.held(run, block, lambda: self.held_message(run, block)):
+            return
         while slot["queue"]:
             request = team["requests"][slot["queue"].pop(0)]
             if request["status"] != "queued":
@@ -373,6 +376,12 @@ class TeamRunner:
                 self.reply(request["caller_chat"], request["reply"], {"error": f"{block['name']} could not start."})
                 continue
             return
+
+    def held_message(self, run: dict, block: dict):
+        """A message that waited for a target to rest: taken now, unless the block has work again."""
+        slot = run["team"]["blocks"][block["id"]]
+        if not slot["request"] and not self.busy(slot["chat"]):
+            self.next_message(run, block)
 
     def cancel(self, run: dict, chat: str, identifier: str):
         """The wait of a stopped turn: its message leaves the queue, or the work on it stops."""
@@ -569,7 +578,7 @@ class TeamRunner:
     def run_cost(self, run: dict) -> float | None:
         """What the run's chats cost so far (the prices OpenRouter gives); None with no price at all."""
         total, priced = 0.0, False
-        for chat in run["chats"].values():
+        for chat in [*run["chats"].values(), *run["old_chats"]]:
             for message in (self.bridge.sessions.get(chat) or {}).get("messages") or []:
                 cost = (message.get("usage") or {}).get("cost") if message.get("role") == "assistant" else None
                 if isinstance(cost, (int, float)):
@@ -577,11 +586,14 @@ class TeamRunner:
         return round(total, 6) if priced else None
 
     def over_budget(self, run: dict) -> bool:
-        limit = run["scheme"].get("cost_limit") or 0
+        limit, minutes = run["scheme"].get("cost_limit") or 0, self.runner.loop(run)["minutes"]
         cost = self.run_cost(run) if limit else None
-        if cost is None or cost <= limit:
+        if cost is not None and cost > limit:
+            self.stop(run, f"cost limit ${limit:g}")
+        elif minutes and self.runner.worked(run) >= minutes * 60:
+            self.stop(run, f"time limit {minutes} min")
+        else:
             return False
-        self.stop(run, f"cost limit ${limit:g}")
         return True
 
     def stop(self, run: dict, reason: str = ""):
@@ -711,7 +723,8 @@ class TeamRunner:
         session.update(title=f"{helper['name']} #{row['number']} · {block['name']}",
                        parent_id=block_chat if helper["kind"] == "subsession" else "",
                        workspace_id=parent.get("workspace_id", ""), scheme_helper=row["id"],
-                       overrides=helper_overrides(self.runner, block, helper))
+                       overrides=helper_overrides(self.runner, block, helper),
+                       **({"program_part": block["program"]} if block.get("program") else {}))
         if helper["kind"] == "session":
             session["description"] = ("\u21b3 " + ((self.bridge.sessions.get(block_chat) or {}).get("title") or block["name"]))[:120]
         self.bridge.sessions[session["id"]] = session

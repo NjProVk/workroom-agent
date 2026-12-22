@@ -16,7 +16,9 @@ its answer with a handoff the runner reads:
     <handoff>{"confident": true, "route": "Reviewer", "output": "..."}</handoff>
 
 and the main block with {"done": true} or {"done": false, "back_to": "Coder", "context": "keep",
-"feedback": "..."}. A step limit stops a scheme that would go round for ever.
+"feedback": "..."}. A step limit stops a scheme that would go round for ever. A round is over when work
+goes back to a block that worked in it; the scheme may say after how many the loop ends, or by what else
+(clean_loop), and then the work goes on past the loop with what there is.
 """
 from __future__ import annotations
 
@@ -28,9 +30,10 @@ import uuid
 from copy import deepcopy
 from pathlib import Path
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QTimer
 
 from .scheme_team import EVENTS as TEAM_EVENTS, TEAM_OFF, TEAM_TOOLS, TeamRunner, clean_helpers, clean_money
+from .services.programs import RuleProblem, clean_part
 from .services.store import apply_event
 
 TOOL_MODES = {"all", "read", "chosen", "none"}
@@ -41,6 +44,7 @@ CHECKED = {"always": "always", "confident": 'when you are sure of your part ("co
            "unsure": 'when you are not sure: something is missing, broken or unclear ("confident": false)'}
 MODES = {"", "default", "acceptEdits", "bypassPermissions", "plan"}
 GIT = {"none", "commit", "push"}
+LONG_HOLD = 600  # seconds: a pause of a target the user is told of
 NAME = re.compile(r"[\w .,()'&+/-]{1,40}")
 # A block's advanced settings: each one empty ("inherit") keeps the app's own.
 REASONING = {"", "off", "low", "medium", "high"}
@@ -85,6 +89,39 @@ def clean_advanced(raw, block_name: str) -> dict:
             raise ValueError(f"Block {block_name}: {key} is {low}–{high}")
         result[key] = number
     return result
+
+
+# Why a loop ended, as the block after it reads that; the user reads it in their language (schemeLoop_…).
+LOOP_ENDS = {"repeated": "every finding was reproduced", "quiet": "{limit} rounds in a row brought nothing new", "rounds": "all {limit} rounds are used",
+             "minutes": "{limit} minutes of work are over", "cost": "${limit} are spent"}
+
+
+def clean_loop(raw) -> dict:
+    """When going round ends: after "rounds" (0: only the scheme's step limit counts), when the run's
+    findings were all "repeated", after "quiet" rounds in a row that brought nothing new, after "minutes"
+    of work, or when "cost" dollars are spent (0: no such limit). The two about findings are None until the
+    user says; a scheme under a security program has them then, no other scheme has findings."""
+    raw = raw if isinstance(raw, dict) else {}
+
+    def whole(key, most):
+        try:
+            return max(0, min(most, int(float(raw.get(key) or 0))))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+    return {"rounds": whole("rounds", 100), "repeated": None if raw.get("repeated") is None else bool(raw["repeated"]),
+            "quiet": None if raw.get("quiet") is None else whole("quiet", 20), "minutes": whole("minutes", 10080), "cost": clean_money(raw.get("cost"))}
+
+
+def clean_block_part(raw, block_name: str) -> dict | None:
+    """What a block has of the security program of the scheme's folder, None for all of it."""
+    try:
+        return clean_part(raw)
+    except RuleProblem as exc:
+        raise ValueError(f'Block {block_name}: "{exc.text}" is not a target it can have') from None
+    except ValueError:
+        raise ValueError(f"Block {block_name}: one of its machines has a name no machine can have") from None
+
+
 HANDOFF = re.compile(r"<handoff>\s*(.*?)\s*</handoff>", re.S | re.I)
 
 
@@ -117,6 +154,8 @@ def clean_scheme(raw: dict) -> dict:
             "tool_list": [str(item) for item in (row.get("tool_list") or []) if str(item).isidentifier()][:200],
             "mcp": bool(row.get("mcp")), "subagents": bool(row.get("subagents")), "model": str(row.get("model") or "")[:200],
             "permission_mode": mode, "advanced": clean_advanced(row.get("advanced"), block_name),
+            # Settings -> Bug bounty: its part of the program of the scheme's folder, never more than that has.
+            "program": clean_block_part(row.get("program"), block_name),
             # Its questions: to the block that handed it the work first (the user when that one does
             # not know), or straight to the user.
             "asks": "user" if row.get("asks") == "user" else "sender",
@@ -175,7 +214,7 @@ def clean_scheme(raw: dict) -> dict:
         "max_turns": max(1, min(500, turns)) if turns > 0 else 60, "cost_limit": clean_money(raw.get("cost_limit")),
         "project": str(Path(project).expanduser().resolve()) if project else "",
         "done_when": str(raw.get("done_when") or "")[:5000],
-        "max_steps": max(1, min(100, int(raw.get("max_steps") or 20))),
+        "max_steps": max(1, min(100, int(raw.get("max_steps") or 20))), "loop": clean_loop(raw.get("loop")),
         "permission_mode": str(raw.get("permission_mode") or "acceptEdits") if str(raw.get("permission_mode") or "acceptEdits") in MODES - {""} else "acceptEdits",
         "close_engines": bool(raw.get("close_engines", True)),
         # Runs with nobody at the computer (at night, from a webhook): no question waits for the user;
@@ -266,10 +305,120 @@ class SchemeRunner(QObject):
     def run_view(self, run: dict) -> dict:
         return {**{key: run[key] for key in ("id", "scheme_id", "name", "task", "status", "chat", "steps", "started",
                                              "finished", "result", "reason", "current_block")},
+                # What it waits for: a card of a block's chat, or a target of the security program that is left alone for a while.
+                "waits": self.waits(run), "hold": max(run["holds"].values(), key=lambda hold: hold["seconds"], default=None),
+                # A chain: which round it is, of how many, and why it goes round no more.
+                "loop": {"round": run["round"], "rounds": self.loop(run)["rounds"], "why": (run["loop_end"] or {}).get("why", "")},
                 # A block asking the one before it, while that one answers.
                 "asking": ", ".join(f'{row["asker"]} → {row["answerer"]}' for row in (run.get("consults") or {}).values()),
                 # A team: who works, who waits for whom, the helpers at work (sim_gui/scheme_team.py).
                 **({"team": self.team.view(run)} if run.get("team") is not None else {})}
+
+    def waits(self, run: dict) -> dict | None:
+        """The card in one of its chats that the run waits for."""
+        for chat in run["chats"].values() if run["status"] == "running" else ():
+            session = self.bridge.sessions.get(chat) or {}
+            if session.get("status") == "waiting" and session.get("question"):
+                return {"block": self.where(chat).get("block", ""), "chat": chat, "kind": session["question"].get("kind")}
+        return None
+
+    def where(self, chat: str) -> dict:
+        """The place of a chat in a run that goes on, as a security program's cards and journal name it:
+        {"run", "scheme", "block", "round"}; {} for any other chat. Asked from the relay's thread too."""
+        run = self.runs.get(self.by_chat.get(chat, ""))
+        if run is None:
+            return {}
+        key = next((key for key, value in list(run["chats"].items()) if value == chat), "")
+        helper = (run.get("team") or {}).get("helpers", {}).get(key.partition(":")[2]) if key.startswith("helper:") else None
+        block = self.block(run, helper["block"] if helper else key) or {}
+        name = f"{helper['name']} #{helper['number']} · {block.get('name', '')}" if helper else block.get("name", "")
+        return {"run": run["id"], "scheme": run["name"], "block": name,
+                "round": run["round"] if run.get("team") is None else run["visits"].get(block.get("id"), 1)}
+
+    def held(self, run: dict, block: dict, go) -> bool:
+        """Whether the run waits before this block starts: a target of its security program is left alone for
+        a while (it answers with errors, or asked for that). The whole scheme waits, not one block, and goes
+        on by itself: go()."""
+        hold = self.bridge.program_hub.paused(self.bridge.sessions.get(run["chat"]), block.get("program"))
+        self.rests(run, "hold", hold is not None)
+        if hold is None:
+            run["holds"].pop(block["id"], None)
+            return False
+        if not run["holds"]:
+            self.note(run, "schemeHeld", f"{hold['host']} · {hold['seconds']} s")
+            if hold["seconds"] >= LONG_HOLD:
+                self.bridge.channels.notify("workflow", f"Workroom Agent · {run['name']}", f"{self.settings.text('schemeHeld')} ({hold['host']}, "
+                                            f"{round(hold['seconds'] / 60)} min)", self.bridge.sessions.get(run["chat"]), "normal")
+        run["holds"][block["id"]] = hold
+        QTimer.singleShot(min(hold["seconds"], 5) * 1000, lambda: go() if run["status"] == "running" else None)
+        return True
+
+    # Rounds ------------------------------------------------------------------------------------
+    @staticmethod
+    def loop(run: dict) -> dict:
+        return run["scheme"].get("loop") or clean_loop(None)
+
+    @staticmethod
+    def rests(run: dict, what: str, on: bool):
+        """The run waits (for the user's answer to a card, for a target), or waits no more: no time of work."""
+        idle = run["idle"]
+        if on and what not in idle["by"]:
+            idle["by"].append(what)
+            idle["since"] = idle["since"] or time.time()
+        elif not on and what in idle["by"]:
+            idle["by"].remove(what)
+            if not idle["by"]:
+                idle["total"] += time.time() - idle["since"]
+                idle["since"] = None
+
+    def asked(self, chat: str, waits: bool):
+        """A card opened in one of its chats, or was answered (Bridge.receive)."""
+        run = self.runs.get(self.by_chat.get(chat, ""))
+        if run is not None:
+            self.rests(run, chat, waits)
+
+    @staticmethod
+    def worked(run: dict) -> float:
+        """The seconds the run has worked, without those it waited."""
+        now, idle = time.time(), run["idle"]
+        return now - run["started"] - idle["total"] - (now - idle["since"] if idle["since"] else 0)
+
+    def loop_over(self, run: dict) -> dict | None:
+        """Why the work goes round no more ({"why", "limit", "round"}), or None while it may."""
+        if run["loop_end"] is None:
+            loop, number = self.loop(run), run["round"]
+            # What its rounds brought, where a security program is in force: {"found", "repeated", "news": {round: how much}}.
+            told = self.bridge.program_hub.progress(self.bridge.sessions.get(run["chat"]), run["id"])
+            quiet = 2 if loop["quiet"] is None else loop["quiet"]
+            if told and loop["repeated"] is not False and told["found"] and told["repeated"] >= told["found"]:
+                why, limit = "repeated", 0
+            elif told and quiet and number >= quiet and not any(told["news"].get(row) for row in range(number - quiet + 1, number + 1)):
+                why, limit = "quiet", quiet
+            elif loop["rounds"] and number >= loop["rounds"]:
+                why, limit = "rounds", loop["rounds"]
+            elif loop["minutes"] and self.worked(run) >= loop["minutes"] * 60:
+                why, limit = "minutes", loop["minutes"]
+            elif loop["cost"] and (self.team.run_cost(run) or 0) >= loop["cost"]:
+                why, limit = "cost", loop["cost"]
+            else:
+                return None
+            run["loop_end"] = {"why": why, "limit": f"{limit:g}", "round": number}
+            self.note(run, "schemeLoopOver", self.loop_words(run))
+        return run["loop_end"]
+
+    def loop_words(self, run: dict) -> str:
+        end = run["loop_end"]
+        return (self.settings.text("schemeLoop_" + end["why"]).replace("{limit}", end["limit"]) + " · "
+                + self.settings.text("schemeLoopRound").replace("{number}", str(end["round"])))
+
+    def way_on(self, run: dict, block: dict, handoff: dict) -> dict | None:
+        """The block the work goes to past the loop: along the block's first line to one that did not work in
+        this round, a line whose condition holds before any other; else the main block."""
+        links = [link for link in run["scheme"]["links"] if link["from"] == block["id"] and link["to"] not in run["seen"]]
+        link = next((link for link in links if self.holds(run, link, handoff)), links[0] if links else None)
+        if link is not None:
+            return self.block(run, link["to"])
+        return next((row for row in run["scheme"]["blocks"] if row["main"] and row["id"] != block["id"] and row["id"] not in run["seen"]), None)
 
     def save(self, raw: dict) -> dict:
         scheme = clean_scheme(raw)
@@ -340,7 +489,10 @@ class SchemeRunner(QObject):
         run = {"id": run_id, "scheme_id": scheme["id"], "name": scheme["name"], "scheme": deepcopy(scheme), "task": task,
                "project": project, "status": "running", "chat": parent["id"], "steps": [], "started": time.time(),
                "finished": None, "result": "", "reason": "", "chats": {}, "inputs": {}, "visits": {}, "current": None,
-               "current_block": "", "origin": origin or {}, "title": title}
+               "current_block": "", "origin": origin or {}, "title": title,
+               # The round it is, the blocks that worked in it, and why the loop ended (loop_over); the chats
+               # that a new round replaced; what it waits for now, and how long it waited so far (rests).
+               "round": 1, "seen": [], "loop_end": None, "old_chats": [], "holds": {}, "idle": {"by": [], "since": None, "total": 0.0}}
         if scheme["after"].get("git") in {"commit", "push"}:
             from .webhooks import changed_files
             run["git_before"] = changed_files(project)  # already changed: the Git step leaves it out
@@ -474,23 +626,31 @@ class SchemeRunner(QObject):
 
     def run_block(self, run: dict, block: dict, incoming: str, feedback: str = "", fresh: bool = False, sender: str = ""):
         scheme = run["scheme"]
+        run.update(current=None, current_block=block["name"])  # no turn of the block before counts any more
+        if self.held(run, block, lambda: self.run_block(run, block, incoming, feedback, fresh, sender)):
+            return
         if len(run["steps"]) >= scheme["max_steps"]:
             self.finish(run, "failed", run.get("last_output", ""), f"step limit {scheme['max_steps']}")
             return
         visits = run["visits"][block["id"]] = run["visits"].get(block["id"], 0) + 1
-        if visits > max(3, scheme["max_steps"] // 2):
+        if visits > max(3, scheme["max_steps"] // 2) and not self.loop(run)["rounds"]:
             self.finish(run, "failed", run.get("last_output", ""), f"{block['name']} ran {visits - 1} times")
             return
+        if block["id"] in run["seen"]:
+            run["round"], run["seen"] = run["round"] + 1, []
+        run["seen"].append(block["id"])
         chat = None if fresh else run["chats"].get(block["id"])
         if chat is None or chat not in self.bridge.sessions:
             session = self.bridge.store.create(run["project"], self.settings.public())
             session.update(title=f"{block['name']} · {scheme['name']}", parent_id=run["chat"],
                            workspace_id=self.bridge.sessions[run["chat"]].get("workspace_id", ""),
-                           scheme_block=block["id"], overrides=self.overrides(block))
+                           scheme_block=block["id"], overrides=self.overrides(block),
+                           **({"program_part": block["program"]} if block.get("program") else {}))
             self.bridge.sessions[session["id"]] = session
             old = run["chats"].get(block["id"])
             if old:
                 self.by_chat.pop(old, None)
+                run["old_chats"].append(old)
             chat = run["chats"][block["id"]] = session["id"]
         self.by_chat[chat] = run["id"]
         run["inputs"].setdefault(block["id"], incoming)
@@ -501,6 +661,11 @@ class SchemeRunner(QObject):
         if incoming and incoming != run["task"]:
             label = "your earlier input" if checks else sender or "the previous block"
             parts.append(f"<input from={json.dumps(label)}>\n{incoming[:120000]}\n</input>")
+        end = run["loop_end"]
+        if end and not end.get("told"):
+            end["told"] = True
+            parts.append(f"[The loop before you ended after round {end['round']}: {LOOP_ENDS[end['why']].format(limit=end['limit'])}. "
+                         "Work with what there is.]")
         if feedback:
             source = "the checks" if checks else "the main block"
             parts.append(f"<feedback from={json.dumps(source)}>\n{feedback[:20000]}\n</feedback>")
@@ -653,12 +818,25 @@ class SchemeRunner(QObject):
             if target is None or target["id"] == block["id"]:
                 self.finish(run, "failed", output, "the main block did not call the task done and had no block to send it back to")
                 return
+            if target["id"] in run["seen"] and self.loop_over(run):
+                self.finish(run, "failed", output, self.loop_words(run))
+                return
             self.note(run, "schemeSentBack", f"{block['name']} → {target['name']}")
             handed[target["id"]] = block["id"]
             self.run_block(run, target, run["inputs"].get(target["id"], run["task"]), feedback,
                            fresh=handoff.get("context") == "fresh", sender=block["name"])
             return
         link = self.next_link(run, block, handoff)
+        if link is not None and link["to"] in run["seen"] and self.loop_over(run):
+            target = self.way_on(run, block, handoff)
+            if target is not None:
+                handed[target["id"]] = block["id"]
+                self.run_block(run, target, output, sender=block["name"])
+            elif run["loop_end"]["why"] in {"repeated", "quiet"}:  # it found what there is to find
+                self.complete(run, output, block)
+            else:
+                self.finish(run, "failed", output, self.loop_words(run))
+            return
         if link is not None:
             target = self.block(run, link["to"])
             handed[target["id"]] = block["id"]
@@ -684,8 +862,8 @@ class SchemeRunner(QObject):
 
         def failed(row):
             target = self.block(run, checks.get("on_fail") or "")
-            if target is None:
-                self.finish(run, "failed", output, f"check failed: {row['step']}")
+            if target is None or (target["id"] in run["seen"] and self.loop_over(run)):
+                self.finish(run, "failed", output, f"check failed: {row['step']}" + (f" · {self.loop_words(run)}" if target else ""))
                 return
             self.note(run, "schemeCheckFailed", f"{row['step']} → {target['name']}")
             feedback = (f"The scheme called the task done, but the check `{row['step']}` failed. Fix what it shows, "
@@ -728,18 +906,15 @@ class SchemeRunner(QObject):
 
     def next_link(self, run: dict, block: dict, handoff: dict) -> dict | None:
         """The first of the block's links whose condition holds, in the order they were drawn."""
-        output = handoff["output"].casefold()
-        route = str(handoff.get("route") or "").strip().casefold()
-        for link in run["scheme"]["links"]:
-            if link["from"] != block["id"]:
-                continue
-            kind = link["kind"]
-            if (kind == "always" or (kind == "confident" and handoff.get("confident"))
-                    or (kind == "unsure" and not handoff.get("confident"))
-                    or (kind == "contains" and link["text"].casefold() in output)
-                    or (kind == "decide" and route == self.block(run, link["to"])["name"].casefold())):
-                return link
-        return None
+        return next((link for link in run["scheme"]["links"] if link["from"] == block["id"] and self.holds(run, link, handoff)), None)
+
+    def holds(self, run: dict, link: dict, handoff: dict) -> bool:
+        """Whether the link's condition holds for this handoff."""
+        kind = link["kind"]
+        return (kind == "always" or (kind == "confident" and bool(handoff.get("confident")))
+                or (kind == "unsure" and not handoff.get("confident"))
+                or (kind == "contains" and link["text"].casefold() in handoff["output"].casefold())
+                or (kind == "decide" and str(handoff.get("route") or "").strip().casefold() == self.block(run, link["to"])["name"].casefold()))
 
     def note(self, run: dict, key: str, detail: str):
         parent = self.bridge.sessions.get(run["chat"])
@@ -750,7 +925,11 @@ class SchemeRunner(QObject):
     def finish(self, run: dict, status: str, result: str, reason: str = ""):
         if run["status"] != "running":
             return
+        if run["loop_end"] and not reason:
+            reason = self.loop_words(run)
+        run["holds"].clear()
         run.update(status=status, result=result, reason=reason, finished=time.time(), current_block="")
+        self.bridge.program_hub.run_over(run["id"])
         scheme = run["scheme"]
         parent = self.bridge.sessions.get(run["chat"])
         text = self.settings.text

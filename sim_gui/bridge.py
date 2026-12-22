@@ -3315,7 +3315,7 @@ class Bridge(QObject):
             child["temporary"] = True
         if source.get("mode"):
             child["mode"] = dict(source["mode"])
-        child.update({key: source[key] for key in ("program", "program_tools") if key in source})
+        child.update({key: source[key] for key in ("program", "program_tools", "program_part") if key in source})
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
                           if key in (source.get("stats") or {})}
         runtime, origin = self.settings.directory / "runtime" / child["id"], self.settings.directory / "runtime" / source["id"]
@@ -4155,6 +4155,7 @@ class Bridge(QObject):
             return
         if event["type"] == "worker_exit":
             stale_background(session)
+            self.program_hub.engine_gone(identifier)
         if event["type"] == "error" and NETWORK_ERROR.search(str(event.get("payload") or "")):
             self.network_failed[identifier] = str(event.get("payload") or "")[:300]
         if event["type"] == "question" and isinstance(event.get("payload"), dict):
@@ -4164,8 +4165,9 @@ class Bridge(QObject):
             elif event["payload"].get("kind") == "text" and timeout >= 60:
                 event["payload"]["deadline"] = time.time() + timeout
                 QTimer.singleShot(timeout * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_question(sid, qid))
-            elif event["payload"].get("kind") != "text" and self.unattended(identifier):
-                # An approval in a run nobody watches: denied after a while, so the run never hangs.
+            elif event["payload"].get("kind") not in {"text", "program"} and self.unattended(identifier):
+                # An approval in a run nobody watches: denied after a while, so the run never hangs. What
+                # goes past a security program's checks waits for the user, however long.
                 wait = int(self.settings.values.get("unattended_approval_timeout", 0) or 0)
                 if wait >= 60:
                     event["payload"]["deadline"] = time.time() + wait
@@ -4239,6 +4241,8 @@ class Bridge(QObject):
             # passes, or when the fixes it allows are spent.
             if not self.checks.begin(session):
                 self.turn_done(identifier)
+        if event["type"] in {"question", "question_resolved", "worker_exit"}:
+            self.schemes.asked(identifier, event["type"] == "question")  # a run's time is without what it waited
         if event["type"] == "question_resolved":
             self.queue.chat_resolved(identifier)
         if event["type"] == "question_resolved" and self.telegram_questions:

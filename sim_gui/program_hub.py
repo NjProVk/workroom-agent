@@ -82,11 +82,39 @@ class ProgramHub:
             session = self.bridge.sessions.get(session.get("parent_id") or "")
         return ""
 
+    def part_of(self, session) -> dict | None:
+        """What the chat has of the program: a scheme's block may have a part of it (schemes.py), and so has
+        whatever its agent opens. None: all of it."""
+        seen = set()
+        while session is not None and session.get("id") not in seen:
+            seen.add(session.get("id"))
+            if session.get("program_part"):
+                return session["program_part"]
+            session = self.bridge.sessions.get(session.get("parent_id") or "")
+        return None
+
     def ports(self, session, row) -> dict:
         """The chat's own ports on the relay, by who goes out there."""
         # A block's chat is titled "block · scheme" (schemes.py, scheme_team.py).
         block = str(session.get("title") or "").rsplit(" · ", 1)[0] if session.get("scheme_block") or session.get("scheme_helper") else ""
-        return RELAY.guard(self.desk, self.desk.seat(session["id"], row["id"], title=lambda: session.get("title") or "", block=block))
+        return RELAY.guard(self.desk, self.desk.seat(session["id"], row["id"], title=lambda: session.get("title") or "", block=block,
+                                                     part=self.part_of(session), work=lambda: self.bridge.schemes.where(session["id"])))
+
+    def paused(self, session, part=None) -> dict | None:
+        """The target of the chat's program that is left alone for a while now: {"host", "seconds"}."""
+        row = self.program_of(session) if session else None
+        return self.desk.paused(row["id"], part) if row else None
+
+    def progress(self, session, run) -> dict:
+        """What a run of a scheme has brought to the program so far: {} where no program is in force."""
+        return {}
+
+    def run_over(self, run):
+        """What the user allowed in a run of a scheme ends with it."""
+        self.desk.forget(run)
+
+    def engine_gone(self, sid):
+        self.desk.gone(sid)
 
     def rows(self, session, row) -> list[dict]:
         return proxies.for_program(self.ports(session, row), proxies.for_engine(self.values.get("proxies") or []))
@@ -105,8 +133,12 @@ class ProgramHub:
             options["program_tools"] = True
         if row is None:
             return options
+        # Kept with the chat: the one it came from may be deleted.
         if row["id"] and self.programs.of(session.get("project")) is None:
-            session["program"] = row["id"]  # kept with the chat: the one it came from may be deleted
+            session["program"] = row["id"]
+        part = self.part_of(session)
+        if part and not session.get("program_part"):
+            session["program_part"] = part
         options["program"] = {"id": row["id"]}
         options["proxies"] = self.rows(session, row)
         return options

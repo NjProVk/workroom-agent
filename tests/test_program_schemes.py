@@ -5,16 +5,22 @@ that is told."""
 from __future__ import annotations
 
 import asyncio
+import json
+import subprocess
 import time
 
+from PySide6.QtCore import QCoreApplication
 import pytest
 
 from sim_gui.engine.program_gate import ProgramGate
+from sim_gui.schemes import clean_scheme
 from sim_gui.services.program_desk import Refused
 from sim_gui.services.programs import RuleProblem, clean_part
 from test_program_desk import place  # noqa: F401 (fixture)
 from test_program_gate import Worker, call, chat, decision, mcp_tools  # noqa: F401 (fixtures)
+from test_program_hub import app, program, say, started  # noqa: F401 (fixture)
 from test_proxies import servers  # noqa: F401 (fixture)
+from test_qt_bridge import spin_until
 
 KALI, WEB = {"id": "m-0a1b2c3d", "name": "kali-vps"}, {"id": "m-ffffffff", "name": "web1"}
 
@@ -358,3 +364,274 @@ def test_only_one_block_asks_about_a_target_in_trouble(chat):  # noqa: F811
     assert "declined to go on" in refused and len(first.worker.asked) == 1
     refused, _result = call(second, "fetch", page)  # the no holds for the whole run
     assert "said not to go on" in refused and second.worker.asked == []
+
+
+# Schemes in the app ------------------------------------------------------------------------------------------------------
+def turn(bridge, chat, output="done", **handoff):
+    """A block's turn, answered at once."""
+    bridge.receive(chat, {"type": "content", "payload": "Work.\n<handoff>" + json.dumps({"confident": True, "output": output, **handoff}) + "</handoff>"})
+    bridge.receive(chat, {"type": "turn_finished"})
+
+
+API, FROM_KALI = {"targets": ["api.shop.test"]}, {"targets": ["api.shop.test"], "machines": ["kali-vps"], "here": False}
+
+
+def audit(bridge, **extra):
+    """A scheme with a loop in the program's folder, at work: its run."""
+    program(bridge, targets=["shop.test", "*.shop.test"], machines=[KALI])
+    saved = bridge.schemes.save({"name": "Shop audit", "project": str(bridge.shop), "blocks": [
+        {"id": "look", "name": "Look", "start": True}, {"id": "check", "name": "Check", "program": API}, {"id": "repeat", "name": "Repeat", "program": FROM_KALI},
+        {"id": "report", "name": "Report", "program": {"targets": []}}],
+        "links": [{"from": "look", "to": "check", "kind": "always"}, {"from": "check", "to": "repeat", "kind": "always"},
+                  {"from": "repeat", "to": "report", "kind": "confident"}, {"from": "repeat", "to": "check", "kind": "unsure", "context": "fresh"}], **extra})
+    return bridge.schemes.runs[bridge.schemes.start(saved["id"], "Look at the shop")["run"]]
+
+
+def test_a_block_keeps_its_part_of_the_program_in_the_scheme(app):  # noqa: F811
+    scheme = audit(app)["scheme"]
+    assert {block["name"]: block["program"] for block in scheme["blocks"]} == {
+        "Look": None, "Check": {**API, "machines": None, "here": True}, "Repeat": {**FROM_KALI, "machines": [{"id": "", "name": "kali-vps"}]},
+        "Report": {"targets": [], "machines": None, "here": True}}
+    for part, said in (({"targets": ["not an address"]}, 'Block Look: "not an address"'), ({"machines": ["all"]}, "Block Look: .*machine")):
+        with pytest.raises(ValueError, match=said):
+            app.schemes.save({"name": "Wrong", "blocks": [{"id": "look", "name": "Look", "program": part}]})
+
+
+def test_every_chat_of_a_block_is_held_to_its_part_in_every_round(app):  # noqa: F811
+    run, desk = audit(app), app.program_hub.desk
+    look = run["chats"]["look"]
+    assert desk.seats[look].part is None and desk.seats[look].work() == {"run": run["id"], "scheme": "Shop audit", "block": "Look", "round": 1}
+    turn(app, look)
+    check = run["chats"]["check"]
+    assert desk.seats[check].part["targets"] == ["api.shop.test"] and desk.seats[check].work()["block"] == "Check"
+    turn(app, check)
+    repeat = run["chats"]["repeat"]
+    assert desk.seats[repeat].part["machines"] == [{"id": "", "name": "kali-vps"}] and desk.seats[repeat].part["here"] is False
+    turn(app, repeat, confident=False)  # another round, in a new conversation
+    again = run["chats"]["check"]
+    assert again != check and desk.seats[again].part == desk.seats[check].part and desk.seats[again].work()["round"] == 2
+    # A session the block's agent opens in another folder, and a copy of the block's chat, have no more than the block.
+    child, _engine = started(app, app.other, parent_id=again)
+    assert desk.seats[child["id"]].part == desk.seats[again].part and desk.seats[child["id"]].program == desk.seats[again].program
+    copied = app.fork_session({"id": check, "message_id": app.sessions[check]["messages"][-1]["id"]})["session"]
+    say(app, copied)
+    assert desk.seats[copied["id"]].part["targets"] == ["api.shop.test"]
+    # The run is over: the chats are still theirs, but what was allowed in it is forgotten.
+    desk.group(desk.seats[again], {"id": "p"})
+    app.schemes.stop(run["id"])
+    assert run["id"] not in {key[1] for key in desk.groups} and desk.seats[again].work() == {}
+    app.sessions[again]["status"] = "idle"
+    say(app, app.sessions[again])
+    assert desk.seats[again].part["targets"] == ["api.shop.test"]
+
+
+def test_the_helpers_of_a_team_have_no_more_than_their_block(app):  # noqa: F811
+    program(app, targets=["*.shop.test"])
+    app.settings.values["scheme_team_mode"] = True
+    helpers = [{"id": kind, "name": kind.title(), "kind": kind} for kind in ("subsession", "session")]
+    saved = app.schemes.save({"name": "Team", "mode": "team", "project": str(app.shop), "blocks": [
+        {"id": "lead", "name": "Lead", "start": True}, {"id": "check", "name": "Check", "program": API, "helpers": helpers}],
+        "links": [{"from": "lead", "to": "check"}]})
+    run, desk = app.schemes.runs[app.schemes.start(saved["id"], "Look")["run"]], app.program_hub.desk
+    lead = run["team"]["blocks"]["lead"]["chat"]
+    app.receive(lead, {"type": "team_ask", "payload": {"id": "q1", "block": "Check", "message": "Look at the API"}})
+    check = run["team"]["blocks"]["check"]["chat"]
+    for kind in ("subsession", "session"):
+        app.receive(check, {"type": "team_helper", "payload": {"id": kind, "helper": kind, "task": "One page"}})
+    chats = [row["chat"] for row in run["team"]["helpers"].values()]
+    assert len(chats) == 2 and all(desk.seats[chat].part["targets"] == ["api.shop.test"] for chat in (check, *chats))
+    assert [desk.seats[chat].work()["block"] for chat in (lead, check, *chats)] == ["Lead", "Check", "Subsession #1 · Check", "Session #1 · Check"]
+    assert {desk.seats[chat].work()["run"] for chat in (lead, check, *chats)} == {run["id"]} and desk.seats[lead].part is None
+    # Written to a second time, a block is in its second round.
+    turn(app, check)
+    app.receive(lead, {"type": "team_ask", "payload": {"id": "q2", "block": "Check", "message": "Once more"}})
+    assert desk.seats[check].work()["round"] == 2
+
+
+def test_a_run_on_a_branch_of_its_own_stays_under_the_program(app):  # noqa: F811
+    for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.org"], ["config", "user.name", "T"], ["commit", "-q", "--allow-empty", "-m", "first"]):
+        subprocess.run(["git", *args], cwd=app.shop, check=True)
+    run = audit(app, worktree=True)
+    assert run["project"] != str(app.shop) and app.program_hub.desk.seats[run["chats"]["look"]].program
+
+
+def resting(bridge, host="api.shop.test", pause=0.5):
+    """The target answers with errors until it is left alone for a while."""
+    row = bridge.program_hub.programs.rows[0]
+    pace = bridge.program_hub.desk.pace(row)
+    pace.pause = pause
+    for _ in range(5):
+        pace.answered(host, 503)
+
+
+def test_the_whole_scheme_waits_while_a_target_is_left_alone(app):  # noqa: F811
+    run = audit(app)
+    resting(app)
+    turn(app, run["chats"]["look"])
+    view = app.schemes.run_view(run)
+    assert "check" not in run["chats"] and view["hold"]["host"] == "api.shop.test" and (view["status"], view["current_block"]) == ("running", "Check")
+    turn(app, run["chats"]["look"])  # the user wrote in the chat of the block before: no second start
+    spin_until(QCoreApplication.instance(), lambda: "check" in run["chats"], 10)
+    assert app.schemes.run_view(run)["hold"] is None and [step["name"] for step in run["steps"]] == ["Look", "Check"]
+    # A block that has no targets has nothing to wait for; stopped while it waits, a run starts nothing more.
+    turn(app, run["chats"]["check"])
+    resting(app, pause=60)
+    turn(app, run["chats"]["repeat"])
+    assert "report" in run["chats"] and app.schemes.run_view(run)["hold"] is None
+
+
+def test_a_run_stopped_in_a_pause_starts_nothing_more(app):  # noqa: F811
+    run = audit(app)
+    resting(app, pause=0.3)
+    turn(app, run["chats"]["look"])
+    app.schemes.stop(run["id"])
+    end = time.monotonic() + 1.6
+    spin_until(QCoreApplication.instance(), lambda: time.monotonic() > end, 5)
+    assert "check" not in run["chats"] and run["status"] == "stopped"
+
+
+def test_a_message_of_a_team_waits_for_the_target_too(app):  # noqa: F811
+    program(app, targets=["*.shop.test"])
+    app.settings.values["scheme_team_mode"] = True
+    saved = app.schemes.save({"name": "Team", "mode": "team", "project": str(app.shop), "blocks": [
+        {"id": "lead", "name": "Lead", "start": True}, {"id": "check", "name": "Check"}], "links": [{"from": "lead", "to": "check"}]})
+    run = app.schemes.runs[app.schemes.start(saved["id"], "Look")["run"]]
+    resting(app)
+    app.receive(run["team"]["blocks"]["lead"]["chat"], {"type": "team_ask", "payload": {"id": "q1", "block": "Check", "message": "Look at the API"}})
+    assert run["team"]["blocks"]["check"]["chat"] == "" and app.schemes.run_view(run)["hold"]["host"] == "api.shop.test"
+    spin_until(QCoreApplication.instance(), lambda: run["team"]["blocks"]["check"]["chat"], 10)
+    assert app.schemes.run_view(run)["hold"] is None
+
+
+def test_a_card_of_the_program_waits_for_the_user_however_long(app, monkeypatch):  # noqa: F811
+    """Nobody watches the run: any other approval is denied after a while, this one waits and says so."""
+    told = []
+    monkeypatch.setattr(app.channels, "attention", lambda session, kind, question, detail: told.append((session["id"], kind, question["kind"])))
+    app.settings.values["unattended_approval_timeout"] = 60
+    run = audit(app, unattended=True)
+    chat = run["chats"]["look"]
+    app.receive(chat, {"type": "question", "payload": {"id": "q1", "kind": "program", "message": "This goes past the checks"}})
+    assert "deadline" not in app.sessions[chat]["question"] and told == [(chat, "approval", "program")]
+    assert app.schemes.run_view(run)["waits"] == {"block": "Look", "chat": chat, "kind": "program"}
+    app.receive(chat, {"type": "question_resolved", "payload": {"id": "q1"}})
+    app.receive(chat, {"type": "question", "payload": {"id": "q2", "kind": "tool_confirm", "message": "Run it?"}})
+    assert app.sessions[chat]["question"]["deadline"]
+
+
+# Rounds, and the end of a loop ------------------------------------------------------------------------------------------------
+def rounds(bridge, run, count, block="repeat", before=("check",)):
+    """So many rounds of the loop, each ending unsure."""
+    for _ in range(count):
+        for name in before:
+            turn(bridge, run["chats"][name])
+        turn(bridge, run["chats"][block], confident=False)
+
+
+def test_a_loop_ends_at_its_last_round_and_the_work_goes_on(app):  # noqa: F811
+    run = audit(app, loop={"rounds": 2})
+    turn(app, run["chats"]["look"])
+    rounds(app, run, 1)
+    assert app.schemes.run_view(run)["loop"] == {"round": 2, "rounds": 2, "why": ""} and "report" not in run["chats"]
+    rounds(app, run, 1)  # unsure again, and there is no third round: the report gets what there is
+    sent = app.processes[run["chats"]["report"]].sent()
+    assert "The loop before you ended after round 2: all 2 rounds are used" in sent and '<input from="Repeat">' in sent
+    assert [step["name"] for step in run["steps"]] == ["Look", "Check", "Repeat", "Check", "Repeat", "Report"]
+    turn(app, run["chats"]["report"], "The report")
+    assert (run["status"], run["result"]) == ("done", "The report") and "all 2 rounds are used" in run["reason"]
+    assert app.schemes.run_view(run)["loop"] == {"round": 2, "rounds": 2, "why": "rounds"}
+
+
+def looped(bridge, blocks, links, **extra):
+    program(bridge)
+    saved = bridge.schemes.save({"name": "Loop", "project": str(bridge.shop), "blocks": blocks, "links": links, **extra})
+    return bridge.schemes.runs[bridge.schemes.start(saved["id"], "Go")["run"]]
+
+
+A, B, C = ({"id": letter, "name": letter.upper(), "start": letter == "a"} for letter in "abc")
+
+
+def test_a_loop_with_no_way_on_ends_the_run_with_the_reason(app):  # noqa: F811
+    run = looped(app, [A, B], [{"from": "a", "to": "b", "kind": "always"}, {"from": "b", "to": "a", "kind": "unsure"}], loop={"rounds": 3})
+    rounds(app, run, 3, "b", ("a",))
+    assert (run["status"], len(run["steps"])) == ("failed", 6) and "all 3 rounds are used" in run["reason"]
+
+
+def test_the_main_block_sends_work_back_only_while_there_are_rounds(app):  # noqa: F811
+    run = looped(app, [A, {**B, "main": True}], [{"from": "a", "to": "b", "kind": "always"}], loop={"rounds": 2})
+    for _ in range(2):
+        turn(app, run["chats"]["a"])
+        turn(app, run["chats"]["b"], done=False, back_to="A", feedback="Once more")
+    assert run["status"] == "failed" and "all 2 rounds are used" in run["reason"] and len(run["steps"]) == 4
+
+
+def test_a_round_is_one_pass_however_many_blocks_it_has(app):  # noqa: F811
+    links = [{"from": "a", "to": "b", "kind": "always"}, {"from": "b", "to": "c", "kind": "always"}, {"from": "c", "to": "a", "kind": "unsure"}]
+    run = looped(app, [A, B, C], links, loop={"rounds": 12}, max_steps=60)
+    rounds(app, run, 11, "c", ("a", "b"))  # more passes than the plain limit on one block's turns
+    assert app.schemes.run_view(run)["loop"]["round"] == 12 and run["status"] == "running"
+
+
+def progress(bridge, monkeypatch, **told):
+    monkeypatch.setattr(bridge.program_hub, "progress", lambda session, run: {"found": 0, "repeated": 0, "news": {}, **told}, raising=False)
+
+
+def test_a_loop_ends_when_every_finding_was_reproduced(app, monkeypatch):  # noqa: F811
+    run = audit(app)
+    progress(app, monkeypatch, found=2, repeated=1, news={1: 2})
+    turn(app, run["chats"]["look"])
+    rounds(app, run, 1)
+    assert "report" not in run["chats"]
+    progress(app, monkeypatch, found=2, repeated=2, news={1: 2, 2: 1})
+    rounds(app, run, 1)
+    assert "report" in run["chats"] and run["loop_end"]["why"] == "repeated"
+
+
+def test_a_loop_ends_after_rounds_that_brought_nothing_new(app, monkeypatch):  # noqa: F811
+    run = audit(app)  # two such rounds, where the user said nothing
+    progress(app, monkeypatch, found=1, news={1: 1})
+    turn(app, run["chats"]["look"])
+    rounds(app, run, 2)
+    assert "report" not in run["chats"]
+    rounds(app, run, 1)
+    assert "report" in run["chats"] and (run["loop_end"]["why"], run["loop_end"]["round"]) == ("quiet", 3)
+    assert "2 rounds in a row brought nothing new" in app.processes[run["chats"]["report"]].sent()
+
+
+def test_the_user_switches_either_of_them_off(app, monkeypatch):  # noqa: F811
+    run = audit(app, loop={"quiet": 0, "repeated": False})
+    progress(app, monkeypatch, found=1, repeated=1)
+    turn(app, run["chats"]["look"])
+    rounds(app, run, 4)
+    assert "report" not in run["chats"] and app.schemes.run_view(run)["loop"]["round"] == 5
+
+
+def test_time_and_money_end_a_loop_and_waiting_for_the_user_is_no_time(app):  # noqa: F811
+    run = audit(app, loop={"minutes": 30})
+    turn(app, run["chats"]["look"])
+    chat, run["started"] = run["chats"]["check"], run["started"] - 3600
+    app.receive(chat, {"type": "question", "payload": {"id": "q", "kind": "program", "message": "?"}})
+    run["idle"]["since"] -= 3500  # the card stood open most of that time
+    app.receive(chat, {"type": "question_resolved", "payload": {"id": "q"}})
+    rounds(app, run, 1)
+    assert "report" not in run["chats"]
+    run["started"] -= 1800
+    rounds(app, run, 1)
+    assert run["loop_end"]["why"] == "minutes" and "report" in run["chats"]
+
+
+def test_what_every_round_cost_counts(app):  # noqa: F811
+    run = audit(app, loop={"cost": 1.5})
+    turn(app, run["chats"]["look"])
+    for _ in range(2):  # the check starts a new conversation each round: the one before cost money too
+        app.sessions[run["chats"]["check"]]["messages"].append({"id": "x", "role": "assistant", "blocks": [], "complete": True, "usage": {"cost": 0.8}})
+        rounds(app, run, 1)
+    assert run["loop_end"]["why"] == "cost" and "report" in run["chats"]
+
+
+@pytest.mark.parametrize("given, kept", [
+    (None, {"rounds": 0, "repeated": None, "quiet": None, "minutes": 0, "cost": 0.0}),
+    ({"rounds": "7", "repeated": 1, "quiet": 0, "minutes": 1e9, "cost": "2.505"}, {"rounds": 7, "repeated": True, "quiet": 0, "minutes": 10080, "cost": 2.5}),
+    ({"rounds": -3, "quiet": 99, "minutes": "x", "cost": None}, {"rounds": 0, "repeated": None, "quiet": 20, "minutes": 0, "cost": 0.0}),
+])
+def test_the_loops_settings_are_kept_within_reason(given, kept):
+    assert clean_scheme({"name": "One", "blocks": [{"name": "Solo"}], "loop": given})["loop"] == kept
