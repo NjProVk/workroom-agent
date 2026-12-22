@@ -386,3 +386,28 @@ def test_whatever_is_let_through_no_parser_takes_under_an_excluded_name():
                                           ("https://*.other.example/", "")])
 def test_a_starred_site_lies_inside_a_starred_site(line, holder):
     assert Scope(["https://*.shop.example/"], [], []).holder(line) == holder
+
+
+@pytest.mark.parametrize("address, expected", [
+    ("https://dev.example.com/", "excluded"), ("http://dev.example.com:8080/x", "excluded"), ("dev.example.com:22", "excluded"), ("ssh://dev.example.com/", "excluded"), ("dev.example.com", "excluded"),
+    ("https://db.dev.example.com/", "target"), ("https://dev2.example.com/", "target"),
+    ("https://shop.example.com:8443/checkout/pay", "excluded"), ("http://shop.example.com/checkout/pay", "excluded"), ("https://shop.example.com:8443/cart", "target"), ("ssh://shop.example.com/", "target"),
+    ("https://api.example.com:8443/", "target"), ("https://api.example.com/", "excluded"), ("https://api.example.com:443/", "excluded")])
+def test_an_excluded_site_is_closed_on_every_port_unless_it_names_one(address, expected):
+    """Somebody else's machine is no less theirs on another port. One port alone is written with the site."""
+    rules = scope(["*.example.com"], ["https://dev.example.com/", "https://shop.example.com/checkout/*", "https://api.example.com:443/"])
+    assert kind(rules, address, PUBLIC) == expected
+
+
+@pytest.mark.parametrize("line", ["*.203.0.113.51", "*.shop.10", "api-*.shop.0x1f"])
+def test_a_star_before_an_address_is_no_rule(line):
+    with pytest.raises(ValueError, match="programRuleBad"):
+        read_rule(line, wide=True)
+
+
+@pytest.mark.parametrize("line, host, top", [
+    ("Shop.example", "shop.example", "shop.example"), ("*.Shop.example:8443", "*.shop.example", "shop.example"), ("https://api-*.dev.shop.example/app/*", "api-*.dev.shop.example", "dev.shop.example"),
+    ("https://web.shop.example/r/https://x.example/*", "web.shop.example", "web.shop.example"), ("магазин.рф", "магазин.рф", "xn--80aairftm.xn--p1ai"), ("203.0.113.0/24", "", ""), ("https://[2001:db8::1]:8443/x", "", "")])
+def test_a_rule_knows_its_host_and_what_all_its_names_lie_under(line, host, top):
+    rule = read_rule(line)
+    assert (rule.host, rule.top) == (host, top)

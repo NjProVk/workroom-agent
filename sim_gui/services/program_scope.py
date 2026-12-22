@@ -15,7 +15,8 @@ that leads into the user's own network without that network being named is refus
 
 An exclusion is read the wide way: a name there closes everything under it as well. A refusal too
 many harms nobody, an address too many is a system somebody asked to leave alone. The address of a
-site or a page (https://...) closes that one, by its www name too.
+site or a page (https://...) closes that one, by its www name too, and on every port of the host
+unless it names one.
 
 Nothing here looks a name up: the caller gives the addresses it found (services/program_desk.py).
 """
@@ -337,6 +338,8 @@ class Rule:
     schemes: tuple = ()                  # of a page rule
     path: str | None = None              # its page: what is under it is inside
     glued: bool = False                  # /app*: anything that begins so, not only what is under /app
+    host: str = ""                       # the name as it was written, with its star, "" for addresses
+    top: str = ""                        # the name at or under which all the names it covers lie, as names are compared
 
     def names(self, host, touch=False) -> bool:
         if isinstance(host, str):
@@ -370,6 +373,12 @@ class Rule:
             return False
         if self.path is None:
             return True if self.port is None else None if address.port is None else address.port == self.port
+        if out and self.port is None:  # the site, or the page of it, wherever on the host it answers
+            if self.path == "/":
+                return True
+            if address.path is None or address.scheme not in {"", *WEB}:
+                return None if address.path is None else False
+            return self.closes_page(address.path)
         schemes = ("http", "https") if out else self.schemes
         if address.scheme and FAMILY.get(address.scheme) not in schemes:
             return False
@@ -381,18 +390,19 @@ class Rule:
             return True if loose and address.port is not None and not out else None
         if whole:
             return True
-        pages = page_readings(address.path)
-        if out:
-            low = Rule("", path=self.path.lower(), glued=self.glued)
-            return any(low.under(page.lower()) for page in pages)
-        return all(self.under(page) for page in pages)
+        return self.closes_page(address.path) if out else all(self.under(page) for page in page_readings(address.path))
+
+    def closes_page(self, path: str) -> bool:
+        low = Rule("", path=self.path.lower(), glued=self.glued)
+        return any(low.under(page.lower()) for page in page_readings(path))
 
     def matches(self, address: Address) -> bool:
         return all(self.holds(host, address) for host in address.hosts)
 
 
-def star_pattern(host: str, wide: bool) -> re.Pattern:
-    """*.example.com: anything under it, however deep; a star elsewhere stands for part of one label."""
+def star_pattern(host: str, wide: bool) -> tuple[re.Pattern, str]:
+    """*.example.com: anything under it, however deep; a star elsewhere stands for part of one label. With the
+    name that follows the star."""
     labels = host.split(".")
     last = max(index for index, label in enumerate(labels) if "*" in label)
     fixed = labels[last + 1:]
@@ -400,6 +410,8 @@ def star_pattern(host: str, wide: bool) -> re.Pattern:
         raise ValueError("programRuleWide" if len(fixed) == 1 and labels[last] == "*" else "programRuleStar")
     names = spelled(".".join(fixed))[0].split(".")
     if not all(LABEL.fullmatch(label) for label in names) or not all(STAR_LABEL.fullmatch(label.lower()) for label in labels[:last + 1]):
+        raise ValueError("programRuleBad")
+    if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", names[-1]):  # what ends in a number is an address, whatever stands before it
         raise ValueError("programRuleBad")
     everyone = ".".join(names)
     if not wide and (everyone in SHARED or SHARED_AWS.fullmatch(everyone)):
@@ -410,7 +422,7 @@ def star_pattern(host: str, wide: bool) -> re.Pattern:
             parts.append(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
         else:
             parts.append("[a-z0-9_-]+" if label == "*" else re.escape(label.lower()).replace(r"\*", "[a-z0-9_-]*"))
-    return re.compile(r"\.".join(parts))
+    return re.compile(r"\.".join(parts)), everyone
 
 
 def rule_nets(text: str) -> tuple | None:
@@ -470,14 +482,15 @@ def read_rule(text, wide=False) -> Rule:
             if "*" in host:
                 if set(host) <= {"*", "."}:
                     raise ValueError("programRuleStar")
-                return Rule(kept, pattern=star_pattern(host, wide), port=port, schemes=schemes if path else (), path=path, glued=glued)
+                pattern, top = star_pattern(host, wide)
+                return Rule(kept, pattern=pattern, port=port, schemes=schemes if path else (), path=path, glued=glued, host=host.lower(), top=top)
             try:
                 found = read_host(host)[0]
             except Unreadable:
                 raise ValueError("programRuleBad") from None
             if not isinstance(found, str) or ("." not in found and found != "localhost"):
                 raise ValueError("programRuleBad")
-            return Rule(kept, name=found, port=port, schemes=schemes if path else (), path=path, glued=glued)
+            return Rule(kept, name=found, port=port, schemes=schemes if path else (), path=path, glued=glued, host=host.lower().removesuffix("."), top=found)
     return Rule(kept, nets=nets, port=port, schemes=schemes if path else (), path=path, glued=glued)
 
 

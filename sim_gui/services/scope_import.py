@@ -2,19 +2,26 @@
 Suite project file, or a program of the public lists of github.com/arkadiyt/bounty-targets-data.
 
 What comes out are lines of a program (program_scope.read_rule), shown to the user before they are added. An address
-let through by mistake is somebody else's server, so nothing is made wider than it was written: what is not surely an
-address is told and left out, and so is a pattern that cannot be said exactly. What is out of scope is read the wide
-way, as the program reads it, unless that would close what the same program lets test.
+let through by mistake is somebody else's server, and so is one that was asked to be left alone and got lost on the
+way. So the two sides are read differently:
+
+- a target is never wider than it was written. What is not surely an address, or cannot be said exactly, is left out
+  and listed ("left");
+- what is out of scope is read the wide way, every address of its line, and never dropped in silence: what cannot be
+  said by a line goes to "watch", for the user to look at. A side that cannot be told is taken for out of scope.
 
 Only listing() goes out, to GitHub and at the user's press; the name they look for stays on this computer.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 import csv
 from datetime import datetime, timezone
 import gzip
 import io
+import ipaddress
 import json
+import locale
 from pathlib import Path
 import re
 import time
@@ -22,8 +29,8 @@ from typing import NamedTuple
 
 from .program_scope import PORTS, WEB, Scope, one_of, read as read_address, read_rule, rule_nets
 
-MOST, NOTE, EXPANDED, WORDS, FRESH = 5000, 160, 200, 60, 3600
-MOST_TEXT, MOST_BYTES, LINE = 30_000_000, 80_000_000, 2000
+MOST, NOTE, EXPANDED, FRESH = 5000, 160, 200, 3600
+MOST_TEXT, MOST_FREE, MOST_BYTES, MOST_WORDS = 30_000_000, 2_000_000, 80_000_000, 12_000
 SOURCE = "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/main/data/"
 # What a row of each public list calls the address, its kind and what is said of it.
 FIELDS = {"hackerone": ("asset_identifier", "asset_type", "instruction"), "bugcrowd": ("target", "type", "name"),
@@ -38,26 +45,62 @@ SHELVES = {**dict.fromkeys("play.google.com apps.apple.com itunes.apple.com test
                            "marketplace.atlassian.com marketplace.visualstudio.com plugins.jetbrains.com apps.shopify.com".split(), "app"),
            **dict.fromkeys("github.com gitlab.com bitbucket.org npmjs.com www.npmjs.com pypi.org hub.docker.com crates.io rubygems.org packagist.org "
                            "sourceforge.net etherscan.io bscscan.com polygonscan.com arbiscan.io basescan.org".split(), "code")}
-# com.example.shop is an app's name: a domain read from its end. The last part is then no domain's.
-REVERSED = frozenset("com org net io co de fr uk app me tv ru cn jp br in eu us ch se nl it es pl ee id air".split())
-ENDINGS = frozenset("com org net info biz app dev cloud online site shop store xyz tech live club pro edu gov mil int name mobi test example local internal".split())
-FILES = frozenset("php js html htm txt json xml exe apk ipa pdf css csv yml yaml asp aspx jsp".split())
+# com.example.shop is an app's name: a domain read from its end. After the short ones only the oldest endings are a domain's.
+REVERSED, MAYBE_REVERSED = frozenset("com org net edu gov".split()), frozenset("io co de fr uk app me tv ru cn jp br in eu us ch se nl it es pl ee id air ai dev".split())
+OLDEST = frozenset("com org net info edu gov mil int biz test example".split())
+FILES = frozenset("php js html htm txt json xml exe apk ipa pdf css csv yml yaml asp aspx jsp md sh py rb ps1 bat conf log har sql".split())
+# Parameters that change nothing of what a page is. Any other may name the page itself (?id=12), which a line cannot say.
+HARMLESS = re.compile(r"(?i)(?:lang|locale|hl|gl|l|ls|mt|pli|ref|source|src|tab|hosting|theme|utm_\w+)(?:=.*)?")
 
-BULLET = re.compile(r"(?:[\s•·‣◦▪●○■□►▶→>✓✔✗✘☐☑]+|[-–—]\s+|\*\s+|#{1,6}\s+|\d{1,3}[.)]\s+)+")
-LINK = re.compile(r"\[([^\[\]\n]{0,300})\]\(<?([^\s()<>]{1,500})>?[^()\n]{0,100}\)")
+
+# Words that tell a side ------------------------------------------------------------------------------------------------
+GAP = r"[\s_-]+"
+OUT = re.compile(
+    rf"out{GAP}of{GAP}(?:the{GAP})?scope|outside{GAP}(?:of{GAP})?(?:the{GAP})?scope|off{GAP}limits|(?:\bnot|\bnever|n't|\bno{GAP}longer){GAP}(?:[^\s_-]+{GAP}){{0,6}}?in{GAP}(?:the{GAP})?scope"
+    rf"|\b(?:ineligible|exempt|forbidden|prohibited)|!exclude|\bnot{GAP}(?:eligible|allowed|permitted|authori[sz]ed)|\bexclu(?:ded?s?|sions?)\b"
+    rf"|(?:\bdo{GAP}not|\bdon't|\bnever|\bmust{GAP}not|\bmay{GAP}not|\bshould{GAP}not|\bcannot){GAP}(?:be{GAP})?(?:test|touch|attack|scan|target)|\bthird{GAP}part(?:y|ies)\b"
+    r"|вне\s+(?:области|скоупа|рамок|программы|зоны)|за\s+(?:рамками|пределами)|не\s+в\s+(?:скоупе|области)|исключен(?!ием)|не\s+(?:входит|входят|тестировать|трогать|проверять|тестируйте|трогайте)|запрещ|нельзя|недопустим"
+    r"|поза\s+(?:межами|областю|скоупом)|винят(?!ком)|виключен(?!ням)|не\s+(?:входить|входять|чіпати|тестувати|перевіряти)|заборон|не\s+можна"
+    r"|außerhalb|ausserhalb|ausgeschlossen|ausschl[uü]ss|ausnahmen|nicht\s+(?:im\s+(?:scope|umfang)|erlaubt|testen|gestattet)|verboten"
+    r"|hors\s+(?:du\s+|de\s+)?(?:la\s+)?(?:périmètre|perimetre|scope|champ|portée)|(?<!l')\bexclus|interdit|ne\s+pas\s+tester|non\s+autoris"
+    r"|fuera\s+de(?:l)?\s+alcance|excluid|exclusiones|prohibid|no\s+(?:probar|permitid|autorizad)|fora\s+d[oe]\s+(?:escopo|âmbito)|exclusões|exclu[ií]d|proibid|não\s+(?:testar|permitid|autorizad)"
+    r"|poza\s+zakresem|wykluczon|wykluczeni|wyłączon|zabronion|zakazan|nie\s+(?:testować|wolno)|ngoài\s+phạm\s+vi|loại\s+trừ|không\s+(?:kiểm\s+thử|được\s+phép|trong\s+phạm\s+vi)"
+    r"|范围外|范围之外|不在.{0,8}范围|排除|禁止|不允许|请勿|不要测试|범위\s*(?:외|밖)|제외|금지|خارج\s+النطاق|مستثن|ممنوع|محظور|दायरे\s+से\s+बाहर|वर्जित|আওতার\s+বাইরে|পরিধির\s+বাইরে|নিষিদ্ধ|دائرہ\s+کار\s+سے\s+باہر", re.I)
+# Only a heading as plain as this says that what follows is in scope again: "not mentioned to be in scope" is none.
+THINGS = rf"(?:targets?|assets?|domains?|sub{GAP}?domains?|hosts?|systems?|items?|websites?|urls?|scope|ips?|ranges?|networks?|apis?|applications?|services?|of|and|&|the|all|following|our|only|are|is|list|also)"
+IN = re.compile(
+    rf"(?:{THINGS}{GAP})*in{GAP}(?:the{GAP})?scope(?:{GAP}{THINGS})*|в\s+(?:области|скоупе|рамках|зоне)(?:\s+программы)?|в\s+(?:межах|скоупі)(?:\s+програми)?|im\s+(?:scope|umfang)"
+    r"|(?:dans\s+le\s+)?périmètre|(?:dentro\s+del?|en(?:\s+el)?)\s+alcance|(?:dentro\s+do|em|no)\s+escopo|w\s+zakresie|trong\s+phạm\s+vi|(?:在)?(?:测试)?范围内|범위\s*(?:내|안)|ضمن\s+النطاق|داخل\s+النطاق|दायरे\s+में|আওতায়|دائرہ\s+کار\s+میں", re.I)
+PURE_OUT = re.compile(rf"(?:{THINGS}{GAP})*(?:(?:out|outside){GAP}(?:of{GAP})?(?:the{GAP})?scope|not{GAP}in{GAP}(?:the{GAP})?scope)(?:{GAP}{THINGS})*", re.I)
+EXCEPT = re.compile(
+    rf"\bexcept(?:ing|ions?)?\b|\bexcluding\b|\bbut{GAP}not\b|\bother{GAP}than\b|\bapart{GAP}from\b|\bsave{GAP}for\b|\bminus\b|\bwithout\b|\bexclusive{GAP}of\b"
+    r"|\bкроме\b|\bисключая\b|за\s+исключением|\bбез\b|\bпомимо\b|\bокрім\b|\bкрім\b|за\s+(?:винятком|виключенням)|\bвиключаючи\b|\bau(?:ß|ss)er\b|\bausgenommen\b|mit\s+ausnahme|\bohne\b|\bsauf\b|\bexcepté\b|à\s+l'(?:exception|exclusion)|\bexcluant\b|\bhormis\b|\bsans\b|\bhors\b"
+    r"|\bexcepto\b|\bsalvo\b|\bmenos\b|\bsin\b|a\s+excepción|\bexcluyendo\b|\bexceto\b|\bsem\b|com\s+exceção|\bexcluindo\b|\boprócz\b|\bprócz\b|z\s+(?:wyjątkiem|wyłączeniem)|\bpoza\b|\bbez\b|wyłączając|\btrừ\b"
+    r"|không\s+bao\s+gồm|(?<![排删移])除|不包括|不含|제외|빼고|باستثناء|عدا|إلا"
+    r"|को\s+छोड़कर|के\s+अलावा|सिवाय|ছাড়া|বাদে|کے\s+علاوہ|سوائے|کو\s+چھوڑ\s+کر", re.I)
+ALSO = re.compile(r"\bincl(?:uding|udes?|\.)?(?!\w)|\bsuch\s+as\b|\be\.?\s?g\b|\blike\b|for\s+example|\balso\b|\bаkа\b|\bвключая\b|\bнапример\b|в\s+том\s+числе|такие\s+как|\bвключно\b|\bнаприклад\b|\binklusive\b|\bz\.?\s?b\b|zum\s+beispiel"
+                  r"|\by\s+compris\b|par\s+exemple|\bincluid|por\s+ejemplo|\bincluind|por\s+exemplo|\bw\s+tym\b|\bnp\b|bao\s+gồm|ví\s+dụ|包括|例如|포함|예를\s+들어|بما\s+في\s+ذلك|مثل", re.I)
 # Words of a platform's table that may stand before an address and say nothing of it.
-LABEL = re.compile(r"(?:(?:critical|high|medium|low|none|url|(?:sub)?domains?|wildcard|cidr|ip(?: (?:address|range))?|web(?:site| ?app(?:lication)?)?|api|network|other|assets?|targets?|"
-                   r"endpoint|host|tier ?\d|p[1-5]|in[ -]scope|out[ -]of[ -]scope|eligible|ineligible|bounty|\$+)(?=$|[\s:|,-])[\s:|,-]*)+", re.I)
-SPAN = re.compile(r"((?:\d{1,3}\.){3}\d{1,3}(?:\s*[-–]\s*(?:\d{1,3}\.){3}\d{1,3}|[-–]\d{1,3}))(?=$|[\s,;(])")
+LABEL = re.compile(r"(?:(?:critical|high|medium|low|none|url|(?:sub)?domains?|wildcard|cidr|ip(?: (?:address|range))?|web(?:site| ?app(?:lication)?)?s?|apis?|network|other|assets?|targets?|"
+                   r"endpoints?|hosts?|tier ?\d|p[1-5]|scope|in[\s_-]+scope|eligible|ineligible|bounty|\$+)(?=$|[\s:|,])[\s:|,]*(?:[-–—]\s+)?)+", re.I)
+BULLET = re.compile(r"(?:[\s•·‣◦▪●○■□►▶→>☐☑✓✔✅]+|[-–—]+\s+|\*+\s+|#{1,6}\s+|\d{1,3}[.)]\s+|\([a-z\d]{1,2}\)\s+)+", re.I)
+CROSS = re.compile(r"[\s•·*-]*[✗✘❌✖🚫⛔]\s*")
+JOINED = re.compile(r"(?:[\s,;/&+|·•-]|\b(?:and|or|as well as|и|или|та|або|und|oder|et|ou|y|o|e|i|lub|oraz|và|hoặc|plus)\b|[和或及与、]|및|또는|\bو\b|\bأو\b|और|या|ও|বা|اور|یا)*", re.I)
+
+DECOR = " \t:,;.([{<*_~`'\"“„«»›|–—-"
+LINK = re.compile(r"\[([^\[\]\n]{0,300})\]\(<?([^\s()<>]{1,500})>?[^()\n]{0,100}\)")
+CHUNK = re.compile(r"[^\s,;|<>\"“”„«»]+")
+POSSIBLE = re.compile(r"[\w*)\]}]\\?\.[\w*({\[]|\w[\[({](?:\.|dot)[\])}]\w|[0-9a-f]{0,4}:[0-9a-f]{0,4}:|█|://", re.I)
 GROUP = re.compile(r"\((?:\?:)?([^()|\s]+(?:\|[^()|\s]+)+)\)")
-BETWEEN = re.compile(r"\s*[,;]\s*|\s+(?:and|и|та|und|et|y|e|i|&)\s+|\s+")
-OUT = re.compile(r"out[ -]of[ -]scope|(?:not|never|n[’']t|no longer)\s+(?:\w+\s+){0,2}in[ -]scope|!exclude|\bexclu(?:ded?|sions?)\b|\bdo not test\b"
-                 r"|вне (?:области|скоупа|рамок|программы)|исключен|не входит|поза (?:межами|областю|скоупом)|винят|не входить|außerhalb|ausgeschlossen|ausschl[uü]ss|ausnahmen"
-                 r"|hors (?:du )?(?:périmètre|scope|champ)|exclus|fuera de(?:l)? alcance|excluid|exclusiones|fora d[oe] (?:escopo|âmbito)|exclusões|exclu[ií]d|poza zakresem|wykluczon|wykluczeni"
-                 r"|ngoài phạm vi|loại trừ|范围外|不在.{0,6}范围|排除|범위 ?(?:외|밖)|제외|خارج النطاق|مستثن|दायरे से बाहर|আওতার বাইরে|পরিধির বাইরে|دائرہ کار سے باہر", re.I)
-IN = re.compile(r"(?:the )?(?:in[ -]scope|scope|targets?|assets?|domains?)(?: (?:targets?|assets?|domains?|items?))?(?: in scope)?"
-                r"|в (?:области|скоупе|рамках)|цели|цілі|в межах|im (?:scope|umfang)|ziele|(?:dans le )?périmètre|cibles|(?:dentro del? )?alcance|objetivos|(?:dentro do )?escopo|alvos"
-                r"|(?:w )?zakres(?:ie)?|cele|(?:trong )?phạm vi|mục tiêu|(?:测试)?范围内?|目标|범위 ?내?|대상|ضمن النطاق|النطاق|الأهداف", re.I)
+V4 = r"(?:\d{1,3}\.){3}\d{1,3}"
+SPAN = re.compile(rf"(?<![\w.])({V4})\s*(?:[-–—~→]|\.{{2,3}}|\b(?:to|through|thru|until|bis|по|до|à|a|al|do|đến|tới)\b|至|到|から|부터)\s*({V4})(?![\w.]*\w)", re.I)
+SHORT_SPAN = re.compile(rf"(?<![\w.])({V4})\s*[-–—]\s*(\d{{1,3}})(?![\w.]*\w)")
+MASK = re.compile(rf"(?<![\w.])({V4})\s*/\s*({V4})(?![\w.])")
+CLASS_C = re.compile(r"(?<![\w.])((?:\d{1,3}\.){1,3})((?:\*|x{1,3})(?:\.(?:\*|x{1,3}))*)(?![\w.*])", re.I)
+ANY_SCHEME = re.compile(r"(?:https?\?|http\(s\)|http\[s\]|\*)://", re.I)
+SCHEMED = re.compile(r"([a-z][a-z0-9+.-]{0,40})://", re.I)
+GLUED = re.compile(r"[^\W\d_][^\W_]{0,20}[:=]")
+HOST = re.compile(r"(?:[\w*-]+\.)+(?:[^\W\d_]{2,63}|xn--[a-z0-9-]+)", re.I)
 
 
 class Given(NamedTuple):
@@ -68,7 +111,54 @@ class Given(NamedTuple):
     note: str = ""
 
 
+class Spot(NamedTuple):
+    """An address, or what looks like one, in a line of text: where it stands, and what each side makes of it, a list
+    of (the line of a program, "") or ("", why it makes none)."""
+    start: int
+    end: int
+    word: str
+    strict: list
+    wide: list
+
+
 # One address -----------------------------------------------------------------------------------------------------------
+def plain(text: str) -> str:
+    """The text with the spaces and dashes nobody can tell apart made the usual ones, and what does not show gone."""
+    text = re.sub("[\u00a0\u2000-\u200a\u202f\u205f\u3000]", " ", text)
+    return re.sub("[\u2010\u2011\u2212]", "-", re.sub("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]", "", text)).replace("\u2019", "'")
+
+
+def wrapped(token: str, opening: str, closing: str) -> bool:
+    """Whether the first bracket of the token closes at its very end."""
+    depth = 0
+    for at, letter in enumerate(token):
+        depth += (letter == opening) - (letter == closing)
+        if depth == 0:
+            return at == len(token) - 1
+    return False
+
+
+def undecorated(token: str) -> str:
+    """A word without what the text around it left on it: quotes, brackets, Markdown, the full stop of a sentence."""
+    if len(token) > 4000:
+        return token  # no address, and it would be gone through once for each of its signs
+    token = re.sub(r"[\[({](?:\.|dot)[\])}]", ".", token, flags=re.I)
+    while True:
+        before = token
+        token = token.strip("`'\"“”„«»‹›‘’").rstrip(".,;:!…").removeprefix("**").removeprefix("~~").removesuffix("~~")
+        if len(token) > 3 and token[0] == token[-1] and token[0] in "*_" and token[1].isalnum():
+            token = token[1:-1]
+        elif token.startswith("__") or re.match(r"[_*]+[a-z][a-z0-9+.-]*://", token, re.I):
+            token = token.lstrip("_*")
+        for opening, closing in ("()", "[]", "{}"):
+            if token.startswith(opening) and (closing not in token or wrapped(token, opening, closing)):
+                token = token[1:].removesuffix(closing)
+            while token.endswith(closing) and token.count(opening) < token.count(closing):
+                token = token[:-1]
+        if token == before:
+            return token
+
+
 def expand(text: str) -> list[str]:
     """shop.(example|test) written out; nothing when that is more than anybody would write."""
     found = [text]
@@ -79,114 +169,413 @@ def expand(text: str) -> list[str]:
     return found
 
 
-def bare(token: str) -> str:
-    """A word without what the text around it left on it, and written plainly (example[.]com, hxxps://)."""
-    token = re.sub(r"[\[(]\.[\])]", ".", token).strip("`'\"“”„«»<>").rstrip(".,;:!`'\"“”»>")
-    for opening, closing in ("()", "[]"):
-        while token.endswith(closing) and token.count(opening) < token.count(closing):
-            token = token[:-1]
-    return re.sub(r"^hxxp", "http", token, flags=re.I)
-
-
-def rule_of(token: str, out: bool) -> tuple[str, str]:
-    """(the line of a program an address makes, "") or ("", why it makes none)."""
-    text = bare(token)
-    if text and not re.sub(r"[█▇▆▅▄■*xX.\s-]", "", text) and "█" in text:
+def address_of(token: str, out: bool) -> tuple[str, str]:
+    """(the line of a program an address makes, "") or ("", why it makes none: "words" for what is no address)."""
+    text = undecorated(token)
+    if "█" in text:
         return "", "hidden"
-    scheme, slashes, rest = text.partition("://")
-    if slashes and scheme.lower() not in WEB:  # sftp://files.example:2022 is a port of that host
-        host = rest.split("/", 1)[0].rpartition("@")[2]
-        known = PORTS.get(scheme.lower())
-        text, slashes = host if re.search(r":\d+$", host) or not known else f"{host}:{known}", ""
-    text = re.split(r"[?#]", text, maxsplit=1)[0]
-    head, slash, page = (rest if slashes else text).partition("/")
-    head, page = head.lower(), re.split(r"[?#]", page, maxsplit=1)[0]
-    text = (scheme.lower() + "://" if slashes else "") + head + slash + page
-    if page and head in SHELVES:
-        return "", SHELVES[head]
-    labels = head.split(":")[0].split(".")
-    if not slashes and not slash:
-        if labels[0] in REVERSED and len(labels) > 1 and len(labels[-1]) > 2 and labels[-1] not in ENDINGS:
-            return "", "app"
-        if len(labels) == 2 and labels[-1] in FILES:
-            return "", "words"
-    try:
-        rule = read_rule(text, wide=out)
-    except ValueError as exc:
-        return "", "wide" if str(exc) == "programRuleWide" else "pattern" if "*" in text and "." in text else "words"
-    if not rule.nets and len(labels[-1].strip("[]")) < 2:
+    if network_of(text):
+        return text, ""
+    text, scheme, before = re.sub(r"^hxxp", "http", text, flags=re.I), "", ""
+    either, named = ANY_SCHEME.search(text), SCHEMED.search(text)
+    if either and (not named or either.start() <= named.start()):
+        before, text, scheme = text[:either.start()], text[either.end():], "any"
+    elif named:
+        before, text, scheme = text[:named.start()], text[named.end():], named.group(1).lower()
+        if scheme not in WEB and scheme not in PORTS:
+            return "", "words"  # itms-apps://…: what it leads to is not said
+    if before and not GLUED.fullmatch(before) and before.strip("([{<*_~'\"`"):
         return "", "words"
-    return text, ""
+    cut = re.search(r"[/?#\\]", text)
+    host, rest = (text[:cut.start()], text[cut.start():]) if cut else (text, "")
+    if rest.startswith("\\") or "@" in host:
+        return "", "words"
+    if scheme in PORTS and scheme not in WEB:  # sftp://files.example is that port of the host
+        host, rest, scheme = host if re.search(r":\d+$", host) else f"{host}:{PORTS[scheme]}", "", ""
+    path, more = re.match(r"([^?#]*)(.*)", rest, re.S).groups()
+    if not out and path not in {"", "/", "/*"} and host.lower() in SHELVES:
+        return "", SHELVES[host.lower()]
+    # What stands after ? or # may name the page itself, and no line says that.
+    if "#/" in more or "#!" in more or any(part and not HARMLESS.fullmatch(part) for part in more.partition("#")[0].lstrip("?").split("&")):
+        if not out or path in {"", "/"}:
+            return "", "pattern"
+    host = host.lower().removesuffix(":*").rstrip(".")
+    name, _, port = host.rpartition(":") if re.search(r":\d+$", host) and host.count(":") == 1 else (host, "", "")
+    literal = bool(re.fullmatch(V4, name)) or "[" in host or host.count(":") > 1
+    line = ("" if scheme in {"", "any"} else scheme + "://") + host + (path or ("/" if scheme == "any" else ""))
+    if not literal:
+        if not HOST.fullmatch(name):
+            return "", "wide" if re.fullmatch(r"\*\.[\w-]+", name) else "pattern" if "*" in name and "." in name else "words"
+        labels = name.split(".")
+        if not out:
+            if not scheme and not path and not port and "*" not in name:
+                if labels[0] in REVERSED or (labels[0] in MAYBE_REVERSED and len(labels) > 2 and len(labels[-1]) > 2 and labels[-1] not in OLDEST):
+                    return "", "app"
+                if len(labels) == 2 and labels[-1] in FILES:
+                    return "", "words"
+    try:
+        read_rule(line, wide=out)
+    except ValueError as exc:
+        return "", "wide" if str(exc) == "programRuleWide" else "pattern" if "*" in line else "words"
+    return line, ""
+
+
+def network_of(text: str) -> str:
+    """The text when it is an address, a network or a range as a program writes one, else ""."""
+    try:
+        return text if rule_nets(text) else ""
+    except ValueError:
+        return ""
+
+
+def networks_said(text: str, out: bool) -> str:
+    """The text with its networks written the way a program does: 10.0.0.1 to 10.0.0.9, 10.0.0.0/255.255.255.0, 10.0.0.x."""
+    def span(match):
+        first, last = match.groups()
+        return f"{first}-{last}" if network_of(f"{first}-{last}") else match.group(0)
+
+    def mask(match):
+        try:
+            return str(ipaddress.ip_network(f"{match.group(1)}/{match.group(2)}", strict=False))
+        except ValueError:
+            return match.group(0)
+
+    def star(match):
+        parts = match.group(1).rstrip(".").split(".")
+        if len(parts) + match.group(2).count(".") + 1 != 4 or any(int(part) > 255 for part in parts):
+            return match.group(0)
+        return ".".join([*parts, *["0"] * (4 - len(parts))]) + f"/{8 * len(parts)}"
+    text = CLASS_C.sub(star, MASK.sub(mask, SPAN.sub(span, text)))
+    # "10.0.0.5 - 20" may be a range or a remark: the wide way where the address is out of scope.
+    return SHORT_SPAN.sub(lambda match: f"{match.group(1)}-{match.group(2)}" if (out or "".join(match.group(0).split()) == match.group(0))
+                          and network_of(f"{match.group(1)}-{match.group(2)}") else match.group(0), text)
 
 
 def told(text: str) -> str:
     """What is said of an address, as the remark of its line."""
-    text = " ".join(LINK.sub(r"\1", str(text or "")).replace("`", "").split()).strip(" \t-–—:,;|#>*")
-    if text.startswith("(") and text.endswith(")") and text.count("(") == 1:
+    text = " ".join(LINK.sub(r"\1", plain(str(text or "")[:2000])).replace("`", "").split()).strip(" \t-–—:,;|#>*")
+    if text.startswith("(") and wrapped(text, "(", ")"):
         text = text[1:-1].strip()
-    if OUT.sub("", text).strip(" .()").lower() in {"", "is", "are"}:
+    if not re.sub(r"\b(?:is|are|url|domain|wildcard)\b", "", PURE_OUT.sub("", IN.sub("", text)), flags=re.I).strip(" .()|,"):
         return ""
     return text if len(text) <= NOTE else text[:NOTE - 1].rstrip() + "…"
 
 
-def pieces(text: str, out: bool) -> list[tuple[str, str, str]]:
-    """The addresses a line begins with, each (line of a program, remark, "") or ("", the address as it stood, why it
-    makes no line). Nothing for a line that begins with words: an address inside a sentence may mean anything."""
-    text = LINK.sub(lambda match: match.group(1) if rule_of(match.group(1), True)[0] else match.group(2), text[:LINE]).strip()
-    if "\t" in text or text.count("|") > text.count("("):  # a row of a table: the first cell with an address
-        for cell in re.split(r"[\t|]", text):
-            if rule_of(cell.strip(), out)[0]:
-                return [(rule_of(cell.strip(), out)[0], "", "")]
-    text = LABEL.sub("", BULLET.sub("", text, count=1) if BULLET.match(text) else text, count=1) if LABEL.match(BULLET.sub("", text, count=1) if BULLET.match(text) else text) \
-        else BULLET.sub("", text, count=1) if BULLET.match(text) else text
-    span = SPAN.match(text)
-    if span and rule_of(span.group(1), out)[0]:
-        return [(span.group(1), told(text[span.end():]), "")]
-    several = [part for part in BETWEEN.split(text) if part]
-    if len(several) > 1 and all(rule_of(part, out)[0] for part in several):
-        return [(rule_of(part, out)[0], "", "") for part in several]
-    word = re.match(r"\S+", text)
-    if not word:
-        return []
-    names, remark = expand(word.group(0)), told(text[word.end():])
-    if not names:
-        return [("", word.group(0)[:200], "pattern")]
-    made = [(name, *rule_of(name, out)) for name in names]
-    if all(why == "words" for _name, _line, why in made):
-        return []
-    return [(line, remark, "") if line else ("", bare(name)[:200], why) for name, line, why in made]
+# A line ------------------------------------------------------------------------------------------------------------------
+def spots_of(text: str) -> list[Spot]:
+    """Every address of the line, and what looks like one."""
+    # The lines of a (a|b) group part no cells: hidden from the search, and put back.
+    found, words = [], list(CHUNK.finditer(GROUP.sub(lambda match: match.group(0).replace("|", "\x01"), text)))
+    at = 0
+    while at < len(words):
+        start, end = words[at].span()
+        # A comma may belong to the page: https://shop.example/a,b is one address when "b" is none.
+        while at + 1 < len(words) and "://" in text[start:end] and words[at + 1].start() == end + 1 and text[end] in ",;" and not POSSIBLE.search(words[at + 1].group(0)):
+            at += 1
+            end = words[at].end()
+        at += 1
+        word = text[start:end]
+        if not POSSIBLE.search(word):
+            continue
+        # It stands where its first letter does: a bracket before it says what it is about.
+        start += max(word.find(undecorated(word)), 0)
+        names = expand(undecorated(word)) if GROUP.search(word) else [word]
+        strict, wide = [address_of(name, False) for name in names] or [("", "pattern")], [address_of(name, True) for name in names] or [("", "pattern")]
+        # host/other.host without spaces: a page to one reader, two hosts to another.
+        second = re.fullmatch(r"([^/:]+)/([^/:]+)/?", undecorated(word)) if len(names) == 1 else None
+        if second and HOST.fullmatch(second.group(2)) and second.group(2).rpartition(".")[2].lower() not in FILES and address_of(second.group(2), True)[0]:
+            strict, wide = [("", "words")], [address_of(second.group(1), True), address_of(second.group(2), True)]
+        if any(line or why != "words" for line, why in [*strict, *wide]):
+            found.append(Spot(start, end, word, strict, wide))
+    return found
+
+
+class Reader:
+    """Lines gathered into what is offered to the user (settled() makes the rest of it)."""
+
+    def __init__(self):
+        self.targets, self.exclusions, self.maybe = [], [], []  # (line, remark); maybe: an address of a sentence that is out of scope
+        self.words, self.left, self.watch, self.said = [], [], [], 0
+        self.seen, self.doubt = set(), False
+
+    def leave(self, text, why):
+        text = " ".join(str(text).split())[:200]
+        if text and ("left", text, why) not in self.seen and len(self.left) < MOST:
+            self.seen.add(("left", text, why))
+            self.left.append({"text": text, "why": why})
+
+    def look(self, text, why):
+        """Something out of scope that no line of the program says: the user has to see it."""
+        text = " ".join(str(text).split())[:300]
+        if text and ("watch", text) not in self.seen and len(self.watch) < MOST:
+            self.seen.add(("watch", text))
+            self.watch.append({"text": text, "why": why})
+
+    def say(self, text):
+        """A rule in words, for the agent to read."""
+        text = " ".join(str(text).split())
+        if not text or ("words", text) in self.seen:
+            return
+        self.seen.add(("words", text))
+        if self.said + len(text) > MOST_WORDS or len(text) > 2000:
+            self.look(text, "long")
+            return
+        self.said += len(text)
+        self.words.append(text)
+
+    def closes(self, spot: Spot, remark="", sure=True):
+        """An address that is out of scope, read the wide way; what cannot be said goes to be looked at."""
+        for line, why in spot.wide:
+            if line:
+                (self.exclusions if sure else self.maybe).append((line, remark))
+            elif why == "hidden":
+                self.leave(spot.word, why)
+            elif why != "words" or sure:
+                self.look(spot.word, why)
+
+    def opens(self, spot: Spot, remark="") -> list[str]:
+        for line, why in spot.strict:
+            if line:
+                self.targets.append((line, remark))
+            else:
+                self.leave(undecorated(spot.word), why)
+        return [line for line, _why in spot.strict if line]
+
+    # What one line says ------------------------------------------------------------------------------------------
+    def read(self, text: str, out: bool, listed=False, note=""):
+        """A line of a list, of the side it stands on. listed: a heading said that addresses in scope follow."""
+        text = plain(LINK.sub(lambda match: match.group(1) if address_of(match.group(1), True)[0] else match.group(2), text)).strip()
+        crossed = CROSS.match(text)
+        out = out or bool(crossed)
+        text = networks_said(text, out)
+        spots = spots_of(text)
+        if not spots:
+            if out:
+                self.say(clean(text))
+            else:
+                self.leave(clean(text), "words")
+            return
+        before, after = text[:spots[0].start], text[spots[0].end:]
+        if (out or OUT.search(before) or OUT.search(after)) and EXCEPT.search(OUT.sub(" ", before)):
+            self.doubt = True  # "everything except a.example is out of scope" may well ask to test it
+        out = out or side_of(text, spots, out) == "out"
+        if out:
+            self.read_out(text, spots, note)
+        else:
+            self.read_in(text, spots, listed, note)
+
+    def read_out(self, text, spots, note):
+        before = text[:spots[0].start]
+        begins = not LABEL.sub("", clean(before) + " ").strip(DECOR) or OUT.search(before) or EXCEPT.search(before) or is_row(text)
+        for spot, following in zip(spots, [*(spot.start for spot in spots[1:]), len(text)]):
+            self.closes(spot, told(note) or told(remark_of(text[spot.end:following])), bool(begins))
+        if not begins:
+            self.say(clean(text))  # a sentence: the agent reads it, and its addresses are closed where that harms no target
+
+    def read_in(self, text, spots, listed, note):
+        if is_row(text):
+            self.read_row(text, spots, note)
+            return
+        before = clean(text[:spots[0].start])
+        titled = listed and re.fullmatch(r"[^.!?]{1,60}(?::|\s[-–—])\s*", before) and not EXCEPT.search(before)
+        if LABEL.sub("", before + " ").strip(DECOR) and not titled:
+            self.leave(clean(text), "words")  # an address inside a sentence may mean anything
+            return
+        taken, mode, held = [], "in", brackets_of(text)
+        excepting = [(start, end) for start, end in held if OUT.search(text, start, end) or EXCEPT.search(text, start, end)]
+        for number, spot in enumerate(spots):
+            following = spots[number + 1].start if number + 1 < len(spots) else len(text)
+            between = text[spots[number - 1].end:spot.start] if number else ""
+            if number:
+                around = bracket(held, spot.start)
+                if OUT.search(between) or EXCEPT.search(between) or bracket(excepting, spot.start):
+                    mode = "out"
+                elif mode == "in" and (around or not JOINED.fullmatch(re.sub(r"\([^()]*\)", " ", between))):
+                    mode = "also" if ALSO.search(between) else "beside"
+            if mode == "in":
+                rest = text[spot.end:following]
+                if not number and len(spots) == 1 and loose(spot) and re.match(r"\s+[^\W\d_]", rest):
+                    self.leave(clean(text), "words")  # "ASP.NET applications": a word with a dot, and a sentence after it
+                    return
+                taken += self.opens(spot, told(note) or told(remark_of(rest)))
+            elif mode == "out":
+                self.closes(spot)
+            elif mode == "beside" and taken and any(line and covers(taken, line) for line, _why in spot.wide):
+                self.look(clean(text), "beside")  # it lies inside what was just taken, and nothing says why it stands there
+        self.exceptions(note, taken)
+
+    def read_row(self, text, spots, note):
+        """A row of a table in scope: the cell that is an address. Of two for one host the narrower is meant."""
+        cells, taken = [], []
+        for start, end in cells_of(text):
+            inside_cell = [spot for spot in spots if start <= spot.start < end]
+            if len(inside_cell) == 1 and not text[start:end].replace(inside_cell[0].word, "").strip(DECOR + ")]}>"):
+                cells.append(inside_cell[0])
+        good = [spot for spot in cells if all(line for line, _why in spot.strict)]
+        if not good:
+            for spot in spots:
+                self.leave(undecorated(spot.word), next((why for line, why in spot.strict if not line), "words"))
+            return
+        same = [spot for spot in good if read_rule(spot.strict[0][0]).host == read_rule(good[0].strict[0][0]).host]
+        chosen = max(same, key=lambda spot: ("://" in spot.strict[0][0], len(spot.strict[0][0])))
+        taken = self.opens(chosen, told(note))
+        for spot in good:
+            if spot not in same:
+                self.leave(undecorated(spot.word), "words")
+        self.exceptions(note, taken)
+
+    def exceptions(self, note, taken):
+        """What is said of an asset may take something out of it: "all but blog.shop.example"."""
+        text = plain(str(note or ""))
+        if not text or not (OUT.search(text) or EXCEPT.search(text)):
+            return
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+            first = min((match.start() for match in (OUT.search(sentence), EXCEPT.search(sentence)) if match), default=None)
+            if first is None:
+                continue
+            for spot in spots_of(networks_said(sentence, True)):
+                if any(line and covers(taken, line) for line, _why in spot.wide):
+                    self.closes(spot) if spot.start > first else self.look(sentence, "beside")
+        self.say(f"{', '.join(taken)}: {' '.join(text.split())}"[:1500])
+
+
+def clean(text: str) -> str:
+    """A line without its bullet or number."""
+    match = CROSS.match(text) or BULLET.match(text)
+    return (text[match.end():] if match else text).strip()
+
+
+def remark_of(text: str) -> str:
+    """What stands after an address up to the next one, without the words that only join them."""
+    return re.sub(r"(?:[\s,;/&+|·•]|\b(?:and|or|и|или|та|und|oder|et|ou|y|o|e|i|lub)\s*$)+$", "", text, flags=re.I)
+
+
+def is_row(text: str) -> bool:
+    """A row of a table: cells apart by tabs, or by lines (not those of a (a|b) group)."""
+    return "\t" in text or re.sub(r"\([^()]*\)", "", text).count("|") >= 1
+
+
+def cells_of(text: str) -> list[tuple[int, int]]:
+    cells, start, depth = [], 0, 0
+    for at, letter in enumerate(text + "\t"):
+        depth = max(0, depth + (letter == "(") - (letter == ")"))
+        if letter == "\t" or (letter == "|" and not depth):
+            cells.append((start, at))
+            start = at + 1
+    return cells
+
+
+def brackets_of(text: str) -> list[tuple[int, int]]:
+    """The outer brackets of a line, one after another: (where it opens, where it closes, or the line ends)."""
+    found, depth, opened = [], 0, 0
+    for match in re.finditer(r"[()]", text):
+        if match.group(0) == "(":
+            opened, depth = opened if depth else match.start(), depth + 1
+        elif depth:
+            depth -= 1
+            if not depth:
+                found.append((opened, match.start()))
+    return [*found, (opened, len(text))] if depth else found
+
+
+def bracket(held: list[tuple[int, int]], at: int) -> tuple[int, int] | None:
+    """The one of them that a place stands in."""
+    number = bisect_left(held, (at,)) - 1
+    return held[number] if number >= 0 and held[number][0] < at < held[number][1] else None
+
+
+def loose(spot: Spot) -> bool:
+    """A bare name of two parts (shop.example): it may as well be a word with a dot in it."""
+    return re.fullmatch(r"[\w-]+\.[\w-]+", undecorated(spot.word)) is not None
+
+
+def covers(lines: list[str], other: str) -> bool:
+    """Whether an address of the other line is one of these targets."""
+    try:
+        return any(verdict.kind == "target" for verdict in [Scope(lines, [], []).decide(read_address(sample(other)))])
+    except ValueError:
+        return False
+
+
+def side_of(text: str, spots: list[Spot], out: bool) -> str:
+    """The side the line itself says it is on: "out", "in" or "". "Out of scope" with addresses after it in brackets, or
+    after a comma, is about those alone; anywhere else it is about the whole line."""
+    if is_row(text):
+        rest = "".join(text[start:end] + "\t" for start, end in cells_of(text))
+        return "out" if OUT.search(rest) else "in" if any(IN.fullmatch(text[start:end].strip()) for start, end in cells_of(text)) else ""
+    before, held = clean(text[:spots[0].start]), brackets_of(text)
+    for match in OUT.finditer(text):
+        after, lead, around = any(spot.start >= match.end() for spot in spots), text[max(0, match.start() - 9):match.start()].rstrip(), bracket(held, match.start())
+        if match.end() <= spots[0].start:
+            return "out"
+        if any(spot.start < match.end() and match.start() < spot.end for spot in spots):
+            continue  # a part of an address: excluded.shop.example
+        if around and any(around[0] < spot.start < around[1] for spot in spots):
+            continue  # (admin.shop.example is out of scope): about what the brackets hold
+        if not after or lead[-1:] not in ",;:-–—":
+            return "out"
+    if EXCEPT.search(before):
+        return "out"
+    return "in" if IN.fullmatch(before.strip(" :-–—*_")) else ""
 
 
 # The sources --------------------------------------------------------------------------------------------------------------
-def of_text(text: str) -> list[Given]:
-    """Text line by line. "Out of scope" on a line of its own is a heading over what follows, or, in a table copied
-    cell by cell, the last word on the address before it."""
-    rows = []  # ("mark", out) | ("line", text, out as the line itself says or None)
+def of_text(text: str, reader: Reader):
+    """Text line by line. "Out of scope" on a line of its own is a heading over what follows, or, in a table copied cell
+    by cell, the word on the address before it. Where both may be meant, an address is out when either says so."""
+    rows = []  # ["mark", out, whether it says only that] | ["line", text, begins with an address, its own side]
+    labels = False  # whether words of a table stand between the addresses
     for line in text.splitlines():
-        line = line.strip()[:LINE]
+        line = line.strip()
         if not line:
             continue
-        clean = BULLET.sub("", line, count=1) if BULLET.match(line) else line
-        has = bool(pieces(line, True))
-        if not has and len(clean) <= 80 and OUT.search(clean) and not re.search(r"\w\.\w", clean):
-            rows.append(("mark", True))
-        elif not has and IN.fullmatch(clean.strip(" :*_()0123456789")):
-            rows.append(("mark", False))
-        elif has or not LABEL.fullmatch(clean + " "):
-            rows.append(("line", line, True if has and OUT.search(line) else None))
-    lines, marks = [at for at, row in enumerate(rows) if row[0] == "line"], [at for at, row in enumerate(rows) if row[0] == "mark"]
-    after = bool(lines and marks) and marks[0] > lines[0] and marks[-1] > lines[-1]
-    given, out, waiting = [], False, []
-    for row in rows:
-        if row[0] == "mark":
-            out = row[1]
-            if after:
-                given, waiting = given + [Given(out if one.out is None else one.out, one.text) for one in waiting], []
-        elif after:
-            waiting.append(Given(row[2], row[1]))
+        shown = plain(LINK.sub(lambda match: match.group(1) if address_of(match.group(1), True)[0] else match.group(2), line))
+        spots, body = spots_of(shown), clean(shown)
+        words = body.strip(" :*_#.()0123456789")
+        begins = bool(spots) and (is_row(shown) or not LABEL.sub("", clean(shown[:spots[0].start]) + " ").strip(DECOR))
+        own = side_of(shown, spots, False) if spots else ""
+        if spots and (begins or own):
+            rows.append(["line", line, True, "out" if CROSS.match(shown) else own])
+            if own and not begins or (own and re.search(r":\s*$", clean(shown[:spots[0].start]))):
+                rows.append(["side", own == "out"])  # "Out of scope: a.example": the next lines go on with it
+        elif OUT.search(words) or (EXCEPT.search(words) and (body.rstrip(" *_").endswith(":") or len(words.split()) < 7)):
+            rows.append(["mark", True, bool(PURE_OUT.fullmatch(words))])
+            # "Everything is out of scope except:" may mean either: taken for out of scope, and said.
+            reader.doubt = reader.doubt or bool(IN.search(words) or OUT.search(words)) and bool(EXCEPT.search(OUT.sub(" ", words)))
+            if not heading(body):
+                rows.append(["line", line, False, "out"])  # a sentence that says it: its own words count too
+        elif IN.fullmatch(words):
+            rows.append(["mark", False, True])
+        elif LABEL.fullmatch(words + " "):
+            labels = True
         else:
-            given.append(Given(out if row[2] is None else row[2], row[1]))
-    return given
+            rows.append(["line", line, bool(spots) and begins, ""])
+    addresses = [at for at, row in enumerate(rows) if row[0] == "line" and row[2] and not row[3]]
+    pure = [at for at, row in enumerate(rows) if row[0] == "mark" and row[2]]
+    # Cell by cell: each address has its own word after it, before the next address.
+    counts = [bisect_left(pure, end) - bisect_left(pure, start) for start, end in zip(addresses, [*addresses[1:], len(rows)])]
+    cells = bool(addresses and pure) and pure[0] > addresses[0] and all(counts)
+    certain = cells and (len(addresses) >= 3 and set(counts) == {1} or labels)
+    # One address, and a heading over the words that follow, are no cells.
+    in_cells = set(addresses) if cells and (len(addresses) > 1 or labels) else set()
+    side, listed = False, False
+    for at, row in enumerate(rows):
+        if row[0] == "side":
+            side, listed = row[1], not row[1]
+        elif row[0] == "mark":
+            side, listed = row[1], not row[1]
+        else:
+            out = side
+            if at in in_cells:
+                after = rows[pure[bisect_left(pure, at)]][1]
+                out = after if certain else side or after
+                reader.doubt = reader.doubt or not certain
+            reader.read(row[1], row[3] == "out" or (out and row[3] != "in"), listed)
+
+
+def heading(line: str) -> bool:
+    """Whether a line that says "out of scope" only tells what follows: it says nothing else, or ends in a colon."""
+    return line.rstrip(" *_").endswith(":") or not re.sub(rf"\b{THINGS}\b", "", EXCEPT.sub("", OUT.sub("", line)), flags=re.I).strip(DECOR + "#()0123456789!")
 
 
 def of_table(text: str) -> list[Given] | None:
@@ -197,79 +586,104 @@ def of_table(text: str) -> list[Given] | None:
         return None
     given = []
     try:
-        for row in csv.DictReader(io.StringIO(text), delimiter=mark):
-            row = {str(key or "").strip().lower(): str(value or "") for key, value in row.items() if not isinstance(value, list)}
-            given.append(Given(row.get("eligible_for_submission", "").strip().lower() in {"false", "no", "0"}, row.get("identifier", "").strip(), row.get("asset_type", ""), row.get("instruction", "")))
+        rows = csv.reader(io.StringIO(text), delimiter=mark, strict=True)
+        names = [str(name).strip().lower() for name in next(rows)]
+        for row in rows:
+            cells = dict(zip(names, row))
+            # Only a clear yes is one: an empty cell or a word of another spreadsheet's language is not.
+            out = "eligible_for_submission" in names and cells.get("eligible_for_submission", "").strip().lower() not in YES
+            given.append(Given(out, cells.get("identifier", "").strip(), cells.get("asset_type", ""), cells.get("instruction", "")))
     except csv.Error:
-        pass  # what could be read of a damaged table is shown
+        raise ValueError("programImportBroken") from None  # a quote left open would swallow the rows after it
     return given
 
 
-ANY_FILE = {"", "^", "/", "^/", ".*", "^.*", "/.*", "^/.*", r"^[\S]*", r"^/[\S]*"}
+YES = frozenset("true yes y 1 t wahr ja vrai oui verdadero sí si verdadeiro sim prawda tak истина да істина так true() 真 是 참 예 صحيح نعم".split())
 STARS = (r".*\.", r".+\.", r"[\S]*\.", r"\S*\.", r"\S+\.")
 MAYBE = tuple(f"({part}{star})?" for part in ("", "?:") for star in (r".*\.", r".+\."))
+ANY_FILE = frozenset(("", "^", "/", "^/", ".*", "^.*", "/.*", "^/.*", r"^[\S]*", r"^/[\S]*", ".*$", "^.*$", "/.*$", "^/.*$", r"^[\S]*$", r"^/[\S]*$"))
 
 
-def burp_hosts(text: str) -> list[str]:
-    """The names a pattern of Burp's stands for, exactly or fewer; nothing for one that cannot be said by names."""
-    try:
-        if rule_nets(text):
-            return [text]
-    except ValueError:
-        return []
-    found = []
+def burp_hosts(text: str) -> tuple[list[str], bool]:
+    """(the names a pattern of Burp's stands for, whether they are all of it): a pattern with no ends matches anywhere
+    in a name, and a star or a choice may be written so that no line says it."""
+    if network_of(text):
+        return [text], True
+    found, whole = [], text.startswith("^") and text.endswith("$")
     for body in expand(text.removeprefix("^").removesuffix("$")):
         maybe, star = next((head for head in MAYBE if body.startswith(head)), ""), next((head for head in STARS if body.startswith(head)), "")
         name = body[len(maybe or star):].replace(r"\.", ".").replace(r"\-", "-")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+", name):
-            return []
+        if not HOST.fullmatch(name) or "*" in name:
+            return [], False
         found += [name, "*." + name] if maybe else ["*." + name if star else name]
-    return found
+    return found, whole or (text.endswith("$") and all(name.startswith("*.") for name in found))
 
 
-def burp_page(text: str, out: bool) -> str | None:
-    """The page a file pattern stands for: "" for any, None when it cannot be said."""
-    if text.removesuffix("$") in ANY_FILE:
-        return ""
-    exact, open_end = text.endswith("$") and not text.endswith(".*$"), re.sub(r"\.\*\$?$", "", text)
-    page = open_end.removeprefix("^").removesuffix("$").replace(r"\.", ".").replace(r"\-", "-").replace(r"\/", "/")
-    if not page.startswith("/") or re.search(r"[\\^$*+?{}\[\]|()]", page) or (exact and not out):
-        return None
-    return page if exact else page + "*"
+def burp_page(text: str) -> tuple[str | None, bool]:
+    """(the page a file pattern stands for: "" for any, None when no line says it; whether that is all of it)."""
+    if text in ANY_FILE:
+        return "", True
+    exact, page = text.endswith("$") and not text.endswith(".*$"), re.sub(r"\.\*\$?$", "", text)
+    page = page.removeprefix("^").removesuffix("$").replace(r"\.", ".").replace(r"\-", "-").replace(r"\/", "/")
+    if not page.startswith("/") or re.search(r"[\\^$*+?{}\[\]|()]", page):
+        return None, False
+    return page if exact else page + "*", text.startswith("^")
 
 
-def of_burp(scope: dict) -> list[Given]:
-    """The target scope of a Burp project file, of either kind: prefixes, or patterns for each part of an address."""
-    given = []
+def of_burp(scope: dict, reader: Reader):
+    """The target scope of a Burp project file, of either kind: prefixes, or patterns for each part of an address. A
+    target is taken as it is said or narrower; an exclusion as it is said or wider, over any protocol."""
     for where, out in (("include", False), ("exclude", True)):
         merged: dict = {}  # (host, page) -> how it is reached: HackerOne writes each host twice, for http and for https
         for row in scope.get(where) if isinstance(scope.get(where), list) else []:
             if not isinstance(row, dict) or row.get("enabled") is False:
                 continue
+            host, file, port = (str(row.get(key) or "").strip() for key in ("host", "file", "port"))
             if "prefix" in row:
-                prefix = str(row["prefix"] or "").strip()
-                scheme, slashes, rest = prefix.rpartition("://")
-                host, slash, page = rest.partition("/")
-                line = scheme + slashes + "{}" + host + (slash + page + ("*" if page else "") if slash else "")
-                given += [Given(out, line.format(star)) for star in ("", "*.")[:2 if row.get("include_subdomains") else 1]]
+                of_prefix(str(row["prefix"] or "").strip(), out, bool(row.get("include_subdomains")), reader)
                 continue
-            host, page = str(row.get("host") or "").strip(), burp_page(str(row.get("file") or "").strip(), out)
-            ports = re.fullmatch(r"\^?(?:\((?:\?:)?)?(\d+(?:\|\d+)*)\)?\$?", str(row.get("port") or "").strip())
-            hosts = burp_hosts(host)
-            if not hosts or page is None or (row.get("port") and not ports):
-                given.append(Given(out, " ".join(part for part in (host or ".*", str(row.get("port") or ""), str(row.get("file") or "")) if part), "burp"))
+            shown = " ".join(part for part in (host or ".*", port, file) if part)
+            (hosts, all_hosts), (page, all_pages) = burp_hosts(host), burp_page(file)
+            ports = re.fullmatch(r"\^?(?:\((?:\?:)?)?(\d+(?:\|\d+)*)\)?\$?", port)
+            if out:
+                if not hosts or page is None:
+                    reader.look(shown, "pattern")
+                    continue
+                for name in hosts:
+                    for number in ports.group(1).split("|") if ports else [""]:
+                        port = "" if number in {"", "80", "443"} else f":{number}"
+                        reader.exclusions.append((name + port + page, ""))
+                if not all_hosts or not all_pages:
+                    reader.look(shown, "pattern")  # it says more than the line that was made of it
+                continue
+            if not hosts or page is None or (port and not ports) or (file.endswith("$") and file not in ANY_FILE):
+                reader.leave(shown, "pattern")
                 continue
             protocol = str(row.get("protocol") or "any").lower()
             for name in hosts:
-                merged.setdefault((name, page), set()).update((protocol, int(port)) for port in ports.group(1).split("|")) if ports else merged.setdefault((name, page), set()).add((protocol, 0))
+                merged.setdefault((name, page), set()).update({(protocol, int(number)) for number in ports.group(1).split("|")} if ports else {(protocol, 0)})
         for (name, page), ways in merged.items():
             if ("any", 0) in ways or {("http", 80), ("https", 443)} <= ways or {("http", 0), ("https", 0)} <= ways:
-                given.append(Given(out, name + page))
-                continue
-            for protocol, port in sorted(ways):
-                usual = port in {0, WEB.get(protocol)}
-                given.append(Given(out, (f"{protocol}://" if protocol in WEB else "") + name + ("" if usual else f":{port}") + (page or ("/" if protocol in WEB else ""))))
-    return given
+                lines = [name + page]
+            else:
+                lines = [(f"{protocol}://" if protocol in WEB else "") + name + ("" if port in {0, WEB.get(protocol)} else f":{port}") + (page or ("/" if protocol in WEB else ""))
+                         for protocol, port in sorted(ways)]
+            for line in lines:
+                line, why = address_of(line, False)
+                reader.targets.append((line, "")) if line else reader.leave(name + page, why)
+
+
+def of_prefix(prefix: str, out: bool, under: bool, reader: Reader):
+    """A line of Burp's simple scope: everything that begins with these letters."""
+    found = SCHEMED.match(prefix)
+    scheme, rest = (found.group(0), prefix[found.end():]) if found else ("", prefix)
+    host, slash, page = rest.partition("/")
+    for star in ("", "*.") if under else ("",):
+        line, why = address_of(("" if out else scheme) + star + host + slash + (page + "*" if page else ""), out)
+        if line:
+            (reader.exclusions if out else reader.targets).append((line, ""))
+        else:
+            (reader.look if out else reader.leave)(prefix, why)
 
 
 def rows_of(platform: str, row: dict) -> list[Given]:
@@ -279,10 +693,23 @@ def rows_of(platform: str, row: dict) -> list[Given]:
     for where, out in (("in_scope", False), ("out_of_scope", True)):
         for one in (row.get("targets") or {}).get(where) or []:
             address, remark = str(one.get(text) or "").strip(), str(one.get(note) or "") if note else ""
-            if platform == "bugcrowd" and not pieces(address, out) and pieces(str(one.get("uri") or ""), out):
+            if platform == "bugcrowd" and not spots_of(plain(address)) and spots_of(plain(str(one.get("uri") or ""))):
                 address, remark = str(one["uri"]), address
             given.append(Given(out, address, str(one.get(kind) or ""), "" if remark == address else re.sub(r"^[#>\s]+", "", remark)))
     return given
+
+
+def of_rows(given: list[Given], reader: Reader):
+    """Rows that say their side and their kind. An app that is out of scope is left out as well, unless it reads as an
+    address: that is closed whatever the platform calls it."""
+    for one in given:
+        kind, text = KINDS.get(one.kind.strip().lower(), ""), one.text.replace("\n", " ").strip()
+        if not text:
+            continue
+        if kind and (not one.out or not any(line for spot in spots_of(networks_said(plain(text), True)) for line, _why in spot.wide)):
+            reader.leave(text, kind)
+        else:
+            reader.read(text, one.out, True, one.note)
 
 
 # What becomes of it ---------------------------------------------------------------------------------------------------------
@@ -298,86 +725,93 @@ def ends(host: str) -> list[str]:
     return [".".join(labels[at:]) for at in range(len(labels))]
 
 
-def root(line: str) -> str:
-    """The name at or below which everything lies that a line about names may cover."""
-    host = line.split("://")[-1].split("/")[0].split(":")[0]
-    return str(read_address("https://" + (host.rpartition("*")[2].partition(".")[2] if "*" in host else host)).hosts[0])
+def reaches_past(target, rule) -> bool:
+    """Whether a target has, or may have, something in common with an exclusion and more than that, so that the
+    exclusion is an exception to it. False: it lies all within what the exclusion closes, or has nothing to do with it."""
+    name, top = rule.top, target.top
+    if target.pattern and name != top and name.endswith("." + top):
+        return True  # *.shop.example over dev.shop.example
+    if rule.pattern or rule.path is None:  # all that is under a name
+        if top != name and not top.endswith("." + name):
+            return False
+        if target.pattern and rule.pattern and not (rule.host.startswith("*.") and rule.host.count("*") == 1):
+            return True  # dev*.shop.example beside *-api.shop.example: a name may be both
+        same = target.host == rule.host
+    else:  # one site, or a page of it: a star is not the name itself
+        if target.pattern or target.name not in {name, "www." + name}:
+            return False
+        same = target.name == name
+    if rule.port is not None and target.port != rule.port:
+        return target.port is None  # it may be that port as well as any other
+    whole = target.path in {None, "/"}
+    if rule.path in {None, "/"}:
+        return same and whole and target.port is None
+    return whole or rule.path.rstrip("/") == target.path.rstrip("/") and (same or not target.pattern) or target.under(rule.path)
 
 
 class Targets:
-    """The targets of a program, read once: which of them an exclusion closes, and whether it is about any of them."""
+    """The targets of a program, read once: which of them an exclusion closes, and whether it does more than that."""
 
     def __init__(self, lines):
         self.scope = Scope(lines, [], [])
         self.nets = [rule for rule in self.scope.targets if rule.nets]
-        self.under: dict[str, list] = {}  # a name -> (line, one address of it) of those at or below it
+        self.under: dict[str, list] = {}  # a name -> (line, its rule, one address of it) of those at or below it
         for rule in self.scope.targets:
             address = None if rule.nets else read_address(sample(rule.text))
             for name in {end for host in address.hosts if isinstance(host, str) for end in ends(host)} if address else ():
-                self.under.setdefault(name, []).append((rule.text, address))
+                self.under.setdefault(name, []).append((rule.text, rule, address))
 
     def closed_by(self, line: str) -> list[str]:
         rule = read_rule(line, wide=True)
         if rule.nets:
             return [] if rule.path is not None else [mine.text for mine in self.nets if rule.port in {None, mine.port} and all(
                 any(net.version == other.version and net.subnet_of(other) for other in rule.nets) for net in mine.nets)]
-        return [text for text, address in self.under.get(root(line), []) if any(rule.holds(host, address, out=True) for host in address.hosts)]
+        return [text for text, _rule, address in self.under.get(rule.top, []) if any(rule.holds(host, address, out=True) for host in address.hosts)]
 
-    def has(self, line: str) -> bool:
-        """Whether something else that the line names is a target too: leaving it out would open that."""
-        nets = read_rule(line, wide=True).nets
-        if nets:
-            return any(net.version == other.version and net.overlaps(other) and not other.subnet_of(net) for mine in self.nets for other in mine.nets for net in nets)
-        return self.scope.decide(read_address(sample(line))).kind == "target"
+    def is_one(self, name: str) -> bool:
+        """Whether the host of this name is a target, on whatever port or page: by its name, or by where it may lead."""
+        return bool(self.nets) or any(rule.names(name) for end in ends(name) for _text, rule, _address in self.under.get(end, []))
+
+    def idle(self, line: str) -> bool:
+        """Whether nothing but the listed targets it closes would be open without the exclusion: they are all there is of
+        it, "everything else of shop.example is out of scope". Never where a target is a network: any name may lead there."""
+        rule = read_rule(line, wide=True)
+        return not rule.nets and not self.nets and not any(reaches_past(target, rule) for target in self.scope.targets)
 
 
-def settled(given: list[Given], targets=(), exclusions=()) -> dict:
-    """The lines to add to a program that has these already: {"targets", "exclusions": [{"rule", "note"}], "words": what
-    is out of scope and is no address, "left": [{"text", "why"}], "closed": [{"target", "by": the exclusion over it}]}."""
-    found = {"targets": [], "exclusions": [], "words": [], "left": [], "closed": []}
-    seen = {"targets": {line.lower() for line in targets}, "exclusions": {line.lower() for line in exclusions}}
-
-    def leave(text, why):
-        row = {"text": " ".join(str(text).split())[:200], "why": why}
-        if row["text"] and row not in found["left"] and len(found["left"]) < MOST:
-            found["left"].append(row)
-    for one in given:
-        why = "pattern" if one.kind == "burp" else KINDS.get(one.kind.strip().lower(), "")
-        if why or not one.text.strip():
-            leave(one.text, why)
-            continue
-        made = pieces(one.text, one.out)
-        if not made:
-            words = " ".join(BULLET.sub("", one.text, count=1).split() if BULLET.match(one.text) else one.text.split())[:300]
-            if one.out and words not in found["words"] and len(found["words"]) < WORDS:
-                found["words"].append(words)
-            elif not one.out:
-                leave(words, "words")
-        where = "exclusions" if one.out else "targets"
-        for line, remark, why in made:
-            if why:
-                leave(remark, why)
-            elif line.lower() not in seen[where] and len(found[where]) < MOST:
-                seen[where].add(line.lower())
-                found[where].append({"rule": line, "note": told(one.note) or remark})
+def settled(reader: Reader, targets=(), exclusions=()) -> dict:
+    """The lines to add to a program that has these already: {"targets", "exclusions": [{"rule", "note"}], "words": the
+    rules in words, "watch": what is out of scope and is said by no line, "left": what made no target [{"text", "why"}],
+    "closed": [{"target", "by": the exclusion over it}], "doubt": whether it was unsure which side some were on}."""
+    have = {"targets": {line.lower() for line in targets}, "exclusions": {line.lower() for line in exclusions}}
+    found = {"targets": [], "exclusions": [], "closed": []}
+    shut = {line.lower() for line, _note in reader.exclusions}
+    for line, note in reader.targets:
+        if line.lower() in shut:
+            found["closed"].append({"target": line, "by": line})  # named on both sides: it is no target
+        elif line.lower() not in have["targets"] and len(found["targets"]) < MOST:
+            have["targets"].add(line.lower())
+            found["targets"].append({"rule": line, "note": note})
     mine = Targets([*targets, *(row["rule"] for row in found["targets"])])
     kept = []
-    for row in found["exclusions"]:
-        line, rule = row["rule"], read_rule(row["rule"], wide=True)
-        closes = mine.closed_by(line)
-        if closes and line.lower() not in map(str.lower, closes):  # it is no target itself
-            site = f"https://{line}/"
-            if rule.name and rule.path is None and rule.port is None and not mine.closed_by(site):
-                line = site  # the name alone is meant: what is under it is listed as a target
-            elif not mine.has(line):
-                leave(line, "closed")  # nothing but the listed targets is open there, with it or without
-                continue
-        if line == row["rule"] or line.lower() not in seen["exclusions"]:
-            kept.append({"rule": line, "note": row["note"]})
+    for line, note, sure in [*((line, note, True) for line, note in reader.exclusions), *((line, note, False) for line, note in reader.maybe)]:
+        rule = read_rule(line, wide=True)
+        others = [target for target in mine.closed_by(line) if target.lower() != line.lower()]
+        if others and not sure:
+            reader.look(line, "sentence")  # a sentence names it, and it would close a target: the user decides
+            continue
+        if others and rule.name and rule.path is None and rule.port is None and not mine.is_one(rule.name) and not set(others) & set(mine.closed_by(f"https://{line}/")):
+            line = f"https://{line}/"  # the name alone is meant: what is under it is listed as a target
+        elif others and mine.idle(line):
+            reader.leave(line, "closed")  # nothing but the listed targets is open there, with it or without
+            continue
+        if line.lower() not in have["exclusions"] and len(kept) < MOST:
+            have["exclusions"].add(line.lower())
+            kept.append({"rule": line, "note": note})
     found["exclusions"] = kept
     for line in [*exclusions, *(row["rule"] for row in kept)]:
         found["closed"] += [{"target": target, "by": line} for target in mine.closed_by(line)][:MOST - len(found["closed"])]
-    return found
+    return {**found, "words": reader.words, "watch": reader.watch, "left": reader.left, "doubt": reader.doubt}
 
 
 def text_of(path) -> str:
@@ -385,25 +819,36 @@ def text_of(path) -> str:
     if Path(path).stat().st_size > MOST_TEXT:
         raise ValueError("programImportLarge")
     data = Path(path).read_bytes()
-    return data.decode("utf-16" if data[:2] in {b"\xff\xfe", b"\xfe\xff"} else "utf-8-sig", errors="replace")
+    if data[:2] in {b"\xff\xfe", b"\xfe\xff"}:
+        return data.decode("utf-16", errors="replace")
+    for code in ("utf-8-sig", locale.getpreferredencoding(False), "cp1252"):
+        try:
+            return data.decode(code)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return data.decode("latin-1")
 
 
 def read(text, targets=(), exclusions=()) -> dict:
     """What a text or the content of a file gives (settled())."""
-    text = str(text or "")[:MOST_TEXT].lstrip("\ufeff \t\r\n")
-    data = None
+    text, reader, data = str(text or "").lstrip("\ufeff \t\r\n"), Reader(), None
     if text[:1] in {"{", "["}:
         try:
             data = json.loads(text)
         except (ValueError, RecursionError):
             data = None  # text that begins with a bracket
+    table = None if data is not None else of_table(text)
     if isinstance(data, dict):
         scope = data["target"].get("scope") if isinstance(data.get("target"), dict) else None
-        return settled(of_burp(scope) if isinstance(scope, dict) else [], targets, exclusions)
-    if isinstance(data, list):
-        return settled([], targets, exclusions)
-    table = of_table(text)
-    return settled(of_text(text) if table is None else table, targets, exclusions)
+        if isinstance(scope, dict):
+            of_burp(scope, reader)
+    elif table is not None:
+        of_rows(table, reader)
+    elif data is None:
+        if len(text) > MOST_FREE:
+            raise ValueError("programImportLarge")
+        of_text(text, reader)
+    return settled(reader, targets, exclusions)
 
 
 # The public lists ------------------------------------------------------------------------------------------------------------
@@ -414,8 +859,10 @@ def link_of(platform: str, row: dict) -> str:
 
 def read_program(platform: str, row: dict, targets=(), exclusions=()) -> dict:
     """A program of a public list: settled(), and what else the list says of it."""
+    reader = Reader()
+    of_rows(rows_of(platform, row), reader)
     disclosure = {True: "coordinated", False: "forbidden"}.get(row.get("allows_disclosure"), "unknown")
-    return {**settled(rows_of(platform, row), targets, exclusions), "name": str(row.get("name") or "").strip()[:120], "platform": platform, "link": link_of(platform, row),
+    return {**settled(reader, targets, exclusions), "name": str(row.get("name") or "").strip()[:120], "platform": platform, "link": link_of(platform, row),
             "safe_harbor": row.get("safe_harbor") if row.get("safe_harbor") in {"full", "partial"} else "unknown", "disclosure": disclosure}
 
 
@@ -440,7 +887,7 @@ def listing(platform: str, folder, source=SOURCE) -> list[dict]:
     name = {key: key for key in FIELDS}[platform]
     path = Path(folder) / f"{name}.json.gz"
     if path.is_file() and time.time() - path.stat().st_mtime < FRESH:
-        return kept(path)
+        return kept_copy(path)
     try:
         data = download(f"{source}{name}_data.json")
         rows = json.loads(data)
@@ -448,7 +895,7 @@ def listing(platform: str, folder, source=SOURCE) -> list[dict]:
             raise ValueError("programListAnswer")
     except ValueError as exc:
         if path.is_file():
-            return kept(path)
+            return kept_copy(path)
         raise ValueError(str(exc) if str(exc) == "programListAway" else "programListAnswer") from None
     path.parent.mkdir(parents=True, exist_ok=True)
     fresh = path.with_suffix(".new")
@@ -457,7 +904,7 @@ def listing(platform: str, folder, source=SOURCE) -> list[dict]:
     return rows
 
 
-def kept(path: Path) -> list[dict]:
+def kept_copy(path: Path) -> list[dict]:
     return json.loads(gzip.decompress(path.read_bytes()))
 
 

@@ -4,10 +4,11 @@ address is told and left out, and an exclusion does not close what the same prog
 from __future__ import annotations
 
 import gzip
+import ipaddress
 import json
 import os
-import time
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -26,9 +27,15 @@ def table(*rows):
     return "\n".join([COLUMNS, *(f'{name},{kind},"{words}",true,{state},,,,critical,"nginx, ruby",2024-05-15 11:52:14 UTC,2024-05-15 11:52:14 UTC' for name, kind, words, state in rows)])
 
 
-def allowed(told, address):
-    scope = Scope(lines(told["targets"]), lines(told["exclusions"]), [])
-    return scope.decide(read(address)).kind == "target"
+def allowed(told, address, *leads, targets=(), exclusions=()):
+    """Whether the program made of it lets the address through; leads: the addresses its name leads to."""
+    scope = Scope([*targets, *lines(told["targets"])], [*exclusions, *lines(told["exclusions"])], [])
+    return scope.decide(read(address), [ipaddress.ip_address(lead) for lead in leads]).kind == "target"
+
+
+def seen(told, text):
+    """Whether the user is told of it anywhere: in the exclusions, among what to look at, or in the words."""
+    return any(text in str(row) for row in (*told["exclusions"], *told["watch"], *told["words"], *told["closed"]))
 
 
 # HackerOne's table --------------------------------------------------------------------------------------------------
@@ -46,7 +53,7 @@ def test_the_table_of_hackerone():
 
 
 def test_a_long_remark_is_cut_and_a_table_from_a_spreadsheet_is_read_too():
-    told = scope_import.read(table(("shop.example", "URL", "word " * 100, "true")).replace(",", "\t", 0))
+    told = scope_import.read(table(("shop.example", "URL", "word " * 100, "true")))
     assert len(told["targets"][0]["note"]) <= scope_import.NOTE and told["targets"][0]["note"].endswith("…")
     tabs = scope_import.read("identifier\tasset_type\teligible_for_submission\nshop.example\tURL\ttrue\nold.shop.example\tURL\tFALSE")
     assert lines(tabs["targets"]) == ["shop.example"] and lines(tabs["exclusions"]) == ["old.shop.example"]
@@ -71,13 +78,14 @@ def test_the_project_file_of_burp():
         both(r"^help\.shop\.example$")))
     assert lines(told["targets"]) == ["shop.example", "https://*.shop-content.example/", "https://pay.example/app/*", "all.example", "*.all.example", "api.pay.example:8443", "203.0.113.0/28"]
     assert lines(told["exclusions"]) == ["help.shop.example"]
-    assert [row["why"] for row in told["left"]] == ["pattern", "pattern"] and "dev|test" in told["left"][0]["text"]
+    assert [row["why"] for row in told["left"]] == ["pattern", "pattern"] and "dev|test" in told["left"][0]["text"] and not told["watch"]
 
 
 def test_the_simple_scope_of_burp():
     told = scope_import.read(burp([{"enabled": True, "include_subdomains": True, "prefix": "https://shop.example/"}, {"enabled": True, "include_subdomains": False, "prefix": "pay.example/app"}],
                                   [{"enabled": True, "include_subdomains": False, "prefix": "https://shop.example/logout"}], advanced=False))
-    assert lines(told["targets"]) == ["https://shop.example/", "https://*.shop.example/", "pay.example/app*"] and lines(told["exclusions"]) == ["https://shop.example/logout*"]
+    assert lines(told["targets"]) == ["https://shop.example/", "https://*.shop.example/", "pay.example/app*"] and lines(told["exclusions"]) == ["shop.example/logout*"]
+    assert not allowed(told, "https://shop.example/logout") and not allowed(told, "https://shop.example:8443/logout/all") and allowed(told, "https://shop.example/cart")
 
 
 def test_a_pattern_with_no_ends_is_never_read_as_more_than_a_name():
@@ -90,23 +98,25 @@ def test_text_with_its_headings():
     told = scope_import.read("""
         ## In scope
         * *.shop.example - all of them
-        1. https://pay.example/checkout?step=1 (the sandbox)
+        1. https://pay.example/checkout?lang=en (the sandbox)
         - `api.pay.example:8443`
         Critical  admin.pay.example/login.aspx
         [The shop](https://www.other.example/)
         203.0.113.5 - 203.0.113.20
         sftp://files.example:45875
         Our mobile applications
+        The portal: https://portal.example/
         ### Out of Scope
         • blog.shop.example, support.shop.example
         Social engineering of our staff
         Anything on status.example
     """)
-    assert lines(told["targets"]) == ["*.shop.example", "https://pay.example/checkout", "api.pay.example:8443", "admin.pay.example/login.aspx", "https://www.other.example/", "203.0.113.5 - 203.0.113.20", "files.example:45875"]
+    assert lines(told["targets"]) == ["*.shop.example", "https://pay.example/checkout", "api.pay.example:8443", "admin.pay.example/login.aspx", "https://www.other.example/", "203.0.113.5-203.0.113.20", "files.example:45875", "https://portal.example/"]
     assert [row["note"] for row in told["targets"][:2]] == ["all of them", "the sandbox"]
-    assert lines(told["exclusions"]) == ["blog.shop.example", "support.shop.example"]
-    # What is said in words goes to the agent's words, not into a guess.
+    # A sentence goes to the agent's words, and its address is closed as well.
+    assert lines(told["exclusions"]) == ["blog.shop.example", "support.shop.example", "status.example"]
     assert told["words"] == ["Social engineering of our staff", "Anything on status.example"] and [(row["text"], row["why"]) for row in told["left"]] == [("Our mobile applications", "words")]
+    assert not told["watch"] and not told["doubt"]
 
 
 def test_a_copied_table_says_of_each_address_whether_it_is_in():
@@ -117,10 +127,14 @@ def test_a_copied_table_says_of_each_address_whether_it_is_in():
     assert lines(line["targets"]) == ["shop.example"] and lines(line["exclusions"]) == ["support.shop.example"]
 
 
-@pytest.mark.parametrize("heading", ["Out-of-scope:", "NOT IN SCOPE", "Exclusions", "Исключения:", "Вне области", "Винятки", "Ausgeschlossen:", "Hors périmètre", "Fuera de alcance", "Fora do escopo", "Poza zakresem", "Ngoài phạm vi", "范围外", "범위 외", "خارج النطاق"])
+@pytest.mark.parametrize("heading", [
+    "The following subdomains of shop.example are out of scope:", "Please note that the assets listed below belong to other companies and for that reason they are out of scope of this program:",
+    "Out\u00a0of\u00a0scope", "Out  of  scope", "out_of_scope:", "Outside of scope", "Outside the scope of the program", "Don't test", "Don\u2019t test:", "Do not attack", "Off limits", "Third-party services",
+    "Everything except:", "In scope: everything, with the exception of the following domains:", "Except for", "Ineligible", "Not eligible", "Out of scope\nDomains", "Out of scope\nAssets:", "Out of scope\nTargets", "Out of scope\nWebsites\nURL", "## Excluded domains", "These are never in scope", "Assets that are not explicitly said to be in scope",
+    "Out-of-scope:", "NOT IN SCOPE", "Exclusions", "Исключения:", "Вне области", "Винятки", "Ausgeschlossen:", "Hors périmètre", "Fuera de alcance", "Fora do escopo", "Poza zakresem", "Ngoài phạm vi", "范围外", "범위 외", "خارج النطاق"])
 def test_the_word_for_out_of_scope_in_other_languages(heading):
-    told = scope_import.read(f"shop.example\n{heading}\nold.shop.example")
-    assert lines(told["targets"]) == ["shop.example"] and lines(told["exclusions"]) == ["old.shop.example"]
+    told = scope_import.read(f"*.shop.example\n{heading}\nold.shop.example")
+    assert lines(told["targets"]) == ["*.shop.example"] and lines(told["exclusions"]) == ["old.shop.example"]
 
 
 def test_several_names_written_as_one():
@@ -150,7 +164,7 @@ hxxps://shop[.]example/
 
 def test_an_address_is_there_once():
     told = scope_import.read("shop.example\nSHOP.example.\nshop.example  (again)\nold.example\nOut of scope\nold.example")
-    assert lines(told["targets"]) == ["shop.example", "old.example"] and lines(told["exclusions"]) == ["old.example"]
+    assert lines(told["targets"]) == ["shop.example"] and lines(told["exclusions"]) == ["old.example"]  # on both sides: no target
     assert told["closed"] == [{"target": "old.example", "by": "old.example"}]
 
 
@@ -268,3 +282,225 @@ def test_a_list_that_cannot_be_had_says_so(server, tmp_path, monkeypatch):
 def test_nonsense_is_read_as_nothing(text):
     told = scope_import.read(text)
     assert told["targets"] == [] and told["exclusions"] == []
+
+
+# Nothing made wider, nothing lost ---------------------------------------------------------------------------------------------------
+def told_of(*rows):
+    return scope_import.read("\n".join(rows))
+
+
+@pytest.mark.parametrize("line, target", [
+    ("api-*.shop.example", "api-*.shop.example"), ("target-shop.com", "target-shop.com"), ("domain-name.com", "domain-name.com"), ("api-v2.shop.example", "api-v2.shop.example"), ("web.shop.example", "web.shop.example"),
+    ("API: api-v2.shop.example", "api-v2.shop.example"), ("Web application - https://shop.example/", "https://shop.example/"), ("URL | https://shop.example/", "https://shop.example/"), ("_dmarc.shop.example", "_dmarc.shop.example")])
+def test_a_label_is_a_word_and_not_a_part_of_a_name(line, target):
+    assert lines(told_of(line)["targets"]) == [target]
+    assert lines(told_of("*.shop.example", "Out of scope", line.replace("shop.example/", "shop.example"))["exclusions"])[:1] == [target.replace("shop.example/", "shop.example")]
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("**https://github.com/shop/widgets**", []), ("(https://play.google.com/store/apps/details?id=com.shop)", []), ("itms-apps://itunes.apple.com/app/id123", []), ("market://details?id=com.shop", []),
+    ("http(s)://shop.example/app/*", ["shop.example/app/*"]), ("https?://shop.example/app/*", ["shop.example/app/*"]), ("*://shop.example/app/*", ["shop.example/app/*"]), ("http(s)://shop.example", ["shop.example/"]),
+    ("(https://shop.example/partner/)", ["https://shop.example/partner/"]), ("Link:https://shop.example/partner/", ["https://shop.example/partner/"]), ("_https://shop.example/partner/_", ["https://shop.example/partner/"]),
+    ("*https://shop.example/partner/*", ["https://shop.example/partner/"]), ("<https://shop.example/partner/>", ["https://shop.example/partner/"]), ("`https://shop.example/partner/*`", ["https://shop.example/partner/*"]),
+    ("https://shop.example/a,b", ["https://shop.example/a,b"]), ("ftp://shop.example/pub", ["shop.example:21"]), ("shop[.]example", ["shop.example"]), ("https://user@shop.example/", []), ("https://shop.example\\@evil.example/", [])])
+def test_what_stands_round_an_address_never_widens_it(line, expected):
+    assert lines(told_of(line)["targets"]) == expected
+
+
+@pytest.mark.parametrize("line", ["https://shop.example/#/partners", "https://shop.example/#!/partners", "https://shop.example/?page_id=12", "https://shop.example/index.php?id=12", "https://shop.example?app=2"])
+def test_a_page_named_after_the_question_mark_cannot_be_said(line):
+    told = told_of(line)
+    assert told["targets"] == [] and [row["why"] for row in told["left"]] == ["pattern"]
+
+
+@pytest.mark.parametrize("line", ["com.acme.app", "com.acme.pro", "com.acme.dev", "com.acme.shop (Android)", "com.whatsapp", "io.acme.app", "SECURITY.md", "install.sh", "ASP.NET applications we host", "Node.js services", "index.php"])
+def test_the_name_of_an_app_or_a_file_is_no_target(line):
+    assert told_of(line)["targets"] == []
+
+
+def test_of_two_cells_for_one_host_the_narrower_is_meant():
+    assert lines(told_of("Shop.app\thttps://shop.app/checkout/*\tIn scope")["targets"]) == ["https://shop.app/checkout/*"]
+    told = told_of("api.shop.example | https://docs.partner.example/api | In scope")
+    assert lines(told["targets"]) == ["api.shop.example"] and told["left"] == [{"text": "https://docs.partner.example/api", "why": "words"}]
+
+
+@pytest.mark.parametrize("line, closed", [
+    ("blog.shop.example, support.shop.example (hosted by Zendesk)", ("blog.shop.example", "support.shop.example")), ("blog.shop.example or support.shop.example", ("blog.shop.example", "support.shop.example")),
+    ("blog.shop.example / support.shop.example", ("blog.shop.example", "support.shop.example")), ("blog.shop.example/support.shop.example", ("blog.shop.example", "support.shop.example")),
+    ("blog.shop.example (WordPress), support.shop.example (Zendesk)", ("blog.shop.example", "support.shop.example")), ("Blog\tblog.shop.example\tsupport.shop.example", ("blog.shop.example", "support.shop.example")),
+    ("blog.shop.example|support.shop.example", ("blog.shop.example", "support.shop.example")), ("(blog|support).shop.example", ("blog.shop.example", "support.shop.example")),
+    ("Our blog at blog.shop.example and the help desk, support.shop.example", ("blog.shop.example", "support.shop.example")), ("https://support.shop.example/?lang=en", ("support.shop.example",)),
+    ("\u2717 support.shop.example", ("support.shop.example",)), ("support.shop.example \u2014 see https://help.example/shop", ("support.shop.example",))])
+def test_every_address_of_a_line_that_is_out_of_scope_is_closed(line, closed):
+    told = told_of("*.shop.example", "Out of scope", line)
+    assert lines(told["targets"]) == ["*.shop.example"]
+    for host in closed:
+        assert not allowed(told, f"https://{host}/") and not allowed(told, f"https://{host}:8443/x"), host
+
+
+@pytest.mark.parametrize("line, closed, open_", [
+    ("203.0.113.5 to 203.0.113.50", "203.0.113.30", "203.0.113.51"), ("203.0.113.5 \u2014 203.0.113.50", "203.0.113.30", "203.0.113.51"), ("203.0.113.5 - 50", "203.0.113.30", "203.0.113.51"),
+    ("203.0.113.5-203.0.113.20, 203.0.113.40-203.0.113.50", "203.0.113.45", "203.0.113.30"), ("203.0.113.0/255.255.255.192", "203.0.113.60", "203.0.113.70"), ("203.0.113.0 / 255.255.255.192", "203.0.113.60", "203.0.113.70"),
+    ("203.0.113.xxx", "203.0.113.200", ""), ("203.0.113.*", "203.0.113.200", ""), ("203.0.113.5\u2013203.0.113.50 (the office)", "203.0.113.30", "203.0.113.51")])
+def test_a_network_out_of_scope_is_closed_however_it_is_written(line, closed, open_):
+    told = told_of("203.0.113.0/24", "Out of scope", line)
+    assert not allowed(told, f"https://{closed}/") and (not open_ or allowed(told, f"https://{open_}/"))
+
+
+def test_a_long_line_is_read_whole():
+    names = [f"h{number}.shop.example" for number in range(150)]
+    told = told_of("*.shop.example", "Out of scope", ", ".join(names))
+    assert lines(told["exclusions"]) == names
+    assert lines(told_of(", ".join(names))["targets"]) == names
+
+
+def test_an_exception_in_a_line_closes_what_it_names():
+    for line in ("*.shop.example (except admin.shop.example)", "*.shop.example (admin.shop.example is out of scope)", "*.shop.example (admin.shop.example \uc81c\uc678)", "*.shop.example, excluding admin.shop.example", "*.shop.example but not admin.shop.example", "*.shop.example (out of scope: admin.shop.example)",
+                 "*.shop.example за исключением admin.shop.example", "*.shop.example; out of scope: admin.shop.example"):
+        told = told_of(line)
+        assert lines(told["targets"]) == ["*.shop.example"] and lines(told["exclusions"]) == ["admin.shop.example"], line
+    # Nothing says why it stands there: the user is asked to look. Said to be one of them, it is.
+    assert [row["why"] for row in told_of("*.shop.example (see admin.shop.example)")["watch"]] == ["beside"]
+    assert lines(told_of("shop.example (partner.example)")["targets"]) == ["shop.example"] and lines(told_of("shop.example [partner.example]")["targets"]) == ["shop.example"]
+    assert told_of("*.shop.example, including admin.shop.example")["watch"] == [] and told_of("*.shop.example (hosted at shop.herokuapp.com)")["watch"] == []
+    # In HackerOne's table the exception stands in the instructions.
+    told = scope_import.read(table(("*.shop.example", "WILDCARD", "All of it. Except for admin.shop.example, please.", "true")))
+    assert lines(told["exclusions"]) == ["admin.shop.example"] and "Except for admin.shop.example" in told["words"][0]
+
+
+def test_the_word_after_each_address_of_a_copied_table():
+    cells = "shop.example\nURL\nIn scope\nCritical\n$500\nsupport.shop.example\nURL\nOut of scope\nNone\n$0"
+    for tail in ("", "\nLoad more", "\n0 (0%)\nUpdated today", "\nDec 22, 2026"):
+        told = scope_import.read(cells + tail)
+        assert lines(told["targets"]) == ["shop.example"] and lines(told["exclusions"]) == ["support.shop.example"], tail
+    more = scope_import.read(cells + "\npay.shop.example\nURL\nIn scope\nHigh\n$200")
+    assert lines(more["targets"]) == ["shop.example", "pay.shop.example"] and not more["doubt"]
+
+
+def test_a_closing_sentence_turns_nothing_round():
+    told = told_of("Example Shop Bug Bounty Program", "Out of scope", "blog.shop.example", "In scope", "*.shop.example", "Social engineering and DoS are out of scope.")
+    assert lines(told["targets"]) == ["*.shop.example"] and lines(told["exclusions"]) == ["blog.shop.example"] and "Social engineering and DoS are out of scope." in told["words"]
+
+
+def test_a_side_that_cannot_be_told_is_out_of_scope_and_said():
+    told = told_of("shop.example", "Out of scope", "blog.shop.example", "In scope", "XSS and SQL injection")
+    assert told["targets"] == [] and told["doubt"]
+    # One address, and what is not wanted in words: that is no doubt.
+    plain = told_of("shop.example", "Out of scope", "Denial of service")
+    assert lines(plain["targets"]) == ["shop.example"] and plain["words"] == ["Denial of service"] and not plain["doubt"]
+
+
+def test_a_heading_with_the_addresses_on_its_line():
+    told = told_of("In scope: shop.example, pay.example", "Out of scope: blog.shop.example, support.shop.example", "old.shop.example")
+    assert lines(told["targets"]) == ["shop.example", "pay.example"] and lines(told["exclusions"]) == ["blog.shop.example", "support.shop.example", "old.shop.example"]
+    told = told_of("*.shop.example", "support.shop.example is out of scope", "https://pay.example/")
+    assert lines(told["targets"]) == ["*.shop.example", "https://pay.example/"] and lines(told["exclusions"]) == ["support.shop.example"]
+
+
+# An exclusion that is changed or left out ---------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("targets, out, address, leads", [
+    (["*.shop.example", "api.dev.shop.example"], "dev.shop.example", "https://db.dev.shop.example/", ()), (["*.shop.example", "api.dev.shop.example"], "dev.shop.example", "http://dev.shop.example:8080/", ()),
+    (["api.shop.example", "203.0.113.0/24"], "*.shop.example", "https://dev.shop.example/", ("203.0.113.7",)), (["*.shop.example", "93.184.216.0/28"], "93.184.216.0/24", "https://vpn.shop.example/", ("93.184.216.77",)),
+    (["*-api.shop.example", "test-api.shop.example"], "test*.shop.example", "https://test2-api.shop.example/", ()), (["*.shop.example", "api.shop.example:8443"], "shop.example:8443", "https://dev.shop.example:8443/", ()),
+    (["www.shop.example", "203.0.113.0/24"], "shop.example", "https://shop.example:8443/", ("203.0.113.7",))])
+def test_an_exclusion_is_not_given_up_where_that_opens_something(targets, out, address, leads):
+    told = told_of(*targets, "Out of scope", out)
+    assert not allowed(told, address, *leads)
+
+
+def test_an_exclusion_over_a_listed_target_is_pointed_out():
+    told = told_of("*.shop.example", "api.dev.shop.example", "Out of scope", "dev.shop.example")
+    assert lines(told["exclusions"]) == ["dev.shop.example"] and told["closed"] == [{"target": "api.dev.shop.example", "by": "dev.shop.example"}]
+    # An address of a sentence is closed only where that closes no target; the user is told of the other.
+    told = told_of("app.shop.example", "Out of scope", "Other subdomains of shop.example")
+    assert allowed(told, "https://app.shop.example/") and told["words"] == ["Other subdomains of shop.example"]
+    told = told_of("app.shop.example", "*.shop.example", "Out of scope", "Reports about shop.example/blog and *.shop.example")
+    assert [row["why"] for row in told["watch"]] == ["sentence"]
+
+
+def test_an_address_out_of_scope_stays_closed_whatever_kind_it_is_said_to_be():
+    told = scope_import.read(table(("*.shop.example", "WILDCARD", "", "true"), ("https://git.shop.example/", "SOURCE_CODE", "", "false"), ("iot.shop.example", "HARDWARE", "", "false"), ("com.shop.android", "GOOGLE_PLAY_APP_ID", "", "false")))
+    assert not allowed(told, "https://git.shop.example/") and not allowed(told, "https://iot.shop.example/") and allowed(told, "https://api.shop.example/")
+    told = told_of("github.com", "Out of scope", "https://github.com/settings/billing")
+    assert allowed(told, "https://github.com/explore") and not allowed(told, "https://github.com/settings/billing/x")
+
+
+# The files ------------------------------------------------------------------------------------------------------------------------------
+def test_a_pattern_of_burp_is_taken_as_said_or_narrower_and_an_exclusion_as_said_or_wider():
+    target = {"enabled": True, "host": r"^shop\.example$", "protocol": "https", "port": "^443$"}
+    assert lines(scope_import.read(burp([{**target, "file": "^/$"}]))["targets"]) == [] and lines(scope_import.read(burp([{**target, "file": "^/app$"}]))["targets"]) == []
+    whole = [{"enabled": True, "host": r"^(.*\.)?shop\.example$", "protocol": "any"}]
+    told = scope_import.read(burp(whole, [{"enabled": True, "host": r"^dev\.shop\.example$", "protocol": "http"}, {"enabled": True, "host": r"^old\.shop\.example$", "protocol": "https", "port": "^8443$"}]))
+    assert not allowed(told, "http://dev.shop.example:8080/") and not allowed(told, "https://dev.shop.example/") and not allowed(told, "https://old.shop.example:8443/") and not told["watch"]
+    # What no line says is told, and what a line says in part is closed so far and told as well.
+    told = scope_import.read(burp(whole, [{"enabled": True, "host": r"admin\.shop", "protocol": "any"}, {"enabled": True, "host": r"^shop\.example$", "file": "/logout.*", "protocol": "any"}]))
+    assert not allowed(told, "https://shop.example/logout") and len(told["watch"]) == 2
+
+
+@pytest.mark.parametrize("said", ["FALSCH", "FAUX", "ЛОЖЬ", "n", "-", "", "no", "0", "maybe"])
+def test_only_a_clear_yes_puts_a_row_in_scope(said):
+    told = scope_import.read(f"identifier,asset_type,eligible_for_submission\nshop.example,URL,true\nold.shop.example,URL,{said}")
+    assert lines(told["targets"]) == ["shop.example"] and lines(told["exclusions"]) == ["old.shop.example"]
+
+
+def test_a_broken_table_is_not_read_in_part():
+    with pytest.raises(ValueError, match="programImportBroken"):
+        scope_import.read(COLUMNS + '\nwww.shop.example,URL,"see the note,true,true\nold.shop.example,URL,,false,false')
+
+
+def test_a_text_in_an_old_encoding(tmp_path, monkeypatch):
+    monkeypatch.setattr(scope_import.locale, "getpreferredencoding", lambda _set=True: "cp1251")
+    file = tmp_path / "scope.txt"
+    file.write_bytes("*.shop.example\nВне области:\nadmin.shop.example".encode("cp1251"))
+    told = scope_import.read(scope_import.text_of(file))
+    assert lines(told["exclusions"]) == ["admin.shop.example"]
+
+
+def test_a_large_or_a_strange_text_is_read_quickly():
+    began = time.time()
+    for text in ("just some plain words\n" * 60_000, "\n".join(f"line {number} of words" for number in range(60_000)), "(" * 200_000, "[a](" * 50_000, "a|b" * 60_000, "a.b," * 60_000, "x" * 1_000_000, "1.2.3.4-" * 50_000,
+                 "(a|b).(c|d)" * 20_000, "- " * 100_000, "out of scope " * 20_000, "not a b c d e f g " * 20_000, "critical " * 50_000, "*.203.0.113.51\n*.shop.10\nshop.example"):
+        scope_import.read(text)
+    assert time.time() - began < 40
+    with pytest.raises(ValueError, match="programImportLarge"):
+        scope_import.read("words " * 400_000)
+
+
+@pytest.mark.parametrize("targets, out, open_, shut", [
+    (["https://www.shop.example/"], "https://shop.example", "https://www.shop.example/", "https://shop.example/"), (["https://admin.shop.example/"], "https://*.shop.example", "https://admin.shop.example/", "https://dev.shop.example/"),
+    (["*.api.shop.example"], "*.shop.example", "https://v1.api.shop.example/", "https://dev.shop.example/"), (["https://help.shop.example/api/*"], "https://help.shop.example", "https://help.shop.example/api/1", "https://help.shop.example/faq"),
+    (["https://shop.example/ups/one", "https://shop.example/ups/two"], "https://shop.example/ups/", "https://shop.example/ups/one", "https://shop.example/ups/three"), (["api.shop.example:8443"], "api.shop.example", "https://api.shop.example:8443/", "https://api.shop.example/")])
+def test_everything_but_what_is_listed_is_out_of_scope(targets, out, open_, shut):
+    """Said so by many programs: the targets, and the whole they are a part of as an exclusion. Nothing else of it is open anyway."""
+    told = told_of(*targets, "Out of scope", out)
+    assert allowed(told, open_) and not allowed(told, shut) and [(row["text"], row["why"]) for row in told["left"]] == [(out, "closed")]
+
+
+@pytest.mark.parametrize("targets, out, shut", [
+    (["dev.shop.example", "a.dev.shop.example"], "https://dev.shop.example/", "https://dev.shop.example/"), (["*.shop.example", "https://a.shop.example/"], "https://*.shop.example", "https://b.shop.example/"),
+    (["https://shop.example/", "https://shop.example/ups/one"], "https://shop.example/ups/", "https://shop.example/ups/two"), (["https://shop.example/ups/*", "https://shop.example/ups/one/x"], "https://shop.example/ups/one", "https://shop.example/ups/one/y")])
+def test_an_exclusion_inside_a_target_is_kept(targets, out, shut):
+    told = told_of(*targets, "Out of scope", out)
+    assert not allowed(told, shut)
+
+
+def test_a_long_text_of_any_kind_is_read_in_a_moment():
+    def many(piece, size=60_000):
+        return "".join(piece.replace("%", str(at)) for at in range(size // len(piece)))
+    for text in ("a" * 60_000, "ab:" * 20_000, "*" * 60_000 + "shop.example", "shop.example" + ")" * 60_000, "not-" + "a-" * 30_000, "In scope: " + many("a%.shop.example, "), "In scope\nshop.example " + "(" * 2000 + many("a%.shop.example "),
+                 many("a%.shop.example\nOut of scope\nIn scope\n"), "In scope\nshop.example " + "x" * 60_000, "a." * 30_000 + "://x"):
+        began = time.time()
+        scope_import.read(text)
+        assert time.time() - began < 6, text[:40]
+
+
+@pytest.mark.parametrize("line", ["Everything is out of scope except www.shop.example", "Everything except www.shop.example is out of scope", "All other domains, except for www.shop.example, are not in scope", "\u0412\u0441\u0451, \u043a\u0440\u043e\u043c\u0435 www.shop.example, \u0432\u043d\u0435 \u043e\u0431\u043b\u0430\u0441\u0442\u0438"])
+def test_all_but_one_out_of_scope_is_closed_and_said(line):
+    told = scope_import.read("api.shop.example\n" + line)
+    assert [row["rule"] for row in told["targets"]] == ["api.shop.example"] and [row["rule"] for row in told["exclusions"]] == ["www.shop.example"] and told["doubt"]
+
+
+@pytest.mark.parametrize("line", ["Out of scope: www.shop.example", "Excluded: www.shop.example", "www.shop.example is out of scope", "*.shop.example except www.shop.example", "*.shop.example (except www.shop.example, which is out of scope)"])
+def test_a_plain_word_leaves_no_doubt(line):
+    assert not scope_import.read("api.shop.example\n" + line)["doubt"]
+    assert scope_import.read("api.shop.example\nOut of scope\nEverything except www.shop.example")["doubt"]
