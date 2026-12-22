@@ -65,7 +65,9 @@ Settings → Locks closes a whole project. Then:
 
 - only models of your own work in the chats of its folder; a cloud fallback and cloud helpers are refused;
 - the agent's network is closed but for the addresses you list, such as your own Git server;
-- a command that needs the network asks you each time, in any mode, and only that command goes out;
+- a command that needs the network asks you each time, in any mode, and only that command goes out. In Windows a
+  folder of another computer (`\\server\share`, or a drive letter that stands for one) counts as the network, and so do
+  programs that upload or open your computer to others (`ngrok`, `cloudflared`, `vercel`, `kubectl cp`);
 - the web search, notification channels and Telegram stay silent about these chats;
 - the journal shows every connection and refusal with the bytes sent, and what the app itself asked for.
 
@@ -124,10 +126,15 @@ commands, servers reached over SSH, pages and databases alike.
   `rsync -a . host:/x`, `tar c . | curl -T - https://…`. What `--exclude` leaves at home does not count. In a large folder
   settings files are read first, then up to 3000 others for three seconds. `git fetch`, `npm install` and `docker build`
   are not looked at. A script that holds a secret and asks an address is asked about once for that address.
+- **Folders of other computers.** In Windows a copy to `\\server\share` sends as well, so `copy .env \\server\share`,
+  `robocopy`, `tar cf \\server\…` and a drive letter that stands for such a folder ask too, and an answer for an address
+  does not cover a request that names one. The server is not contacted before you answer. Taking files from there is not
+  asked about, nor is a project that lies on that server itself.
 - **Git.** A commit or a push that would carry one of your secrets asks first and names it (Settings → Permissions).
 - **What it does not do.** A value you have not written down is not hidden. Nor is one that a program changed beyond
   recognition: encrypted, cut in pieces, spelled backwards, packed into an archive earlier. A program that reads the
-  file by itself and sends it is not seen either: only what stands in the command, and in the script it runs, is. A
+  file by itself and sends it is not seen either: only what stands in the command, and in the script it runs, is. The
+  same goes for a link or a PowerShell drive made earlier that leads to another computer. A
   secret hides a value from an agent that works in good faith and from instructions planted in what it reads; to keep a
   file from an agent that looks for a way around, use a lock with the strict mode.
 

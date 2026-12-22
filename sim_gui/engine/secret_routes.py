@@ -6,8 +6,9 @@ server. So an answer is kept for an address only when the command is understood 
 few known ones, started by its bare name, with known options only and exact addresses. There is no list of what
 is dangerous here, since such a list always lacks something: whatever is not known is asked about as it stands.
 
-sent() names the files, folders and masks a command hands to a program that sends files. Commands that reach the
-network for other reasons (git fetch, npm install, docker build) are not looked at."""
+sent() names the files, folders and masks a command hands to a program that sends files, or copies to another
+computer's folder (network_paths.py). Commands that reach the network for other reasons (git fetch, npm install,
+docker build) are not looked at."""
 from __future__ import annotations
 
 from fnmatch import fnmatch
@@ -19,6 +20,7 @@ import shutil
 import time
 
 from agent_sim.tools.console_tools import _split_top_level
+from sim_gui.engine.network_paths import SEARCHERS, foreign, near, unclear
 from sim_gui.engine.program_calls import CODE, RUNS_ITS_INPUT, SCP, SCRIPTS, SHELLS, inline, leading, program_of, urls_in, without_texts, words_of
 from sim_gui.services.locks import UNWALKED
 from sim_gui.services.named_secrets import SETTINGS_FILE
@@ -112,7 +114,7 @@ def configured(program) -> bool:
 def certain(text) -> list[str] | None:
     """Every address a command goes to, when it is understood whole; None otherwise."""
     words = plain_words(str(text).strip())
-    if not words:
+    if not words or any(map(unclear, words)):
         return None
     program, rest = words[0].casefold(), words[1:]
     if program in {"irm", "iwr", "invoke-restmethod", "invoke-webrequest"} or program == "curl" and shell() == "powershell":
@@ -230,7 +232,7 @@ def elsewhere(text, cwd, deep=True) -> list[str]:
             parts = re.findall(r"(\[[^\]]*\]|[^:]*)(?::|$)", value)[:4]
             host, port = (parts + [""] * 4)[2] or parts[0], (parts + [""] * 4)[3] or (parts + [""] * 4)[1]
             found.append(host + (f":{port}" if port else ""))
-        elif (name in LEADS or name.casefold() == "-proxy") and value:
+        elif (name in LEADS or name.casefold() in {"-proxy", "-smtpserver"}) and value:
             found.append(origin_of(value) or value)
         elif name in LISTS and value and program in {"curl", "wget"} and deep:
             found += from_list(value, cwd) or [value]
@@ -241,7 +243,7 @@ def from_list(name, cwd) -> list[str]:
     """What a file of curl's options or wget's addresses leads to."""
     try:
         place = Path(cwd) / name
-        text = place.read_text(encoding="utf-8", errors="replace")[:100_000] if place.is_file() else ""
+        text = place.read_text(encoding="utf-8", errors="replace")[:100_000] if near(cwd, name) and place.is_file() else ""
     except (OSError, ValueError):
         return []
     found = []
@@ -256,49 +258,74 @@ def from_list(name, cwd) -> list[str]:
 
 # What is sent ----------------------------------------------------------------------------------------------------------
 CLIENTS = {"curl", "wget", "http", "https", "xh", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"}
-COPIERS = {"scp", "rsync", "sftp"}
+COPIERS = {"scp", "rsync", "sftp", "pscp", "psftp"}
 PIPES = {"nc", "ncat", "netcat", "socat", "telnet", "ssh", "ftp", "lftp", "tftp", "smbclient", "openssl"}
-CLOUDS = {"rclone", "aws", "gsutil", "gcloud", "az", "azcopy", "s3cmd", "s5cmd", "mc", "gh", "twine"}
-SENDERS = CLIENTS | COPIERS | PIPES | CLOUDS
+CLOUDS = {"rclone", "aws", "gsutil", "gcloud", "az", "azcopy", "s3cmd", "s5cmd", "mc", "twine"}
+# These send files only when told to with one of the words.
+TOLD = {"gh": {"gist", "release"}, "kubectl": {"cp", "apply", "create", "replace"}, "oc": {"cp", "rsync", "apply", "create", "replace"}, "adb": {"push"},
+        "tailscale": {"cp"}, "croc": {"send"}, "wormhole": {"send", "tx"}}
+MAILERS = {"send-mailmessage"}
+SENDERS = CLIENTS | COPIERS | PIPES | CLOUDS | MAILERS | set(TOLD)
 PACKERS = {"tar", "bsdtar", "zip", "7z", "7za", "rar", "compress-archive"}
 LISTERS = {"ls", "dir", "gci", "get-childitem", "echo", "printf", "find", "du", "tree", "wc", "stat", "write-output", "fd"}
 MOVES = {"cd", "chdir", "pushd", "set-location", "sl", "push-location"}
+# They copy from one place to another; they read and print. Any other program that is given another computer's
+# folder may write there, or keep it for the next command (net use, $to = ...).
+COPYING = set("copy cp cpi copy-item xcopy robocopy move mv mi move-item".split())
+READING = LISTERS | SEARCHERS | set("type cat gc get-content more head tail test-path get-item gi fc compare-object popd pop-location".split())
+ACTS = re.compile(r"-(?:exec|ok|fprint|fls)|--exec|-[xX]$")  # find and fd do more than list with these
+ALL = re.compile(r"(?i)(?:[({]|\bin)\s*(?:gci|get-childitem|dir|ls)\s*(?:[-)|}]|$)")  # foreach ($f in gci): the whole folder
+GIT_STAYS = {"push", "fetch", "pull", "remote", "ls-remote", "submodule", "status", "log"}  # what a push takes: secret_guard.py
+OWN_PROGRAM = re.compile(r"""\s*&?\s*(?:"[A-Za-z]:[^"]*"|'[A-Za-z]:[^']*'|[A-Za-z]:\S+)""")  # Z:\tools\python.exe
+WRITTEN = re.compile(r""">>?\s*(?:'[^']*'|"[^"]*"|[^\s;|&'"]+)""")
 # The options of the copiers that take the next word.
-COPY_TAKES = set("-P -i -o -F -l -S -c -J -e -b -s -D -R -X -f -T -B -M".split()) | {"--rsh", "--files-from", "--include", "--filter", "--password-file", "--port", "--log-file"}
+COPY_TAKES = set("-P -i -o -F -l -S -c -J -e -b -s -D -R -X -f -T -B -M -pw".split()) | {"--rsh", "--files-from", "--include", "--filter", "--password-file", "--port", "--log-file"}
 EXCLUDE = re.compile(r"""(?i)(?<!\S)--?exclude(-from)?(?:[= ]\s*)('[^']*'|"[^"]*"|\{[^}]*\}|\S+)""")
 
 
 class Sent:
     """What a command takes along: names (folder, word) of files anywhere in it, folders and masks only where
     a program that sends files gets them, the patterns it leaves out, and the scripts it runs. sends: a
-    program that sends files is there."""
+    program that sends files is there. shared: something is written to another computer's folder. loose: such
+    a folder is given to a program not known here, so any command of the line may write to it."""
 
-    def __init__(self):
-        self.files, self.wide, self.left, self.runs, self.sends = [], [], [], [], False
+    def __init__(self, loose=False):
+        self.files, self.wide, self.left, self.runs, self.sends, self.shared, self.loose = [], [], [], [], False, loose, loose
 
     def take(self, other):
         for name in ("files", "wide", "left", "runs"):
             getattr(self, name).extend(getattr(other, name))
-        self.sends = self.sends or other.sends
+        for name in ("sends", "shared", "loose"):
+            setattr(self, name, getattr(self, name) or getattr(other, name))
 
 
-def sent(text, cwd, depth=0) -> Sent:
-    out, packed = Sent(), []
-    text = EXCLUDE.sub(lambda match: out.left.extend(patterns(match, cwd)) or " ", without_texts(str(text))[0])
+def sent(text, cwd, depth=0, home=None, away=False, kept="") -> Sent:
+    """home: the project's folder. away: the command starts in another computer's folder. kept: the values of
+    the variables it is given."""
+    home = cwd if home is None else home
+    out, packed, everything = Sent(loose=bool(kept and foreign(kept, home))), [], []
+    text, code = without_texts(str(text))
+    text = EXCLUDE.sub(lambda match: out.left.extend(patterns(match, cwd)) or " ", text)
+    for piece, _suffix in code:  # python - <<EOF: what a program is told to run
+        out.files += [(cwd, word) for word in re.split(r"[\s\"'`;|&<>()=,@{}]+", piece) if word]
+        out.loose = out.shared = out.loose or bool(foreign(piece, home))
     for statement in _split_top_level(text, split_pipes=False):
         before = []  # (program, words) of the stages whose output comes here
-        for stage in _split_top_level(statement):
+        stages = _split_top_level(statement)
+        for number, stage in enumerate(stages, 1):
             words = words_of(stage)
             program, rest, _started = leading(words)
             if program in MOVES:
-                target = next((word for word in rest if not word.startswith("-")), "")
+                target = next((word for word in rest if not word.startswith("-") and word.casefold() != "/d"), "")
+                away = bool(foreign(target, home)) or away and not re.match(r"[A-Za-z]:", target)
                 try:
-                    cwd = Path(cwd) / target if target and (Path(cwd) / target).is_dir() else cwd
+                    cwd = Path(cwd) / target if target and not away and near(cwd, target) and (Path(cwd) / target).is_dir() else cwd
                 except (OSError, ValueError):
                     pass
                 continue
-            for payload in inline(program, stage, rest) if program in SHELLS and depth < 3 else []:
-                out.take(sent(payload, cwd, depth + 1))
+            payloads = inline(program, stage, rest) if program in SHELLS and depth < 3 else []
+            for payload in payloads:
+                out.take(sent(payload, cwd, depth + 1, home, away))
             started = [word for word in words if program_of(word) == program][:1]  # ./send.sh, send.ps1
             script = [word for word in rest if not word.startswith("-")][:1] if program in RUNS_ITS_INPUT else started
             out.runs += [(cwd, word) for word in script if Path(word).suffix.lower() in SCRIPTS | CODE]
@@ -318,13 +345,46 @@ def sent(text, cwd, depth=0) -> Sent:
                 program = "exec"  # find . -exec cat {} +
             if program in {"gci", "get-childitem", "dir", "ls", "find", "exec"} and not any(is_there(cwd, word) for word in rest):
                 rest = [*rest, "."]
+            given_all = [*rest, *groups, *(part for word in rest if " " in word for part in words_of(word)), *(["."] if ALL.search(stage) or program == "fd" else [])]
+            if not payloads and to_another(program, rest, stage, home, away):
+                out.sends = out.shared = True
+                out.loose = out.loose or program not in COPYING | READING | {"git"} or any(re.search(r"[$%]", word) for word in rest)
+                out.wide += [(cwd, word) for word in [*given_all, *(word for _program, words in before for word in words), *(["."] if program == "git" else [])]]
+            if program != "git" and not (program in LISTERS and number == len(stages)):
+                everything += [(cwd, word) for word in given_all]
             before.append((program, rest))
+    if out.loose:
+        out.sends = True
+        out.wide += everything
     return out
+
+
+def to_another(program, rest, stage, home, away) -> bool:
+    """Whether a command writes, or may write, to another computer's folder. away: it runs in one."""
+    if program in {"ssh", "plink"}:
+        return False  # what it is told is for the computer it goes to
+    if program in COPYING:
+        return away or any(word.casefold().startswith("-tos") for word in rest) or bool(foreign(stage, home)) and not only_from(rest, home)
+    written = " ".join(WRITTEN.findall(stage))
+    if written and (away or foreign(written, home)):
+        return True
+    if program == "git" and (GIT_STAYS & set(rest) or "clone" in rest and only_from(rest[rest.index("clone") + 1:], home)) \
+            or program in READING and not (program in {"find", "fd"} and any(map(ACTS.match, rest))):
+        return False
+    return away or bool(foreign(OWN_PROGRAM.sub("", stage, count=1) if OWN_PROGRAM.match(stage) else stage, home))
+
+
+def only_from(words, home) -> bool:
+    """copy \\\\nas\\files\\x . takes from there: the first path, and no other, is the other computer's."""
+    first = next((index for index, word in enumerate(words) if not re.match(r"-|/[A-Za-z][\w:+-]*$", word)), None)
+    if first is None or [index for index, word in enumerate(words) if foreign(word, home)] != [first]:
+        return False
+    return not first or words[first - 1].startswith("/") or words[first - 1].casefold() in {"-path", "-literalpath", "-recurse", "-force", "-r", "-f", "-a", "-v", "-p", "-rf"}
 
 
 def is_there(cwd, word) -> bool:
     try:
-        return bool(re.search(r"[*?\[]", word)) or not word.startswith("-") and (Path(cwd) / word).exists()
+        return bool(re.search(r"[*?\[]", word)) or not word.startswith("-") and near(cwd, word) and (Path(cwd) / word).exists()
     except (OSError, ValueError):
         return False
 
@@ -354,7 +414,7 @@ def given(program, rest) -> tuple[list[str], bool]:
             else:
                 places.append(word)
         away = [word for word in places if remote(word)]
-        if program == "sftp":
+        if program in {"sftp", "psftp"}:
             return [], True
         return ([word for word in places if word not in away], False) if places and places[-1] in away else ([], False)
     if program in CLIENTS:
@@ -368,8 +428,10 @@ def given(program, rest) -> tuple[list[str], bool]:
                 own.append(match[1])
             own += [part for part in re.findall(r"(?:^|[=:\w])[@<]([^;,]+)", word) if "://" not in word]
         return own, program not in {"curl", "wget"} or "-" in own
-    if program in CLOUDS:
-        if program == "gh" and not {"gist", "release"} & set(words):
+    if program in MAILERS:
+        return [part for word in words for part in word.split(",") if part], True
+    if program in CLOUDS or program in TOLD:
+        if program in TOLD and not TOLD[program] & set(words):
             return [], False
         away = any(remote(word) for word in words[:-1])
         return (words[:-1] if away and not remote(words[-1]) else words) if words else [], program in {"aws", "gsutil", "rclone"} and "-" in words
@@ -427,7 +489,7 @@ def read_all(out: Sent, holds) -> None:
 
 def join(folder, word):
     try:
-        return Path(os.path.abspath(Path(folder) / word)) if 0 < len(word) < 500 and "\0" not in word else None
+        return Path(os.path.abspath(Path(folder) / word)) if 0 < len(word) < 500 and "\0" not in word and near(folder, word) else None
     except (OSError, ValueError):
         return None
 

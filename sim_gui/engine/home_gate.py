@@ -12,7 +12,9 @@ import subprocess
 
 from agent_sim.core.i18n import t
 from agent_sim.core.tool_meta import get_tool_meta
-from sim_gui.engine.program_calls import of_command
+from agent_sim.tools.console_tools import _split_top_level
+from sim_gui.engine.network_paths import foreign, host_of
+from sim_gui.engine.program_calls import HELP, SHELLS, inline, leading, of_command, words_of
 from sim_gui.engine.program_gate import COMMANDS, READERS, ProgramGate, aside
 
 CLOSED = ("The user closed this project: nothing leaves it but for the addresses they listed in Settings -> Locks. {what} Do not try to reach "
@@ -26,7 +28,30 @@ FETCHES = re.compile(r"(?i)(?:^|[\s;&|(/\\])(?:(?:npm|pnpm|yarn|bun)(?:\.cmd|\.e
                      r"go\s+(?:get|install|mod\s+(?:download|tidy))|gem\s+install|bundle\s+install|composer\s+(?:install|require|update)|dotnet\s+(?:restore|add)|"
                      r"docker\s+(?:pull|push|login|search)|brew\s+(?:install|update|upgrade)|apt(?:-get)?\s+(?:install|update|upgrade)|winget\s|choco\s|"
                      r"gh\s|curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|rclone|aws\s|gcloud\s|az\s)")
+# Programs that take work out or let others in, whatever address stands beside them: with any words, or
+# only with one of these.
+GOES = {name: frozenset() for name in """cloudflared ngrok localtunnel lt devtunnel zrok bore frpc tailscale zerotier-cli croc wormhole syncthing rustdesk anydesk
+onedrive vercel netlify wrangler firebase heroku fly flyctl railway surge doctl gist pscp psftp plink winscp bcp send-mailmessage twine azcopy gsutil s3cmd s5cmd
+helm ansible ansible-playbook ansible-pull ansible-galaxy ansible-console""".split()}
+GOES |= {name: frozenset(words.split()) for name, words in {
+    "adb": "push connect install sync pair", "kubectl": "cp apply create replace delete patch edit get describe logs exec run attach port-forward proxy rollout scale debug",
+    "terraform": "init get plan apply destroy import refresh login push", "tofu": "init get plan apply destroy import refresh login push", "pulumi": "up preview destroy refresh login import",
+    "svn": "commit ci checkout co update up import export switch", "hg": "push pull clone incoming outgoing", "ollama": "pull push", "hf": "upload download", "huggingface-cli": "upload download",
+    "code": "tunnel --remote --folder-uri --install-extension", "cursor": "tunnel --remote --folder-uri --install-extension"}.items()}
+GOES["oc"] = GOES["kubectl"] | {"rsync", "login"}
 GIT = re.compile(r"(?i)(?:^|[\s;&|(])git(?:\s+-C\s+(\"[^\"]+\"|\S+))?[^;&|]*?\s(fetch|pull|push|clone|ls-remote|submodule\s+(?:update|add))\b")
+
+
+def goes_out(command, depth=0) -> bool:
+    """Whether one of GOES is started. By the program's place in the line, not by its name in a text or a file's."""
+    for stage in _split_top_level(command):
+        program, rest, _started = leading(words_of(stage))
+        if depth < 3 and program in SHELLS and any(goes_out(payload, depth + 1) for payload in inline(program, stage, rest)):
+            return True
+        verbs = GOES.get(program)
+        if verbs is not None and not (rest and set(rest) <= HELP) and (not verbs or verbs & set(rest)):
+            return True
+    return False
 
 
 class HomeGate(ProgramGate):
@@ -70,14 +95,20 @@ class HomeGate(ProgramGate):
             self.open[call] = self.agent()
             return None
         command = str(args.get(COMMANDS[name]) or "")
-        named = of_command(command, Path(self.worker.project) / str(args.get("cwd") or ""), env=args.get("env") if isinstance(args.get("env"), dict) else {})
+        env = args.get("env") if isinstance(args.get("env"), dict) else {}
+        # Folders of other computers have no address and go past the relay. Without a folder of its own the reader
+        # of commands does not look for the script a command runs, so such a computer is not asked before the user.
+        hosts = list(dict.fromkeys(map(host_of, foreign("\n".join([command, *map(str, env.values())]), self.worker.project))))
+        folder = Path(self.worker.project) / str(args.get("cwd") or "") if all(map(self.lets_out, hosts)) else None
+        named = of_command(command, folder, env=env)
         addresses = [row["text"] if not row["port"] else f"{row['text']}:{row['port']}" for row in named.addresses]
+        addresses += [host for host in hosts if host not in addresses]
         told = self.ask("gate", {"call": call, "tool": name, "use": "console", "agent": self.agent(), "addresses": addresses}, 10)
         if told is None:
             return self.closed("The app did not answer whether this may go out.")
         self.open[call] = command
         outside, remote = told.get("outside") or [], self.git_goes(command, args)
-        needs = outside or named.proxy or named.around and not addresses or named.blind or remote or command in self.again \
+        needs = outside or named.proxy or named.around and not addresses or named.blind or remote or command in self.again or goes_out(command) \
             or not addresses and FETCHES.search(command)
         if not needs:
             return None
@@ -96,7 +127,10 @@ class HomeGate(ProgramGate):
         if found is None:
             return []
         if found.group(2).lower() == "clone":
-            return ["git clone"] if not of_command(command).addresses else []
+            return ["git clone"] if not of_command(command).addresses and not foreign(command, self.worker.project) else []
+        closed = [host for host in map(host_of, foreign(found.group(1) or "", self.worker.project)) if not self.lets_out(host)]
+        if closed:
+            return closed  # git -C \\server\share: not looked at before the user is asked
         folder = Path(self.worker.project, str(args.get("cwd") or ""), (found.group(1) or "").strip('"'))
         try:
             listed = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(folder), "remote", "-v"], capture_output=True, text=True, timeout=10,
@@ -106,6 +140,10 @@ class HomeGate(ProgramGate):
         hosts = set()
         for line in listed.splitlines():
             url = (line.split("\t") + [""])[1].split(" ")[0]
+            folders = foreign(url, self.worker.project)
+            if folders:
+                hosts.update(map(host_of, folders))
+                continue
             match = re.match(r"(?:\w+://)?(?:[^@/]+@)?(\[[^\]]+\]|[^:/]+)(?::(\d+))?", url)
             if match and not Path(url).exists():
                 hosts.add(match.group(1) + (f":{match.group(2)}" if match.group(2) else ""))

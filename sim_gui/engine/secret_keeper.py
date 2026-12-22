@@ -26,7 +26,8 @@ from urllib.parse import unquote
 from agent_sim.core.i18n import t
 from agent_sim.core.permissions import call_paths, remote_path
 from agent_sim.core.tool_meta import get_tool_meta
-from sim_gui.engine.program_calls import SCRIPT_BYTES, of_code, of_command, of_tool, urls_in
+from sim_gui.engine.network_paths import foreign, near, shares
+from sim_gui.engine.program_calls import CODE, SCRIPT_BYTES, of_code, of_command, of_tool, urls_in
 from sim_gui.engine.program_gate import COMMANDS, REMOTE, aside, own_name
 from sim_gui.engine.secret_routes import certain, elsewhere, is_file, is_here, join, origin_of, origins_of, read_all, sent, text_of
 
@@ -104,7 +105,7 @@ class SecretKeeper:
             return self.no(f"{lost[0]} stands for nothing now. Read the place it came from again, or ask the user.")
         if not names:
             return None
-        if reads and any(remote_path(text) for text in strings(args) if "[[SECRET" in text):
+        if reads and any(remote_path(text) for text in strings(args) if "[[SECRET" in text) or tool in WRITES and not all(near(self.project, str(path)) for path in call_paths(tool, args)):
             return self.no("A path of another computer gets no secret: even looking it up would send the value there.")
         if not reads:
             refusal = self.files(names, args, tool) if tool in WRITES else self.away(names, args, tool, name, meta)
@@ -114,12 +115,13 @@ class SecretKeeper:
         return {"updated_input": self.put(args, self.fit(tool, args))}
 
     def carried(self, tool, args):
-        """A command that sends a file with a secret in it: "curl -d @.env https://...", "rsync -a . host:/x". The
-        value leaves though the call has no placeholder, so the user is asked as for the value itself."""
+        """A command that sends a file with a secret in it: "curl -d @.env https://...", "rsync -a . host:/x",
+        "copy .env \\\\server\\share". The value leaves though the call has no placeholder, so the user is asked as
+        for the value itself."""
         text, cwd = self.line(args)
-        out, found = sent(text, cwd), self.named(args)
+        out, found = self.sent(args), self.named(args)
         hosts = list(dict.fromkeys([*elsewhere(text, cwd), *origins_of(found)]))
-        here = hosts and not found.proxy and all(map(is_here, hosts))
+        here = hosts and not out.shared and not found.proxy and all(map(is_here, hosts))
         names = self.inside(out) if (hosts or found.around or found.blind or out.sends) and not here else []
         if names:
             places, shown, _page = self.target(args, tool, tool, None)
@@ -133,7 +135,8 @@ class SecretKeeper:
         for folder, word in out.runs:
             place = join(folder, word)
             text = text_of(place, SCRIPT_BYTES) if place is not None and is_file(place) else ""
-            places = [origin for origin in origins_of(of_code(text)) if not is_here(origin)] if text else []
+            folders = shares(text, code=True) if text and place.suffix.lower() in CODE else foreign(text, self.project)
+            places = [*(origin for origin in origins_of(of_code(text)) if not is_here(origin)), *folders] if text else []
             names = list(dict.fromkeys(hit.secret.name for hit in self.mask.named.look(text, place.name) if hit.hidden and hit.secret.kind != "login")) if places else []
             if names and not self.allowed(names, [f"host:{origin}" for origin in places], ", ".join(places[:8])):
                 return self.no(f"'{word}' holds {self.listed(names)} and sends to {', '.join(places[:8])}; the user did not let that go there. " + FINAL)
@@ -162,8 +165,13 @@ class SecretKeeper:
         """(a command, the folder it runs in)."""
         return next((str(args[key]) for key in ("cmd_command", "command") if args.get(key)), ""), Path(self.project) / str(args.get("cwd") or "")
 
+    def sent(self, args):
+        text, cwd = self.line(args)
+        return sent(text, cwd, home=self.project, kept=variables(args))
+
     def named(self, args):
         text, cwd = self.line(args)
+        cwd = None if foreign(text, self.project) else cwd  # with a folder it looks for the script a command runs, there as well
         return of_command(EITHER.sub("SECRET", text), cwd, env=args.get("env") if isinstance(args.get("env"), dict) else {})
 
     def names(self, args) -> tuple[list, list]:
@@ -224,7 +232,7 @@ class SecretKeeper:
 
     def away(self, names, args, tool, name, meta):
         if tool in COMMANDS and self.mask.names_mode != "off":  # a file sent along may hold another one
-            names += [more for more in self.inside(sent(*self.line(args))) if more not in names]
+            names += [more for more in self.inside(self.sent(args)) if more not in names]
         places, shown, page = self.target(args, tool, name, meta)
         if not self.allowed(names, places, shown):
             return self.no(f"The user did not let {self.listed(names)} go to {shown or 'this place'}. " + FINAL)
@@ -246,7 +254,7 @@ class SecretKeeper:
             places = certain(EITHER.sub("SECRET", text)) if tool == "run_command" and not args.get("env") else None
             if places:
                 return [f"host:{place}" for place in places], ", ".join(places), ""
-            led = list(dict.fromkeys([*elsewhere(text, cwd), *origins_of(self.named(args))])) or [url[:200] for url in urls_in(text)]
+            led = list(dict.fromkeys([*elsewhere(text, cwd), *foreign(f"{text}\n{variables(args)}", self.project), *origins_of(self.named(args))])) or [url[:200] for url in urls_in(text)]
             return [f"command:{text}{self.files_now(text, cwd)}"], ", ".join(led[:8]), ""
         if name.startswith("browser_"):
             hosts = origins_of(of_tool(args))
@@ -267,7 +275,7 @@ class SecretKeeper:
         marks = hashlib.sha256()
         for word in dict.fromkeys(re.split(r"[\s\"'`;|&<>()=,@{}]+", text)):
             try:
-                place = cwd / word if 1 < len(word) < 500 else None
+                place = cwd / word if 1 < len(word) < 500 and near(cwd, word) else None
                 if place is not None and place.is_file() and place.stat().st_size <= READ_LIMIT:
                     marks.update(word.encode() + b"\0" + hashlib.sha256(place.read_bytes()).digest())
             except (OSError, ValueError):
@@ -340,6 +348,11 @@ class SecretKeeper:
             for way in dict.fromkeys((value, json.dumps(value, ensure_ascii=False)[1:-1], value.replace("'", "''"), value.replace("'", "'\\''"))):
                 text = text.replace(way, mark)
         return text
+
+
+def variables(args) -> str:
+    """The values of the variables a command is given: one may name another computer's folder."""
+    return "\n".join(map(str, args["env"].values())) if isinstance(args.get("env"), dict) else ""
 
 
 def tool_goes(name) -> bool:
