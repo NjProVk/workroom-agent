@@ -453,3 +453,22 @@ def test_what_anybody_writes_is_not_a_copy(make, project, text):
         assert sent(leaving, text) == text
     finally:
         (project / "config" / "own.py").unlink()
+
+
+def test_the_cards_read_right_in_every_language():
+    """A note with a colon near its start would be taken for a fact ("Key: value") of the card."""
+    from agent_sim.core import i18n
+    from sim_gui.engine.turn_support import question_view
+    folder = Path(__file__).resolve().parent.parent / "agent_sim" / "locales"
+    try:
+        for path in folder.glob("*.json"):
+            i18n.set_language(path.stem)
+            t = i18n.t
+            for lines, notes in (([t("lock.readTitle", name=".env"), f"{t('lock.file')}: .env", f"{t('lock.model')}: {t('lock.modelHere', model='m')}"], t("lock.readNote")),
+                                 ([t("lock.againTitle", name=".env"), f"{t('lock.call')}: read_file"], t("lock.againNote", count=2)),
+                                 ([t("lock.rulesTitle", file=".aiignore"), f"{t('lock.call')}: write_file"], t("lock.rulesNote")),
+                                 ([t("lock.netTitle"), f"{t('lock.netWhere')}: x.org"], t("lock.netNote"))):
+                view = question_view("\n".join([*lines, notes]))
+                assert view["title"] == lines[0] and len(view["rows"]) == len(lines) - 1 and view["notes"] == [notes], (path.stem, view)
+    finally:
+        i18n.set_language("en")

@@ -115,8 +115,7 @@ class HomeGate(ProgramGate):
         from sim_gui.engine.lock_guard import said_yes
         if not self.worker.attended:
             return False
-        shown = " ".join(command.split())
-        message = "\n".join([t("lock.netTitle"), f"{t('lock.call')}: {shown[:400]}", f"{t('lock.netWhere')}: {where or t('lock.netAnywhere')}", t("lock.netNote")])
+        message = "\n".join([t("lock.netTitle"), f"{t('lock.netWhere')}: {where or t('lock.netAnywhere')}", t("lock.netNote")])
         return said_yes(self.worker.question("lock_net", message, extra={"purpose": "lock_net"}))
 
     def post_tool_use(self, payload):

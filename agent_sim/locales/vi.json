@@ -294,11 +294,11 @@
   "lock.call": "Lệnh gọi",
   "lock.readNote": "Tệp này đóng với AI. Nếu bạn cho phép, cuộc trò chuyện này chỉ có thể tiếp tục với mô hình của bạn: mô hình đám mây sẽ biết nội dung qua lời kể lại.",
   "lock.againTitle": "Tác tử lại đang cố mở {name}",
-  "lock.againNote": "Số lần thử trong lượt này: {count}, đều bị từ chối. Mô hình không nhận được nội dung tệp.",
+  "lock.againNote": "Đây là lần thử thứ {count} trong một lượt và đã bị từ chối. Mô hình không nhận được nội dung tệp.",
   "lock.rulesTitle": "Cho tác tử sửa {file}?",
   "lock.rulesNote": "Tệp này liệt kê những gì đóng với AI. Những gì tác tử xóa khỏi đó vẫn đóng cho đến khi bạn đồng ý trong Cài đặt → Khóa.",
   "lock.netTitle": "Cho lệnh này ra mạng?",
   "lock.netWhere": "Đến đâu",
   "lock.netAnywhere": "không nêu rõ",
-  "lock.netNote": "Dự án đã đóng: không gì ra ngoài nếu bạn chưa đồng ý. Câu trả lời chỉ áp dụng cho một lệnh này."
+  "lock.netNote": "Dự án đã đóng, và không gì ra ngoài nếu bạn chưa đồng ý. Câu trả lời chỉ áp dụng cho một lệnh này."
 }
