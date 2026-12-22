@@ -16,7 +16,7 @@
    switches them off, and a place may show them apart from the user's own. */
 "use strict";
 window.Extensions = (function extensions() {
-  const THEME_KEYS = ["--bg", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--accent", "--green",
+  const THEME_KEYS = ["--bg", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--field-line", "--accent", "--green",
     "--hover", "--warn", "--danger", "--font-ui", "--font-code", "--ctx-messages", "--ctx-system-tools", "--ctx-mcp-tools",
     "--ctx-system-prompt", "--ctx-skills", "--ctx-memory-files", "--ctx-buffer"];
   const MESSAGE_LIMIT = 200, TEXT_LIMIT = 20000;

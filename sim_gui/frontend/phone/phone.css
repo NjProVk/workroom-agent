@@ -3,16 +3,17 @@
   --bg: #f7f9fb;
   --card: #ffffff;
   --ink: #1e293b;
-  --muted: #64748b;
+  --muted: #536174;
   --line: #e2e8f0;
-  --accent: #0b7f74;
+  --field-line: #7a8ca5; /* the edge of an input field, seen at 3:1 */
+  --accent: #0a776c;
   --accent-soft: #dcf3ee;
   --on-accent: #ffffff;
   --warn: #b45309;
   --warn-soft: #fef3c7;
-  --danger: #b74d45;
+  --danger: #af4942;
   --danger-soft: #fbe9e7;
-  --ok: #3c8a5a;
+  --ok: #33764d;
   --code: #f1f5f9;
   color-scheme: light;
 }
@@ -23,6 +24,7 @@
     --ink: #e2e8f0;
     --muted: #94a3b8;
     --line: #263247;
+    --field-line: #64748b;
     --accent: #34d399;
     --accent-soft: #133b35;
     --on-accent: #052e25;
@@ -56,6 +58,10 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 button {
   min-height: 44px;
@@ -172,7 +178,7 @@ main {
 }
 input.code {
   padding: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 12px;
   background: var(--card);
   font-size: 30px;
@@ -360,7 +366,7 @@ code {
 }
 .buttons input {
   padding: 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 10px;
   background: var(--card);
 }
@@ -390,7 +396,7 @@ code {
   min-height: 44px;
   max-height: 30vh;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 10px;
   background: var(--bg);
   resize: none;
@@ -454,7 +460,7 @@ code {
 }
 .toast.bad {
   background: var(--danger);
-  color: #fff;
+  color: var(--bg);
 }
 [hidden] {
   display: none !important;

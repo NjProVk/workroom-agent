@@ -12,22 +12,25 @@
   --panel: #fbfcfd;
   --card: #ffffff;
   --ink: #1e293b;
-  --muted: #64748b;
-  --subtle: #94a3b8;
+  --muted: #536174;
+  --subtle: #596b86;
   --line: #e2e8f0;
+  --field-line: #7a8ca5;
   --hover: #e7ecf2;
-  --accent: #0b7f74;
+  --accent: #0a776c;
   --accent-hover: #096a61;
   --accent-soft: #dcf3ee;
-  --green: #3c8a5a;
+  --green: #33764d;
   --code: #f1f5f9;
   --shadow: 0 10px 45px #2b241916;
   --font-size: 15px;
   --details-width: 366px;
-  --danger: #b74d45;
+  --danger: #af4942;
   --on-accent: #ffffff;
   --focus-ring: var(--accent);
-  --warn: #c8553d;
+  --warn: #b24832;
+  --tool-call-error: #a74f3e;
+  --diff-removed-marker: #a45143;
   --font-ui: SimUI, "Segoe UI", sans-serif;
   --font-serif: SimSerif, Georgia, serif;
   --font-code: "Cascadia Code", Consolas, monospace;
@@ -40,14 +43,19 @@
   --card: #172131;
   --ink: #e2e8f0;
   --muted: #94a3b8;
-  --subtle: #64748b;
+  --subtle: #8391a6;
   --line: #263247;
+  --field-line: #64748b;
   --hover: #1d2838;
   --accent: #34d399;
   --accent-hover: #6ee7b7;
   --accent-soft: #133b35;
   --on-accent: #052e25;
   --green: #7cc99a;
+  --danger: #cb7a74;
+  --warn: #d37663;
+  --tool-call-error: #c87b6c;
+  --diff-removed-marker: #c57d71;
   --code: #0b1019;
   --shadow: 0 10px 45px #0004;
   color-scheme: dark;
@@ -80,6 +88,11 @@ textarea,
 select {
   font: inherit;
 }
+/* What an empty field asks for: the page's own grey, which reads by day and by night; a browser's is one for both. */
+::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
 /* Check boxes and radio buttons wear the app's colour wherever they are (a switch draws its own). */
 input[type="checkbox"],
 input[type="radio"] {
@@ -101,6 +114,13 @@ input,
 textarea,
 select {
   outline: none;
+}
+/* The edge of a field is what shows that it is one: seen at 3:1 on whatever it lies (WCAG 1.4.11). */
+input,
+textarea,
+select,
+.inline-select-trigger {
+  --line: var(--field-line);
 }
 button:focus-visible,
 a:focus-visible {
@@ -205,7 +225,7 @@ code {
   display: flex;
   flex-direction: column;
   padding: 25px 13px 0;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 .brand {
   display: flex;
@@ -453,7 +473,7 @@ code {
   height: 31px;
   width: 31px;
   background: #dbd6c9;
-  color: #6c6658;
+  color: #595348;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -729,10 +749,10 @@ code {
 }
 .sidebar-hidden .sidebar-reopen {
   display: flex;
-  margin-right: 15px;
+  margin-inline-end: 15px;
 }
 .sidebar-hidden .surface-tabs {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .workspace-body {
   display: flex;
@@ -965,23 +985,17 @@ code {
   overflow: auto;
 }
 .composer {
-  border: 1px solid var(--composer-border, #d5dde7);
+  border: 1px solid var(--composer-border, var(--field-line));
   background: var(--composer-bg, var(--card));
   border-radius: 16px;
   box-shadow: 0 3px 12px #30261906;
   position: relative;
 }
 .composer:focus-within {
-  border-color: var(--composer-border-focus, #94a3b8);
+  border-color: var(--composer-border-focus, var(--composer-border, var(--muted)));
   box-shadow:
     0 0 0 2px #c2804a08,
     0 4px 17px #30261908;
-}
-:root[data-theme="dark"] .composer {
-  border-color: var(--composer-border, var(--line));
-}
-:root[data-theme="dark"] .composer:focus-within {
-  border-color: var(--composer-border-focus, var(--composer-border, var(--line)));
 }
 #prompt {
   width: 100%;
@@ -1180,7 +1194,7 @@ code {
   color: var(--tool-call-done, var(--green));
 }
 .tp-error {
-  color: var(--tool-call-error, #bf6453);
+  color: var(--tool-call-error);
 }
 .tp-composer {
   position: relative;
@@ -1189,13 +1203,10 @@ code {
   justify-content: space-between;
   margin-top: auto;
   padding: 8px 9px;
-  border: 1px solid var(--composer-border-focus, #94a3b8);
+  border: 1px solid var(--composer-border-focus, var(--composer-border, var(--muted)));
   border-radius: 10px;
   background: var(--composer-bg, var(--card));
   color: var(--composer-placeholder, var(--subtle));
-}
-:root[data-theme="dark"] .tp-composer {
-  border-color: var(--composer-border-focus, var(--composer-border, var(--line)));
 }
 .tp-send {
   display: grid;
@@ -1245,7 +1256,7 @@ code {
 }
 .tp-remove {
   background: var(--diff-removed-bg, #bd625b13);
-  color: var(--diff-removed-marker, #b86b5c);
+  color: var(--diff-removed-marker);
 }
 .tp-card {
   position: relative;
@@ -1989,7 +2000,7 @@ summary::-webkit-details-marker {
   color: var(--tool-call-running, var(--accent));
 }
 .tool-state.error {
-  color: var(--tool-call-error, #bf6453);
+  color: var(--tool-call-error);
 }
 /* A working subagent with no new token for a while: its tab's spinner turns amber. */
 .agent-tab.agent-silent .spinner {
@@ -1997,7 +2008,7 @@ summary::-webkit-details-marker {
 }
 /* A subagent's tab over the chat: failed or out of time in red, stopped in amber. */
 .agent-tab.agent-failed > button > svg:first-child {
-  color: var(--tool-call-error, #bf6453);
+  color: var(--tool-call-error);
 }
 .agent-tab.agent-stopped > button > svg:first-child {
   color: var(--warn, #b7791f);
@@ -2010,7 +2021,7 @@ summary::-webkit-details-marker {
   display: inline-flex;
 }
 .sequence-failed svg {
-  color: var(--tool-call-error, #bf6453);
+  color: var(--tool-call-error);
 }
 .sequence-stopped svg {
   color: var(--warn, #b7791f);
@@ -2047,9 +2058,9 @@ summary::-webkit-details-marker {
   margin: 10px 0;
 }
 .error-block {
-  background: #bd4b3311;
-  color: #bd5f4c;
-  border: 1px solid #bd4b3333;
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
 }
 .notice-block {
   background: var(--code);
@@ -2170,17 +2181,19 @@ summary::-webkit-details-marker {
   background: var(--accent-hover);
 }
 .btn.danger {
-  color: #bd5f4c;
+  color: var(--danger);
 }
 .resize-handle {
   width: 4px;
   cursor: col-resize;
   flex-shrink: 0;
   background: transparent;
-  margin-right: -2px;
+  margin-inline-end: -2px;
   z-index: 3;
 }
-.resize-handle:hover {
+.resize-handle:hover,
+.resize-handle:focus-visible {
+  outline: none;
   background: var(--accent);
 }
 .details {
@@ -2190,7 +2203,7 @@ summary::-webkit-details-marker {
   display: flex;
   flex-direction: column;
   background: var(--panel);
-  border-left: 1px solid var(--panel-divider, var(--line));
+  border-inline-start: 1px solid var(--panel-divider, var(--line));
 }
 .details-tabs {
   display: flex;
@@ -2334,7 +2347,7 @@ summary::-webkit-details-marker {
   color: var(--diff-added-marker, var(--green));
 }
 .removed {
-  color: var(--diff-removed-marker, #b85f50);
+  color: var(--diff-removed-marker);
 }
 .file-back {
   display: flex;
@@ -2397,7 +2410,7 @@ summary::-webkit-details-marker {
 }
 .diff-remove {
   background: var(--diff-removed-bg, #bd625b13);
-  color: var(--diff-removed-marker, #b86b5c);
+  color: var(--diff-removed-marker);
 }
 .diff-header {
   background: var(--code);
@@ -3009,7 +3022,7 @@ body.settings-resizing {
 }
 .connection-result.fail,
 .connection-result.error {
-  color: #b96c57;
+  color: var(--danger);
 }
 .about-brand {
   display: flex;
@@ -3242,9 +3255,8 @@ body.settings-resizing {
   }
   .details {
     position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    inset-block: 0;
+    inset-inline-end: 0;
     z-index: 2;
     width: min(340px, 92%);
     min-width: 0;
@@ -5206,8 +5218,8 @@ td.pp-company {
 }
 .pp-company em.bad {
   border-color: transparent;
-  background: color-mix(in srgb, var(--danger, #bf6453) 16%, transparent);
-  color: var(--danger, #bf6453);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
 }
 .pp-number {
   text-align: end;
@@ -5225,7 +5237,7 @@ td.pp-number.warn {
   color: var(--warn, #b7791f);
 }
 td.pp-number.bad {
-  color: var(--danger, #bf6453);
+  color: var(--danger);
 }
 .pp-pick {
   width: 34px;
@@ -5708,7 +5720,7 @@ td.pp-pick {
 }
 .question-diff > .del {
   background: var(--diff-removed-bg, #bd625b13);
-  color: var(--diff-removed-marker, #b86b5c);
+  color: var(--diff-removed-marker);
 }
 .question-diff > .head {
   color: var(--muted);
@@ -5909,7 +5921,7 @@ td.pp-pick {
   height: 16px;
   margin-top: 1px;
   border-radius: 9px;
-  background: var(--line);
+  background: var(--field-line);
   transition: background 0.15s;
 }
 .mode-switch::before {
@@ -6818,7 +6830,7 @@ body.dropping .composer {
   background: var(--green);
 }
 .background-row:is(.error, .timeout) .background-dot {
-  background: #b96c57;
+  background: var(--danger);
 }
 .background-output {
   margin: 9px 0 0;
@@ -6983,7 +6995,7 @@ mark,
   color-scheme: normal;
 }
 .ext-error {
-  color: var(--danger, #b96c57);
+  color: var(--danger);
   font-size: calc(11px * var(--text-scale, 1));
   margin: 4px 0;
   overflow-wrap: anywhere;
@@ -7001,7 +7013,7 @@ mark,
   gap: 4px;
 }
 .ext-row.broken {
-  border-color: color-mix(in srgb, var(--danger, #b96c57) 50%, var(--line));
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
 }
 .ext-row p {
   margin: 0;
@@ -7090,7 +7102,7 @@ mark,
   border-radius: 4px;
 }
 .ext-block.ext-composer.failed {
-  outline: 1px solid var(--danger, #b96c57);
+  outline: 1px solid var(--danger);
 }
 .ext-block.ext-composer .ext-frame {
   height: 20px;
@@ -7184,7 +7196,7 @@ mark,
   gap: 7px;
   margin: 0 2px 10px;
   padding: 7px 9px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 7px;
   background: var(--card);
   color: var(--muted);
@@ -8717,7 +8729,7 @@ button.armed {
   flex-direction: column;
   min-width: 300px;
   max-width: calc(60vw / var(--ui-zoom, 1));
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   background: var(--chat-bg, var(--bg));
 }
 .split-pane.hidden {
@@ -8835,9 +8847,8 @@ button.armed {
   }
   .workspace-body:has(> .split-pane:not(.hidden)) > .details {
     position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    inset-block: 0;
+    inset-inline-end: 0;
     z-index: 3;
     width: min(340px, 92%);
     min-width: 0;
@@ -9068,7 +9079,7 @@ button.armed {
   max-height: 180px;
 }
 .term-input textarea::placeholder {
-  color: #77736a;
+  color: var(--term-dim);
 }
 .term-send {
   color: var(--term-dim);
@@ -11476,8 +11487,8 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--accent);
 }
 .source-mark.bad {
-  border-color: #bd5f4c88;
-  color: #bd5f4c;
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  color: var(--danger);
 }
 .source-group summary {
   display: flex;
@@ -11816,7 +11827,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 8px;
   color: var(--muted);
 }
@@ -12532,7 +12543,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--green);
 }
 .channel-main small.proxy-failed {
-  color: #b96c57;
+  color: var(--danger);
 }
 .channel-flag > span > small {
   display: block;
@@ -12595,7 +12606,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   font-size: calc(10.5px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
   /* Amber, not the red of a failed group: most of its calls went through. */
-  color: #c79a1e;
+  color: color-mix(in srgb, #c79a1e 58%, var(--ink));
 }
 .sequence-partial.stopped {
   color: var(--muted);
@@ -12699,15 +12710,15 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .scheme-kind.subagent {
   background: color-mix(in srgb, #7f77dd 20%, transparent);
-  color: #8c85e6;
+  color: color-mix(in srgb, #7f77dd 62%, var(--ink));
 }
 .scheme-kind.subsession {
   background: color-mix(in srgb, #1d9e75 20%, transparent);
-  color: #1f9f78;
+  color: color-mix(in srgb, #1d9e75 58%, var(--ink));
 }
 .scheme-kind.session {
   background: color-mix(in srgb, #d85a30 20%, transparent);
-  color: #d4612f;
+  color: color-mix(in srgb, #d4612f 62%, var(--ink));
 }
 /* A helper's instances on a line of their own, under its name, so the name always shows. */
 .scheme-helper {

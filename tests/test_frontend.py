@@ -1535,7 +1535,7 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     # The documentation goes to the clipboard, ready for another AI.
     page.locator('[data-action="theme-docs-copy"]').click()
     docs = page.evaluate("window.__fixture.calls.filter(call => call.method === 'copy').at(-1).args.text")
-    assert "agent-sim-theme" in docs and "| `accent` |" in docs and "#0b7f74" in docs and "```json" in docs
+    assert "agent-sim-theme" in docs and "| `accent` |" in docs and "#0a776c" in docs and "```json" in docs
     # Its answer, pasted whole, with prose around the JSON.
     answer = ('Вот тема:\n```json\n{"format": "agent-sim-theme", "version": 1, "name": "Ночной синий", "base": "dark", '
               '"colors": {"bg": "#0f1722", "card": "#162231", "accent": "#5aa9ff"}, '
@@ -1557,7 +1557,7 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
     page.locator('[data-setting="theme"]').select_option("light")
-    assert page.evaluate(css, "--bg") == "#f7f9fb" and page.evaluate(css, "--accent") == "#0b7f74"
+    assert page.evaluate(css, "--bg") == "#f7f9fb" and page.evaluate(css, "--accent") == "#0a776c"
     page.locator('[data-setting="theme"]').select_option("dark")
     assert page.evaluate(css, "--bg") == "#0f1521" and page.evaluate(css, "--accent") == "#34d399"
     # A bad answer says what is wrong instead of breaking anything.

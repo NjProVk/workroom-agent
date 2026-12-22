@@ -12,7 +12,7 @@ import difflib
 import re
 
 FORMAT = "agent-sim-theme"
-COLORS = ("bg", "sidebar", "panel", "card", "ink", "muted", "subtle", "line", "hover", "accent", "accent-hover",
+COLORS = ("bg", "sidebar", "panel", "card", "ink", "muted", "subtle", "line", "field-line", "hover", "accent", "accent-hover",
           "accent-soft", "on-accent", "green", "code", "danger", "warn", "focus-ring", "selection-bg", "selection-text")
 FONTS = ("ui", "serif", "code")
 # Optional parts of the screen; each key falls back to a general colour when left out.

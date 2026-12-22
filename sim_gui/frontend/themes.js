@@ -16,19 +16,20 @@ window.Themes = (() => {
     ["panel", "right panel (changes, files, browser)", "#fbfcfd", "#131b29"],
     ["card", "cards, the prompt box, menus and dialogs", "#ffffff", "#172131"],
     ["ink", "main text", "#1e293b", "#e2e8f0"],
-    ["muted", "secondary text and captions", "#64748b", "#94a3b8"],
-    ["subtle", "faintest captions, field placeholders", "#94a3b8", "#64748b"],
+    ["muted", "secondary text and captions", "#536174", "#94a3b8"],
+    ["subtle", "faintest captions, field placeholders", "#596b86", "#8391a6"],
     ["line", "borders and dividers", "#e2e8f0", "#263247"],
+    ["field-line", "the edge of an input field, seen at 3:1", "#7a8ca5", "#64748b"],
     ["hover", "background under the pointer", "#e7ecf2", "#1d2838"],
-    ["accent", "main colour: fill of primary buttons, links, the active tab, switches", "#0b7f74", "#34d399"],
+    ["accent", "main colour: fill of primary buttons, links, the active tab, switches", "#0a776c", "#34d399"],
     ["accent-hover", "accent under the pointer", "#096a61", "#6ee7b7"],
     ["accent-soft", "pale background of marked items (selection, badges)", "#dcf3ee", "#133b35"],
     ["on-accent", "text and icons on an accent fill (primary button label, the send arrow)", "#ffffff", "#052e25"],
-    ["green", "success, done, added lines", "#3c8a5a", "#7cc99a"],
+    ["green", "success, done, added lines", "#33764d", "#7cc99a"],
     ["code", "background of code", "#f1f5f9", "#0b1019"],
-    ["danger", "errors, removed files, dangerous buttons", "#b74d45", "#b74d45"],
-    ["warn", "warnings, a nearly full context", "#c8553d", "#c8553d"],
-    ["focus-ring", "outline of buttons and links when using the keyboard (default = accent)", "#0b7f74", "#34d399"],
+    ["danger", "errors, removed files, dangerous buttons", "#af4942", "#cb7a74"],
+    ["warn", "warnings, a nearly full context", "#b24832", "#d37663"],
+    ["focus-ring", "outline of buttons and links when using the keyboard (default = accent)", "#0a776c", "#34d399"],
     ["selection-bg", "background of text selected with the mouse", "system", "system"],
     ["selection-text", "selected text", "system", "system"],
   ];
@@ -46,30 +47,30 @@ window.Themes = (() => {
       ["user-message-border", "border of the user's message", "line", "#e2e8f0", "#263247"],
       ["assistant-message-bg", "background of the agent's answer", "transparent", "transparent", "transparent"],
       ["assistant-message-text", "text of the agent's answer", "ink", "#1e293b", "#e2e8f0"],
-      ["link", "links in answers", "accent", "#0b7f74", "#34d399"],
+      ["link", "links in answers", "accent", "#0a776c", "#34d399"],
       ["quote-border", "the bar left of a quote", "line", "#e2e8f0", "#263247"],
     ],
     composer: [
       ["bg", "prompt box background", "card", "#ffffff", "#172131"],
       ["text", "text and caret in the prompt box", "ink", "#1e293b", "#e2e8f0"],
-      ["border", "prompt box border", "line", "#d5dde7", "#263247"],
-      ["border-focus", "prompt box border while typing", "border", "#94a3b8", "#263247"],
-      ["placeholder", "placeholder in the empty box", "subtle", "#94a3b8", "#64748b"],
+      ["border", "prompt box border", "field-line", "#7a8ca5", "#64748b"],
+      ["border-focus", "prompt box border while typing", "border", "#536174", "#94a3b8"],
+      ["placeholder", "placeholder in the empty box", "subtle", "#596b86", "#8391a6"],
     ],
     "tool-call": [
       ["bg", "background of a tool call and of a group of calls", "panel", "#fbfcfd", "#131b29"],
       ["border", "card border and the line above the output", "line", "#e2e8f0", "#263247"],
       ["name", "tool name", "ink", "#1e293b", "#e2e8f0"],
       ["output", "text of the tool's output", "ink", "#1e293b", "#e2e8f0"],
-      ["running", "the running state", "accent", "#0b7f74", "#34d399"],
-      ["done", "the done state", "green", "#3c8a5a", "#7cc99a"],
-      ["error", "the error state", "—", "#bf6453", "#bf6453"],
+      ["running", "the running state", "accent", "#0a776c", "#34d399"],
+      ["done", "the done state", "green", "#33764d", "#7cc99a"],
+      ["error", "the error state", "—", "#a74f3e", "#c87b6c"],
     ],
     sidebar: [
       ["item-hover-bg", "a chat under the pointer", "hover", "#e7ecf2", "#1d2838"],
       ["item-active-bg", "the current chat", "hover", "#e7ecf2", "#1d2838"],
       ["item-active-text", "the current chat's title", "ink", "#1e293b", "#e2e8f0"],
-      ["group-label", "group headings (“Recent sessions”)", "muted", "#64748b", "#94a3b8"],
+      ["group-label", "group headings (“Recent sessions”)", "muted", "#536174", "#94a3b8"],
     ],
     "code-block": [
       ["bg", "code block background", "code", "#f1f5f9", "#0b1019"],
@@ -81,13 +82,13 @@ window.Themes = (() => {
     diff: [
       ["added-bg", "background of an added line", "—", "#55875516", "#55875516"],
       ["removed-bg", "background of a removed line", "—", "#bd625b13", "#bd625b13"],
-      ["added-marker", "text of an added line and the + counts", "green", "#3c8a5a", "#7cc99a"],
-      ["removed-marker", "text of a removed line and the − counts", "—", "#b86b5c", "#b86b5c"],
+      ["added-marker", "text of an added line and the + counts", "green", "#33764d", "#7cc99a"],
+      ["removed-marker", "text of a removed line and the − counts", "—", "#a45143", "#c57d71"],
     ],
     panel: [
       ["header-bg", "background of the right panel's tab bar", "panel", "#fbfcfd", "#131b29"],
       ["tab-active-text", "the active tab's label", "ink", "#1e293b", "#e2e8f0"],
-      ["tab-indicator", "the line under the active tab", "accent", "#0b7f74", "#34d399"],
+      ["tab-indicator", "the line under the active tab", "accent", "#0a776c", "#34d399"],
       ["divider", "the panel's edge and the line under its tabs", "line", "#e2e8f0", "#263247"],
     ],
   };
@@ -135,6 +136,14 @@ window.Themes = (() => {
   /* The colours a theme does not name but the app works out from the ones it does. */
   function derived(theme) {
     const colors = theme.colors || {}, dark = theme.base === "dark", out = {};
+    const [line, card, ground, ink] = ["line", "card", "bg", "ink"].map((key) => rgbOf(colors[key] || baseOf(key, dark)));
+    const own = ["line", "card", "bg", "ink"].some((key) => colors[key]);
+    if (own && !colors["field-line"] && line && card && ground && ink) {
+      // A field is known by its edge: the theme's line, taken toward its ink until it is seen.
+      let edge = line;
+      for (let share = 0.05; share < 1 && Math.min(contrast(edge, card), contrast(edge, ground)) < 3.05; share += 0.05) edge = mix(line, ink, share);
+      out["field-line"] = hexOf(edge);
+    }
     const accent = rgbOf(colors.accent);
     if (accent) {
       if (!colors["accent-hover"]) out["accent-hover"] = hexOf(mix(accent, dark ? [255, 255, 255] : [0, 0, 0], 0.18));
@@ -175,11 +184,6 @@ window.Themes = (() => {
     for (const [key, value] of Object.entries(colors)) set("--" + key, value);
     if (colors.accent && !colors["accent-hover"] && !rgbOf(colors.accent))
       set("--accent-hover", `color-mix(in srgb, ${colors.accent} 82%, ${theme.base === "dark" ? "white" : "black"})`);
-    if (colors.line) {
-      // New lines: the prompt box's border follows them, not the built-in light theme's beige.
-      set("--composer-border", "var(--line)");
-      set("--composer-border-focus", "color-mix(in srgb, var(--composer-border) 55%, var(--muted))");
-    }
     // A theme with its own danger colour marks failed tool calls with it too.
     if (colors.danger) set("--tool-call-error", "var(--danger)");
     if (colors["selection-bg"] || colors["selection-text"]) root.classList.add("theme-selection");
@@ -354,8 +358,8 @@ ${pairRows}
 ## How left-out colours are worked out
 - Normally a key left out takes the base theme's value, or the colour its arrow points to.
 - With \`colors.accent\` set but \`accent-hover\`, \`accent-soft\` or \`on-accent\` left out, the app works them out from \`accent\`: \`accent-hover\` is \`accent\` with 18% white (base \`dark\`) or black (base \`light\`); \`accent-soft\` is 20% \`accent\` over \`bg\`; \`on-accent\` stays the light \`${LIGHT_ON}\` while it contrasts with \`accent\` at 3:1 or more, and turns the dark \`${DARK_ON}\` otherwise.
-- With \`colors.line\` set, the prompt box's border (\`composer.border\`) follows it, and its focused border is a shade darker.
-- \`tool-call.error\` in the built-in themes is its own \`#bf6453\`, not linked to \`danger\`. In a theme of your own with \`colors.danger\` (and no \`tool-call.error\`), a failed call takes \`danger\`.
+- With \`field-line\` left out, the edge of the input fields and of the prompt box is \`line\` taken toward \`ink\` until it is seen on \`card\` and \`bg\` (3:1).
+- \`tool-call.error\` in the built-in themes is its own \`#a74f3e\` (dark: \`#c87b6c\`), not linked to \`danger\`. In a theme of your own with \`colors.danger\` (and no \`tool-call.error\`), a failed call takes \`danger\`.
 
 Example: only \`accent\`, on a dark base
 
@@ -393,7 +397,7 @@ ${json({ format: FORMAT, version: 1, name: "Focus", base: "dark", composer: { "b
 ${fontRows}
 
 ## Doing it well
-- Text must stay readable: \`ink\` on \`bg\`, \`card\`, \`panel\`, \`sidebar\` and \`code\` at a contrast of at least 4.5:1; \`muted\` at least 3:1; \`on-accent\` on \`accent\` at least 4.5:1.
+- Text must stay readable: \`ink\` on \`bg\`, \`card\`, \`panel\`, \`sidebar\` and \`code\` at a contrast of at least 4.5:1, and so \`muted\`, \`subtle\`, \`accent\`, \`green\`, \`danger\` and \`warn\`; \`on-accent\` on \`accent\` at least 4.5:1; \`field-line\` on \`card\` and \`bg\` at least 3:1.
 - \`bg\`, \`sidebar\`, \`panel\` and \`card\` are close shades of one tone; \`line\` and \`hover\` differ a little from the background.
 - Spend bright colours on small details (the focused border, the state of a call, the active tab's line) and keep large surfaces calm.
 - Keep \`green\`, \`danger\`, \`warn\`, \`tool-call.error\` and \`diff\` recognisable: green for added and done, red for removed and errors.
