@@ -731,7 +731,7 @@ def test_pasted_images_are_saved_for_the_agent(tmp_path, monkeypatch):
         prompt = sent[-1]["text"]
         path = Path(prompt.split("<attached_images>")[1].split("- ", 1)[1].splitlines()[0])
         assert path.read_bytes() == png and path.parent == settings.directory / "runtime" / session["id"] / "core" / "attachments"
-        assert "view_image" in prompt and session["messages"][-1]["images"] == [{"name": "shot.png", "thumb": thumb}]
+        assert "view_image" in prompt and session["messages"][-1]["images"] == [{"name": "shot.png", "thumb": thumb, "copy": str(path)}]
         assert settings.values["vision_enabled"] is True
     finally:
         bridge.close()
