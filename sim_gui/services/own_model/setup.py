@@ -159,8 +159,22 @@ class OwnModel:
         """The models offered with this engine: Ollama has its own list of them."""
         return models.pick(self.computer(), models.for_ollama(self.models()) if engine == "ollama" else self.models())
 
-    def smaller(self) -> dict | None:
-        """The strongest model of the table that needs a good deal less memory than the job's own."""
+    def crowded(self) -> dict | None:
+        """Other programs in the card's memory, when they leave too little for the job's model: {"free",
+        "need", "holders"}. An engine started so would not fail: it puts the model into ordinary memory,
+        many times slower, and the user would never know why."""
+        need = (self.state["job"] or {}).get("model", {}).get("need", 0)
+        if not need:
+            return None
+        free = hardware.free_on(self.computer())
+        if free >= 0.85 * need:
+            return None
+        found = [row for row in hardware.holders(2 ** 30) if row["name"].lower() != "dwm.exe"]  # Windows' own desktop
+        return {"free": free, "need": need, "holders": found} if found else None
+
+    def smaller(self, room: int = 0) -> dict | None:
+        """The strongest model of the table that needs a good deal less memory than the job's own, and no
+        more than room when it is given."""
         job, memory = self.state["job"], models.budget(self.computer())
         if not job or job["engine"]["engine"] == "ollama":
             return None
@@ -169,7 +183,7 @@ class OwnModel:
                 for model in self.models() for build in model["builds"]]
         now = next((row["need"] for row in rows if (row["model"]["id"], row["build"]["name"]) == (choice.get("model"), choice.get("model_build"))),
                    sum(item["size"] for item in job["items"] if item["kind"] == "model") or memory["fast"] or memory["slow"])
-        fits = [row for row in rows if row["fits"] != "no" and row["need"] <= 0.75 * now]
+        fits = [row for row in rows if row["fits"] != "no" and row["need"] <= min(0.75 * now, room or now)]
         return max(fits, key=lambda row: (row["fits"] == "fast", row["model"]["rank"], row["need"]), default=None)
 
     @staticmethod
@@ -236,7 +250,7 @@ class OwnModel:
         elif not Path(made["program"]).is_file():
             raise Trouble("gone", made["program"])
         memory = models.budget(computer)
-        card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "", "table": "",
+        card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "", "table": "", "need": 0,
                 "memory": "processor" if made["build"] == "cpu" else memory["kind"]}
         if choice.get("only") == "engine":
             pass
@@ -245,7 +259,12 @@ class OwnModel:
         elif not Path(card["file"]).is_file():
             raise Trouble("gone", card["file"])
         else:
-            card.update(name=gguf.local(card["file"]).get("name") or Path(card["file"]).stem, sees="gpu")
+            file = Path(card["file"])
+            stem = models.SHARD.sub("", file.name)
+            size = sum(part.stat().st_size for part in file.parent.glob("*.gguf") if models.SHARD.sub("", part.name) == stem)
+            card.update(name=gguf.local(file).get("name") or file.stem, sees="gpu", need=size + models.OWN_KV * models.CONTEXT + models.BUFFERS)
+        # What it would take of the card, when it runs there at all (crowded()).
+        card["need"] = int(min(card["need"], memory["fast"])) if card["memory"] == "card" else 0
         for item in items:
             target = Path(item["target"])
             there = target if target.is_file() else part_of(target, item)
@@ -300,14 +319,16 @@ class OwnModel:
                 raise Trouble("ollama_model", model["name"])
             if build.get("table"):
                 raise Trouble("ollama_model", model["name"])  # it cannot be given a table kept apart
-            card.update(name=model["name"], file=name, license=model.get("license", ""), license_url=model.get("license_url", ""))
+            card.update(name=model["name"], file=name, license=model.get("license", ""), license_url=model.get("license_url", ""),
+                        need=models.judge(own or model, (own or model)["builds"][0], memory)["need"])
             # Its registry packs the model anew: the size is near, not exact.
             size = models.size_of(own, own["builds"][0]) if own else models.size_of(model, build)
             return [{"kind": "pull", "url": "https://registry.ollama.ai" if own else "https://hf.co", "name": name,
                      "target": str(Path(folder) / "ollama"), "size": size, "sha256": ""}]
         if card["memory"] == "processor":
             memory = {**memory, "kind": "processor"}
-        sees = models.judge(model, build, memory)["vision"] if choice.get("vision", True) else ""
+        verdict = models.judge(model, build, memory)
+        sees, card["need"] = verdict["vision"] if choice.get("vision", True) else "", verdict["need"]
         rows = models.files_of(model, build, self.hub(), vision=bool(sees))
         items = [{"kind": "model", "target": str(Path(folder) / inside(row["place"])), **{key: row[key] for key in ("url", "name", "size", "sha256")}}
                  for row in rows]
@@ -376,6 +397,9 @@ class OwnModel:
                 # What the job given up had fetched goes, but for what this one needs too.
                 self.clear(old, keep={path for item in plan["items"] for path in (Path(item["target"]), part_of(Path(item["target"]), item))})
             items = [{**item, "mine": not Path(item["target"]).exists()} for item in plan["items"]]
+            # Kept from now on: the roomiest disk may be another one tomorrow, and what is downloaded stays here.
+            for kind in ("engines", "models"):
+                self.state[f"{kind}_dir"] = plan["folders"][kind]
             self.state["job"] = {**{key: copy.deepcopy(plan[key]) for key in ("id", "choice", "engine", "model", "folders")},
                                  "items": items, "state": "paused"}
             return self.resume()

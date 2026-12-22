@@ -220,6 +220,7 @@ window.OwnModel = (function ownModel() {
       const broken = ["no_card", "build"].includes(error.key) && job.engine.build !== "cpu";
       const holder = error.holders?.[0];
       let text = words({ key: error.key, detail: error.detail || "" });
+      if (error.key === "crowded") text = put("ownErr_crowded", { free: size(error.free), need: size(error.need) });
       if (holder) text += " " + put("ownHolder", { name: holder.name, size: size(holder.memory) });
       const offer = view.data?.offers?.find((item) => item.engine === job.engine.engine);
       const acts = [];
@@ -236,11 +237,12 @@ window.OwnModel = (function ownModel() {
         acts.push(button("own-resume", t("ownResume"), "refresh", "primary"));
       }
       if (trial?.smaller) acts.push(button("own-smaller", put("ownSmaller", { name: trial.smaller.name, size: size(trial.smaller.size) }), "", "", `data-model="${escape(trial.smaller.model)}" data-build="${escape(trial.smaller.build)}"`));
-      if (trial && ["memory", "unknown"].includes(error.key) && !trial.cpu && job.model.memory === "card") acts.push(button("own-launch-cpu", t("ownOnProcessor")));
+      if (trial && ["memory", "crowded", "unknown"].includes(error.key) && !trial.cpu && job.model.memory === "card") acts.push(button("own-launch-cpu", t("ownOnProcessor")));
+      if (error.key === "crowded") acts.push(button("own-launch-force", t("ownAnyway")));
       acts.push(button(trial ? "own-forget" : "own-aside", t("ownChooseOther")));
       const said = error.line || (trial ? "" : error.detail);
       return `<div class="own-card" data-own>${head(escape(put(job.engine.program ? "ownFailedModel" : "ownFailedEngine", { name })), [engine, parent(job.folders.models)].join(" · "))}` +
-        `<div class="own-note" role="alert">${icon("alert")}<div><strong>${escape(t("ownFailTitle_" + (broken ? "build" : trial ? (error.key === "memory" ? "memory" : "start") : "load")))}</strong><p>${escape(text)}</p></div></div>` +
+        `<div class="own-note" role="alert">${icon("alert")}<div><strong>${escape(t("ownFailTitle_" + (broken ? "build" : trial ? (["memory", "crowded"].includes(error.key) ? "memory" : "start") : "load")))}</strong><p>${escape(text)}</p></div></div>` +
         `<div class="own-buttons">${acts.join("")}</div>` +
         (said ? `<details class="own-said"${view.words ? " open" : ""}><summary>${escape(t("ownEngineSaid"))}</summary><pre>${escape(said)}</pre></details>` : "") + `</div>`;
     }
@@ -533,6 +535,7 @@ window.OwnModel = (function ownModel() {
       "own-forget": async () => { view.job = await call("forget"); await load(true); },
       "own-launch": async () => { view.job = await call("launch"); },
       "own-launch-cpu": async () => { view.job = await call("launch", { cpu: true }); },
+      "own-launch-force": async () => { view.job = await call("launch", { force: true }); },
       // The job's own choice with one thing changed.
       "own-build": (data) => { const { program: _program, version: _version, ...rest } = view.job.choice; return start({ ...rest, build: data.build }); },
       "own-fresh-engine": () => { const { program: _program, version: _version, ...rest } = view.job.choice; const { engine } = view.data; return start({ ...rest, engine: engine.engine, build: engine.builds[0].build }); },

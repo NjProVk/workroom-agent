@@ -795,6 +795,34 @@ def test_from_one_press_to_a_profile(world, tmp_path):
     assert [item["kind"] for item in again["items"]] == ["model", "model"] and again["download"] == 0 and again["engine"]["program"]
 
 
+def test_a_card_held_by_another_program_is_told_before_the_start(world, tmp_path, monkeypatch):
+    app = world.app()
+    plan = app.plan(world.choice())
+    assert plan["model"]["need"] > 0 and app.plan(world.choice(build="cpu"))["model"]["need"] == 0
+    app.start(plan)
+    until(app, "ready")
+    monkeypatch.setattr(hardware, "nvidia_cards", lambda: [{**computer()["cards"][0], "used": int(15.8 * GB)}])
+    held = [{"pid": 1, "name": "dwm.exe", "memory": 2 * GB}, {"pid": 2, "name": "strata.exe", "memory": 13 * GB}]
+    monkeypatch.setattr(hardware, "holders", lambda _least=0: held)
+    said = app.crowded()
+    assert [row["name"] for row in said["holders"]] == ["strata.exe"] and said["free"] < said["need"]
+    # Only Windows' own desktop there, or room enough: there is nobody to name.
+    del held[1]
+    assert app.crowded() is None
+    monkeypatch.setattr(hardware, "nvidia_cards", lambda: [{**computer()["cards"][0], "used": GB}])
+    assert app.crowded() is None
+
+
+def test_the_folders_of_a_download_stay_when_another_disk_becomes_the_roomiest(world, tmp_path, monkeypatch):
+    app = world.app()
+    app.options({"engines_dir": "", "models_dir": ""})
+    monkeypatch.setattr(hardware, "places", lambda: [{"folder": str(tmp_path / "one"), "free": 9 * GB}])
+    app.start(app.plan(world.choice()))
+    until(app, "ready")
+    monkeypatch.setattr(hardware, "places", lambda: [{"folder": str(tmp_path / "two"), "free": 90 * GB}])
+    assert OwnModel(world.folder, computer=computer()).folders() == {"engines": str(tmp_path / "one" / "engines"), "models": str(tmp_path / "one" / "models")}
+
+
 def test_paused_closed_and_opened_again_it_goes_on(world):
     app = world.app()
     world.site.slow = 0.02

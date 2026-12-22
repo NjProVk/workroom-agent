@@ -66,6 +66,7 @@ def desk(world, site, tmp_path, monkeypatch):  # noqa: F811
     own = world.app()
     own.proxy, own.changed = bridge.own_model.own.proxy, bridge.own_model.own.changed
     bridge.own_model.own = own
+    monkeypatch.setattr(own, "crowded", lambda: None)  # not what this computer's own card holds now
     monkeypatch.setattr(model_catalog, "SMALL", 0)
     monkeypatch.setattr(model_catalog, "model_roots", lambda _folders: [])
     monkeypatch.setattr(model_catalog, "find_programs", lambda _engine, _given="": {"program": "", "resolved": "", "found": []})
@@ -200,6 +201,24 @@ def test_failures_say_what_to_do(desk):
     desk.spin(lambda: "работает" in card.inner_text())
     rows = desk.bridge.settings.values["model_servers"]
     assert len(rows) == 1 and "-ngl 0" in rows[0]["command"] and "--fit" not in rows[0]["command"]
+
+
+def test_a_busy_card_is_named_and_nothing_is_started_until_the_user_says(desk, monkeypatch):
+    crowd = [{"free": 2 ** 29, "need": 15 * 2 ** 30, "holders": [{"pid": 7, "name": "strata.exe", "memory": 14 * 2 ** 30}]}]
+    monkeypatch.setattr(desk.bridge.own_model.own, "crowded", lambda: crowd[0])
+    started = []
+    real = trial.launch
+    monkeypatch.setattr(trial, "launch", lambda *args: started.append(1) or real(*args))
+    setup(desk)
+    card = desk.card()
+    card.locator('[data-action="own-start"]').click()
+    desk.spin(lambda: card.locator('[data-action="own-launch-force"]').count())
+    expect(card).to_contain_text("Модель пока не запускалась: свободно 512 МБ видеопамяти, а ей нужно около 15 ГБ. Сейчас 14 ГБ занимает strata.exe")
+    assert not started and card.locator('[data-action="own-smaller"]').count() == 0
+    crowd[0] = None  # the user closed it
+    card.locator('[data-action="own-launch"]').click()
+    desk.spin(lambda: "работает" in card.inner_text())
+    assert started == [1]
 
 
 def test_a_connection_made_meanwhile_is_left_alone(desk):

@@ -133,8 +133,9 @@ class OwnModelHub(QObject):
         return self.view()
 
     def do_launch(self, args):
-        """The finished job's server started again: as it was, or on the processor alone ("cpu")."""
-        self.launch(cpu=bool(args.get("cpu")))
+        """The finished job's server started again: as it was, on the processor alone ("cpu"), or beside the
+        programs that hold the card's memory ("force")."""
+        self.launch(cpu=bool(args.get("cpu")), force=bool(args.get("force")))
         return self.view()
 
     def do_autostart(self, args):
@@ -278,7 +279,7 @@ class OwnModelHub(QObject):
     def tell(self):
         self.bridge.notify("own_model", self.view())
 
-    def launch(self, cpu=False):
+    def launch(self, cpu=False, force=False):
         """The profile made (or, for the same job, made again), its server started and tried."""
         job = self.job()
         self.stop_trial()
@@ -293,7 +294,7 @@ class OwnModelHub(QObject):
         kept = next(row for row in self.profiles() if row["id"] == job["profile"])
         self.control = control = Control()
         self.trial = {"state": "running", "step": "start", "result": None, "cpu": cpu}
-        threading.Thread(target=self.attempt, args=(kept, control, self.trial), daemon=True).start()
+        threading.Thread(target=self.attempt, args=(kept, control, self.trial, cpu or force), daemon=True).start()
         self.bridge.servers_changed()
         self.tell()
 
@@ -301,13 +302,19 @@ class OwnModelHub(QObject):
         self.control.stop.set()
         self.trial = None
 
-    def attempt(self, row, control, mine):
+    def attempt(self, row, control, mine, anyway=False):
         def step(name):
             mine["step"] = name
             self.moved.emit()
         try:
             self.bridge.servers.stop(row["id"])  # the same job's server, when it still runs
-            result = trial.launch(self.bridge.servers, row, control, step)
+            crowd = None if anyway else self.own.crowded()
+            for _again in range(3):  # a server stopped a moment ago gives its memory back in a second or two
+                if crowd is None:
+                    break
+                control.wait(1)
+                crowd = self.own.crowded()
+            result = {"key": "crowded", "next": "smaller", **crowd} if crowd else trial.launch(self.bridge.servers, row, control, step)
         except Stopped:
             return
         except Exception as error:  # noqa: BLE001 - said on the page, with the engine's own words beside it
@@ -330,7 +337,7 @@ class OwnModelHub(QObject):
                 self.bridge.update_configuration({"model": result.get("model") or ""})
                 mine["chosen"] = True
         elif result.get("next") == "smaller" or result.get("key") == "slow":
-            smaller = self.own.smaller()
+            smaller = self.own.smaller(result.get("free", 0))
             if smaller:
                 mine["smaller"] = {"model": smaller["model"]["id"], "name": smaller["model"]["name"], "build": smaller["build"]["name"], "size": smaller["size"]}
         elif result.get("next") == "build":

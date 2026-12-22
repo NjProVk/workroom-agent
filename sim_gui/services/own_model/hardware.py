@@ -201,6 +201,16 @@ def holders(at_least=500 * 2 ** 20) -> list[dict]:
     return sorted(rows, key=lambda row: -row["memory"])
 
 
+def free_on(computer: dict) -> int:
+    """Free memory of the card a model would run on, as it is at this moment."""
+    card = main_card(computer)
+    if not card:
+        return 0
+    now = next((row for row in nvidia_cards() if row["name"] == card["name"]), card) if card["vendor"] == "nvidia" else card
+    used = now["used"] or sum(row["memory"] for row in holders(0))
+    return max(0, card["memory"] - used)
+
+
 def windows_holders() -> dict:
     """Windows' own counter of each program's memory on the cards, any maker's (nvidia-smi has no
     numbers there). Asked by its English name, which works in every language of Windows."""
