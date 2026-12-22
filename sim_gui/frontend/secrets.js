@@ -47,7 +47,7 @@ window.SecretsPage = (function secretsPage() {
       const from = entry.source === "env" ? t("secretFromEnv").replace("{name}", entry.from) : entry.source === "command" ? t("secretFromCommand").replace("{name}", entry.from) : "";
       const status = entry.missing ? `<span class="secret-missing">${icon("alert")}${escape(t("secretMissing"))}</span>` : escape(t("secretWay_" + entry.way));
       const marks = [
-        ...entry.places.map((place) => [t("secretGoes"), place.replace(/^(host|file|command|mcp):/, ""), "secret-forget", `data-place="${escape(place)}"`]),
+        ...entry.places.map((place) => [t("secretGoes"), place.replace(/^(host|file|command|mcp):/, "").replace(/ #[0-9a-f]{8}$/, ""), "secret-forget", `data-place="${escape(place)}"`]),
         ...entry.not_here.map((text, number) => [t("secretNotHere"), text, "secret-unexcuse", `data-index="${number}"`]),
       ].map(([label, text, action, more]) =>
         `<li><span>${escape(label)}</span><code title="${escape(text)}">${escape(text)}</code>${small(action, "close", "secretForget", `${at} ${more}`)}</li>`).join("");

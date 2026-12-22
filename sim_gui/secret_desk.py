@@ -20,7 +20,7 @@ from sim_gui.engine.secret_keeper import Places
 from sim_gui.engine.secret_mask import NOT_A_SECRET, Mask
 from sim_gui.services import named_secrets
 from sim_gui.services.locks import UNWALKED, real
-from sim_gui.services.named_secrets import KINDS, LOGIN_WORDS, NamedSecrets, Secret, line_mark, segments
+from sim_gui.services.named_secrets import KINDS, LOGIN_WORDS, NamedSecrets, Secret, SETTINGS_FILE, line_mark, segments
 from sim_gui.services.secrets import forget_key, protect, unprotect
 
 SOURCES = ("kept", "env", "command")
@@ -30,9 +30,6 @@ TRY_AGAIN = 60.0    # seconds before one that gave nothing is asked again: a mes
 READ_LIMIT = 400_000
 WHOLE, AROUND = 300, 2  # lines shown of a file: all of a short one, else those near a place
 LINE = 240
-# Files of a project whose settings are looked through for logins and passwords.
-SETTINGS = re.compile(r"(?i)^(?:\.env(?:\..+)?|.+\.env|(?:config|settings|appsettings|credentials|secrets|application|docker-compose|compose|database|local_settings)"
-                      r"[\w.-]*\.(?:ya?ml|json|toml|ini|cfg|conf|properties|py|js|ts|php|xml))$")
 GIVEN = re.compile(r"""(?m)^[ \t]*(?:export[ \t]+|set[ \t]+|-[ \t]+)?["']?([A-Za-z_][\w.-]{0,80})["']?[ \t]*[:=][ \t]*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'#,;]+))""")
 WALKED, FOUND = 20_000, 100
 
@@ -268,7 +265,7 @@ class SecretDesk:
             for name in sorted(names):
                 count += 1
                 path = Path(folder) / name
-                if not SETTINGS.match(name):
+                if not SETTINGS_FILE.match(name):
                     continue
                 try:
                     if path.is_symlink() or path.stat().st_size > READ_LIMIT:

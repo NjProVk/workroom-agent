@@ -74,6 +74,12 @@ ROWS = [
     ("app.py", 'def f(user: str = "{l}", pwd: str = "{p}"): ...'),
     ("app.py", 'if user == "{l}" and pwd == "{p}":\n    pass'),
     ("app.py", "x = 1  # the password is {p}"),
+    # A page's field, by its selector.
+    ("app.js", "await page.type('input[name=lg]', '{l}');"),
+    ("app.js", "await page.fill('[name=\"lg\"]', '{l}'); await page.fill('#username', '{l}');"),
+    ("app.py", "page.locator('#login').fill('{l}')\npage.get_by_label(\"User name\").fill(\"{l}\")"),
+    ("app.py", 'driver.find_element(By.NAME, "user").send_keys("{l}")'),
+    ("app.js", "await page.type('input[name=title]', 'L_');"),
     # What commands print, prose, tables.
     ("", "curl -u {l}:{p} https://example.test"),
     ("", "ssh {l}@db.example.test"),

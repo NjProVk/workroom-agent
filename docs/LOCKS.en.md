@@ -113,14 +113,23 @@ commands, servers reached over SSH, pages and databases alike.
   the password. "See a file as the model does" shows every such place and lets you correct it.
 - **How the value goes back.** The model writes the name into a command, a file or a form, and the app puts the value in
   place. A file that already holds the value gets it silently. Anything else asks you first: which secret, and where to.
-  The answer is kept for that secret and that address; a new address asks again, and full access does not answer for
-  you. So a page that tells the agent to send your password somewhere gets a card, not the password. A command that
-  sends a whole file with a secret in it (`curl -d @.env https://…`) asks the same.
+  Full access does not answer for you. So a page that tells the agent to send your password somewhere gets a card, not
+  the password.
+- **What an answer covers.** The answer is kept for that secret and that address; another host, port or scheme (`http`
+  instead of `https`) asks again. It is used only for a command that is understood whole: `curl`, `mysql` and a few
+  others with well-known options. An option can lead the same address to another server (`--connect-to`, `--resolve`, a
+  proxy, a file of options, a redirect), so any other command is asked about as it stands, and once more when a file it
+  names has changed. The card names the server it is led to.
+- **Files sent whole.** A command that sends files with a secret in them asks the same: `curl -d @.env https://…`,
+  `rsync -a . host:/x`, `tar c . | curl -T - https://…`. What `--exclude` leaves at home does not count. In a large folder
+  settings files are read first, then up to 3000 others for three seconds. `git fetch`, `npm install` and `docker build`
+  are not looked at. A script that holds a secret and asks an address is asked about once for that address.
+- **Git.** A commit or a push that would carry one of your secrets asks first and names it (Settings → Permissions).
 - **What it does not do.** A value you have not written down is not hidden. Nor is one that a program changed beyond
-  recognition: encrypted, cut in pieces, spelled backwards. A program that reads the file by itself and sends it is
-  not seen either: only what stands in the command is. A secret hides a value from an agent that works in good
-  faith and from instructions planted in what it reads; to keep a file from an agent that looks for a way around, use a
-  lock with the strict mode.
+  recognition: encrypted, cut in pieces, spelled backwards, packed into an archive earlier. A program that reads the
+  file by itself and sends it is not seen either: only what stands in the command, and in the script it runs, is. A
+  secret hides a value from an agent that works in good faith and from instructions planted in what it reads; to keep a
+  file from an agent that looks for a way around, use a lock with the strict mode.
 
 ## What a lock does not hold
 

@@ -1115,7 +1115,8 @@ class Worker:
         # push that would carry one out asks first, full access or not.
         if options.get("secret_guard", True):
             from sim_gui.engine.secret_guard import SecretGuard
-            register_hook("pre_tool_use", SecretGuard(self, self.project).pre_tool_use)
+            from sim_gui.engine.secret_mask import MASK
+            register_hook("pre_tool_use", SecretGuard(self, self.project, MASK).pre_tool_use)
         # Settings -> Locks: files closed to the models, at the tool calls and where requests leave.
         if options.get("locks_enabled"):
             from sim_gui.engine.lock_guard import LockGuard

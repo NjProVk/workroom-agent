@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 from sim_gui.engine import secret_mask
+from sim_gui.services import named_secrets
 from sim_gui.engine.turn_support import call_command
 
 # What each of secret_mask.FORMATS is called on a card: names and marks, the same in every language.
@@ -34,12 +35,23 @@ READ_LIMIT = 8 * 1024 * 1024
 SHOWN = 12
 
 
-def found(text: str) -> list[tuple[int, str]]:
-    """(line, what it looks like) for each key in text, by line."""
+def found(text: str, mask=None, path="") -> list[tuple[int, str]]:
+    """(line, what it looks like) for each key in text, by line. mask (secret_mask.Mask): the user's own
+    secrets are found too, by their names, and the placeholders the agent writes in their place."""
     hits, spans = [], []
+    if mask is not None:
+        from agent_sim.core.i18n import t
+        own = [(hit.start, hit.end, hit.secret.name) for hit in mask.named.look(text, path) if hit.hidden and hit.secret.kind != "login"]
+        own += [(*match.span(), match[1]) for match in named_secrets.PLACEHOLDER.finditer(text)
+                if match[1] in mask.named.by_name and mask.named.by_name[match[1]].kind != "login"]
+        for start, end, name in own:
+            spans.append((start, end))
+            hits.append((text.count("\n", 0, start) + 1, f"{t('secret.secret')} · {mask.labels.get(name) or name}"))
     for (pattern, group), label in zip(secret_mask.FORMATS, LABELS):
         for match in pattern.finditer(text):
             value = match.group(group)
+            if any(match.start(group) < right and left < match.end(group) for left, right in spans):
+                continue
             if secret_mask.NOT_A_SECRET.search(value) or secret_mask.PLACEHOLDER.search(value):
                 continue
             spans.append(match.span())
@@ -73,7 +85,7 @@ def git(folder: Path, *args, limit=READ_LIMIT) -> str | None:
     return data.decode("utf-8", "replace")
 
 
-def added(diff: str) -> list[tuple[str, int, str]]:
+def added(diff: str, mask=None) -> list[tuple[str, int, str]]:
     """(file, line, what it looks like) for the keys in the lines a diff or a log -p adds."""
     hits, path, line = [], "", 0
     for row in diff.splitlines():
@@ -85,7 +97,7 @@ def added(diff: str) -> list[tuple[str, int, str]]:
             line = int(hunk.group(1))
             continue
         if row.startswith("+"):
-            hits += [(path, line, label) for _, label in found(row[1:])]
+            hits += [(path, line, label) for _, label in found(row[1:], mask, path)]
             line += 1
         elif row.startswith(" "):
             line += 1
@@ -93,8 +105,8 @@ def added(diff: str) -> list[tuple[str, int, str]]:
 
 
 class SecretGuard:
-    def __init__(self, worker, project):
-        self.worker = worker
+    def __init__(self, worker, project, mask=None):
+        self.worker, self.mask = worker, mask
         self.project = Path(project)
 
     def pre_tool_use(self, payload):
@@ -127,7 +139,10 @@ class SecretGuard:
             text = "\n".join(str(edit.get("new_string") or "") for edit in args.get("edits") or [] if isinstance(edit, dict))
         else:
             text = str(args.get("content" if name == "write_file" else "new_string") or "")
-        hits = found(text)
+        hits, before = found(text, self.mask, path), str(args.get("old_string") or "")
+        if name == "edit_file" and before:  # what stood there already is no news
+            known = {label for _line, label in found(before, self.mask, path)}
+            hits = [row for row in hits if row[1] not in known]
         if not hits or (path and not self.tracked(path)):
             return
         lines = name == "write_file"
@@ -166,11 +181,11 @@ class SecretGuard:
     def leaving(self, folder, verb, command, rest):
         if verb == "commit":
             everything = bool(re.search(r"\bgit\b[^;&|]*\sadd\b", command)) or bool(re.search(r"(?:^|\s)-(?:a|[a-z]*a[a-z]*m?)\b|--all\b", rest))
-            hits = added(git(folder, "diff", "--cached", "-U0", "--no-color", "--no-ext-diff") or "")
+            hits = added(git(folder, "diff", "--cached", "-U0", "--no-color", "--no-ext-diff") or "", self.mask)
             if everything:
-                hits = added(git(folder, "diff", "HEAD", "-U0", "--no-color", "--no-ext-diff") or "") + self.untracked(folder)
+                hits = added(git(folder, "diff", "HEAD", "-U0", "--no-color", "--no-ext-diff") or "", self.mask) + self.untracked(folder)
         else:
-            hits = added(git(folder, "log", "-p", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--not", "--remotes") or "")
+            hits = added(git(folder, "log", "-p", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--not", "--remotes") or "", self.mask)
         hits = list(dict.fromkeys(hits))
         if not hits:
             return None
@@ -200,5 +215,5 @@ class SecretGuard:
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            hits += [(name, line, label) for line, label in found(text)]
+            hits += [(name, line, label) for line, label in found(text, self.mask, name)]
         return hits

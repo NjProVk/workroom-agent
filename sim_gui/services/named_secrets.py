@@ -50,6 +50,10 @@ CALLS = {"login", "logon", "signin", "auth", "authenticate", "authorize", "crede
 PLAIN = {"admin", "administrator", "root", "user", "test", "guest", "password", "passwd", "secret", "qwerty", "default", "postgres", "mysql", "letmein",
          "welcome", "master", "demo", "changeme"}
 
+# Files that settings, and so logins and passwords, are kept in.
+SETTINGS_FILE = re.compile(r"(?i)^(?:\.env(?:\..+)?|.+\.env|(?:config|settings|appsettings|credentials|secrets|application|docker-compose|compose|database|local_settings)"
+                           r"[\w.-]*\.(?:ya?ml|json|toml|ini|cfg|conf|properties|py|js|ts|php|xml))$")
+
 QUOTE = "\"'`"
 STRINGS = r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"
 LEXERS = {
@@ -67,6 +71,11 @@ NAMED = [
     re.compile(r"(?P<n>" + IDENT + r")\s*(?::\s*|\s)(?:&(?:'\w+\s+)?)?[\w.<>\[\]|?]+\s*=" + OPENING),
     # put("name", value), getenv("name", value)
     re.compile(r"(?P<n>" + IDENT + r")\\*[\"'`]\s*,\s*(?:[\w.:]+\()?" + OPENING),
+    # type('input[name=lg]', value), fill('#login', value): a page's field by its selector
+    re.compile(r"(?:#|\bname\s*[~|^$*]?=\s*\\*[\"']?)(?P<n>" + IDENT + r")\\*[\"']?\]?\\*[\"'`]\s*,\s*" + OPENING),
+    # locator('#login').fill(value), find_element(By.NAME, "user").send_keys(value)
+    re.compile(r"[\"'`#=](?P<n>[\w $.-]*\w)\\*[\"']?\]?\\*[\"'`][^()\"'`\n]{0,40}\)\s*\.(?:fill|type|send_keys|sendKeys|setValue|set_value|val|setText|"
+               r"press_sequentially|pressSequentially)\(" + OPENING),
     # setName(value), login(value)
     re.compile(r"(?P<n>" + IDENT + r")!?\(" + OPENING),
     # --name value, -Name value
