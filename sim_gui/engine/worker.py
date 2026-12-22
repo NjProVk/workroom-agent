@@ -133,6 +133,7 @@ class Worker:
         self.lock = threading.RLock()
         self.shutting_down = False
         self.permission_context = None
+        self.secrets = None  # the hidden secrets' values at the tool calls (engine/secret_keeper.py)
         self.locks = None  # Settings -> Locks (engine/lock_guard.py)
         self.attended = True  # the user is there to answer a card (not a schedule, a webhook, a scheme)
         # The permission mode as the app knows it; the engine changes it too (a plan approved).
@@ -378,7 +379,8 @@ class Worker:
         """Settings -> Experimental: which models are kept from the secrets, and the user's own list."""
         if isinstance(values, dict):
             from sim_gui.engine.secret_mask import MASK
-            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""))
+            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""),
+                           values.get("secrets") or (), values.get("names_mode") or "all")
 
     @staticmethod
     def compaction_keep(keep):
@@ -768,11 +770,11 @@ class Worker:
             return False
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
-        if kind in {"secret", "trifecta", "program", "lock", "lock_again", "lock_rules", "lock_net"}:
+        if kind in {"secret", "trifecta", "program", "lock", "lock_again", "lock_rules", "lock_net", "lock_script", "secret_use"}:
             # A key on its way out by git (secret_guard), or a call that completes the chain a prompt
             # injection needs (rule_of_two): what leaves this computer is gone for good. Or a call
             # that goes past the checks of a security program (program_gate), or a file closed to the
-            # models (lock_guard).
+            # models (lock_guard), or a hidden secret's value on its way somewhere (secret_keeper).
             return False
         if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
             return False
@@ -783,6 +785,8 @@ class Worker:
             return "n" if kind != "text" else ""
         if self.full_access(kind):
             return "y"
+        if self.secrets is not None:
+            message = self.secrets.screen(str(message))  # a card also goes to the user's channels
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
         from sim_gui.engine.subagent_questions import QUESTION_NOTE
         subagent = CURRENT_SUBAGENT.get()
@@ -1125,6 +1129,12 @@ class Worker:
             rule = RuleOfTwo(self)
             register_hook("pre_tool_use", rule.pre_tool_use)
             register_hook("post_tool_use", rule.post_tool_use)
+        # A hidden secret's value put in place of its name, where the user lets it go.
+        from sim_gui.engine.secret_keeper import SecretKeeper
+        from sim_gui.engine.secret_mask import MASK
+        self.secrets = SecretKeeper(self, self.project, MASK, self.runtime.parent.parent / "secrets" / "places.json")
+        register_hook("pre_tool_use", self.secrets.pre_tool_use)
+        register_hook("post_tool_use", self.secrets.post_tool_use)
         # Settings -> Experimental: what a page, a search, an MCP server or a file gives comes framed.
         if options.get("outside_frame"):
             from sim_gui.engine.outside_frame import OutsideFrame
@@ -1857,7 +1867,8 @@ class Worker:
             from sim_gui.engine.secret_mask import MASK
             hidden = MASK.take()
             if hidden:
-                self.event("notice", {"key": "secretsHidden", "detail": str(hidden)})
+                self.event("notice", {"key": "secretsHidden", "detail": str(len(hidden)),
+                                      "names": {name: places for name, places in hidden.items() if not name.startswith("_")}})
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),

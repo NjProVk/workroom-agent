@@ -681,7 +681,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
     def sync_send(self, request, *args, **kwargs):
         sign(request)
         request = EXIT.request(httpx, request, agent_key())
-        request, hidden = MASK.request(httpx, request)
+        request = MASK.request(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:
             kwargs["follow_redirects"] = False  # never forward x-api-key
@@ -694,13 +694,13 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 response = plain_sync(self, retry, *args, **kwargs)
         if target is not request:
             response = claude_messages.response_for(httpx, response, kwargs.get("stream"))
-        return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
+        return response
 
     async def async_send(self, request, *args, **kwargs):
         sign(request)
         if EXIT.on:
             request = await asyncio.to_thread(EXIT.request, httpx, request, agent_key())
-        request, hidden = MASK.request(httpx, request)
+        request = MASK.request(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:
             kwargs["follow_redirects"] = False  # never forward x-api-key
@@ -713,7 +713,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 response = await plain_async(self, retry, *args, **kwargs)
         if target is not request:
             response = claude_messages.response_for(httpx, response, kwargs.get("stream"))
-        return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
+        return response
 
     class Spliced(httpx.AsyncByteStream):
         def __init__(self, client, request, body, upstream, meta=None):

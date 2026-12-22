@@ -1,17 +1,19 @@
-"""Secrets hidden from a model that runs on someone else's server (Settings -> Experimental).
+"""Secrets a model does not see: the user's own, by name (services/named_secrets.py), and what looks like
+a key to anyone (Settings -> Experimental).
 
-A request to the model has its keys, tokens and passwords replaced by placeholders such as
-[[SECRET_3f9a12cd]], and the answer has them put back before the engine reads it: a tool call the
-model writes with a placeholder runs with the real value, and the chat shows the real value. The
-engine's own history is never changed, so switching this off loses nothing.
+A request to the model has them replaced by placeholders, [[SECRET:name]] for the user's own and
+[[SECRET_3f9a12cd]] for the found ones. The model writes a placeholder where it needs the value, and
+the chat keeps it as written: the value is put in place only when a tool runs, and only where the
+user lets it go (secret_keeper.py). The engine's own history is never changed, so switching this off
+loses nothing.
 
-What counts as a secret: the well-known token formats, the values of settings whose names say so
-(PASSWORD=..., "api_key": "..."), the words the user listed, and the keys the app itself holds.
-A placeholder's name is a keyed hash of the value: one secret is one placeholder in every request
-of the chat, so the model server's cache holds, and the name tells nothing about the value.
+What is found without being named: the well-known token formats, the values of settings whose names
+say so (PASSWORD=..., "api_key": "..."), the patterns the user listed, and the keys the app itself
+holds. Such a placeholder's name is a keyed hash of the value: one secret is one placeholder in every
+request of the chat, so the model server's cache holds, and the name tells nothing about the value.
 
-By default only a model outside this computer and its local network is kept from the secrets; the
-user may ask for the same with local models.
+The user's own secrets are kept from every model unless they ask for less; the found ones, by default,
+only from a model outside this computer and its local network.
 """
 from __future__ import annotations
 
@@ -22,12 +24,17 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from sim_gui.services import named_secrets
+from sim_gui.services.named_secrets import NamedSecrets, Secret
+
 GENERATION_PATHS = ("/chat/completions", "/completions", "/responses", "/messages")
+OTHER_PATHS = ("/embeddings", "/rerank")  # texts of the project go there too, with nobody to read a note
 HEAD = "[[SECRET_"
 PLACEHOLDER = re.compile(r"\[\[SECRET_([0-9a-f]{8})\]\]")
-NOTE = ("\n\nSecrets in this conversation (keys, tokens, passwords) are replaced with placeholders such as "
-        "[[SECRET_xxxxxxxx]] (eight characters in place of the x). Wherever a value is needed, in a command, a file or a tool call, write its placeholder "
-        "exactly as it stands: the real value is put back before anything runs. Do not ask for the real value.")
+NOTE = ("\n\nSecrets in this conversation (logins, passwords, keys, tokens) are replaced with placeholders such as [[SECRET:name]] or "
+        "[[SECRET_xxxxxxxx]] (eight characters in place of the x). Wherever a value is needed, in a command, a file or a tool call, write its "
+        "placeholder exactly as it stands: the real value is put in place when the call runs, and the user may be asked first. Do not ask "
+        "for the real value.")
 # Formats that are secrets wherever they stand: (pattern, the group that is the secret).
 FORMATS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), 0),
@@ -98,7 +105,7 @@ def cloud_name(model) -> bool:
 
 def likely(value: str) -> bool:
     """A value given to a name such as PASSWORD that looks like a secret, not like code or a stand-in."""
-    if value.isdigit() or NOT_A_SECRET.search(value) or value.startswith(("$", "{", "%")) or PLACEHOLDER.search(value):
+    if "[[SECRET" in value or value.isdigit() or NOT_A_SECRET.search(value) or value.startswith(("$", "{", "%")) or PLACEHOLDER.search(value):
         return False
     if value.lower() in {"true", "false", "null", "none", "undefined"}:
         return False
@@ -106,36 +113,20 @@ def likely(value: str) -> bool:
     return kinds >= 2 or len(value) >= 16
 
 
-def partial(text: str) -> bool:
-    """text could be the start of a placeholder that the rest of the answer completes."""
-    if len(text) <= len(HEAD):
-        return HEAD.startswith(text)
-    if not text.startswith(HEAD):
-        return False
-    rest = text[len(HEAD):]
-    digits = rest.rstrip("]")
-    closing = len(rest) - len(digits)
-    return bool(re.fullmatch(r"[0-9a-f]{0,8}", digits)) and (closing == 0 or (len(digits) == 8 and closing == 1))
-
-
-def held(text: str) -> int:
-    """How many characters at the end of text may be the start of a placeholder."""
-    for size in range(min(len(text), len(HEAD) + 9), 0, -1):
-        if partial(text[-size:]):
-            return size
-    return 0
-
-
 class Mask:
     def __init__(self):
-        self.mode, self.salt = "off", b"workroom"
-        self.words, self.patterns = [], []
+        self.mode, self.names_mode, self.salt = "off", "off", b"workroom"
+        self.named = NamedSecrets()   # the user's own, by name
+        self.listed = NamedSecrets()  # the user's old list of words: secrets without a name, for the models of mode
+        self.keys, self.patterns = [], []
+        self.known = {}  # the found secrets: a placeholder's eight characters -> the value
         self.cache = {}  # a text's digest -> what it is with its secrets replaced; None: nothing to replace
-        self.seen = set()  # the secrets hidden since the count was last taken
+        self.seen = {}   # a secret's name -> places it was hidden in since the count was last taken
 
-    def configure(self, mode="off", words="", known=(), salt=b""):
-        """mode: "off", "cloud" (models outside the local network) or "all". words: the user's own
-        list, a line each: the text itself, or /a pattern/. known: keys the app holds."""
+    def configure(self, mode="off", words="", known=(), salt=b"", secrets=(), names_mode="all"):
+        """mode, for the found secrets, and names_mode, for the user's own: "off", "cloud" (models outside
+        the local network) or "all". words: the user's old list, a line each: the text itself, or
+        /a pattern/. known: keys the app holds. secrets: the user's own, Secret or its fields."""
         literal, patterns = [], []
         for line in str(words or "").splitlines():
             line = line.strip()
@@ -146,24 +137,42 @@ class Mask:
                     continue  # a pattern that does not compile hides nothing
             elif len(line) >= 4:
                 literal.append(line)
-        literal += [str(key) for key in known if key and len(str(key)) >= 8]
-        literal = sorted(set(literal), key=len, reverse=True)
-        mode = mode if mode in ("cloud", "all") else "off"
         salt = bytes(salt or b"workroom")
-        if (mode, literal, [pattern.pattern for pattern in patterns], salt) != (
-                self.mode, self.words, [pattern.pattern for pattern in self.patterns], self.salt):
-            self.cache.clear()
-        self.mode, self.words, self.patterns, self.salt = mode, literal, patterns, salt
+        rows = [row if isinstance(row, Secret) else Secret(str(row["name"]), str(row["value"]), str(row.get("kind") or "password"), bool(row.get("everywhere")),
+                                                          tuple(row.get("not_here") or ())) for row in secrets or ()]
+        mode, names_mode = (value if value in ("cloud", "all") else "off" for value in (mode, names_mode))
+        wanted = (mode, names_mode, literal, [pattern.pattern for pattern in patterns], salt, rows, sorted(map(str, known or ())))
+        if wanted == getattr(self, "wanted", None):
+            return
+        self.wanted = wanted
+        self.cache.clear()
+        self.mode, self.names_mode, self.patterns, self.salt = mode, names_mode, patterns, salt
+        self.keys = sorted({str(key) for key in known or () if key and len(str(key)) >= 8}, key=len, reverse=True)
+        written = self.named.written
+        self.named = NamedSecrets(rows, salt)
+        self.named.written.update(written)  # what a placeholder already in the chat stands for
+        self.listed = NamedSecrets([Secret("hidden_" + self.name(word), word, "other") for word in dict.fromkeys(literal)], salt)
 
-    def applies(self, url, model="") -> bool:
-        return self.mode == "all" or (self.mode == "cloud" and (not local(url) or cloud_tag(model) or cloud_name(model)))
+    def applies(self, url, model="", mode=None) -> bool:
+        mode = self.mode if mode is None else mode
+        return mode == "all" or (mode == "cloud" and (not local(url) or cloud_tag(model) or cloud_name(model)))
 
     def name(self, secret: str) -> str:
         return hmac.new(self.salt, secret.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:8]
 
+    def value(self, name, mark=None):
+        """What [[SECRET:name]] or [[SECRET:name:mark]] stands for; None for nothing."""
+        found = self.named.value(name, mark)
+        return self.listed.value(name, mark) if found is None else found
+
+    def stands(self, name, text) -> bool:
+        """Whether a text holds a secret of the user's own as a value."""
+        return any(hit.hidden and hit.secret.name == name for book in (self.named, self.listed) for hit in book.look(text))
+
     def spans(self, text: str) -> list[tuple[int, int]]:
+        """The secrets found without a name."""
         found = []
-        for word in self.words:
+        for word in self.keys:
             start = text.find(word)
             while start >= 0:
                 found.append((start, start + len(word)))
@@ -174,107 +183,119 @@ class Mask:
             found += [match.span(group) for match in pattern.finditer(text)]
         for pattern, group in NAMED:
             found += [match.span(group) for match in pattern.finditer(text) if likely(match.group(group))]
+        # A placeholder stays as it is: what the model wrote, and what the user's own secrets became.
+        standing = [match.span() for match in named_secrets.STANDING.finditer(text)] if "[[" in text else []
         merged = []
         for start, end in sorted(found):
+            if end <= start or any(start < right and left < end for left, right in standing):
+                continue
             if merged and start <= merged[-1][1]:
                 merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
-            elif end > start:
+            else:
                 merged.append((start, end))
         return merged
 
-    def text(self, text: str, found: dict) -> str:
-        """text with its secrets replaced; found gathers placeholder name -> secret."""
-        if len(text) < 8 or text.startswith("data:"):
+    def text(self, text: str, path: str = "", formats=True, names=True) -> str:
+        """text with its secrets replaced. path: the file it comes from, where that is known."""
+        if len(text) < named_secrets.SHORTEST or text.startswith("data:"):
             return text
-        digest = hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
+        digest = hashlib.blake2b(f"{formats:d}{names:d}{path}\0{text}".encode("utf-8", "surrogatepass"), digest_size=16).digest()
         if digest in self.cache:
             kept = self.cache[digest]
-            if kept is None:
-                return text
-            found.update(kept[1])
-            return kept[0]
-        spans = self.spans(text)
-        if not spans:
-            self.remember(digest, None)
-            return text
-        parts, names, at = [], {}, 0
-        for start, end in spans:
-            secret = text[start:end]
-            if PLACEHOLDER.fullmatch(secret):
-                continue  # what the model wrote and nobody could put back stays as it is
-            name = self.name(secret)
-            names[name] = secret
-            parts += [text[at:start], f"{HEAD}{name}]]"]
-            at = end
-        parts.append(text[at:])
-        result = "".join(parts)
-        self.remember(digest, (result, names))
-        found.update(names)
-        return result
-
-    def remember(self, digest, value):
+            return text if kept is None else kept
+        result, counts = self.named.hide(text, path) if names and self.named else (text, {})
+        if formats:
+            if self.listed:
+                result, more = self.listed.hide(result, path)
+                counts.update(more)
+            parts, at = [], 0
+            for start, end in self.spans(result):
+                name = self.name(result[start:end])
+                self.known[name] = result[start:end]
+                counts["_" + name] = counts.get("_" + name, 0) + 1
+                parts += [result[at:start], f"{HEAD}{name}]]"]
+                at = end
+            result = "".join([*parts, result[at:]])
+        for name, places in counts.items():  # counted once for each text: every request carries the chat again
+            self.seen[name] = self.seen.get(name, 0) + places
         if len(self.cache) > 20000:
             self.cache.clear()
-        self.cache[digest] = value
+        self.cache[digest] = result if result != text else None
+        return result
 
-    def walk(self, value, found, key=""):
+    def walk(self, value, put, paths, key="", path="", call=False):
+        """call: value is what a call's arguments hold, where any field may have a secret."""
         if isinstance(value, str):
-            return value if key in SKIP_KEYS else self.text(value, found)
+            if key in SKIP_KEYS and not call:
+                return value
+            if key == "arguments" and not call and value.lstrip()[:1] == "{":
+                # A call's arguments are JSON: looked at as the texts they hold, a file's among them.
+                try:
+                    inner = json.loads(value)
+                except ValueError:
+                    return put(value, path)
+                changed = self.walk(inner, put, paths, "", str(inner.get("path") or path), True)
+                return value if changed == inner else json.dumps(changed, ensure_ascii=False)
+            return put(value, path)
         if isinstance(value, list):
-            return [self.walk(item, found, key) for item in value]
+            return [self.walk(item, put, paths, key, path, call) for item in value]
         if isinstance(value, dict):
-            return {name: self.walk(item, found, name) for name, item in value.items()}
+            if not call:
+                path = paths.get(str(value.get("tool_call_id") or value.get("call_id") or "")) or path
+            return {name: self.walk(item, put, paths, name, path, call) for name, item in value.items()}
         return value
 
-    def body(self, body: dict) -> tuple[dict, dict]:
-        """The request's body as the model gets it, and the secrets it no longer holds."""
-        found = {}
-        masked = {**body, **{key: self.walk(body[key], found) for key in TEXT_KEYS if key in body}}
-        masked = noted(masked)
-        self.seen.update(found)
-        return masked, found
+    def body(self, body: dict, formats=True, names=True, note=True) -> dict:
+        """The request's body as the model gets it."""
+        paths = read_paths(body)
+        masked = {**body, **{key: self.walk(body[key], lambda text, path: self.text(text, path, formats, names), paths, key)
+                             for key in (*TEXT_KEYS, "query", "documents") if key in body}}
+        return noted(masked) if note else masked
 
-    def take(self) -> int:
-        """How many different secrets were hidden since this was last asked."""
-        count = len(self.seen)
-        self.seen.clear()
-        return count
+    def take(self) -> dict:
+        """What was hidden since this was last asked: {name: places}; a found secret's name starts with "_"."""
+        seen, self.seen = self.seen, {}
+        return seen
 
     def request(self, httpx, request):
-        """(the request to send, the secrets hidden in it). None in place of the secrets: the
-        request is not one to a model, or its model may see everything."""
-        if self.mode == "off" or request.method != "POST" or not request.url.path.rstrip("/").endswith(GENERATION_PATHS):
-            return request, None
+        """The request to send in place of this one, or the same."""
+        path = request.url.path.rstrip("/")
+        generation = path.endswith(GENERATION_PATHS)
+        if request.method != "POST" or not generation and not path.endswith(OTHER_PATHS) \
+                or self.mode == "off" and (self.names_mode == "off" or not self.named):
+            return request
         try:
             body = json.loads(request.content) if request.content else None
         except (ValueError, httpx.RequestNotRead):
-            return request, None
+            return request
         if not isinstance(body, dict) or "model" not in body:
-            return request, None  # another service that happens to have such a path
-        if not self.applies(request.url, body["model"]):
-            return request, None
-        masked, found = self.body(body)
-        headers = {key: value for key, value in request.headers.items() if key.lower() not in ("content-length", "accept-encoding")}
-        # The answer is read as it comes, so it must come uncompressed.
-        headers["Accept-Encoding"] = "identity"
-        return httpx.Request(request.method, request.url, headers=headers, json=masked, extensions=request.extensions), found
+            return request  # another service that happens to have such a path
+        formats = generation and self.applies(request.url, body["model"])
+        names = bool(self.named) and self.applies(request.url, body["model"], self.names_mode)
+        if not formats and not names:
+            return request
+        headers = {key: value for key, value in request.headers.items() if key.lower() != "content-length"}
+        return httpx.Request(request.method, request.url, headers=headers, json=self.body(body, formats, names, note=generation),
+                             extensions=request.extensions)
 
-    def response(self, httpx, response, found, streamed):
-        """The model's answer with the real values back in place of the placeholders."""
-        if not found or response.status_code != 200:
-            return response
-        events = "text/event-stream" in response.headers.get("content-type", "")
-        if not streamed:
-            try:
-                response._content = Unmasker(found, events).whole(response.content)
-            except Exception:
-                pass  # an answer that cannot be read is left as it came
-            return response
-        if isinstance(response.stream, httpx.AsyncByteStream):
-            response.stream = async_stream(httpx, response.stream, Unmasker(found, events))
-        elif isinstance(response.stream, httpx.SyncByteStream):
-            response.stream = sync_stream(httpx, response.stream, Unmasker(found, events))
-        return response
+
+def read_paths(body: dict) -> dict:
+    """A tool call's id -> the file it named: a file's text is judged by what kind of file it is."""
+    found = {}
+    for message in body.get("messages") or body.get("input") or ():
+        if not isinstance(message, dict):
+            continue
+        for call in [*(message.get("tool_calls") or ()), message]:
+            function = call.get("function") if isinstance(call, dict) and isinstance(call.get("function"), dict) else call
+            arguments = function.get("arguments") if isinstance(function, dict) else None
+            if isinstance(arguments, str) and '"path"' in arguments:
+                try:
+                    path = json.loads(arguments).get("path")
+                except (ValueError, AttributeError):
+                    continue
+                if isinstance(path, str) and path:
+                    found[str(call.get("call_id") or call.get("id") or "")] = path
+    return found
 
 
 def noted(body: dict) -> dict:
@@ -297,181 +318,6 @@ def noted(body: dict) -> dict:
                 continue
             return {**body, "messages": [*messages[:index], {**message, "content": content}, *messages[index + 1:]]}
     return {**body, "messages": [{"role": "system", "content": NOTE.strip()}, *messages]}
-
-
-class Unmasker:
-    """Puts the real values back into an answer. A streamed answer may break a placeholder between
-    two events, so the end of each piece of text that could be the start of one waits for the next."""
-
-    def __init__(self, found, events):
-        self.found, self.events = found, events
-        self.buffer = b""
-        self.carry = {}  # (choice, field, tool call) -> text held back
-        self.envelope = {}
-
-    def value(self, match, escaped):
-        secret = self.found.get(match.group(1))
-        if secret is None:
-            return match.group(0)
-        return json.dumps(secret, ensure_ascii=False)[1:-1] if escaped else secret
-
-    def plain(self, text, escaped=None):
-        """A whole text. escaped: it is JSON text itself (a tool call's arguments), so a value goes
-        in as JSON; by default that is told from the text."""
-        if HEAD not in text:
-            return text
-        if escaped is None:
-            escaped = False
-            if text.lstrip()[:1] in ("{", "["):
-                try:
-                    json.loads(text)
-                    escaped = True
-                except ValueError:
-                    pass
-        return PLACEHOLDER.sub(lambda match: self.value(match, escaped), text)
-
-    def deep(self, value):
-        if isinstance(value, str):
-            return self.plain(value)
-        if isinstance(value, list):
-            return [self.deep(item) for item in value]
-        if isinstance(value, dict):
-            return {key: self.deep(item) for key, item in value.items()}
-        return value
-
-    def whole(self, content: bytes) -> bytes:
-        """An answer that came in one piece."""
-        if self.events:
-            return b"".join(self.feed(content) + self.end())
-        return json.dumps(self.deep(json.loads(content)), ensure_ascii=False).encode("utf-8")
-
-    def pour(self, key, text, escaped):
-        text = PLACEHOLDER.sub(lambda match: self.value(match, escaped), self.carry.pop(key, "") + text)
-        size = held(text)
-        if size:
-            self.carry[key] = text[-size:]
-            text = text[:-size]
-        return text
-
-    def release(self, index, delta):
-        """What was held back for one choice goes out with the event that ends it."""
-        for key in [key for key in self.carry if key[0] == index]:
-            text = self.carry.pop(key)
-            if key[1] != "arguments":
-                delta[key[1]] = (delta.get(key[1]) or "") + text
-                continue
-            calls = delta.setdefault("tool_calls", [])
-            call = next((row for row in calls if isinstance(row, dict) and row.get("index", 0) == key[2]), None)
-            if call is None:
-                calls.append({"index": key[2], "function": {"arguments": text}})
-            else:
-                function = call.setdefault("function", {})
-                function["arguments"] = (function.get("arguments") or "") + text
-
-    def chunk(self, data):
-        choices = data.get("choices") if isinstance(data, dict) else None
-        if not isinstance(choices, list):
-            return self.deep(data)  # another shape of stream: whole placeholders only
-        self.envelope = {key: data[key] for key in ("id", "object", "created", "model") if key in data}
-        for choice in choices:
-            if not isinstance(choice, dict):
-                continue
-            index = choice.get("index", 0)
-            delta = choice.get("delta")
-            if not isinstance(delta, dict):
-                delta = {}
-            for field in ("content", "reasoning_content", "reasoning"):
-                if isinstance(delta.get(field), str):
-                    delta[field] = self.pour((index, field, 0), delta[field], False)
-            for call in delta.get("tool_calls") or []:
-                function = call.get("function") if isinstance(call, dict) else None
-                if isinstance(function, dict) and isinstance(function.get("arguments"), str):
-                    function["arguments"] = self.pour((index, "arguments", call.get("index", 0)), function["arguments"], True)
-            if choice.get("finish_reason"):
-                self.release(index, delta)
-                choice["delta"] = delta
-        return data
-
-    def rest(self) -> bytes:
-        """An event for what is still held when the stream ends without saying so."""
-        if not self.carry:
-            return b""
-        choices = []
-        for index in sorted({key[0] for key in self.carry}):
-            delta = {}
-            self.release(index, delta)
-            choices.append({"index": index, "delta": delta, "finish_reason": None})
-        return b"data: " + json.dumps({**self.envelope, "choices": choices}, ensure_ascii=False).encode("utf-8")
-
-    def event(self, raw: bytes, separator: bytes) -> bytes:
-        lines, out = raw.split(b"\n"), []
-        for line in lines:
-            ending = b"\r" if line.endswith(b"\r") else b""
-            payload = line[5:].strip() if line.startswith(b"data:") else None
-            if payload is None:
-                out.append(line)
-            elif payload == b"[DONE]":
-                rest = self.rest()
-                out.append((rest + separator if rest else b"") + line)
-            else:
-                try:
-                    data = json.loads(payload)
-                except ValueError:
-                    out.append(line)
-                    continue
-                out.append(b"data: " + json.dumps(self.chunk(data), ensure_ascii=False).encode("utf-8") + ending)
-        return b"\n".join(out)
-
-    def feed(self, chunk: bytes) -> list[bytes]:
-        self.buffer += chunk
-        if not self.events:
-            return []  # one JSON document: read whole at the end
-        out = []
-        while True:
-            cuts = [(self.buffer.find(mark), mark) for mark in (b"\n\n", b"\r\n\r\n")]
-            cuts = [(at, mark) for at, mark in cuts if at >= 0]
-            if not cuts:
-                return out
-            at, mark = min(cuts)
-            raw, self.buffer = self.buffer[:at], self.buffer[at + len(mark):]
-            out.append(self.event(raw, mark) + mark)
-
-    def end(self) -> list[bytes]:
-        buffer, self.buffer = self.buffer, b""
-        if not self.events:
-            try:
-                return [json.dumps(self.deep(json.loads(buffer)), ensure_ascii=False).encode("utf-8")] if buffer else []
-            except ValueError:
-                return [buffer]
-        out = [self.event(buffer, b"\n\n")] if buffer else []
-        rest = self.rest()
-        return out + ([rest + b"\n\n"] if rest else [])
-
-
-def async_stream(httpx, upstream, unmasker):
-    class Unmasked(httpx.AsyncByteStream):
-        async def __aiter__(self):
-            async for chunk in upstream:
-                for piece in unmasker.feed(chunk):
-                    yield piece
-            for piece in unmasker.end():
-                yield piece
-
-        async def aclose(self):
-            await upstream.aclose()
-    return Unmasked()
-
-
-def sync_stream(httpx, upstream, unmasker):
-    class Unmasked(httpx.SyncByteStream):
-        def __iter__(self):
-            for chunk in upstream:
-                yield from unmasker.feed(chunk)
-            yield from unmasker.end()
-
-        def close(self):
-            upstream.close()
-    return Unmasked()
 
 
 MASK = Mask()

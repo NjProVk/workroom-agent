@@ -137,7 +137,7 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
         hide = Mask()
         hide.configure(mask.get("mode"), mask.get("words"), [key])
         if hide.applies(external_models.chat_base(profile.get("host"))):
-            body = hide.body(body)[0]
+            body = hide.body(body)
     response = external_models.ask(profile, key, body, timeout)
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")
