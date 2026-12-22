@@ -12,7 +12,7 @@ window.ProgramsPage = (function programsPage() {
   const rulesOf = (text) => String(text || "").split("\n").map((line) => line.split("#")[0].trim()).filter(Boolean);
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, ask, plural, openScheme, openTab, hasTab, stopRun } = host;
+    const { state, rpc, t, escape, icon, toast, ask, plural, listed, openScheme, openTab, hasTab, stopRun } = host;
     const view = { data: null, loading: false, error: "", tab: "programs", draft: null, wrong: null, tried: null, tryText: "", tryId: "",
       allHelpers: false, machine: "", log: null, timer: 0 };
     const root = () => document.getElementById("bounty-root");
@@ -106,12 +106,12 @@ window.ProgramsPage = (function programsPage() {
       const count = (key, rows) => escape(plural(key, rows.length)).replace(/^\S+/, "<b>$&</b>");
       const facts = [count("bountyTargetsCount", item.targets), ...(item.exclusions.length ? [count("bountyExclusionsCount", item.exclusions)] : []),
         count("bountyHelpersCount", item.helpers), escape(words("bountyPace", { rate: item.rate }))].join(" · ");
-      const from = [...(item.here ? [t("bountyHereShort")] : []), ...item.machines.map((machine) => machine.name)].join(", ");
+      const from = listed([item.here && t("bountyHereShort"), ...item.machines.map((machine) => machine.name)]);
       return `<div class="channel-row bounty-row${item.enabled ? "" : " off"}"><span class="bounty-mark">${icon("target")}</span><div class="channel-main"><strong>${escape(item.name)}</strong>` +
         `<span class="channel-badge">${escape(platform(item.platform))}</span>` +
         (item.trouble ? `<small class="bounty-trouble">${icon("alert")}${escape(words("bountyTrouble", { reason: wrongWords(item.trouble) }))}</small>`
           : `<small>${item.enabled ? facts : escape(t("bountyOff"))}</small>`) +
-        `<small class="bounty-places"><span>${icon("folder")}${escape(item.folders.join(", "))}</span><span>${icon("monitor")}${escape(from)}</span></small></div>` +
+        `<small class="bounty-places"><span>${icon("folder")}${escape(listed(item.folders))}</span><span>${icon("monitor")}${escape(from)}</span></small></div>` +
         `<div class="channel-buttons"><input class="switch" type="checkbox" data-bounty-switch="${escape(item.id)}" id="bounty-switch-${escape(item.id)}"${item.enabled ? " checked" : ""} aria-label="${escape(item.name)}">` +
         button("bounty-edit", item.id, "edit", "bountySetUp") + button("bounty-remove", item.id, "trash", "bountyRemove") + `</div></div>`;
     }
@@ -305,7 +305,7 @@ window.ProgramsPage = (function programsPage() {
     function who(text) {
       const parts = String(text || "").split(", ").map((part) => part.startsWith("scheme: ") ? part.slice(8) : part.startsWith("subagent: ") ? words("bountySubagent", { name: part.slice(10) })
         : part === "agent" ? t("bountyAgent") : part);
-      return parts.filter(Boolean).join(", ") || "—";
+      return listed(parts) || "—";
     }
     const REFUSALS = new Set(["excluded", "part", "here", "machine", "automation", "proxy", "errors", "wait", "redirect", "browser", "blocked", "inner", "unclear", "unreadable", "helper", "closed"]);
     const RESULTS = { "the user allowed it": "allowed", "the user refused": "declined", "allowed earlier": "earlier", connected: "connected", "in a tunnel": "tunnel", "no connection seen": "unseen", "no answer": "silent" };
@@ -400,12 +400,12 @@ window.ProgramsPage = (function programsPage() {
         return change(method, { ...args, confirmed: true });
       }
       if (problem.key === "programOffBusy") {
-        const way = await choose({ title: t("bountyOffBusy"), text: words("bountyOffBusyText", { chats: problem.titles.map((title) => title || t("untitled")).join(", ") }),
+        const way = await choose({ title: t("bountyOffBusy"), text: words("bountyOffBusyText", { chats: listed(problem.titles.map((title) => title || t("untitled"))) }),
           options: [["keep", t("bountyOffKeep")], ["stop", t("bountyOffStop"), "danger"]] });
         return way ? change(method, { ...args, running: way }) : null;
       }
       if (problem.key === "programChatsBusy") {
-        toast(words("bountyError_programChatsBusy", { chats: problem.titles.map((title) => title || t("untitled")).join(", ") }), true);
+        toast(words("bountyError_programChatsBusy", { chats: listed(problem.titles.map((title) => title || t("untitled"))) }), true);
         return null;
       }
       if (method !== "program_save") toast(wrongWords(problem), true);
@@ -631,7 +631,7 @@ window.ProgramsPage = (function programsPage() {
     function update() {
       if (root() && !view.draft && !view.loading) load();
     }
-    return { page, handle, reset, unsaved, save, update, platform, reason: wrongWords,
+    return { page, handle, reset, unsaved, save, update, platform, reason: wrongWords, clock, who,
       // Opened from a chat (its badge, a refusal): said before Settings opens, done once the programs are in.
       openJournal(id, chat = "", only = "") {
         view.next = () => Object.assign(view, { tab: "journal", log: { id, chat, run: "", round: "", only, text: "", rows: null, more: false, about: null } });

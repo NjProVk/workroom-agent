@@ -380,11 +380,13 @@ class Bridge(QObject):
         # changes slowly.
         self.price_lists = {}
         # Settings -> Bug bounty: the security programs and whose chats they hold.
+        from .finding_page import FindingPage
         from .program_hub import ProgramHub
         from .program_page import ProgramPage
         self.program_hub = ProgramHub(self)
         self.program_event.connect(self.program_heard)
         self.program_page = ProgramPage(self.program_hub)
+        self.finding_page = FindingPage(self.program_hub, self.program_page)
         self.proxy_error = ""
         # The user's proxies on 127.0.0.1 (Settings -> Proxies): listening from the start, so a chat's
         # engine and the browser find them.
@@ -2102,6 +2104,8 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method in self.program_page.METHODS:
                 self.program_page.request(identifier, method, args)
+            elif method in self.finding_page.METHODS:
+                self.finding_page.request(identifier, method, args)
             elif method == "active_sessions":
                 self.reply(identifier, sum(s["status"] in {"running", "starting", "waiting"} for s in self.sessions.values()))
             else:

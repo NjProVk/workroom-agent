@@ -367,7 +367,7 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled"}
-PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
+PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
                "context_compression_enabled", "full_tools_and_skills", "external_access_mode",

@@ -7,7 +7,7 @@ window.ProgramChat = (function programChat() {
   const ADDED = new Set(["outside", "redirect"]); // what becomes readable once its host is a helper
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, plural, popover, closePopover, toast, markup, openJournal, openProgram, reason } = host;
+    const { state, rpc, t, escape, icon, plural, listed, popover, closePopover, toast, markup, openJournal, openProgram, reason } = host;
     const view = { key: "", whose: "", told: null, turn: 0, timer: 0 };
     const words = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
     // `name` in a text is shown as code.
@@ -31,6 +31,7 @@ window.ProgramChat = (function programChat() {
       if (turn !== view.turn) return;
       view.told = told;
       draw();
+      host.changed();
     }
     function draw() {
       const told = view.told, shown = document.getElementById(state.current ? "program-badge" : "welcome-program");
@@ -40,7 +41,7 @@ window.ProgramChat = (function programChat() {
     function badge(node, told) {
       const trouble = !!(told.unreadable || told.trouble), name = told.name || t("bounty");
       node.classList.toggle("trouble", trouble);
-      node.setAttribute("aria-label", [words("bountyBadge", { name }), told.machine].filter(Boolean).join(", "));
+      node.setAttribute("aria-label", listed([words("bountyBadge", { name }), told.machine]));
       markup(node, `${icon(trouble ? "alert" : "target")}<span class="name">${escape(name)}</span>` +
         (told.machine ? `<span class="from">${icon("monitor")}<bdi>${escape(told.machine)}</bdi></span>` : ""));
     }
@@ -65,12 +66,12 @@ window.ProgramChat = (function programChat() {
       if (!told.id) return `<div class="program-card"><p class="wait">${icon("alert")}<span>${escape(t("bountyUnreadable"))}</span></p>${setUp}</div>`;
       const facts = [plural("bountyTargetsCount", told.targets), ...(told.exclusions ? [plural("bountyExclusionsCount", told.exclusions)] : []), plural("bountyHelpersCount", told.helpers)].join(" · ");
       const part = told.part ? told.part.targets === null || told.part.targets === undefined ? "" : told.part.targets.length
-        ? words("bountyPart", { targets: told.part.targets.join(", ") }) : t("bountyPartNone") : "";
+        ? words("bountyPart", { targets: listed(told.part.targets) }) : t("bountyPartNone") : "";
       // Where the last call went out from, and where else the chat may work.
       const from = !state.current ? "" : told.machine ? words("bountyWorksFrom", { place: "\n" }).split("\n").map(escape).join(`<b><bdi>${escape(told.machine)}</bdi></b>${told.from ? `, <bdi>${escape(told.from)}</bdi>` : ""}`)
         : told.here ? escape(t("bountyWorksHere")) : "";
       const others = [...(told.here && told.machine ? [t("bountyHereShort")] : []), ...told.machines.filter((name) => name !== told.machine)];
-      const also = others.length ? escape(words("bountyAlsoFrom", { places: others.join(", ") })) : "";
+      const also = others.length ? escape(words("bountyAlsoFrom", { places: listed(others) })) : "";
       const until = (row) => `data-host="${escape(row.host)}" data-until="${row.seconds ? Date.now() + row.seconds * 1000 : 0}"`;
       return `<div class="program-card"><div class="head"><strong>${escape(told.name)}</strong><span class="channel-badge">${escape(host.platform(told.platform))}</span></div>` +
         (told.trouble ? `<p class="wait" role="alert">${icon("alert")}<span>${escape(words("bountyTrouble", { reason: reason(told.trouble) }))}</span></p>` : "") +
@@ -153,6 +154,6 @@ window.ProgramChat = (function programChat() {
       }
       return false;
     }
-    return { follow, refresh, notice, handle };
+    return { follow, refresh, notice, handle, told: () => view.told };
   } };
 })();

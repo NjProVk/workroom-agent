@@ -62,6 +62,11 @@ def program_of_text(entry: dict) -> tuple[dict, dict]:
     return entry, numbers
 
 
+def file_name(name: str, usual: str) -> str:
+    """A program's name as the name of a file."""
+    return "".join(letter if letter.isalnum() or letter in " -_." else "-" for letter in name).strip(" .")[:60] or usual
+
+
 def whole(row: dict, fresh: dict) -> dict:
     """A program the file holds wrongly (changed by hand) with every field there and of its kind, so that its
     mistake can be shown and put right on the page."""
@@ -239,7 +244,7 @@ class ProgramPage:
     def program_journal_export(self, args) -> dict:
         kind = "csv" if args.get("kind") == "csv" else "jsonl"
         row, text = self.programs_row(args.get("id")), self.bridge.settings.text
-        name = "".join(letter if letter.isalnum() or letter in " -_." else "-" for letter in row["name"]).strip()[:60] or "journal"
+        name = file_name(row["name"], "journal")
         path, _ = QFileDialog.getSaveFileName(self.bridge.dialog_parent(), text("bountyJournal"), str(Path.home() / f"{name}.{kind}"),
                                               "CSV (*.csv)" if kind == "csv" else "JSON Lines (*.jsonl)")
         if path:
@@ -293,7 +298,7 @@ class ProgramPage:
         address = next((line["rule"] for line in row.get("addresses") or [] if machine and line["note"].casefold() == machine.casefold()), "")
         return {"id": row["id"], "name": row["name"], "platform": row["platform"], "link": row["link"], "rate": row["rate"], "here": row.get("here", True),
                 **{where: len(row[where]) for where in LISTS}, "trouble": self.programs.wrong(row["id"]), "part": self.hub.part_of(session),
-                "machine": machine, "from": address, "machines": [machine["name"] for machine in row.get("machines") or []],
+                "findings": len(self.hub.findings(row["id"]).rows), "machine": machine, "from": address, "machines": [machine["name"] for machine in row.get("machines") or []],
                 "resting": self.hub.desk.resting(row["id"])}
 
     def program_chat_lines(self, args) -> dict:

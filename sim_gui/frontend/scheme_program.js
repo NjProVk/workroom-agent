@@ -49,7 +49,7 @@ window.SchemeProgram = (function schemeProgram() {
   }
 
   return { loops, ready, readyFlow, READY: Object.keys(READY), create(host) {
-    const { rpc, t, escape, icon, plural, markup, reconcile, touched, redraw, reason, openProgram } = host;
+    const { rpc, t, escape, icon, plural, listed, markup, reconcile, touched, redraw, reason, openProgram } = host;
     // rules: what the program of the scheme's folder has (program_folder); places: a part's line -> where it lies in it
     const view = { rules: null, asked: "", places: {}, narrowing: "", typed: "", wrong: "", choosing: "" };
     const words = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
@@ -118,8 +118,8 @@ window.SchemeProgram = (function schemeProgram() {
       const targets = part.targets === null ? t("bountyChipAll") : part.targets.length ? short(part.targets) : t("bountyChipNone");
       const places = [...(part.here && rules.here ? [t("bountyHereShort")] : []), ...(part.machines ? part.machines.map(nameOf) : rules.machines)];
       const chip = (glyph, text, all, bad) => `<span class="scheme-part${bad ? " wrong" : ""}" title="${escape(bad ? all + ": " + t("bountyPartGone") : all)}">${icon(bad ? "alert" : glyph)}<bdi>${escape(text)}</bdi></span>`;
-      return chip("target", targets, (part.targets || rules.targets).join(", ") || targets, (part.targets || []).some((line) => wrong.includes(line))) +
-        (places.length && (rules.machines.length || block.program) ? chip("monitor", short(places), places.join(", "), (part.machines || []).some((one) => wrong.includes(nameOf(one)))) : "");
+      return chip("target", targets, listed(part.targets || rules.targets) || targets, (part.targets || []).some((line) => wrong.includes(line))) +
+        (places.length && (rules.machines.length || block.program) ? chip("monitor", short(places), listed(places), (part.machines || []).some((one) => wrong.includes(nameOf(one)))) : "");
     }
     function partForm(block) {
       if (!on()) return "";
@@ -202,7 +202,7 @@ window.SchemeProgram = (function schemeProgram() {
         : rounds ? words("schemeLoopLimit", { rounds: plural("schemeRoundsCount", rounds) }) : t("schemeLoopTitle");
       const ends = [...(loop.repeated ? [t("schemeLoopEnd_repeated")] : []), ...(loop.quiet ? [words("schemeLoopEnd_quiet", { limit: loop.quiet })] : []),
         ...(loop.minutes ? [words("schemeLoopEnd_minutes", { limit: loop.minutes })] : []), ...(loop.cost ? ["$" + loop.cost] : [])];
-      return { count, going: !!going, ends: ends.length ? words("schemeLoopEnds", { ends: ends.join(", ") }) : "" };
+      return { count, going: !!going, ends: ends.length ? words("schemeLoopEnds", { ends: listed(ends) }) : "" };
     }
     // The round the run is at and what it brought, at the head of the loop's form.
     function now(run) {

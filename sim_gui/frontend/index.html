@@ -52,6 +52,7 @@
     <script defer src="webhooks.js"></script>
     <script defer src="programs.js"></script>
     <script defer src="program_chat.js"></script>
+    <script defer src="findings.js"></script>
     <script defer src="scheme_team.js"></script>
     <script defer src="scheme_program.js"></script>
     <script defer src="schemes.js"></script>
@@ -342,7 +343,11 @@
           <div class="resize-handle hidden" id="resize-handle"></div>
           <aside class="details hidden" id="details">
             <div class="details-tabs">
-              <button
+              <button data-action="details-tab" data-tab="findings" data-i18n-title="findings" hidden>
+                <span data-icon="target"></span
+                ><span data-i18n="findings">Findings</span
+                ><span class="count-badge" id="findings-count">0</span></button
+              ><button
                 class="active"
                 data-action="details-tab"
                 data-tab="changes"
@@ -402,7 +407,8 @@
             </div>
             <div class="details-content" id="details-content"></div>
             <div class="details-footer">
-              <span data-icon="git-branch"></span><span id="git-branch">—</span
+              <span data-icon="lock"></span
+              ><span data-icon="git-branch"></span><span id="git-branch">—</span
               ><span class="read-only-label" data-i18n="readOnly"
                 >Read only</span
               >

@@ -6,8 +6,9 @@ of its way (who, when, which round, from which machine), never a second entry. T
 says whether it could do it again; only the user calls a finding confirmed, sent or closed, and from then on
 the agent changes no word of it.
 
-findings.json in the program's folder, and beside it, in findings/, the text of each piece of evidence under
-its print (SHA-256). Keys, tokens, passwords, cookies and logins are replaced before anything is written.
+findings.json in the program's folder, and beside it, in findings/, each piece of evidence under its print
+(SHA-256): a text, a recording of requests (HAR), or a picture. Keys, tokens, passwords, cookies and logins are
+replaced before anything is written; a picture is kept as it is, the user sees what is on it.
 """
 from __future__ import annotations
 
@@ -29,6 +30,12 @@ NEEDED = ("title", "target", "kind")
 EVIDENCE, EVIDENCE_TEXT, WAY, MOST = 40, 20000, 200, 5000
 SHOWN, SHOWN_TEXT = 60, 4000  # lines of a list, and characters of one piece of evidence, as the agent reads them
 NEWS = {"found", "added", "repeated"}
+# A file as evidence: what each ending is, the first bytes of a picture, and how large it may be.
+PICTURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8", ".webp": b"RIFF"}
+WRITINGS = {".txt", ".log", ".json", ".xml", ".html", ".htm", ".md", ".csv", ".http", ".yaml", ".yml", ".nmap", ".js", ".sh", ".py", ".ps1", ".curl"}
+PICTURE_SIZE, RECORD_SIZE, WRITING_SIZE = 10_000_000, 4_000_000, 200_000
+# What a header, a cookie or a field is called that holds a secret, in a recording of requests.
+SECRET_FIELD = re.compile(r"(?i)^(?:proxy-)?authorization$|cookie|token|secret|passw|api[_-]?key|session|signature|^x-auth|^auth$|^pwd$|^pin$|^otp$")
 METHOD = re.compile(r"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|CONNECT)\s+", re.I)
 CWE = re.compile(r"\bCWE[-\s]?(\d{1,5})\b", re.I)
 WSTG = re.compile(r"\bWSTG-[A-Z]{4}-\d{2}\b", re.I)
@@ -45,7 +52,11 @@ CLASSES = {"idor": 639, "insecure direct object reference": 639, "bola": 639, "b
 
 
 class Unusable(ValueError):
-    """What was given cannot be kept, in words for the agent."""
+    """What was given cannot be kept, in words for the agent; key: the same for the page."""
+
+    def __init__(self, words, key=""):
+        super().__init__(words)
+        self.key = key
 
 
 def now() -> str:
@@ -55,6 +66,25 @@ def now() -> str:
 def hidden(text, limit) -> str:
     """The text without its secrets, no longer than that. A secret at the very end is looked at whole."""
     return masked(str(text if text is not None else "").strip()[:limit + 4000])[:limit]
+
+
+def quiet_record(text: str) -> str:
+    """A HAR file with the values of its cookies, tokens and passwords taken out."""
+    try:
+        data = json.loads(text)
+        if not isinstance(data["log"]["entries"], list):
+            raise ValueError("no entries")
+    except (ValueError, KeyError, TypeError):
+        raise Unusable("This is not a HAR file: it has no log with entries.") from None
+
+    def quiet(node, cookies=False):
+        if isinstance(node, dict):
+            hides = isinstance(node.get("name"), str) and "value" in node and (cookies or SECRET_FIELD.search(node["name"]))
+            return {key: "***" if hides and key == "value" and value else quiet(value, key == "cookies") for key, value in node.items()}
+        if isinstance(node, list):
+            return [quiet(value, cookies) for value in node]
+        return masked(node) if isinstance(node, str) else node
+    return json.dumps(quiet(data), ensure_ascii=False, indent=1)
 
 
 def host_of(target) -> tuple[str, int | None]:
@@ -169,22 +199,55 @@ class Findings:
     def evidence(self, row, given, by) -> bool:
         """The piece of evidence given with it, unless the finding has the same already."""
         text = hidden(given.get("evidence"), EVIDENCE_TEXT)
-        mark = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
-        if not text or len(row["evidence"]) >= EVIDENCE or any(entry["print"] == mark for entry in row["evidence"]):
-            return False
+        return bool(text) and self.put(row, text.encode("utf-8", "surrogatepass"), "text", ".txt", given.get("evidence_title"), by, given.get("machine")) is not None
+
+    def put(self, row, data: bytes, kind, ending, title, by, machine="") -> dict | None:
+        """The piece of evidence written and added to the finding; None when it has the same already, or too many."""
+        mark = hashlib.sha256(data).hexdigest()
+        if len(row["evidence"]) >= EVIDENCE or any(entry["print"] == mark for entry in row["evidence"]):
+            return None
         self.texts.mkdir(parents=True, exist_ok=True)
-        (self.texts / f"{mark}.txt").write_text(text, encoding="utf-8", errors="surrogatepass", newline="\n")
-        row["evidence"].append({"title": " ".join(hidden(given.get("evidence_title"), 200).split()), "print": mark, "at": now(), "who": by.get("who") or "",
-                                "machine": str(given.get("machine") or "")[:40]})
-        return True
+        (self.texts / (mark + ending)).write_bytes(data)
+        entry = {"title": " ".join(hidden(title, 200).split()), "print": mark, "kind": kind, "ending": ending, "size": len(data), "at": now(), "who": by.get("who") or "",
+                 "machine": str(machine or "")[:40]}
+        row["evidence"].append(entry)
+        return entry
+
+    def attach(self, row, path, title, by, machine="") -> dict | None:
+        """A file as evidence: a picture as it is, a HAR and a text without their secrets."""
+        path = Path(path)
+        ending, size = path.suffix.lower(), path.stat().st_size
+        limit = PICTURE_SIZE if ending in PICTURES else RECORD_SIZE if ending == ".har" else WRITING_SIZE
+        if not size or size > limit:
+            raise Unusable("The file is empty.", "findingFileEmpty") if not size else Unusable(f"The file is too large: up to {limit // 1000} KB of this kind are kept.", "findingFileLarge")
+        data, kind = path.read_bytes(), "image"
+        if ending in PICTURES:
+            if not data.startswith(PICTURES[ending]):
+                raise Unusable("The file is called a picture and is none.")
+        elif ending == ".har" or ending in WRITINGS:
+            text, kind = data.decode("utf-8", "replace"), "har" if ending == ".har" else "text"
+            data = (quiet_record(text) if kind == "har" else masked(text)).encode("utf-8", "surrogatepass")
+        else:
+            raise Unusable("Evidence is a picture (png, jpg, gif, webp), a HAR file or a text.")
+        entry = self.put(row, data, kind, ending, title or path.name, by, machine)
+        if entry is not None:
+            row["updated"] = now()
+            self.keep()
+        return entry
+
+    def file(self, evidence) -> Path:
+        return self.texts / (evidence["print"] + evidence.get("ending", ".txt"))
+
+    def data(self, evidence) -> bytes:
+        """The piece of evidence as it was kept; nothing when its file is gone or was changed."""
+        try:
+            data = self.file(evidence).read_bytes()
+        except OSError:
+            return b""
+        return data if hashlib.sha256(data).hexdigest() == evidence["print"] else b""
 
     def text(self, evidence) -> str:
-        """The words of a piece of evidence; "" when its file is gone or was changed."""
-        try:
-            data = (self.texts / f"{evidence['print']}.txt").read_bytes()
-        except OSError:
-            return ""
-        return data.decode("utf-8", "surrogatepass") if hashlib.sha256(data).hexdigest() == evidence["print"] else ""
+        return "" if evidence.get("kind") == "image" else self.data(evidence).decode("utf-8", "surrogatepass")
 
     def passed(self, row, what, given, by) -> tuple[dict, str]:
         """A line of the finding's way, and the file written."""
@@ -197,13 +260,59 @@ class Findings:
         return row, what
 
     # The user's part ------------------------------------------------------------------------------------
-    def mark(self, identifier, state) -> dict:
+    def known(self, identifier) -> dict:
         row = self.get(identifier)
-        if row is None or state not in STATES:
-            raise ValueError("findingUnknown")
-        row.update(state=state, updated=now())
-        self.keep()
+        if row is None or self.problem:
+            raise ValueError("findingsUnreadable" if self.problem else "findingUnknown")
         return row
+
+    def mark(self, identifier, state) -> dict:
+        row = self.known(identifier)
+        if state not in STATES:
+            raise ValueError("findingUnknown")
+        if row["state"] != state:
+            row["state"] = state
+            self.passed(row, state, {}, {"who": "user"})
+        return row
+
+    def edit(self, identifier, given: dict) -> dict:
+        """The user's own words in a finding, whatever its state; a new one without a number."""
+        if self.problem:
+            raise ValueError("findingsUnreadable")
+        row = self.known(identifier) if identifier else {"id": f"F{self.next}", **dict.fromkeys(TEXTS, ""), "state": "draft", "repeated": None, "evidence": [], "way": [], "created": now()}
+        said = {key: hidden(given[key], limit) for key, limit in TEXTS.items() if key in given}
+        said.update({key: " ".join(said[key].split()) for key in ("title", "kind") if key in said})
+        if any(not {**row, **said}[key] for key in NEEDED):
+            raise ValueError("findingEmpty")
+        if not identifier:
+            if len(self.rows) >= MOST:
+                raise ValueError("findingsMany")
+            self.rows.append(row)
+            self.next += 1
+        row.update(said, updated=now())
+        if identifier:
+            self.keep()
+        else:
+            self.passed(row, "found", {}, {"who": "user"})
+        return row
+
+    def drop(self, identifier, mark):
+        """A piece of evidence taken out; its file goes when no other finding shows the same."""
+        row = self.known(identifier)
+        self.clear([entry for entry in row["evidence"] if entry["print"] == mark], [entry for entry in row["evidence"] if entry["print"] != mark], row)
+
+    def remove(self, identifier):
+        row = self.known(identifier)
+        self.rows = [other for other in self.rows if other is not row]
+        self.clear(row["evidence"], [], row)
+
+    def clear(self, gone, left, row):
+        row["evidence"] = left
+        self.keep()
+        shown = {entry["print"] for other in self.rows for entry in other["evidence"]}
+        for entry in gone:
+            if entry["print"] not in shown:
+                self.file(entry).unlink(missing_ok=True)
 
     # What they say ----------------------------------------------------------------------------------------
     def progress(self, run) -> dict:
@@ -252,7 +361,8 @@ class Findings:
         for number, evidence in enumerate(row["evidence"], 1):
             text = self.text(evidence)
             lines.append(f"Evidence {number}" + (f", {evidence['title']}" if evidence["title"] else "") + f" ({evidence['at']}, {evidence['print'][:12]}):\n"
-                         + (text[:SHOWN_TEXT] + (" […]" if len(text) > SHOWN_TEXT else "") if text else "its file is gone or was changed"))
+                         + ("a picture, the user sees it" if evidence.get("kind") == "image" else text[:SHOWN_TEXT] + (" […]" if len(text) > SHOWN_TEXT else "") if text
+                            else "its file is gone or was changed"))
         for line in row["way"][-20:]:
             lines.append(f"{line['at']} {line['what']}: {line['who']}" + (f", round {line['round']}" if line["scheme"] else "")
                          + (f", from {line['machine']}" if line["machine"] else "") + (f" — {line['note']}" if line["note"] else ""))

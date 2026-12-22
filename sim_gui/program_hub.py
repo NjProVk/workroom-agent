@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 from copy import deepcopy
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 
@@ -157,9 +158,36 @@ class ProgramHub:
             raise Unusable(outside)
         work, seat = self.bridge.schemes.where(chat), self.desk.seats.get(chat)
         done = {"yes": True, "true": True, "1": True, "no": False, "false": False, "0": False}.get(str(given.get("repeated") or "").strip().lower())
-        who = self.desk.who(seat, str(given.get("agent") or "")) if seat is not None else "agent"
-        row, what = findings.save({**given, "id": given.get("finding"), "repeated": done},
-                                  {**work, "chat": chat, "title": session.get("title") or "", "who": who})
+        by = {**work, "chat": chat, "title": session.get("title") or "", "who": self.desk.who(seat, str(given.get("agent") or "")) if seat is not None else "agent"}
+        row, what = findings.save({**given, "id": given.get("finding"), "repeated": done}, by)
+        file = str(given.get("evidence_file") or "").strip()
+        trouble = ""
+        if file:
+            try:
+                if findings.attach(row, self.of_chat(session, file), given.get("evidence_title"), by, given.get("machine")) and not what:
+                    _row, what = findings.passed(row, "added", given, by)
+            except (Unusable, OSError) as exc:
+                trouble = f" The evidence_file was not kept: {exc}"
+        self.findings_changed(self.program_with_findings(session))
+        return self.saved(row, what, given, work, done) + trouble
+
+    @staticmethod
+    def of_chat(session, file) -> Path:
+        """A file the agent names as evidence: of the chat's own folder and of no other place, wherever a link in it leads."""
+        home = Path(session["project"]).resolve()
+        path = (home / file).resolve()
+        if not path.is_relative_to(home):
+            raise Unusable("only a file of this chat's folder can be evidence")
+        if not path.is_file():
+            raise Unusable("there is no such file in this chat's folder")
+        return path
+
+    def findings_changed(self, program):
+        self.bridge.notify("findings", {"program": program, "count": len(self.findings(program).rows)})
+
+    @staticmethod
+    def saved(row, what, given, work, done) -> str:
+        """What became of a finding the agent saved, in words."""
         name = f"{row['id']} ({row['title'][:80]})"
         if what == "found":
             return (f"Saved as {row['id']}. Once it was done again from the start, finding_save(finding=\"{row['id']}\", repeated=\"yes\" or \"no\") says so"

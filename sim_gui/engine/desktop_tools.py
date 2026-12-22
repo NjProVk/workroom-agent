@@ -609,10 +609,10 @@ class DesktopTools:
                 return told("program_rules", {"query": str(query or "")[:300]})
 
             def finding_save(title: str = "", target: str = "", place: str = "", kind: str = "", steps: str = "", impact: str = "", fix: str = "",
-                             cvss: str = "", evidence: str = "", evidence_title: str = "", finding: str = "", repeated: str = "", note: str = "",
-                             machine: str = "") -> str:
+                             cvss: str = "", evidence: str = "", evidence_title: str = "", evidence_file: str = "", finding: str = "", repeated: str = "",
+                             note: str = "", machine: str = "") -> str:
                 given = {"title": title, "target": target, "place": place, "kind": kind, "steps": steps, "impact": impact, "fix": fix, "cvss": cvss,
-                         "evidence": evidence, "evidence_title": evidence_title, "finding": finding, "repeated": repeated, "note": note, "machine": machine}
+                         "evidence": evidence, "evidence_title": evidence_title, "evidence_file": evidence_file, "finding": finding, "repeated": repeated, "note": note, "machine": machine}
                 return told("finding_save", {**{key: str(value)[:30_000] for key, value in given.items() if value not in (None, "")}, "agent": ProgramGate.agent()})
 
             def finding_list(query: str = "", which: str = "") -> str:

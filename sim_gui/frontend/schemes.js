@@ -16,7 +16,7 @@ window.SchemesPage = (function schemesPage() {
       check: (...args) => check(...args), modes: () => modes() });
     const isTeam = () => view.scheme?.mode === "team";
     // The security program of the scheme's folder (Settings -> Bug bounty), a loop's ends and the strip of runs.
-    const program = SchemeProgram.create({ rpc, t, escape, icon, plural, markup: Transcript.markup, reconcile: Transcript.reconcile, touched: () => touched(), redraw: (focus) => redraw(focus),
+    const program = SchemeProgram.create({ rpc, t, escape, icon, plural, listed: host.listed, markup: Transcript.markup, reconcile: Transcript.reconcile, touched: () => touched(), redraw: (focus) => redraw(focus),
       reason: host.reason, openProgram: async (id) => {
         if (holdsClose(() => host.openProgram(id))) return;
         closeModal();

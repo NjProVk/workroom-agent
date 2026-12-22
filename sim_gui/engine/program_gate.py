@@ -47,7 +47,8 @@ FINDING_DOC = ("Keep a finding of the security program this chat works under: wh
                "class is one finding, however often it is saved: what is new is added to it, so save it as soon as you see it, and again when you know "
                "more. title: one line. target: the address, as https://host. place: the method, the path and the parameter, as GET /orders/{id}. kind: "
                "its class, best as CWE-639. steps: how to see it, from the start. impact, fix; cvss: the vector, if you know it. evidence: the request "
-               "and the answer, or the command and its output (keys and cookies are hidden for you); evidence_title: what that is. After you did the "
+               "and the answer, or the command and its output (keys and cookies are hidden for you); evidence_file: a screenshot, a HAR recording or a text in "
+               "this chat's folder; evidence_title: what that is. After you did the "
                "whole of it again from the start: finding=\"F1\" and repeated=\"yes\" or \"no\", with what you saw as evidence or note, and machine: where "
                "you did it, if not on this computer. Only the user confirms a finding.")
 FINDINGS_DOC = ("List the findings of this chat's security program, or read one whole, with its steps, its evidence and who came upon it. query: a number "

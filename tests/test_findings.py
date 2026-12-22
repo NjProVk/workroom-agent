@@ -2,6 +2,7 @@
 rounds and chats come upon it; the agent finds, adds and does it again, and only the user confirms."""
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -147,3 +148,89 @@ def test_the_file_is_plain_to_read(findings, tmp_path):
     findings.save(ORDER, by())
     kept = json.loads((tmp_path / "findings.json").read_text(encoding="utf-8"))
     assert kept["version"] == 1 and kept["next"] == 2 and kept["findings"][0]["id"] == "F1"
+
+
+# Files as evidence ---------------------------------------------------------------------------------------------
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(64))
+
+
+def test_a_picture_is_kept_as_it_is_with_its_print(findings, tmp_path):
+    row, _what = findings.save({**ORDER, "evidence": ""}, by())
+    shot = tmp_path / "order.png"
+    shot.write_bytes(PNG)
+    evidence = findings.attach(row, shot, "The order's page", by(), machine="kali-vps")
+    assert (evidence["kind"], evidence["title"], evidence["machine"], evidence["size"]) == ("image", "The order's page", "kali-vps", len(PNG))
+    assert evidence["print"] == hashlib.sha256(PNG).hexdigest() and findings.file(evidence).read_bytes() == PNG and findings.file(evidence).suffix == ".png"
+    assert findings.attach(row, shot, "Once more", by()) is None and len(row["evidence"]) == 1  # the same picture brings nothing
+    assert Findings(tmp_path).get("F1")["evidence"] == [evidence]
+
+
+def test_a_recording_of_requests_loses_its_cookies_and_tokens(findings, tmp_path):
+    entry = {"request": {"method": "GET", "url": "https://api.shop.test/orders/7?token=abc123secret", "headers": [{"name": "Cookie", "value": "sid=topsecret1"}, {"name": "Accept", "value": "*/*"}],
+                         "cookies": [{"name": "sid", "value": "topsecret2"}], "postData": {"params": [{"name": "password", "value": "topsecret3"}, {"name": "city", "value": "Oslo"}]}},
+             "response": {"status": 200, "headers": [{"name": "Set-Cookie", "value": "sid=topsecret4"}], "content": {"text": "Authorization: Bearer topsecret5topsecret5topsecret5"}}}
+    file = tmp_path / "order.har"
+    file.write_text(json.dumps({"log": {"version": "1.2", "entries": [entry]}}), encoding="utf-8")
+    row, _what = findings.save({**ORDER, "evidence": ""}, by())
+    evidence = findings.attach(row, file, "", by())
+    text = findings.text(evidence)
+    assert evidence["kind"] == "har" and evidence["title"] == "order.har"
+    assert "topsecret" not in text and "abc123secret" not in text and "Oslo" in text and json.loads(text)["log"]["entries"][0]["response"]["status"] == 200
+
+
+def test_a_text_file_is_evidence_without_its_secrets(findings, tmp_path):
+    file = tmp_path / "scan.txt"
+    file.write_text("443/tcp open\nAuthorization: Basic dG9wc2VjcmV0OnRvcHNlY3JldA==\n", encoding="utf-8")
+    row, _what = findings.save({**ORDER, "evidence": ""}, by())
+    evidence = findings.attach(row, file, "", by())
+    assert evidence["kind"] == "text" and "443/tcp open" in findings.text(evidence) and "dG9wc2Vj" not in findings.text(evidence)
+
+
+@pytest.mark.parametrize("name, data, said", [
+    ("tool.exe", b"MZ....", "picture"), ("fake.png", b"not a picture", "picture"), ("empty.txt", b"", "empty"), ("broken.har", b"{", "HAR"), ("other.har", b"{}", "HAR"),
+])
+def test_what_shows_nothing_is_no_evidence(findings, tmp_path, name, data, said):
+    file = tmp_path / name
+    file.write_bytes(data)
+    row, _what = findings.save({**ORDER, "evidence": ""}, by())
+    with pytest.raises(Unusable, match=said):
+        findings.attach(row, file, "", by())
+    assert row["evidence"] == []
+
+
+# The user's own part ---------------------------------------------------------------------------------------------------
+def test_the_user_writes_a_finding_and_changes_any(findings, tmp_path):
+    row = findings.edit("", {"title": " My  own ", "target": "https://shop.test", "kind": "CWE-601", "steps": "1. Open the link\nCookie: a=bbbbbbbbbbbb"})
+    assert (row["id"], row["title"], row["state"]) == ("F1", "My own", "draft") and [line["who"] for line in row["way"]] == ["user"] and "bbbbbbbbbbbb" not in row["steps"]
+    findings.save(ORDER, by())
+    findings.mark("F2", "confirmed")
+    # What the user confirmed the agent does not touch; the user may.
+    changed = findings.edit("F2", {"title": "Better said", "impact": "Names and addresses"})
+    assert changed["title"] == "Better said" and changed["steps"] == ORDER["steps"] and changed["state"] == "confirmed"
+    assert Findings(tmp_path).get("F2")["impact"] == "Names and addresses"
+    for wrong in ({"title": ""}, {"target": " "}, {"kind": ""}):
+        with pytest.raises(ValueError, match="findingEmpty"):
+            findings.edit("F2", wrong)
+    with pytest.raises(ValueError, match="findingUnknown"):
+        findings.edit("F9", {"title": "No such"})
+
+
+def test_what_the_user_decides_is_on_its_way(findings):
+    findings.save(ORDER, by())
+    findings.mark("F1", "confirmed")
+    findings.mark("F1", "confirmed")
+    findings.mark("F1", "sent")
+    assert [(line["what"], line["who"]) for line in findings.get("F1")["way"]] == [("found", "scheme: Check"), ("confirmed", "user"), ("sent", "user")]
+
+
+def test_a_finding_goes_with_its_evidence_but_not_with_anothers(findings, tmp_path):
+    findings.save(ORDER, by())
+    findings.save({**ORDER, "place": "GET /carts/1"}, by())  # the same words as evidence
+    (first,), (second,) = findings.get("F1")["evidence"], findings.get("F2")["evidence"]
+    assert first["print"] == second["print"]
+    findings.remove("F1")
+    assert findings.get("F1") is None and findings.text(second) == ORDER["evidence"]
+    findings.drop("F2", second["print"])
+    assert findings.get("F2")["evidence"] == [] and list((tmp_path / "findings").iterdir()) == []
+    # A number is not given twice: a report somewhere may name it.
+    assert findings.save(ORDER, by())[0]["id"] == "F3"

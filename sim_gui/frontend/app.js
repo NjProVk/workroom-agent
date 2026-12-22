@@ -91,6 +91,8 @@
     const forms = t(key);
     return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
   }
+  // The parts of a list with the comma of the interface's language between them.
+  const listed = (parts) => parts.filter(Boolean).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
   const basename = (path) =>
     String(path || "")
       .replace(/[\\/]+$/, "")
@@ -123,6 +125,8 @@
           "import",
           "import_cli",
           "program_journal_export",
+          "findings_export",
+          "finding_evidence_add",
         ].includes(method)
           ? 900000
           : method === "external_test" ? 120000 : 30000,
@@ -1328,7 +1332,7 @@
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
-  const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, openTab: showSettingsTab,
+  const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, openTab: showSettingsTab,
     hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
     // A scheme by its id, or a ready one: kept first, once the user has let this window go.
     openScheme: async (scheme) => {
@@ -1338,13 +1342,16 @@
       await schemesPage.open(id);
     }, stopRun: (run) => rpc("scheme_stop", { run }) });
   // The badge of a chat under a program, and the notices of what was not let through.
-  const programChat = ProgramChat.create({ state, rpc, t, escape, icon, plural, toast, markup: Transcript.markup, popover: (anchor, html) => popover(anchor, html), closePopover,
-    reason: programsPage.reason, platform: programsPage.platform, project: currentProject,
+  const programChat = ProgramChat.create({ state, rpc, t, escape, icon, plural, listed, toast, markup: Transcript.markup, popover: (anchor, html) => popover(anchor, html), closePopover,
+    reason: programsPage.reason, platform: programsPage.platform, project: currentProject, changed: () => renderFindingsTab(),
     openJournal: async (program, chat, only) => { programsPage.openJournal(program, chat, only); await settingsModal("bounty"); },
     openProgram: async (program) => { if (program) programsPage.openProgram(program); await settingsModal("bounty"); } });
+  // What a program's chats found: a tab of the side panel, only where the chat's folder has a program.
+  const findings = FindingsPanel.create({ state, rpc, t, escape, icon, plural, listed, toast, ask, markup: Transcript.markup, markdown: safeMarkdown, popover: (anchor, html) => popover(anchor, html), closePopover,
+    clock: programsPage.clock, who: programsPage.who, platform: programsPage.platform, project: currentProject });
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
-  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, closeModal: () => closeModal(),
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
     openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
     // A team helper that opened a browser: its chat, on the browser's tab.
@@ -2927,6 +2934,7 @@
         : panelEmpty("check", t("noChanges"), t("noChangesDesc")));
     }
     if (tab === "browser") browserPanel.mount(target);
+    if (tab === "findings") findings.mount(target, force);
     if (tab === "files") {
       const project = currentProject();
       if (!project) {
@@ -2967,6 +2975,19 @@
     } else if (research.sourcesStale()) research.sources($("#details-content"));
   }
 
+  /* The Findings tab is there while the chat works under a program, with how many there are. */
+  function renderFindingsTab() {
+    const button = $('.details-tabs [data-tab="findings"]'), told = programChat.told();
+    button.hidden = !told?.id || isPinned("findings");
+    $("#findings-count").textContent = told?.findings || 0;
+    if (!state.details || state.tab !== "findings") return;
+    if (told?.id) findings.mount($("#details-content"));
+    else {
+      state.tab = "changes";
+      refreshDetails();
+    }
+  }
+
   // The project's branch at the panel's foot as soon as it opens, not only once its git view was shown.
   let branchOf = null;
   function panelBranch() {
@@ -2980,6 +3001,7 @@
   async function refreshDetails() {
     state.openFile = null;
     if (state.tab === "sources" && !research.hasSources()) state.tab = "changes";
+    if (state.tab === "findings" && !programChat.told()?.id) state.tab = "changes";
     // A pinned panel is shown beside the chat, not in the side panel too: drawn in both places,
     // its blocks would move from one to the other and be lost with whichever went first.
     if (isPinned(state.tab)) state.tab = ["changes", "files", "activity", "subagents", "browser"].find((name) => !isPinned(name)) || state.tab;
@@ -2990,6 +3012,7 @@
         // The Extensions tab is there only when some switched-on block lives in the panel.
         button.hidden = isPinned(button.dataset.tab) ||
           (button.dataset.tab === "sources" && !research.hasSources()) ||
+          (button.dataset.tab === "findings" && !programChat.told()?.id) ||
           (button.dataset.tab === "extensions" && !extensionBlocks.inPlace("panel").length);
         button.classList.toggle("active", button.dataset.tab === state.tab);
       },
@@ -2999,7 +3022,8 @@
         ? "MCP"
         : state.tab === "subagents" || state.tab === "extensions"
           ? t("panelLive")
-          : t("readOnly");
+          : state.tab === "findings" ? t("findingsNowhere") : t("readOnly");
+    $(".details-footer").classList.toggle("findings-foot", state.tab === "findings");
     panelBranch();
     if (state.tab !== "browser" && !isPinned("browser")) browserPanel.stop();
     if (state.tab === "extensions") {
@@ -3010,6 +3034,12 @@
     if (state.tab === "sources") {
       $("#details-caption").textContent = t("researchSources");
       await research.sources($("#details-content"));
+      return;
+    }
+    if (state.tab === "findings") {
+      $("#details-caption").textContent = `${t("findings")} · ${programChat.told().name}`;
+      if (!$("#details-content").querySelector(":scope > .findings")) freshDetails();
+      await findings.mount($("#details-content"), true);
       return;
     }
     if (state.tab === "browser") {
@@ -5207,7 +5237,7 @@
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
           await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) ||
-          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
+          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
           openPanel("activity");
@@ -6639,6 +6669,9 @@
       programsPage.update();
       programChat.refresh();
       schemesPage.programsChanged();
+    } else if (event.type === "findings") {
+      programChat.refresh();
+      findings.update(event.payload);
     }
     else if (event.type === "servers") modelServers.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
