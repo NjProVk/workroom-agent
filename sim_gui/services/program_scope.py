@@ -13,6 +13,10 @@ network, a range, a page address (https://example.com/app/*); a port narrows any
 that no rule names is still inside when every address it leads to is in a network named here; one
 that leads into the user's own network without that network being named is refused.
 
+An exclusion is read the wide way: a name there closes everything under it as well. A refusal too
+many harms nobody, an address too many is a system somebody asked to leave alone. The address of a
+site or a page (https://...) closes that one, by its www name too.
+
 Nothing here looks a name up: the caller gives the addresses it found (services/program_desk.py).
 """
 from __future__ import annotations
@@ -341,6 +345,16 @@ class Rule:
             return any(host.version == net.version and (host.overlaps(net) if touch else host.subnet_of(net)) for net in self.nets)
         return any(host.version == net.version and host in net for net in self.nets)
 
+    def closes(self, host) -> bool:
+        """names(), as an exclusion reads it."""
+        if not isinstance(host, str):
+            return self.names(host, touch=True)
+        if self.path is not None:
+            return self.names(host) or (host.startswith("www.") and self.names(host[4:]))
+        if self.pattern is None:
+            return bool(self.name) and (host == self.name or host.endswith("." + self.name))
+        return any(self.pattern.fullmatch(host, at) for at in (0, *(dot.end() for dot in re.finditer(r"\.", host))))
+
     def under(self, page: str) -> bool:
         if self.glued:
             return page.startswith(self.path)
@@ -352,7 +366,7 @@ class Rule:
         address does not say. loose: a tunnel, where a page rule counts by its host and port. out: an
         exclusion, which holds by any reading of the page, over http and https alike, and takes no
         page for "cannot tell"."""
-        if not self.names(host, touch=out):
+        if not (self.closes(host) if out else self.names(host)):
             return False
         if self.path is None:
             return True if self.port is None else None if address.port is None else address.port == self.port

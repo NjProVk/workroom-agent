@@ -60,7 +60,8 @@ class TerminalHost(QObject):
             # message makes), so its events name the owner it has when they happen.
             owner = {"sid": sid}
             terminal = Terminal(self.folder(sid), self.values().get("terminal_shell", "auto"),
-                                on_event=lambda event, owner=owner: self.arrived.emit(owner["sid"], event))
+                                on_event=lambda event, owner=owner: self.arrived.emit(owner["sid"], event),
+                                own=lambda owner=owner: self.bridge.program_hub.console(owner["sid"]))
             terminal.owner = owner
             self.terminals[sid] = terminal
         return terminal
@@ -76,6 +77,7 @@ class TerminalHost(QObject):
         self.flush()  # output already gathered goes out under the name the page knows
         self.terminals[sid] = terminal
         terminal.owner["sid"] = sid
+        self.bridge.program_hub.forget(draft)
         self.bridge.notify("terminal", {"chat": sid, "kind": "adopted", "from": draft})
         return True
 

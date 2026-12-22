@@ -141,6 +141,29 @@ def test_the_way_out_is_not_the_agents_to_choose(shop):
     assert named.startswith("Error: ") and "leave proxy" in named and seen(shop) == []
 
 
+def test_nothing_in_the_environment_leads_past_the_relay(shop):
+    """The user's NO_PROXY, or an address of their own the agent may reach elsewhere: here the relay sees
+    every request. target.test is known to the relay alone, so past it there is nowhere to go."""
+    page, = ask(shop, {"url": f"http://target.test:{shop.port}/page"}, extra=environment(shop, NO_PROXY="*", no_proxy="*"))
+    assert page.startswith("HTTP 200 OK") and seen(shop) == [("GET", "target.test", "/page")]
+
+
+def test_the_users_own_addresses_go_by_the_relay_too_and_only_where_the_program_lets_them(shop):
+    """Without a program they are asked past the user's proxy. Here this computer is reached through the
+    relay, and the local network only when a line of the program names it."""
+    passed = []
+    admit = shop.desk.admit
+
+    async def watched(seat, use, target, method="CONNECT"):
+        passed.append((use, target))
+        return await admit(seat, use, target, method)
+    shop.desk.admit = watched
+    allowed = environment(shop, AGENT_WEB_ALLOW_HOSTS=f"127.0.0.1:{shop.port},192.168.77.0/24")
+    here, lan = ask(shop, {"url": f"http://127.0.0.1:{shop.port}/page"}, {"url": "http://192.168.77.9/admin"}, extra=allowed)
+    assert here.startswith("HTTP 200 OK") and passed == [("network", f"http://127.0.0.1:{shop.port}/page")]
+    assert lan.startswith("Error: ") and "192.168.77.9" in lan and "outside the program" in lan
+
+
 @pytest.mark.parametrize("harm", [{"AGENT_WEB_PROGRAM_TOKEN": "guess"}, {"AGENT_WEB_PROGRAM": "http://127.0.0.1:9/workroom/program/"}, {"AGENT_WEB_PROXY": ""}])
 def test_without_an_answer_nothing_is_sent(shop, harm):
     answers = ask(shop, {"url": f"http://target.test:{shop.port}/page"}, ("dns_lookup", {"hostname": "target.test"}), extra=environment(shop, **harm))

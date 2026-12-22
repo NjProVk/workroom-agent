@@ -80,6 +80,10 @@ def _merge(result: dict, value: Any):
         if not isinstance(text, str):
             raise ValueError("Hook updated_result must be text.")
         result["updated_result"] = text
+    # After a call: what the host itself has to say of it, under the result and outside any frame.
+    note = value.get("note")
+    if note:
+        result.setdefault("notes", []).append(str(note))
 
 
 def _rewritten(payload: dict, result: dict) -> dict:
@@ -106,6 +110,8 @@ def dispatch(event: str, payload: dict) -> dict:
             raise TypeError("Async hooks require adispatch().")
         _merge(result, value)
         payload = _rewritten(payload, result)
+        if result.get("behavior") == "deny":
+            break  # the call will not run: a later hook must not ask the user about it
     return result
 
 
@@ -122,6 +128,8 @@ async def adispatch(event: str, payload: dict) -> dict:
             value = await value
         _merge(result, value)
         payload = _rewritten(payload, result)
+        if result.get("behavior") == "deny":
+            break
     return result
 
 

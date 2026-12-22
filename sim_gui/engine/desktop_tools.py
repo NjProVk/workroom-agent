@@ -113,6 +113,8 @@ class DesktopTools:
             "session_status": {"read_only": True},
             # The user's proxies: names and addresses on this computer, never a login.
             "proxy_list": {"read_only": True},
+            # The security program over this chat (Settings -> Bug bounty), as the app holds it.
+            "program_rules": {"read_only": True, "concurrency_safe": True},
             # Goes to the user's own bot, before approvals: asking for approval to send it would defeat it.
             "send_notification": {"read_only": True},
             # The chat's console: running a command there asks like run_command; reading it does not.
@@ -195,7 +197,7 @@ class DesktopTools:
         from sim_gui.services.mcp import instrument_network
 
         instrument_mcp(engine, runtime, self.options)
-        instrument_network(self.options, getattr(self.worker, "render_key", ""))
+        instrument_network(self.options, getattr(self.worker, "render_key", ""), program=getattr(self.worker, "program", None))
         client.wrap_mcp_tool = self.mcp_wrapper(client.wrap_mcp_tool)
         configs = dict(self.servers)
         for name, entry in self.owned.items():
@@ -220,6 +222,13 @@ class DesktopTools:
             client._global_mcp_client = self.manager
             tools = self.manager.control_tools()
         return tools
+
+    def own_servers(self) -> tuple:
+        """(the browser's MCP servers, the app's own network server), by name: each goes out by a port of
+        its own in a chat under a security program (program_gate.py)."""
+        from agent_sim.mcp_client import manager
+        from sim_gui.services.mcp import is_network
+        return manager.CALL_META, {name for name, config in self.servers.items() if isinstance(config, dict) and is_network(config)}
 
     def mcp_wrapper(self, original_wrap):
         """The engine's MCP wrapper with the app's approval rules and, when switched on
@@ -576,7 +585,7 @@ class DesktopTools:
             additions.append(StructuredTool.from_function(visual_guide, name="visual_guide", description=VISUAL_TOOL_DOC))
         # The user's proxies (Settings -> Proxies): a tool, not words in the system prompt, so a
         # proxy switched on or off changes nothing the model has read (its cache stays).
-        if self.options.get("proxies"):
+        if any(not row.get("program") for row in self.options.get("proxies") or []):
             from sim_gui.services.proxies import TOOL_DOC, listing
 
             def proxy_list() -> str:
@@ -584,6 +593,15 @@ class DesktopTools:
                 rows = reply.get("proxies") if isinstance(reply, dict) and "proxies" in reply else self.options.get("proxies")
                 return listing(rows or [])
             additions.append(StructuredTool.from_function(proxy_list, name="proxy_list", description=TOOL_DOC))
+        # The chat's security program (Settings -> Bug bounty): a tool for the same reason, and one the
+        # chat has from its first message or never.
+        if self.options.get("program_tools"):
+            from sim_gui.engine.program_gate import RULES_DOC
+
+            def program_rules(query: str = "") -> str:
+                reply = self.worker.request("program_rules", {"query": str(query or "")[:300]}, timeout=30)
+                return str((reply or {}).get("text") or (reply or {}).get("error") or "Error: the desktop app did not answer")
+            additions.append(StructuredTool.from_function(program_rules, name="program_rules", description=RULES_DOC))
         if self.options.get("use_mcp"):
             additions.append(StructuredTool.from_function(coroutine=self.change_owned, name="session_mcp",
                              description="Add or update a session MCP using a local Python script or private-IP HTTP endpoint. Actions: add, restart, disable, remove. Only session-owned servers can be changed."))

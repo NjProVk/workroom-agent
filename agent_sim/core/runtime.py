@@ -298,10 +298,17 @@ class ToolRuntimeMiddleware(AgentMiddleware):
 
     @staticmethod
     def _after(hook, result):
-        """A post_tool_use hook may give the text the model reads in place of the result's own."""
-        text = (hook or {}).get("updated_result")
-        if isinstance(text, str) and isinstance(result, ToolMessage):
-            return result.model_copy(update={"content": text})
+        """A post_tool_use hook may give the text the model reads in place of the result's own, and a
+        note under it."""
+        text, note = (hook or {}).get("updated_result"), "\n".join((hook or {}).get("notes") or [])
+        if not isinstance(result, ToolMessage):
+            return result
+        if isinstance(text, str):
+            result = result.model_copy(update={"content": text})
+        if note:
+            content = result.content
+            result = result.model_copy(update={"content": f"{content}\n\n{note}" if isinstance(content, str)
+                                               else [*content, {"type": "text", "text": note}]})
         return result
 
     @staticmethod

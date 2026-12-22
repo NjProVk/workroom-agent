@@ -38,6 +38,7 @@ CHUNK = 65536
 TIMEOUT = 15.0        # connecting to the real proxy, its login and its answer
 HANDSHAKE = 15.0      # for a client to say where it goes
 HEAD_LIMIT = 65536    # the headers of one request a client sends
+HEARD_OUT = 5.0       # what a refused client still sends is read for so long, and dropped
 MARK = "X-Workroom-Relay"
 ASKED = "/workroom/program/"  # what a program's desk is asked on a chat's own port
 QUIET = 3.0           # seconds without traffic after which a tunnel is no longer one of a host's "at once"
@@ -208,15 +209,15 @@ class ProxyRelay:
     async def _http_client(self, upstream, first, reader, writer):
         head = first + await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), HANDSHAKE)
         if len(head) > HEAD_LIMIT:
-            return await self._answer(writer, 431, "Request headers too large")
+            return await self._answer(reader, writer, 431, "Request headers too large")
         lines = head.decode("latin-1").split("\r\n")
         parts = lines[0].split(" ")
         if len(parts) != 3:
-            return await self._answer(writer, 400, "Not a proxy request")
+            return await self._answer(reader, writer, 400, "Not a proxy request")
         method, target, version = parts
         headers = [line for line in lines[1:] if line]
         if any(line.lower().startswith(MARK.lower() + ":") and line.split(":", 1)[1].strip() == self.token for line in headers):
-            return await self._answer(writer, 508, "The proxy leads back to this relay")
+            return await self._answer(reader, writer, 508, "The proxy leads back to this relay")
         try:
             if method.upper() == "CONNECT":
                 host, port = split_target(target, 443)
@@ -225,7 +226,7 @@ class ProxyRelay:
                 await writer.drain()
                 return await pipe(reader, writer, up_reader, up_writer)
             if not target.lower().startswith("http://"):
-                return await self._answer(writer, 400, "A proxy request names the whole address (http://…), or uses CONNECT")
+                return await self._answer(reader, writer, 400, "A proxy request names the whole address (http://…), or uses CONNECT")
             kept = [line for line in headers if line.split(":", 1)[0].strip().lower() not in
                     {"proxy-authorization", "proxy-connection", "connection", "keep-alive"}]
             if upstream.kind in ("http", "https"):
@@ -246,7 +247,7 @@ class ProxyRelay:
             await up_writer.drain()
             return await pipe(reader, writer, up_reader, up_writer)
         except RelayError as error:
-            return await self._answer(writer, error.status, str(error))
+            return await self._answer(reader, writer, error.status, str(error))
 
     async def _socks_client(self, upstream, reader, writer):
         count = (await reader.readexactly(1))[0]
@@ -268,7 +269,9 @@ class ProxyRelay:
         await writer.drain()
         await pipe(reader, writer, up_reader, up_writer)
 
-    async def _answer(self, writer, status, text):
+    async def _answer(self, reader, writer, status, text):
+        """The relay's own answer, the last word of a connection. The client may still be sending its body:
+        closed on it at once, the connection would break off and take the answer with it."""
         body = (text + "\n").encode("utf-8")
         reason = {400: "Bad Request", 401: "Unauthorized", 403: NOT_LET, 407: "Proxy Authentication Required",
                   429: NOT_LET, 431: "Request Header Fields Too Large",
@@ -276,8 +279,14 @@ class ProxyRelay:
                   508: "Loop Detected"}.get(status, "Error")
         writer.write(f"HTTP/1.1 {status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\n"
                      f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode("latin-1") + body)
+
+        async def heard_out():
+            while await reader.read(CHUNK):
+                pass
         with contextlib.suppress(Exception):
             await writer.drain()
+            writer.write_eof()
+            await asyncio.wait_for(heard_out(), HEARD_OUT)
 
     # A chat under a security program --------------------------------------------------------------
     async def _guarded(self, desk, seat, use, reader, writer):
@@ -290,10 +299,10 @@ class ProxyRelay:
             lines = head.decode("latin-1").split("\r\n")
             parts, headers = lines[0].split(" "), [line for line in lines[1:] if line]
             if len(parts) != 3:
-                return await self._answer(writer, 400, "Not a proxy request")
+                return await self._answer(reader, writer, 400, "Not a proxy request")
             method, target, version = parts[0].upper(), parts[1], parts[2]
             if any(line.lower().startswith(MARK.lower() + ":") for line in headers):
-                return await self._answer(writer, 508, "The proxy leads back to this relay")
+                return await self._answer(reader, writer, 508, "The proxy leads back to this relay")
             try:
                 if target.startswith(ASKED):
                     return await self._asked(desk, seat, target[len(ASKED):], headers, reader, writer)
@@ -302,10 +311,10 @@ class ProxyRelay:
                     return await self._guarded_tunnel(desk, seat, use, target, reader, writer,
                                                       b"HTTP/1.1 200 Connection established\r\n\r\n")
                 if not target.lower().startswith("http://"):
-                    return await self._answer(writer, 400, "A proxy request names the whole address (http://…), or uses CONNECT")
+                    return await self._answer(reader, writer, 400, "A proxy request names the whole address (http://…), or uses CONNECT")
                 await self._guarded_request(desk, seat, use, method, target, version, headers, reader, writer)
             except (Refused, RelayError) as error:
-                await self._answer(writer, error.status, str(error))
+                await self._answer(reader, writer, error.status, str(error))
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError, ConnectionError, OSError, UnicodeError,
                 ValueError):
             pass
@@ -317,10 +326,10 @@ class ProxyRelay:
         """The gate or the network server asks the program's desk; only they have the chat's token."""
         sent = {name.strip().lower(): value.strip() for name, _, value in (line.partition(":") for line in headers)}
         if not secrets.compare_digest(sent.get("authorization", "").encode(), f"Bearer {seat.token}".encode()):
-            return await self._answer(writer, 401, "Not this chat's token")
+            return await self._answer(reader, writer, 401, "Not this chat's token")
         size = int(sent.get("content-length") or 0)
         if not 0 <= size <= 2_000_000:
-            return await self._answer(writer, 400, "Too much to ask at once")
+            return await self._answer(reader, writer, 400, "Too much to ask at once")
         told = json.dumps(await desk.api(seat, action, json.loads(await reader.readexactly(size) or b"{}")), ensure_ascii=False).encode("utf-8")
         writer.write(f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(told)}\r\nConnection: close\r\n\r\n".encode() + told)
         await writer.drain()

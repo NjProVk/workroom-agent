@@ -114,9 +114,11 @@ def encoded(text):
 
 
 class Terminal:
-    def __init__(self, cwd, shell="auto", on_event=None):
+    def __init__(self, cwd, shell="auto", on_event=None, own=None):
+        """own(): the (environment, setup) of this console in place of EXTRA_ENV and SETUP, or None."""
         self.cwd = str(Path(cwd))
         self.shell = shell
+        self.own = own or (lambda: None)
         self.on_event = on_event or (lambda event: None)
         self.lock = threading.RLock()
         self.process = None
@@ -126,6 +128,9 @@ class Terminal:
         self.current = None
         self.generation = 0
         self.told = ({}, "")  # the EXTRA_ENV and SETUP the shell has
+
+    def surroundings(self) -> tuple[dict, str]:
+        return self.own() or (EXTRA_ENV, SETUP)
 
     # -- the shell process ------------------------------------------------------------------------
     def start(self):
@@ -139,8 +144,9 @@ class Terminal:
             environment = {name: value for name, value in os.environ.items()
                            if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
             environment.update({"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "TERM": "dumb", "NO_COLOR": "1"})
-            environment.update(EXTRA_ENV)  # the proxy chosen for commands (Settings -> Proxies)
-            self.told = (dict(EXTRA_ENV), "")
+            extra, _setup = self.surroundings()
+            environment.update(extra)  # the proxy chosen for commands (Settings -> Proxies)
+            self.told = (dict(extra), "")
             self.process = subprocess.Popen(argv, cwd=self.cwd if Path(self.cwd).is_dir() else None,
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                             bufsize=0, creationflags=flags, env=environment,
@@ -241,14 +247,14 @@ class Terminal:
 
     def changes(self):
         """What the shell has yet to be told of EXTRA_ENV and SETUP, as statements before a command."""
-        (env, setup), self.told = self.told, (dict(EXTRA_ENV), SETUP)
-        wanted = {name: EXTRA_ENV.get(name, os.environ.get(name)) for name in {**env, **EXTRA_ENV}
-                  if env.get(name) != EXTRA_ENV.get(name)}
+        extra, now = self.surroundings()
+        (env, setup), self.told = self.told, (dict(extra), now)
+        wanted = {name: extra.get(name, os.environ.get(name)) for name in {**env, **extra} if env.get(name) != extra.get(name)}
         if self.family == "powershell":
             lines = [f"Remove-Item Env:{name} -ErrorAction Ignore" for name, value in wanted.items() if value is None]
             lines += ["$env:" + name + " = '" + value.replace("'", "''") + "'" for name, value in wanted.items() if value is not None]
-            if setup != SETUP:
-                lines.append(SETUP or NO_SETUP)
+            if setup != now:
+                lines.append(now or NO_SETUP)
             return "; ".join(lines)
         return "; ".join(f"unset {name}" if value is None else f"export {name}={shlex.quote(value)}" for name, value in wanted.items())
 

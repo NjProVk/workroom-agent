@@ -1,0 +1,229 @@
+"""The security programs as the app runs them (Settings -> Bug bounty; off as it comes).
+
+services/programs.py keeps them, services/program_desk.py decides, services/proxy_relay.py stands in the
+way of the connections; here they meet the chats. A chat of a program's folder is started with ports of
+its own in place of the user's proxies (place), and its console and the pictures of its answers go out
+by the same ones. A session its agent opens in another folder, and a copy of the chat, keep the program.
+
+A chat's engine has the gate and the ports from its start or not at all. So a change that would put a
+chat under a program ends the chat's idle engine, and is refused while the chat is at work.
+
+The program is never in the system prompt, and the chat's tools never change midway (either would make
+the model read the whole chat anew): the agent hears of the program with a message, and reads it with
+program_rules, a tool the chat has from its first message or not at all.
+"""
+from __future__ import annotations
+
+import copy
+from copy import deepcopy
+
+from .services import proxies
+from .services.program_desk import Desk
+from .services.programs import Programs
+from .services.proxy_relay import ASKED, RELAY
+from .terminal_host import DRAFT
+
+BUSY = {"running", "starting", "waiting"}
+UNREADABLE = {"id": "", "name": "", "updated": ""}  # what stands for the program of any chat while the file cannot be read
+
+FIRST = ("[This chat works under a security program the user set for its folder: only what the program names may be reached, and the app holds "
+         "every tool to that. Call program_rules before you reach any address.]")
+CHANGED = "[The user changed the security program of this chat: call program_rules again before you reach another address.]"
+TAKEN = "[From now on this chat works under a security program the user set for its folder.\n{rules}]"
+OFF = "[The security program of this chat is switched off now: nothing here is held by it.]"
+
+
+class ChatsBusy(ValueError):
+    """A change would put chats at work under a program their engines know nothing of."""
+
+    def __init__(self, titles):
+        super().__init__("programChatsBusy")
+        self.titles = titles
+
+
+class ProgramHub:
+    def __init__(self, bridge):
+        self.bridge = bridge
+        self.programs = Programs(bridge.settings.directory)
+        self.desk = Desk(self.programs, on=self.on, proxies=lambda: self.values.get("proxies") or [], machines=self.machines)
+
+    @property
+    def values(self):
+        return self.bridge.settings.values
+
+    def machines(self) -> list[dict]:
+        """The user's other computers, each with its "id" and "name", as Settings -> Devices keeps them;
+        nothing while the app has no such list."""
+        return []
+
+    def on(self) -> bool:
+        return bool(self.values.get("programs_enabled"))
+
+    # Whose rules a chat works by ----------------------------------------------------------------------
+    def program_of(self, session, programs=None, on=None) -> dict | None:
+        """The program in force over a chat: its folder's own, else that of the chat it came from."""
+        programs = programs or self.programs
+        if not (self.on() if on is None else on):
+            return None
+        if programs.problem:
+            return UNREADABLE
+        row = programs.of(session.get("project")) or programs.get(self.inherited(session, programs))
+        return row if row is not None and row["enabled"] else None
+
+    def inherited(self, session, programs) -> str:
+        seen = set()
+        while session is not None and session.get("id") not in seen:
+            seen.add(session.get("id"))
+            if session.get("program"):
+                return session["program"]
+            row = programs.of(session.get("project"))
+            if row is not None:
+                return row["id"]
+            session = self.bridge.sessions.get(session.get("parent_id") or "")
+        return ""
+
+    def ports(self, session, row) -> dict:
+        """The chat's own ports on the relay, by who goes out there."""
+        # A block's chat is titled "block · scheme" (schemes.py, scheme_team.py).
+        block = str(session.get("title") or "").rsplit(" · ", 1)[0] if session.get("scheme_block") or session.get("scheme_helper") else ""
+        return RELAY.guard(self.desk, self.desk.seat(session["id"], row["id"], title=lambda: session.get("title") or "", block=block))
+
+    def rows(self, session, row) -> list[dict]:
+        return proxies.for_program(self.ports(session, row), proxies.for_engine(self.values.get("proxies") or []))
+
+    # What a chat's engine is started with -----------------------------------------------------------------
+    def place(self, options, session) -> dict:
+        for key in ("program", "program_tools", "program_files"):
+            options.pop(key, None)
+        files = self.files()
+        if files:
+            options["program_files"] = files
+        row = self.program_of(session)
+        if row is not None and not session.get("messages"):
+            session["program_tools"] = True
+        if session.get("program_tools"):
+            options["program_tools"] = True
+        if row is None:
+            return options
+        if row["id"] and self.programs.of(session.get("project")) is None:
+            session["program"] = row["id"]  # kept with the chat: the one it came from may be deleted
+        options["program"] = {"id": row["id"]}
+        options["proxies"] = self.rows(session, row)
+        return options
+
+    def secrets(self, options, session) -> dict:
+        """What lets the chat's engine ask the app about an address. Apart from the options, which chats
+        save: whoever has the token may ask in the chat's name."""
+        seat = self.desk.seats.get(session["id"])
+        if not options.get("program") or seat is None:
+            return {}
+        port = RELAY.guard(self.desk, seat)["network"]
+        return {"program": {"url": f"http://127.0.0.1:{port}{ASKED}", "token": seat.token}}
+
+    def files(self) -> list[str]:
+        """What the agent's tools may not touch once there is a program: the programs' folder, and the
+        settings, where the mode is switched."""
+        return [str(self.programs.folder), str(self.bridge.settings.path)] if self.programs.path.exists() else []
+
+    def note(self, session) -> str:
+        """What the agent hears with this message, before the user's words; "" when nothing changed."""
+        row = self.program_of(session)
+        now = "" if row is None else f"{row['id']}:{row['updated']}"
+        fresh = not any(message.get("role") == "user" for message in session.get("messages") or [])
+        told = "" if fresh else session.get("program_told") or ""
+        session["program_told"] = now
+        if now == told:
+            return ""
+        if not now:
+            return OFF
+        if not session.get("program_tools"):
+            return TAKEN.format(rules=self.desk.rules(session["id"], tool=False))
+        return CHANGED if told else FIRST
+
+    # What else goes out for a chat ---------------------------------------------------------------------------
+    def console(self, sid) -> tuple[dict, str] | None:
+        """The environment of a chat's console, None where it follows Settings -> Proxies."""
+        session = self.bridge.sessions.get(sid) or ({"id": sid, "project": sid[len(DRAFT):]} if sid.startswith(DRAFT) else None)
+        row = self.program_of(session) if session else None
+        if row is None:
+            return None
+        rows = self.rows(session, row)
+        return proxies.console_env(rows), proxies.console_setup(rows)
+
+    def pictures(self, session) -> str:
+        """The proxy the pictures of an answer are fetched through, "" where Settings -> Proxies say."""
+        row = self.program_of(session)
+        return "" if row is None else proxies.url_for(self.rows(session, row), "pages")
+
+    def told_proxies(self, session) -> list[dict]:
+        """What the agent's proxy_list answers from."""
+        row = self.program_of(session)
+        return proxies.for_engine(self.values.get("proxies") or []) if row is None else self.rows(session, row)
+
+    # The user's changes ------------------------------------------------------------------------------------------
+    def set_mode(self, on: bool):
+        self.change(lambda programs: None, bool(on))
+
+    def save(self, entry: dict) -> dict:
+        return self.change(lambda programs: programs.save(entry))
+
+    def remove(self, identifier: str):
+        self.change(lambda programs: programs.remove(identifier))
+
+    def switch(self, identifier: str, on: bool, confirmed=False) -> dict:
+        return self.change(lambda programs: programs.switch(identifier, on, confirmed))
+
+    def change(self, work, on=None):
+        """work(programs) is the change; on: the mode itself switched. It is tried on a copy first."""
+        trial = copy.copy(self.programs)
+        trial.rows, trial.troubles, trial.scopes = deepcopy(self.programs.rows), dict(self.programs.troubles), {}
+        trial.keep = lambda: None
+        work(trial)
+        taken = [session for session in list(self.bridge.sessions.values()) if self.taken(session, trial, self.on() if on is None else on)]
+        busy = [session.get("title") or "" for session in taken if self.busy(session)]
+        if busy:
+            raise ChatsBusy(busy)
+        if on is not None:
+            self.values["programs_enabled"] = on
+            self.bridge.settings.keep()
+        result = work(self.programs)
+        for session in taken:
+            self.bridge.replace_process(session["id"])
+        self.bridge.ready.drop_draft()
+        self.push_files()
+        return result
+
+    def taken(self, session, programs, on) -> bool:
+        """Whether something of the chat's runs now without the program it would be under."""
+        sid = session["id"]
+        if sid not in self.bridge.processes and self.command(sid) is None:
+            return False
+        row = self.program_of(session, programs, on)
+        had = (self.bridge.process_options.get(sid) or {}).get("program")
+        return row is not None and (had or {"id": None})["id"] != row["id"]
+
+    def command(self, sid):
+        """The command the chat's console runs now, if any."""
+        terminal = self.bridge.terminal_host.terminals.get(sid)
+        return terminal.current if terminal is not None else None
+
+    def busy(self, session) -> bool:
+        return (session["status"] in BUSY or bool(session.get("background_running")) or self.command(session["id"]) is not None
+                or any(agent.get("status") == "running" for agent in (session.get("subagents") or {}).values()))
+
+    def push_files(self):
+        files = self.files()
+        for sid, process in self.bridge.processes.items():
+            options = self.bridge.process_options.get(sid) or {}
+            if (options.get("program_files") or []) != files:
+                process.write({"type": "program_files", "paths": files})
+                options["program_files"] = files
+
+    # The end ----------------------------------------------------------------------------------------------------------
+    def forget(self, sid):
+        if sid in self.desk.seats:
+            RELAY.unguard(sid)
+            self.desk.leave(sid)
+
+    def close(self):
+        self.desk.close()

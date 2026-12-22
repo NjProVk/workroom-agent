@@ -54,6 +54,8 @@ ASK_NOTE = ("When you cannot go on without an answer (missing context, a decisio
 
 THINK = re.compile(r"<think>.*?</think>\s*", re.S)
 PATH_KINDS = {"path_read_confirm", "path_write_confirm"}
+# What goes past the checks of a security program (program_gate.py): never the main agent's to allow.
+PROGRAM_KINDS = {"program"}
 # The engine names the user's own ask rule in the prompt; such an action is the user's to decide.
 USER_RULE = "Confirmation required by rule:"
 # Thinking is turned off for the decision, but a server that thinks anyway needs room to finish.
@@ -280,7 +282,7 @@ class ParentDesk:
             return (None, "") if agent.get("can_ask") else ("", "")
         user = (None, "") if agent.get("can_ask") else ("n", "")
         text = str(message or "")
-        if not self.parent_answers or kind in PATH_KINDS or kind in {"lock", "lock_again", "lock_rules"} or USER_RULE in text:
+        if not self.parent_answers or kind in PATH_KINDS or kind in PROGRAM_KINDS or USER_RULE in text:
             return user  # the user's own decisions
         action = action_of(text)
         step = self.begin(agent, "approval", action)

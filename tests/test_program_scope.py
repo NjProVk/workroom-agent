@@ -222,6 +222,40 @@ def test_an_exclusion_wins_over_a_target_and_a_helper():
     assert verdict.rule == "admin.example.com" and verdict.shown == "https://admin.example.com"
 
 
+@pytest.mark.parametrize("address", ["https://admin.example.com/", "https://x.admin.example.com/", "https://a.b.admin.example.com/", "http://X.ADMIN.example.com.:8080/",
+                                     "x.admin.example.com", "x.admin.example.com:22", "ssh://x.admin.example.com/", "https://x.dev-1.example.com/",
+                                     "https://dev-1.example.com/", "https://a.b.lab.example.com/", "https://x.old.example.com:8443/", "https://x.fass.example.com/",
+                                     "https://x.fa\u00df.example.com/"])
+def test_an_excluded_name_closes_everything_under_it(address):
+    """The other way round than a target, where a name is only itself: a refusal too many harms nobody, an
+    address too many is a system somebody asked to leave alone."""
+    rules = scope(["*.example.com", "example.com"], ["admin.example.com", "dev-*.example.com", "*.lab.example.com", "old.example.com:8443", "fass.example.com"])
+    assert kind(rules, address, PUBLIC) == "excluded"
+
+
+@pytest.mark.parametrize("address", ["https://example.com/", "https://www.example.com/", "https://myadmin.example.com/", "https://admin.example.com.example.com/",
+                                     "https://admin-x.example.com/", "https://lab.example.com/", "https://x.old.example.com/"])
+def test_an_excluded_name_closes_nothing_beside_it(address):
+    rules = scope(["*.example.com", "example.com"], ["admin.example.com", "dev-*.example.com", "*.lab.example.com", "old.example.com:8443"])
+    assert kind(rules, address, PUBLIC) == "target"  # a star says what is under it and not itself, a port only that port
+
+
+def test_an_excluded_name_closes_what_is_under_it_in_a_tunnel_and_for_helpers():
+    rules = scope(["*.example.com"], ["admin.example.com", "track.example.net"], ["*.example.net"])
+    assert kind(rules, "x.admin.example.com:443", PUBLIC, loose=True) == "excluded"
+    assert kind(rules, "https://x.track.example.net/", PUBLIC) == "excluded" and kind(rules, "https://cdn.example.net/", PUBLIC) == "helper"
+
+
+def test_an_excluded_address_of_a_site_closes_that_site():
+    """https://... names one site or one page of it, also by its www name; to close all that is under a
+    name, the name alone is written."""
+    rules = scope(["*.example.com", "example.com"], ["https://example.com/checkout/*", "https://api.example.com/"])
+    for address in ("https://example.com/checkout/pay", "https://www.example.com/checkout/pay", "https://api.example.com/x", "https://www.api.example.com/x"):
+        assert kind(rules, address, PUBLIC) == "excluded", address
+    for address in ("https://shop.example.com/checkout/pay", "https://v2.api.example.com/x", "https://www.example.com/cart"):
+        assert kind(rules, address, PUBLIC) == "target", address
+
+
 def test_helpers_are_not_targets():
     rules = scope(["*.example.com"], (), ["pypi.org", "*.pythonhosted.org", "192.168.1.50:22"])
     assert kind(rules, "https://pypi.org/simple/", PUBLIC) == "helper"
@@ -305,16 +339,18 @@ def test_a_rule_is_kept_as_it_was_written():
     assert scope(["*.Example.com"]).decide(read("https://a.example.com/"), []).rule == "*.Example.com"
 
 
-def test_whatever_is_let_through_every_parser_takes_to_the_target():
-    """Random addresses put together of deceptive pieces: where this lets one through, the parsers
-    programs use must go to the target too (curl and the browser's own parser were asked by hand)."""
+PIECES = ["example.com", "evil.test", "example.com", "evil.test", "www.example.com", "@", "@", ":", ":443", ":8443", "/", "//", "\\", "#",
+          "?", ".", "..", "%2e", "%2f", "%40", "a", "x:y", "\t", "\n", " ", "\u3002", "\uff0f", "\uff20", "\uff03", "\u2100", "\u200b", "\u2024",
+          "\u0430", "\u00df", ";", "&", "=", "[", "]", "[::1]", "0x5db8d822", "'", '"', "<", "_", "-", "xn--"]
+
+
+def let_through(rules, pieces, seed):
+    """Random addresses put together of deceptive pieces: those the rules let through, each with the hosts
+    that the parsers programs use find in it (curl and the browser's own parser were asked by hand)."""
     import random
     from urllib.parse import urlsplit
     httpx, urllib3 = pytest.importorskip("httpx"), pytest.importorskip("urllib3")
-    pieces = ["example.com", "evil.test", "example.com", "evil.test", "www.example.com", "@", "@", ":", ":443", ":8443", "/", "//", "\\", "#",
-              "?", ".", "..", "%2e", "%2f", "%40", "a", "x:y", "\t", "\n", " ", "\u3002", "\uff0f", "\uff20", "\uff03", "\u2100", "\u200b", "\u2024",
-              "\u0430", "\u00df", ";", "&", "=", "[", "]", "[::1]", "0x5db8d822", "'", '"', "<", "_", "-", "xn--"]
-    rules, dice, passed = scope(["example.com"]), random.Random(20261221), 0
+    dice = random.Random(seed)
 
     def host_of(parse):
         try:
@@ -326,9 +362,21 @@ def test_whatever_is_let_through_every_parser_takes_to_the_target():
         text += "".join(dice.choice(pieces) for _ in range(dice.randint(1, 6)))
         if kind(rules, text, PUBLIC) != "target":
             continue
-        passed += 1
-        for host in (host_of(lambda: urlsplit(text).hostname), host_of(lambda: httpx.URL(text).raw_host.decode()),
-                     host_of(lambda: urllib3.util.parse_url(text).host)):
-            if host and host == host.strip() and not host.endswith("%20"):
-                assert [str(name) for name in read(f"https://{host}/").hosts] == ["example.com"], (text, host)
+        hosts = (host_of(lambda: urlsplit(text).hostname), host_of(lambda: httpx.URL(text).raw_host.decode()), host_of(lambda: urllib3.util.parse_url(text).host))
+        yield text, [str(name) for host in hosts if host and host == host.strip() and not host.endswith("%20") for name in read(f"https://{host}/").hosts]
+
+
+def test_whatever_is_let_through_every_parser_takes_to_the_target():
+    passed = 0
+    for passed, (text, hosts) in enumerate(let_through(scope(["example.com"]), PIECES, 20261221), 1):
+        assert set(hosts) <= {"example.com"}, (text, hosts)
     assert passed > 200
+
+
+def test_whatever_is_let_through_no_parser_takes_under_an_excluded_name():
+    pieces = [*PIECES, *["admin.example.com", "x.admin.example.com", "admin", "ADMIN.", "\uff41dmin.", "adm\u00adin.", "x.", "www.", ".example.com"] * 3]
+    passed = 0
+    for passed, (text, hosts) in enumerate(let_through(scope(["*.example.com", "example.com"], ["admin.example.com"]), pieces, 20261222), 1):
+        assert not any(host == "admin.example.com" or host.endswith(".admin.example.com") for host in hosts), (text, hosts)
+        assert all(host == "example.com" or host.endswith(".example.com") for host in hosts), (text, hosts)
+    assert passed > 1000
