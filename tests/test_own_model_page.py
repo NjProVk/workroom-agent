@@ -8,8 +8,8 @@ import time
 import pytest
 
 from sim_gui.services import model_catalog
-from sim_gui.services.own_model import trial
-from test_own_model import BARE, ONLY, computer, gguf, head, sha, site, until, world  # noqa: F401 (fixtures)
+from sim_gui.services.own_model import models, trial
+from test_own_model import BARE, ONLY, computer, gguf, head, sha, site, stored, until, world  # noqa: F401 (fixtures)
 from test_qt_bridge import bridge_with_chat, spin_until
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -130,7 +130,6 @@ def test_from_the_setup_to_a_working_model_in_one_press(desk):
 
 
 def test_a_repository_is_searched_and_its_build_brings_its_table(desk, monkeypatch):
-    from sim_gui.services.own_model import models
     monkeypatch.setattr(models, "SMALL", 0)
     files = {"M-Q4_K_S-00001-of-00002.gguf": head(**{**BARE, "part": (0, 2, 2)}), "M-Q6_K-00001-of-00002.gguf": head(**{**BARE, "part": (0, 2, 2)}),
              "ngram/M-ngram-Q8_0.gguf": head(**ONLY), "ngram/M-ngram-IQ4_NL.gguf": head(tensors=ONLY["tensors"], name="x")}
@@ -308,6 +307,27 @@ def test_a_move_names_what_goes_and_leaves_the_rest(desk, tmp_path):
     assert (folder / "a" / "theirs.gguf").is_file() and (tmp_path / "there" / "org" / "M" / "M-Q4.gguf").is_file()
     row = desk.bridge.settings.values["model_servers"][0]
     assert str(tmp_path / "there") in row["command"] and str(folder) not in row["command"]
+
+
+def test_a_model_of_ollamas_is_deleted_with_the_server_that_ran_it(desk, tmp_path, monkeypatch):
+    own = desk.bridge.own_model.own
+    row = {**models.table()[0], "ollama": {"name": "m:4b", "size": 10, "vision": 0}}
+    monkeypatch.setattr(models, "table", lambda: [row])
+    monkeypatch.setattr(trial, "pull", lambda _program, name, folder, _proxy, _port, _control, _progress: stored(tmp_path / "Мои модели" / "workroom-ollama", name))
+    desk.settings()
+    own.start(own.plan({"engine": "ollama", "program": str(gguf(tmp_path / "ollama.exe")), "model": "m"}))
+    page = desk.page
+    line = page.locator(".own-shelf .own-row", has_text="m:4b")
+    desk.spin(lambda: "работает" in desk.card().inner_text() and line.count())
+    assert len(desk.bridge.settings.values["model_servers"]) == 1
+    line.locator('[data-action="own-remove-model"]').click()
+    asked = page.locator(".settings-confirm")
+    expect(asked).to_contain_text("Удалить m:4b с диска?")
+    expect(asked).to_contain_text("Из списка серверов тоже исчезнет: M.")
+    asked.locator('[data-confirm="yes"]').click()
+    # Its server would fetch it anew at the next start: it goes too, and so does the finished job.
+    desk.spin(lambda: not line.count() and desk.card().locator('[data-action="own-show-card"]').count())
+    assert desk.bridge.settings.values["model_servers"] == [] and not (tmp_path / "Мои модели" / "workroom-ollama").exists()
 
 
 def test_the_agents_tools_are_there_only_in_chats_begun_with_them(desk, monkeypatch):

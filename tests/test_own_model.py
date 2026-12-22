@@ -1111,22 +1111,171 @@ def test_a_paused_download_moves_with_the_folder_and_goes_on_there(world, tmp_pa
     assert Path(app.profile()["fields"]["model"]) == tmp_path / "there" / "org" / "M" / "M-Q4.gguf"
 
 
-def test_what_ollama_fetched_for_the_app_moves_and_the_users_ollama_stays(world, tmp_path, disks, monkeypatch):
-    app, root = world.app(), tmp_path / "Мои модели"
+def stored(folder: Path, name: str, tree="manifests-v2", weights=b"weights"):
+    """A model as Ollama lays it out: a manifest by the model's name (in either of its trees) and blobs by their sums."""
+    host, space, model, tag = {"m:4b": ("ollama.com", "library", "m", "4b"), "n:latest": ("registry.ollama.ai", "library", "n", "latest"),
+                               "hf.co/org/M-GGUF:Q4_K_M": ("hf.co", "org", "M-GGUF", "Q4_K_M")}[name]
+    blob = folder / "blobs" / f"sha256-{sha(weights)}"
+    blob.parent.mkdir(parents=True, exist_ok=True)
+    blob.write_bytes(weights)
+    manifest = folder / tree / host / space / model / tag
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({"layers": [{"digest": "sha256:" + sha(weights), "size": len(weights)}]}), encoding="utf-8")
+
+
+@pytest.fixture
+def pulled(world, tmp_path, monkeypatch):
+    """pulled(name): a model the app has had Ollama fetch, into a folder beside the user's own Ollama one."""
+    root, app = tmp_path / "Мои модели", world.app()
     (root / "ollama" / "blobs").mkdir(parents=True)
     (root / "ollama" / "blobs" / "sha256-1").write_bytes(b"theirs")
+    row = models.table()[0]
+    names = []
+    monkeypatch.setattr(models, "table", lambda: [{**row, "ollama": {"name": names[-1], "size": 10, "vision": 0}}])
 
-    def pull(_program, _name, folder, *_more):
-        (Path(folder) / "blobs").mkdir()
-        (Path(folder) / "blobs" / "sha256-2").write_bytes(b"ours")
+    def pull(_program, name, folder, _proxy, _port, _control, progress):
+        progress(3 * len(name), 3 * len(name))
+        stored(Path(folder), "n:latest" if name == "n" else name, "manifests" if name == "n" else "manifests-v2", name.encode() * 3)
     monkeypatch.setattr(trial, "pull", pull)
+
+    def get(name):
+        names.append(name)
+        app.start(app.plan({"engine": "ollama", "program": str(gguf(tmp_path / "ollama.exe")), "model": "m"}))
+        assert until(app, "ready", "failed")["state"] == "ready", app.view()
+        return app
+    return get
+
+
+def test_what_ollama_fetched_for_the_app_moves_and_the_users_ollama_stays(pulled, tmp_path, disks):
+    app, root = pulled("m:4b"), tmp_path / "Мои модели"
+    ours = lies(root / "workroom-ollama")
+    row = follow([app.profile()], app.move("models", tmp_path / "there"))[0]
+    assert lies(root) == {"ollama/blobs/sha256-1": b"theirs"} and lies(tmp_path / "there" / "workroom-ollama") == ours
+    assert row["env"].splitlines()[0] == f"OLLAMA_MODELS={tmp_path / 'there' / 'workroom-ollama'}" == app.profile()["env"].splitlines()[0]
+    assert [entry["ollama"] for entry in app.shelf()["models"]] == ["m:4b"]
+
+
+def test_ollamas_models_are_listed_and_the_last_one_takes_the_folder_with_it(pulled, tmp_path):
+    app, root = pulled("m:4b"), tmp_path / "Мои модели"
+    folder = str(root / "workroom-ollama")
+    shelf = app.shelf()["models"]
+    assert [(row["ollama"], row["label"], row["size"], row["value"], row["used"]) for row in shelf] == [("m:4b", "m:4b", 12, folder, False)]
+    env = app.profile()["env"]
+    assert app.shelf([env])["models"][0]["used"]
+    with pytest.raises(Trouble) as said:
+        app.remove_ollama(folder, "m:4b", [env])
+    assert said.value.key == "in_use"
+    for wrong in ((folder, "other"), (str(root / "ollama"), "m:4b")):
+        with pytest.raises(Trouble) as said:
+            app.remove_ollama(*wrong)
+        assert said.value.key == "not_ours"
+    (Path(folder) / "blobs" / "sha256-9-partial").write_bytes(b"left by a break")
+    app.remove_ollama(folder, "m:4b")
+    assert lies(root) == {"ollama/blobs/sha256-1": b"theirs"} and not Path(folder).exists() and app.shelf()["models"] == []
+    # The models of the user's own Ollama are none of the page's business.
+    stored(root / "ollama", "m:4b")
+    assert app.shelf()["models"] == []
+
+
+def test_ollamas_names_mean_the_same_however_they_are_written(tmp_path):
+    from sim_gui.services.own_model import store
+    assert store.identity("m") == store.identity("M:latest") == store.identity("library/m") == store.identity("registry.ollama.ai/library/m:latest")
+    assert store.identity("someone/m:4b") == ("", "someone", "m", "4b") == store.identity("ollama.com/someone/m:4b")
+    assert store.identity("hf.co/org/M-GGUF:Q4_K_M") == ("hf.co", "org", "m-gguf", "q4_k_m")
+    for name, tree in (("m:4b", "manifests-v2"), ("n:latest", "manifests"), ("hf.co/org/M-GGUF:Q4_K_M", "manifests")):
+        stored(tmp_path, name, tree)
+        assert store.identity(name) in store.present(tmp_path)
+
+
+def test_one_of_several_is_deleted_by_ollama_itself(pulled, tmp_path, monkeypatch):
+    pulled("m:4b")
+    app, folder = pulled("n"), tmp_path / "Мои модели" / "workroom-ollama"
+    stored(folder, "hf.co/org/M-GGUF:Q4_K_M")  # the user had this server fetch one more: not the app's to list
+    assert {row["ollama"] for row in app.shelf()["models"]} == {"m:4b", "n"}
+    asked = []
+    monkeypatch.setattr(trial, "forget", lambda program, name, where, port: asked.append((Path(program).name, name, where)) or
+                        (folder / "manifests" / "registry.ollama.ai" / "library" / "n" / "latest").unlink())
+    app.remove_ollama(str(folder), "n")
+    assert asked == [("ollama.exe", "n", str(folder))] and [row["ollama"] for row in app.shelf()["models"]] == ["m:4b"]
+    # Taken away in Ollama itself, a model is off the list; and Ollama gone, the page says so and touches nothing.
+    (tmp_path / "ollama.exe").unlink()
+    monkeypatch.setattr(OwnModel, "ollama_program", lambda _self, _row: "")
+    before = lies(folder)
+    with pytest.raises(Trouble) as said:
+        app.remove_ollama(str(folder), "m:4b")
+    assert said.value.key == "gone" and lies(folder) == before
+    (folder / "manifests-v2" / "ollama.com" / "library" / "m" / "4b").unlink()
+    assert app.shelf()["models"] == []
+
+
+def test_a_cancelled_pull_leaves_nothing_of_itself(world, tmp_path, monkeypatch):
+    app, root = world.app(), tmp_path / "Мои модели"
     row = {**models.table()[0], "ollama": {"name": "m:4b", "size": 10, "vision": 0}}
     monkeypatch.setattr(models, "table", lambda: [row])
+
+    def pull(_program, _name, folder, _proxy, _port, control, progress):
+        (Path(folder) / "blobs").mkdir(exist_ok=True)
+        (Path(folder) / "blobs" / "sha256-5-partial").write_bytes(b"half")
+        progress(4, 10)
+        control.wait(30)
+    monkeypatch.setattr(trial, "pull", pull)
     app.start(app.plan({"engine": "ollama", "program": str(gguf(tmp_path / "ollama.exe")), "model": "m"}))
-    assert until(app, "ready", "failed")["state"] == "ready"
-    row = follow([app.profile()], app.move("models", tmp_path / "there"))[0]
-    assert lies(root) == {"ollama/blobs/sha256-1": b"theirs"} and lies(tmp_path / "there") == {"workroom-ollama/blobs/sha256-2": b"ours"}
-    assert row["env"].splitlines()[0] == f"OLLAMA_MODELS={tmp_path / 'there' / 'workroom-ollama'}" == app.profile()["env"].splitlines()[0]
+    while app.view()["done"] < 4:
+        time.sleep(0.01)
+    app.pause()
+    assert (root / "workroom-ollama" / "blobs" / "sha256-5-partial").is_file()  # to go on from
+    app.cancel()
+    assert not (root / "workroom-ollama").exists()
+
+
+def test_an_ollama_that_never_answers_is_given_up(monkeypatch):
+    from sim_gui.services import model_servers
+    stopped = []
+
+    class Silent:
+        returncode = None
+
+        def poll(self):
+            return None
+    monkeypatch.setattr(trial.subprocess, "Popen", lambda *_args, **_kwargs: Silent())
+    monkeypatch.setattr(model_servers, "answers", lambda *_args: False)
+    monkeypatch.setattr(model_servers, "stop_tree", stopped.append)
+    monkeypatch.setattr(trial, "OLLAMA_WAIT", 0.2)
+    with pytest.raises(Trouble) as said, trial.ollama("ollama", "/models", 11500, Control()):
+        raise AssertionError("it was never there")
+    assert said.value.key == "build" and len(stopped) == 1
+
+
+def test_ollama_is_asked_to_delete_by_a_server_of_the_apps_own(monkeypatch):
+    from contextlib import contextmanager
+    asked, answers = [], [200, 404, 500]
+
+    class Ollama(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_DELETE(self):
+            asked.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            self.send_response(answers.pop(0))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    @contextmanager
+    def serve(program, folder, port, control, proxy=""):
+        asked.append((program, folder, port))
+        yield f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(trial, "ollama", serve)
+    try:
+        trial.forget("ollama", "m:4b", "/models", 11500)
+        trial.forget("ollama", "m:4b", "/models", 11500)  # gone already: as good as deleted
+        with pytest.raises(Trouble):
+            trial.forget("ollama", "m:4b", "/models", 11500)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert asked[:2] == [("ollama", "/models", 11500), ("/api/delete", {"model": "m:4b"})]
 
 
 def test_what_a_given_up_job_brought_belongs_to_the_next_one(world, tmp_path):

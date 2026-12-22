@@ -16,7 +16,7 @@ from PySide6.QtCore import QObject, Signal
 
 from .services import model_servers
 from .services.own_model import profile as profiles
-from .services.own_model import trial
+from .services.own_model import store, trial
 from .services.own_model.downloads import Control, Stopped, Trouble
 from .services.own_model.setup import OwnModel, used
 
@@ -69,28 +69,32 @@ class OwnModelHub(QObject):
             self.point(*result["pairs"])
             return self.safely("shelf", {})
         if action in ("remove_engine", "remove_model") and "gone" in (result or {}):
-            self.left_without(result["gone"], result["instead"])
+            self.left_without(result["gone"], result["instead"], result.get("ollama", ""))
             return self.safely("shelf", {})
         return result
 
-    def left_without(self, gone: str, instead: str):
+    def left_without(self, gone: str, instead: str, ollama=""):
         """A file or an engine was deleted: the servers that ran it run the other version, or go from the
         list (the page said so before), and a finished job made of it is over."""
         if instead:
             self.point((gone, instead))
         else:
-            lost = {row["id"] for row in self.servers_of(gone)}
+            lost = {row["id"] for row in self.servers_of(gone, ollama)}
             if lost:
                 self.bridge.settings.values["model_servers"] = [row for row in self.profiles() if row["id"] not in lost]
                 self.bridge.settings.keep()
                 self.bridge.servers_changed()
         job = self.job()
-        if job and job["state"] == "ready" and not all(Path(path).is_file() for path in (job["engine"]["program"], job["model"]["file"]) if Path(path).is_absolute()):
+        pulled = bool(ollama) and bool(job) and job["engine"]["engine"] == "ollama" and store.identity(job["model"]["file"]) == store.identity(ollama)
+        if job and job["state"] == "ready" and (pulled or not all(Path(path).is_file() for path in (job["engine"]["program"], job["model"]["file"]) if Path(path).is_absolute())):
             self.do_forget({})
             self.tell()
 
-    def servers_of(self, path: str) -> list[dict]:
-        return [row for row in self.profiles() if used(path, [f"{row['command']}\n{row.get('env') or ''}"])]
+    def servers_of(self, path: str, ollama="") -> list[dict]:
+        """The profiles that run this file, or this model of Ollama's folder: one that is gone they would
+        have Ollama fetch anew at their next start."""
+        rows = [row for row in self.profiles() if used(path, [f"{row['command']}\n{row.get('env') or ''}"])]
+        return [row for row in rows if not ollama or store.identity((row.get("fields") or {}).get("model") or "") == store.identity(ollama)]
 
     def do_overview(self, _args):
         folders = [str((row.get("fields") or {}).get("model") or "") for row in self.profiles()]
@@ -175,7 +179,7 @@ class OwnModelHub(QObject):
         for row in shelf["models"] + shelf["engines"]:
             # The servers that would be left without it: none, when another version of the engine is here.
             path = row.get("value") or row["folder"]
-            row["servers"] = [] if row.get("engine") and self.other_version(shelf, path) else [server["name"] for server in self.servers_of(path)]
+            row["servers"] = [] if row.get("engine") and self.other_version(shelf, path) else [server["name"] for server in self.servers_of(path, row.get("ollama", ""))]
         return shelf
 
     @staticmethod
@@ -191,9 +195,12 @@ class OwnModelHub(QObject):
         return {"gone": folder, "instead": instead}
 
     def do_remove_model(self, args):
-        path = str(args.get("path") or "")
-        self.own.remove_model(path, self.running())
-        return {"gone": path, "instead": ""}
+        path, ollama = str(args.get("path") or ""), str(args.get("ollama") or "")
+        if ollama:
+            self.own.remove_ollama(path, ollama, self.running())
+        else:
+            self.own.remove_model(path, self.running())
+        return {"gone": path, "instead": "", "ollama": ollama}
 
     def do_show(self, args):
         """A downloaded model in the system's file manager."""

@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from .. import model_catalog
 from ..proxy_relay import loopback
 from ..secrets import forget_key, protect, unprotect
-from . import belongings, engines, gguf, hardware, models, profile, trial
+from . import belongings, engines, gguf, hardware, models, profile, store, trial
 from .belongings import intact, same
 from .downloads import SPARE, Control, Stopped, Trouble, Web, download, inside, part_of, settle, unpack
 
@@ -29,7 +29,7 @@ TOKEN = "hugging-face-token"
 UNPACKED = 2.5  # an unpacked engine, as many times its archives (b13368: 1.3 for CUDA to 2.6 for Vulkan)
 OLLAMA = "workroom-ollama"  # where Ollama keeps what the app has it fetch: "ollama" may be the user's own
 # brought: the models downloaded, each {"name", "root", "main", "vision", "table", "files": [{"path", "size"}]}
-# (Ollama's: {"root", "folder"}); homes: the engines' folders; moving: a move that has not ended.
+# (Ollama's folder: {"root", "folder", "program", "models": [{"name", "size"}]}); homes: the engines' folders; moving: a move that has not ended.
 EMPTY = {"engines_dir": "", "models_dir": "", "mirror": "", "table": "", "job": None, "brought": [], "homes": [], "moving": None}
 
 
@@ -145,7 +145,7 @@ class OwnModel:
         found = [{"engine": row["engine"], "program": row["program"]} for row in installed] + [
             {"engine": name, "program": path} for name in ("llamacpp", "koboldcpp", "ollama", "lmstudio", "strata")
                  for path in model_catalog.find_programs(name)["found"][:1]]
-        roots = [Path(places["models"]), *model_catalog.model_roots([*folders, *(row["value"] for row in self.brought())])]
+        roots = [Path(places["models"]), *model_catalog.model_roots([*folders, *(row["value"] for row in self.brought() if not row.get("ollama"))])]
         engine = self.engine_for(computer)
         # Ollama found is offered beside, not first: its library has fewer models to choose from.
         here = next((row for name in ("llamacpp", "koboldcpp") for row in found if row["engine"] == name), None)
@@ -467,9 +467,14 @@ class OwnModel:
     @staticmethod
     def clear(job, keep=frozenset()):
         for item in job["items"]:
-            if item["kind"] == "pull":
-                continue  # Ollama tidies its own folder
             target = Path(item["target"])
+            if item["kind"] == "pull":
+                if target not in keep:
+                    try:
+                        store.sweep(target, job["folders"]["models"])
+                    except (OSError, Trouble):
+                        pass
+                continue
             # Not finished, yet a file is there: another program has put it.
             for path in [part_of(target, item)] + ([target] if item.get("mine") and item.get("done") else []):
                 if path not in keep:
@@ -630,8 +635,13 @@ class OwnModel:
         with self.lock:
             rows = self.state["brought"]
             for item in job["items"]:
-                if item["kind"] == "pull" and not any(same(row.get("folder", ""), item["target"]) for row in rows):
-                    rows.append({"root": root, "folder": item["target"]})
+                if item["kind"] == "pull":
+                    row = next((row for row in rows if same(row.get("folder", ""), item["target"])), None)
+                    if row is None:
+                        rows.append(row := {"root": root, "folder": item["target"], "models": []})
+                    row["program"] = job["engine"]["program"]
+                    row["models"] = [model for model in row["models"] if store.identity(model["name"]) != store.identity(item["name"])] + \
+                        [{"name": item["name"], "size": item["size"]}]
             ours = [item for item in items if item["mine"] or self.owns(item["target"])]
             parts = [item for item in items if models.SHARD.sub("", item["name"]) == models.SHARD.sub("", items[0]["name"])] if items else []
             if any(item not in ours for item in parts):
@@ -655,6 +665,11 @@ class OwnModel:
         """The models downloaded, for the page. A part two of them share is counted once."""
         rows, counted, root = [], set(), self.folders()["models"]
         for row in self.state["brought"]:
+            if row.get("folder"):
+                there = store.present(row["folder"])
+                rows += [{"value": row["folder"], "ollama": model["name"], "label": model["name"], "size": model["size"], "where": "Ollama",
+                          "vision": "", "table": "", "used": used(row["folder"], running)} for model in row["models"] if store.identity(model["name"]) in there]
+                continue
             files = self.files_of(row)
             if not files:
                 continue
@@ -726,6 +741,38 @@ class OwnModel:
         self.tidy(row["root"])
         return freed
 
+    def remove_ollama(self, folder, name: str, running=()) -> None:
+        """A model the app had Ollama fetch. The only one there goes with the whole folder; of several, Ollama
+        deletes the one, since they share files."""
+        row = next((row for row in self.state["brought"] if same(row.get("folder", ""), folder)), None)
+        if row is None or not any(store.identity(model["name"]) == store.identity(name) for model in row["models"]):
+            raise Trouble("not_ours", name)
+        if used(folder, running):
+            raise Trouble("in_use", name)
+        if self.busy() or self.state["moving"]:
+            raise Trouble("busy", "")
+        if store.present(folder) <= {store.identity(name)}:
+            store.clear(folder, row["root"])
+        else:
+            program = self.ollama_program(row)
+            if not program:
+                raise Trouble("gone", "ollama")
+            trial.forget(program, name, str(folder), profile.free_port(11500))
+            if store.identity(name) in store.present(folder):
+                raise Trouble("write", name)
+        with self.lock:
+            row["models"] = [model for model in row["models"] if store.identity(model["name"]) != store.identity(name)]
+            if not Path(folder).exists():
+                self.state["brought"].remove(row)
+            self.keep()
+        self.tidy(row["root"])
+
+    def ollama_program(self, row) -> str:
+        """The Ollama that fetched these models, else any that is here."""
+        rows = [row.get("program", ""), *(engine["program"] for engine in self.engines() if engine["engine"] == "ollama"),
+                *model_catalog.find_programs("ollama")["found"]]
+        return next((program for program in rows if program and Path(program).is_file()), "")
+
     def foreign_beside(self, file) -> bool:
         """Whether a model of the user's own lies in the same folder."""
         return any(not models.NOT_A_MODEL.search(path.name) and not self.owns(path) for path in Path(file).parent.glob("*.gguf"))
@@ -794,7 +841,7 @@ class OwnModel:
                     continue
                 files += [(path, root) for path in (part_of(target, item), *([target] if item.get("done") and item.get("mine") else [])) if path.is_file()]
         for folder, root in folders if kind == "models" else []:
-            files += [(path, root) for path in sorted(folder.rglob("*")) if path.is_file()]  # Ollama's: all of it came with the app
+            files += [(path, root) for path in store.files(folder)]  # Ollama's: the whole folder is the app's
         return files, folders
 
     def still_to_come(self, kind) -> list:
@@ -821,6 +868,9 @@ class OwnModel:
             return path
         self.state[f"{kind}_dir"] = str(new)
         self.state["homes"] = [now(home) for home in self.state["homes"]]
+        for row in self.state["brought"]:
+            if "program" in row:
+                row["program"] = now(row["program"])
         for row in self.state["brought"] if kind == "models" else []:
             row.update({key: now(row[key]) for key in ("main", "vision", "table", "folder") if key in row}, root=str(new))
             for file in row.get("files") or []:

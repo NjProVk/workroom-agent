@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..model_servers import quiet
@@ -122,30 +123,43 @@ def called(call) -> bool:
     return function.get("name") == "read_file" and isinstance(arguments, dict) and "notes.txt" in str(arguments.get("path"))
 
 
-# -- Ollama fetches its models itself ---------------------------------------------------------------------
-def pull(program, name: str, folder, proxy: str, port: int, control, progress) -> None:
-    """A model into Ollama's folder, by a server of its own started for that and stopped after. Ollama
-    checks the digests and goes on after a break itself. progress(bytes there, bytes in all)."""
-    import httpx
+# -- Ollama fetches and deletes its models itself -----------------------------------------------------------
+OLLAMA_WAIT = 60  # seconds for its server to answer; it does within a few
 
+
+@contextmanager
+def ollama(program, folder, port: int, control, proxy: str = ""):
+    """The address of an Ollama server of the app's own over this folder, for as long as it is needed. It is
+    told to prune nothing: at its start it would throw away a download paused for more than an hour."""
     from ..model_servers import answers, stop_tree
     from ..proxies import variables
     from .downloads import Trouble
-    env = {**os.environ, **variables(proxy), "OLLAMA_HOST": f"127.0.0.1:{port}", "OLLAMA_MODELS": str(folder)}
+    env = {**os.environ, **variables(proxy), "OLLAMA_HOST": f"127.0.0.1:{port}", "OLLAMA_MODELS": str(folder), "OLLAMA_NOPRUNE": "1"}
     process = subprocess.Popen([str(program), "serve"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, **quiet())
     try:
         url = f"http://127.0.0.1:{port}"
-        for _ in range(120):
+        deadline = time.monotonic() + OLLAMA_WAIT
+        while not answers(url, 1.0):
             control.check()
-            if process.poll() is not None:
-                raise Trouble("build", f"ollama serve: {process.returncode}")
-            if answers(url, 1.0):
-                break
+            if process.poll() is not None or time.monotonic() > deadline:
+                raise Trouble("build", f"ollama serve: {process.returncode if process.returncode is not None else 'no answer'}")
             control.wait(0.5)
+        yield url
+    finally:
+        stop_tree(process)
+
+
+def pull(program, name: str, folder, proxy: str, port: int, control, progress) -> None:
+    """A model into Ollama's folder. Ollama checks the digests and goes on after a break itself.
+    progress(bytes there, bytes in all)."""
+    import httpx
+
+    from .downloads import Trouble
+    try:
         layers: dict = {}
-        with httpx.Client(timeout=httpx.Timeout(120, connect=10), trust_env=False) as client, \
-                client.stream("POST", url + "/api/pull", json={"model": name}) as answer:
+        with ollama(program, folder, port, control, proxy) as url, httpx.Client(
+                timeout=httpx.Timeout(120, connect=10), trust_env=False) as client, client.stream("POST", url + "/api/pull", json={"model": name}) as answer:
             answer.raise_for_status()
             done = False
             for line in answer.iter_lines():
@@ -161,8 +175,20 @@ def pull(program, name: str, folder, proxy: str, port: int, control, progress) -
                 raise Trouble("offline", "ollama")
     except (httpx.HTTPError, ValueError) as error:
         raise Trouble("offline", f"ollama: {error or type(error).__name__}") from error
-    finally:
-        stop_tree(process)
+
+
+def forget(program, name: str, folder, port: int) -> None:
+    """One of Ollama's models deleted by Ollama: it knows which files the others need."""
+    import httpx
+
+    from .downloads import Control, Trouble
+    try:
+        with ollama(program, folder, port, Control()) as url, httpx.Client(timeout=httpx.Timeout(120, connect=10), trust_env=False) as client:
+            answer = client.request("DELETE", url + "/api/delete", json={"model": name})
+    except httpx.HTTPError as error:
+        raise Trouble("write", f"ollama: {error or type(error).__name__}") from error
+    if answer.status_code not in (200, 404):  # 404: it is gone already
+        raise Trouble("write", f"ollama: {answer.status_code} {answer.text}")
 
 
 # -- From a profile to an answer -------------------------------------------------------------------------
