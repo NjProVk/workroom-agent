@@ -87,6 +87,15 @@ def test_in_a_narrow_window_the_panel_opens_over_the_chat_from_its_side(chat):
     assert left(chat, "#details") == 0 and right(chat, "#details") < right(chat, "#conversation")
 
 
+def test_beside_two_chats_the_panel_lies_over_them_from_its_side(chat):
+    chat.locator('.session-row[data-id="other"]').click(button="right")
+    chat.locator('#popover [data-action="split-open"]').click()
+    chat.set_viewport_size({"width": 1200, "height": 800})
+    assert right(chat, "#details") == 1200 and left(chat, "#details") < right(chat, "#split-pane")
+    held(chat, sidebar_side="end")
+    assert left(chat, "#details") == 0 and right(chat, "#details") > left(chat, "#conversation")
+
+
 def test_the_cross_of_a_tab_goes_before_its_name(chat):
     held(chat, tab_close_side="start")
     assert right(chat, ".agent-tab .tab-close") <= left(chat, ".agent-tab > button:not(.tab-close)")
