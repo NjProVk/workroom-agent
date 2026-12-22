@@ -3212,6 +3212,7 @@
   "ownGoBack": "Y revenir",
   "ownSwitched": "Les serveurs utiliseront cette version dès leur prochain lancement",
   "ownDeleteAsk": "Supprimer {name} du disque ?",
+  "ownDeleteServers": "Sera aussi retiré de la liste des serveurs : {names}.",
   "ownShowInFolder": "Afficher dans le dossier",
   "ownMove": "Déplacer…",
   "ownMoveAsk": "Tout déplacer vers {folder} ? Les réglages des serveurs suivront.",

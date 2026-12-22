@@ -3132,6 +3132,7 @@
   "ownGoBack": "Go back to it",
   "ownSwitched": "The servers will use this version from their next start",
   "ownDeleteAsk": "Delete {name} from the disk?",
+  "ownDeleteServers": "It will also be taken off the list of servers: {names}.",
   "ownShowInFolder": "Show in the folder",
   "ownMove": "Move…",
   "ownMoveAsk": "Move everything to {folder}? The servers' settings will follow.",

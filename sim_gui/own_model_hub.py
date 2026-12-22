@@ -18,7 +18,7 @@ from .services import model_servers
 from .services.own_model import profile as profiles
 from .services.own_model import trial
 from .services.own_model.downloads import Control, Stopped, Trouble
-from .services.own_model.setup import OwnModel
+from .services.own_model.setup import OwnModel, used
 
 # Answered on a thread of the pool: they read the disk or ask a site.
 SLOW = {"overview", "picks", "table", "search", "look", "versions", "plan", "shelf", "remove_engine", "remove_model", "move", "pause", "cancel"}
@@ -68,7 +68,29 @@ class OwnModelHub(QObject):
         if action == "move" and "old" in (result or {}):
             self.point(result["old"], result["new"])
             return self.safely("shelf", {})
+        if action in ("remove_engine", "remove_model") and "gone" in (result or {}):
+            self.left_without(result["gone"], result["instead"])
+            return self.safely("shelf", {})
         return result
+
+    def left_without(self, gone: str, instead: str):
+        """A file or an engine was deleted: the servers that ran it run the other version, or go from the
+        list (the page said so before), and a finished job made of it is over."""
+        if instead:
+            self.point(gone, instead)
+        else:
+            lost = {row["id"] for row in self.servers_of(gone)}
+            if lost:
+                self.bridge.settings.values["model_servers"] = [row for row in self.profiles() if row["id"] not in lost]
+                self.bridge.settings.keep()
+                self.bridge.servers_changed()
+        job = self.job()
+        if job and job["state"] == "ready" and not all(Path(path).is_file() for path in (job["engine"]["program"], job["model"]["file"]) if Path(path).is_absolute()):
+            self.do_forget({})
+            self.tell()
+
+    def servers_of(self, path: str) -> list[dict]:
+        return [row for row in self.profiles() if used(path, [f"{row['command']}\n{row.get('env') or ''}"])]
 
     def do_overview(self, _args):
         folders = [str((row.get("fields") or {}).get("model") or "") for row in self.profiles()]
@@ -149,15 +171,29 @@ class OwnModelHub(QObject):
         return self.view()
 
     def do_shelf(self, _args):
-        return self.own.shelf(self.running())
+        shelf = self.own.shelf(self.running())
+        for row in shelf["models"] + shelf["engines"]:
+            # The servers that would be left without it: none, when another version of the engine is here.
+            path = row.get("value") or row["folder"]
+            row["servers"] = [] if row.get("engine") and self.other_version(shelf, path) else [server["name"] for server in self.servers_of(path)]
+        return shelf
+
+    @staticmethod
+    def other_version(shelf, folder) -> str:
+        """The newest engine of the same kind beside this one."""
+        kind = next((row["engine"] for row in shelf["engines"] if row["folder"] == folder), "")
+        return next((row["folder"] for row in shelf["engines"] if row["engine"] == kind and row["folder"] != folder), "")
 
     def do_remove_engine(self, args):
-        self.own.remove_engine(str(args.get("folder") or ""), self.running())
-        return self.do_shelf(args)
+        folder = str(args.get("folder") or "")
+        instead = self.other_version(self.own.shelf(), folder)
+        self.own.remove_engine(folder, self.running())
+        return {"gone": folder, "instead": instead}
 
     def do_remove_model(self, args):
-        self.own.remove_model(str(args.get("path") or ""), self.running())
-        return self.do_shelf(args)
+        path = str(args.get("path") or "")
+        self.own.remove_model(path, self.running())
+        return {"gone": path, "instead": ""}
 
     def do_show(self, args):
         """A downloaded model in the system's file manager."""

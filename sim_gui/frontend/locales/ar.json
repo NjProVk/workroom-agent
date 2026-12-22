@@ -3245,6 +3245,7 @@
   "ownGoBack": "العودة إليه",
   "ownSwitched": "ستستخدم الخوادم هذا الإصدار من تشغيلها التالي",
   "ownDeleteAsk": "حذف {name} من القرص؟",
+  "ownDeleteServers": "سيُزال أيضًا من قائمة الخوادم: {names}.",
   "ownShowInFolder": "إظهار في المجلد",
   "ownMove": "نقل…",
   "ownMoveAsk": "نقل كل شيء إلى {folder}؟ ستتبع إعدادات الخوادم ذلك.",

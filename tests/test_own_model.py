@@ -937,6 +937,18 @@ def test_what_was_downloaded_is_listed_moved_and_deleted_and_nothing_else_is(wor
     assert app.shelf()["engines"] == [] and app.shelf()["models"] == []
 
 
+def test_the_apps_own_folders_go_when_they_are_empty_and_the_users_stay(tmp_path):
+    for name in ("Workroom Agent", "Мои модели"):
+        for kind in ("engines", "models"):
+            (tmp_path / name / kind / ".downloads").mkdir(parents=True)
+    (tmp_path / "Workroom Agent" / "models" / "note.txt").write_text("mine", encoding="utf-8")
+    for name in ("Workroom Agent", "Мои модели"):
+        for kind in ("engines", "models"):
+            OwnModel.tidy(tmp_path / name / kind)
+    left = {path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*")}
+    assert left == {"Workroom Agent", "Workroom Agent/models", "Workroom Agent/models/note.txt", "Мои модели", "Мои модели/engines", "Мои модели/models"}
+
+
 def test_the_key_of_hugging_face_is_kept_protected_and_never_shown(world, monkeypatch):
     from sim_gui.services.own_model import setup
     monkeypatch.setattr(setup, "protect", lambda value, name: "protected:" + value[::-1])

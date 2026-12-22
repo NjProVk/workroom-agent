@@ -3190,6 +3190,7 @@
   "ownGoBack": "이 버전으로 되돌리기",
   "ownSwitched": "서버는 다음 시작부터 이 버전을 사용합니다",
   "ownDeleteAsk": "디스크에서 {name}을(를) 삭제할까요?",
+  "ownDeleteServers": "서버 목록에서도 제거됩니다: {names}.",
   "ownShowInFolder": "폴더에서 보기",
   "ownMove": "이동…",
   "ownMoveAsk": "모든 것을 {folder}(으)로 옮길까요? 서버 설정도 함께 바뀝니다.",

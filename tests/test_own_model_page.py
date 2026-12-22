@@ -252,7 +252,7 @@ def test_a_connection_made_meanwhile_is_left_alone(desk):
     assert desk.bridge.settings.values["model"] == "cloud"
 
 
-def test_what_was_downloaded_is_looked_after_in_settings(desk, monkeypatch):
+def test_what_was_downloaded_is_looked_after_in_settings(desk, tmp_path):
     desk.settings()
     page = desk.page
     page.locator('[data-action="own-show-card"]').click()
@@ -262,10 +262,28 @@ def test_what_was_downloaded_is_looked_after_in_settings(desk, monkeypatch):
     expect(shelf).to_contain_text("llama.cpp 1.2.0")
     expect(shelf).to_contain_text("M-Q4")
     shelf.locator('[data-action="own-remove-model"]').click()
-    page.locator("#modal-root, .ask-modal, dialog").get_by_role("button", name="Удалить").last.click()
+    asked = page.locator(".settings-confirm")
+    expect(asked).to_contain_text("Удалить M-Q4 с диска?")
+    expect(asked).to_contain_text("Из списка серверов тоже исчезнет: M Q4.")
+    asked.locator('[data-confirm="yes"]').click()
     expect(shelf.locator('[data-action="own-remove-model"]')).to_have_count(0)
-    from pathlib import Path
-    assert not list(Path(desk.bridge.own_model.own.folders()["models"]).rglob("*.gguf"))
+    # Its server and the finished job are gone with it: nothing offers to start what is not there.
+    desk.spin(lambda: desk.card().locator('[data-action="own-start"]').count())
+    assert desk.bridge.settings.values["model_servers"] == [] and desk.bridge.own_model.view() is None
+    shelf.locator('[data-action="own-remove-engine"]').click()
+    asked.locator('[data-confirm="yes"]').click()
+    expect(shelf).to_have_count(0)
+    assert not list((tmp_path / "Мои движки").iterdir()) and not list((tmp_path / "Мои модели").iterdir())
+    expect(desk.card()).not_to_be_empty()
+
+
+def test_the_card_in_settings_keeps_its_button_after_something_is_deleted(desk, tmp_path):
+    gguf(tmp_path / "Мои модели" / "a" / "old.gguf")
+    desk.settings()
+    desk.page.locator('[data-action="own-remove-model"]').click()
+    desk.page.locator('.settings-confirm [data-confirm="yes"]').click()
+    expect(desk.page.locator(".own-shelf")).to_have_count(0)
+    expect(desk.card().locator('[data-action="own-show-card"]')).to_be_visible()
 
 
 def test_the_agents_tools_are_there_only_in_chats_begun_with_them(desk, monkeypatch):

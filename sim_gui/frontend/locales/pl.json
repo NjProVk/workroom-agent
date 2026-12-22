@@ -3223,6 +3223,7 @@
   "ownGoBack": "Wróć do niej",
   "ownSwitched": "Serwery użyją tej wersji od następnego uruchomienia",
   "ownDeleteAsk": "Usunąć {name} z dysku?",
+  "ownDeleteServers": "Z listy serwerów zniknie też: {names}.",
   "ownShowInFolder": "Pokaż w folderze",
   "ownMove": "Przenieś…",
   "ownMoveAsk": "Przenieść wszystko do {folder}? Ustawienia serwerów się dostosują.",

@@ -3212,6 +3212,7 @@
   "ownGoBack": "Volver a ella",
   "ownSwitched": "Los servidores usarán esta versión desde su próximo inicio",
   "ownDeleteAsk": "¿Eliminar {name} del disco?",
+  "ownDeleteServers": "También se quitará de la lista de servidores: {names}.",
   "ownShowInFolder": "Mostrar en la carpeta",
   "ownMove": "Mover…",
   "ownMoveAsk": "¿Mover todo a {folder}? Los ajustes de los servidores se actualizarán.",

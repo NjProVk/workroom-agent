@@ -618,7 +618,19 @@ class OwnModel:
     def remove_engine(self, folder, running=()) -> None:
         if used(folder, running):
             raise Trouble("in_use", folder)
-        engines.remove(self.folders()["engines"], folder)
+        root = self.folders()["engines"]
+        engines.remove(root, folder)
+        self.tidy(root)
+
+    @staticmethod
+    def tidy(root):
+        """The folders the app made itself, once nothing is left in them; one the user chose stays."""
+        root = Path(root)
+        for folder in (root / ".downloads", *((root, root.parent) if root.parent.name == "Workroom Agent" else ())):
+            try:
+                folder.rmdir()  # refuses one that holds anything
+            except OSError:
+                pass
 
     def remove_model(self, path, running=()) -> int:
         """A model with all its parts, from the app's own folder only; its vision part too, when no other
@@ -642,6 +654,7 @@ class OwnModel:
         while folder != root and not any(folder.iterdir()):
             folder.rmdir()
             folder = folder.parent
+        self.tidy(root)
         return freed
 
     def move(self, kind: str, folder, running=()) -> dict:

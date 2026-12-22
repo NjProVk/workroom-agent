@@ -3201,6 +3201,7 @@
   "ownGoBack": "Dorthin zurückkehren",
   "ownSwitched": "Die Server verwenden diese Version ab ihrem nächsten Start",
   "ownDeleteAsk": "{name} vom Datenträger löschen?",
+  "ownDeleteServers": "Aus der Serverliste verschwindet auch: {names}.",
   "ownShowInFolder": "Im Ordner anzeigen",
   "ownMove": "Verschieben…",
   "ownMoveAsk": "Alles nach {folder} verschieben? Die Einstellungen der Server werden angepasst.",

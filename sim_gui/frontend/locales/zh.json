@@ -3190,6 +3190,7 @@
   "ownGoBack": "回退到它",
   "ownSwitched": "服务器将在下次启动时使用此版本",
   "ownDeleteAsk": "从磁盘中删除 {name}？",
+  "ownDeleteServers": "服务器列表中也会移除：{names}。",
   "ownShowInFolder": "在文件夹中显示",
   "ownMove": "移动…",
   "ownMoveAsk": "将全部内容移到 {folder}？服务器的设置会随之更新。",

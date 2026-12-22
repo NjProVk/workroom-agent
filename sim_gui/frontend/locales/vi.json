@@ -3190,6 +3190,7 @@
   "ownGoBack": "Quay về bản đó",
   "ownSwitched": "Các máy chủ sẽ dùng phiên bản này từ lần khởi động sau",
   "ownDeleteAsk": "Xóa {name} khỏi ổ đĩa?",
+  "ownDeleteServers": "Cũng sẽ bị xóa khỏi danh sách máy chủ: {names}.",
   "ownShowInFolder": "Hiện trong thư mục",
   "ownMove": "Di chuyển…",
   "ownMoveAsk": "Chuyển mọi thứ sang {folder}? Cài đặt của các máy chủ sẽ đổi theo.",

@@ -260,7 +260,7 @@ window.OwnModel = (function ownModel() {
         const held = node.contains(document.activeElement) ? document.activeElement.dataset.action : "";
         const box = node.querySelector(".own-said");
         if (box) view.words = box.open;
-        node.outerHTML = card();
+        node.outerHTML = node.closest("#settings-main") ? settingsCard() : card();
         if (held) document.querySelector(`[data-own] [data-action="${held}"]`)?.focus({ preventScroll: true });
       }
       if (draft) paintDialog();
@@ -489,7 +489,7 @@ window.OwnModel = (function ownModel() {
       const { engines, models, folders } = shelf.data;
       if (!engines.length && !models.length) return "";
       const line = (main, sub, acts) => `<div class="own-row"><span><strong>${main}</strong><small>${escape(sub)}</small></span><span class="own-acts">${acts}</span></div>`;
-      const bin = (action, key, name) => `<button class="icon-button small" data-action="${action}" data-key="${escape(key)}" data-name="${escape(name)}" title="${escape(t("promptDelete"))}" aria-label="${escape(t("promptDelete") + ": " + name)}">${icon("trash")}</button>`;
+      const bin = (action, key, name, servers) => `<button class="icon-button small" data-action="${action}" data-key="${escape(key)}" data-name="${escape(name)}" data-servers="${escape((servers || []).join(", "))}" title="${escape(t("promptDelete"))}" aria-label="${escape(t("promptDelete") + ": " + name)}">${icon("trash")}</button>`;
       const running = tag(t("ownRunning"), "check");
       const sum = (rows) => rows.reduce((total, item) => total + item.size, 0);
       const engineRows = engines.map((item) => {
@@ -500,12 +500,12 @@ window.OwnModel = (function ownModel() {
             : news === "busy" ? spinner
               : news && news.version !== item.version ? `<small>${escape(put("ownNewer", { version: numbered(news) }))}</small>${button("own-update", t("ownUpdate"), "import", "", `data-key="${escape(item.engine)}"`)}` : `<small>${escape(t("ownNewest"))}</small>`)
           : button("own-use", t("ownGoBack"), "", "", `data-key="${escape(item.folder)}"`);
-        return line(escape(name) + (item.used ? running : ""), `${buildName(item.build)} · ${size(item.size)}`, acts + (item.used ? "" : bin("own-remove-engine", item.folder, name)));
+        return line(escape(name) + (item.used ? running : ""), `${buildName(item.build)} · ${size(item.size)}`, acts + (item.used ? "" : bin("own-remove-engine", item.folder, name, item.servers)));
       }).join("");
       const modelRows = models.map((item) => line(escape(item.label) + (item.used ? running : ""), [item.vision && t("ownSees"), size(item.size), item.where].filter(Boolean).join(" · "),
         (item.used ? "" : button("own-run", t("launchStart"), "zap", "", `data-key="${escape(item.value)}" data-vision="${escape(item.vision || "")}"`)) +
         `<button class="icon-button small" data-action="own-show" data-key="${escape(item.value)}" title="${escape(t("ownShowInFolder"))}" aria-label="${escape(t("ownShowInFolder") + ": " + item.label)}">${icon("folder")}</button>` +
-        (item.used ? "" : bin("own-remove-model", item.value, item.label)))).join("");
+        (item.used ? "" : bin("own-remove-model", item.value, item.label, item.servers)))).join("");
       const folderRow = (kind, rows) => line(escape(folders[kind]), `${t("ownFolder_" + kind)} · ${size(sum(rows))}`, button("own-move", t("ownMove"), "", "", `data-key="${kind}"`));
       return `<section class="own-shelf"><div class="prompt-section-head"><h4>${escape(t("ownShelf"))}</h4><small>${escape(size(sum(engines) + sum(models)))}</small></div>` +
         (engineRows ? `<div class="own-card">${engineRows}</div>` : "") + (modelRows ? `<div class="own-card">${modelRows}</div>` : "") +
@@ -579,8 +579,8 @@ window.OwnModel = (function ownModel() {
         view.job = await call("start", { plan: made.id });
       },
       "own-use": async (data) => { shelf.data = await call("use_engine", { folder: data.key }); toast(t("ownSwitched")); },
-      "own-remove-engine": async (data) => { if (await ask({ title: put("ownDeleteAsk", { name: data.name }), yes: t("promptDelete") })) shelf.data = await call("remove_engine", { folder: data.key }); },
-      "own-remove-model": async (data) => { if (await ask({ title: put("ownDeleteAsk", { name: data.name }), yes: t("promptDelete") })) shelf.data = await call("remove_model", { path: data.key }); },
+      "own-remove-engine": async (data) => { if (await askDelete(data)) shelf.data = await call("remove_engine", { folder: data.key }); },
+      "own-remove-model": async (data) => { if (await askDelete(data)) shelf.data = await call("remove_model", { path: data.key }); },
       "own-show": (data) => call("show", { path: data.key }),
       "own-move": async (data) => {
         const path = await rpc("own_model_file", { kind: "folder", title: t("ownMove"), folder: shelf.data.folders[data.key] });
@@ -594,6 +594,7 @@ window.OwnModel = (function ownModel() {
         view.shown = true;
       },
     };
+    const askDelete = (data) => ask({ title: put("ownDeleteAsk", { name: data.name }), text: data.servers ? put("ownDeleteServers", { names: data.servers }) : "", yes: t("promptDelete") });
     async function pickFile(path) {
       for (const name of ["repo", "model", "model_build"]) delete draft.choice[name];
       const known = view.data.files.find((item) => item.value === path);
