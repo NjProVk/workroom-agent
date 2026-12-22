@@ -100,20 +100,23 @@ def test_the_engine_says_which_calls_failed_and_keeps_tools_words_out_of_the_pla
 @ENGINE
 @pytest.mark.parametrize("bad", [refusal(500, "broken"), refusal(400, "no"), text_plan("")])
 def test_a_chat_is_compacted_even_when_the_model_writes_no_summary(tmp_path, bad):
+    def size():
+        return len(json.dumps(api.requests[-1]["messages"], ensure_ascii=False))
     api = Api()
     worker = Worker(tmp_path, api, mode="agent", permission="bypassPermissions", extra_options=OPTIONS)
     if bad.get("status") == 500:
         bad["headers"]["Retry-After"] = "1"
     try:
         for number in range(4):
-            worker.turn(f"The word of turn {number} is ZEBRA{number}. " + "filler words " * 300)
+            worker.turn(f"The word of turn {number} is ZEBRA{number}. " + "filler words " * 1000)
+        before = size()
         api.server.script = lambda request, number: bad if any("handoff summar" in str(row.get("content")) for row in request["messages"]) else text_plan("Noted.")
         worker.send(type="command", text="/compact")
         worker.rest(timeout=120)
         api.requests.clear()
         assert said(worker.turn("Which words?")) == "Noted."
-        asked_again = json.dumps(api.requests[-1]["messages"], ensure_ascii=False)
-        assert "ZEBRA0" in asked_again and len(asked_again) < 30000
+        # Shorter by most of the three turns that were summed up, however long the prompt around them is.
+        assert "ZEBRA0" in json.dumps(api.requests[-1]["messages"]) and size() < before - 2 * 13000
     finally:
         worker.close()
         api.close()
@@ -143,7 +146,7 @@ def test_times_are_in_the_readers_language(page, tmp_path):  # noqa: F811
 
 
 @ENGINE
-@pytest.mark.parametrize("kind", ["secret", "trifecta", "a_kind_added_later"])
+@pytest.mark.parametrize("kind", ["secret", "trifecta", "mcp_change", "a_kind_added_later"])
 def test_a_card_meant_for_the_user_is_never_settled_by_the_main_agent(monkeypatch, kind):
     from types import SimpleNamespace
     from sim_gui.engine import subagent_questions, worker

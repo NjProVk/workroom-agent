@@ -457,7 +457,7 @@
   "secretGuard": "Keys on their way into git",
   "secretGuardHelp": "When the agent writes what looks like a key into a file git could commit, the chat says so. A commit or a push of the agent's that would carry a key asks you first, even with full access.",
   "mcpToolChanges": "Watch MCP tools for changes",
-  "mcpToolChangesHelp": "When a server changes a tool's description or parameters after you allowed it, the model does not see the new text until you accept the change on its card. The servers that come with the app change with it.",
+  "mcpToolChangesHelp": "When a server changes a tool's description or parameters after you allowed it, the model does not see the new text until you accept the change on its card, even with full access. The servers that come with the app change with it.",
   "mcpChanged": "Tool changed: {name}",
   "secretWritten": "What looks like a key went into a file git could commit. Keep it in a file listed in .gitignore, such as .env",
   "externalAccess": "Access outside the project",

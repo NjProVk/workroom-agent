@@ -85,8 +85,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   is not; what a tool returned while planning is no longer part of the plan.
 - A connection lost in the middle of an answer is waited out before the agent goes on, a task that was
   asking when the app closed is marked stopped, and times on the Webhooks page follow the app's language.
-- With “the main agent answers first”, a subagent's card about a key in a commit or about the rule of two
-  still goes to you: no model settles it.
+- With “the main agent answers first”, a subagent's card about a key in a commit, about the rule of two or
+  about a changed MCP tool still goes to you: no model settles it. The changed tool's card comes with full
+  access too.
 - A warning about a repeated call no longer turns a tool's picture into text.
 - The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
   page's title and site show on the mark, and a click opens it in the browser.

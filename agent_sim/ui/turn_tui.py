@@ -176,7 +176,7 @@ class TurnTUI:
                     return
             if self._pending_prompt is not None:
                 kind, default, future = self._pending_prompt
-                if kind in ("confirm", "tool_confirm", "path_read_confirm", "path_write_confirm"):
+                if kind in ("confirm", "tool_confirm", "mcp_change", "path_read_confirm", "path_write_confirm"):
                     if not text:
                         answer = default
                     elif normalize_answer(text) == "y":
@@ -215,7 +215,7 @@ class TurnTUI:
     def _input_hint(self):
         if self._pending_prompt is not None:
             kind = self._pending_prompt[0]
-            if kind in ("tool_confirm", "path_read_confirm", "path_write_confirm"):
+            if kind in ("tool_confirm", "mcp_change", "path_read_confirm", "path_write_confirm"):
                 return t("tui.hintAllow")
             if kind == "confirm":
                 return t("tui.hintConfirm")
@@ -359,7 +359,7 @@ class TurnTUI:
             self.input_buffer.reset()
             future = asyncio.get_running_loop().create_future()
             self._pending_prompt = (kind, default, future)
-            suffix = " [y/n/a/r]" if kind in ("tool_confirm", "path_read_confirm", "path_write_confirm") else " [y/n/r]" if kind == "confirm" else ""
+            suffix = " [y/n/a/r]" if kind in ("tool_confirm", "mcp_change", "path_read_confirm", "path_write_confirm") else " [y/n/r]" if kind == "confirm" else ""
             color = "magenta" if kind == "path_write_confirm" else "cyan" if kind == "path_read_confirm" else "yellow"
             self._append("\n" + t("tui.toolQuestion") + suffix + "\n" + message + "\n", kind="permission:" + color, prompt=True)
             self.layout.focus(self.input_window)
@@ -386,11 +386,11 @@ class TurnTUI:
             try:
                 return future.result(timeout=0.1)
             except concurrent.futures.CancelledError:
-                return False if kind in ("confirm", "tool_confirm") else ""
+                return False if kind in ("confirm", "tool_confirm", "mcp_change") else ""
             except concurrent.futures.TimeoutError:
                 if self.control.cancel.is_set() or (call and call.stop_requested.is_set()) or self._loop.is_closed():
                     future.cancel()
-                    return False if kind in ("confirm", "tool_confirm") else ""
+                    return False if kind in ("confirm", "tool_confirm", "mcp_change") else ""
 
     async def run_stream(self, stream: AsyncIterator[StreamEvent]) -> str:
         from agent_sim.ui.prompt_bridge import prompt_handler

@@ -457,7 +457,7 @@
   "secretGuard": "Khóa trên đường vào git",
   "secretGuardHelp": "Khi tác tử ghi thứ trông như khóa vào tệp mà git có thể commit, cuộc trò chuyện sẽ báo. Commit hoặc push của tác tử có chứa khóa sẽ hỏi bạn trước, kể cả khi có toàn quyền.",
   "mcpToolChanges": "Theo dõi thay đổi của công cụ MCP",
-  "mcpToolChangesHelp": "Khi máy chủ đổi mô tả hoặc tham số của công cụ sau khi bạn cho phép, mô hình không thấy văn bản mới cho đến khi bạn chấp nhận thay đổi trên thẻ. Các máy chủ đi kèm ứng dụng thay đổi cùng ứng dụng.",
+  "mcpToolChangesHelp": "Khi máy chủ đổi mô tả hoặc tham số của công cụ sau khi bạn cho phép, mô hình không thấy văn bản mới cho đến khi bạn chấp nhận thay đổi trên thẻ, kể cả khi có toàn quyền. Các máy chủ đi kèm ứng dụng thay đổi cùng ứng dụng.",
   "mcpChanged": "Công cụ đã thay đổi: {name}",
   "secretWritten": "Thứ trông như khóa đã vào tệp mà git có thể commit. Hãy giữ nó trong tệp có trong .gitignore, như .env",
   "externalAccess": "Truy cập bên ngoài dự án",

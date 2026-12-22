@@ -457,7 +457,7 @@
   "secretGuard": "Chaves a caminho do git",
   "secretGuardHelp": "Se o agente escrever algo que parece uma chave num arquivo que o git poderia commitar, o chat avisa. Um commit ou push do agente com uma chave pergunta a você primeiro, mesmo com acesso total.",
   "mcpToolChanges": "Vigiar mudanças nas ferramentas MCP",
-  "mcpToolChangesHelp": "Se um servidor mudar a descrição ou os parâmetros de uma ferramenta depois que você a permitiu, o modelo não vê o texto novo até você aceitar a mudança no cartão. Os servidores que vêm com o aplicativo mudam junto com ele.",
+  "mcpToolChangesHelp": "Se um servidor mudar a descrição ou os parâmetros de uma ferramenta depois que você a permitiu, o modelo não vê o texto novo até você aceitar a mudança no cartão, mesmo com acesso total. Os servidores que vêm com o aplicativo mudam junto com ele.",
   "mcpChanged": "Ferramenta alterada: {name}",
   "secretWritten": "Algo que parece uma chave foi para um arquivo que o git poderia commitar. Guarde-a num arquivo listado no .gitignore, como .env",
   "externalAccess": "Acesso fora do projeto",

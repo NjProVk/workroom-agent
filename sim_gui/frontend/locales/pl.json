@@ -457,7 +457,7 @@
   "secretGuard": "Klucze w drodze do gita",
   "secretGuardHelp": "Gdy agent zapisze coś, co wygląda na klucz, w pliku, który git może zatwierdzić, czat o tym powie. Commit lub push agenta z kluczem najpierw zapyta cię — nawet przy pełnym dostępie.",
   "mcpToolChanges": "Pilnuj zmian narzędzi MCP",
-  "mcpToolChangesHelp": "Gdy serwer zmieni opis lub parametry narzędzia po tym, jak je dopuściłeś, model nie zobaczy nowego tekstu, dopóki nie zaakceptujesz zmiany na karcie. Serwery dołączone do aplikacji zmieniają się razem z nią.",
+  "mcpToolChangesHelp": "Gdy serwer zmieni opis lub parametry narzędzia po tym, jak je dopuściłeś, model nie zobaczy nowego tekstu, dopóki nie zaakceptujesz zmiany na karcie — nawet przy pełnym dostępie. Serwery dołączone do aplikacji zmieniają się razem z nią.",
   "mcpChanged": "Narzędzie zmienione: {name}",
   "secretWritten": "Coś, co wygląda na klucz, trafiło do pliku, który git może zatwierdzić. Trzymaj go w pliku z .gitignore, np. .env",
   "externalAccess": "Dostęp poza projektem",

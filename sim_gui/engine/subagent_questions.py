@@ -58,8 +58,9 @@ PATH_KINDS = {"path_read_confirm", "path_write_confirm"}
 # Cards only a person may settle: neither full access (Worker.full_access) nor the main agent answering
 # for its subagent does. A new card of this sort is added here, and nowhere else.
 #   secret: a key on its way out by git (secret_guard);
-#   trifecta: a call that completes the chain a prompt injection needs (rule_of_two).
-HUMAN_KINDS = {"secret", "trifecta"}
+#   trifecta: a call that completes the chain a prompt injection needs (rule_of_two);
+#   mcp_change: an MCP tool its server changed since the user let it be (agent_sim/mcp_client).
+HUMAN_KINDS = {"secret", "trifecta", "mcp_change"}
 # The engine names the user's own ask rule in the prompt; such an action is the user's to decide.
 USER_RULE = "Confirmation required by rule:"
 # Thinking is turned off for the decision, but a server that thinks anyway needs room to finish.

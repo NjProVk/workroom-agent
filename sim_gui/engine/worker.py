@@ -764,7 +764,7 @@ class Worker:
         if kind == "hunks" and self.options.get("hunk_review_full_access", True):
             return False  # the user asked to see every file change, full access or not
         if kind in HUMAN_KINDS:
-            return False  # what leaves this computer is gone for good
+            return False  # a key or data on its way out, a tool swapped by its server: no going back
         if CURRENT_SUBAGENT.get() and self.options.get("subagents_permission_mode", "inherit") not in {"inherit", "bypassPermissions"}:
             return False
         return kind in {"path_read_confirm", "path_write_confirm"} or not context.ask_rules

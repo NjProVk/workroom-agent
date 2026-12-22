@@ -226,7 +226,7 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
                                     "change_lines": shown.splitlines(), "view_drop": [*shown.splitlines(), call]})
         try:
             decision = confirm_action(f"MCP: {server_name} / {tool.name}\n{t('mcp.changedIntro')}\n\n{shown}\n\n{call}",
-                                      title=t("mcp.changedTitle"), default=False,
+                                      title=t("mcp.changedTitle"), default=False, prompt_kind="mcp_change",
                                       allow_session=lambda: tool_prints.accept(server_name), session_scope=t("mcp.changedScope"))
         finally:
             QUESTION_EXTRA.reset(token)

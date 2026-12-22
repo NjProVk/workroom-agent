@@ -457,7 +457,7 @@
   "secretGuard": "Clés en route vers git",
   "secretGuardHelp": "Si l’agent écrit ce qui ressemble à une clé dans un fichier que git pourrait valider, le chat le signale. Un commit ou un push de l’agent contenant une clé vous demande d’abord, même en accès complet.",
   "mcpToolChanges": "Surveiller les changements des outils MCP",
-  "mcpToolChangesHelp": "Si un serveur modifie la description ou les paramètres d’un outil après que vous l’avez autorisé, le modèle ne voit pas le nouveau texte tant que vous n’acceptez pas le changement sur sa carte. Les serveurs fournis avec l’application changent avec elle.",
+  "mcpToolChangesHelp": "Si un serveur modifie la description ou les paramètres d’un outil après que vous l’avez autorisé, le modèle ne voit pas le nouveau texte tant que vous n’acceptez pas le changement sur sa carte, même en accès complet. Les serveurs fournis avec l’application changent avec elle.",
   "mcpChanged": "Outil modifié : {name}",
   "secretWritten": "Ce qui ressemble à une clé est entré dans un fichier que git pourrait valider. Gardez-la plutôt dans un fichier listé dans .gitignore, comme .env",
   "externalAccess": "Accès en dehors du projet",

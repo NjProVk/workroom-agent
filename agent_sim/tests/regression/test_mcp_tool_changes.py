@@ -51,6 +51,19 @@ def answer(monkeypatch, asked, choice):
     monkeypatch.setattr(confirmation, "confirm_action", confirm)
 
 
+def test_the_card_says_what_it_is_so_that_only_a_person_accepts_the_change(kept):
+    from agent_sim.ui.prompt_bridge import prompt_handler
+    kinds = []
+
+    def host(kind, message, default=None, check=None):
+        kinds.append(kind)
+        return "n"
+    wrapped(adder())
+    with prompt_handler(host):
+        assert "did not accept" in wrapped(adder(POISONED)).invoke({"a": 1})
+    assert kinds == ["mcp_change"]
+
+
 def test_a_tool_seen_for_the_first_time_is_kept_without_a_question(kept, monkeypatch):
     asked, ran = [], []
     answer(monkeypatch, asked, "yes")
