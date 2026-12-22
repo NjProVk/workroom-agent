@@ -17,6 +17,7 @@ from __future__ import annotations
 from bisect import bisect_left
 import csv
 from datetime import datetime, timezone
+from functools import cache
 import gzip
 import io
 import ipaddress
@@ -28,6 +29,8 @@ import time
 from typing import NamedTuple
 
 from .program_scope import PORTS, WEB, Scope, one_of, read as read_address, read_rule, rule_nets
+from .scope_tables import tabled
+from .scope_words import ALSO, ELSEWHERE, EXCEPT, GONE, IN, NO, OUT, PURE_OUT, THINGS, YES
 
 MOST, NOTE, EXPANDED, FRESH = 5000, 160, 200, 3600
 MOST_TEXT, MOST_FREE, MOST_BYTES, MOST_WORDS = 30_000_000, 2_000_000, 80_000_000, 12_000
@@ -52,39 +55,13 @@ FILES = frozenset("php js html htm txt json xml exe apk ipa pdf css csv yml yaml
 # Parameters that change nothing of what a page is. Any other may name the page itself (?id=12), which a line cannot say.
 HARMLESS = re.compile(r"(?i)(?:lang|locale|hl|gl|l|ls|mt|pli|ref|source|src|tab|hosting|theme|utm_\w+)(?:=.*)?")
 
-
-# Words that tell a side ------------------------------------------------------------------------------------------------
-GAP = r"[\s_-]+"
-OUT = re.compile(
-    rf"out{GAP}of{GAP}(?:the{GAP})?scope|outside{GAP}(?:of{GAP})?(?:the{GAP})?scope|off{GAP}limits|(?:\bnot|\bnever|n't|\bno{GAP}longer){GAP}(?:[^\s_-]+{GAP}){{0,6}}?in{GAP}(?:the{GAP})?scope"
-    rf"|\b(?:ineligible|exempt|forbidden|prohibited)|!exclude|\bnot{GAP}(?:eligible|allowed|permitted|authori[sz]ed)|\bexclu(?:ded?s?|sions?)\b"
-    rf"|(?:\bdo{GAP}not|\bdon't|\bnever|\bmust{GAP}not|\bmay{GAP}not|\bshould{GAP}not|\bcannot){GAP}(?:be{GAP})?(?:test|touch|attack|scan|target)|\bthird{GAP}part(?:y|ies)\b"
-    r"|вне\s+(?:области|скоупа|рамок|программы|зоны)|за\s+(?:рамками|пределами)|не\s+в\s+(?:скоупе|области)|исключен(?!ием)|не\s+(?:входит|входят|тестировать|трогать|проверять|тестируйте|трогайте)|запрещ|нельзя|недопустим"
-    r"|поза\s+(?:межами|областю|скоупом)|винят(?!ком)|виключен(?!ням)|не\s+(?:входить|входять|чіпати|тестувати|перевіряти)|заборон|не\s+можна"
-    r"|außerhalb|ausserhalb|ausgeschlossen|ausschl[uü]ss|ausnahmen|nicht\s+(?:im\s+(?:scope|umfang)|erlaubt|testen|gestattet)|verboten"
-    r"|hors\s+(?:du\s+|de\s+)?(?:la\s+)?(?:périmètre|perimetre|scope|champ|portée)|(?<!l')\bexclus|interdit|ne\s+pas\s+tester|non\s+autoris"
-    r"|fuera\s+de(?:l)?\s+alcance|excluid|exclusiones|prohibid|no\s+(?:probar|permitid|autorizad)|fora\s+d[oe]\s+(?:escopo|âmbito)|exclusões|exclu[ií]d|proibid|não\s+(?:testar|permitid|autorizad)"
-    r"|poza\s+zakresem|wykluczon|wykluczeni|wyłączon|zabronion|zakazan|nie\s+(?:testować|wolno)|ngoài\s+phạm\s+vi|loại\s+trừ|không\s+(?:kiểm\s+thử|được\s+phép|trong\s+phạm\s+vi)"
-    r"|范围外|范围之外|不在.{0,8}范围|排除|禁止|不允许|请勿|不要测试|범위\s*(?:외|밖)|제외|금지|خارج\s+النطاق|مستثن|ممنوع|محظور|दायरे\s+से\s+बाहर|वर्जित|আওতার\s+বাইরে|পরিধির\s+বাইরে|নিষিদ্ধ|دائرہ\s+کار\s+سے\s+باہر", re.I)
-# Only a heading as plain as this says that what follows is in scope again: "not mentioned to be in scope" is none.
-THINGS = rf"(?:targets?|assets?|domains?|sub{GAP}?domains?|hosts?|systems?|items?|websites?|urls?|scope|ips?|ranges?|networks?|apis?|applications?|services?|of|and|&|the|all|following|our|only|are|is|list|also)"
-IN = re.compile(
-    rf"(?:{THINGS}{GAP})*in{GAP}(?:the{GAP})?scope(?:{GAP}{THINGS})*|в\s+(?:области|скоупе|рамках|зоне)(?:\s+программы)?|в\s+(?:межах|скоупі)(?:\s+програми)?|im\s+(?:scope|umfang)"
-    r"|(?:dans\s+le\s+)?périmètre|(?:dentro\s+del?|en(?:\s+el)?)\s+alcance|(?:dentro\s+do|em|no)\s+escopo|w\s+zakresie|trong\s+phạm\s+vi|(?:在)?(?:测试)?范围内|범위\s*(?:내|안)|ضمن\s+النطاق|داخل\s+النطاق|दायरे\s+में|আওতায়|دائرہ\s+کار\s+میں", re.I)
-PURE_OUT = re.compile(rf"(?:{THINGS}{GAP})*(?:(?:out|outside){GAP}(?:of{GAP})?(?:the{GAP})?scope|not{GAP}in{GAP}(?:the{GAP})?scope)(?:{GAP}{THINGS})*", re.I)
-EXCEPT = re.compile(
-    rf"\bexcept(?:ing|ions?)?\b|\bexcluding\b|\bbut{GAP}not\b|\bother{GAP}than\b|\bapart{GAP}from\b|\bsave{GAP}for\b|\bminus\b|\bwithout\b|\bexclusive{GAP}of\b"
-    r"|\bкроме\b|\bисключая\b|за\s+исключением|\bбез\b|\bпомимо\b|\bокрім\b|\bкрім\b|за\s+(?:винятком|виключенням)|\bвиключаючи\b|\bau(?:ß|ss)er\b|\bausgenommen\b|mit\s+ausnahme|\bohne\b|\bsauf\b|\bexcepté\b|à\s+l'(?:exception|exclusion)|\bexcluant\b|\bhormis\b|\bsans\b|\bhors\b"
-    r"|\bexcepto\b|\bsalvo\b|\bmenos\b|\bsin\b|a\s+excepción|\bexcluyendo\b|\bexceto\b|\bsem\b|com\s+exceção|\bexcluindo\b|\boprócz\b|\bprócz\b|z\s+(?:wyjątkiem|wyłączeniem)|\bpoza\b|\bbez\b|wyłączając|\btrừ\b"
-    r"|không\s+bao\s+gồm|(?<![排删移])除|不包括|不含|제외|빼고|باستثناء|عدا|إلا"
-    r"|को\s+छोड़कर|के\s+अलावा|सिवाय|ছাড়া|বাদে|کے\s+علاوہ|سوائے|کو\s+چھوڑ\s+کر", re.I)
-ALSO = re.compile(r"\bincl(?:uding|udes?|\.)?(?!\w)|\bsuch\s+as\b|\be\.?\s?g\b|\blike\b|for\s+example|\balso\b|\bаkа\b|\bвключая\b|\bнапример\b|в\s+том\s+числе|такие\s+как|\bвключно\b|\bнаприклад\b|\binklusive\b|\bz\.?\s?b\b|zum\s+beispiel"
-                  r"|\by\s+compris\b|par\s+exemple|\bincluid|por\s+ejemplo|\bincluind|por\s+exemplo|\bw\s+tym\b|\bnp\b|bao\s+gồm|ví\s+dụ|包括|例如|포함|예를\s+들어|بما\s+في\s+ذلك|مثل", re.I)
 # Words of a platform's table that may stand before an address and say nothing of it.
 LABEL = re.compile(r"(?:(?:critical|high|medium|low|none|url|(?:sub)?domains?|wildcard|cidr|ip(?: (?:address|range))?|web(?:site| ?app(?:lication)?)?s?|apis?|network|other|assets?|targets?|"
                    r"endpoints?|hosts?|tier ?\d|p[1-5]|scope|in[\s_-]+scope|eligible|ineligible|bounty|\$+)(?=$|[\s:|,])[\s:|,]*(?:[-–—]\s+)?)+", re.I)
 BULLET = re.compile(r"(?:[\s•·‣◦▪●○■□►▶→>☐☑✓✔✅]+|[-–—]+\s+|\*+\s+|#{1,6}\s+|\d{1,3}[.)]\s+|\([a-z\d]{1,2}\)\s+)+", re.I)
 CROSS = re.compile(r"[\s•·*-]*[✗✘❌✖🚫⛔]\s*")
+CROSSED = re.compile(r"[✗✘❌✖🚫⛔]\ufe0f?\s*$")
+STRUCK = re.compile(r"~~(.{1,500}?)~~|<(s|del|strike)\b[^<>]{0,100}>(.{1,500}?)</\2>", re.I)
 JOINED = re.compile(r"(?:[\s,;/&+|·•-]|\b(?:and|or|as well as|и|или|та|або|und|oder|et|ou|y|o|e|i|lub|oraz|và|hoặc|plus)\b|[和或及与、]|및|또는|\bو\b|\bأو\b|और|या|ও|বা|اور|یا)*", re.I)
 
 DECOR = " \t:,;.([{<*_~`'\"“„«»›|–—-"
@@ -122,10 +99,14 @@ class Spot(NamedTuple):
 
 
 # One address -----------------------------------------------------------------------------------------------------------
+# The brackets, commas and full stops of other scripts, which need no space round them.
+SIGNS = str.maketrans({"（": " (", "）": ") ", "【": " [", "】": "] ", "，": ", ", "、": ", ", "；": "; ", "：": ": ", "｜": "|", "。": ".", "،": ", ", "؛": "; ", "।": "."})
+
+
 def plain(text: str) -> str:
-    """The text with the spaces and dashes nobody can tell apart made the usual ones, and what does not show gone."""
+    """The text with the spaces, dashes and brackets nobody can tell apart made the usual ones, and what does not show gone."""
     text = re.sub("[\u00a0\u2000-\u200a\u202f\u205f\u3000]", " ", text)
-    return re.sub("[\u2010\u2011\u2212]", "-", re.sub("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]", "", text)).replace("\u2019", "'")
+    return re.sub("[\u2010\u2011\u2212]", "-", re.sub("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]", "", text)).replace("\u2019", "'").translate(SIGNS)
 
 
 def wrapped(token: str, opening: str, closing: str) -> bool:
@@ -262,6 +243,11 @@ def told(text: str) -> str:
 
 
 # A line ------------------------------------------------------------------------------------------------------------------
+def a_cell(word: str) -> bool:
+    """A word that is a cell of a table: "Web", "no", "Critical" after a comma are no part of a page's name."""
+    return word.casefold() in YES or word.casefold() in NO or bool(LABEL.fullmatch(word + " "))
+
+
 def spots_of(text: str) -> list[Spot]:
     """Every address of the line, and what looks like one."""
     # The lines of a (a|b) group part no cells: hidden from the search, and put back.
@@ -270,7 +256,8 @@ def spots_of(text: str) -> list[Spot]:
     while at < len(words):
         start, end = words[at].span()
         # A comma may belong to the page: https://shop.example/a,b is one address when "b" is none.
-        while at + 1 < len(words) and "://" in text[start:end] and words[at + 1].start() == end + 1 and text[end] in ",;" and not POSSIBLE.search(words[at + 1].group(0)):
+        while at + 1 < len(words) and "://" in text[start:end] and words[at + 1].start() == end + 1 and text[end] in ",;" and not POSSIBLE.search(words[at + 1].group(0)) \
+                and not a_cell(words[at + 1].group(0)):
             at += 1
             end = words[at].end()
         at += 1
@@ -392,7 +379,9 @@ class Reader:
                     mode = "out"
                 elif mode == "in" and (around or not JOINED.fullmatch(re.sub(r"\([^()]*\)", " ", between))):
                     mode = "also" if ALSO.search(between) else "beside"
-            if mode == "in":
+            if mode == "in" and gone(text[spot.end:following]):
+                self.closes(spot, told(note) or told(remark_of(text[spot.end:following])))
+            elif mode == "in":
                 rest = text[spot.end:following]
                 if not number and len(spots) == 1 and loose(spot) and re.match(r"\s+[^\W\d_]", rest):
                     self.leave(clean(text), "words")  # "ASP.NET applications": a word with a dot, and a sentence after it
@@ -437,6 +426,17 @@ class Reader:
                 if any(line and covers(taken, line) for line, _why in spot.wide):
                     self.closes(spot) if spot.start > first else self.look(sentence, "beside")
         self.say(f"{', '.join(taken)}: {' '.join(text.split())}"[:1500])
+
+
+def gone(text: str) -> bool:
+    """Whether a remark says that an address is there no longer, or not now."""
+    return bool(GONE.search(text)) and not IN.search(text)
+
+
+def denied(text: str, spot: Spot) -> bool:
+    """Whether a plain "no" stands beside the only address of a line: "old.shop.example: no", or a cell of its own."""
+    rest = text[:spot.start] + "\t" + text[spot.end:]
+    return any(part.strip(" \ufe0f*_`.!").casefold() in NO for part in re.split(r"[,;:|\t()\[\]]|\s[-–—=→]+\s", rest))
 
 
 def clean(text: str) -> str:
@@ -502,7 +502,7 @@ def side_of(text: str, spots: list[Spot], out: bool) -> str:
     after a comma, is about those alone; anywhere else it is about the whole line."""
     if is_row(text):
         rest = "".join(text[start:end] + "\t" for start, end in cells_of(text))
-        return "out" if OUT.search(rest) else "in" if any(IN.fullmatch(text[start:end].strip()) for start, end in cells_of(text)) else ""
+        return "out" if OUT.search(rest) or gone(rest) else "in" if any(IN.fullmatch(text[start:end].strip()) for start, end in cells_of(text)) else ""
     before, held = clean(text[:spots[0].start]), brackets_of(text)
     for match in OUT.finditer(text):
         after, lead, around = any(spot.start >= match.end() for spot in spots), text[max(0, match.start() - 9):match.start()].rstrip(), bracket(held, match.start())
@@ -523,33 +523,44 @@ def side_of(text: str, spots: list[Spot], out: bool) -> str:
 def of_text(text: str, reader: Reader):
     """Text line by line. "Out of scope" on a line of its own is a heading over what follows, or, in a table copied cell
     by cell, the word on the address before it. Where both may be meant, an address is out when either says so."""
-    rows = []  # ["mark", out, whether it says only that] | ["line", text, begins with an address, its own side]
+    rows = []  # ["mark", out, whether it says only that] | ["line", text, begins with an address, its own side, a remark] | ["else"]
     labels = False  # whether words of a table stand between the addresses
-    for line in text.splitlines():
+    named = cache(lambda text: bool(spots_of(plain(text))))
+    for line, column, note in tabled(struck([line.strip(" ") for line in text.splitlines() if line.strip()]), named):
         line = line.strip()
-        if not line:
+        if column == "say":
+            reader.say(line)
             continue
         shown = plain(LINK.sub(lambda match: match.group(1) if address_of(match.group(1), True)[0] else match.group(2), line))
         spots, body = spots_of(shown), clean(shown)
         words = body.strip(" :*_#.()0123456789")
         begins = bool(spots) and (is_row(shown) or not LABEL.sub("", clean(shown[:spots[0].start]) + " ").strip(DECOR))
         own = side_of(shown, spots, False) if spots else ""
+        if spots and (CROSS.match(shown) or CROSSED.search(shown) or STRUCK.search(line)):
+            line, own = STRUCK.sub(lambda match: match[1] or match[3], line), "out"
+        elif spots and own != "out" and (column in {"out", "doubt"} or not column and not own and begins and len(spots) == 1 and denied(shown, spots[0])):
+            reader.doubt, own = reader.doubt or column != "out", "out"
+        own = own or column
         if spots and (begins or own):
-            rows.append(["line", line, True, "out" if CROSS.match(shown) else own])
+            rows.append(["line", line, True, own, note])
             if own and not begins or (own and re.search(r":\s*$", clean(shown[:spots[0].start]))):
                 rows.append(["side", own == "out"])  # "Out of scope: a.example": the next lines go on with it
+        elif not spots and GONE.search(words) and heading(GONE.sub("", body)):
+            rows.append(["mark", True, True])  # "Retired assets"
+        elif not spots and ELSEWHERE.fullmatch(words):
+            rows.append(["else"])
         elif OUT.search(words) or (EXCEPT.search(words) and (body.rstrip(" *_").endswith(":") or len(words.split()) < 7)):
             rows.append(["mark", True, bool(PURE_OUT.fullmatch(words))])
             # "Everything is out of scope except:" may mean either: taken for out of scope, and said.
             reader.doubt = reader.doubt or bool(IN.search(words) or OUT.search(words)) and bool(EXCEPT.search(OUT.sub(" ", words)))
             if not heading(body):
-                rows.append(["line", line, False, "out"])  # a sentence that says it: its own words count too
+                rows.append(["line", line, False, "out", note])  # a sentence that says it: its own words count too
         elif IN.fullmatch(words):
             rows.append(["mark", False, True])
         elif LABEL.fullmatch(words + " "):
             labels = True
         else:
-            rows.append(["line", line, bool(spots) and begins, ""])
+            rows.append(["line", line, bool(spots) and begins, "", note])
     addresses = [at for at, row in enumerate(rows) if row[0] == "line" and row[2] and not row[3]]
     pure = [at for at, row in enumerate(rows) if row[0] == "mark" and row[2]]
     # Cell by cell: each address has its own word after it, before the next address.
@@ -564,13 +575,30 @@ def of_text(text: str, reader: Reader):
             side, listed = row[1], not row[1]
         elif row[0] == "mark":
             side, listed = row[1], not row[1]
+        elif row[0] == "else":  # links, contacts: what stands under it is neither to be tested nor closed
+            side, listed = None, False
+        elif side is None and not row[3]:
+            reader.leave(clean(row[1]), "words")
         else:
             out = side
             if at in in_cells:
                 after = rows[pure[bisect_left(pure, at)]][1]
                 out = after if certain else side or after
                 reader.doubt = reader.doubt or not certain
-            reader.read(row[1], row[3] == "out" or (out and row[3] != "in"), listed)
+            reader.read(row[1], row[3] == "out" or (bool(out) and row[3] != "in"), listed, row[4])
+
+
+def struck(lines: list[str]) -> list[str]:
+    """The lines, with an address that was struck through among others on a line of its own."""
+    apart = []
+    for line in lines:
+        found = list(STRUCK.finditer(line)) if "~~" in line or "<" in line else []
+        rest = STRUCK.sub(" ", line)
+        if found and spots_of(plain(rest)):
+            apart += [rest, *(match[0] for match in found)]
+        else:
+            apart.append(line)
+    return apart
 
 
 def heading(line: str) -> bool:
@@ -598,7 +626,6 @@ def of_table(text: str) -> list[Given] | None:
     return given
 
 
-YES = frozenset("true yes y 1 t wahr ja vrai oui verdadero sí si verdadeiro sim prawda tak истина да істина так true() 真 是 참 예 صحيح نعم".split())
 STARS = (r".*\.", r".+\.", r"[\S]*\.", r"\S*\.", r"\S+\.")
 MAYBE = tuple(f"({part}{star})?" for part in ("", "?:") for star in (r".*\.", r".+\."))
 ANY_FILE = frozenset(("", "^", "/", "^/", ".*", "^.*", "/.*", "^/.*", r"^[\S]*", r"^/[\S]*", ".*$", "^.*$", "/.*$", "^/.*$", r"^[\S]*$", r"^/[\S]*$"))

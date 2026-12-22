@@ -504,3 +504,104 @@ def test_all_but_one_out_of_scope_is_closed_and_said(line):
 def test_a_plain_word_leaves_no_doubt(line):
     assert not scope_import.read("api.shop.example\n" + line)["doubt"]
     assert scope_import.read("api.shop.example\nOut of scope\nEverything except www.shop.example")["doubt"]
+
+
+# Tables that say yes and no -------------------------------------------------------------------------------------------------
+def sides(text):
+    told = scope_import.read(text)
+    return lines(told["targets"]), lines(told["exclusions"]), told["doubt"]
+
+
+@pytest.mark.parametrize("text", [
+    "| Target | Type | In scope |\n|---|---|---|\n| app.shop.test | Web | Yes |\n| old.shop.test | Web | No |",
+    "| Asset | Eligible |\n|:--|:-:|\n| app.shop.test | Yes |\n| old.shop.test | No |",
+    "| Asset | In scope |\n|---|---|\n| app.shop.test | ✅ |\n| old.shop.test | ❌ |",
+    "Asset | In scope?\n--- | ---\napp.shop.test | ✓\nold.shop.test | ✗",
+    "Target\tType\tIn scope\napp.shop.test\tWeb\tYes\nold.shop.test\tWeb\tNo",
+    "target,type,in_scope\napp.shop.test,web,true\nold.shop.test,web,false",
+    "target,type,scope\napp.shop.test,web,in\nold.shop.test,web,out",
+    "Target;In scope\napp.shop.test;yes\nold.shop.test;no",
+    "Asset\tScope\napp.shop.test\tIn\nold.shop.test\tOut",
+    "| Asset | Status |\n|---|---|\n| app.shop.test | In scope |\n| old.shop.test | Out of scope |",
+    "| Host | Testing allowed |\n|---|---|\n| app.shop.test | yes |\n| old.shop.test | no |",
+    "| Host | Out of scope |\n|---|---|\n| app.shop.test | no |\n| old.shop.test | yes |",
+    "| Host | Excluded | Bounty |\n|---|---|---|\n| app.shop.test | | no |\n| old.shop.test | x | no |",
+    "In scope\tOut of scope\napp.shop.test\told.shop.test",
+    "| In scope | Out of scope |\n|---|---|\n| app.shop.test | old.shop.test |",
+    "| Адрес | В области |\n|---|---|\n| app.shop.test | да |\n| old.shop.test | нет |",
+    "| Ziel | Im Scope |\n|---|---|\n| app.shop.test | ja |\n| old.shop.test | nein |",
+    "| 资产 | 范围内 |\n|---|---|\n| app.shop.test | 是 |\n| old.shop.test | 否 |",
+    "Program notes\n\n| Asset | Eligible for submission | Eligible for bounty |\n|---|---|---|\n| app.shop.test | true | false |\n| old.shop.test | false | false |\n\nThank you!",
+    '"target","in_scope","notes"\n"app.shop.test","yes","the shop, all of it"\n"old.shop.test","no","the old one, retired"',
+])
+def test_a_column_that_says_yes_and_no_tells_the_side(text):
+    assert sides(text) == (["app.shop.test"], ["old.shop.test"], False)
+
+
+@pytest.mark.parametrize("text", [
+    "| Asset | Verified |\n|---|---|\n| app.shop.test | yes |\n| old.shop.test | no |",  # what of it? nobody can tell
+    "app.shop.test\tWeb\tYes\nold.shop.test\tWeb\tNo",
+    "app.shop.test: yes\nold.shop.test: no", "app.shop.test - yes\nold.shop.test - no", "app.shop.test (yes)\nold.shop.test (no)", "app.shop.test,web,true\nold.shop.test,web,false",
+    "| Asset | In scope |\n|---|---|\n| app.shop.test | x |\n| old.shop.test | |", "| Asset | In scope |\n|---|---|\n| app.shop.test | yes |\n| old.shop.test | ? |",
+    "| Asset | In scope |\n|---|---|\n| app.shop.test | yes |\n| old.shop.test | nope |", "| Asset | Out of scope |\n|---|---|\n| app.shop.test | no |\n| old.shop.test | yep |",
+    "https://app.shop.test/,Web,yes\nold.shop.test,Web,no", "Asset\tIn scope\napp.shop.test\tx\nold.shop.test\t", "Asset\tIn scope\napp.shop.test\tx\nold.shop.test",
+])
+def test_a_no_that_may_be_about_anything_is_out_of_scope_and_said(text):
+    targets, out, doubt = sides(text)
+    assert [one.removeprefix("https://").rstrip("/") for one in targets] == ["app.shop.test"] and out == ["old.shop.test"] and doubt
+
+
+@pytest.mark.parametrize("text", [
+    "| Asset | Type | Bounty |\n|---|---|---|\n| app.shop.test | Web | Yes |\n| old.shop.test | Web | No |", "Asset\tAutomated scanning allowed\napp.shop.test\tyes\nold.shop.test\tno",
+    "| Asset | Login needed |\n|---|---|\n| app.shop.test | yes |\n| old.shop.test | no |", "app.shop.test - no rate limits\nold.shop.test - not our newest one",
+])
+def test_a_no_about_something_else_takes_nothing_out(text):
+    assert sides(text) == (["app.shop.test", "old.shop.test"], [], False)
+
+
+def test_a_column_of_exceptions_closes_what_it_names():
+    told = scope_import.read("| Asset | Exclusions |\n|---|---|\n| *.shop.test | admin.shop.test, /blog |\n| pay.test | |")
+    assert lines(told["targets"]) == ["*.shop.test", "pay.test"] and lines(told["exclusions"]) == ["admin.shop.test"] and "/blog" in str(told["words"])
+
+
+def test_text_after_a_table_goes_on_as_before():
+    assert sides("## In scope\n| Asset | Type |\n|---|---|\n| app.shop.test | Web |\n\n## Out of scope\n| Asset | Type |\n|---|---|\n| old.shop.test | Web |\nDenial of service") == (["app.shop.test"], ["old.shop.test"], False)
+    assert sides("| Asset | In scope |\n|---|---|\n| app.shop.test | yes |\n\nOut of scope\n- old.shop.test") == (["app.shop.test"], ["old.shop.test"], False)
+
+
+@pytest.mark.parametrize("line", [
+    "- ~~old.shop.test~~", "~~https://old.shop.test/~~ - closed", "old.shop.test ❌", "old.shop.test (retired, please leave it alone)", "old.shop.test - removed from the program in 2025", "old.shop.test (paused)",
+    "old.shop.test – decommissioned", "old.shop.test (deprecated)", "old.shop.test - leave it alone, please", "old.shop.test (удалён из программы)", "old.shop.test — приостановлен", "old.shop.test (abgeschaltet)",
+    "old.shop.test (retiré du programme)", "old.shop.test (suspendido)", "old.shop.test（已下线）", "old.shop.test (no longer ours)",
+])
+def test_what_is_struck_through_or_gone_is_no_target(line):
+    targets, out, _doubt = sides(f"In scope\napp.shop.test\n{line}")
+    assert targets == ["app.shop.test"] and [one.removeprefix("https://").rstrip("/") for one in out] == ["old.shop.test"]
+
+
+@pytest.mark.parametrize("line", ["new.shop.test (deprecated, but still in scope)", "new.shop.test - удалённый доступ сотрудников", "new.shop.test - the page for removed items"])
+def test_a_word_that_only_sounds_like_it_takes_nothing_out(line):
+    assert sides(f"In scope\napp.shop.test\n{line}")[0] == ["app.shop.test", "new.shop.test"]
+
+
+@pytest.mark.parametrize("heading", ["Known issues", "Useful links", "References:", "## Resources", "Contact us", "Safe harbor", "Disclosure policy", "Hall of fame", "Полезные ссылки", "Контакты", "Links utiles"])
+def test_an_address_under_a_heading_of_something_else_is_no_target(heading):
+    told = scope_import.read(f"In scope\napp.shop.test\n{heading}\nhttps://docs.vendor.test/api\nOut of scope\nold.shop.test")
+    assert lines(told["targets"]) == ["app.shop.test"] and lines(told["exclusions"]) == ["old.shop.test"] and "docs.vendor.test" in str(told["left"])
+
+
+def test_the_commas_and_brackets_of_other_scripts_part_addresses_too():
+    assert sides("测试范围\napp.shop.test，api.shop.test（主站）\n范围外：old.shop.test。") == (["app.shop.test", "api.shop.test"], ["old.shop.test"], False)
+    assert sides("ضمن النطاق\napp.shop.test، api.shop.test\nخارج النطاق\nold.shop.test؛") == (["app.shop.test", "api.shop.test"], ["old.shop.test"], False)
+
+
+@pytest.mark.parametrize("yes, no", [("yes", "no"), ("sí", "no"), ("sim", "não"), ("oui", "non"), ("ja", "nein"), ("tak", "nie"), ("да", "нет"), ("так", "ні"), ("có", "không"), ("是", "否"), ("예", "아니오"), ("نعم", "لا"), ("हाँ", "नहीं"), ("হ্যাঁ", "না"), ("ہاں", "نہیں"),
+                                      ("true", "false"), ("Y", "N"), ("1", "0"), ("✔️", "✖️")])
+def test_yes_and_no_in_every_language_of_the_app(yes, no):
+    for table_ in (f"Asset\tIn scope\napp.shop.test\t{yes}\nold.shop.test\t{no}", f"Asset,Eligible,Bounty\napp.shop.test,{yes},{no}\nold.shop.test,{no},{no}", f"| Asset | Out of scope |\n|---|---|\n| app.shop.test | {no} |\n| old.shop.test | {yes} |"):
+        assert sides(table_) == (["app.shop.test"], ["old.shop.test"], False), table_
+
+
+def test_what_a_column_says_beside_yes_is_told():
+    told = scope_import.read("| Asset | Scope |\n|---|---|\n| app.shop.test | only the login page |\n| api.shop.test | yes, all of it |")
+    assert [(row["rule"], row["note"]) for row in told["targets"]] == [("app.shop.test", "only the login page"), ("api.shop.test", "")]

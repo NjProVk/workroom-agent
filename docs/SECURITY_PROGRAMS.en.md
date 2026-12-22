@@ -55,7 +55,8 @@ servers there.
 
 **Take from a file or a list** fills the form from what the platform gives:
 
-- text copied from the program's page (a heading such as “Out of scope” starts the exclusions);
+- text copied from the program's page: a heading such as “Out of scope” starts the exclusions, and in a
+  table the columns tell the side (“In scope: no”, “Eligible: ❌”, or a column for each side);
 - HackerOne's CSV table, or a Burp Suite project file with a target scope;
 - a program found by its name in the open lists of
   [bounty-targets-data](https://github.com/arkadiyt/bounty-targets-data) (HackerOne, Bugcrowd, Intigriti,
@@ -69,8 +70,9 @@ into **What is not allowed**. If an exclusion closes one of the targets, the pag
 
 Two things ask for your eyes. **Look at these yourself** lists what is out of scope and fits no line
 exactly, such as a page told apart only by its parameters: nothing in the program will hold it. And when
-the text leaves it unclear on which side an address stands, it is taken as an exclusion, and the page says
-so.
+the text leaves it unclear on which side an address stands (a plain “no” beside it that may be about
+anything), it is taken as an exclusion, and the page says so. An address that is struck through, or said to
+be retired, removed or paused, is an exclusion too.
 
 ### Where the work goes from
 
@@ -95,7 +97,7 @@ reports, and the agent may connect to them over SSH.
 | the app's network server, reading pages | yes | yes | each request | yes |
 | browser | yes | http only | connections | http only |
 | commands and your MCP servers through the proxy | yes | http only | connections | http only |
-| commands past the proxy: `nmap`, `ping`, `ssh` | asks you | no | no | no |
+| commands and code past the proxy: `nmap`, `ping`, `ssh`, a socket, a folder of another computer | asks you | no | no | no |
 | commands on another device | by its text, asks | no | no | no |
 | an MCP server that sends by itself, the desktop | by the call | no | no | no |
 
@@ -103,6 +105,11 @@ The chats of a program go out through ports of the app's own, whether or not you
 not look inside https and does not replace certificates, so for a browser or a command it sees the host
 and the port, not the page. A command that goes past the proxy, and any command with a target on another
 device, asks you with the targets named on the card, full access or not.
+
+What goes past the proxy is read in the command itself: a scanner or a console client by whatever path or
+variable it is called, code that opens a connection, starts a browser or runs such a command
+(`socket`, `aiohttp`, `paramiko`, PowerShell's `TcpClient`), and on Windows a path such as
+`\\server\share`, in a file tool as well. An address outside the program is refused there too.
 
 There is no firm guarantee for a program that ignores the proxy and whose name the app does not know. If
 you need one, run the work in a virtual machine whose network only lets the targets through.
