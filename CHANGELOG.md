@@ -53,6 +53,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 - “Answer again” and “Edit and send again” send the message's pictures and files too.
 - A planned retry goes on only with the answer that failed: a new message or Stop calls it off, and
   its notice has a button to cancel it.
+- Saving settings, whatever was changed in them, no longer replaces the open chat's permission mode and
+  model with the app-wide ones: a chat with full access went back to asking, and a chat that asks could
+  get full access without a word. A profile, an import and a new chat not begun yet follow the same
+  rule; a chat moved to another server no longer keeps the old server's model.
 - A message sent to a chat whose idle engine is just being closed is no longer lost.
 - The message box is emptied at Enter, so what is typed right after stays; a message that could not
   be sent comes back in front of it.

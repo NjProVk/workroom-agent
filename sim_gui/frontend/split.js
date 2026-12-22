@@ -125,7 +125,7 @@ window.SplitView = (function splitView() {
       try {
         // Sent from the pane: the open chat stays the one in front.
         const sent = await engineRpc("send", { id, text, split: true, model: chatModel(chat),
-          permission_mode: chat.options?.permission_mode || state.permission });
+          permission_mode: chat.options?.permission_mode || state.settings.permission_mode }); // never the open chat's
         if (sent) receive(sent);
         else back();
       } catch (error) {

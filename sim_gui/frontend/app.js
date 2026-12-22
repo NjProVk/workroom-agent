@@ -1305,7 +1305,7 @@
   /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
      and an open Settings dialog shows them. */
   function applySettings(settings) {
-    state.settings = settings;
+    takeSettings(settings);
     if (state.settingsDraft) state.settingsDraft = draftOf(settings);
     applyTheme();
     translateStatic();
@@ -2143,6 +2143,20 @@
     const local = (url) => /^https?:\/\/(localhost|127\.|\[::1\])/i.test(String(url || ""));
     const same = !before || before === host || originOf(before) === originOf(host) || (local(before) && local(host));
     return (same && !options.fallback_profile && options.model) || main;
+  }
+
+  /* New settings, however they came (saved here, a profile, an import, a switch flipped elsewhere). The
+     app-wide mode and model are for new chats: the open chat keeps its own, or a save of the theme alone
+     would quietly give full access to a chat that asks. A chat not begun yet keeps what was chosen in
+     it, and takes an app-wide one only when that very setting changed. */
+  function takeSettings(settings) {
+    const before = state.settings, own = state.current?.options || {};
+    const model = state.current ? chatModel(state.current) : before.model || "";
+    state.settings = settings;
+    const moved = before.ollama_host !== settings.ollama_host; // a server knows its own models only
+    if (state.current ? moved || state.model === model : moved || before.model !== settings.model)
+      state.model = state.current ? chatModel(state.current) : settings.model || "";
+    if (!own.permission_mode && before.permission_mode !== settings.permission_mode) state.permission = settings.permission_mode;
   }
 
   /* What was typed while another chat was being opened (before: the message's text at its start). */
@@ -5037,10 +5051,8 @@
     if (button) button.disabled = true;
     try {
       const previousHost = state.settings.ollama_host;
-      state.settings = await rpc("save_settings", state.settingsDraft);
+      takeSettings(await rpc("save_settings", state.settingsDraft));
       if (previousHost !== state.settings.ollama_host) state.models = [];
-      state.model = state.settings.model;
-      state.permission = state.settings.permission_mode;
       state.settingsDraft = draftOf(state.settings);
       state.settingsTouched = false; // saved: nothing left to lose
       phonePage.reset(); // its server was started, stopped or moved by what was saved
@@ -6689,7 +6701,8 @@
       }
     } else if (event.type === "settings") {
       const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
-      state.settings = event.payload;
+      takeSettings(event.payload);
+      renderComposer();
       applyTheme();
       relabel();
       translateStatic();
