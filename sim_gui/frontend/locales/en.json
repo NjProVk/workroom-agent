@@ -3448,8 +3448,15 @@
   "bountyTakeAdded": "Added to the form. Look it over and save the program.",
   "bountyError_programListAway": "Could not reach github.com.",
   "bountyError_programListAnswer": "github.com gave an answer that cannot be read. Try again later.",
-  "bountyError_programImportLarge": "The file is larger than 30 MB.",
+  "bountyError_programImportLarge": "The file is too large: a table up to 30 MB, a text up to 2 MB.",
   "bountyHide": "Hide the targets from a cloud model",
   "bountyHideHelp": "A model on someone else's server sees placeholders instead of the addresses of targets and exclusions, while the tools get the real ones. Pictures of pages and names without an address cannot be hidden this way.",
-  "bountyHidden": "A cloud model sees placeholders instead of the targets' addresses"
+  "bountyHidden": "A cloud model sees placeholders instead of the targets' addresses",
+  "bountyTakeWatch": "Look at these yourself",
+  "bountyTakeWatchHelp": "They are out of the program's scope, or may be, and no line says it exactly.",
+  "bountyTakeDoubt": "It is not quite clear what is in scope and what is not. Where in doubt, an address was taken as an exclusion: look over the lists.",
+  "bountyTakeWhy_beside": "stands beside a target, and nothing says why",
+  "bountyTakeWhy_sentence": "named in a sentence, and would close a target",
+  "bountyTakeWhy_long": "too long",
+  "bountyError_programImportBroken": "The table is damaged: a quotation mark is left open somewhere. Download it again."
 }

@@ -3538,8 +3538,15 @@
   "bountyTakeAdded": "Adicionado ao formulário. Confira e salve o programa.",
   "bountyError_programListAway": "Não foi possível conectar ao github.com.",
   "bountyError_programListAnswer": "Não foi possível ler a resposta do github.com. Tente mais tarde.",
-  "bountyError_programImportLarge": "O arquivo tem mais de 30 MB.",
+  "bountyError_programImportLarge": "O arquivo é grande demais: tabela até 30 MB, texto até 2 MB.",
   "bountyHide": "Ocultar os alvos de um modelo na nuvem",
   "bountyHideHelp": "Um modelo em um servidor de terceiros vê marcadores no lugar dos endereços de alvos e exclusões, enquanto as ferramentas recebem os reais. Imagens de páginas e nomes sem endereço não podem ser ocultados assim.",
-  "bountyHidden": "Um modelo na nuvem vê marcadores no lugar dos endereços dos alvos"
+  "bountyHidden": "Um modelo na nuvem vê marcadores no lugar dos endereços dos alvos",
+  "bountyTakeWatch": "Confira você mesmo",
+  "bountyTakeWatchHelp": "Está fora do escopo do programa, ou pode estar, e nenhuma linha diz isso com exatidão.",
+  "bountyTakeDoubt": "Não está bem claro o que está no escopo e o que não está. Os endereços duvidosos foram tomados como exclusões: confira as listas.",
+  "bountyTakeWhy_beside": "aparece ao lado de um alvo, sem dizer por quê",
+  "bountyTakeWhy_sentence": "citado em uma frase e fecharia um alvo",
+  "bountyTakeWhy_long": "longo demais",
+  "bountyError_programImportBroken": "A tabela está danificada: há aspas sem fechar em algum lugar. Baixe-a de novo."
 }

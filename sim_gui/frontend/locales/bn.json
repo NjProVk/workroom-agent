@@ -2709,7 +2709,7 @@
   "schemeHeld": "লক্ষ্যে আবার অনুরোধ পাঠানো যাওয়া পর্যন্ত ওয়ার্কফ্লো অপেক্ষা করছে",
   "schemeLoopOver": "লুপ শেষ হয়েছে",
   "schemeLoopRound": "পালা {number}",
-  "schemeLoop_repeated": "সব আবিষ্কার আবার ঘটানো গেছে",
+  "schemeLoop_repeated": "সব ত্রুটি আবার মিলেছে",
   "schemeLoop_quiet": "পরপর নতুন কিছু ছাড়া পালা: {limit}",
   "schemeLoop_rounds": "সব পালা শেষ: {limit}",
   "schemeLoop_minutes": "কাজের সময় শেষ, মিনিট: {limit}",
@@ -3517,8 +3517,15 @@
   "bountyTakeAdded": "ফর্মে যোগ করা হয়েছে। দেখে নিয়ে প্রোগ্রাম সংরক্ষণ করুন।",
   "bountyError_programListAway": "github.com-এ পৌঁছানো যায়নি।",
   "bountyError_programListAnswer": "github.com-এর উত্তর পড়া যায়নি। পরে আবার চেষ্টা করুন।",
-  "bountyError_programImportLarge": "ফাইলটি ৩০ MB-এর চেয়ে বড়।",
+  "bountyError_programImportLarge": "ফাইলটি খুব বড়: টেবিল ৩০ MB, লেখা ২ MB পর্যন্ত।",
   "bountyHide": "ক্লাউড মডেলের কাছ থেকে লক্ষ্য লুকান",
   "bountyHideHelp": "অন্যের সার্ভারের মডেল লক্ষ্য ও ব্যতিক্রমের ঠিকানার জায়গায় প্লেসহোল্ডার দেখে, আর টুলগুলো আসল ঠিকানা পায়। পৃষ্ঠার ছবি আর ঠিকানা ছাড়া নাম এভাবে লুকানো যায় না।",
-  "bountyHidden": "ক্লাউড মডেল লক্ষ্যের ঠিকানার জায়গায় প্লেসহোল্ডার দেখে"
+  "bountyHidden": "ক্লাউড মডেল লক্ষ্যের ঠিকানার জায়গায় প্লেসহোল্ডার দেখে",
+  "bountyTakeWatch": "নিজে দেখে নিন",
+  "bountyTakeWatchHelp": "এগুলো প্রোগ্রামের পরিধির বাইরে বা বাইরে হতে পারে, আর কোনো লাইন তা হুবহু বলে না।",
+  "bountyTakeDoubt": "কী পরিধির মধ্যে আর কী নয়, তা পুরোপুরি স্পষ্ট নয়। সন্দেহজনক ঠিকানা ব্যতিক্রম হিসেবে নেওয়া হয়েছে: তালিকাগুলো দেখে নিন।",
+  "bountyTakeWhy_beside": "লক্ষ্যের পাশে আছে, কারণ বলা নেই",
+  "bountyTakeWhy_sentence": "বাক্যে উল্লেখ আছে, একটি লক্ষ্য বন্ধ করে দেবে",
+  "bountyTakeWhy_long": "খুব দীর্ঘ",
+  "bountyError_programImportBroken": "টেবিলটি নষ্ট: কোথাও উদ্ধৃতি চিহ্ন বন্ধ হয়নি। আবার ডাউনলোড করুন।"
 }

@@ -12,9 +12,8 @@ window.FindingsPanel = (function findingsPanel() {
   const MILDEST = { "4.0": { AV: "N", AC: "L", AT: "N", PR: "N", UI: "N", VC: "N", VI: "N", VA: "N", SC: "N", SI: "N", SA: "N" }, "3.1": { AV: "N", AC: "L", PR: "N", UI: "N", S: "U", C: "N", I: "N", A: "N" } };
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, plural, listed, toast, ask, markup, markdown, popover, closePopover, clock, who, platform, project } = host;
+    const { state, rpc, t, escape, icon, plural, listed, dotted, filled: words, toast, ask, markup, markdown, popover, closePopover, clock, who, platform, project } = host;
     const view = { data: null, choices: null, asked: "", open: "", edit: null, version: "", evidence: "", shown: null, adding: null, more: false, target: null, turn: 0 };
-    const words = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
     const finding = (id) => (view.data?.rows || []).find((row) => row.id === id);
     const cap = (text) => text.charAt(0).toLocaleUpperCase(document.documentElement.lang || "en") + text.slice(1);
 
@@ -27,6 +26,13 @@ window.FindingsPanel = (function findingsPanel() {
       view.target = target;
       draw();
       if (!view.data || again) await load();
+    }
+    // The program of the chat switched on, off, or changed for another: what stands here is not its any more.
+    function follow(id) {
+      if (view.data && view.target?.isConnected && (view.data.program?.id || "") !== id) {
+        Object.assign(view, { edit: null, adding: null, open: "" });
+        load();
+      }
     }
     async function load() {
       const turn = ++view.turn, id = state.current?.id;
@@ -79,10 +85,10 @@ window.FindingsPanel = (function findingsPanel() {
       const open = view.open === row.id, score = row.score;
       const done = row.repeated === true ? t("findingRepeated") : row.repeated === false ? t("findingNotRepeated") : "";
       // By its number the agent speaks of it.
-      const facts = [score ? t("findingLevel_" + score.level) : t("findingNoScore"), ...(row.evidence.length ? [plural("findingEvidenceCount", row.evidence.length)] : []), row.id];
+      const facts = [score ? t("findingLevel_" + score.level) : t("findingNoScore"), row.evidence.length && plural("findingEvidenceCount", row.evidence.length), row.id];
       return `<button class="fd-item${open ? " open" : ""}" id="finding-${escape(row.id)}" data-action="finding-open" data-id="${escape(row.id)}" aria-expanded="${open}">` +
-        `<span class="fd-score ${score ? score.level : "none"}">${score ? score.score.toFixed(1) : "—"}</span><strong>${escape(row.title)}</strong>` +
-        `<small><span class="fd-state">${icon({ draft: "edit", confirmed: "check", sent: "arrow-up-right", closed: "lock" }[row.state])}${escape(listed([t("findingState_" + row.state), done]))}</span> · ${escape(facts.join(" · "))}</small></button>` +
+        `<span class="fd-score ${score ? score.level : "none"}">${score ? score.score.toFixed(1) : "—"}</span><strong dir="auto">${escape(row.title)}</strong>` +
+        `<small><span class="fd-state">${icon({ draft: "edit", confirmed: "check", sent: "arrow-up-right", closed: "lock" }[row.state])}${escape(listed([t("findingState_" + row.state), done]))}</span> · ${escape(dotted(facts))}</small></button>` +
         (open ? `<div class="fd-body" role="region" aria-labelledby="finding-${escape(row.id)}">${details(row)}</div>` : "");
     }
 
@@ -104,7 +110,7 @@ window.FindingsPanel = (function findingsPanel() {
         const whose = line.who === "user" ? t("findingYou") : listed([line.scheme && cap(words("schemeLoopRound", { number: line.round })), who(line.who)]);
         const said = t("findingWay_" + line.what.replace(" r", "R")), from = line.machine || (line.who === "user" ? "" : t("bountyHereShort"));
         return `<li class="${["repeated", "confirmed", "sent"].includes(line.what) ? "on" : ""}"><b title="${escape(line.title || "")}">${escape(whose)}</b>` +
-          `<small><time datetime="${escape(line.at)}">${escape(clock(line.at))}</time> · ${escape([said, from, line.note].filter(Boolean).join(" · "))}</small></li>`;
+          `<small><bdi><time datetime="${escape(line.at)}">${escape(clock(line.at))}</time></bdi> · ${escape(dotted([said, from, line.note]))}</small></li>`;
       }).join("")}</ul>`;
     }
     function tags(row) {
@@ -151,7 +157,7 @@ window.FindingsPanel = (function findingsPanel() {
     function evidence(row) {
       const rows = row.evidence.map((entry) => {
         const open = view.evidence === entry.print, name = entry.title || t("findingEvidenceKind_" + (entry.kind || "text"));
-        const about = [clock(entry.at), entry.machine || (entry.who === "user" ? t("findingYou") : t("bountyHereShort"))].join(" · ");
+        const about = dotted([clock(entry.at), entry.machine || (entry.who === "user" ? t("findingYou") : t("bountyHereShort"))]);
         return `<div class="fd-proof"><button class="open" data-action="finding-evidence" data-id="${escape(row.id)}" data-print="${entry.print}" aria-expanded="${open}">${icon({ image: "image", har: "globe" }[entry.kind] || "code")}` +
           `<span>${escape(name)}<small>${escape(about)} · <code title="${entry.print}">sha256 ${entry.print.slice(0, 4)}…${entry.print.slice(-4)}</code></small></span></button>` +
           `<button class="icon-button small" data-action="finding-evidence-drop" data-id="${escape(row.id)}" data-print="${entry.print}" title="${escape(t("findingEvidenceDrop"))}" aria-label="${escape(t("findingEvidenceDrop") + ": " + name)}">${icon("trash")}</button></div>` +
@@ -356,6 +362,6 @@ window.FindingsPanel = (function findingsPanel() {
       }
       return true;
     }
-    return { mount, update, handle, load };
+    return { mount, update, follow, handle, load };
   } };
 })();

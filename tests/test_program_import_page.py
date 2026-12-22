@@ -2,6 +2,8 @@
 shown first, only "Add" puts it into the form, and only the form's own button keeps it."""
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from test_frontend import page  # noqa: F401 (fixture)
@@ -113,6 +115,40 @@ def test_an_exclusion_over_a_target_is_pointed_out(form):
     form.locator('#bounty-take-text').fill('api.dev.shop.test\nOut of scope\n*.dev.shop.test')
     form.locator('#bounty-take-read').click()
     expect(form.locator('#bounty-take-panel')).to_contain_text('*.dev.shop.test закрывает цель api.dev.shop.test')
+
+
+def test_what_no_line_can_say_is_shown_before_the_lists(form):
+    form.locator('#bounty-take-text').fill('pay.test\nOut of scope\nhttps://pay.test/?page=12\nblog.pay.test\nIn scope\nanything else')
+    form.locator('#bounty-take-read').click()
+    found = form.locator('#bounty-take-panel')
+    expect(found.locator('.bounty-watch')).to_contain_text('https://pay.test/?page=12')
+    expect(found.locator('.bounty-watch')).to_contain_text('не передать точно')
+
+
+def test_an_unclear_text_says_so_and_a_damaged_table_is_refused(form):
+    form.locator('#bounty-take-text').fill('pay.test\nOut of scope\nblog.pay.test\nIn scope\nXSS')
+    form.locator('#bounty-take-read').click()
+    expect(form.locator('#bounty-take-panel .notice-block')).to_contain_text('Не до конца ясно')
+    form.locator('[data-action="bounty-take-back"]').click()
+    form.locator('#bounty-take-text').fill('identifier,asset_type,instruction\npay.test,URL,"open\nold.test,URL,x')
+    form.locator('#bounty-take-read').click()
+    expect(form.locator('#bounty-take-panel [role="alert"]')).to_contain_text('не закрыта кавычка')
+
+
+def test_an_answer_for_a_form_that_was_left_goes_nowhere(tab, form, monkeypatch):  # noqa: F811
+    waits = threading.Event()
+    monkeypatch.setattr(scope_import, "listing", lambda platform, _folder: waits.wait(10) and LISTS[platform])
+    form.locator('#bounty-take-name').fill('shop')
+    form.locator('[data-action="bounty-take-find"]').click()
+    form.locator('[data-action="bounty-back"]').click()
+    tab.locator('.settings-confirm-box [data-confirm="yes"]').click()
+    form.locator('#bounty-new').click()
+    form.locator('#bounty-take').click()
+    expect(form.locator('#bounty-take-find')).to_be_enabled()
+    waits.set()
+    tab.wait_for_timeout(700)
+    expect(form.locator('.bounty-match')).to_have_count(0)
+    expect(form.locator('#bounty-take-find')).to_be_enabled()
 
 
 def test_the_targets_are_hidden_from_a_cloud_model_with_a_switch(tab, form):  # noqa: F811

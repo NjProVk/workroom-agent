@@ -3496,8 +3496,15 @@
   "bountyTakeAdded": "已添加到表单。请检查并保存计划。",
   "bountyError_programListAway": "无法连接 github.com。",
   "bountyError_programListAnswer": "无法读取 github.com 的响应，请稍后再试。",
-  "bountyError_programImportLarge": "文件超过 30 MB。",
+  "bountyError_programImportLarge": "文件太大：表格不超过 30 MB，文本不超过 2 MB。",
   "bountyHide": "对云端模型隐藏目标",
   "bountyHideHelp": "他人服务器上的模型看到的是占位符，而不是目标和排除项的地址；工具拿到的是真实地址。页面截图和不带地址的名称无法这样隐藏。",
-  "bountyHidden": "云端模型看到的是占位符，而不是目标地址"
+  "bountyHidden": "云端模型看到的是占位符，而不是目标地址",
+  "bountyTakeWatch": "请自行查看",
+  "bountyTakeWatchHelp": "这些内容在计划范围之外，或可能在范围之外，但没有哪一行能准确表达。",
+  "bountyTakeDoubt": "无法完全确定哪些在范围内、哪些不在。有疑问的地址已作为排除项：请检查列表。",
+  "bountyTakeWhy_beside": "出现在目标旁边，未说明原因",
+  "bountyTakeWhy_sentence": "在句子中提到，会关闭某个目标",
+  "bountyTakeWhy_long": "太长",
+  "bountyError_programImportBroken": "表格已损坏：某处引号没有闭合。请重新下载。"
 }

@@ -3559,8 +3559,15 @@
   "bountyTakeAdded": "Dodano do formularza. Sprawdź i zapisz program.",
   "bountyError_programListAway": "Nie udało się połączyć z github.com.",
   "bountyError_programListAnswer": "Nie udało się odczytać odpowiedzi github.com. Spróbuj później.",
-  "bountyError_programImportLarge": "Plik ma ponad 30 MB.",
+  "bountyError_programImportLarge": "Plik jest za duży: tabela do 30 MB, tekst do 2 MB.",
   "bountyHide": "Ukrywaj cele przed modelem w chmurze",
   "bountyHideHelp": "Model na cudzym serwerze widzi znaczniki zamiast adresów celów i wykluczeń, a narzędzia dostają prawdziwe. Zrzutów stron i nazw bez adresu nie da się tak ukryć.",
-  "bountyHidden": "Model w chmurze widzi znaczniki zamiast adresów celów"
+  "bountyHidden": "Model w chmurze widzi znaczniki zamiast adresów celów",
+  "bountyTakeWatch": "Sprawdź to samodzielnie",
+  "bountyTakeWatchHelp": "To jest poza zakresem programu albo może być, a żaden wiersz nie powie tego dokładnie.",
+  "bountyTakeDoubt": "Nie do końca wiadomo, co jest w zakresie programu, a co nie. Sporne adresy potraktowano jako wykluczenia: przejrzyj listy.",
+  "bountyTakeWhy_beside": "stoi obok celu, bez podanego powodu",
+  "bountyTakeWhy_sentence": "wymienione w zdaniu, zamknęłoby cel",
+  "bountyTakeWhy_long": "zbyt długie",
+  "bountyError_programImportBroken": "Tabela jest uszkodzona: gdzieś nie zamknięto cudzysłowu. Pobierz ją ponownie."
 }

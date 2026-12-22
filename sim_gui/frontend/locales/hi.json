@@ -2709,7 +2709,7 @@
   "schemeHeld": "वर्कफ़्लो तब तक रुका है जब तक लक्ष्य से फिर पूछा न जा सके",
   "schemeLoopOver": "लूप ख़त्म हुआ",
   "schemeLoopRound": "दौर {number}",
-  "schemeLoop_repeated": "सभी खोजें दोबारा साबित हुईं",
+  "schemeLoop_repeated": "सभी निष्कर्ष दोहराए गए",
   "schemeLoop_quiet": "लगातार बिना कुछ नया मिले दौर: {limit}",
   "schemeLoop_rounds": "सभी दौर पूरे हुए: {limit}",
   "schemeLoop_minutes": "काम का समय पूरा, मिनट: {limit}",
@@ -3517,8 +3517,15 @@
   "bountyTakeAdded": "फ़ॉर्म में जोड़ा गया। जाँचें और प्रोग्राम सहेजें।",
   "bountyError_programListAway": "github.com से संपर्क नहीं हो सका।",
   "bountyError_programListAnswer": "github.com का उत्तर पढ़ा नहीं जा सका। बाद में फिर कोशिश करें।",
-  "bountyError_programImportLarge": "फ़ाइल 30 MB से बड़ी है।",
+  "bountyError_programImportLarge": "फ़ाइल बहुत बड़ी है: तालिका 30 MB तक, पाठ 2 MB तक।",
   "bountyHide": "क्लाउड मॉडल से लक्ष्य छिपाएँ",
   "bountyHideHelp": "किसी और के सर्वर पर चलने वाले मॉडल को लक्ष्यों और अपवादों के पतों की जगह प्लेसहोल्डर दिखते हैं, जबकि टूल को असली पते मिलते हैं। पेज के चित्र और बिना पते वाले नाम इस तरह नहीं छिपाए जा सकते।",
-  "bountyHidden": "क्लाउड मॉडल को लक्ष्यों के पतों की जगह प्लेसहोल्डर दिखते हैं"
+  "bountyHidden": "क्लाउड मॉडल को लक्ष्यों के पतों की जगह प्लेसहोल्डर दिखते हैं",
+  "bountyTakeWatch": "इन्हें स्वयं देखें",
+  "bountyTakeWatchHelp": "ये प्रोग्राम के दायरे से बाहर हैं या हो सकते हैं, और कोई पंक्ति इसे ठीक-ठीक नहीं कहती।",
+  "bountyTakeDoubt": "पूरी तरह साफ़ नहीं कि क्या दायरे में है और क्या नहीं। संदिग्ध पते अपवाद के रूप में लिए गए हैं: सूचियाँ जाँच लें।",
+  "bountyTakeWhy_beside": "लक्ष्य के साथ लिखा है, कारण नहीं बताया",
+  "bountyTakeWhy_sentence": "वाक्य में आया है और एक लक्ष्य को बंद कर देगा",
+  "bountyTakeWhy_long": "बहुत लंबा",
+  "bountyError_programImportBroken": "तालिका ख़राब है: कहीं उद्धरण चिह्न बंद नहीं है। इसे फिर से डाउनलोड करें।"
 }

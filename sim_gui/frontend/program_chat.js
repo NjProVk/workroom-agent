@@ -7,9 +7,8 @@ window.ProgramChat = (function programChat() {
   const ADDED = new Set(["outside", "redirect"]); // what becomes readable once its host is a helper
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, plural, listed, popover, closePopover, toast, markup, openJournal, openProgram, reason } = host;
+    const { state, rpc, t, escape, icon, plural, listed, dotted, filled: words, popover, closePopover, toast, markup, openJournal, openProgram, reason } = host;
     const view = { key: "", whose: "", told: null, turn: 0, timer: 0 };
-    const words = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
     // `name` in a text is shown as code.
     const rich = (text) => escape(text).replace(/`([^`]+)`/g, "<code>$1</code>");
     const cap = (text) => text.charAt(0).toLocaleUpperCase(document.documentElement.lang || "en") + text.slice(1);
@@ -64,7 +63,7 @@ window.ProgramChat = (function programChat() {
         `<button class="menu-item" data-action="${action}" data-program="${escape(told.id)}" ${data}>${icon(glyph)}<span>${escape(label)}${small}</span></button>`;
       const setUp = item("program-setup", "settings", t("bountySetUp"));
       if (!told.id) return `<div class="program-card"><p class="wait">${icon("alert")}<span>${escape(t("bountyUnreadable"))}</span></p>${setUp}</div>`;
-      const facts = [plural("bountyTargetsCount", told.targets), ...(told.exclusions ? [plural("bountyExclusionsCount", told.exclusions)] : []), plural("bountyHelpersCount", told.helpers)].join(" · ");
+      const facts = dotted([plural("bountyTargetsCount", told.targets), told.exclusions && plural("bountyExclusionsCount", told.exclusions), plural("bountyHelpersCount", told.helpers)]);
       const part = told.part ? told.part.targets === null || told.part.targets === undefined ? "" : told.part.targets.length
         ? words("bountyPart", { targets: listed(told.part.targets) }) : t("bountyPartNone") : "";
       // Where the last call went out from, and where else the chat may work.
@@ -118,7 +117,7 @@ window.ProgramChat = (function programChat() {
       }
       return `${icon("close")}<strong>${escape(t("programRefused"))}: ${escape(plural("bountyAddressesCount", rows.length))}</strong>` +
         `<ul>${rows.slice(0, LISTED).map((row) => `<li><code>${escape(name(row))}</code>${times(row)}<span title="${escape(why(row).replaceAll("`", ""))}">${escape(short(row))}</span>${adds(row, "bountyAddHelperShort", chat)}</li>`).join("")}</ul>` +
-        `<div class="acts">${journal}<small>${escape([rows.length > LISTED ? words("bountyMoreRefused", { count: rows.length - LISTED }) : "", waits ? t("bountyAddHelperHelp") : ""].filter(Boolean).join(" · "))}</small></div>`;
+        `<div class="acts">${journal}<small>${escape(dotted([rows.length > LISTED && words("bountyMoreRefused", { count: rows.length - LISTED }), waits && t("bountyAddHelperHelp")]))}</small></div>`;
     }
 
     async function handle(action, data, button) {

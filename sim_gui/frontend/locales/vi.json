@@ -3496,8 +3496,15 @@
   "bountyTakeAdded": "Đã thêm vào biểu mẫu. Hãy xem lại và lưu chương trình.",
   "bountyError_programListAway": "Không kết nối được với github.com.",
   "bountyError_programListAnswer": "Không đọc được phản hồi của github.com. Hãy thử lại sau.",
-  "bountyError_programImportLarge": "Tệp lớn hơn 30 MB.",
+  "bountyError_programImportLarge": "Tệp quá lớn: bảng tối đa 30 MB, văn bản tối đa 2 MB.",
   "bountyHide": "Ẩn mục tiêu khỏi mô hình đám mây",
   "bountyHideHelp": "Mô hình trên máy chủ của người khác thấy chỗ giữ chỗ thay cho địa chỉ của mục tiêu và loại trừ, còn công cụ nhận địa chỉ thật. Không thể ẩn ảnh chụp trang và những tên không kèm địa chỉ theo cách này.",
-  "bountyHidden": "Mô hình đám mây thấy chỗ giữ chỗ thay cho địa chỉ mục tiêu"
+  "bountyHidden": "Mô hình đám mây thấy chỗ giữ chỗ thay cho địa chỉ mục tiêu",
+  "bountyTakeWatch": "Hãy tự xem lại",
+  "bountyTakeWatchHelp": "Những mục này nằm ngoài phạm vi chương trình hoặc có thể nằm ngoài, và không dòng nào diễn đạt được chính xác.",
+  "bountyTakeDoubt": "Chưa thật rõ cái gì trong phạm vi và cái gì không. Địa chỉ còn nghi ngờ được lấy làm loại trừ: hãy xem lại các danh sách.",
+  "bountyTakeWhy_beside": "đứng cạnh một mục tiêu, không nói lý do",
+  "bountyTakeWhy_sentence": "được nhắc trong một câu và sẽ đóng một mục tiêu",
+  "bountyTakeWhy_long": "quá dài",
+  "bountyError_programImportBroken": "Bảng bị hỏng: có dấu ngoặc kép chưa đóng. Hãy tải lại."
 }

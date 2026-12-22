@@ -12,16 +12,15 @@ window.ProgramsPage = (function programsPage() {
   const rulesOf = (text) => String(text || "").split("\n").map((line) => line.split("#")[0].trim()).filter(Boolean);
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, ask, plural, listed, openScheme, openTab, hasTab, stopRun } = host;
+    const { state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled: words, openScheme, openTab, hasTab, stopRun } = host;
     const view = { data: null, loading: false, error: "", tab: "programs", draft: null, wrong: null, tried: null, tryText: "", tryId: "",
       allHelpers: false, machine: "", log: null, timer: 0 };
     const root = () => document.getElementById("bounty-root");
-    const words = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
     // `name` in a text is shown as code.
     const rich = (text) => escape(text).replace(/`([^`]+)`/g, "<code>$1</code>");
     const platform = (key) => PLATFORMS[key] || t("bountyPlatform_" + key);
     const program = (id) => (view.data?.programs || []).find((row) => row.id === id);
-    const taking = ProgramImport.create({ rpc, t, escape, icon, toast, plural, listed, words, platform, select: (...given) => select(...given), clock: (at) => clock(at), reason: (wrong) => wrongWords(wrong) });
+    const taking = ProgramImport.create({ rpc, t, escape, icon, toast, plural, listed, dotted, words, platform, select: (...given) => select(...given), clock: (at) => clock(at), reason: (wrong) => wrongWords(wrong) });
 
     /* The page ------------------------------------------------------------------------------------ */
     function page(indexing) {
@@ -106,8 +105,8 @@ window.ProgramsPage = (function programsPage() {
     }
     function row(item) {
       const count = (key, rows) => escape(plural(key, rows.length)).replace(/^\S+/, "<b>$&</b>");
-      const facts = [count("bountyTargetsCount", item.targets), ...(item.exclusions.length ? [count("bountyExclusionsCount", item.exclusions)] : []),
-        count("bountyHelpersCount", item.helpers), escape(words("bountyPace", { rate: item.rate }))].join(" · ");
+      const facts = dotted([count("bountyTargetsCount", item.targets), item.exclusions.length && count("bountyExclusionsCount", item.exclusions),
+        count("bountyHelpersCount", item.helpers), escape(words("bountyPace", { rate: item.rate }))]);
       const from = listed([item.here && t("bountyHereShort"), ...item.machines.map((machine) => machine.name)]);
       return `<div class="channel-row bounty-row${item.enabled ? "" : " off"}"><span class="bounty-mark">${icon("target")}</span><div class="channel-main"><strong>${escape(item.name)}</strong>` +
         `<span class="channel-badge">${escape(platform(item.platform))}</span>` +
@@ -320,7 +319,7 @@ window.ProgramsPage = (function programsPage() {
       const refused = item.result === "refused" || item.result === "the user refused";
       const note = item.note && item.result !== "refused" && item.note !== "errors" ? item.note + ": " : "";
       return `<tr role="row" class="${refused ? "refused" : ""}"><td role="cell" class="when"><time datetime="${escape(item.at)}">${escape(clock(item.at))}</time></td>` +
-        `<td role="cell" class="who" title="${escape(item.title || "")}">${escape(who(item.who))}<small>${escape([item.scheme ? words("schemeLoopRound", { number: item.round || 1 }) : "", item.tool].filter(Boolean).join(" · "))}</small></td>` +
+        `<td role="cell" class="who" title="${escape(item.title || "")}">${escape(who(item.who))}<small>${escape(dotted([item.scheme && words("schemeLoopRound", { number: item.round || 1 }), item.tool]))}</small></td>` +
         `<td role="cell" class="from">${item.machine ? `<span>${icon("monitor")}${escape(item.machine)}</span>` : escape(t("bountyHereShort"))}</td>` +
         `<td role="cell" class="where"><bdi dir="ltr">${item.method && item.method !== "CONNECT" ? `<i>${escape(item.method)}</i> ` : ""}${escape(note + (item.target || "—")).replace(/([^/:&;])\/(?=\w)/g, "$1/<wbr>")}</bdi></td>` +
         `<td role="cell" class="result"><span title="${escape(item.rule || "")}">${refused ? icon("close") : ""}${escape(result(item))}</span></td></tr>`;

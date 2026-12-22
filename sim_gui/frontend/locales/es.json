@@ -3538,8 +3538,15 @@
   "bountyTakeAdded": "Añadido al formulario. Revísalo y guarda el programa.",
   "bountyError_programListAway": "No se pudo conectar con github.com.",
   "bountyError_programListAnswer": "No se pudo leer la respuesta de github.com. Inténtalo más tarde.",
-  "bountyError_programImportLarge": "El archivo supera los 30 MB.",
+  "bountyError_programImportLarge": "El archivo es demasiado grande: tabla hasta 30 MB, texto hasta 2 MB.",
   "bountyHide": "Ocultar los objetivos a un modelo en la nube",
   "bountyHideHelp": "Un modelo en un servidor ajeno ve marcadores en lugar de las direcciones de objetivos y exclusiones, mientras que las herramientas reciben las reales. Las imágenes de páginas y los nombres sin dirección no se pueden ocultar así.",
-  "bountyHidden": "Un modelo en la nube ve marcadores en lugar de las direcciones de los objetivos"
+  "bountyHidden": "Un modelo en la nube ve marcadores en lugar de las direcciones de los objetivos",
+  "bountyTakeWatch": "Míralo tú",
+  "bountyTakeWatchHelp": "Está fuera del alcance del programa, o puede estarlo, y ninguna línea lo dice con exactitud.",
+  "bountyTakeDoubt": "No queda del todo claro qué está dentro del alcance y qué no. Las direcciones dudosas se tomaron como exclusiones: revisa las listas.",
+  "bountyTakeWhy_beside": "está junto a un objetivo, sin decir por qué",
+  "bountyTakeWhy_sentence": "se nombra en una frase y cerraría un objetivo",
+  "bountyTakeWhy_long": "demasiado largo",
+  "bountyError_programImportBroken": "La tabla está dañada: hay unas comillas sin cerrar. Descárgala de nuevo."
 }

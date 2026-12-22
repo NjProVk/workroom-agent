@@ -91,8 +91,15 @@
     const forms = t(key);
     return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
   }
-  // The parts of a list with the comma of the interface's language between them.
-  const listed = (parts) => parts.filter(Boolean).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  // A name, an address or a time inside a sentence read from right to left keeps its own order, and so does what
+  // stands around it: set apart by marks that do not show.
+  const apart = (part) => (["ar", "ur"].includes(state.settings.language) ? `\u2068${part}\u2069` : part);
+  // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
+  const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  const dotted = (parts) => parts.filter(Boolean).map(apart).join(" · ");
+  // A string with its {places} filled in; a number is written as the language writes it.
+  const filled = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
+    text.replaceAll(`{${name}}`, () => typeof value === "number" ? value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: 2 }) : apart(value ?? "")), t(key));
   const basename = (path) =>
     String(path || "")
       .replace(/[\\/]+$/, "")
@@ -1332,7 +1339,7 @@
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
-  const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, openTab: showSettingsTab,
+  const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
     hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
     // A scheme by its id, or a ready one: kept first, once the user has let this window go.
     openScheme: async (scheme) => {
@@ -1342,16 +1349,16 @@
       await schemesPage.open(id);
     }, stopRun: (run) => rpc("scheme_stop", { run }) });
   // The badge of a chat under a program, and the notices of what was not let through.
-  const programChat = ProgramChat.create({ state, rpc, t, escape, icon, plural, listed, toast, markup: Transcript.markup, popover: (anchor, html) => popover(anchor, html), closePopover,
+  const programChat = ProgramChat.create({ state, rpc, t, escape, icon, plural, listed, dotted, filled, toast, markup: Transcript.markup, popover: (anchor, html) => popover(anchor, html), closePopover,
     reason: programsPage.reason, platform: programsPage.platform, project: currentProject, changed: () => renderFindingsTab(),
     openJournal: async (program, chat, only) => { programsPage.openJournal(program, chat, only); await settingsModal("bounty"); },
     openProgram: async (program) => { if (program) programsPage.openProgram(program); await settingsModal("bounty"); } });
   // What a program's chats found: a tab of the side panel, only where the chat's folder has a program.
-  const findings = FindingsPanel.create({ state, rpc, t, escape, icon, plural, listed, toast, ask, markup: Transcript.markup, markdown: safeMarkdown, popover: (anchor, html) => popover(anchor, html), closePopover,
+  const findings = FindingsPanel.create({ state, rpc, t, escape, icon, plural, listed, dotted, filled, toast, ask, markup: Transcript.markup, markdown: safeMarkdown, popover: (anchor, html) => popover(anchor, html), closePopover,
     clock: programsPage.clock, who: programsPage.who, platform: programsPage.platform, project: currentProject });
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
-  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, closeModal: () => closeModal(),
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
     openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
     // A team helper that opened a browser: its chat, on the browser's tab.
@@ -2980,6 +2987,7 @@
     const button = $('.details-tabs [data-tab="findings"]'), told = programChat.told();
     button.hidden = !told?.id || isPinned("findings");
     $("#findings-count").textContent = told?.findings || 0;
+    findings.follow(told?.id || "");
     if (!state.details || state.tab !== "findings") return;
     if (told?.id) findings.mount($("#details-content"));
     else {

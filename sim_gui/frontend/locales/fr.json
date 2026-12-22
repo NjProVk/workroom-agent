@@ -2719,7 +2719,7 @@
   "schemeHeld": "Le schéma attend qu’une cible puisse être interrogée à nouveau",
   "schemeLoopOver": "La boucle est terminée",
   "schemeLoopRound": "tour {number}",
-  "schemeLoop_repeated": "toutes les trouvailles ont été reproduites",
+  "schemeLoop_repeated": "toutes les découvertes ont été reproduites",
   "schemeLoop_quiet": "tours de suite sans rien de nouveau : {limit}",
   "schemeLoop_rounds": "tous les tours sont utilisés : {limit}",
   "schemeLoop_minutes": "temps de travail écoulé, minutes : {limit}",
@@ -3538,8 +3538,15 @@
   "bountyTakeAdded": "Ajouté au formulaire. Vérifiez et enregistrez le programme.",
   "bountyError_programListAway": "Impossible de joindre github.com.",
   "bountyError_programListAnswer": "La réponse de github.com est illisible. Réessayez plus tard.",
-  "bountyError_programImportLarge": "Le fichier dépasse 30 Mo.",
+  "bountyError_programImportLarge": "Le fichier est trop volumineux : tableau jusqu’à 30 Mo, texte jusqu’à 2 Mo.",
   "bountyHide": "Masquer les cibles à un modèle dans le cloud",
   "bountyHideHelp": "Un modèle sur le serveur d’autrui voit des substituts à la place des adresses des cibles et des exclusions, tandis que les outils reçoivent les vraies. Les images de pages et les noms sans adresse ne peuvent pas être masqués ainsi.",
-  "bountyHidden": "Un modèle dans le cloud voit des substituts à la place des adresses des cibles"
+  "bountyHidden": "Un modèle dans le cloud voit des substituts à la place des adresses des cibles",
+  "bountyTakeWatch": "À vérifier vous-même",
+  "bountyTakeWatchHelp": "C’est hors du périmètre du programme, ou cela peut l’être, et aucune ligne ne le dit exactement.",
+  "bountyTakeDoubt": "On ne voit pas bien ce qui est dans le périmètre et ce qui ne l’est pas. Les adresses douteuses ont été prises comme exclusions : vérifiez les listes.",
+  "bountyTakeWhy_beside": "figure à côté d’une cible, sans raison donnée",
+  "bountyTakeWhy_sentence": "nommé dans une phrase, et fermerait une cible",
+  "bountyTakeWhy_long": "trop long",
+  "bountyError_programImportBroken": "Le tableau est endommagé : un guillemet n’est pas fermé quelque part. Téléchargez-le de nouveau."
 }

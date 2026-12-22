@@ -49,10 +49,9 @@ window.SchemeProgram = (function schemeProgram() {
   }
 
   return { loops, ready, readyFlow, READY: Object.keys(READY), create(host) {
-    const { rpc, t, escape, icon, plural, listed, markup, reconcile, touched, redraw, reason, openProgram } = host;
+    const { rpc, t, escape, icon, plural, listed, dotted, filled: words, markup, reconcile, touched, redraw, reason, openProgram } = host;
     // rules: what the program of the scheme's folder has (program_folder); places: a part's line -> where it lies in it
     const view = { rules: null, asked: "", places: {}, narrowing: "", typed: "", wrong: "", choosing: "" };
-    const words = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
     const on = () => !!view.rules?.id;
 
     /* The program of the scheme's folder: asked for when the window opens and when the folder, or a program, changes. */
@@ -84,8 +83,8 @@ window.SchemeProgram = (function schemeProgram() {
       const rules = view.rules;
       if (!rules) return "";
       if (!rules.id) return `<div class="scheme-band wrong" role="alert">${icon("alert")}<span>${escape(t("bountyUnreadable"))}</span></div>`;
-      const facts = [plural("bountyTargetsCount", rules.targets.length), ...(rules.exclusions ? [plural("bountyExclusionsCount", rules.exclusions)] : []),
-        `${words("bountyPace", { rate: rules.rate })}, ${t("bountyBandShared")}`].join(" · ");
+      const facts = dotted([plural("bountyTargetsCount", rules.targets.length), rules.exclusions && plural("bountyExclusionsCount", rules.exclusions),
+        listed([words("bountyPace", { rate: rules.rate }), t("bountyBandShared")])]);
       return `<div class="scheme-band${rules.trouble ? " wrong" : ""}">${icon(rules.trouble ? "alert" : "target")}<strong>${escape(words("bountyBand", { name: rules.name }))}</strong>` +
         `<span>${escape(rules.trouble ? words("bountyTrouble", { reason: reason(rules.trouble) }) : facts)}</span>` +
         `<button class="btn" data-action="scheme-program-open">${escape(t("bountyOpenProgram"))}</button></div>`;
@@ -243,7 +242,7 @@ window.SchemeProgram = (function schemeProgram() {
       const going = runs.filter(live), over = runs.filter((run) => !live(run)).slice(-5).reverse();
       const frames = new Map([...root.querySelectorAll(":scope > .scheme-live")].map((node) => [node.dataset.live, node]));
       const cut = (text) => (text.length > 60 ? text.slice(0, 59) + "…" : text);
-      const card = (run, glyph, status) => `<strong>${glyph ? icon(glyph) : ""}${escape(status)}</strong><span title="${escape(run.task)}">${escape(cut(run.task.split("\n")[0]))}</span><small>${escape(line(run, more))}</small>`;
+      const card = (run, glyph, status) => `<strong>${glyph ? icon(glyph) : ""}${escape(status)}</strong><span dir="auto" title="${escape(run.task)}">${escape(cut(run.task.split("\n")[0]))}</span><small>${escape(line(run, more))}</small>`;
       const nodes = going.map((run) => {
         const [kind, glyph, status] = run.waits ? ["ask", "shield", t("schemeRunStatus_waiting")] : run.hold ? ["wait", "clock", words("schemeHoldShort", { seconds: run.hold.seconds })]
           : ["go", "refresh", t("schemeRunStatus_" + run.status)];
@@ -270,7 +269,7 @@ window.SchemeProgram = (function schemeProgram() {
       const loop = run.loop || {};
       const round = loop.rounds || loop.round > 1 ? (live(run) && loop.rounds ? words("bountyRoundOf", { number: loop.round, rounds: loop.rounds }) : words("schemeLoopRound", { number: loop.round })) : "";
       const why = loop.why ? words("schemeLoop_" + loop.why, { limit: loop.limit }) : run.reason || "";
-      return run.team ? more(run) : [live(run) ? (run.asking ? `${t("schemeAskedBlock")}: ${run.asking}` : run.current_block) : why, round, plural("stepsCount", run.steps.length)].filter(Boolean).join(" · ");
+      return run.team ? more(run) : dotted([live(run) ? (run.asking ? `${t("schemeAskedBlock")}: ${run.asking}` : run.current_block) : why, round, plural("stepsCount", run.steps.length)]);
     }
 
     /* The buttons of its own; true when it was one of them. */

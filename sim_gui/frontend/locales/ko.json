@@ -2699,7 +2699,7 @@
   "schemeHeld": "대상에 다시 요청할 수 있을 때까지 워크플로가 기다립니다",
   "schemeLoopOver": "반복이 끝났습니다",
   "schemeLoopRound": "{number}회차",
-  "schemeLoop_repeated": "모든 발견이 재현되었습니다",
+  "schemeLoop_repeated": "모든 발견 사항이 재현되었습니다",
   "schemeLoop_quiet": "연속으로 새로운 것이 없던 회차: {limit}",
   "schemeLoop_rounds": "정해진 회차를 모두 사용함: {limit}",
   "schemeLoop_minutes": "작업 시간 종료(분): {limit}",
@@ -3496,8 +3496,15 @@
   "bountyTakeAdded": "양식에 추가했습니다. 확인하고 프로그램을 저장하세요.",
   "bountyError_programListAway": "github.com에 연결할 수 없습니다.",
   "bountyError_programListAnswer": "github.com의 응답을 읽을 수 없습니다. 나중에 다시 시도하세요.",
-  "bountyError_programImportLarge": "파일이 30MB보다 큽니다.",
+  "bountyError_programImportLarge": "파일이 너무 큽니다. 표는 30MB, 텍스트는 2MB까지입니다.",
   "bountyHide": "클라우드 모델에게 대상 숨기기",
   "bountyHideHelp": "다른 사람의 서버에 있는 모델은 대상과 제외 항목의 주소 대신 자리표시자를 보고, 도구는 실제 주소를 받습니다. 페이지 그림과 주소 없는 이름은 이렇게 숨길 수 없습니다.",
-  "bountyHidden": "클라우드 모델은 대상 주소 대신 자리표시자를 봅니다"
+  "bountyHidden": "클라우드 모델은 대상 주소 대신 자리표시자를 봅니다",
+  "bountyTakeWatch": "직접 확인하세요",
+  "bountyTakeWatchHelp": "프로그램 범위 밖이거나 범위 밖일 수 있지만, 한 줄로 정확히 적을 수 없는 항목입니다.",
+  "bountyTakeDoubt": "무엇이 범위 안이고 무엇이 밖인지 완전히 분명하지 않습니다. 애매한 주소는 제외 항목으로 넣었습니다. 목록을 확인하세요.",
+  "bountyTakeWhy_beside": "대상 옆에 있지만 이유가 적혀 있지 않음",
+  "bountyTakeWhy_sentence": "문장에 언급되어 있고 대상을 막게 됨",
+  "bountyTakeWhy_long": "너무 김",
+  "bountyError_programImportBroken": "표가 손상되었습니다. 어딘가에 닫히지 않은 따옴표가 있습니다. 다시 내려받으세요."
 }

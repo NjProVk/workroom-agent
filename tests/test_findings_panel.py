@@ -247,3 +247,14 @@ def test_a_finding_taken_away_meanwhile_is_said_to_be_gone(panel):
     panel.app.program_hub.findings(panel.here).remove("F2")
     panel.locator('[data-action="finding-evidence-save"]').click()
     expect(panel.locator('.panel-empty')).to_contain_text('Находок пока нет')
+
+
+def test_a_pinned_panel_follows_the_program_of_its_chat(panel):
+    panel.locator('#pin-panel').click()
+    expect(panel.locator('.pinned-column .fd-item')).to_have_count(2)
+    panel.app.program_hub.set_mode(False)
+    panel.evaluate("window.__fixture.send('programs', { on: false })")
+    expect(panel.locator('#pinned-right')).to_contain_text('нет программы')
+    panel.app.program_hub.set_mode(True)
+    panel.evaluate("window.__fixture.send('programs', { on: true })")
+    expect(panel.locator('.pinned-column .fd-item')).to_have_count(2)
