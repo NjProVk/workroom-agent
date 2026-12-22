@@ -51,7 +51,27 @@ def until(page, holds):  # noqa: F811
     raise AssertionError("it never came")
 
 
+def flows(field, value):  # noqa: F811
+    """Which way a field reads with this in it."""
+    field.fill(value)
+    return field.evaluate("(node) => getComputedStyle(node).direction")
+
+
 # Programs ------------------------------------------------------------------------------------------------------
+def test_words_read_their_own_way_and_addresses_from_left_to_right(tab):
+    tab.evaluate("() => { const f = window.__fixture; f.settings.language = 'ar'; f.send('settings', f.settings); }")
+    root = open_bounty(tab)
+    root.locator('#bounty-new').click()
+    arabic, latin = '\u0645\u062a\u062c\u0631 (1).', 'No load tests (1).'
+    for name in ('name', 'forbidden', 'contacts'):
+        field = root.locator(f'#bounty-{name}')
+        if name == 'contacts':
+            root.locator('.bounty-more summary').click()
+        assert (flows(field, arabic), flows(field, latin)) == ('rtl', 'ltr'), name
+    for name in ('link', 'headers', 'user_agent', 'targets', 'exclusions', 'addresses'):
+        assert flows(root.locator(f'#bounty-{name}'), 'https://shop.test/ (1).') == 'ltr' and flows(root.locator(f'#bounty-{name}'), arabic) == 'ltr', name
+
+
 def test_a_program_is_made_in_the_page_and_switched_on_with_the_users_word(tab):
     root = open_bounty(tab)
     expect(root).to_contain_text('Программ пока нет')

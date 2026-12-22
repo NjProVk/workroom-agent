@@ -21,7 +21,7 @@ window.ProgramImport = { create(host) {
       `<div><small id="bounty-take-text-help">${escape(t("bountyTakeTextHelp"))}</small></div></div>` +
       `<div class="channel-actions"><button class="btn" data-action="bounty-take-read" id="bounty-take-read"${off}>${escape(t("bountyTakeRead"))}</button><button class="btn" data-action="bounty-take-file" id="bounty-take-file"${off}>${icon("files")}${escape(t("bountyTakeFile"))}</button></div>` +
       `<div class="setting-field"><label for="bounty-take-name">${escape(t("bountyTakeName"))}</label><div class="bounty-try">` +
-      `<input id="bounty-take-name" data-take="name" value="${escape(view.name)}" spellcheck="false" autocomplete="off" aria-describedby="bounty-take-name-help" placeholder="${escape(t("bountyTakeNamePlaceholder"))}">` +
+      `<input id="bounty-take-name" dir="auto" data-take="name" value="${escape(view.name)}" spellcheck="false" autocomplete="off" aria-describedby="bounty-take-name-help" placeholder="${escape(t("bountyTakeNamePlaceholder"))}">` +
       select("bounty-take-platform", "data-take-platform", LISTS.map((key) => [key, platform(key)]), chosen, t("bountyPlatform")) +
       `<button class="btn" data-action="bounty-take-find" id="bounty-take-find"${off}>${escape(t(view.busy === "find" ? "loading" : "bountyTakeFind"))}</button></div><div><small id="bounty-take-name-help">${escape(t("bountyTakeNameHelp"))}</small></div></div>` +
       `<div role="status">${view.programs ? matches() : ""}</div>` + (view.problem ? `<p class="notice-block" role="alert">${escape(view.problem)}</p>` : "");

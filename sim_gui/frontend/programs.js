@@ -122,7 +122,7 @@ window.ProgramsPage = (function programsPage() {
     function tryPart() {
       const chosen = program(view.tryId) || view.data.programs[0];
       return `<h4 class="settings-subheading">${icon("search")}${escape(t("bountyTry"))}<small>${escape(t("bountyTryHelp"))}</small></h4>` +
-        `<div class="bounty-try"><input id="bounty-try" data-bounty-try value="${escape(view.tryText)}" placeholder="https://admin.example.com/login" spellcheck="false" aria-label="${escape(t("bountyTry"))}">` +
+        `<div class="bounty-try"><input id="bounty-try" dir="ltr" data-bounty-try value="${escape(view.tryText)}" placeholder="https://admin.example.com/login" spellcheck="false" aria-label="${escape(t("bountyTry"))}">` +
         select("bounty-try-program", "data-bounty-try-program", view.data.programs.map((item) => [item.id, item.name]), chosen.id, t("bountyPrograms")) +
         `<button class="btn" data-action="bounty-try">${escape(t("bountyTryButton"))}</button></div><div id="bounty-verdict" role="status">${verdict()}</div>`;
     }
@@ -154,9 +154,9 @@ window.ProgramsPage = (function programsPage() {
         `<input class="switch" type="checkbox" id="bounty-on" ${item ? `data-bounty-switch="${escape(item.id)}"` : 'data-bounty-field="enable"'}` +
         `${(item ? item.enabled : draft.enable) ? " checked" : ""} aria-label="${escape(t("channelEnabled"))}"></div>` +
         (item?.trouble ? `<p class="notice-block" role="alert">${escape(words("bountyTrouble", { reason: wrongWords(item.trouble) }))}</p>` : "") +
-        `<div class="bounty-two">${line("name", t("channelName"), draft.name, 'maxlength="120"')}` +
+        `<div class="bounty-two">${line("name", t("channelName"), draft.name, 'dir="auto" maxlength="120"')}` +
         field("platform", t("bountyPlatform"), select("bounty-platform", 'data-bounty-field="platform"', [...Object.keys(PLATFORMS), "own", "contract"].map((key) => [key, platform(key)]), draft.platform)) + `</div>` +
-        line("link", t("bountyLink"), draft.link, 'type="url" placeholder="https://hackerone.com/example" spellcheck="false"') + folders(draft) +
+        line("link", t("bountyLink"), draft.link, 'type="url" dir="ltr" placeholder="https://hackerone.com/example" spellcheck="false"') + folders(draft) +
         `<div class="bounty-head">${heading("target", "bountyMay")}${taking.opener()}</div>` + taking.panel(draft) +
         lines("targets", draft, 4, { aside: "count", help: "bountyTargetsHelp", placeholder: "example.com\n*.example.com   # …\n203.0.113.0/24" }) +
         lines("exclusions", draft, 2, { aside: "bountyExclusionsAside", help: "bountyExclusionsHelp", placeholder: "admin.example.com" }) + helpers(draft) +
@@ -169,14 +169,14 @@ window.ProgramsPage = (function programsPage() {
           t("bountyAutomationHelp_" + draft.automation)) +
         field("proxy", t("bountyProxy"), select("bounty-proxy", 'data-bounty-field="proxy"', [["", t("bountyProxyUsual")], ["direct", t("bountyProxyDirect")],
           ...view.data.proxies.map((one) => [one.id, one.name])], draft.proxy), t("bountyProxyHelp")) + `</div>` +
-        `<div class="bounty-two">` + area("headers", t("bountyHeaders"), draft.headers, 'rows="3" data-grows spellcheck="false" placeholder="X-Bug-Bounty: my-handle"', { help: t("bountyHeadersHelp") }) +
-        area("user_agent", "User-Agent", draft.user_agent, 'rows="3" spellcheck="false" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) … my-handle (bug bounty)"', { help: t("bountyAgentHelp") }) + `</div>` +
-        area("forbidden", t("bountyForbidden"), draft.forbidden, `rows="4" placeholder="${escape(t("bountyForbiddenPlaceholder"))}"`, { aside: t("bountyForbiddenAside") }) +
+        `<div class="bounty-two">` + area("headers", t("bountyHeaders"), draft.headers, 'rows="3" dir="ltr" data-grows spellcheck="false" placeholder="X-Bug-Bounty: my-handle"', { help: t("bountyHeadersHelp") }) +
+        area("user_agent", "User-Agent", draft.user_agent, 'rows="3" dir="ltr" spellcheck="false" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) … my-handle (bug bounty)"', { help: t("bountyAgentHelp") }) + `</div>` +
+        area("forbidden", t("bountyForbidden"), draft.forbidden, `rows="4" dir="auto" placeholder="${escape(t("bountyForbiddenPlaceholder"))}"`, { aside: t("bountyForbiddenAside") }) +
         `<label class="bounty-mode"><span><strong>${escape(t("bountyHide"))}</strong><small>${escape(t("bountyHideHelp"))}</small></span><input class="switch" type="checkbox" id="bounty-hide" data-bounty-field="hide_targets"${draft.hide_targets ? " checked" : ""}></label>` +
         `<details class="scheme-optional bounty-more"${draft.contacts || draft.safe_harbor !== "unknown" || draft.disclosure !== "unknown" ? " open" : ""}><summary>${icon("info")}${escape(t("bountyMore"))}<small>${escape(t("bountyMoreHelp"))}</small></summary>` +
         `<div class="bounty-two">` + ["safe_harbor", "disclosure"].map((key) => field(key, t("bounty_" + key), select("bounty-" + key, `data-bounty-field="${key}"`,
           ({ safe_harbor: ["unknown", "full", "partial", "none"], disclosure: ["unknown", "coordinated", "discretionary", "forbidden"] })[key].map((name) => [name, t(`bounty_${key}_${name}`)]), draft[key]))).join("") +
-        `</div>${area("contacts", t("bountyContacts"), draft.contacts, 'rows="2" spellcheck="false" placeholder="security@example.com"')}</details>` +
+        `</div>${area("contacts", t("bountyContacts"), draft.contacts, 'rows="2" dir="auto" spellcheck="false" placeholder="security@example.com"')}</details>` +
         (item ? `<section class="bounty-schemes">${heading("layers", "bountySchemes", "bountySchemesAside")}<div id="bounty-schemes">${schemeRows(item.id)}</div>${readyRows()}</section>` : "") +
         `<div class="channel-actions bounty-save"><button class="btn primary" data-action="bounty-save" id="bounty-save">${escape(t("bountySave"))}</button>` +
         `<button class="btn" data-action="bounty-cancel">${escape(t("cancel"))}</button><span class="connection-result error" id="bounty-problem" role="alert">${view.wrong && !view.wrong.where ? escape(wrongWords(view.wrong)) : ""}</span></div>`;
@@ -288,7 +288,7 @@ window.ProgramsPage = (function programsPage() {
         select("bounty-log-whose", 'data-bounty-log="whose"', whose, log.run ? "run:" + log.run : log.chat ? "chat:" + log.chat : "", t("bountyAllChats")) +
         (run && run.rounds > 1 ? select("bounty-log-round", 'data-bounty-log="round"', [["", t("bountyAllRounds")], ...Array.from({ length: run.rounds }, (_, index) => [String(index + 1), words("schemeLoopRound", { number: index + 1 })])], String(log.round), t("bountyAllRounds")) : "") +
         select("bounty-log-only", 'data-bounty-log="only"', [["", t("bountyAllLines")], ["refused", t("bountyOnlyRefused")], ["asked", t("bountyOnlyAsked")]], log.only, t("bountyAllLines")) +
-        `<input type="search" id="bounty-log-text" data-bounty-log="text" value="${escape(log.text)}" placeholder="${escape(t("bountyJournalFind"))}" aria-label="${escape(t("bountyJournalFind"))}"></div>` +
+        `<input type="search" id="bounty-log-text" dir="auto" data-bounty-log="text" value="${escape(log.text)}" placeholder="${escape(t("bountyJournalFind"))}" aria-label="${escape(t("bountyJournalFind"))}"></div>` +
         `<div id="bounty-log">${table(log)}</div>` + foot(log);
     }
     function table(log) {

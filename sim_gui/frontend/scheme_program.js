@@ -133,7 +133,7 @@ window.SchemeProgram = (function schemeProgram() {
       const rows = rules.targets.map((rule) => tick(`data-part-target="${escape(rule)}"`, rule, (part.targets || []).includes(rule)) + inside(rule)).join("") +
         own.filter((line) => !view.places[line]?.inside).map((line) => tick(`data-part-target="${escape(line)}"`, line, true, view.places[line]?.key ? gone : "", view.places[line]?.key ? "wrong" : "")).join("");
       const narrow = view.narrowing !== block.id ? `<button class="btn" data-action="scheme-part-narrow">${icon("plus")}${escape(t("bountyPartNarrower"))}</button>`
-        : `<div class="scheme-part-add"><input id="scheme-part-address" data-part-address value="${escape(view.typed)}" spellcheck="false" placeholder="api.example.com" aria-label="${escape(t("bountyPartNarrower"))}"${view.wrong ? ' aria-invalid="true" aria-describedby="scheme-part-wrong"' : ""}>` +
+        : `<div class="scheme-part-add"><input id="scheme-part-address" dir="ltr" data-part-address value="${escape(view.typed)}" spellcheck="false" placeholder="api.example.com" aria-label="${escape(t("bountyPartNarrower"))}"${view.wrong ? ' aria-invalid="true" aria-describedby="scheme-part-wrong"' : ""}>` +
           `<button class="btn" data-action="scheme-part-add" aria-label="${escape(t("bountyPartNarrower"))}">${icon("plus")}</button></div>` + (view.wrong ? `<small class="wrong" id="scheme-part-wrong" role="alert">${escape(view.wrong)}</small>` : "");
       const list = mode !== "chosen" ? "" : `<div class="scheme-part-list">${rows}</div>${part.targets.length ? "" : `<p class="notice-block">${escape(t("bountyPartEmpty"))}</p>`}${narrow}`;
       const chosen = (name) => part.machines === null || part.machines.some((one) => same(nameOf(one), name));

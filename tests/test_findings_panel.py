@@ -13,7 +13,7 @@ from sim_gui.finding_page import FindingPage
 from test_finding_page import ORDER, PICTURE
 from test_program_hub import app, program  # noqa: F401 (fixture)
 from test_program_page import ask  # noqa: F401 (fixture)
-from test_programs_page import open_chat, tab, talk, until  # noqa: F401 (fixture)
+from test_programs_page import flows, open_chat, tab, talk, until  # noqa: F401 (fixture)
 
 
 @pytest.fixture
@@ -258,3 +258,14 @@ def test_a_pinned_panel_follows_the_program_of_its_chat(panel):
     panel.app.program_hub.set_mode(True)
     panel.evaluate("window.__fixture.send('programs', { on: true })")
     expect(panel.locator('.pinned-column .fd-item')).to_have_count(2)
+
+
+def test_the_form_reads_words_their_own_way_and_addresses_from_left_to_right(panel):
+    panel.evaluate("() => { const f = window.__fixture; f.settings.language = 'ar'; f.send('settings', f.settings); }")
+    panel.locator('[data-action="finding-new"]').click()
+    arabic, latin = '\u0645\u062a\u062c\u0631 (1).', 'An order opens (1).'
+    for name in ('title', 'kind', 'steps', 'impact', 'fix'):
+        field = panel.locator(f'#finding-field-{name}')
+        assert (flows(field, arabic), flows(field, latin)) == ('rtl', 'ltr'), name
+    for name in ('target', 'place'):
+        assert flows(panel.locator(f'#finding-field-{name}'), arabic) == 'ltr', name

@@ -164,8 +164,8 @@ window.FindingsPanel = (function findingsPanel() {
           (open ? `<div class="fd-shown">${view.shown ? content(view.shown) : escape(t("loading"))}</div>` : "");
       }).join("");
       const add = view.adding?.id === row.id
-        ? `<div class="fd-add"><input id="finding-evidence-title" data-adding="title" value="${escape(view.adding.title)}" placeholder="${escape(t("findingEvidenceTitle"))}" aria-label="${escape(t("findingEvidenceTitle"))}">` +
-          `<textarea id="finding-evidence-text" data-adding="text" rows="4" spellcheck="false" placeholder="${escape(t("findingEvidenceText"))}" aria-label="${escape(t("findingEvidenceText"))}">${escape(view.adding.text)}</textarea>` +
+        ? `<div class="fd-add"><input id="finding-evidence-title" dir="auto" data-adding="title" value="${escape(view.adding.title)}" placeholder="${escape(t("findingEvidenceTitle"))}" aria-label="${escape(t("findingEvidenceTitle"))}">` +
+          `<textarea id="finding-evidence-text" dir="auto" data-adding="text" rows="4" spellcheck="false" placeholder="${escape(t("findingEvidenceText"))}" aria-label="${escape(t("findingEvidenceText"))}">${escape(view.adding.text)}</textarea>` +
           `<div class="fd-acts"><button class="btn primary" data-action="finding-evidence-save" data-id="${escape(row.id)}">${escape(t("save"))}</button><button class="btn" data-action="finding-evidence-file" data-id="${escape(row.id)}">${icon("files")}${escape(t("findingEvidenceFile"))}</button>` +
           `<button class="btn" data-action="finding-evidence-cancel">${escape(t("cancel"))}</button></div></div>`
         : `<button class="btn" data-action="finding-evidence-add" data-id="${escape(row.id)}">${icon("plus")}${escape(t("findingEvidenceAdd"))}</button>`;
@@ -191,10 +191,10 @@ window.FindingsPanel = (function findingsPanel() {
       const edit = view.edit, wrong = edit.wrong;
       const field = (key, input) => `<div class="setting-field"><label for="finding-field-${key}">${escape(t("findingField_" + key))}</label>${input}</div>`;
       const line = (key, more = "") => field(key, `<input id="finding-field-${key}" data-finding-field="${key}" value="${escape(edit[key])}" ${more}>`);
-      const area = (key, rows) => field(key, `<textarea id="finding-field-${key}" data-finding-field="${key}" rows="${rows}">${escape(edit[key])}</textarea>`);
+      const area = (key, rows) => field(key, `<textarea id="finding-field-${key}" data-finding-field="${key}" dir="auto" rows="${rows}">${escape(edit[key])}</textarea>`);
       return `<form class="fd-form" data-finding-form><h4>${escape(edit.id ? `${t("findingEdit")} · ${edit.id}` : t("findingNew"))}</h4>${wrong ? `<p class="notice-block" role="alert">${escape(t("findingError_" + wrong))}</p>` : ""}` +
-        line("title", 'maxlength="200"') + line("target", 'placeholder="https://shop.example" spellcheck="false"') + line("place", 'placeholder="GET /orders/{id}" spellcheck="false"') +
-        line("kind", 'list="finding-classes" placeholder="CWE-639" autocomplete="off"') + `<datalist id="finding-classes">${(view.choices?.classes || []).map((row) => `<option value="${escape(row.cwe)}">${escape(row.name)}</option>`).join("")}</datalist>` +
+        line("title", 'dir="auto" maxlength="200"') + line("target", 'dir="ltr" placeholder="https://shop.example" spellcheck="false"') + line("place", 'dir="ltr" placeholder="GET /orders/{id}" spellcheck="false"') +
+        line("kind", 'dir="auto" list="finding-classes" placeholder="CWE-639" autocomplete="off"') + `<datalist id="finding-classes">${(view.choices?.classes || []).map((row) => `<option value="${escape(row.cwe)}">${escape(row.name)}</option>`).join("")}</datalist>` +
         area("steps", 6) + area("impact", 4) + area("fix", 3) +
         `<div class="fd-acts"><button class="btn primary" type="submit" id="finding-save">${escape(t("save"))}</button><button class="btn" type="button" data-action="finding-cancel">${escape(t("cancel"))}</button></div></form>`;
     }
