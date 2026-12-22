@@ -179,7 +179,12 @@ window.OwnModel = (function ownModel() {
       if (job.state === "failed") return failed(job, name, engine, job.error, null);
       const where = [engine, parent(job.folders.models)].join(" · ");
       if (job.state === "ready" && !trial && job.only !== "engine") {
-        // Finished before the app was closed, or stopped by hand: its files are here.
+        // Finished before the app was closed: its server started with the app, or its files wait.
+        if (["starting", "ready"].includes(job.server)) {
+          const on = job.server === "ready";
+          return `<div class="own-card" data-own>${head(escape(on ? put("ownWorks", { name }) : name), `${engine} · ${job.url}`, "zap")}<div class="own-foot"><span>${on ? "" : spinner} ${escape(t("launchState_" + job.server))}</span>` +
+            `${button("own-forget", t("ownChooseOther"))}</div></div>`;
+        }
         return `<div class="own-card" data-own>${head(escape(name), where)}<div class="own-foot"><span><strong>${escape(t("ownFilesHere"))}</strong></span>` +
           `${button("own-forget", t("ownChooseOther"))}${button("own-launch", t("ownStart"), "zap", "primary")}</div></div>`;
       }
@@ -210,7 +215,7 @@ window.OwnModel = (function ownModel() {
       return `<div class="own-card" data-own>${head(escape(put("ownWorks", { name })) + tag(t("ownReady"), "check"), `${engine} · ${job.url}`, "zap")}<ul class="own-steps">` +
         step("done", t("ownAnswers")) +
         (result.tool ? step("done", t("ownCallsTools")) : `<li class="bad">${icon("alert")}<span>${escape(t("ownErr_no_tool"))}</span><span></span></li>`) +
-        (result.speed ? step("done", t("ownSpeed"), put("ownTokensSecond", { count: number(result.speed) })) : "") +
+        (result.speed ? step("done", t("ownSpeed"), put("ownTokensSecond", { count: number(result.speed < 10 ? result.speed : Math.round(result.speed)) })) : "") +
         (trial.context ? step("done", t("ownRemembers"), put("ownTokens", { count: number(trial.context) })) : "") + `</ul>` +
         `<label class="own-foot"><span><small>${escape(t(trial.chosen ? "ownChosen" : "ownNotChosen"))}</small>${escape(t("launchAutostart"))}</span>` +
         `<input class="switch" type="checkbox" data-own-input="autostart" ${job.autostart ? "checked" : ""} aria-label="${escape(t("launchAutostart"))}"></label>` +

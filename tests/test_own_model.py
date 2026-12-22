@@ -537,7 +537,7 @@ def test_the_profile_leaves_the_layers_and_the_context_to_the_engine(monkeypatch
     monkeypatch.setattr(profile, "free_port", lambda wanted, taken=(): wanted + len(taken))
     made = profile.make("llamacpp", r"F:\Мои движки\llama-server.exe", r"F:\m\a.gguf", name="A", memory="card", vision=r"F:\m\v.gguf", sees="cpu",
                         profiles=[{"url": "http://127.0.0.1:8080/v1"}])
-    assert made["command"] == r'"F:\Мои движки\llama-server.exe" -m F:\m\a.gguf --mmproj F:\m\v.gguf --host 127.0.0.1 --port 8081 -np 1 --jinja --fit-ctx 32768 --no-mmproj-offload'
+    assert made["command"] == r'"F:\Мои движки\llama-server.exe" -m F:\m\a.gguf --mmproj F:\m\v.gguf --host 127.0.0.1 --port 8081 -np 1 --jinja --fit-ctx 32768 --no-mmproj-offload --alias A'
     # A table kept apart is named to both engines that take one, and follows a folder moved to a place with a space.
     for engine in ("llamacpp", "koboldcpp"):
         apart = profile.make(engine, "server", "/m/a.gguf", name="A", memory="card", table="/m/ngram.gguf")

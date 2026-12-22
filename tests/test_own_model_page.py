@@ -118,7 +118,7 @@ def test_from_the_setup_to_a_working_model_in_one_press(desk):
     card.locator('[data-action="own-resume"]').click()
     desk.spin(lambda: "48" in card.inner_text() and card.locator('[data-own-input="autostart"]').count())
     expect(card).to_contain_text("M Q4 работает")
-    expect(card).to_contain_text("61,2 токенов в секунду")
+    expect(card).to_contain_text("61 т/с")
     expect(card).to_contain_text("Выбрана для новых чатов")
     profile = desk.bridge.settings.values["model_servers"][0]
     assert profile["autostart"] and desk.bridge.settings.values["ollama_host"] == profile["url"] and desk.bridge.settings.values["model"] == "M-Q4"
@@ -180,7 +180,7 @@ def test_the_window_closes_by_esc_alone_and_keeps_what_was_chosen(desk, tmp_path
     expect(desk.card()).to_contain_text("Другая папка")
 
 
-def test_failures_say_what_to_do(desk):
+def test_failures_say_what_to_do(desk, monkeypatch):
     type(desk.world).starts = False
     desk.settings()
     desk.page.locator('[data-action="own-show-card"]').click()
@@ -197,9 +197,12 @@ def test_failures_say_what_to_do(desk):
     expect(card).to_contain_text("9 ГБ занимает game.exe")
     card.locator(".own-said summary").click()
     expect(card.locator("pre")).to_have_text("failed to allocate CUDA0 buffer")
+    before = desk.bridge.settings.values["model_servers"][0]["url"]
+    monkeypatch.setattr("sim_gui.services.own_model.profile.free_port", lambda wanted, taken=(): wanted + 7)  # the server that ran still holds its port
     card.locator('[data-action="own-launch-cpu"]').click()
     desk.spin(lambda: "работает" in card.inner_text())
     rows = desk.bridge.settings.values["model_servers"]
+    assert rows[0]["url"] == before  # the chats that use it find it where it was
     assert len(rows) == 1 and "-ngl 0" in rows[0]["command"] and "--fit" not in rows[0]["command"]
 
 
@@ -219,6 +222,23 @@ def test_a_busy_card_is_named_and_nothing_is_started_until_the_user_says(desk, m
     card.locator('[data-action="own-launch"]').click()
     desk.spin(lambda: "работает" in card.inner_text())
     assert started == [1]
+
+
+def test_the_next_day_the_card_says_whether_the_model_runs(desk, monkeypatch):
+    setup(desk)
+    card = desk.card()
+    card.locator('[data-action="own-start"]').click()
+    desk.spin(lambda: "работает" in card.inner_text())
+    desk.bridge.own_model.trial = None  # the app opened anew: the check of yesterday is forgotten
+    monkeypatch.setattr(desk.bridge.servers, "state", lambda _id: {"state": "starting"})
+    desk.bridge.servers_event.emit()
+    desk.spin(lambda: "запускается" in card.inner_text())
+    monkeypatch.setattr(desk.bridge.servers, "state", lambda _id: {"state": "ready"})
+    desk.bridge.servers_event.emit()
+    desk.spin(lambda: "работает" in card.inner_text())
+    monkeypatch.setattr(desk.bridge.servers, "state", lambda _id: {"state": "stopped"})
+    desk.bridge.servers_event.emit()
+    desk.spin(lambda: card.locator('[data-action="own-launch"]').count())
 
 
 def test_a_connection_made_meanwhile_is_left_alone(desk):

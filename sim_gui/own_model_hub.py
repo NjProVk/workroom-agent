@@ -44,6 +44,7 @@ class OwnModelHub(QObject):
         self.host = ""  # the chats' server when the job began
         self.moved.connect(self.follow)
         self.asked.connect(self.tried)
+        bridge.servers_event.connect(self.server_moved)
 
     # -- The page's requests ---------------------------------------------------------------------------
     def request(self, identifier, args):
@@ -276,16 +277,24 @@ class OwnModelHub(QObject):
                 self.launch()
         self.tell()
 
+    def server_moved(self):
+        """A server answered or ended: the card of a finished job says so."""
+        if self.job() and self.job().get("profile"):
+            self.tell()
+
     def tell(self):
         self.bridge.notify("own_model", self.view())
 
     def launch(self, cpu=False, force=False):
         """The profile made (or, for the same job, made again), its server started and tried."""
         job = self.job()
+        lost = ((self.trial or {}).get("result") or {}).get("key") == "port"  # another program has taken it
         self.stop_trial()
         old = next((row for row in self.profiles() if row["id"] == job.get("profile")), None)
         others = [row for row in self.profiles() if row is not old]
-        row = self.own.profile(others)
+        # Made again, it answers where it did: the chats that use it have this address.
+        port = 0 if old is None or lost else int(old["fields"].get("port") or 0)
+        row = self.own.profile(others, port)
         if cpu:
             row = profiles.on_processor(row)
         row.update(id=old["id"] if old else "", autostart=old["autostart"] if old else True)
@@ -293,7 +302,7 @@ class OwnModelHub(QObject):
         self.own.keep()
         kept = next(row for row in self.profiles() if row["id"] == job["profile"])
         self.control = control = Control()
-        self.trial = {"state": "running", "step": "start", "result": None, "cpu": cpu}
+        self.trial = {"state": "running", "step": "start", "result": None, "cpu": cpu, "was": old["url"] if old else row["url"]}
         threading.Thread(target=self.attempt, args=(kept, control, self.trial, cpu or force), daemon=True).start()
         self.bridge.servers_changed()
         self.tell()
@@ -332,7 +341,7 @@ class OwnModelHub(QObject):
             from agent_sim.core.server_probe import detect_context
             mine["context"] = 0
             threading.Thread(target=self.context_of, args=(row, mine, detect_context), daemon=True).start()
-            if str(self.bridge.settings.values.get("ollama_host") or "") in (self.host, row["url"]):
+            if str(self.bridge.settings.values.get("ollama_host") or "") in (self.host, row["url"], mine["was"]):
                 self.bridge.server_use({"id": row["id"]})
                 self.bridge.update_configuration({"model": result.get("model") or ""})
                 mine["chosen"] = True

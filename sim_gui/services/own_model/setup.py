@@ -588,15 +588,15 @@ class OwnModel:
             trial.pull(job["engine"]["program"], item["name"], item["target"], self.proxy(), profile.free_port(11500), control, follow)
             self.came(item)
 
-    def profile(self, profiles=()) -> dict:
-        """The server's profile of a finished job, for "Model servers"."""
+    def profile(self, profiles=(), port=0) -> dict:
+        """The server's profile of a finished job, for "Model servers"; port: where it has been already."""
         job = self.state["job"]
         if not job or job["state"] != "ready" or not job["model"]["file"]:
             raise Trouble("not_ready", "")
         made, card = job["engine"], job["model"]
         pulled = next((item["target"] for item in job["items"] if item["kind"] == "pull"), "")
         return profile.make(made["engine"], made["program"], card["file"], name=card["name"], memory=card["memory"], vision=card["vision"], table=card.get("table", ""),
-                            sees=card["sees"], folder=pulled, profiles=profiles)
+                            sees=card["sees"], folder=pulled, port=port, profiles=profiles)
 
     # -- What was downloaded, later --------------------------------------------------------------------
     def shelf(self, running=()) -> dict:

@@ -61,11 +61,12 @@ def taken_ports(profiles) -> set:
 
 
 def make(engine: str, program: str, model: str, *, name: str, memory: str, vision: str = "", sees: str = "", table: str = "", folder: str = "",
-         profiles=()) -> dict:
+         port: int = 0, profiles=()) -> dict:
     """memory: "card", "unified" or "processor" (models.budget); sees: where the vision part runs, "gpu"
-    or "cpu"; table: the model's table of word pairs, when it is a file of its own; folder: where Ollama keeps its models."""
+    or "cpu"; table: the model's table of word pairs, when it is a file of its own; folder: where Ollama keeps its models; port: the one to keep, instead of the
+    first free."""
     from ..model_servers import ENGINES
-    fields = {"program": program, "model": model, "vision": vision, "port": str(free_port(ENGINES[engine][1], taken_ports(profiles))),
+    fields = {"program": program, "model": model, "vision": vision, "port": str(port or free_port(ENGINES[engine][1], taken_ports(profiles))),
               "context": "", "gpu": "", "slots": "", "extra": ""}
     cpu = memory == "processor"
     if engine == "llamacpp":
@@ -74,7 +75,9 @@ def make(engine: str, program: str, model: str, *, name: str, memory: str, visio
         # card there is nothing to place, and it would fill the computer's memory with the context.
         fields.update(slots="1", context=str(CONTEXT) if cpu else "", extra="--jinja" + ("" if cpu else f" --fit-ctx {CONTEXT}") +
                       (f" --fit-target {UNIFIED_MARGIN}" if memory == "unified" else "") +
-                      (" --no-mmproj-offload" if vision and sees == "cpu" else ""))
+                      (" --no-mmproj-offload" if vision and sees == "cpu" else "") +
+                      # Without a name the server calls the model by its file's whole path, and so would every chat.
+                      f" --alias {quote(name.replace(',', ' '))}")
     elif engine == "koboldcpp":
         fields.update(context=str(CONTEXT), gpu="0" if cpu else "-1", extra="--jinja --jinjatools --skiplauncher" +
                       (" --mmprojcpu" if vision and sees == "cpu" else ""))
