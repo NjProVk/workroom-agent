@@ -213,6 +213,7 @@ def observer_class(emit, outputs):
             self.calls = {}
             self.speed = 0.0
             self.written = 0
+            self.spent = None  # hears of each call's tokens and price (a model the agent called)
 
         def send(self, kind, payload):
             if kind == "tool_result":
@@ -315,6 +316,9 @@ def observer_class(emit, outputs):
                     if usage:
                         self.send("stats", {"in_tok": usage.get("input_tokens", 0), "out_tok": usage.get("output_tokens", 0)})
                         self.usage(usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0)
+                        if self.spent is not None:
+                            self.spent(self.identifier, usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0,
+                                       (getattr(message, "response_metadata", None) or {}).get("cost"))
             self.report(True)
 
         async def on_llm_error(self, error, *, run_id, **kwargs):
@@ -414,6 +418,7 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
         emit("subagent_status", info)
         token = CURRENT_SUBAGENT.set(info)
         observer = Observer(identifier, limit)
+        observer.spent = getattr(self, "on_spent", None)
         # Its counts go on across follow-ups.
         observer.model_calls, observer.tool_calls = (job or {}).get("counts", (0, 0))
         observer_token = CURRENT_OBSERVER.set(observer)

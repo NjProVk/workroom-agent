@@ -283,7 +283,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
-    "strong_help_model", "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
+    "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -4765,7 +4765,7 @@ class Bridge(QObject):
             raise ValueError("Statistics are switched off in Settings")
         return chat_stats_service.compute(list(self.sessions.values()), int(args.get("days") or 30),
                                           day=str(args.get("day") or "")[:10] or None,
-                                          advice=[row for row in self.help.book.rows if row.get("kind") == "help"])
+                                          others=self.help.book.rows)
 
     def what_if(self, args):
         """The requests of a chat, of a project's chats or of all of them, counted for other prices

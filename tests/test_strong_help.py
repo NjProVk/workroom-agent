@@ -460,9 +460,13 @@ def test_the_statistics_count_the_advice_in_a_line_of_its_own(desk):
     desk.say()
     desk.calls(*STUCK)
     desk.ask()
-    desk.bridge.help.book.add("call_model", desk.sid, "Big", 1.0, 5, 5)  # already in its answer's own price
+    call = {"type": "model_spent", "payload": {"profile": "big", "run": "r", "read": 5, "written": 5, "cost": 0.1}}
+    desk.bridge.receive(desk.sid, call)
+    desk.set(ollama_host=desk.api.url)  # the chat's own server: its price is in the answer's already
+    desk.bridge.receive(desk.sid, call)
     total = desk.bridge.chat_stats({"days": 30})["total"]
-    assert total["advice"] == {"calls": 1, "read": 1000, "written": 200, "cost": pytest.approx(0.006)} and total["cost"] == pytest.approx(0.006)
+    assert total["others"] == {"calls": 2, "read": 1005, "written": 205, "cost": pytest.approx(0.106)} and total["cost"] == pytest.approx(0.106)
+    assert desk.session["others_cost"] == pytest.approx(0.106) and desk.bridge.help.book.spent(desk.sid)["chat"] == pytest.approx(0.206)
 
 
 # -- call_model under the same ceilings ------------------------------------------------------------

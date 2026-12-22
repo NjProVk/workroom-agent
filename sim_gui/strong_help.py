@@ -18,7 +18,7 @@ import uuid
 
 from . import answer_checks
 from .engine.secret_mask import chat_salt
-from .services import external_models, research, strong_model, turn_facts
+from .services import external_models, providers, research, strong_model, turn_facts
 from .services.spending import Spending
 
 ADVICES = 2  # for one task; then the agent says plainly that it is stuck
@@ -288,7 +288,7 @@ class StrongHelp:
         if cost is None:
             cost = strong_model.cost(made["price"], used["read"] or made["tokens"], used["written"])
         if failed is None or failed.sent:  # paid for, whether anybody still waits for it or not
-            self.book.add("help", session["id"], profile["name"], cost, used["read"], used["written"])
+            self.paid(session["id"], "help", profile, cost, used["read"], used["written"])
         if self.bridge.sessions.get(session["id"]) is not session or ((session.get("help") or {}).get("asking") or {}).get("id") != identifier:
             return
         session["help"].pop("asking")
@@ -321,6 +321,14 @@ class StrongHelp:
         if question.get("source") == "loop_guard" and process is not None:
             # The guard asked what to do about the repeated call: this is the answer.
             process.write({"type": "answer", "id": question["id"], "value": self.bridge.settings.text("turnLimit_continue")})
+
+    def paid(self, sid, kind, profile, cost, read, written, **more):
+        """In the book, and in the chat's own sum of what its answers' prices do not have."""
+        row = self.book.add(kind, sid, profile["name"], cost, read, written, **more)
+        session = self.bridge.sessions.get(sid)
+        if session is not None and cost and not row.get("counted"):
+            session["others_cost"] = round(float(session.get("others_cost") or 0) + cost, 8)
+            self.bridge.mark(session)
 
     # The page and the agent -------------------------------------------------------------------
     def view(self, session) -> dict:
@@ -407,10 +415,13 @@ class StrongHelp:
             return
         sid, run = session["id"], str(payload.get("run") or "")
         read, written, told = int(payload.get("read") or 0), int(payload.get("written") or 0), payload.get("cost")
+        # On the chat's own server its price is in the answer's already (engine/model_gate.py counts that server).
+        server = (session.get("options") or {}).get("ollama_host") or self.values.get("ollama_host") or ""
+        counted = told is not None and providers.same_origin(external_models.chat_base(server), external_models.chat_base(profile["host"]))
 
         def put(cost):
             limits, before = self.limits(), self.book.spent(sid)
-            self.book.add("call_model", sid, profile["name"], cost, read, written, run=run)
+            self.paid(sid, "call_model", profile, cost, read, written, run=run, counted=counted)
             after = self.book.spent(sid)
             crossed = any(limits[name] and before[name] < limits[name] <= after[name] for name in ("chat", "day", "month"))
             process = self.bridge.processes.get(sid)

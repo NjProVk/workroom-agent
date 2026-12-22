@@ -37,12 +37,12 @@ class Spending:
         except OSError as exc:
             print(f"The spending on other models was not saved: {exc}")
 
-    def add(self, kind, chat, model, cost, read, written, at=None, run=""):
+    def add(self, kind, chat, model, cost, read, written, at=None, run="", counted=False):
         """kind: "help" (an advice) or "call_model". cost: dollars, None when nobody knows. run: the calls
-        of one task given to a model count as one."""
+        of one task given to a model count as one. counted: the price is in the chat's answers already."""
         row = {"at": (at or datetime.now()).astimezone().isoformat(timespec="seconds"), "kind": kind, "chat": chat, "model": str(model)[:200],
                "cost": None if cost is None else round(float(cost), 8), "read": int(read or 0), "written": int(written or 0),
-               **({"run": str(run)[:80]} if run else {})}
+               **({"run": str(run)[:80]} if run else {}), **({"counted": True} if counted else {})}
         self.rows.append(row)
         self.write("a", [row])
         return row

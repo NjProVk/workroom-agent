@@ -9,7 +9,7 @@ import json
 
 # Desktop tools that belong to the main chat only; a delegated model gets none of them.
 MAIN_ONLY = {"start_session", "session_status", "agent_pause", "session_mcp", "call_model", "model_result",
-             "continue_model", "notebook_save", "notebook_edit", "notebook_delete"}
+             "continue_model", "ask_stronger_model", "notebook_save", "notebook_edit", "notebook_delete"}
 ACCESS_NOTES = {
     "none": "You have no tools: work only from the information in this message.",
     "read": "You may read and search the project's files, but change nothing.",
@@ -114,6 +114,25 @@ def install_external(worker, options, keys, emit, outputs):
                 context_limit=lambda manager=manager: manager.context_tokens, parent_answers=parent_answers)
         entries.append({"profile": profile, "manager": manager, "key": keys.get(profile["id"], "")})
 
+    # Settings -> Experimental, the help of a stronger model: its ceilings hold for these calls too.
+    for entry in entries if options.get("strong_help") else []:
+        entry["manager"].on_spent = lambda run, read, written, cost, profile=entry["profile"]["id"]: emit(
+            "model_spent", {"profile": profile, "run": run, "read": read, "written": written, "cost": cost})
+
+    async def refused(entry):
+        """Why this model may not be called now, or ""."""
+        if not options.get("strong_help"):
+            return ""
+        told = await asyncio.to_thread(worker.request, "model_budget", {"profile": entry["profile"]["id"]})
+        if isinstance(told, dict) and told.get("ok"):
+            return ""
+        if isinstance(told, dict) and told.get("question"):
+            answer = await asyncio.to_thread(worker.ask_choice, told["question"], [told["yes"], told["no"]], 300, "model_budget")
+            if answer == told["yes"]:
+                return ""
+        return ("Error: not called: the user's spending ceiling for paid models is reached"
+                + (f" ({told['over']})" if isinstance(told, dict) and told.get("over") else "") + ". Go on without this model.")
+
     def find(name):
         wanted = str(name or "").strip().lower()
         return next((entry for entry in entries if entry["profile"]["name"].lower() == wanted), None) or next(
@@ -151,6 +170,9 @@ def install_external(worker, options, keys, emit, outputs):
         if len(task.strip()) < 30:
             return ("Error: the task is too short. The model sees nothing of this chat: write the goal, the context "
                     "it needs (paths, findings, constraints) and what it should return.")
+        no = await refused(entry)
+        if no:
+            return no
         try:
             manager = await client(entry)
         except Exception as exc:
@@ -174,6 +196,9 @@ def install_external(worker, options, keys, emit, outputs):
         entry = next((entry for entry in entries if entry["manager"].can_continue(identifier)), None)
         if entry is None:
             return f"Error: no kept conversation with task id {identifier!r}. Start one with call_model."
+        no = await refused(entry)
+        if no:
+            return no
         try:
             manager = await client(entry)
         except Exception as exc:

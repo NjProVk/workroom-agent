@@ -111,6 +111,7 @@ class DesktopTools:
             # A new session runs an agent of its own, so starting one asks like any action would.
             "start_session": {"destructive": True},
             "session_status": {"read_only": True},
+            "ask_stronger_model": {"read_only": True},
             # The user's proxies: names and addresses on this computer, never a login.
             "proxy_list": {"read_only": True},
             # Goes to the user's own bot, before approvals: asking for approval to send it would defeat it.
@@ -529,6 +530,30 @@ class DesktopTools:
 
         additions.extend([StructuredTool.from_function(start_session, name="start_session"),
                           StructuredTool.from_function(session_status, name="session_status")])
+
+        def ask_stronger_model(question: str) -> str:
+            """Ask for the advice of a stronger model the user chose, when you are truly stuck: you tried
+            different ways and none worked. The app writes it a short summary of the task, of what you
+            tried and of the last error; question: what exactly you cannot work out. It costs the user
+            money, so not for what you can find out yourself. The advice does not come back here: it
+            comes later, as a message in this chat."""
+            from agent_sim import embed
+            if embed.running_subagent() is not None:
+                return "Error: only the main agent can ask."
+            text = str(question or "").strip()[:4000]
+            if len(text) < 10:
+                return "Error: write what exactly you cannot work out."
+            reply = self.worker.request("strong_help", {"question": text})
+            state = reply.get("state") if isinstance(reply, dict) else "no"
+            if state == "asking":
+                return "It is being asked. The advice comes as a message in this chat; until then go on with what you can, or end your turn."
+            if state == "offered":
+                return ("The app asked the user whether to ask it. If they agree, the advice comes as a message in this chat; until then go on "
+                        "with what you can, or end your turn and say where you are stuck.")
+            return "No advice can be had in this chat now. Go on without it, or say plainly where you are stuck."
+
+        if self.options.get("strong_help") and self.options.get("strong_help_model") and self.options.get("strong_help_mode") != "button":
+            additions.append(StructuredTool.from_function(ask_stronger_model, name="ask_stronger_model"))
 
         def ask_previous_block(question: str) -> str:
             """Ask the block of this scheme that handed you your work, when something in its handoff is
