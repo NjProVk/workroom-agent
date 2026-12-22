@@ -75,7 +75,7 @@ window.ProgramChat = (function programChat() {
       const until = (row) => `data-host="${escape(row.host)}" data-until="${row.seconds ? Date.now() + row.seconds * 1000 : 0}"`;
       return `<div class="program-card"><div class="head"><strong>${escape(told.name)}</strong><span class="channel-badge">${escape(host.platform(told.platform))}</span></div>` +
         (told.trouble ? `<p class="wait" role="alert">${icon("alert")}<span>${escape(words("bountyTrouble", { reason: reason(told.trouble) }))}</span></p>` : "") +
-        `<p class="facts">${escape(facts)}<br>${escape(cap(words("bountyPace", { rate: told.rate })))}</p>` + (part ? `<p class="facts">${escape(part)}</p>` : "") +
+        `<p class="facts">${escape(facts)}<br>${escape(cap(words("bountyPace", { rate: told.rate })))}</p>` + (part ? `<p class="facts">${escape(part)}</p>` : "") + (told.hidden ? `<p class="facts">${escape(t("bountyHidden"))}</p>` : "") +
         (from || also ? `<p class="facts now">${icon("monitor")}<span>${[from, also].filter(Boolean).join("<br>")}</span></p>` : "") +
         told.resting.map((row) => `<p class="wait" role="status" ${until(row)}>${icon("clock")}<span>${resting(row)}</span></p>`).join("") +
         `<div class="menu-separator"></div>` + (state.current ? item("program-journal", "list", t("bountyChatJournal"), `data-chat="${escape(state.current.id)}"`, '<small data-lines>…</small>') : "") +

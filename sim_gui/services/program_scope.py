@@ -501,6 +501,11 @@ def rule_port(rest: str) -> tuple[str, int | None]:
     return rest, None
 
 
+def one_of(line: str) -> str:
+    """One of the addresses a line names: where it has a star, the name of a host nobody has."""
+    return re.sub(r"(?<!/)/\*", "/", str(line).strip()).replace("*", "w0rkroom")
+
+
 # The program's word --------------------------------------------------------------------------------------------
 def closed(host) -> bool:
     if isinstance(host, str):
@@ -568,7 +573,7 @@ class Scope:
         """The target that a line given to somebody else (a scheme's block may have a part of the program) lies
         inside; "" for a line that does not. A star in it is tried with a name nobody has."""
         rule = read_rule(line)
-        hosts = [str(net) for net in rule.nets] or [str(line).strip().replace("/*", "/").replace("*", "w0rkroom")]
+        hosts = [str(net) for net in rule.nets] or [one_of(line)]
         given = [read(host, rule.port) if rule.nets else read(host) for host in hosts]
         verdicts = [None if address is None else self.decide(address) for address in given]
         return verdicts[0].rule if verdicts and all(verdict is not None and verdict.kind == "target" for verdict in verdicts) else ""

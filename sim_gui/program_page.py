@@ -13,7 +13,8 @@ from PySide6.QtWidgets import QFileDialog
 
 from .program_hub import ChatsBusy, spot
 from .schemes import GOING
-from .services.program_scope import Unreadable, read
+from .services import scope_import
+from .services.program_scope import Unreadable, read, read_rule
 from .services.programs import HELPERS, LISTS, NUMBERS, USUAL, DEFAULT_CHOICE, RuleProblem, clean_headers, clean_lines
 
 LINES = 200  # of the journal at a time
@@ -60,6 +61,13 @@ def program_of_text(entry: dict) -> tuple[dict, dict]:
     if isinstance(entry.get("headers"), str):
         entry["headers"] = headers_of(entry["headers"])
     return entry, numbers
+
+
+def readable(line: str) -> bool:
+    try:
+        return bool(read_rule(line, wide=True))
+    except ValueError:
+        return False
 
 
 def file_name(name: str, usual: str) -> str:
@@ -120,7 +128,7 @@ def way_through(scheme: dict) -> tuple[list[str], list[str]]:
 
 class ProgramPage:
     METHODS = ("programs", "program_save", "program_switch", "program_mode", "program_remove", "program_restore", "program_check", "program_journal",
-               "program_journal_about", "program_journal_export", "program_chat", "program_chat_lines", "program_helper", "program_folder", "program_part")
+               "program_journal_about", "program_journal_export", "program_chat", "program_chat_lines", "program_helper", "program_folder", "program_part", "program_import")
 
     def __init__(self, hub):
         self.hub, self.bridge = hub, hub.bridge
@@ -132,7 +140,13 @@ class ProgramPage:
     def request(self, identifier, method, args):
         """A request of the page's, answered now, or from another thread where a journal or a name is read."""
         work = getattr(self, method) if method != "programs" else lambda _args: self.view()
-        if method in {"program_check", "program_journal", "program_journal_about", "program_chat_lines"}:
+        if method == "program_import":
+            path = QFileDialog.getOpenFileName(self.bridge.dialog_parent(), self.bridge.settings.text("bountyTake"), str(Path.home()), "(*.csv *.json *.txt *.md *.tsv)")[0] if args.get("choose") else ""
+            if args.get("choose") and not path:
+                self.bridge.reply(identifier, {})
+            else:
+                self.bridge.background(identifier, lambda: self.program_import(args, path))
+        elif method in {"program_check", "program_journal", "program_journal_about", "program_chat_lines"}:
             self.bridge.background(identifier, lambda: work(args))
         else:
             self.bridge.reply(identifier, work(args))
@@ -227,6 +241,27 @@ class ProgramPage:
     def program_check(self, args) -> dict:
         return asyncio.run(self.hub.desk.tried(self.programs_row(args.get("id")), str(args.get("address") or "")[:2000]))
 
+    # Targets taken from what a platform gives ------------------------------------------------------------------
+    def program_import(self, args, path="") -> dict:
+        """Lines for a program's form from a text, a chosen file, or a program of the public lists: first those with
+        such a name, then the one the user picks. Only shown here: the form adds them, and the user keeps it."""
+        mine = {where: [row["rule"] for row in lines_of(args.get(where))[0] if readable(row["rule"])] for where in ("targets", "exclusions")}
+        platform, folder = str(args.get("platform") or ""), self.programs.folder / "lists"
+        try:
+            if not platform:
+                return {"found": scope_import.read(scope_import.text_of(path) if path else args.get("text"), **mine)}
+            rows = scope_import.listing(platform, folder)
+            if "pick" not in args:
+                return {"programs": scope_import.find(platform, rows, args.get("name")), "at": scope_import.loaded_at(platform, folder)}
+            row = next((row for row in rows if scope_import.link_of(platform, row) == args["pick"]), None)
+            if row is None:
+                raise ValueError("programListAnswer")
+            return {"found": scope_import.read_program(platform, row, **mine)}
+        except ValueError as exc:
+            if not str(exc).startswith("program"):
+                raise
+            return {"problem": {"key": str(exc)}}
+
     # The journal ----------------------------------------------------------------------------------------------
     def journal(self, args):
         return self.hub.desk.journal(self.programs_row(args.get("id"))["id"])
@@ -296,7 +331,7 @@ class ProgramPage:
         machine = seat.machine if seat is not None else ""
         # The user's own address the machine works from, where a line of theirs is remarked with its name.
         address = next((line["rule"] for line in row.get("addresses") or [] if machine and line["note"].casefold() == machine.casefold()), "")
-        return {"id": row["id"], "name": row["name"], "platform": row["platform"], "link": row["link"], "rate": row["rate"], "here": row.get("here", True),
+        return {"id": row["id"], "name": row["name"], "platform": row["platform"], "link": row["link"], "rate": row["rate"], "here": row.get("here", True), "hidden": bool(row.get("hide_targets")),
                 **{where: len(row[where]) for where in LISTS}, "trouble": self.programs.wrong(row["id"]), "part": self.hub.part_of(session),
                 "findings": len(self.hub.findings(row["id"]).rows), "machine": machine, "from": address, "machines": [machine["name"] for machine in row.get("machines") or []],
                 "resting": self.hub.desk.resting(row["id"])}

@@ -2379,7 +2379,7 @@ class Bridge(QObject):
                       # What a compaction keeps: standing instructions, pinned messages, the archive.
                       "keep": self.compaction_keep(session),
                       # Settings -> Experimental: secrets kept from a model on someone else's server.
-                      "mask": {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")},
+                      "mask": self.mask_of(session),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
@@ -2742,6 +2742,11 @@ class Bridge(QObject):
         goal["quiet"] = 0 if acted else goal.get("quiet", 0) + 1
         self.goal_check(session)
 
+    def mask_of(self, session):
+        """What a model of the chat is not to see: the user's secrets, and the hosts of a security program that keeps them."""
+        values, hosts = self.settings.values, self.program_hub.hidden(session)
+        return {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or ""), **({"hosts": hosts} if hosts else {})}
+
     def goal_check(self, session):
         goal, sid = session["goal"], session["id"]
         check = uuid.uuid4().hex[:10]
@@ -2758,8 +2763,7 @@ class Bridge(QObject):
             return
         key = external_models.keys([profile]).get(profile["id"], "")
         condition, copy = goal["condition"], json.loads(json.dumps(session))
-        values = self.settings.values
-        mask = {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")}
+        mask = self.mask_of(session)
         task = Task(lambda: goals.ask_other_model(profile, key, condition, copy, mask=mask))
         self.tasks.add(task)
 

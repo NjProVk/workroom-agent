@@ -380,3 +380,9 @@ def test_whatever_is_let_through_no_parser_takes_under_an_excluded_name():
         assert not any(host == "admin.example.com" or host.endswith(".admin.example.com") for host in hosts), (text, hosts)
         assert all(host == "example.com" or host.endswith(".example.com") for host in hosts), (text, hosts)
     assert passed > 1000
+
+
+@pytest.mark.parametrize("line, holder", [("https://*.shop.example/", "https://*.shop.example/"), ("https://*.shop.example/app/*", "https://*.shop.example/"), ("https://api.shop.example/v1/*", "https://*.shop.example/"),
+                                          ("https://*.other.example/", "")])
+def test_a_starred_site_lies_inside_a_starred_site(line, holder):
+    assert Scope(["https://*.shop.example/"], [], []).holder(line) == holder

@@ -9,8 +9,10 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QFileDialog
 import pytest
 
+from sim_gui.services import scope_import
 from test_program_hub import app, program, started  # noqa: F401 (fixture)
 from test_qt_bridge import spin_until
+from test_scope_import import LISTS
 
 
 @pytest.fixture
@@ -279,3 +281,46 @@ def test_a_narrower_line_of_a_part_is_found_a_place_inside_the_program(app, ask)
                     {"rule": "10.0.0.7", "inside": "10.0.0.0/24", "key": ""}, {"rule": "*.shop.test", "inside": "*.shop.test", "key": ""},
                     {"rule": "evil.test", "inside": "", "key": "programPartOutside"}, {"rule": "admin.shop.test", "inside": "", "key": "programPartOutside"},
                     {"rule": "not an address", "inside": "", "key": "programRuleBad"}]
+
+
+# Targets taken from what a platform gives ------------------------------------------------------------------------------
+def test_targets_are_taken_from_a_text_and_beside_what_the_form_has(app, ask):  # noqa: F811
+    found = ask("program_import", text="*.shop.test\nOut of scope\nshop.test\nold.shop.test", targets="*.SHOP.test   # mine\nnot an address", exclusions="old.shop.test")["found"]
+    assert found["targets"] == [] and [row["rule"] for row in found["exclusions"]] == ["https://shop.test/"]
+    assert app.program_hub.programs.rows == []  # only shown: the form keeps them
+
+
+@pytest.mark.parametrize("code", ["utf-8", "utf-8-sig", "utf-16"])
+def test_targets_are_taken_from_a_chosen_file(app, ask, tmp_path, monkeypatch, code):  # noqa: F811
+    file = tmp_path / "scope.csv"
+    file.write_bytes("identifier,asset_type,instruction,eligible_for_submission\nshop.test,URL,Магазин,true\n".encode(code))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: (str(file), ""))
+    assert ask("program_import", choose=True)["found"]["targets"] == [{"rule": "shop.test", "note": "Магазин"}]
+    monkeypatch.setattr(scope_import, "MOST_TEXT", 10)
+    assert ask("program_import", choose=True)["problem"]["key"] == "programImportLarge"
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: ("", ""))
+    assert ask("program_import", choose=True) == {}
+
+
+def test_a_program_of_a_public_list_is_found_and_taken(app, ask, monkeypatch):  # noqa: F811
+    asked = []
+    monkeypatch.setattr(scope_import, "listing", lambda platform, folder: asked.append((platform, folder)) or LISTS[platform])
+    told = ask("program_import", platform="hackerone", name="shop")
+    assert [row["name"] for row in told["programs"]] == ["Example Shop", "Tools"] and asked == [("hackerone", app.program_hub.programs.folder / "lists")]
+    found = ask("program_import", platform="hackerone", pick=told["programs"][0]["key"])["found"]
+    assert found["name"] == "Example Shop" and [row["rule"] for row in found["targets"]] == ["*.shop.example"]
+    assert ask("program_import", platform="hackerone", pick="gone")["problem"]["key"] == "programListAnswer"
+    assert "error" in ask("program_import", platform="own", name="shop")
+
+    def away(*_args):
+        raise ValueError("programListAway")
+    monkeypatch.setattr(scope_import, "listing", away)
+    assert ask("program_import", platform="hackerone", name="shop") == {"problem": {"key": "programListAway"}}
+
+
+def test_the_chat_says_that_its_targets_are_hidden(app, ask):  # noqa: F811
+    row = program(app)
+    session, _engine = started(app, app.shop)
+    assert ask("program_chat", id=session["id"])["hidden"] is False
+    ask("program_save", entry={**entry(app), "id": row["id"], "hide_targets": True})
+    assert ask("program_chat", id=session["id"])["hidden"] is True

@@ -24,7 +24,7 @@ from .services import proxies
 from .services.findings import Findings, Unusable
 from .services.program_desk import Desk
 from .services.program_log import masked
-from .services.program_scope import Unreadable, read
+from .services.program_scope import Unreadable, read, read_rule
 from .services.programs import Programs
 from .services.proxy_relay import ASKED, RELAY
 from .services.store import apply_event
@@ -131,6 +131,22 @@ class ProgramHub:
         block = str(session.get("title") or "").rsplit(" · ", 1)[0] if session.get("scheme_block") or session.get("scheme_helper") else ""
         return RELAY.guard(self.desk, self.desk.seat(session["id"], row["id"], title=lambda: session.get("title") or "", block=block,
                                                      part=self.part_of(session), work=lambda: self.bridge.schemes.where(session["id"])))
+
+    def hidden(self, session) -> dict:
+        """The hosts a model on somebody else's server sees placeholders of ({"names", "nets"}): what the chat's
+        program names as targets and exclusions, where the user asked for that. {} where they did not."""
+        row = self.program_of(session)
+        if row is None or not row.get("hide_targets") or self.programs.trouble(row["id"]):
+            return {}
+        names, nets = [], []
+        for line in (*row["targets"], *row["exclusions"]):
+            found = read_rule(line["rule"], wide=True).nets
+            nets += [str(net) for net in found]
+            if not found:
+                host = line["rule"].split("://")[-1].split("/")[0].split(":")[0]
+                host = (host.rpartition("*")[2].partition(".")[2] if "*" in host else host).rstrip(".").lower()
+                names += [host, *map(str, read("https://" + host).hosts)]
+        return {"names": list(dict.fromkeys(names)), "nets": list(dict.fromkeys(nets))}
 
     def paused(self, session, part=None) -> dict | None:
         """The target of the chat's program that is left alone for a while now: {"host", "seconds"}."""

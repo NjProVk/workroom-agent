@@ -131,18 +131,25 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None):
                           + judge_message(condition)}],
             **external_models.extra_body(provider, profile.get("reasoning") or "default",
                                          external_models.openrouter_routing(profile))}
+    hidden = {}
     if mask:
-        # Settings -> Experimental: the judge reads the conversation without its secrets too.
+        # Settings -> Experimental: the judge reads the conversation without its secrets too, and without a
+        # security program's hosts where the program keeps them from such a model.
         from sim_gui.engine.secret_mask import Mask
         hide = Mask()
-        hide.configure(mask.get("mode"), mask.get("words"), [key])
-        if hide.applies(external_models.chat_base(profile.get("host"))):
-            body = hide.body(body)[0]
+        hide.configure(mask.get("mode"), mask.get("words"), [key], hosts=mask.get("hosts"))
+        kinds = hide.kinds(external_models.chat_base(profile.get("host")))
+        if any(kinds):
+            body, hidden = hide.body(body, kinds)
     response = external_models.ask(profile, key, body, timeout)
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")
     message = (response.json().get("choices") or [{}])[0].get("message") or {}
-    return verdict_of(str(message.get("content") or ""))
+    text = str(message.get("content") or "")
+    if hidden:
+        from sim_gui.engine.secret_mask import Unmasker
+        text = Unmasker(hidden, False).plain(text)
+    return verdict_of(text)
 
 
 def status(session):

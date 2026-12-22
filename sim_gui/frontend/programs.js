@@ -21,11 +21,12 @@ window.ProgramsPage = (function programsPage() {
     const rich = (text) => escape(text).replace(/`([^`]+)`/g, "<code>$1</code>");
     const platform = (key) => PLATFORMS[key] || t("bountyPlatform_" + key);
     const program = (id) => (view.data?.programs || []).find((row) => row.id === id);
+    const taking = ProgramImport.create({ rpc, t, escape, icon, toast, plural, listed, words, platform, select: (...given) => select(...given), clock: (at) => clock(at), reason: (wrong) => wrongWords(wrong) });
 
     /* The page ------------------------------------------------------------------------------------ */
     function page(indexing) {
-      if (indexing) return `<p class="settings-description">${escape(t("bountyDescription"))}</p>` + ["bountyMode", "bountyTry", "bountyTargets", "bountyExclusions",
-        "bountyHelpers", "bountyFrom", "bountyAddresses", "bountyRate", "bountyAutomation", "bountyHeaders", "bountyForbidden", "bountyJournal", "bountyWhere", "bountySchemes"]
+      if (indexing) return `<p class="settings-description">${escape(t("bountyDescription"))}</p>` + ["bountyMode", "bountyTry", "bountyTake", "bountyTargets", "bountyExclusions",
+        "bountyHelpers", "bountyFrom", "bountyAddresses", "bountyRate", "bountyAutomation", "bountyHeaders", "bountyForbidden", "bountyHide", "bountyJournal", "bountyWhere", "bountySchemes"]
         .map((key) => `<div class="setting-field"><label data-label>${escape(t(key))}</label></div>`).join("");
       if (!view.data && !view.loading) setTimeout(load, 0);
       setTimeout(wire, 0);
@@ -34,6 +35,7 @@ window.ProgramsPage = (function programsPage() {
     // Settings opened again: the programs and the journal are asked again, a form left open goes.
     function reset() {
       Object.assign(view, { data: null, error: "", tab: "programs", draft: null, wrong: null, tried: null, tryText: "", tryId: "", allHelpers: false, log: null });
+      taking.reset();
       clearInterval(view.timer);
     }
     async function load() {
@@ -156,7 +158,7 @@ window.ProgramsPage = (function programsPage() {
         `<div class="bounty-two">${line("name", t("channelName"), draft.name, 'maxlength="120"')}` +
         field("platform", t("bountyPlatform"), select("bounty-platform", 'data-bounty-field="platform"', [...Object.keys(PLATFORMS), "own", "contract"].map((key) => [key, platform(key)]), draft.platform)) + `</div>` +
         line("link", t("bountyLink"), draft.link, 'type="url" placeholder="https://hackerone.com/example" spellcheck="false"') + folders(draft) +
-        heading("target", "bountyMay") +
+        `<div class="bounty-head">${heading("target", "bountyMay")}${taking.opener()}</div>` + taking.panel(draft) +
         lines("targets", draft, 4, { aside: "count", help: "bountyTargetsHelp", placeholder: "example.com\n*.example.com   # …\n203.0.113.0/24" }) +
         lines("exclusions", draft, 2, { aside: "bountyExclusionsAside", help: "bountyExclusionsHelp", placeholder: "admin.example.com" }) + helpers(draft) +
         heading("monitor", "bountyFrom", "bountyFromAside") + machines(draft) +
@@ -171,6 +173,7 @@ window.ProgramsPage = (function programsPage() {
         `<div class="bounty-two">` + area("headers", t("bountyHeaders"), draft.headers, 'rows="3" data-grows spellcheck="false" placeholder="X-Bug-Bounty: my-handle"', { help: t("bountyHeadersHelp") }) +
         area("user_agent", "User-Agent", draft.user_agent, 'rows="3" spellcheck="false" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) … my-handle (bug bounty)"', { help: t("bountyAgentHelp") }) + `</div>` +
         area("forbidden", t("bountyForbidden"), draft.forbidden, `rows="4" placeholder="${escape(t("bountyForbiddenPlaceholder"))}"`, { aside: t("bountyForbiddenAside") }) +
+        `<label class="bounty-mode"><span><strong>${escape(t("bountyHide"))}</strong><small>${escape(t("bountyHideHelp"))}</small></span><input class="switch" type="checkbox" id="bounty-hide" data-bounty-field="hide_targets"${draft.hide_targets ? " checked" : ""}></label>` +
         `<details class="scheme-optional bounty-more"${draft.contacts || draft.safe_harbor !== "unknown" || draft.disclosure !== "unknown" ? " open" : ""}><summary>${icon("info")}${escape(t("bountyMore"))}<small>${escape(t("bountyMoreHelp"))}</small></summary>` +
         `<div class="bounty-two">` + ["safe_harbor", "disclosure"].map((key) => field(key, t("bounty_" + key), select("bounty-" + key, `data-bounty-field="${key}"`,
           ({ safe_harbor: ["unknown", "full", "partial", "none"], disclosure: ["unknown", "coordinated", "discretionary", "forbidden"] })[key].map((name) => [name, t(`bounty_${key}_${name}`)]), draft[key]))).join("") +
@@ -416,6 +419,7 @@ window.ProgramsPage = (function programsPage() {
     const unsaved = () => !!view.draft && JSON.stringify(entryOf(view.draft)) !== view.began;
     function edit(draft) {
       Object.assign(view, { draft, began: JSON.stringify(entryOf(draft)), wrong: null, allHelpers: false, machine: "" });
+      taking.reset();
     }
     /* Kept; false when there is a mistake, shown at its place. */
     async function save() {
@@ -463,6 +467,7 @@ window.ProgramsPage = (function programsPage() {
       node.addEventListener("input", (event) => {
         const target = event.target, data = target.dataset;
         if (data.bountyField && view.draft && target.type !== "checkbox") view.draft[data.bountyField] = target.value;
+        if (data.take) taking.changed(target);
         if (data.lines) grow(target);
         if ("grows" in data) growPlain(target);
         if ("bountyTry" in data) view.tryText = target.value;
@@ -477,6 +482,7 @@ window.ProgramsPage = (function programsPage() {
       node.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && event.target.id === "bounty-try") { event.preventDefault(); handle("bounty-try", {}); }
         if (event.key === "Enter" && event.target.id === "bounty-machine") { event.preventDefault(); handle("bounty-machine-add", {}); }
+        if (event.key === "Enter" && event.target.id === "bounty-take-name") { event.preventDefault(); handle("bounty-take-find", {}); }
         // The tabs by the arrows, as a list of tabs is.
         if (event.target.getAttribute("role") === "tab" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
           event.preventDefault();
@@ -488,6 +494,7 @@ window.ProgramsPage = (function programsPage() {
     }
     async function changed(event) {
       const target = event.target, data = target.dataset;
+      taking.changed(target);
       try {
         if ("bountyMode" in data) {
           await change("program_mode", { on: target.checked });
@@ -525,6 +532,7 @@ window.ProgramsPage = (function programsPage() {
       if (!action.startsWith("bounty-")) return false;
       const draft = view.draft;
       try {
+        if (action.startsWith("bounty-take") && await taking.handle(action, data, draft, draw)) return true;
         switch (action) {
           case "bounty-tab":
             view.tab = data.tab;

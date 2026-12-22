@@ -376,7 +376,7 @@ class Worker:
         """Settings -> Experimental: which models are kept from the secrets, and the user's own list."""
         if isinstance(values, dict):
             from sim_gui.engine.secret_mask import MASK
-            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""))
+            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""), values.get("hosts"))
 
     @staticmethod
     def compaction_keep(keep):

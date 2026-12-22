@@ -71,6 +71,12 @@ class Group:
         self.declined = set()  # hosts in trouble the user said to leave alone
 
 
+def called(program, start="the program") -> str:
+    """The program as the agent hears of it: by its name, unless its targets are kept from a cloud model. The addresses
+    are hidden on their way there (engine/secret_mask.py), and the name would tell whose they are."""
+    return start if program.get("hide_targets") else f"{start} \"{program['name']}\""
+
+
 def narrow(part) -> Scope | None:
     """The targets a scheme's block has of the program (programs.clean_part), read; None: all of them. A
     line that cannot be read gives nothing."""
@@ -255,7 +261,7 @@ class Desk:
             return None, ""
         trouble = self.programs.trouble(row["id"])
         if trouble:
-            return row, (f"The security program \"{row['name']}\" lets nothing through: {CLOSED.get(trouble, trouble)}. The user has to "
+            return row, (f"{called(row, 'The security program')} lets nothing through: {CLOSED.get(trouble, trouble)}. The user has to "
                          "look at it in Settings -> Bug bounty.")
         failed = self.journal(row["id"]).failed
         if failed:
@@ -339,10 +345,10 @@ class Desk:
 
     def words(self, seat, row, verdict: Verdict, text="") -> str:
         """A refusal as the agent reads it: which line decided, and what may be reached."""
-        shown, name = verdict.shown or masked(text)[:200], row["name"]
+        shown, whose = verdict.shown or masked(text)[:200], called(row)
         if verdict.kind == "part":
             mine = ", ".join(seat.part["targets"][:6])
-            return (f"{shown} is a target of the program \"{name}\", but not of this block's part: "
+            return (f"{shown} is a target of {whose}, but not of this block's part: "
                     + (f"it has {mine}." if mine else "this block has none, it may only read the helpers.") + " Leave it to the block that has it.")
         if verdict.kind == "here":
             machines = ", ".join(machine["name"] for machine in self.machines_for(seat, row))
@@ -350,20 +356,20 @@ class Desk:
                     + (f"work from the user's other machines ({machines}), with machine_run." if machines else "leave it to the block that has a machine for it."))
         if verdict.kind == "excluded":
             by = f" (it leads to {verdict.detail})" if verdict.detail else ""
-            return f"{shown} is excluded from the program \"{name}\" by its line \"{verdict.rule}\"{by}: leave it alone, whatever else names it."
+            return f"{shown} is excluded from {whose} by its line \"{verdict.rule}\"{by}: leave it alone, whatever else names it."
         if verdict.kind == "blocked":
             by = f" (it leads to {verdict.detail})" if verdict.detail else ""
             return f"{shown} is never opened{by}: a cloud's metadata service, a link-local or a reserved address."
         if verdict.kind == "inner":
-            return (f"{shown} leads to {verdict.detail}, an address in the user's own network that the program \"{name}\" does not name. "
+            return (f"{shown} leads to {verdict.detail}, an address in the user's own network that {whose} does not name. "
                     + NO_OTHER_WAY)
         if verdict.kind == "unclear":
-            return f"The program \"{name}\" names only \"{verdict.rule}\" there: say the port (and the page) with the address {shown}."
+            return f"{called(row, 'The program')} names only \"{verdict.rule}\" there: say the port (and the page) with the address {shown}."
         if verdict.kind == "unreadable":
             return f"\"{shown}\" is not an address every program reads the same way ({verdict.detail}): write it plainly, as https://host/page."
         lines = [line["rule"] for line in row.get("targets") or []]
         targets = ", ".join(lines[:6]) + (f" and {len(lines) - 6} more" if len(lines) > 6 else "")
-        return (f"{shown} is outside the program \"{name}\": none of its lines names it. In scope: {targets}; program_rules shows the rest. "
+        return (f"{shown} is outside {whose}: none of its lines names it. In scope: {targets}; program_rules shows the rest. "
                 + NO_OTHER_WAY)
 
     # The journal ---------------------------------------------------------------------------------
@@ -419,7 +425,7 @@ class Desk:
         if not allowed and program.get("machines"):
             return [], ", ".join(given), "This block of the scheme has no other machine to work from: leave it to the block that has one."
         if not allowed:
-            return [], ", ".join(given), f"The program \"{program['name']}\" names no other machine to work from. {only}"
+            return [], ", ".join(given), f"{called(program, 'The program')} names no other machine to work from. {only}"
         group = next((item for item in given if item.casefold() == "all" or item.casefold().startswith("label:")), "")
         if group or not given:
             return [], group, f"Name the machines one by one, by their names: {names}. {only}"
@@ -435,7 +441,7 @@ class Desk:
                 row = next((entry for entry in allowed if wanted in {entry["id"].casefold(), entry["name"].casefold()}), None)
                 ours = row is not None
             if not ours:
-                return found, item, f"\"{item}\" is not one of the machines the program \"{program['name']}\" may be worked from: {names}. {only}"
+                return found, item, f"\"{item}\" is not one of the machines {called(program)} may be worked from: {names}. {only}"
             if row["name"] not in found:
                 found.append(row["name"])
         return found, "", ""
@@ -498,7 +504,7 @@ class Desk:
                     asks.append({"host": host, "errors": state["errors"]})
         scanners = [str(name) for name in body.get("scanners") or []]
         if scanners and program.get("automation") == "forbidden" and not reasons:
-            reasons.append(f"The program \"{program['name']}\" forbids automated tools, and {', '.join(scanners)} is one: test by hand, "
+            reasons.append(f"{called(program, 'The program')} forbids automated tools, and {', '.join(scanners)} is one: test by hand, "
                            "request by request.")
             self.refuse(seat, program, who, tool, ", ".join(scanners), note="automation", machine=machine)
         for row in [] if reasons else asks:  # the user is asked about a host once, not by every chat that comes to it
@@ -636,7 +642,7 @@ class Desk:
         target = (verdict.shown + (f"?{query}" if query else "")) or url[:300]
         reason = "" if verdict.allowed else closed or self.words(seat, program, verdict, url)
         if verdict.kind == "helper" and method not in READING:
-            reason = (f"{verdict.shown} is a helper of the program \"{program['name']}\" (its line \"{verdict.rule}\"), not a target: it may "
+            reason = (f"{verdict.shown} is a helper of {called(program)} (its line \"{verdict.rule}\"), not a target: it may "
                       f"only be read (GET, HEAD), not sent {method}.")
         if reason:
             self.refuse(seat, program, who, tool, target, verdict.rule, method, "redirect" if body.get("hop") else noted(verdict), detail=verdict.detail)
@@ -798,8 +804,7 @@ class Desk:
         if closed:
             return closed
         query = str(query or "").strip()
-        head = [f"This chat works under the security program \"{program['name']}\"" + (f" ({program['link']})" if program["link"] else "")
-                + ". Only what it names may be reached; the app holds every tool to that and writes a journal."]
+        head = [f"This chat works under {called(program, 'the security program')}" + (f" ({program['link']})" if program["link"] and not program.get("hide_targets") else "") + ". Only what it names may be reached; the app holds every tool to that and writes a journal."]
         mine = None if seat.part is None else seat.part["targets"]
         if mine is not None:
             head.append(f"This chat is a block of a scheme and has only a part of the program: {len(mine)} of its targets." if mine else
