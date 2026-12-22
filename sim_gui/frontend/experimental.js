@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame"];
+    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -64,6 +64,12 @@ window.ExperimentalSettings = (function experimentalSettings() {
     function answerExtras(draft) {
       return experiment("suggest_next", "edit", "suggestNextTitle", "suggestNextHelp", !!draft.suggest_next, () => "") +
         experiment("answer_choices", "check", "answerChoicesTitle", "answerChoicesHelp", !!draft.answer_choices, () => "");
+    }
+
+    /* Under an answer, what the app itself recorded of its turn; the agent told of unchecked edits. */
+    function turnFacts(draft) {
+      return experiment("turn_facts", "check-circle", "honestTitle", "honestHelp", !!draft.turn_facts, () =>
+        toggle("turn_facts_return", "honestReturn", "honestReturnHelp") + textArea("turn_facts_checks", "honestPatterns", "honestPatternsHelp", 3));
     }
 
     /* Schemes in the team mode: a leader, members that write to each other, and their helpers. */
@@ -137,7 +143,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
     function page(indexing = false) {
       const draft = state.settingsDraft;
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
-        cacheSummary(draft) + answerExtras(draft) + schemeTeam(draft) + secretMask(draft) + ruleOfTwo(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
+        cacheSummary(draft) + answerExtras(draft) + turnFacts(draft) + schemeTeam(draft) + secretMask(draft) + ruleOfTwo(draft) + tasks(draft) + answerCheck(draft) + library(draft) + phonePage(draft, indexing) +
         webRender(draft);
     }
 

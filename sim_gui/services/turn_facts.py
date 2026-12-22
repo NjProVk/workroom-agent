@@ -67,6 +67,9 @@ def facts(message, *, patterns=(), agents=(), tasks=()):
     here = [check for check in checks if not check.get("elsewhere")]
     # Of a check that was run again only its last run speaks.
     latest = {check["key"]: check for check in here if all(_after(check, edit) for edit in code)}.values()
+    for check in here:
+        if any(not _after(check, edit) for edit in code):
+            check["before"] = True
     said, main = "", None
     for how in (FAILED, UNKNOWN, RUNNING, PASSED):
         rows = [check for check in latest if check["result"] == how]
@@ -119,11 +122,11 @@ class _Record:
         acting = name in COMMANDS or name in EDITS or bool(ACTS.search(name) and target)
         if not acting:
             return
-        refused = bool(REFUSED.match(result))
-        if refused or state == "interrupted" or (state == "error" and name not in COMMANDS):
+        refused, unread = bool(REFUSED.match(result)), state == "error" and result.startswith("Error invoking tool ")  # wrong arguments: never run
+        if refused or unread or state == "interrupted" or (state == "error" and name not in COMMANDS):
             self.undone.append({**at, "name": name, "text": shown(target or name),
                                 "why": "refused" if refused else "stopped" if state == "interrupted" else "failed"})
-        if name in COMMANDS and target and not refused:
+        if name in COMMANDS and target and not refused and not unread:
             self.command(at, name, target, args, block)
         elif name not in COMMANDS and state == "done" and not refused and not args.get("dry_run") and name != "create_directory":
             self.edits.append({**at, "path": target, "text": target})

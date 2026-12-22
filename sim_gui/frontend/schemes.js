@@ -277,6 +277,8 @@ window.SchemesPage = (function schemesPage() {
           `<div class="scheme-block-head" data-drag="${escape(block.id)}">${start}` +
           `${main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong></div>` +
           `<p>${escape(block.prompt.split("\n")[0] || t("schemeNoPrompt"))}</p>` +
+          // What its last turn really did, by the app's own record (Settings -> Experimental).
+          ((facts) => (facts ? `<p class="scheme-facts ${escape(facts.level)}" title="${escape(facts.text)}">${escape(facts.text)}</p>` : ""))(run?.facts?.[block.id]) +
           `<div class="scheme-chips">${block.start ? webhook : ""}<span>${icon("terminal")}${escape(tools)}</span>${block.mcp ? `<span>${icon("plug")}MCP</span>` : ""}` +
           `${block.subagents ? `<span>${icon("agents")}${escape(t("schemeSubagents"))}</span>` : ""}` +
           // Its own model, or settings of its own, in sight on the canvas.

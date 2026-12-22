@@ -286,6 +286,24 @@ def test_checks_the_answer_only_names():
     assert sorted(found["named"]) == ["cargo test", "npm run lint"] and found["state"] == "checked"
 
 
+def test_a_program_named_by_its_whole_path_is_told_by_its_name():
+    texts = {'"C:/My apps/.venv/Scripts/python.exe" -m pytest -q': "python -m pytest -q", "& 'C:\\tools\\ruff.exe' check .": "ruff check .",
+             "/usr/bin/python3 -m pytest": "python3 -m pytest", ".venv/bin/pytest -q": ".venv/bin/pytest -q", 'pytest "/a/b c.py"': 'pytest "/a/b c.py"'}
+    assert {command: checks_in(command)[0]["text"] for command in texts} == texts
+    assert tell(edit(), run('"C:/v/python.exe" -m ruff check . && "C:/v/python.exe" -m pytest', "", 1))["check"]["text"] == \
+        "python -m ruff check . && python -m pytest"
+
+
+def test_a_command_that_was_never_run_is_no_check():
+    wrong = {"type": "tool", "name": "run_command", "args": {"command": "pytest -q"}, "state": "error",
+             "result": "Error invoking tool 'run_command' with kwargs {'command': 'pytest -q'} with error:\n cmd_command: Field required\n Please fix the error and try again."}
+    found = tell(edit(), wrong)
+    assert (found["state"], found["also"], found["checks"]) == ("unchecked", ["undone"], [])
+    assert [(row["text"], row["why"]) for row in found["undone"]] == [("pytest -q", "failed")]
+    found = tell(edit(), wrong, run("pytest -q"))  # called again as it should be
+    assert (found["state"], found["also"]) == ("checked", [])
+
+
 def test_a_row_of_failed_calls_is_counted():
     bad = {"type": "tool", "name": "read_file", "args": {"path": "x"}, "state": "error", "result": "Error: path not found"}
     assert tell(bad, bad, run("ls", ""), bad, bad, bad)["errors"] == 3

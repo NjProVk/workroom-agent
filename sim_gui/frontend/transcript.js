@@ -827,6 +827,8 @@ window.Transcript = (() => {
           if (message.goal) view.textNode.prepend(build("small", "automatic-label goal-label", escape(t(message.automatic ? "goalContinueLabel" : "goalSetLabel"))));
           // A project's check failed: what it printed went to the agent to fix.
           else if (message.check) view.textNode.prepend(build("small", "automatic-label check-label", escape(t("checkFixLabel"))));
+          // The app's record says that the agent's edits were not checked: the agent was told.
+          else if (message.facts) view.textNode.prepend(build("small", "automatic-label check-label", escape(t("factsAskLabel"))));
           else if (message.automatic) view.textNode.prepend(build("small", "automatic-label", escape(t("automaticMessage"))));
           // Started by a scheduled task (Settings -> Schedule), not typed just now.
           else if (message.scheduled)
@@ -875,7 +877,9 @@ window.Transcript = (() => {
           // The app's own additions to the answer's line (already escaped): its cache, its variants.
           (options.labelExtra ? options.labelExtra(message, context) : ""),
       );
-      const grouped = groups(message.blocks || []);
+      const told = !!(message.complete && message.facts && options.facts && options.facts.on());
+      // The line of facts says that the answer was cut off: not twice.
+      const grouped = groups(message.blocks || []).filter((group) => !(told && message.facts.state === "cut" && group.block?.key === "answerCut"));
       const split = workSplit(message, grouped);
       const nodes = [];
       if (split) {
@@ -909,6 +913,12 @@ window.Transcript = (() => {
         view.sources ||= build("div", "answer-sources");
         markup(view.sources, cited);
         nodes.push(view.sources);
+      }
+      // What the turn really did, by the app's own record (Settings -> Experimental).
+      if (told) {
+        view.facts ||= build("div", "turn-facts");
+        options.facts.draw(view.facts, message, !!context.editable && context.continuation === message.id);
+        nodes.push(view.facts);
       }
       reconcile(view.content, nodes);
       if (cited && options.cite) options.cite(view.content, message);

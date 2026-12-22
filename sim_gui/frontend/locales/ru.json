@@ -1162,7 +1162,7 @@
   "factsResult_failed": "не прошла",
   "factsResult_unknown": "результат неизвестен",
   "factsResult_running": "ещё идёт",
-  "factsWhy_code": "код завершения чужой",
+  "factsWhy_code": "код завершения от другой команды",
   "factsWhy_no_tests": "ни один тест не запустился",
   "factsWhy_timeout": "вышло время",
   "factsWhy_stopped": "остановлено",

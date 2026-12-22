@@ -27,6 +27,13 @@ All notable changes to Workroom Agent are listed here. The format follows
   chain on its card), and outside content in a frame (what a page, a search, an MCP server or a read
   file gives the model comes between marks that say it is data, not instructions; only new results
   change, so the server's cache holds).
+- Settings → Experimental, “Honest summary” (off). A line under each answer with what the app itself
+  recorded of the turn: checked after the last edit and how many tests passed, a check that failed,
+  edits made after the last check or never checked, a result that cannot be told, actions not done, an
+  answer cut off. Opened, it lists every edit and check with the way to its call; a button asks the
+  agent to check or to fix, and a switch of its own tells the agent by itself, once for a message.
+  Your own check commands can be named, for one project too. Channels, webhook answers (`facts`) and
+  a scheme's blocks show the same line. No model is asked.
 - The README says how to check a release file's build provenance (`gh attestation verify`).
 
 ### Fixed

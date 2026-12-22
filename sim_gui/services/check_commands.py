@@ -354,6 +354,14 @@ def shown(text):
     return text if len(text) <= 160 else text[:159] + "…"
 
 
+# A program written with its whole path, `"C:/work/.venv/Scripts/python.exe" -m pytest`: its name says enough.
+WHOLE_PATH = re.compile(r"""^(?:&\s*)?(?:(["'])(?:[A-Za-z]:|~)?[\\/](?:[^"']*[\\/])?([^"'\\/]+?)(?:\.exe)?\1|(?:[A-Za-z]:|~)?[\\/](?:[^\s"']*[\\/])?([^\s"'\\/]+?)(?:\.exe)?)(?=\s|$)""", re.I)
+
+
+def short(text):
+    return WHOLE_PATH.sub(lambda path: path[2] or path[3], text)
+
+
 def checks_in(command, patterns=()):
     """The checks a command runs: {"key": the program and its words, "text": as it was written, "kind",
     "program", "zero" / "nonzero": whether that exit code of the whole line speaks of it, "piped": its
@@ -370,13 +378,13 @@ def checks_in(command, patterns=()):
         # The line's code is the last program's that ran. After `&&` 0 still speaks of this one too, and
         # anything else may be another's; after `|| exit 1` both do.
         zero = nonzero = not flow and operator != "&"
-        chain, earlier, whole = before, index - 1, [text]
+        chain, earlier, whole = before, index - 1, [short(text)]
         zero = zero and before != "||"  # `x || pytest`: 0 may be the first one's
         while chain in {"&&", "||"} and earlier >= 0:
             # What stood before it may have failed, and this one not have run. Checks before it: some
             # check failed then, and the line is named whole.
             if known(rows[earlier][0]) and chain == "&&":
-                whole.insert(0, rows[earlier][4])
+                whole.insert(0, short(rows[earlier][4]))
             else:
                 nonzero = nonzero and program((rows[earlier][0] or [""])[0]) in QUIET
             chain, earlier = rows[earlier][2], earlier - 1
@@ -388,7 +396,8 @@ def checks_in(command, patterns=()):
                 pass
             elif not (joined in {"|", "|&"} and "pipefail" in str(command)):
                 zero = nonzero = False
-        found.append({"key": line, "text": shown(text), "kind": kind, "program": program(words[0]), "zero": zero, "nonzero": nonzero,
+        found.append({"key": line, "text": shown(short(text)), "kind": kind,
+                      "program": program(words[0]), "zero": zero, "nonzero": nonzero,
                       "piped": operator in {"|", "|&"}, "own": not known(words), "chain": shown(" && ".join(whole))})
     return found
 

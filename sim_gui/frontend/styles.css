@@ -11408,6 +11408,9 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   padding: 16px 0 6px;
   border-top: 1px solid var(--line);
 }
+.experiment-body > .setting-toggle:first-child {
+  padding-top: 0;
+}
 
 /* The Sources tab: the pages a chat's research read, its notes with their quotes, its queries. */
 .sources-panel {
@@ -12286,6 +12289,172 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   font-size: calc(10.5px * var(--text-scale, 1));
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+/* What a turn really did, by the app's own record (Settings -> Experimental). */
+.turn-facts {
+  --facts-warn: #96660a;
+  margin: 12px 0 2px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+:root[data-theme="dark"] .turn-facts,
+:root[data-theme="dark"] .scheme-facts {
+  --facts-warn: #dcab3c;
+}
+.facts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.facts-head {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  text-align: start;
+}
+button.facts-head {
+  cursor: pointer;
+}
+button.facts-head:hover,
+button.facts-row:hover {
+  background: var(--hover);
+}
+.facts-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.facts-said.warn:not(.more),
+.facts-said.bad {
+  color: var(--ink);
+  font-weight: 600;
+}
+.turn-facts svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.facts-mark {
+  display: inline-flex;
+  flex: none;
+  height: 1.5em;
+  align-items: center;
+}
+.turn-facts.ok .facts-head .facts-mark,
+.facts-row.ok .facts-mark {
+  color: var(--green);
+}
+.turn-facts.warn .facts-head .facts-mark,
+.facts-row.warn .facts-mark {
+  color: var(--facts-warn);
+}
+.turn-facts.bad .facts-head .facts-mark,
+.facts-row.bad .facts-mark {
+  color: var(--danger);
+}
+.turn-facts .facts-chevron {
+  width: 12px;
+  height: 1.5em;
+  transition: transform 0.15s;
+}
+.facts-head[aria-expanded="true"] .facts-chevron {
+  transform: rotate(180deg);
+}
+.turn-facts code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--code);
+  font-family: var(--font-code);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 400;
+}
+.facts-body {
+  margin: 6px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+.facts-body section {
+  padding-bottom: 6px;
+}
+.facts-body section + section {
+  border-top: 1px solid var(--line);
+}
+.facts-body h5 {
+  margin: 0;
+  padding: 10px 14px 4px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 600;
+}
+.facts-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 5px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+button.facts-row {
+  cursor: pointer;
+}
+.facts-row.quiet,
+.facts-row .facts-mark {
+  color: var(--muted);
+}
+.facts-what {
+  flex: 1 1 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.facts-row small {
+  min-width: 0;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+button.facts-row:hover small {
+  color: var(--ink);
+}
+.facts-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.facts-agent svg {
+  width: 12px;
+  height: 12px;
+}
+.facts-lit {
+  border-radius: 8px;
+  animation: search-flash 2.4s ease-out;
+}
+.scheme-block .scheme-facts {
+  --facts-warn: #96660a;
+  color: var(--muted);
+}
+.scheme-block .scheme-facts.warn {
+  color: var(--facts-warn);
+}
+.scheme-block .scheme-facts.bad {
+  color: var(--danger);
 }
 /* A project's check at the end of an answer. */
 .check-block {

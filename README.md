@@ -344,11 +344,12 @@ replaces the app's folder.
   language), and a call whose file name or command has look-alike letters of another alphabet held
   back once; a task queue the agent works through one task after another, with a digest; a board of
   the chats by what they are doing; your project's own check (a linter, tests, a build) run when a
-  turn ends, with what fails sent back to the agent; a project library of PDF, Word, Markdown and
-  web pages the agent searches and cites; a page for a phone on your network; keys and passwords
-  hidden from models outside your computer; a compaction summary written in the chat's own cached
-  request; sites that need JavaScript read through a hidden Chrome, every request of the page
-  checked like the agent's own.
+  turn ends, with what fails sent back to the agent; a line under the answer with what was checked
+  after the last edit, what did not pass and what was not done, from the app's own record and with
+  no model asked; a project library of PDF, Word, Markdown and web pages the agent searches and
+  cites; a page for a phone on your network; keys and passwords hidden from models outside your
+  computer; a compaction summary written in the chat's own cached request; sites that need
+  JavaScript read through a hidden Chrome, every request of the page checked like the agent's own.
 - Scheduled tasks and desktop notifications.
 
 </details>

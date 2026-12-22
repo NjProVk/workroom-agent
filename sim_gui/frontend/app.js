@@ -1235,13 +1235,15 @@
     labelExtra: answerExtras,
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
-      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool,
+      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool, !!state.settings.turn_facts,
       chatMedia.key(), state.current?.status, costs.version(), chatAids.pathsVersion()].join(),
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" + chatAids.pathsVersion() : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
     media: (root, chat) => chatMedia.enhance(root, chat),
     // A project's check at the end of an answer (Settings -> Experimental).
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
+    // What a turn really did, under its answer (Settings -> Experimental).
+    facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
     // The library's passages an answer cites: marks in its text, and the passages under it.
     cite: (root, message) => ProjectLibrary.cite(root, message, t),
     sources: (message) => ProjectLibrary.footer(message, { t, escape }),
@@ -1257,6 +1259,18 @@
     },
   });
   const setMarkup = Transcript.markup;
+  const turnFacts = TurnFacts.create({ t, escape, icon, plural, setMarkup, unfollow: () => { follow.on = false; },
+    ask: async (text) => {
+      const session = await engineRpc("send", { id: state.current.id, text, model: state.model, permission_mode: state.permission });
+      if (!session) return; // background commands still run, and the user chose to leave them
+      showSession(session);
+      scrollToEnd();
+    },
+    openAgent: (id) => {
+      state.closedAgents.delete(id);
+      state.surfaceAgent = id;
+      renderConversation();
+    } });
   const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
@@ -5241,7 +5255,7 @@
       }
       if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) ||
-          await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) ||
+          await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
