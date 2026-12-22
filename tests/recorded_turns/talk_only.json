@@ -1,0 +1,33 @@
+{
+ "expected": "",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "e5a0b23e05ed41499bb6c5c0ff3a3104",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:14:23.997381+00:00",
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 0
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 6.2,
+    "ended": "2026-12-22T00:14:24.143724+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

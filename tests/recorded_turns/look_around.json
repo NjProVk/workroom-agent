@@ -1,0 +1,83 @@
+{
+ "expected": "",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "af621c9505d14dbc86b63bf0e11e9395",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797898476.84,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797898476.86
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "git status",
+       "description": "Check"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "$ git status\n[cwd: .]\n\nOn branch master\n\nNo commits yet\n\nUntracked files:\n  (use \"git add <file>...\" to include in what will be committed)\n\tREADME.md\n\tcalc.go\n\tcalc.js\n\tcalc.py\n\tcalc.test.js\n\tcalc_test.go\n\tgo.mod\n\tother.py\n\tpackage.json\n\ttest_calc.py\n\nnothing added to commit but untracked files present (use \"git add\" to track)\n\n[exit code: 0 | duration: 0.45s]",
+      "started": 1797898476.87,
+      "result_chars": 362,
+      "result_bytes": 362,
+      "heard": {
+       "exit_code": 0,
+       "said": {},
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898477.76
+     },
+     {
+      "type": "tool",
+      "name": "list_directory",
+      "args": {
+       "path": "."
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "Directory listing for: .\nTotal files: 10 (excluding ignored)\nTotal size: 657 B (excluding ignored)\n----------------------------------------\n  [DIR] .git/ (ignored)\n  [FILE] calc.go (54 B)\n  [FILE] calc.js (31 B)\n  [FILE] calc.py (32 B)\n  [FILE] calc.test.js (165 B)\n  [FILE] calc_test.go (106 B)\n  [FILE] go.mod (21 B)\n  [FILE] other.py (26 B)\n  [FILE] package.json (105 B)\n  [FILE] README.md (7 B)\n  [FILE] test_calc.py (110 B)",
+      "started": 1797898477.78,
+      "result_chars": 428,
+      "result_bytes": 428,
+      "ended": 1797898477.79
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:14:36.732624+00:00",
+    "commands_followed": true,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 3
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 7.5,
+    "ended": "2026-12-22T00:14:37.809822+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

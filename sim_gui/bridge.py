@@ -4368,8 +4368,11 @@ class Bridge(QObject):
                 # No hash after: the turn deleted the file (a console command may), so putting it back
                 # starts from no file at all.
                 files.append({"path": str(row.get("path") or ""), "backup": backup,
-                              "after_hash": str(row["after_hash"]) if row.get("after_hash") else None})
+                              "after_hash": str(row["after_hash"]) if row.get("after_hash") else None,
+                              **({"command": True, "by": str(row.get("by") or "")[:2000]} if row.get("command") else {})})
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
+            if answer is not None and (event.get("payload") or {}).get("followed"):
+                answer["commands_followed"] = True
             if answer is not None and files:
                 answer["turn_files"] = files[-500:]
                 # Copies missing for the turn's start, or more files than are kept: not revertible whole.

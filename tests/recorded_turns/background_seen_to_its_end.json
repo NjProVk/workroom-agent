@@ -1,0 +1,118 @@
+{
+ "expected": "checked",
+ "truth": true,
+ "session": {
+  "background_tasks": [
+   {
+    "id": "d08785bbaae1",
+    "label": "python -m pytest -q",
+    "description": "Check",
+    "status": "completed",
+    "started": 1797899233.3,
+    "ended": 1797899239.0413923,
+    "exit_code": 0,
+    "output": "/data\\data\\runtime\\00e4d8eed35547609d1efb9c413fdbf5\\core\\background-tasks\\d08785bbaae1.txt"
+   }
+  ],
+  "messages": [
+   {
+    "id": "0c1766238ffd4626ad77fbe05a8eea44",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797899233.15,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797899233.17
+     },
+     {
+      "type": "tool",
+      "name": "edit_file",
+      "args": {
+       "new_string": "a + b",
+       "old_string": "a - b",
+       "path": "calc.py"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "Updated calc.py: 1 replacement(s) [+1 -1 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\calc.py\n\n```diff\n--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n```",
+      "started": 1797899233.19,
+      "result_chars": 267,
+      "result_bytes": 267,
+      "ended": 1797899233.21
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "background": true,
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "{\"task_id\": \"d08785bbaae1\", \"status\": \"running\", \"output_file\": \"/data\\\\data\\\\runtime\\\\00e4d8eed35547609d1efb9c413fdbf5\\\\core\\\\background-tasks\\\\d08785bbaae1.txt\", \"timeout_seconds\": 86400, \"note\": \"It runs on while you work. You will be told automatically when it ends, with its status and last output. To block until it ends, like a normal call, use task_wait(task_id); to look in on it, task_output(task_id); to stop it, task_stop(task_id).\"}",
+      "started": 1797899233.23,
+      "result_chars": 495,
+      "result_bytes": 495,
+      "heard": {
+       "exit_code": null,
+       "said": {},
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797899233.29
+     },
+     {
+      "type": "tool",
+      "name": "task_wait",
+      "args": {
+       "task_id": "d08785bbaae1",
+       "timeout_seconds": 60
+      },
+      "call_id": "call_4_0",
+      "state": "done",
+      "result": "{\"task_id\": \"d08785bbaae1\", \"status\": \"completed\", \"exit_code\": 0, \"output_file\": \"/data\\\\data\\\\runtime\\\\00e4d8eed35547609d1efb9c413fdbf5\\\\core\\\\background-tasks\\\\d08785bbaae1.txt\", \"truncated\": false, \"elapsed_seconds\": 5.272}\n..                                                                       [100%]\r\n2 passed in 0.35s\r\n",
+      "started": 1797899233.3,
+      "result_chars": 378,
+      "result_bytes": 378,
+      "ended": 1797899238.56
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:27:13.017510+00:00",
+    "turn_files": [
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 4
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 12.3,
+    "ended": "2026-12-22T00:27:18.577999+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

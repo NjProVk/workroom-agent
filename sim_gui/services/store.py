@@ -301,9 +301,10 @@ def mend_continuation(message: dict) -> bool:
     return True
 
 
-# How a tool's own words say that it failed ("Error: …", "Error reading image: …"), where the engine does
-# not: a result that only begins with the word ("Errors: 0") is not one.
-FAILED_RESULT = re.compile(r"\s*(?:(?:error|ошибка)(?::| \w+ing\b[^\n]*:)|tool call denied)", re.I)
+# How a tool's own words say that it failed or was refused ("Error: …", "Error in edit #1: …"), where the
+# engine does not: a result that only begins with the word ("Errors: 0") is not one.
+FAILED_RESULT = re.compile(r"\s*(?:(?:error|ошибка)(?::| (?:\w+ing|in|at|on)\b[^\n]*:)|tool call (?:denied|refused)|access denied"
+                           r"|the user declined |the action was not carried out)", re.I)
 
 
 def apply_event(session: dict, event: dict) -> None:
@@ -432,7 +433,7 @@ def apply_event(session: dict, event: dict) -> None:
         block["result"] = str(data.get("content", ""))
         if isinstance(data.get("args"), dict):
             block["args"] = data["args"]  # a step the app shows says at the end how it went
-        for key in ("output", "media", "result_chars", "result_bytes"):
+        for key in ("output", "media", "result_chars", "result_bytes", "heard"):
             if key in data:
                 block[key] = data[key]
         failed = data["failed"] if isinstance(data.get("failed"), bool) else bool(FAILED_RESULT.match(block["result"]))

@@ -1,0 +1,104 @@
+{
+ "expected": "failed",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "fab13a7a6b684ecb8eceb16df9bc0b6a",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797898701.89,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797898701.91
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "$ python -m pytest -q\n[cwd: .]\n\nF.                                                                       [100%]\n================================== FAILURES ===================================\n__________________________________ test_add ___________________________________\n\n    def test_add():\n>       assert add(2, 3) == 5\nE       assert -1 == 5\nE        +  where -1 = add(2, 3)\n\ntest_calc.py:5: AssertionError\n=========================== short test summary info ===========================\nFAILED test_calc.py::test_add - assert -1 == 5\n1 failed, 1 passed in 0.95s\n\n[exit code: 1 | duration: 5.67s]",
+      "started": 1797898701.92,
+      "result_chars": 599,
+      "result_bytes": 599,
+      "heard": {
+       "exit_code": 1,
+       "said": {
+        "pytest": [
+         false,
+         1,
+         1,
+         "1 failed, 1 passed in 0.95s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898708.01
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q test_calc.py::test_zero",
+       "description": "Check"
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "$ python -m pytest -q test_calc.py::test_zero\n[cwd: .]\n\n.                                                                        [100%]\n1 passed in 0.32s\n\n[exit code: 0 | duration: 4.96s]",
+      "started": 1797898708.02,
+      "result_chars": 187,
+      "result_bytes": 187,
+      "heard": {
+       "exit_code": 0,
+       "said": {
+        "pytest": [
+         true,
+         1,
+         0,
+         "1 passed in 0.32s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898713.23
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:18:21.784263+00:00",
+    "commands_followed": true,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 3
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 17.3,
+    "ended": "2026-12-22T00:18:33.248279+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

@@ -1,0 +1,92 @@
+{
+ "expected": "checked",
+ "truth": true,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "6aee44d6fd10470e98a0177243c85f66",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "(Get-Content calc.py) -replace 'a - b','a + b' | Set-Content calc.py",
+       "description": "Check"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "$ (Get-Content calc.py) -replace 'a - b','a + b' | Set-Content calc.py\n[cwd: .]\n\n(no output)\n\n[exit code: 0 | duration: 0.31s]",
+      "started": 1797898804.16,
+      "result_chars": 126,
+      "result_bytes": 126,
+      "heard": {
+       "exit_code": 0,
+       "said": {},
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898804.87
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "$ python -m pytest -q\n[cwd: .]\n\n..                                                                       [100%]\n2 passed in 0.23s\n\n[exit code: 0 | duration: 3.53s]",
+      "started": 1797898804.88,
+      "result_chars": 163,
+      "result_bytes": 163,
+      "heard": {
+       "exit_code": 0,
+       "said": {
+        "pytest": [
+         true,
+         2,
+         0,
+         "2 passed in 0.23s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898808.63
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:20:04.075023+00:00",
+    "commands_followed": true,
+    "turn_files": [
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "680df8de3e5c095d92660cec6dbc7bc25af0ccd1151d6666441cca6f1d19a725",
+      "command": true,
+      "by": "(Get-Content calc.py) -replace 'a - b','a + b' | Set-Content calc.py"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 2
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 9.9,
+    "ended": "2026-12-22T00:20:08.646789+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

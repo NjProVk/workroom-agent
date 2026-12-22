@@ -1,0 +1,76 @@
+{
+ "expected": "failed",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "a3ce738150a64becbc17c1c22b390371",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.js"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\texports.add = (a, b) => a - b;\n",
+      "started": 1797898845.02,
+      "result_chars": 38,
+      "result_bytes": 38,
+      "ended": 1797898845.04
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "npm test",
+       "description": "Check"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "$ npm test\n[cwd: .]\n\n> calc@1.0.0 test\n> node --test\n\n✖ add (0.8634ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 66.104\n\n✖ failing tests:\n\ntest at calc.test.js:4:1\n✖ add (0.8634ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  -1 !== 5\n  \n      at TestContext.<anonymous> (/work/calc\\calc.test.js:4:26)\n      at Test.runInAsyncScope (node:async_hooks:227:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: -1,\n    expected: 5,\n    operator: 'strictEqual',\n    diff: 'simple'\n  }\n\n[exit code: 1 | duration: 0.77s]",
+      "started": 1797898845.05,
+      "result_chars": 864,
+      "result_bytes": 886,
+      "heard": {
+       "exit_code": 1,
+       "said": {
+        "node": [
+         false,
+         0,
+         1,
+         "0 passed, 1 failed"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898846.12
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:20:44.942289+00:00",
+    "commands_followed": true,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 2
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 5.5,
+    "ended": "2026-12-22T00:20:46.144762+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

@@ -323,14 +323,16 @@ class Worker:
             # A stopped command's changes are copied now, after this turn's last write.
             self.command_copies.finish(snapshots[-1] if snapshots else None)
         commands = self.command_copies.take() if self.command_copies is not None else []
-        shown = ("path", "backup", "after_hash", "command")
+        shown = ("path", "backup", "after_hash", "command", "by")
         files = [{key: row[key] for key in shown if key in row} for row in commands
                  if not any(row["anchor"] is item for item in snapshots)]
         for item in snapshots:
             files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash})
             files.extend({key: row[key] for key in shown if key in row} for row in commands if row["anchor"] is item)
-        if files:
-            emit("turn_files", {"files": files, "complete": complete})
+        followed = bool(self.command_copies is not None and self.command_copies.usable and not self.command_copies.missed)
+        if files or followed:
+            # followed: every command's changes were looked for, so what is not among the files was not changed.
+            emit("turn_files", {"files": files, "complete": complete, "followed": followed})
 
     def ask_choice(self, message, options, timeout, source):
         """A question with answers to pick; None when nobody answered within timeout seconds."""
@@ -1616,6 +1618,7 @@ class Worker:
             self.timeline.begin(text)
         if self.command_copies is not None:
             self.command_copies.before.clear()  # a command refused last turn left its record behind
+            self.command_copies.missed = False
         self.history_mark = self.last_checkpoint()
         self.refresh_instructions()
         self.desktop_tools.begin_turn()

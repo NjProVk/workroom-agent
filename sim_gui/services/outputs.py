@@ -8,6 +8,9 @@ import re
 from pathlib import Path
 import uuid
 
+from .check_commands import heard
+
+COMMANDS = {"run_command", "terminal_run", "ssh_run_command"}
 PREVIEW = 4000
 MAX_MEDIA = 12 * 1024 * 1024
 
@@ -123,6 +126,8 @@ class Outputs:
             content = "\n".join(text)
         if not isinstance(content, str):
             content = json.dumps(content, ensure_ascii=False, default=str)
+        if result.get("name") in COMMANDS:
+            result["heard"] = heard(content)  # its end is not in the chat when it is long
         result.update(content=content[:PREVIEW], result_chars=len(content), result_bytes=len(content.encode("utf-8")))
         if len(content) > PREVIEW:
             identifier = uuid.uuid4().hex + ".txt"

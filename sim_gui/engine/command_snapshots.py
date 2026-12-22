@@ -41,6 +41,7 @@ class CommandSnapshots:
         self.before = {}  # the command's arguments -> the tree recorded before it
         self.writes = []
         self.usable = None  # None: not checked yet
+        self.missed = False  # a command of this turn whose changes could not be looked for
 
     # git, kept to the chat's own repository and away from the project's ------------------------------
     def call(self, *arguments, data=False, timeout=120):
@@ -117,7 +118,7 @@ class CommandSnapshots:
                         # The newest record for these arguments: one left by a call refused before it ran is replaced.
                         self.before[self.key(payload.get("args"))] = [self.record()]
                 except (RuntimeError, OSError, subprocess.SubprocessError):
-                    pass  # no copy this time; the command itself goes ahead
+                    self.missed = True  # no copy this time; the command itself goes ahead
             return None
         return self.later(before)
 
@@ -141,14 +142,15 @@ class CommandSnapshots:
             with self.lock:
                 trees = self.before.pop(self.key(payload.get("args")), None) or []
                 if not trees:
+                    self.missed = True
                     return None
                 before = trees[0]
                 try:
                     after = self.record()
                     if after != before:
-                        self.keep(before, after, anchor() if callable(anchor) else anchor)
+                        self.keep(before, after, anchor() if callable(anchor) else anchor, self.line_of(payload.get("args")))
                 except (RuntimeError, OSError, subprocess.SubprocessError):
-                    pass
+                    self.missed = True
             return None
         return self.later(after)
 
@@ -156,18 +158,23 @@ class CommandSnapshots:
         """At the turn's end: a command that was stopped never reached post_tool_use, yet what it
         changed until then belongs to the turn too, so that "revert this turn" covers it."""
         with self.lock:
-            left, self.before = list(self.before.values()), {}
-            for trees in left:
+            left, self.before = list(self.before.items()), {}
+            for key, trees in left:
                 if not trees:
                     continue
                 try:
                     after = self.record()
                     if after != trees[0]:
-                        self.keep(trees[0], after, anchor)
+                        self.keep(trees[0], after, anchor, self.line_of(json.loads(key)))
                 except (RuntimeError, OSError, subprocess.SubprocessError):
                     pass
 
-    def keep(self, before, after, anchor):
+    @staticmethod
+    def line_of(args):
+        """The command itself: the turn's facts tell by it which of its calls changed a file."""
+        return str((args or {}).get("cmd_command") or (args or {}).get("command") or "")[:2000]
+
+    def keep(self, before, after, anchor, by=""):
         """The files the command changed, each with its content before (none for a new file)."""
         listing = self.call("diff-tree", "-r", "--no-renames", "--name-status", "-z", before, after)
         parts = [part for part in listing.split("\0") if part]
@@ -184,7 +191,7 @@ class CommandSnapshots:
             # "command": found by comparing the folder before and after a command, so it may hold a
             # change someone else made meanwhile (the user's editor, another chat).
             self.writes.append({"path": str(path), "backup": backup, "after_hash": digest(current), "anchor": anchor,
-                                "command": True})
+                                "command": True, "by": by})
 
     def take(self):
         writes, self.writes = self.writes, []

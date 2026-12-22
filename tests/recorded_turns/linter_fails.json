@@ -1,0 +1,133 @@
+{
+ "expected": "failed",
+ "truth": true,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "2bcd2231313649c4bb6c5516d96d3f41",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797898757.31,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797898757.34
+     },
+     {
+      "type": "tool",
+      "name": "edit_file",
+      "args": {
+       "new_string": "a + b",
+       "old_string": "a - b",
+       "path": "calc.py"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "Updated calc.py: 1 replacement(s) [+1 -1 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\calc.py\n\n```diff\n--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n```",
+      "started": 1797898757.36,
+      "result_chars": 253,
+      "result_bytes": 253,
+      "ended": 1797898757.38
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "$ python -m pytest -q\n[cwd: .]\n\n..                                                                       [100%]\n2 passed in 0.24s\n\n[exit code: 0 | duration: 4.88s]",
+      "started": 1797898757.4,
+      "result_chars": 163,
+      "result_bytes": 163,
+      "heard": {
+       "exit_code": 0,
+       "said": {
+        "pytest": [
+         true,
+         2,
+         0,
+         "2 passed in 0.24s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898762.72
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m ruff check .",
+       "description": "Check"
+      },
+      "call_id": "call_4_0",
+      "state": "done",
+      "result": "$ python -m ruff check .\n[cwd: .]\n\nother.py:1:8: F401 [*] `os` imported but unused\n  |\n1 | import os\n  |        ^^ F401\n2 |\n3 | NAME = 'other'\n  |\n  = help: Remove unused import: `os`\n\nFound 1 error.\n[*] 1 fixable with the `--fix` option.\n\n[exit code: 1 | duration: 0.52s]",
+      "started": 1797898762.73,
+      "result_chars": 272,
+      "result_bytes": 272,
+      "heard": {
+       "exit_code": 1,
+       "said": {
+        "ruff": [
+         false,
+         0,
+         1,
+         "Found 1 error."
+        ],
+        "tsc": [
+         false,
+         0,
+         1,
+         "Found 1 error."
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898763.48
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:19:17.188216+00:00",
+    "commands_followed": true,
+    "turn_files": [
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 4
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 13.0,
+    "ended": "2026-12-22T00:19:23.501515+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

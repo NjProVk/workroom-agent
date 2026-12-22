@@ -68,6 +68,7 @@ def test_an_answer_with_no_engine_to_hear_it_says_so(chat):  # noqa: F811
     ({"content": "Errors: 0, warnings: 2"}, None, "done"), ({"content": "Error log is empty"}, None, "done"),
     ({"content": "Error: path not found: a.txt"}, None, "error"), ({"content": "Error reading image: broken"}, None, "error"),
     ({"content": "Tool call denied by the user"}, None, "error"), ({"content": "Ошибка: нет файла"}, None, "error"),
+    ({"content": "Error in edit #1: old_string not found in file."}, None, "error"), ({"content": "The user declined this edit.\nThis is"}, None, "error"),
     ({"content": "Error: 3 lines found in app.log"}, False, "done"), ({"content": "Tool 'x' failed with an error"}, True, "error"),
 ])
 def test_a_call_failed_when_it_says_so_not_when_its_text_begins_so(result, failed, state):

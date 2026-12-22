@@ -1,0 +1,55 @@
+{
+ "expected": "",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "6649ebe5bf7e4925a86afec3af4e3844",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "write_file",
+      "args": {
+       "content": "# Calc\n\nAdds.\n",
+       "path": "README.md"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "Updated: README.md [+2 -0 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\README.md\nfile:// URL: file:////work/calc/README.md\n\n```diff\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,3 @@\n # Calc\n+\n+Adds.\n```",
+      "started": 1797898829.59,
+      "result_chars": 299,
+      "result_bytes": 299,
+      "ended": 1797898829.62
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:20:29.498110+00:00",
+    "turn_files": [
+     {
+      "path": "/work/calc\\README.md",
+      "after_hash": "d1e89d522908067dca1431a0fa6eecd73b03aed10bae6d87599e13b137a3e5a1"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 1
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 4.5,
+    "ended": "2026-12-22T00:20:29.643713+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

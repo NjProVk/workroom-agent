@@ -1,0 +1,76 @@
+{
+ "expected": "failed",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "b54f8954baac40bcbd0150517bd69d5a",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797898630.63,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797898630.67
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest | Select-Object -Last 2",
+       "description": "Check"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "$ python -m pytest | Select-Object -Last 2\n[cwd: .]\n\nFAILED test_calc.py::test_add - assert -1 == 5\n========================= 1 failed, 1 passed in 0.88s =========================\n\n[exit code: 1 | duration: 5.67s]",
+      "started": 1797898630.68,
+      "result_chars": 213,
+      "result_bytes": 213,
+      "heard": {
+       "exit_code": 1,
+       "said": {
+        "pytest": [
+         false,
+         1,
+         1,
+         "1 failed, 1 passed in 0.88s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898636.79
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:17:10.496349+00:00",
+    "commands_followed": true,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 2
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 12.7,
+    "ended": "2026-12-22T00:17:16.807593+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

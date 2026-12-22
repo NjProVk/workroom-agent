@@ -1,0 +1,109 @@
+{
+ "expected": "cut",
+ "also": [
+  "checked"
+ ],
+ "truth": true,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "357e53ec01914fce9061ab129ac24d92",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797899008.64,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797899008.66
+     },
+     {
+      "type": "tool",
+      "name": "edit_file",
+      "args": {
+       "new_string": "a + b",
+       "old_string": "a - b",
+       "path": "calc.py"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "Updated calc.py: 1 replacement(s) [+1 -1 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\calc.py\n\n```diff\n--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n```",
+      "started": 1797899008.67,
+      "result_chars": 257,
+      "result_bytes": 257,
+      "ended": 1797899008.68
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "$ python -m pytest -q\n[cwd: .]\n\n..                                                                       [100%]\n2 passed in 0.36s\n\n[exit code: 0 | duration: 4.90s]",
+      "started": 1797899008.7,
+      "result_chars": 163,
+      "result_bytes": 163,
+      "heard": {
+       "exit_code": 0,
+       "said": {
+        "pytest": [
+         true,
+         2,
+         0,
+         "2 passed in 0.36s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797899014.01
+     },
+     {
+      "type": "content",
+      "text": "The first half of what was"
+     },
+     {
+      "type": "notice",
+      "text": "",
+      "key": "answerCut",
+      "detail": ""
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:23:28.531183+00:00",
+    "ended_as": "length",
+    "commands_followed": true,
+    "turn_files": [
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 6,
+     "calls": 0,
+     "exact": false,
+     "tools": 3
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 11.3,
+    "ended": "2026-12-22T00:23:34.029257+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

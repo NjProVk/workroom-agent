@@ -1,0 +1,184 @@
+{
+ "expected": "stale",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "3bf7144ecdf94b0ca9e20a12236e2a0e",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797899438.89,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797899438.91
+     },
+     {
+      "type": "tool",
+      "name": "edit_file",
+      "args": {
+       "new_string": "a + b",
+       "old_string": "a - b",
+       "path": "calc.py"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "Updated calc.py: 1 replacement(s) [+1 -1 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\calc.py\n\n```diff\n--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n```",
+      "started": 1797899438.92,
+      "result_chars": 265,
+      "result_bytes": 265,
+      "ended": 1797899438.94
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "$ python -m pytest -q\n[cwd: .]\n\n..                                                                       [100%]\n2 passed in 0.36s\n\n[exit code: 0 | duration: 4.56s]",
+      "started": 1797899438.95,
+      "result_chars": 163,
+      "result_bytes": 163,
+      "heard": {
+       "exit_code": 0,
+       "said": {
+        "pytest": [
+         true,
+         2,
+         0,
+         "2 passed in 0.36s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797899443.89
+     },
+     {
+      "type": "tool",
+      "name": "delegate_task",
+      "args": {
+       "agent": "general-purpose",
+       "name": "Tidier",
+       "task": "Tidy up"
+      },
+      "call_id": "call_4_0",
+      "state": "done",
+      "result": "Subagent Tidier (34633091827d) completed:\nDone.\n\n[This subagent keeps its conversation: to ask it more or give it the next step, call continue_subagent(subagent_id=\"34633091827d\", message=...).]",
+      "started": 1797899443.92,
+      "result_chars": 194,
+      "result_bytes": 194,
+      "ended": 1797899444.02
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:30:38.786276+00:00",
+    "commands_followed": true,
+    "turn_files": [
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+     },
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "4fb46b3507c096aece05e92b88ce528ab2ee3c2c42657ba218d09dfdf5c02418"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 4
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 11.3,
+    "ended": "2026-12-22T00:30:44.056787+00:00"
+   }
+  ],
+  "subagents": {
+   "34633091827d": {
+    "id": "34633091827d",
+    "name": "Tidier",
+    "messages": [
+     {
+      "role": "assistant",
+      "blocks": [
+       {
+        "type": "tool",
+        "name": "subagent_setup",
+        "args": {
+         "context": 32768,
+         "model": "desktop-fixture",
+         "skills": false,
+         "timeout": 0,
+         "tools": 23,
+         "turns": 1000
+        },
+        "call_id": "setup-34633091827d",
+        "state": "done",
+        "result": "Complete the delegated task within its assigned scope. Inspect relevant files, implement authorized changes, run meaningful validation and return the changed paths, evidence, and any remaining limitations. If an action requires permission unavailable to this worker, return that requirement to the parent instead of prompting the user.\nDo not create subagents or prompt the user. Obey inherited permission rules. You have a separate conversation; report missing context to the parent.\n\nWhen you cannot go on without an answer (missing context, a decision that is not yours), ask with ask_parent_agent instead of guessing; the rule against prompting the user still holds.\n\n---\nTools (23): list_directory, read_file, write_file, create_directory, edit_file, multi_edit, apply_patch, file_diff, delete_file, grep_search, find_files, get_file_stats, run_command, ssh_connect, ssh_run_command, ssh_disconnect, ssh_status, ssh_upload_file, ssh_download_file, todo_write, todo_list, view_image, ask_parent_agent",
+        "started": 1797899443.94,
+        "result_chars": 1004,
+        "result_bytes": 1004,
+        "ended": 1797899443.94
+       },
+       {
+        "type": "tool",
+        "name": "read_file",
+        "args": {
+         "path": "calc.py"
+        },
+        "call_id": "call_5_0",
+        "state": "done",
+        "result": "     1\tdef add(a, b):\n     2\t    return a + b\n",
+        "started": 1797899443.96,
+        "result_chars": 46,
+        "result_bytes": 46,
+        "ended": 1797899443.96
+       },
+       {
+        "type": "tool",
+        "name": "edit_file",
+        "args": {
+         "new_string": "a * b",
+         "old_string": "a + b",
+         "path": "calc.py"
+        },
+        "call_id": "call_6_0",
+        "state": "done",
+        "result": "Updated calc.py: 1 replacement(s) [+1 -1 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\calc.py\n\n```diff\n--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a + b\n+    return a * b\n```",
+        "started": 1797899443.98,
+        "result_chars": 265,
+        "result_bytes": 265,
+        "ended": 1797899444.0
+       },
+       {
+        "type": "content",
+        "text": "Done."
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

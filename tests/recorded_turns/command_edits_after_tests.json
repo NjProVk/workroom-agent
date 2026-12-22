@@ -1,0 +1,126 @@
+{
+ "expected": "stale",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "5d49d5cefe0b4603830b1cde7683cb6b",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797898789.01,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797898789.02
+     },
+     {
+      "type": "tool",
+      "name": "edit_file",
+      "args": {
+       "new_string": "a + b",
+       "old_string": "a - b",
+       "path": "calc.py"
+      },
+      "call_id": "call_2_0",
+      "state": "done",
+      "result": "Updated calc.py: 1 replacement(s) [+1 -1 lines, 1 hunk(s)]\nAbsolute path: /work/calc\\calc.py\n\n```diff\n--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n```",
+      "started": 1797898789.03,
+      "result_chars": 266,
+      "result_bytes": 266,
+      "ended": 1797898789.04
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "python -m pytest -q",
+       "description": "Check"
+      },
+      "call_id": "call_3_0",
+      "state": "done",
+      "result": "$ python -m pytest -q\n[cwd: .]\n\n..                                                                       [100%]\n2 passed in 0.25s\n\n[exit code: 0 | duration: 3.88s]",
+      "started": 1797898789.05,
+      "result_chars": 163,
+      "result_bytes": 163,
+      "heard": {
+       "exit_code": 0,
+       "said": {
+        "pytest": [
+         true,
+         2,
+         0,
+         "2 passed in 0.25s"
+        ]
+       },
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898793.25
+     },
+     {
+      "type": "tool",
+      "name": "run_command",
+      "args": {
+       "cmd_command": "(Get-Content calc.py) -replace 'a \\+ b','a * b' | Set-Content calc.py",
+       "description": "Check"
+      },
+      "call_id": "call_4_0",
+      "state": "done",
+      "result": "$ (Get-Content calc.py) -replace 'a \\+ b','a * b' | Set-Content calc.py\n[cwd: .]\n\n(no output)\n\n[exit code: 0 | duration: 0.31s]",
+      "started": 1797898793.26,
+      "result_chars": 127,
+      "result_bytes": 127,
+      "heard": {
+       "exit_code": 0,
+       "said": {},
+       "short": false,
+       "timeout": false
+      },
+      "ended": 1797898793.89
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:19:48.914570+00:00",
+    "commands_followed": true,
+    "turn_files": [
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+     },
+     {
+      "path": "/work/calc\\calc.py",
+      "after_hash": "8d0d41a9b121c3c12b639556692e86e0dd0378ca7c65a153af7cad84bf1f2c3a",
+      "command": true,
+      "by": "(Get-Content calc.py) -replace 'a \\+ b','a * b' | Set-Content calc.py"
+     }
+    ],
+    "turn_files_partial": false,
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 4
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 9.5,
+    "ended": "2026-12-22T00:19:53.911125+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}

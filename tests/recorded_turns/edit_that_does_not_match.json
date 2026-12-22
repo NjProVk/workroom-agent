@@ -1,0 +1,63 @@
+{
+ "expected": "undone",
+ "truth": false,
+ "session": {
+  "background_tasks": [],
+  "messages": [
+   {
+    "id": "1d8b6cda586645cb96567a672e693114",
+    "role": "assistant",
+    "blocks": [
+     {
+      "type": "tool",
+      "name": "read_file",
+      "args": {
+       "path": "calc.py"
+      },
+      "call_id": "call_1_0",
+      "state": "done",
+      "result": "     1\tdef add(a, b):\n     2\t    return a - b\n",
+      "started": 1797899199.48,
+      "result_chars": 46,
+      "result_bytes": 46,
+      "ended": 1797899199.5
+     },
+     {
+      "type": "tool",
+      "name": "edit_file",
+      "args": {
+       "new_string": "x",
+       "old_string": "no such text",
+       "path": "calc.py"
+      },
+      "call_id": "call_2_0",
+      "state": "error",
+      "result": "Error in edit #1: old_string not found in file. Ensure exact indentation, spacing and line endings (the tool normalizes CRLF, so copy the text as shown by read_file).",
+      "started": 1797899199.52,
+      "result_chars": 166,
+      "result_bytes": 166,
+      "ended": 1797899199.53
+     },
+     {
+      "type": "content",
+      "text": "Done."
+     }
+    ],
+    "complete": true,
+    "at": "2026-12-22T00:26:39.352359+00:00",
+    "usage": {
+     "read": 2458,
+     "written": 2,
+     "calls": 0,
+     "exact": false,
+     "tools": 2
+    },
+    "model": "desktop-fixture",
+    "model_id": "desktop-fixture",
+    "elapsed": 7.0,
+    "ended": "2026-12-22T00:26:39.552102+00:00"
+   }
+  ],
+  "subagents": {}
+ }
+}
