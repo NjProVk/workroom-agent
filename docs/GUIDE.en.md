@@ -212,6 +212,20 @@ Agent tools:
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Only in “Research”: search with several queries at once, read pages as clean text, and keep findings with quotes outside the context. See “Research.” |
 | `send_notification` | Sends a message to your phone through your Telegram bot before an action that needs approval, before a question, or after a long task. Available only when notifications are on. |
 
+## Security programs
+
+**Settings → Bug bounty** (off) sets limits for authorised security testing, a bug bounty program or a test by contract: what may be touched, from where, how fast, and a journal of what was done. The app adds no attack tools; the limits hold the ones you have. A program belongs to project folders. Chats, subagents, schemes, schedules and webhooks of those folders live by it, and chats of other folders notice nothing.
+
+- **Targets and exclusions**, a line for each: `example.com` (only itself), `*.example.com` (its subdomains, not itself), addresses and networks, a port, the pages under an address. An exclusion is always stronger. **Helpers** (documentation, package registries, CDNs) may only be read. “Take from a file or a list” fills the lists from text you paste, HackerOne's CSV, a Burp project file, or an open list of programs, and shows what it found before anything is added. “Try an address” says what the rules decide and by which line.
+- **Where from and how.** Tick this computer or your other devices, set requests a second to one host, headers and a User-Agent, say whether scanners are allowed, and write what is not allowed in words. Five errors in a row from a target pause it for a minute; after one more failed try the app asks you.
+- **What holds where.** The network server, the browser, commands and your MCP servers go out through the app's own ports, so an address outside the program is refused there. A command that goes past the proxy (`nmap`, `ssh`) or runs on another device asks you with its targets on the card, even in Full access. A program that ignores the proxy and is unknown to the app cannot be held for certain; the tab's “What holds where” says so plainly.
+- **In the chat** a badge names the program and the device in use. A refused address gets a notice under the answer, with a button that adds it to the helpers; only you can press it.
+- **Journal.** Every network action and refusal, with who did it, where from, and the line that decided. Filter it by chat, run or round, and save it as CSV or JSON Lines.
+- **Findings** is a tab of the side panel in a program's chats. The agent writes findings down with their steps and evidence (cookies and keys are hidden); you score them in CVSS 4.0 or 3.1, confirm them, and copy a report laid out for HackerOne, Bugcrowd or Intigriti, or save JSON, SARIF or an archive. Nothing is sent anywhere.
+- **Hide the targets from a cloud model** replaces the targets' addresses with placeholders in what a model on somebody else's server reads, while the tools get the real ones.
+
+The whole of it: [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Research
 
 **Research** is a mode for questions that need sources. The agent searches with several queries at once, reads the pages it found, keeps notes with quotes, and answers with links to what it read. Switch it in the **Mode** menu below the composer (in `agent` mode) or in **Settings → Research**, which also holds the profiles and the search services. A change applies from the next message.
@@ -341,6 +355,7 @@ The GUI keeps its settings separate from the CLI. On Windows, open the data fold
 ├── notebook.sqlite3        # shared agent notebook
 ├── projects/               # the agent's notebook for each project (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # tool list cache
+├── programs/               # security programs: programs.json, and a journal, findings and evidence for each
 └── runtime/
     └── <session-id>/
         ├── project.txt     # separate project runtime path

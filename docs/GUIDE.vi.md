@@ -212,6 +212,20 @@ Các công cụ của tác nhân:
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Chỉ trong chế độ “Nghiên cứu”: chạy nhiều truy vấn cùng lúc, đọc các trang dưới dạng văn bản đã làm sạch và lưu những điều tìm được kèm trích dẫn ở ngoài ngữ cảnh. Xem “Nghiên cứu”. |
 | `send_notification` | Gửi tin nhắn tới điện thoại qua bot Telegram của người dùng: trước thao tác cần phê duyệt, trước câu hỏi hoặc khi hoàn tất nhiệm vụ dài. Chỉ khả dụng khi bật thông báo. |
 
+## Chương trình bảo mật
+
+**Cài đặt → Bug bounty** (tắt) đặt giới hạn cho việc kiểm thử bảo mật được cho phép, dù là chương trình bug bounty hay kiểm tra theo hợp đồng: được chạm vào gì, từ đâu, với tốc độ nào, kèm nhật ký những gì đã làm. Ứng dụng không thêm công cụ tấn công; giới hạn áp dụng cho những công cụ bạn đã có. Mỗi chương trình gắn với các thư mục dự án. Cuộc trò chuyện, tác nhân phụ, sơ đồ, lịch chạy và webhook của các thư mục đó tuân theo chương trình; cuộc trò chuyện ở thư mục khác không nhận thấy gì.
+
+- **Mục tiêu và loại trừ**, mỗi dòng một mục: `example.com` (chỉ chính nó), `*.example.com` (các tên miền phụ, không gồm chính nó), địa chỉ và mạng con, cổng, các trang dưới một địa chỉ. Loại trừ luôn mạnh hơn. **Địa chỉ phụ trợ** (tài liệu, kho gói, CDN) chỉ được đọc. “Lấy từ tệp hoặc danh sách” điền danh sách từ văn bản dán vào, bảng CSV của HackerOne, tệp dự án Burp hoặc một danh sách chương trình mở, và cho xem trước những gì tìm thấy. “Thử một địa chỉ” cho biết quy tắc quyết định thế nào và theo dòng nào.
+- **Từ đâu và thế nào.** Chọn máy này hoặc các thiết bị khác của bạn, đặt số yêu cầu mỗi giây cho mỗi máy chủ, các header và User-Agent, cho biết có được dùng máy quét không, và viết bằng lời những gì không được làm. Sau năm lỗi liên tiếp, mục tiêu được nghỉ một phút; nếu lần thử tiếp theo cũng hỏng, ứng dụng sẽ hỏi bạn.
+- **Áp dụng ở đâu.** Máy chủ mạng, trình duyệt, lệnh và các máy chủ MCP của bạn ra ngoài qua cổng riêng của ứng dụng, nên địa chỉ ngoài chương trình không mở được ở đó. Lệnh đi vòng qua proxy (`nmap`, `ssh`) hoặc chạy trên thiết bị khác sẽ hỏi bạn và hiện mục tiêu trên thẻ, kể cả ở chế độ “Toàn quyền truy cập”. Không thể chắc chắn giữ được một chương trình bỏ qua proxy mà ứng dụng không biết: thẻ “Áp dụng ở đâu” nói rõ điều này.
+- **Trong cuộc trò chuyện**, một huy hiệu cho biết chương trình và thiết bị. Khi một địa chỉ bị từ chối, dưới câu trả lời có thông báo kèm nút thêm nó vào danh sách phụ trợ. Chỉ bạn mới nhấn được nút đó.
+- **Nhật ký.** Mọi thao tác mạng và mọi lần từ chối: ai, từ đâu và dòng nào quyết định. Lọc theo cuộc trò chuyện, lần chạy hoặc vòng, và lưu thành CSV hay JSON Lines.
+- **Phát hiện** là một thẻ của bảng bên trong các cuộc trò chuyện của chương trình. Tác nhân ghi vào đó những gì tìm thấy, kèm các bước và bằng chứng (cookie và khóa được ẩn). Bạn chấm điểm theo CVSS 4.0 hoặc 3.1, xác nhận, rồi sao chép báo cáo theo mẫu của HackerOne, Bugcrowd hoặc Intigriti, hoặc lưu JSON, SARIF hay tệp nén. Không gì được gửi đi đâu.
+- **Ẩn mục tiêu khỏi mô hình đám mây**: mô hình trên máy chủ của người khác thấy chỗ giữ chỗ thay cho địa chỉ mục tiêu, còn công cụ nhận địa chỉ thật.
+
+Chi tiết, bằng tiếng Anh: [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Nghiên cứu
 
 **Nghiên cứu** là chế độ dành cho những câu hỏi cần dẫn nguồn. Tác nhân chạy nhiều truy vấn cùng lúc, đọc các trang tìm được, ghi chú kèm trích dẫn rồi trả lời với liên kết đến tài liệu đã đọc. Bạn có thể bật hoặc tắt chế độ này trong menu **Tùy chọn** bên dưới ô nhập (ở chế độ `agent`) hoặc trong **Cài đặt → Nghiên cứu**, nơi cũng có các hồ sơ và dịch vụ tìm kiếm. Thay đổi có hiệu lực từ tin nhắn tiếp theo.
@@ -341,6 +355,7 @@ Cài đặt giao diện được lưu tách biệt với CLI. Trên Windows, có
 ├── notebook.sqlite3        # sổ ghi chú chung của tác nhân
 ├── projects/               # sổ ghi chú của tác nhân cho từng dự án (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # bộ đệm danh sách công cụ
+├── programs/               # chương trình bảo mật: programs.json, và nhật ký, phát hiện, bằng chứng của từng chương trình
 └── runtime/
     └── <session-id>/
         ├── project.txt     # đường dẫn runtime riêng của dự án

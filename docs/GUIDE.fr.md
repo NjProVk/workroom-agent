@@ -212,6 +212,20 @@ Outils de l’agent :
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Uniquement en mode « Recherche » : lancer plusieurs requêtes à la fois, lire les pages en texte nettoyé et conserver hors du contexte des observations accompagnées de citations. Voir « Recherche ». |
 | `send_notification` | Envoie un message sur votre téléphone via votre bot Telegram, avant une action soumise à autorisation, avant une question ou après une longue tâche. Disponible uniquement si les notifications sont activées. |
 
+## Programmes de sécurité
+
+**Paramètres → Bug bounty** (désactivé) fixe les limites d’un test de sécurité autorisé, qu’il s’agisse d’un programme de bug bounty ou d’un audit sous contrat : ce qui peut être touché, d’où, à quelle vitesse, avec un journal de ce qui a été fait. L’application n’ajoute aucun outil d’attaque ; les limites s’appliquent à ceux que vous avez. Un programme est lié à des dossiers de projet. Les chats, sous-agents, schémas, planifications et webhooks de ces dossiers le suivent ; les chats des autres dossiers n’en voient rien.
+
+- **Cibles et exclusions**, une par ligne : `example.com` (lui seul), `*.example.com` (ses sous-domaines, pas lui-même), des adresses et des réseaux, un port, les pages sous une adresse. Une exclusion l’emporte toujours. Les **adresses auxiliaires** (documentation, registres de paquets, CDN) ne peuvent qu’être lues. « Reprendre d’un fichier ou d’une liste » remplit les listes à partir d’un texte collé, du tableau CSV de HackerOne, d’un fichier de projet Burp ou d’une liste ouverte de programmes, et montre d’abord ce qui a été trouvé. « Essayer une adresse » dit ce que décident les règles et selon quelle ligne.
+- **D’où et comment.** Cochez cet ordinateur ou vos autres appareils, fixez le nombre de requêtes par seconde et par hôte, les en-têtes et le User-Agent, indiquez si les scanners sont autorisés et écrivez en mots ce qui est interdit. Après cinq erreurs de suite, une cible se repose une minute ; si l’essai suivant échoue aussi, l’application vous demande.
+- **Ce qui s’applique où.** Le serveur réseau, le navigateur, les commandes et vos serveurs MCP sortent par des ports propres à l’application : une adresse hors du programme ne s’y ouvre pas. Une commande qui contourne le proxy (`nmap`, `ssh`) ou s’exécute sur un autre appareil vous demande, avec ses cibles sur la carte, même en « Accès complet ». Un programme qui ignore le proxy et que l’application ne connaît pas ne peut pas être retenu à coup sûr : l’onglet « Ce qui s’applique où » le dit clairement.
+- **Dans le chat**, un badge nomme le programme et l’appareil. Une adresse refusée donne sous la réponse un avis avec un bouton qui l’ajoute aux adresses auxiliaires. Vous seul pouvez appuyer dessus.
+- **Journal.** Chaque action réseau et chaque refus : qui, d’où et quelle ligne a décidé. Filtrez par chat, exécution ou tour, et enregistrez en CSV ou JSON Lines.
+- **Découvertes** est un onglet du panneau latéral dans les chats d’un programme. L’agent y note ce qu’il trouve, avec les étapes et les preuves (cookies et clés masqués). Vous notez en CVSS 4.0 ou 3.1, confirmez, puis copiez un rapport présenté comme le demandent HackerOne, Bugcrowd ou Intigriti, ou enregistrez du JSON, du SARIF ou une archive. Rien n’est envoyé nulle part.
+- **Masquer les cibles à un modèle dans le cloud** : un modèle sur le serveur d’autrui voit des substituts à la place des adresses des cibles, tandis que les outils reçoivent les vraies.
+
+En détail, en anglais : [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Recherche
 
 Le mode **Recherche** s’adresse aux questions qui demandent des sources. L’agent lance plusieurs requêtes à la fois, lit les pages trouvées, prend des notes avec des citations et joint à sa réponse des liens vers ce qu’il a lu. Activez ou désactivez ce mode dans le menu **Options** sous la zone de saisie (en mode `agent`) ou dans **Paramètres → Recherche**, où se trouvent aussi les profils et les services de recherche. Le changement s’applique dès le prochain message.
@@ -341,6 +355,7 @@ L’interface stocke ses réglages à part de la CLI. Sous Windows, ouvrez le do
 ├── notebook.sqlite3        # carnet de l’agent partagé
 ├── projects/               # carnet de l’agent pour chaque projet (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # cache de la liste d’outils
+├── programs/               # programmes de sécurité : programs.json, et pour chacun journal, découvertes et preuves
 └── runtime/
     └── <session-id>/
         ├── project.txt     # chemin d’exécution distinct du projet

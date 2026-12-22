@@ -212,6 +212,20 @@ Werkzeuge des Agenten:
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Nur im Modus „Recherche“: mehrere Anfragen gleichzeitig stellen, Seiten als bereinigten Text lesen und Funde mit Zitaten außerhalb des Kontexts festhalten. Siehe „Recherche“. |
 | `send_notification` | Sendet über Ihren Telegram-Bot eine Nachricht vor einer Aktion mit Genehmigung, vor einer Frage oder nach einer langen Aufgabe. Nur bei eingeschalteten Benachrichtigungen verfügbar. |
 
+## Sicherheitsprogramme
+
+**Einstellungen → Bug bounty** (aus) setzt Grenzen für erlaubte Sicherheitstests, ob Bug-Bounty-Programm oder Prüfung nach Vertrag: was berührt werden darf, von wo, wie schnell, dazu ein Protokoll dessen, was getan wurde. Angriffswerkzeuge bringt die App nicht mit; die Grenzen gelten für die, die Sie haben. Ein Programm gehört zu Projektordnern. Chats, Unteragenten, Abläufe, Zeitpläne und Webhooks dieser Ordner halten sich daran, Chats anderer Ordner merken nichts davon.
+
+- **Ziele und Ausnahmen**, je eine pro Zeile: `example.com` (nur die Domain selbst), `*.example.com` (ihre Subdomains, nicht sie selbst), Adressen und Netze, ein Port, die Seiten unter einer Adresse. Eine Ausnahme ist immer stärker. **Hilfsadressen** (Dokumentation, Paketquellen, CDNs) dürfen nur gelesen werden. „Aus Datei oder Liste übernehmen“ füllt die Listen aus eingefügtem Text, der CSV-Tabelle von HackerOne, einer Burp-Projektdatei oder einer offenen Programmliste und zeigt zuerst, was gefunden wurde. „Adresse prüfen“ sagt, was die Regeln entscheiden und nach welcher Zeile.
+- **Von wo und wie.** Wählen Sie diesen Computer oder Ihre anderen Geräte, legen Sie Anfragen pro Sekunde und Host, Header und User-Agent fest, geben Sie an, ob Scanner erlaubt sind, und schreiben Sie in Worten, was nicht erlaubt ist. Nach fünf Fehlern in Folge ruht ein Ziel eine Minute; scheitert auch der nächste Versuch, fragt die App Sie.
+- **Was wo gilt.** Der Netzwerkserver, der Browser, Befehle und Ihre MCP-Server gehen über eigene Ports der App ins Netz, eine Adresse außerhalb des Programms öffnet sich dort nicht. Ein Befehl, der am Proxy vorbeigeht (`nmap`, `ssh`) oder auf einem anderen Gerät läuft, fragt Sie und zeigt seine Ziele auf der Karte, auch bei „Vollzugriff“. Ein Programm, das den Proxy ignoriert und das die App nicht kennt, lässt sich nicht sicher halten: Der Reiter „Was wo gilt“ sagt das offen.
+- **Im Chat** nennt ein Abzeichen das Programm und das Gerät. Zu einer abgelehnten Adresse erscheint unter der Antwort ein Hinweis mit einer Schaltfläche, die sie zu den Hilfsadressen hinzufügt. Drücken können nur Sie sie.
+- **Protokoll.** Jede Netzwerkaktion und jede Ablehnung: wer, von wo und welche Zeile entschieden hat. Filter nach Chat, Durchlauf oder Runde, Ausgabe als CSV oder JSON Lines.
+- **Befunde** ist ein Reiter der Seitenleiste in den Chats eines Programms. Der Agent trägt dort ein, was er findet, mit Schritten und Beweisen (Cookies und Schlüssel sind verborgen). Sie bewerten in CVSS 4.0 oder 3.1, bestätigen und kopieren einen Bericht im Aufbau von HackerOne, Bugcrowd oder Intigriti oder speichern JSON, SARIF oder ein Archiv. Nichts wird irgendwohin gesendet.
+- **Ziele vor einem Cloud-Modell verbergen**: Ein Modell auf einem fremden Server sieht Platzhalter statt der Zieladressen, die Werkzeuge bekommen die echten.
+
+Ausführlich, auf Englisch: [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Recherche
 
 **Recherche** ist ein Modus für Fragen, die Quellen erfordern. Der Agent sucht mit mehreren Anfragen gleichzeitig, liest die gefundenen Seiten, hält Zitate in Notizen fest und antwortet mit Links zu den gelesenen Quellen. Im Modus `agent` können Sie die Recherche im Menü **Optionen** unter dem Eingabefeld ein- und ausschalten. Das geht auch unter **Einstellungen → Recherche**, wo Sie Profile und Suchdienste verwalten. Änderungen gelten ab der nächsten Nachricht.
@@ -341,6 +355,7 @@ Die Oberfläche speichert Einstellungen getrennt von der CLI. Unter Windows öff
 ├── notebook.sqlite3        # gemeinsames Notizbuch des Agenten
 ├── projects/               # Notizbuch des Agenten für jedes Projekt (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # Cache der Werkzeugliste
+├── programs/               # Sicherheitsprogramme: programs.json und je Programm Protokoll, Befunde und Beweise
 └── runtime/
     └── <session-id>/
         ├── project.txt     # eigener Laufzeitpfad des Projekts

@@ -8,6 +8,26 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
+  a bug bounty program or a test by contract. A program belongs to project folders and says what may be
+  tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,
+  with which headers, and whether scanners are allowed. Every way out of its chats is held to that: the
+  app's network server, the browser, commands and the user's own MCP servers through the app's ports; a
+  command that goes past them, or runs on another device, asks with its targets on the card. The tab says
+  plainly what holds where. Other chats notice nothing. ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md))
+- Targets for a program come from pasted text, HackerOne's CSV, a Burp project file or an open list of
+  programs; what was found is shown first, and nothing is made wider than it was written.
+- A journal of every network action and refusal in a program's chats, chained by hashes, with filters,
+  saved as CSV or JSON Lines.
+- Findings: a tab of the side panel where the agent writes down what it found, with steps and evidence
+  (cookies and keys hidden), and the user scores it in CVSS 4.0 or 3.1, confirms it, and takes it out as a
+  report for HackerOne, Bugcrowd or Intigriti, JSON, SARIF 2.1.0 or an archive. Nothing is sent anywhere.
+- Schemes in a program's folder share one rate and one permission; a block may have only a part of the
+  program; a target that answers with errors pauses the whole scheme. Three ready schemes to start from.
+- A loop of a scheme says when it stops: after so many rounds, minutes of work or dollars, and under a
+  program when every finding was reproduced or some rounds brought nothing new. The run keeps the reason.
+- Each scheme run that goes on has a strip and a Stop of its own.
+- A program may keep its targets from a cloud model: it sees placeholders, the tools the real addresses.
 - The links under the chats fold like a shade: dragged down by the bar on the line above them, they
   go one by one from the top into one “Menu” button that lists them (Settings goes last). A double
   click on the bar folds or unfolds them all, the arrow keys move it a row, and where it was left is

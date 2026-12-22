@@ -212,6 +212,20 @@ Ferramentas do agente:
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Somente em “Pesquisa”: fazer várias consultas ao mesmo tempo, ler páginas como texto limpo e guardar descobertas com citações fora do contexto. Consulte “Pesquisa”. |
 | `send_notification` | Avisa no telefone pelo seu bot do Telegram, antes de uma ação com permissão, antes de uma pergunta ou depois de uma tarefa longa. Só disponível com notificações ativadas. |
 
+## Programas de segurança
+
+**Configurações → Bug bounty** (desativado) define os limites de um teste de segurança autorizado, seja um programa de bug bounty ou uma auditoria por contrato: o que pode ser tocado, de onde, em que ritmo, e um registro do que foi feito. O aplicativo não acrescenta ferramentas de ataque: os limites valem para as que você já tem. Um programa pertence a pastas de projetos. Chats, subagentes, esquemas, agendamentos e webhooks dessas pastas o seguem; os chats de outras pastas não percebem nada.
+
+- **Alvos e exclusões**, um por linha: `example.com` (só ele), `*.example.com` (seus subdomínios, não ele mesmo), endereços e redes, uma porta, as páginas sob um endereço. A exclusão é sempre mais forte. Os **endereços auxiliares** (documentação, registros de pacotes, CDNs) só podem ser lidos. “Trazer de um arquivo ou lista” preenche as listas a partir de texto colado, da tabela CSV do HackerOne, de um arquivo de projeto do Burp ou de uma lista aberta de programas, e primeiro mostra o que encontrou. “Testar um endereço” diz o que as regras decidem e por qual linha.
+- **De onde e como.** Marque este computador ou seus outros dispositivos, defina as requisições por segundo e por host, os cabeçalhos e o User-Agent, indique se scanners são permitidos e escreva em palavras o que não pode. Após cinco erros seguidos, um alvo descansa um minuto; se a tentativa seguinte também falhar, o aplicativo pergunta a você.
+- **O que vale onde.** O servidor de rede, o navegador, os comandos e seus servidores MCP saem por portas próprias do aplicativo, então um endereço fora do programa não abre ali. Um comando que passa por fora do proxy (`nmap`, `ssh`) ou roda em outro dispositivo pergunta a você, com os alvos no cartão, mesmo em “Acesso total”. Um programa que ignora o proxy e que o aplicativo não conhece não pode ser contido com certeza: a aba “O que vale onde” diz isso claramente.
+- **No chat**, um selo mostra o programa e o dispositivo. Um endereço recusado gera, abaixo da resposta, um aviso com um botão que o adiciona aos auxiliares. Só você pode clicar nele.
+- **Registro.** Cada ação de rede e cada recusa: quem, de onde e qual linha decidiu. Filtre por chat, execução ou rodada e salve em CSV ou JSON Lines.
+- **Achados** é uma aba do painel lateral nos chats de um programa. O agente anota ali o que encontra, com passos e provas (cookies e chaves ocultos). Você dá a nota em CVSS 4.0 ou 3.1, confirma e copia um relatório no formato do HackerOne, Bugcrowd ou Intigriti, ou salva JSON, SARIF ou um arquivo compactado. Nada é enviado a lugar algum.
+- **Ocultar os alvos de um modelo na nuvem**: um modelo em um servidor de terceiros vê marcadores no lugar dos endereços dos alvos, enquanto as ferramentas recebem os reais.
+
+Em detalhes, em inglês: [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Pesquisa
 
 **Pesquisa** é um modo para perguntas que precisam de fontes. O agente faz várias consultas ao mesmo tempo, lê as páginas encontradas, anota trechos e responde com links para o que leu. Ative ou desative a pesquisa no menu **Opções** abaixo do campo de mensagem (no modo `agent`) ou em **Configurações → Pesquisa**, onde também ficam os perfis e os serviços de busca. A mudança vale a partir da próxima mensagem.
@@ -341,6 +355,7 @@ A interface guarda configurações separadas da CLI. No Windows, abra os dados e
 ├── notebook.sqlite3        # bloco de notas compartilhado do agente
 ├── projects/               # bloco de notas do agente para cada projeto (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # cache da lista de ferramentas
+├── programs/               # programas de segurança: programs.json e, para cada um, registro, achados e provas
 └── runtime/
     └── <session-id>/
         ├── project.txt     # caminho de execução separado do projeto
