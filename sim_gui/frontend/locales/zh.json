@@ -1213,6 +1213,7 @@
   "helpMenu": "询问更强的模型…",
   "helpOfferAgain": "在本聊天重新提议帮助",
   "helpFailed": "更强的模型没有给出建议",
+  "helpAllThinking": "全部用在了思考上",
   "helpOver": "建议没有奏效。已告知智能体停止尝试，并直接说明卡在哪里。",
   "helpCeiling": "未询问更强的模型：已达上限",
   "helpGone": "此提议已过期。请从聊天菜单重新询问。",

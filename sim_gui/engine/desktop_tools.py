@@ -540,7 +540,7 @@ class DesktopTools:
             from agent_sim import embed
             if embed.running_subagent() is not None:
                 return "Error: only the main agent can ask."
-            text = str(question or "").strip()[:4000]
+            text = str(question or "").strip()[:20000]
             if len(text) < 10:
                 return "Error: write what exactly you cannot work out."
             reply = self.worker.request("strong_help", {"question": text})

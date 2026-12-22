@@ -1223,6 +1223,7 @@
   "helpMenu": "Stärkeres Modell fragen…",
   "helpOfferAgain": "In diesem Chat wieder Hilfe anbieten",
   "helpFailed": "Das stärkere Modell hat keinen Rat gegeben",
+  "helpAllThinking": "alles ging für das Nachdenken auf",
   "helpOver": "Die Ratschläge haben nicht geholfen. Der Agent soll es nicht weiter versuchen und offen sagen, wo er feststeckt.",
   "helpCeiling": "Das stärkere Modell wurde nicht gefragt: Obergrenze erreicht",
   "helpGone": "Dieses Angebot ist veraltet. Fragen Sie erneut über das Menü des Chats.",

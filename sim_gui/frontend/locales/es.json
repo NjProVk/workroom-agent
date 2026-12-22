@@ -1228,6 +1228,7 @@
   "helpMenu": "Preguntar a un modelo más potente…",
   "helpOfferAgain": "Volver a ofrecer ayuda en este chat",
   "helpFailed": "El modelo más potente no dio ningún consejo",
+  "helpAllThinking": "todo se fue en el razonamiento",
   "helpOver": "Los consejos no ayudaron. Se le dijo al agente que deje de intentarlo y diga claramente dónde está atascado.",
   "helpCeiling": "No se preguntó al modelo más potente: tope alcanzado",
   "helpGone": "Esta oferta ya no es válida. Pregunta de nuevo desde el menú del chat.",

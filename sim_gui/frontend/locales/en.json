@@ -1154,6 +1154,7 @@
   "helpMenu": "Ask a stronger model…",
   "helpOfferAgain": "Offer help in this chat again",
   "helpFailed": "The stronger model gave no advice",
+  "helpAllThinking": "all of it went into thinking",
   "helpOver": "The advice did not help. The agent was told to stop trying and say plainly where it is stuck.",
   "helpCeiling": "The stronger model was not asked: ceiling reached",
   "helpGone": "This offer is out of date. Ask again from the chat's menu.",

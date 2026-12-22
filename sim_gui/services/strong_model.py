@@ -10,13 +10,15 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import sys
 
 from . import turn_facts
 from .check_commands import FAILED, PASSED, harmless, heard, unwrapped
 from .outputs import COMMANDS
 
 CHECK_FAILS, CALL_FAILS, GOAL_MISSES = 3, 5, 3
-BRIEF_TOKENS, ANSWER_TOKENS = 12000, 8000
+# Many models count their thinking into the answer: with less room a hard question comes back empty, and paid for.
+BRIEF_TOKENS, ANSWER_TOKENS = 12000, 16000
 TIMEOUT = 600
 
 
@@ -71,6 +73,8 @@ def sign(session, since=None, patterns=()) -> dict | None:
         return {"sign": "check", "check": row[-1]["text"], "count": len(row)}
     count = 0
     for block in reversed([block for block in turn["blocks"] if block.get("type") == "tool"]):
+        if refused(block) or block.get("state") == "interrupted":
+            continue  # the user's doing (a no, a rule, plan mode, a stop), not the agent's failure
         command = turn_facts._target(block["name"], block.get("args") or {}) if block.get("name") in COMMANDS else ""
         # A search that finds nothing ends with a code of its own: an answer, not a failure.
         if block.get("state") != "error" and not (command and broke(block) and not all(harmless(part) for part in unwrapped(command))):
@@ -117,8 +121,20 @@ would need is missing here, say what the agent should look at first. Write in th
 STAND_INS = "\nTexts like [[SECRET_xxxxxxxx]] stand in for secrets: where a value is needed, write its stand-in as it is."
 QUESTION = "What is most likely wrong, and what should the agent do next?"
 OWN_MARK = re.compile(r"\[\[SECRET:[^\]\n]{1,120}\]\]")  # the user's own named secrets: a mark, not a value
-PLACE = re.compile(r"""File "(?P<quoted>[^"\n]+)", line (?P<at>\d+)|(?P<path>(?:[A-Za-z]:)?[\w./\\@+-]*\w\.[A-Za-z]\w{0,7})(?::|\()(?P<line>\d+)""")
-PRIVATE_FILE = re.compile(r"^\.env|\.(?:pem|key|pfx|p12|kdbx|jks|keystore)$|^id_[a-z0-9]+$|^\.(?:netrc|npmrc|pypirc)$|credentials|secrets?\.", re.I)
+STANDING = re.compile(r"(\[\[SECRET[:_][^\]\n]{1,120}\]\])")  # any stand-in: nothing inside one is touched
+PLACE = re.compile(r"""File "(?P<quoted>[^"\n]{1,400})", line (?P<at>\d+)|(?<![\w./\\@+-])(?P<path>(?:[A-Za-z]:)?[\w./\\@+-]{0,400}\w\.[A-Za-z]\w{0,7})(?::|\()(?P<line>\d+)""")
+STEPS = 60  # the last ones, told in the brief
+# Files that are there to hold secrets, or that usually do: neither quoted nor shown as a change. Most of what
+# they hold (a PIN, a login, a short password) no rule would know.
+PRIVATE_FILE = re.compile(r"""(?:^|/)(?:
+    \.env[^/]* | [^/]+\.env(?:\.[^/]*)?
+    | [^/]*\.(?:pem|key|pfx|p12|p8|ppk|kdbx|jks|keystore|keytab|asc|gpg|ovpn|tfvars|tfstate)(?:\.(?:json|backup))?
+    | id_[a-z0-9]+ | [._](?:netrc|npmrc|pypirc|pgpass|htpasswd|htdigest|my\.cnf|boto|s3cfg|dockercfg)
+    | [^/]*credentials[^/]* | [^/]*secrets?\.[^/]*
+    | [^/]*(?:service[-_]?account|kube-?config|vault|passwords?|adminsdk)[^/.]*(?:\.(?:json|ya?ml|toml|ini|conf|cfg|xml|txt|properties))?
+    | \.(?:kube|aws|docker|ssh|gnupg|azure)/.+
+    | wp-config\.php | local_settings\.py | web\.config | database\.ya?ml | appsettings[^/]*\.json | application[^/]*\.(?:properties|ya?ml)
+    )$""", re.I | re.X)
 DIFF = re.compile(r"```diff?\n(.*?)(?:```|\Z)", re.S)
 
 
@@ -143,41 +159,120 @@ def fit(text, limit, keep="start") -> str:
     return text
 
 
+def private(path) -> bool:
+    return bool(PRIVATE_FILE.search(str(path).replace("\\", "/")))
+
+
+def home_folder() -> re.Pattern:
+    """The user's own folder as systems and tools write it: it has the user's name in it."""
+    home, between = Path.home(), r"[\\/]+"
+    if sys.platform != "win32":
+        return re.compile(re.escape(str(home)) + r"(?![\w.-])")
+    drive = re.escape(home.drive[:1])
+    return re.compile(rf"(?:{drive}:|/mnt/{drive}|(?<![\w.])/{drive}){between}" + between.join(map(re.escape, home.parts[1:])) + r"(?![\w.-])", re.I)
+
+
+def edges(text, start=False, end=False) -> str:
+    """A text that was cut before it came here, without the word at the cut: half a secret is known by no rule."""
+    text, longest = str(text or ""), 2000  # no secret is longer; a text without spaces is
+    if start:
+        space = re.search(r"[\s\"']", text[:longest])
+        text = "…" + text[space.start() if space else longest:]
+    if end:
+        text = text[:max(len(text) - longest, *(text.rfind(space) + 1 for space in " \n\t\r\"'"))] + "…"
+    return text
+
+
+# NAME=value where the mask's own rule, which asks for the line's beginning, does not see it: in the middle of a
+# command, after the sign of a changed line.
+SECRET_NAME = r"[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL)[A-Z0-9_]*"
+ASSIGNED = re.compile(rf"(?m)(?:^[+-][ \t]*(?:export[ \t]+|set[ \t]+)?{SECRET_NAME}[ \t]*=[ \t]*|(?<![\w$]){SECRET_NAME}=)[\"']?([^\s\"'#;&|]{{6,}})")
+SETTING = re.compile(r"(?m)^(?:\S+?:\d+:)?[ \t+-]*(?:export[ \t]+|set[ \t]+)?[A-Za-z_][\w.]*[ \t]*=[ \t]*(\S.*?)[ \t]*$")
+KEY_BEGINS, KEY_ENDS = (re.compile(rf"-----{word} [A-Z ]*PRIVATE KEY-----") for word in ("BEGIN", "END"))
+KEY_WORD = re.compile(r"[+-]?[A-Za-z0-9+/=\\]{16,}…?|[+-]|…|Proc-Type:|4,ENCRYPTED|DEK-Info:|[A-Z0-9-]+,[0-9A-F]{16,}")
+
+
+def half_keys(text) -> list:
+    """Where a private key stands of which one end was cut off: [(from, to)]. A whole one the mask knows."""
+    found = []
+    for mark in KEY_BEGINS.finditer(text):
+        first = last = None
+        for word in re.finditer(r"\S+", text[mark.end():]):
+            # Its last line is often a short one.
+            if not KEY_WORD.fullmatch(word[0]) and not (first is not None and re.fullmatch(r"[A-Za-z0-9+/]*=+", word[0])):
+                break
+            first, last = word.start() if first is None else first, word.end()
+        if first is not None:
+            found.append((mark.end() + first, mark.end() + last))
+    for mark in KEY_ENDS.finditer(text):
+        first, short = None, True
+        for word in reversed(list(re.finditer(r"\S+", text[max(0, mark.start() - 20_000):mark.start()]))):
+            if not KEY_WORD.fullmatch(word[0]) and not (short and re.fullmatch(r"[+-]?[A-Za-z0-9+/]+=*", word[0])):
+                break
+            first, short = word.start(), False
+        if first is not None:
+            found.append((max(0, mark.start() - 20_000) + first, mark.start()))
+    return found
+
+
 class Hidden:
     """Secrets out of every text of the brief, whatever the settings say; found: a stand-in's name -> the secret.
-    Asked before a text is cut: half a key would no longer be known for one."""
+    Asked before a text is put on one line or cut: then a password, or half a key, would no longer be known for one."""
 
     def __init__(self, words="", known=(), salt=b""):
         from sim_gui.engine.secret_mask import Mask
-        self.mask, self.found = Mask(), {}
+        self.mask, self.found, self.home = Mask(), {}, home_folder()
+        self.words = set()  # the names of values that may be ordinary words (APP=frontend)
         self.mask.configure("all", words, known, salt)
 
-    def __call__(self, text) -> str:
+    def put(self, text, spans) -> str:
+        """The text with stand-ins in these places."""
         from sim_gui.engine.secret_mask import HEAD, PLACEHOLDER
-        text, marks = str(text or ""), []
-        for home in {str(Path.home()), Path.home().as_posix()}:  # it has the user's name in it
-            text = re.sub(re.escape(home) + r"(?![\w.-])", "~", text, flags=re.I)
-        # The user's own marks go through as single signs that no text has.
-        base = next(start for start in range(0xE000, 0xF8FF, 0x200) if not any(chr(start) <= sign < chr(start + 0x200) for sign in text))
-
-        def put(match):
-            if match[0] not in marks:
-                marks.append(match[0])
-            return chr(base + marks.index(match[0])) if marks.index(match[0]) < 0x200 else "[[SECRET]]"
-        text = OWN_MARK.sub(put, text)
         parts, at = [], 0
-        for start, end in self.mask.spans(text):
-            secret = text[start:end]
-            if PLACEHOLDER.fullmatch(secret):
+        for start, end in sorted(spans):
+            secret = text[max(start, at):end]
+            if not secret or PLACEHOLDER.fullmatch(secret):
                 continue
             name = self.mask.name(secret)
             self.found[name] = secret
-            parts += [text[at:start], f"{HEAD}{name}]]" + "\n" * secret.count("\n")]  # the lines after it keep their numbers
+            parts += [text[at:max(start, at)], f"{HEAD}{name}]]" + "\n" * secret.count("\n")]  # the lines after it keep their numbers
             at = end
-        text = "".join(parts) + text[at:]
+        return "".join(parts) + text[at:]
+
+    def __call__(self, text, settings=False) -> str:
+        """settings: it may be what a private file holds, so every NAME=value has its value hidden."""
+        from sim_gui.engine.secret_mask import likely
+        text, marks = self.home.sub("~", str(text or "")), []
+        # The user's own marks go through as single signs that no text has.
+        base = next(start for start in range(0xE000, 0xF8FF, 0x200) if not any(chr(start) <= sign < chr(start + 0x200) for sign in text))
+
+        def sign(match):
+            if match[0] not in marks:
+                marks.append(match[0])
+            return chr(base + marks.index(match[0])) if marks.index(match[0]) < 0x200 else "[[SECRET]]"
+        text = OWN_MARK.sub(sign, text)
+        if settings:
+            values = [match for match in SETTING.finditer(text) if not STANDING.search(match[1]) and not re.search(r"[\ue000-\uf8ff]", match[1])]
+            self.words |= {self.mask.name(match[1]) for match in values if not likely(match[1])}
+            text = self.put(text, [match.span(1) for match in values])
+        text = self.put(text, self.mask.spans(text))
+        text = self.put(text, half_keys(text))
+        text = self.put(text, [match.span(1) for match in ASSIGNED.finditer(text) if likely(match[1])])
         for index, mark in enumerate(marks[:0x200]):
             text = text.replace(chr(base + index), mark)
         return text
+
+    def again(self, text) -> str:
+        """What was found in one part, wherever else it stands: a rule may know it only beside its name. A short
+        one could be any word, so it is left."""
+        from sim_gui.engine.secret_mask import HEAD
+        known = sorted(((value, name) for name, value in self.found.items() if len(value) >= 8 and name not in self.words), key=lambda row: len(row[0]), reverse=True)
+        pieces = STANDING.split(text)
+        for value, name in known:
+            if value in text:
+                pieces[::2] = [piece.replace(value, f"{HEAD}{name}]]") for piece in pieces[::2]]
+                pieces = STANDING.split("".join(pieces))
+        return "".join(pieces)
 
 
 def shown_again(text, hidden) -> str:
@@ -186,15 +281,38 @@ def shown_again(text, hidden) -> str:
     return Unmasker(hidden, False).plain(text, escaped=False)
 
 
+def kept_result(block) -> str:
+    """What the chat keeps of a call's output: its beginning."""
+    text = str(block.get("result") or "")
+    return edges(text, end=int(block.get("result_chars") or 0) > len(text))
+
+
 def whole_result(block, outputs) -> str:
-    """A call's whole output: the chat keeps its beginning, the engine's folder all of it."""
+    """A call's output to its end: the engine's folder has all of it."""
     kept = block.get("output") if isinstance(block.get("output"), dict) else {}
     if outputs and re.fullmatch(r"[a-f0-9]{32}\.txt", str(kept.get("id") or "")):
         try:
-            return (Path(outputs) / kept["id"]).read_text(encoding="utf-8", errors="replace")[-400_000:]
+            text = (Path(outputs) / kept["id"]).read_text(encoding="utf-8", errors="replace")
+            return edges(text[-20_000:], start=len(text) > 20_000)  # twice what the brief has room for
         except OSError:
             pass
-    return str(block.get("result") or "")
+    return kept_result(block)
+
+
+def refused(block) -> bool:
+    """A call the user, a rule of theirs or the mode did not allow."""
+    return bool(turn_facts.REFUSED.match(str(block.get("result") or "")))
+
+
+def target_of(block) -> str:
+    return turn_facts._target(str(block.get("name") or ""), block.get("args") if isinstance(block.get("args"), dict) else {})
+
+
+def of_private(block) -> bool:
+    """Whether a call works with a private file: its own path, or one that its command names."""
+    if block.get("name") in COMMANDS:
+        return any(private(word) for word in re.split(r"[\s\"'=;&|<>(),]+", target_of(block)) if word)
+    return private(target_of(block))
 
 
 def broke(block) -> bool:
@@ -205,32 +323,40 @@ def broke(block) -> bool:
     return bool(told.get("exit_code"))
 
 
-def steps(blocks, facts) -> list:
+def steps(blocks, facts, hide) -> list:
     """What was tried, a line for each call that changed or checked something, or failed."""
+    def line(text, limit):
+        return " ".join(text.split())[:limit]
     ends = {}
     for check in facts["checks"]:
         told = [f"{check[key]} {word}" for key, word in (("failures", "failed"), ("passed", "passed")) if check.get(key)]
         ends.setdefault(check["block"], []).append({PASSED: "passed", FAILED: "did not pass"}.get(check["result"], "result " + check["result"])
                                                    + (f" ({', '.join(told)})" if told else ""))
     rows = []
-    for index, block in enumerate(blocks):
-        if block.get("type") == "check":
+    told = [index for index, block in enumerate(blocks) if block.get("type") == "check" or block.get("type") == "tool" and (
+        index in ends or block.get("name") in COMMANDS or block.get("name") in turn_facts.EDITS or broke(block))]
+    for index in told[-3 * STEPS:]:  # a few may become one
+        block = blocks[index]
+        if block["type"] == "check":
             rows.append("the project's check: " + "; ".join(ends.get(index, ["ran"])))
-        if block.get("type") != "tool":
             continue
-        name, args = str(block.get("name") or ""), block.get("args") if isinstance(block.get("args"), dict) else {}
-        failed = broke(block)
-        if not (failed or index in ends or name in COMMANDS or name in turn_facts.EDITS):
-            continue
-        target = " ".join(turn_facts._target(name, args).split())[:300]
-        end = "; ".join(ends[index]) if index in ends else "failed: " + " ".join(str(block.get("result") or "").split())[:200] if failed else "done"
-        row = f"{name} {target} -> {end}"
+        name, failed, secret = str(block.get("name") or ""), broke(block), of_private(block)
+        if index in ends:
+            end = "; ".join(ends[index])
+        elif failed:
+            end = "refused" if refused(block) else "failed"
+            # An edit that did not fit answers with the file's own lines.
+            if refused(block) or not secret or name in COMMANDS:
+                end += ": " + line(hide(kept_result(block), settings=secret), 200)
+        else:
+            end = "done"
+        row = f"{name} {line(hide(target_of(block)), 300)} -> {end}"
         if rows and rows[-1].startswith(row):
             count = re.search(r" \(x(\d+)\)$", rows[-1])
             rows[-1] = row + f" (x{int(count[1]) + 1 if count else 2})"
         else:
             rows.append(row)
-    return rows
+    return rows[-STEPS:]
 
 
 def places(text, project) -> list:
@@ -240,7 +366,7 @@ def places(text, project) -> list:
         named, line = match["quoted"] or match["path"], int(match["at"] or match["line"])
         try:
             path = (root / named).resolve()
-            if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size > 2_000_000 or PRIVATE_FILE.search(path.name):
+            if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size > 2_000_000 or private(path.relative_to(root).as_posix()):
                 continue
         except (OSError, ValueError):
             continue
@@ -291,33 +417,36 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
     facts = turn_facts.facts(turn, patterns=patterns, tasks=session.get("background_tasks") or [])
     asked = [str(message.get("text") or "") for message in messages
              if message.get("role") in {"user", "steering"} and not message.get("automatic") and not message.get("advice")]
-    names = [str(row.get("path") or "") for message in messages for row in message.get("attachments") or []]
+    names = hide("\n".join(str(row.get("path") or "") for message in messages for row in message.get("attachments") or [])).split("\n")
     parts = []  # (title, text, tokens at most, what of it is kept)
 
     def add(title, text, limit, keep="start"):
         if str(text).strip():
             parts.append([title, fit(text, limit, keep)])
-    add("The task, in the user's words", hide("\n\n".join(asked)) + ("\nAttached: " + ", ".join(names[:20]) if names else ""), 2500, "both")
+    add("The task, in the user's words", hide("\n\n".join(asked)) + ("\nAttached: " + ", ".join(names[:20]) if any(names) else ""), 2500, "both")
     add("The goal the user set", hide((session.get("goal") or {}).get("condition")), 500)
-    add("Why the agent asks", hide(why(sign) + (": " + sign["reason"] if sign.get("reason") else "")), 300)
+    cause = {**sign, "check": edges(sign.get("check"), end=str(sign.get("check") or "").endswith("…"))}
+    reason = str(sign.get("reason") or "")
+    add("Why the agent asks", hide(why(cause) + (": " + edges(reason, end=len(reason) >= 600) if reason else "")), 300)  # goals.verdict_of cuts at 600
     old = [message["advice"] for message in messages if isinstance(message.get("advice"), dict) and message["advice"].get("text")]
-    add("Advice it got before, which did not help", hide("\n\n".join(str(row["text"]) for row in old)), 1200, "end")
-    add("What it tried, in order", hide("\n".join(steps(blocks, facts)[-60:])), 1500, "end")
-    failed = next((block for block in reversed(blocks) if block.get("type") == "tool" and (
+    add("Advice it got before, which did not help", hide("\n\n".join(str(row.get("as_sent") or row["text"]) for row in old)), 1200, "end")
+    add("What it tried, in order", "\n".join(steps(blocks, facts, hide)), 1500, "end")
+    failed = next((block for block in reversed(blocks) if block.get("type") == "tool" and not refused(block) and (
         broke(block) or any(check["block"] is not None and blocks[check["block"]] is block and check["result"] == FAILED for check in facts["checks"]))), None)
     steps_of_check = next((block.get("steps") or [] for block in reversed(blocks) if block.get("type") == "check" and not block.get("ok")), [])
-    error = whole_result(failed, outputs) if failed else ""
+    secret = bool(failed) and of_private(failed)
+    error = whole_result(failed, outputs) if failed and not (secret and failed.get("name") not in COMMANDS) else ""
     if sign["sign"] == "attempts" or not failed:
-        error = next((str(step.get("output") or "") for step in steps_of_check if not step.get("ok")), error)
-    add("The last failure, its output", hide(error), 2800, "end")
+        from sim_gui.answer_checks import OUTPUT
+        error = next((edges(step.get("output"), start=len(str(step.get("output") or "")) >= OUTPUT) for step in steps_of_check if not step.get("ok")), error)
+    add("The last failure, its output", hide(error, settings=secret), 2800, "end")
     last = next((str(block.get("text") or "") for block in reversed(blocks) if block.get("type") == "content" and str(block.get("text") or "").strip()), "")
     add("The agent's last words", hide(last), 700, "end")
     changes, changed = [], []
     for block in blocks:
         if block.get("type") == "tool" and block.get("name") in turn_facts.EDITS and block.get("state") == "done":
-            args = block.get("args") if isinstance(block.get("args"), dict) else {}
-            shown = DIFF.search(str(block.get("result") or ""))
-            target = turn_facts._target(block["name"], args)
+            target = target_of(block)
+            shown = None if private(target) else DIFF.search(kept_result(block))
             changes.append(target + "\n" + (shown[1].rstrip() if shown else "(changed)"))
             changed += [f'File "{target}", line {int(row[1]) + int(row[2] or 1) // 2}' for row in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", shown[1] if shown else "", re.M)]
     add("Its changes, the newest last", hide("\n\n".join(changes)), 2200, "end")
@@ -328,7 +457,7 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
         return "\n\n".join([head, *(f"## {title}\n{body}" for title, body in parts), question])
     # What the error names, then where the last changes were made.
     project, seen = session.get("project") or ".", set()
-    for name, path, lines in places(error[-60_000:], project) + places("\n".join(changed), project)[:3]:
+    for name, path, lines in places(error, project) + places("\n".join(changed), project)[:3]:
         if path in seen:
             continue
         seen.add(path)
@@ -336,10 +465,11 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
         if left < 300:
             break
         try:
-            add(f"From {name}", excerpt(path, lines, hide), min(left, 1500), "both")
+            add(f"From {hide(name)}", excerpt(path, lines, hide), min(left, 1500), "both")
         except OSError:
             continue
         head = ASK + (STAND_INS if hide.found else "")
+    parts, question = [[hide.again(title), hide.again(body)] for title, body in parts], hide.again(question)
     while tokens(text()) > BRIEF_TOKENS:  # the parts are a little longer together than each was counted
         longest = max(parts, key=lambda part: tokens(part[1]))
         longest[1] = fit(longest[1], tokens(longest[1]) * 0.85, "both")
@@ -364,11 +494,12 @@ def told(advice) -> str:
 # -- The way out ------------------------------------------------------------------------------------
 
 class NoAdvice(Exception):
-    """Nothing usable came back. sent: the server may have worked on it, and may charge for that."""
+    """Nothing usable came back. sent: the server may have worked on it, and may charge for that. key: the
+    reason in the user's language, where there is one."""
 
-    def __init__(self, reason, sent=True, usage=None):
+    def __init__(self, reason, sent=True, usage=None, key=""):
         super().__init__(reason)
-        self.sent, self.usage = sent, usage or {"read": 0, "written": 0, "cost": None}
+        self.sent, self.usage, self.key = sent, usage or {"read": 0, "written": 0, "cost": None}, key
 
 
 class Exit:
@@ -388,11 +519,17 @@ class Exit:
     def send(self, profile, key, text) -> dict:
         """The text as it was shown, and nothing else: {"text", "cut", "read", "written", "cost", "model"}."""
         import httpx
+        from agent_sim.core import claude
         from . import external_models
         from .goals import strip_thinking
-        provider = external_models.provider_of(profile, key)
-        body = {"model": profile.get("model") or "", "stream": False, "max_tokens": ANSWER_TOKENS, "messages": [{"role": "user", "content": text}],
-                **external_models.extra_body(provider, profile.get("reasoning") or "default", external_models.openrouter_routing(profile))}
+        provider, reasoning = external_models.provider_of(profile, key), profile.get("reasoning") or "default"
+        extra = external_models.extra_body(provider, reasoning, external_models.openrouter_routing(profile))
+        if (extra.get("thinking") or {}).get("budget_tokens", 0) > ANSWER_TOKENS * 0.6:
+            # Such a budget of thoughts would leave no room for the words.
+            less = external_models.extra_body(provider, "medium")
+            extra = less if claude.by_budget(str(profile.get("model") or "")) else {**extra, "thinking": less["thinking"]}
+        # The limit goes last: it is what the price on the card was counted for.
+        body = {"model": profile.get("model") or "", "stream": False, "messages": [{"role": "user", "content": text}], **extra, "max_tokens": ANSWER_TOKENS}
         try:
             response = external_models.ask(profile, key, body, httpx.Timeout(TIMEOUT, connect=20))
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.InvalidURL) as exc:
@@ -405,12 +542,15 @@ class Exit:
             data = response.json()
             choice = data["choices"][0]
             answer = strip_thinking((choice.get("message") or {}).get("content")).strip()
+            answer = "" if answer.startswith("<think>") else answer  # cut off before the first word of the answer
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise NoAdvice("the server's answer is not the JSON it should be") from exc
         used = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         paid = used.get("cost")
         usage = {"read": int(used.get("prompt_tokens") or 0), "written": int(used.get("completion_tokens") or 0),
                  "cost": float(paid) if isinstance(paid, (int, float)) and not isinstance(paid, bool) else None}
+        if not answer and choice.get("finish_reason") == "length":
+            raise NoAdvice("all of it went into thinking", usage=usage, key="helpAllThinking")
         if not answer:
             raise NoAdvice("the answer was empty", usage=usage)
         return {"text": answer[:60_000], "cut": choice.get("finish_reason") == "length", "model": str(data.get("model") or profile.get("model"))[:200], **usage}

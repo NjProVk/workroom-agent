@@ -1228,6 +1228,7 @@
   "helpMenu": "Interroger un modèle plus puissant…",
   "helpOfferAgain": "Proposer de nouveau de l’aide dans ce chat",
   "helpFailed": "Le modèle plus puissant n’a pas donné de conseil",
+  "helpAllThinking": "tout est passé dans la réflexion",
   "helpOver": "Les conseils n’ont pas aidé. L’agent a reçu la consigne de ne plus essayer et de dire franchement où il est bloqué.",
   "helpCeiling": "Le modèle plus puissant n’a pas été interrogé : plafond atteint",
   "helpGone": "Cette proposition est périmée. Redemandez depuis le menu du chat.",

@@ -1243,6 +1243,7 @@
   "helpMenu": "Zapytaj silniejszy model…",
   "helpOfferAgain": "Znów proponuj pomoc w tym czacie",
   "helpFailed": "Silniejszy model nie dał rady",
+  "helpAllThinking": "wszystko poszło na rozważania",
   "helpOver": "Rady nie pomogły. Agent ma przestać próbować i powiedzieć wprost, gdzie utknął.",
   "helpCeiling": "Silniejszego modelu nie zapytano: limit osiągnięty",
   "helpGone": "Ta propozycja jest nieaktualna. Zapytaj ponownie z menu czatu.",

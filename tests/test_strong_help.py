@@ -388,6 +388,59 @@ def test_the_agent_asks_for_it_itself(desk):
     assert desk.sent("answer")[2]["value"]["state"] == "no"
 
 
+def test_the_same_model_is_not_offered_as_its_own_help(desk):
+    """The chat runs on the very model that is chosen as the stronger one."""
+    desk.session["options"].update(ollama_host=desk.api.url.replace("127.0.0.1", "localhost"), model="Big-1")
+    desk.say()
+    desk.session["options"].update(ollama_host=desk.api.url.replace("127.0.0.1", "localhost"), model="Big-1")
+    for mode in ("ask", "auto"):
+        desk.set(strong_help_mode=mode)
+        desk.calls(*STUCK)
+        desk.settle()
+        assert "offer" not in desk.help and desk.api.requests == []
+    desk.bridge.receive(desk.sid, {"type": "strong_help", "payload": {"id": "t1", "question": "Why is the lock never freed?"}})
+    assert desk.sent("answer")[-1]["value"]["state"] == "no"
+    desk.act("prepare")  # the user's own button still works
+    assert desk.offer()
+    desk.act("no", offer=desk.offer()["id"])
+    desk.set(strong_help_mode="ask")
+    desk.session["options"]["model"] = "another"
+    desk.calls(*STUCK)
+    assert desk.offer()
+
+
+def test_five_refusals_cost_nothing(desk):
+    desk.set(strong_help_mode="auto")
+    desk.say()
+    desk.calls(*[{**edit(f"{index}.py"), "state": "error", "result": "The user declined this edit.\nThis is the user's decision, not an error."} for index in range(6)])
+    desk.end()
+    desk.settle()
+    assert "offer" not in desk.help and desk.api.requests == [] and desk.ended == ["finished"]
+
+
+def test_an_answer_that_was_all_thinking_is_told_in_words(desk):
+    desk.set(language="ru")
+    desk.api.server.script = lambda request, number: reply("", "length", usage={"prompt_tokens": 1000, "completion_tokens": 16000})
+    desk.say()
+    desk.calls(*STUCK)
+    desk.ask()
+    note = next(block for message in desk.session["messages"] for block in message.get("blocks") or [] if block.get("key") == "helpFailed")
+    assert note["detail"] == "всё ушло на размышления"
+    assert desk.bridge.help.book.spent(desk.sid)["chat"] == pytest.approx(0.243)  # and paid for
+
+
+def test_a_long_command_and_a_long_question_are_short_on_the_card_and_whole_for_the_brief(desk):
+    key = "sk-" + "Zz9" * 9
+    desk.say()
+    desk.bridge.receive(desk.sid, {"type": "strong_help", "payload": {"id": "t1", "question": "q " * 1995 + key + " and more" * 900}})
+    offer = desk.offer()
+    assert len(offer["sign"]["question"]) <= 1001 and key[:8] not in desk.act("text", offer=offer["id"])["text"]
+    desk.act("no", offer=offer["id"])
+    desk.bridge.help.check_failed(desk.session, {"command": "make " + "x" * 145 + f" {key}"}, 2)
+    offer = desk.offer()
+    assert len(offer["sign"]["check"]) <= 160 and key[:8] not in desk.act("text", offer=offer["id"])["text"]
+
+
 # -- What does not leave ---------------------------------------------------------------------------
 
 def test_secrets_stay_here_and_come_back_in_the_advice(desk):
@@ -399,6 +452,10 @@ def test_secrets_stay_here_and_come_back_in_the_advice(desk):
     desk.ask()
     assert key not in json.dumps(desk.api.requests) and "[[SECRET_" in json.dumps(desk.api.requests)
     assert f"Use {key}" in desk.sent("inject")[0]["text"]
+    # The next brief tells this advice too, as it came.
+    desk.calls(*STUCK)
+    desk.ask()
+    assert key not in json.dumps(desk.api.requests) and len(desk.api.requests) == 2 and "did not help" in json.dumps(desk.api.requests[1])
 
 
 def test_a_closed_chat_gets_no_offer_and_no_button(desk):

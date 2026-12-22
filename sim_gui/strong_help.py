@@ -19,6 +19,7 @@ import uuid
 from . import answer_checks
 from .engine.secret_mask import chat_salt
 from .services import external_models, providers, research, strong_model, turn_facts
+from .services.check_commands import shown
 from .services.spending import Spending
 
 ADVICES = 2  # for one task; then the agent says plainly that it is stuck
@@ -73,6 +74,14 @@ class StrongHelp:
         begun = messages[strong_model.task_start(messages)] if messages else {}
         return bool(self.bridge.unattended(session["id"]) or begun.get("scheduled") or self.bridge.queue.of_chat(session["id"]))
 
+    def itself(self, session, profile) -> bool:
+        """The chat runs on the very model that would be asked: it is stuck with what it knows already."""
+        from agent_sim.core.hosts import same_server
+        options = session.get("options") or {}
+        hosts = [external_models.chat_base(host) for host in (options.get("ollama_host") or self.values.get("ollama_host"), profile.get("host"))]
+        names = [str(name or "").casefold().removesuffix(":latest") for name in (options.get("model") or self.values.get("model"), profile.get("model"))]
+        return names[0] == names[1] and (hosts[0] == hosts[1] or same_server(*hosts))
+
     def busy(self, sid) -> bool:
         session = self.bridge.sessions.get(sid) or {}
         return bool((session.get("help") or {}).get("asking") or (self.preparing.get(sid) or {}).get("auto"))
@@ -107,7 +116,7 @@ class StrongHelp:
 
     def check_failed(self, session, step, attempts) -> bool:
         """The project's check has no fixes left. True: the turn is not over, a stronger model is being asked."""
-        self.found(session, {"sign": "attempts", "check": str(step["command"])[:160], "count": attempts})
+        self.found(session, {"sign": "attempts", "check": str(step["command"]), "count": attempts})
         return self.hold(session)
 
     def goal_missed(self, session, goal, reason, otherwise) -> bool:
@@ -152,7 +161,7 @@ class StrongHelp:
             return "asking"
         if help_.get("offer") or sid in self.preparing:
             return "offered"
-        if profile is None or mode == "button" or help_.get("muted") or self.exit.closed(session, profile):
+        if profile is None or mode == "button" or help_.get("muted") or self.itself(session, profile) or self.exit.closed(session, profile):
             return ""
         if help_.get("asked", 0) >= ADVICES:
             self.give_up(session)
@@ -210,6 +219,9 @@ class StrongHelp:
         most = strong_model.cost(price, size, strong_model.ANSWER_TOKENS)
         over = "" if own else self.book.over(self.limits(), session["id"], most)
         self.ready[identifier] = made
+        # The brief was made of the whole texts; the card and the chat keep them short.
+        sign = {**sign, **({"check": shown(sign["check"])} if sign.get("check") else {}),
+                **({"question": sign["question"][:1000] + ("…" if len(sign["question"]) > 1000 else "")} if sign.get("question") else {})}
         session.setdefault("help", {})["offer"] = {
             "id": identifier, "sign": sign, "at": time.time(), "tokens": size,
             "to": {"id": profile["id"], "name": profile["name"], "model": profile["model"], "own": own},
@@ -297,11 +309,14 @@ class StrongHelp:
         session["help"].pop("asking")
         self.dealt_with(session)
         if failed:
-            self.failed(session, str(failed))
+            self.failed(session, self.bridge.settings.text(failed.key) if failed.key else str(failed))
             return
         session["help"]["asked"] = session["help"].get("asked", 0) + 1
-        self.deliver(session, {"name": profile["name"], "model": profile["model"], "text": strong_model.shown_again(got["text"], made["hidden"]),
-                               "cost": cost, "read": used["read"], "written": used["written"], "cut": got["cut"], "sign": sign})
+        text = strong_model.shown_again(got["text"], made["hidden"])
+        self.deliver(session, {"name": profile["name"], "model": profile["model"], "text": text, "cost": cost, "read": used["read"],
+                               "written": used["written"], "cut": got["cut"], "sign": sign,
+                               # With the stand-ins it came with: the next brief tells of it so.
+                               **({"as_sent": got["text"]} if text != got["text"] else {})})
 
     def failed(self, session, reason):
         self.bridge.note_on_answer(session, "helpFailed", reason[:300])
@@ -357,7 +372,7 @@ class StrongHelp:
                 raise ValueError(closed)
             if not self.busy(session["id"]):
                 self.drop(session)
-                question = str(args.get("question") or "").strip()[:4000]
+                question = str(args.get("question") or "").strip()[:20000]
                 help_["preparing"] = True  # the user pressed the button: the page says what is going on
                 self.bridge.mark(session, True)
                 self.prepare(session, profile, {"sign": "user", **({"question": question} if question else {})}, False)
@@ -389,7 +404,7 @@ class StrongHelp:
             self.spent(session, payload)
             return
         if event["type"] == "strong_help":
-            question = str(payload.get("question") or "").strip()[:4000]
+            question = str(payload.get("question") or "").strip()[:20000]  # the brief cuts it, once its secrets are out
             value = {"state": self.found(session, {"sign": "asked", "question": question}) or "no"}
             self.bridge.mark(session)
         else:
