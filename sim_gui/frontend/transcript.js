@@ -173,6 +173,7 @@ window.Transcript = (() => {
         pre.after(frame);
       } else if (!shown && frame) frame.remove();
       pre.hidden = shown;
+      wrap.classList.toggle("drawn", shown);
       if (wrap.dataset.preview === "visual") codeShown[shown ? "delete" : "add"](text);
       else shownRenders[shown ? "add" : "delete"](text);
       button.hidden = false;
@@ -684,6 +685,10 @@ window.Transcript = (() => {
 
     function groupNode(view, group, message, context, grouped) {
       let node = view.groups.get(group.key);
+      // The same steps, shown the same way as they were drawn: nothing to work out.
+      const drawn = [view.display, message.complete, group === grouped.at(-1), ...(group.blocks || [group]).map((item) => item.block)];
+      // (A notice may offer what depends on the notices after it.)
+      if (node?._drawn?.length === drawn.length && group.type !== "notice" && node._drawn.every((value, index) => value === drawn[index])) return node;
       if (group.type === "sequence") {
         if (!node) {
           node = build("details", "tool-sequence");
@@ -727,6 +732,7 @@ window.Transcript = (() => {
         }
         updateBlock(node, group.block, context.id, !message.complete, noticeAct(message, group.block, context));
       }
+      node._drawn = drawn;
       return node;
     }
 
@@ -928,20 +934,126 @@ window.Transcript = (() => {
 
     let putOff = false; // a block with selected text in it was left as it is, for now
     let selected = null; // where the selected text begins, when there is any
-    function update(container, messages, context) {
-      // Asked before anything is changed: afterwards the answer would need the whole chat laid out.
+    function lookAtSelection() {
       const selection = window.getSelection();
       selected = selection && !selection.isCollapsed ? selection.anchorNode : null;
+    }
+
+    /* A long chat is drawn from its end: its last messages at once, the others when they come near the
+       view (the browser says so) or when there is time. Until then a message stands in the page empty,
+       about as high as it will be; out of the view the browser lays none out (styles.css). */
+    const AT_ONCE = 16;
+    const lists = new WeakMap(); // container -> { shown: what it was last drawn for, late: articles without their words yet, timer }
+    const waiting = new Set(); // the lists that have such articles
+    function listOf(container) {
+      let list = lists.get(container);
+      if (!list) {
+        lists.set(container, list = { shown: null, late: [], timer: 0 });
+        container.addEventListener("contentvisibilityautostatechange", (event) => {
+          const article = event.target;
+          if (!article._view) return;
+          article._far = event.skipped;
+          if (!article._due || article._far) return;
+          lookAtSelection();
+          draw(article);
+        }, true);
+      }
+      return list;
+    }
+    function draw(article) {
+      const { _due: due, _view: view } = article;
+      if (!due) return;
+      article._due = null;
+      article._late = false;
+      article.classList.toggle("bookmarked", !!due.message.bookmark);
+      article.classList.toggle("pinned", !!due.message.pinned);
+      putOff = false;
+      view.display = due.display;
+      updateArticle(article, due.message, due.context);
+      article._message = putOff ? null : due.message; // null: drawn again next time
+      article._display = due.display;
+      if (!putOff) return;
+      for (const node of view.groups.values()) node._drawn = null;
+      due.list.shown = null;
+    }
+    function drawLate(list, until = Infinity) {
+      lookAtSelection();
+      while (list.late.length && performance.now() < until) draw(list.late.pop());
+      if (!list.late.length) waiting.delete(list);
+    }
+    function drawSoon(list) {
+      if (!list.late.length) return;
+      waiting.add(list);
+      if (list.timer) return;
+      list.timer = requestIdleCallback((time) => {
+        list.timer = 0;
+        drawLate(list, performance.now() + (time.didTimeout ? 6 : Math.min(12, time.timeRemaining())));
+        drawSoon(list);
+      }, { timeout: 400 });
+    }
+    // Find in page, "select all" and copying need every word there is.
+    window.addEventListener("keydown", (event) => {
+      if (waiting.size && (event.ctrlKey || event.metaKey || event.key === "F3")) for (const list of waiting) drawLate(list);
+    }, true);
+
+    /* About how high a message will be, for the scrollbar: by its lines of text and of code. */
+    function guess(message) {
+      const lines = (text, width) => String(text || "").split("\n").reduce((sum, line) => sum + (line ? Math.ceil(line.length / width) : 0.6), 0);
+      if (message.role !== "assistant")
+        return 28 + 22 * lines(message.text, 88) + (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0);
+      const blocks = message.blocks || [];
+      const work = blocks.findLastIndex((block) => !["content", "notice", "check"].includes(block.type));
+      let height = 74 + (work >= 0 ? 44 : 0);
+      for (const block of blocks.slice(message.complete ? work + 1 : 0))
+        if (block.type === "content")
+          String(block.text || "").split(/^```.*$/m).forEach((part, index) => {
+            height += index % 2 ? 50 + 19.3 * part.split("\n").length : 25 * lines(part, 100);
+          });
+      return Math.round(height);
+    }
+
+    /* A message about to be brought into view: it and those around it are drawn and have their real
+       heights first, or it would move as they get them. */
+    function whole(article) {
+      const list = article.parentElement, rows = [...list.children], index = rows.indexOf(article);
+      const around = rows.slice(Math.max(0, index - 8), index + 9).filter((one) => one._view && !one.classList.contains("whole"));
+      lookAtSelection();
+      for (const one of around) {
+        draw(one);
+        one._far = false;
+        one.classList.add("whole");
+      }
+      setTimeout(() => {
+        const last = new Set([...list.children].slice(-AT_ONCE));
+        for (const one of around) if (!last.has(one)) one.classList.remove("whole");
+      }, 1500);
+    }
+
+    function update(container, messages, context) {
+      // Asked before anything is changed: afterwards the answer would need the whole chat laid out.
+      lookAtSelection();
       let records = cache.get(container);
       if (!records) {
         records = new Map();
         cache.set(container, records);
       }
-      const nodes = [];
+      const nodes = [], list = listOf(container);
       // The same for every message: worked out once, as a long chat has thousands of them.
       const common = [context.id, context.name, context.editable, context.forkable, context.bookmarks, !!context.speech,
         context.agent || "", !!context.writable, document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
-      for (const message of messages) {
+      // A piece of an answer changes the last message alone: those before it are as they were drawn.
+      const marks = [common, context.continuation, context.speaking, context.retry].join("|"), shown = list.shown, end = messages.length - 1;
+      if (shown?.marks === marks && shown.messages.length === messages.length && container.childElementCount === messages.length) {
+        const article = records.get(messages[end]?.id);
+        if (article && article._role === messages[end].role && !article._due && messages.every((message, index) => index === end || message === shown.messages[index])) {
+          shown.messages = messages;
+          article._due = { message: messages[end], context, display: article._display, list };
+          draw(article);
+          return;
+        }
+      }
+      list.shown = { marks, messages };
+      for (const [index, message] of messages.entries()) {
         let article = records.get(message.id);
         if (!article || article._role !== message.role) {
           article = build("article", "message " + message.role);
@@ -968,21 +1080,25 @@ window.Transcript = (() => {
         }
         const display = common + (context.continuation === message.id ? "|last" : "") + (context.speaking === message.id ? "|read" : "") +
           (context.retry === message.id ? "|retry" : "");
-        if (!message.complete || article._message !== message || article._display !== display) {
-          article.classList.toggle("bookmarked", !!message.bookmark);
-          article.classList.toggle("pinned", !!message.pinned);
-          putOff = false;
-          updateArticle(article, message, context);
-          article._message = putOff ? null : message; // null: drawn again next time
-          article._display = display;
-        }
+        const last = index > end - AT_ONCE;
+        article.classList.toggle("whole", last);
+        if (article._message !== message || article._display !== display || (message.role === "assistant" && !message.complete)) {
+          const later = !last && (article._far || !article._view.display);
+          if (later && !article._view.display) article.style.setProperty("--guess", guess(message));
+          article._due = { message, context, display, list };
+          // Its words are for find in page too; the buttons around them wait until it comes near.
+          if (later) article._late = article._message !== message;
+          else draw(article);
+        } else article._due = null;
         nodes.push(article);
       }
+      list.late = nodes.filter((article) => article._late);
+      drawSoon(list);
       reconcile(container, nodes);
       const live = new Set(messages.map((message) => message.id));
       for (const key of records.keys()) if (!live.has(key)) records.delete(key);
     }
-    return { update, node: (container, id) => cache.get(container)?.get(id),
+    return { update, whole, node: (container, id) => cache.get(container)?.get(id),
       toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
   }
   return { create, toolIcon, commandPurpose, markup, reconcile, stableBoundary };

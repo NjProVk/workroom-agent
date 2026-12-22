@@ -1312,6 +1312,7 @@
     const article = [...document.querySelectorAll("#messages [data-message]")].find((node) => node.dataset.message === id);
     if (!article) return;
     follow.on = false;
+    transcript.whole(article);
     article.scrollIntoView({ block: "center" });
     article.classList.remove("search-flash");
     void article.offsetWidth;
@@ -1569,6 +1570,7 @@
       changes = state.current?.changes;
     const shown = state.settings.change_card !== false;
     target.classList.toggle("hidden", !changes?.count || !shown);
+    $("#messages").classList.toggle("carded", !!changes?.count && shown);
     // A closed card leaves a button in the chat header to bring it back.
     const reopen = $("#show-change-card");
     reopen.hidden = !changes?.count || shown;
@@ -2001,6 +2003,7 @@
     const target = $("#question");
     const shown = !target.classList.contains("hidden");
     target.classList.toggle("hidden", !question);
+    $("#conversation").classList.toggle("asking", !!question);
     if (shown !== !!question) resizePrompt(); // the message box keeps to a line while a card waits (short windows)
     if (!question) {
       target.dataset.id = "";
@@ -2216,7 +2219,13 @@
      first), however short the window. */
   const scroller = $("#conversation-scroll");
   const follow = Tail.of(scroller, { main: true, skip: () => !$("#welcome").classList.contains("hidden") });
-  const growth = new ResizeObserver(() => follow.follow());
+  let outlining = 0;
+  const growth = new ResizeObserver(() => {
+    follow.follow();
+    // Messages that come near the view get their real heights: the marks beside the scrollbar follow.
+    clearTimeout(outlining);
+    outlining = setTimeout(workbench.renderOutline, 250);
+  });
   growth.observe(scroller);
   growth.observe($("#messages"));
   growth.observe($("#change-card"));
@@ -3775,6 +3784,7 @@
     requestAnimationFrame(() => {
       const article = [...document.querySelectorAll("[data-message]")].find((node) => node.dataset.message === data.message);
       if (!article) return;
+      transcript.whole(article);
       if (data.kind === "tool") article.querySelector("details.work-group")?.setAttribute("open", "");
       follow.on = false;
       article.scrollIntoView({ block: "center" });

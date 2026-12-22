@@ -17,9 +17,14 @@ window.Tail = (function tail() {
 
   // The row of an open list that stays at the top while the list goes by (styles.css): marked while
   // it does, so it stands apart from the rows under it.
-  const ROWS = ".work-group[open] > .work-summary, .tool-sequence[open] > .sequence-summary, .tool-block[open] > .tool-summary";
+  const LISTS = ".work-group, .tool-sequence, .tool-block";
+  const opened = new WeakMap(); // scroller -> the open lists in it
   function markStuck(scroller) {
-    const rows = scroller.querySelectorAll(ROWS);
+    const lists = opened.get(scroller), rows = [];
+    for (const list of lists) {
+      if (!scroller.contains(list)) lists.delete(list);
+      else if (list.open && list.firstElementChild) rows.push(list.firstElementChild);
+    }
     if (!rows.length) return; // nothing open: no need to have the page laid out for it
     // A sticky row stops under the list's own padding, not at its very edge.
     const edge = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0);
@@ -52,12 +57,28 @@ window.Tail = (function tail() {
 
   function create(scroller, skip) {
     // hand: when the reader last moved the list; the page's clock starts at zero, so "never" is not 0.
-    const tail = { on: true, hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start,
-      reaching: () => { tail.hand = performance.now(); } };
+    let on;
+    const tail = { hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start,
+      reaching: () => { tail.hand = performance.now(); },
+      get on() { return on; },
+      // The end is held by this code. Away from it the browser holds the place read: a message above
+      // that comes near the view gets its real height.
+      set on(value) {
+        if (on !== value) scroller.style.overflowAnchor = value ? "none" : "auto";
+        on = value;
+      } };
+    tail.on = true;
+    const lists = new Set([...scroller.querySelectorAll(LISTS)].filter((list) => list.open));
+    opened.set(scroller, lists);
+    scroller.addEventListener("toggle", ({ target }) => {
+      if (!target.open || !target.matches(LISTS)) return;
+      lists.add(target);
+      mark();
+    }, true);
     const rest = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     let marking = 0;
     const mark = () => {
-      if (!marking) marking = requestAnimationFrame(() => { marking = 0; markStuck(scroller); remember(); });
+      if (!marking && (!tail.on || lists.size)) marking = requestAnimationFrame(() => { marking = 0; markStuck(scroller); remember(); });
     };
     /* What stands at the top of the view, and how far from it; its message too, should the text
        itself be drawn anew. Not while the width is changing: the lines have moved already then. */

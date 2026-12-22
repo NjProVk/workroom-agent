@@ -48,6 +48,7 @@ window.SplitView = (function splitView() {
       const session = split?.kind === "chat" ? split.session : null;
       const shown = !!(session || agent);
       pane.classList.toggle("hidden", !shown);
+      pane.parentElement.classList.toggle("has-split", shown);
       if (!shown) return;
       // The width chosen, but never more than about a third of the window: in a narrow window the
       // open chat keeps room to be read and written in.
