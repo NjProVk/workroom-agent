@@ -155,6 +155,8 @@ class Hidden:
     def __call__(self, text) -> str:
         from sim_gui.engine.secret_mask import HEAD, PLACEHOLDER
         text, marks = str(text or ""), []
+        for home in {str(Path.home()), Path.home().as_posix()}:  # it has the user's name in it
+            text = re.sub(re.escape(home) + r"(?![\w.-])", "~", text, flags=re.I)
         # The user's own marks go through as single signs that no text has.
         base = next(start for start in range(0xE000, 0xF8FF, 0x200) if not any(chr(start) <= sign < chr(start + 0x200) for sign in text))
 
@@ -310,19 +312,26 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
     add("The last failure, its output", hide(error), 2800, "end")
     last = next((str(block.get("text") or "") for block in reversed(blocks) if block.get("type") == "content" and str(block.get("text") or "").strip()), "")
     add("The agent's last words", hide(last), 700, "end")
-    changes = []
+    changes, changed = [], []
     for block in blocks:
         if block.get("type") == "tool" and block.get("name") in turn_facts.EDITS and block.get("state") == "done":
             args = block.get("args") if isinstance(block.get("args"), dict) else {}
             shown = DIFF.search(str(block.get("result") or ""))
-            changes.append(turn_facts._target(block["name"], args) + "\n" + (shown[1].rstrip() if shown else "(changed)"))
+            target = turn_facts._target(block["name"], args)
+            changes.append(target + "\n" + (shown[1].rstrip() if shown else "(changed)"))
+            changed += [f'File "{target}", line {int(row[1]) + int(row[2] or 1) // 2}' for row in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", shown[1] if shown else "", re.M)]
     add("Its changes, the newest last", hide("\n\n".join(changes)), 2200, "end")
     head = ASK + (STAND_INS if hide.found else "")
     question = "## The question\n" + fit(hide(sign.get("question") or QUESTION), 800)
 
     def text():
         return "\n\n".join([head, *(f"## {title}\n{body}" for title, body in parts), question])
-    for name, path, lines in places(error[-60_000:], session.get("project") or "."):
+    # What the error names, then where the last changes were made.
+    project, seen = session.get("project") or ".", set()
+    for name, path, lines in places(error[-60_000:], project) + places("\n".join(changed), project)[:3]:
+        if path in seen:
+            continue
+        seen.add(path)
         left = BRIEF_TOKENS - tokens(text()) - 100
         if left < 300:
             break

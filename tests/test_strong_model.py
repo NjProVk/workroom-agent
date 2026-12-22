@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import json
+from pathlib import Path
 
 import pytest
 
@@ -143,6 +144,22 @@ def test_the_users_own_secret_marks_stay_marks():
     text = brief(session)["text"]
     assert "PASSWORD=[[SECRET:db password]] refused" in text and "https://me:[[SECRET:a]]@host" in text and "Use [[SECRET:db password]]" in text
     assert "[[SECRET_" not in text and not any("\ue000" <= sign <= "\uf8ff" for sign in text)
+
+
+def test_the_place_of_the_last_change_is_in_the_brief_when_the_error_does_not_name_it(tmp_path):
+    (tmp_path / "add.py").write_text("\n".join(f"row {n}" for n in range(1, 200)), encoding="utf-8")
+    change = edit("add.py", result="Edited\n```diff\n--- a/add.py\n+++ b/add.py\n@@ -98,3 +99,4 @@\n row 99\n+row 100\n```")
+    session = chat([change, run("pytest", "assert 5 == 3", 1)])
+    session["project"] = str(tmp_path)
+    text = brief(session)["text"]
+    assert "100: row 100" in text and "150: row 150" not in text
+
+
+def test_the_users_own_folder_is_not_named():
+    home = str(Path.home())
+    session = chat([run("pytest", f"{home}\\work\\a.py: no\n{home.replace(chr(92), '/')}/work/b.py: no", 1)], task=f"Look into {home}")
+    text = brief(session)["text"]
+    assert home not in text and home.replace("\\", "/") not in text and "~/work/b.py" in text and "Look into ~" in text
 
 
 def test_files_outside_the_project_do_not_leave(tmp_path):
