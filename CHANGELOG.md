@@ -41,6 +41,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   through it, on each step of a redirect anew. A proxy named in a call is used as named.
 - A client that is still sending when the app's relay refuses it (a proxy switched off, for one)
   reads the reason instead of "connection reset".
+- With "Hide secrets from the model" on, a very long run of letters and digits (a dump in hex, say)
+  held each request up for a minute or more; it is read at once now.
 
 ## [0.9.1] - 2026-12-19
 

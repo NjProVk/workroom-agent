@@ -129,8 +129,8 @@ class ProgramHub:
     def finding_save(self, session, given) -> str:
         """The agent's finding_save: what became of it, in words."""
         findings, chat = self.findings(self.program_with_findings(session)), session["id"]
-        known = findings.get(given.get("finding"))
-        outside = "" if known and not given.get("target") else self.desk.finding_outside(chat, str(given.get("target") or "")) if given.get("target") else ""
+        target = str(given.get("target") or "").strip()
+        outside = self.desk.finding_outside(chat, target) if target else ""
         if outside:
             raise Unusable(outside)
         work, seat = self.bridge.schemes.where(chat), self.desk.seats.get(chat)

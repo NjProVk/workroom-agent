@@ -340,7 +340,7 @@ class SchemeRunner(QObject):
         a while (it answers with errors, or asked for that). The whole scheme waits, not one block, and goes
         on by itself: go()."""
         hold = self.bridge.program_hub.paused(self.bridge.sessions.get(run["chat"]), block.get("program"))
-        self.rests(run, "hold", hold is not None)
+        self.rests(run, "hold:" + block["id"], hold is not None)
         if hold is None:
             run["holds"].pop(block["id"], None)
             return False
@@ -629,11 +629,11 @@ class SchemeRunner(QObject):
 
     def run_block(self, run: dict, block: dict, incoming: str, feedback: str = "", fresh: bool = False, sender: str = ""):
         scheme = run["scheme"]
-        run.update(current=None, current_block=block["name"])  # no turn of the block before counts any more
-        if self.held(run, block, lambda: self.run_block(run, block, incoming, feedback, fresh, sender)):
-            return
         if len(run["steps"]) >= scheme["max_steps"]:
             self.finish(run, "failed", run.get("last_output", ""), f"step limit {scheme['max_steps']}")
+            return
+        run.update(current=None, current_block=block["name"])  # no turn of the block before counts any more
+        if self.held(run, block, lambda: self.run_block(run, block, incoming, feedback, fresh, sender)):
             return
         visits = run["visits"][block["id"]] = run["visits"].get(block["id"], 0) + 1
         if visits > max(3, scheme["max_steps"] // 2) and not self.loop(run)["rounds"]:
