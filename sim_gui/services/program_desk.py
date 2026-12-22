@@ -27,6 +27,7 @@ from . import proxies as user_proxies
 from .program_log import Journal, masked
 from .program_rate import Later, NeedsWord, Pace
 from .program_scope import Address, Scope, Unreadable, Verdict, own, read, read_rule
+from .programs import same_machine
 
 # Who comes through the relay, by the port they were given; and which of the user's proxies each goes
 # on through when the program leaves that to Settings -> Proxies.
@@ -373,8 +374,7 @@ class Desk:
         allowed, part = program.get("machines") or [], (seat.part or {}).get("machines")
         if part is None:
             return allowed
-        return [row for row in allowed if any(row["id"] == mine["id"] if row["id"] and mine["id"] else row["name"].casefold() == mine["name"].casefold()
-                                              for mine in part)]
+        return [row for row in allowed if any(same_machine(row, mine) for mine in part)]
 
     def worked_from(self, seat, program, given: list) -> tuple[list[str], str, str]:
         """The machines a call works on, by name; the one it may not, and why. A group (a label, "all") is

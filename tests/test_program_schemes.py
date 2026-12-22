@@ -709,3 +709,32 @@ def test_a_block_with_few_tools_still_reads_the_rules_and_keeps_its_findings(app
     off = app.sessions[run["chats"]["a"]]["overrides"]["disabled_tools"]
     assert not {"program_rules", "finding_save", "finding_list"} & set(off) and "write_file" in off
     assert [row["name"] for row in app.schemes.public()["tools"]] == ["write_file", "read_file"]  # no choice of the editor's
+
+
+# A part that the program does not have --------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("line, fine", [
+    ("api.shop.test", True), ("*.shop.test", True), ("*.api.shop.test", True), ("https://www.shop.test/cart/*", True), ("www.shop.test:8443", True),
+    ("10.0.0.0/28", True), ("10.0.0.7", True), ("pay.test:8443", True),
+    ("evil.test", False), ("*.test.shop", False), ("*.pay.test", False), ("10.0.0.0/8", False), ("pay.test", False), ("admin.shop.test", False),
+    ("*.admin.shop.test", False), ("https://pay.test/", False), ("shop.test.evil.example", False),
+])
+def test_a_line_of_a_part_is_inside_the_program_or_it_is_not(app, line, fine):  # noqa: F811
+    row = program(app, targets=["shop.test", "*.shop.test", "10.0.0.0/24", "pay.test:8443"], exclusions=["admin.shop.test"])
+    assert app.program_hub.programs.beyond(row["id"], clean_part({"targets": ["shop.test", line]})) == ("" if fine else line)
+
+
+def test_a_run_does_not_start_with_a_part_the_program_does_not_have(app):  # noqa: F811
+    program(app, targets=["*.shop.test"], machines=[KALI])
+
+    def start(part):
+        saved = app.schemes.save({"id": "s", "name": "One", "project": str(app.shop), "blocks": [{"id": "a", "name": "Check", "program": part}]})
+        return app.schemes.start(saved["id"], "Go")
+    with pytest.raises(ValueError, match='Block Check: "shop.test" is not in the program "Shop"'):
+        start({"targets": ["api.shop.test", "shop.test"]})
+    with pytest.raises(ValueError, match='Block Check: "nas" is not in the program "Shop"'):
+        start({"machines": ["kali-vps", "nas"]})
+    assert app.schemes.runs == {}
+    assert start({"targets": ["api.shop.test"], "machines": ["kali-vps"]})["run"]
+    # Where no program is in force, a block's part says nothing.
+    app.program_hub.set_mode(False)
+    assert start({"targets": ["shop.test"]})["run"]

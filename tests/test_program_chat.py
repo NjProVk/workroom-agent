@@ -4,6 +4,7 @@ names do not exist: whoever goes around the app's relay reaches nothing, and who
 is let to target.test and never to evil.test."""
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import os
 import sys
@@ -358,3 +359,113 @@ def test_a_scheme_stays_inside_block_by_block(office, tmp_path, api):  # noqa: F
     lines = office.lines(2)
     assert [(line["who"], line["target"], line["result"]) for line in lines] == [
         ("scheme: Recon", "http://evil.test/x", "refused"), ("scheme: Check", "http://evil.test/x", "refused")]
+
+
+# Schemes, with their engines ------------------------------------------------------------------------------------
+@pytest.fixture
+def works(office, api):  # noqa: F811
+    """Runs a scheme of the shop's folder to its end: steps are what each block's model does at each of its turns
+    (the words of the turn -> its calls), and the cards the user saw come back, by block."""
+    from PySide6.QtWidgets import QApplication
+    shop = site("127.0.0.1")
+
+    async def here(host):
+        return ["127.0.0.1"] if host.endswith("shop.test") else []
+    office.program_hub.desk.resolve = here
+    office.site, office.url = shop, lambda name, page: f"http://{name}.shop.test:{shop.server_port}/{page}"
+
+    def run(scheme, steps, answer="y", ends=lambda block: True, patience=240, **fields):
+        row = office.program_hub.programs.rows[0]
+        office.program_hub.save({**row, "targets": ["shop.test", "*.shop.test", "127.0.0.1"], "rate": 1000, "burst": 1000, **fields})
+        saved = office.schemes.save({"name": "Audit", "project": row["folders"][0], "permission_mode": "bypassPermissions", **scheme})
+
+        def script(messages):
+            asked = max(index for index, message in enumerate(messages) if message.get("role") == "user")
+            done = sum(message.get("role") == "tool" for message in messages[asked:])
+            calls = next((calls for words, calls in steps.items() if words in str(messages[asked]["content"])), [])
+            taken = 0
+            for call in calls:  # a list is several calls in one step
+                if taken == done:
+                    return call
+                taken += len(call) if isinstance(call, list) else 1
+            return None
+        api.main_script = script
+        going = office.schemes.runs[office.schemes.start(saved["id"], "Look at the shop")["run"]]
+        cards, seen, end = [], set(), time.monotonic() + patience
+        while going["status"] in {"running", "waiting", "checking"} and time.monotonic() < end:
+            QApplication.instance().processEvents()
+            place = going.get("current_block") or ""
+            api.final_text = "Done.\n<handoff>" + json.dumps({"confident": ends(place), "output": f"what {place or 'it'} saw"}) + "</handoff>"
+            for chat in list(going["chats"].values()):
+                question = office.sessions[chat].get("question") or {}
+                if question.get("id") and question["id"] not in seen:
+                    seen.add(question["id"])
+                    cards.append((office.schemes.where(chat).get("block"), question))
+                    value = answer(len(cards)) if callable(answer) else answer
+                    if value:
+                        office.processes[chat].write({"type": "answer", "id": question["id"], "value": value})
+            time.sleep(0.01)
+        assert going["status"] not in {"running", "waiting", "checking"}, going
+        return going, cards
+    yield run
+    shop.shutdown()
+    shop.server_close()
+
+
+def curl(*urls):
+    # PowerShell calls something else curl; each address has an -o of its own.
+    program, nowhere = ("curl.exe", "NUL") if os.name == "nt" else ("curl", "/dev/null")
+    return "run_command", {"cmd_command": f"{program} -s " + " ".join(f"-o {nowhere} {url}" for url in urls)}
+
+
+def test_each_block_of_a_chain_keeps_to_its_part(office, works):
+    www, orders = office.url("www", "start"), office.url("api", "orders")
+    run, cards = works({"blocks": [{"id": "a", "name": "Look", "start": True}, {"id": "b", "name": "Check", "program": {"targets": ["api.shop.test"]}},
+                                   {"id": "c", "name": "Report", "program": {"targets": []}}],
+                        "links": [{"from": "a", "to": "b", "kind": "always"}, {"from": "b", "to": "c", "kind": "always"}]},
+                       {"step 1]": [curl(www), curl(orders)], "step 2]": [curl(www), curl(orders)], "step 3]": [curl(orders)]})
+    assert run["status"] == "done" and cards == [] and office.site.seen == ["/start", "/orders", "/orders"]
+    lines = [(line["who"], line["target"].partition("//")[2].partition(".")[0], line["result"], line.get("note")) for line in office.journal.view()["rows"][::-1]]
+    assert lines == [("scheme: Look", "www", "200", None), ("scheme: Look", "api", "200", None), ("scheme: Check", "www", "refused", "part"),
+                     ("scheme: Check", "api", "200", None), ("scheme: Report", "api", "refused", "part")]
+
+
+def test_a_loop_asks_once_keeps_one_finding_and_ends_with_it(office, works):
+    order = {"title": "Orders of others", "target": "http://api.shop.test", "kind": "IDOR", "steps": "Ask for it.", "evidence": "Cookie: session=abcdef1234567890\n200"}
+    scan = ("run_command", {"cmd_command": "nmap -Pn www.shop.test"})
+    # Steps: 1 Look, 2 Check, 3 Repeat | 4 Check, 5 Repeat | 6 Report.
+    run, cards = works({"blocks": [{"id": "a", "name": "Look", "start": True}, {"id": "b", "name": "Check"}, {"id": "c", "name": "Repeat"}, {"id": "d", "name": "Report"}],
+                        "links": [{"from": "a", "to": "b", "kind": "always"}, {"from": "b", "to": "c", "kind": "always"}, {"from": "c", "to": "d", "kind": "confident"},
+                                  {"from": "c", "to": "b", "kind": "unsure", "context": "fresh"}], "loop": {"rounds": 5, "repeated": True, "quiet": 2}},
+                       {"step 2]": [("finding_save", {**order, "place": "GET /orders/10481"})], "step 3]": [scan, ("finding_save", {"finding": "F1", "repeated": "no"})],
+                        "step 4]": [("finding_save", {**order, "place": "/orders/{id}", "evidence": "200 again"})],
+                        "step 5]": [scan, ("finding_save", {"finding": "F1", "repeated": "yes"})], "step 6]": [("finding_list", {"which": "run"})]},
+                       ends=lambda block: block != "Repeat")
+    # One card for the same scan in two rounds, and none for keeping a finding.
+    assert [(block, question["kind"]) for block, question in cards] == [("Repeat", "program")]
+    assert ["Scheme", "Audit: Repeat"] in cards[0][1]["view"]["rows"] and ["Targets", "www.shop.test"] in cards[0][1]["view"]["rows"]
+    assert [(line["who"], line["round"], line["result"]) for line in office.journal.view()["rows"][::-1]] == [
+        ("scheme: Repeat", 1, "the user allowed it"), ("scheme: Repeat", 2, "allowed earlier")]
+    (kept,) = office.program_hub.findings(office.program_hub.programs.rows[0]["id"]).rows
+    assert [(line["what"], line["round"]) for line in kept["way"]] == [("found", 1), ("not repeated", 1), ("added", 2), ("repeated", 2)] and len(kept["evidence"]) == 2
+    assert (run["status"], run["loop_end"]["why"], len(run["steps"])) == ("done", "repeated", 6)
+    listed = [block for message in office.sessions[run["chats"]["d"]]["messages"] for block in message.get("blocks") or [] if block.get("name") == "finding_list"]
+    assert "F1 [draft, reproduced]" in str(listed[0]["result"]) and "abcdef1234567890" not in json.dumps(kept)
+
+
+def test_a_team_asks_once_and_shares_one_pace(office, works):
+    office.settings.values["scheme_team_mode"] = True
+    pages = [curl(*(office.url("www", f"{name}{number}") for number in range(3))) for name in "ab"]
+    scan = ("run_command", {"cmd_command": "nmap -Pn www.shop.test"})
+    both = [("ask_block", {"block": "A", "message": "part one"}), ("ask_block", {"block": "B", "message": "part two"})]
+    run, cards = works({"mode": "team", "blocks": [{"id": "l", "name": "Lead", "start": True}, {"id": "a", "name": "A"}, {"id": "b", "name": "B"}],
+                        "links": [{"from": "l", "to": "a"}, {"from": "l", "to": "b"}]},
+                       {"you lead the team": [both, ("finish_scheme", {"answer": "All seen"})], "part one": [scan, pages[0]], "part two": [scan, pages[1]]},
+                       answer=lambda number: "a" if number == 1 else "", rate=2, burst=1)
+    # Both came to the same scan; the user answered one card, and the other closed by itself.
+    assert run["status"] == "done" and len(cards) <= 2 and {question["kind"] for _block, question in cards} == {"program"}
+    lines = office.journal.view()["rows"][::-1]
+    assert sorted(line["result"] for line in lines if line.get("note") == "nmap") == ["allowed earlier", "the user allowed it"]
+    # Six pages at two a second, whoever asks: three to a block at a pace of its own would be over in one second.
+    times = sorted(datetime.fromisoformat(line["at"]).timestamp() for line in lines if line["result"] == "200")
+    assert len(times) == 6 and times[-1] - times[0] >= 2.3 and {line["who"] for line in lines} == {"scheme: A", "scheme: B"}

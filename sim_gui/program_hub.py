@@ -95,6 +95,13 @@ class ProgramHub:
             session = self.bridge.sessions.get(session.get("parent_id") or "")
         return None
 
+    def beyond(self, folder, part) -> tuple[str, str]:
+        """What a part given to a scheme's block names that the program of the scheme's folder does not have,
+        and the program's name; ("", "") where all is well or no program is in force."""
+        row = self.program_of({"project": folder})
+        line = self.programs.beyond(row["id"], part) if row and row["id"] else ""
+        return (line, row["name"]) if line else ("", "")
+
     def ports(self, session, row) -> dict:
         """The chat's own ports on the relay, by who goes out there."""
         # A block's chat is titled "block · scheme" (schemes.py, scheme_team.py).

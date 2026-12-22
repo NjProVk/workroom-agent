@@ -139,6 +139,11 @@ def clean_part(part) -> dict | None:
     return None if kept == {"targets": None, "machines": None, "here": True} else kept
 
 
+def same_machine(one: dict, other: dict) -> bool:
+    """By id where both have one, else by name."""
+    return one["id"] == other["id"] if one["id"] and other["id"] else one["name"].casefold() == other["name"].casefold()
+
+
 def clean(entry: dict) -> dict:
     """The entry as it is kept, or ValueError with the key of what is wrong (RuleProblem for a line).
     Its id, whether it is on and the user's word that it may be tested are not the page's to set."""
@@ -335,6 +340,15 @@ class Programs:
         if row is None:
             return self.problem or "programUnknown"
         return self.troubles.get(identifier) or ("" if row["targets"] else "programNoTargets")
+
+    def beyond(self, identifier, part) -> str:
+        """The first line or machine of a scheme's block's part (clean_part) that the program does not have."""
+        row, scope = self.get(identifier), self.scope(identifier)
+        if part is None or row is None or scope is None:
+            return ""
+        line = next((line for line in part["targets"] or [] if not scope.has(line)), "")
+        return line or next((machine["name"] for machine in part["machines"] or []
+                             if not any(same_machine(machine, mine) for mine in row["machines"])), "")
 
     def scope(self, identifier) -> Scope | None:
         return self.scopes.get(identifier)
