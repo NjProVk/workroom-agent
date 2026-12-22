@@ -811,6 +811,15 @@ window.Transcript = (() => {
       if (message.role !== "assistant") {
         // Sent by the app itself (a background command ended), not typed by the user.
         article.classList.toggle("automatic", !!message.automatic);
+        article.classList.toggle("advised", !!message.advice);
+        if (message.advice && options.advice) {
+          // Of a stronger model (Settings -> Experimental): a folded row, nothing of the user's to change.
+          const drawn = JSON.stringify([message.advice, message.pending, options.timeKey?.()]);
+          if (view.advice !== drawn) options.advice(view.textNode, message);
+          view.advice = drawn;
+          view.time.hidden = view.actions.hidden = view.waitActions.hidden = true;
+          return;
+        }
         article.classList.toggle("undelivered", !!message.left);
         const when = options.time ? options.time(message) : "";
         if (view.time.textContent !== when) view.time.textContent = when;

@@ -117,6 +117,8 @@ window.StatsPage = (function statsPage() {
         ["statsCache", cache === null ? "—" : cache + "%", cache === null ? t("statsCacheNone") : t("statsLost").replace("{lost}", short(total.lost))],
         // What OpenRouter charged, for the answers it priced (none before prices were kept).
         ...(total.priced ? [["statsCost", money(total.cost), t("statsCostNote").replace("{count}", formatNumber(total.priced))]] : []),
+        // A stronger model's advice and the models the agent called (sim_gui/services/spending.py).
+        ...(total.others ? [["statsOthers", money(total.others.cost), t("statsOthersNote").replace("{count}", formatNumber(total.others.calls))]] : []),
       ];
       // A picked day: the cards count it alone, and say so.
       const picked = view.day ? `<div class="stats-picked">${icon("clock")}<span>${escape(t("statsDayOnly").replace("{day}", dayLabel(view.day, true)))}</span>` +

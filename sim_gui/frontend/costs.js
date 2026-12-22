@@ -116,7 +116,8 @@ window.ChatCosts = (function chatCosts() {
         counted += 1;
         estimated ||= !cost.exact;
       }
-      return counted ? { usd, estimated } : null;
+      const others = Number(session?.others_cost) || 0; // other models asked for this chat (sim_gui/strong_help.py)
+      return counted || others ? { usd: usd + others, estimated, others, answers: counted } : null;
     }
 
     /* The next request: what it reads (the context now) and writes (as this chat's requests did),

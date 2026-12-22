@@ -12460,6 +12460,194 @@ button.facts-row:hover small {
 :root[data-theme="dark"] .scheme-block .scheme-facts.bad {
   color: #e58a82;
 }
+/* Help of a stronger model (Settings -> Experimental): the card, the wait, the advice in the chat. */
+.help-card {
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.55;
+}
+.help-card svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.help-why {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.help-card code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--code);
+  font-family: var(--font-code);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.help-money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 16px;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.help-money b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.help-over {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.help-leaves,
+.help-never {
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.help-leaves {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  margin-inline-start: -6px;
+  padding: 3px 6px;
+  text-align: start;
+}
+.help-leaves svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.15s;
+}
+.help-leaves[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.help-never {
+  padding: 6px 8px;
+}
+.help-leaves:hover,
+.help-never:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.help-text {
+  max-height: 230px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--code);
+  font-family: var(--font-code);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+/* A low window has no room for it in the card: it lies over the chat, and the message box stays in view. */
+@media (max-height: 880px) {
+  .help-card {
+    position: relative;
+  }
+  .help-text {
+    position: absolute;
+    z-index: 5;
+    inset-inline: 0;
+    bottom: calc(100% + 6px);
+    max-height: clamp(90px, 100vh - 440px, 300px);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+}
+.help-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.help-wait {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+}
+.help-wait .btn {
+  margin-inline-start: auto;
+}
+.help-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 0 12px;
+  align-items: end;
+}
+.message.user.advised,
+.message.steering.advised {
+  max-width: none;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  white-space: normal;
+}
+.advice-row {
+  color: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.advice-row > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: -8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+.advice-row > summary::-webkit-details-marker {
+  display: none;
+}
+.advice-row > summary:hover {
+  background: var(--hover);
+}
+.advice-row > summary svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.advice-row > summary .facts-chevron {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.advice-row[open] > summary .facts-chevron {
+  transform: rotate(180deg);
+}
+.advice-row b {
+  font-weight: 600;
+}
+.advice-price {
+  color: var(--muted);
+}
+.advice-row > summary:hover .advice-price,
+button.facts-head:hover {
+  color: var(--ink);
+}
+.advice-body {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: calc(13px * var(--text-scale, 1));
+}
 /* A project's check at the end of an answer. */
 .check-block {
   margin: 12px 0 4px;

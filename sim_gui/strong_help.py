@@ -36,7 +36,7 @@ class StrongHelp:
         self.held = {}       # chat id -> what happens when no advice comes: its turn waits for it
         self.wound_up = set()  # runs of a called model that went over a ceiling
         for session in bridge.sessions.values():
-            for key in ("offer", "asking"):
+            for key in ("offer", "asking", "preparing"):
                 (session.get("help") or {}).pop(key, None)
 
     # What is set ------------------------------------------------------------------------------
@@ -198,6 +198,7 @@ class StrongHelp:
             self.preparing.pop(sid)
             if self.bridge.sessions.get(sid) is not session:
                 return
+            (session.get("help") or {}).pop("preparing", None)
             if error is not None:
                 self.failed(session, str(error))
             else:
@@ -219,7 +220,7 @@ class StrongHelp:
         elif auto and self.alone(session):  # over a ceiling, and nobody there who could allow it
             self.drop(session)
             self.dealt_with(session)
-            self.bridge.note_on_answer(session, "helpCeiling", over)
+            self.bridge.note_on_answer(session, "helpCeiling", self.bridge.settings.text("helpLimit_" + over))
             self.release(session["id"])
         else:
             self.release(session["id"])
@@ -247,9 +248,11 @@ class StrongHelp:
 
     def stopped(self, session):
         """Stop: nobody waits for an advice any more."""
-        sid = session["id"]
+        sid, help_ = session["id"], session.get("help") or {}
         self.preparing.pop(sid, None)
-        if (session.get("help") or {}).pop("asking", None):
+        if help_.pop("preparing", None):
+            self.bridge.mark(session, True)
+        if help_.pop("asking", None):
             self.dealt_with(session)
             self.bridge.mark(session, True)
         self.release(sid)
@@ -355,6 +358,8 @@ class StrongHelp:
             if not self.busy(session["id"]):
                 self.drop(session)
                 question = str(args.get("question") or "").strip()[:4000]
+                help_["preparing"] = True  # the user pressed the button: the page says what is going on
+                self.bridge.mark(session, True)
                 self.prepare(session, profile, {"sign": "user", **({"question": question} if question else {})}, False)
         elif action == "text":
             if identifier not in self.ready:

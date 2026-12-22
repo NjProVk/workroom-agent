@@ -434,6 +434,32 @@ def test_closed_meanwhile(desk):
 
 # -- Around it -------------------------------------------------------------------------------------
 
+def test_the_users_own_button_says_that_the_summary_is_being_written(desk):
+    desk.say()
+    desk.act("prepare")
+    assert desk.help["preparing"] is True
+    desk.offer()
+    assert "preparing" not in desk.help
+    desk.act("prepare")
+    desk.act("stop")
+    desk.settle()
+    assert not {"preparing", "offer"} & set(desk.help)
+
+
+def test_the_ceiling_is_named_in_words(desk, monkeypatch):
+    monkeypatch.setattr(desk.bridge, "unattended", lambda sid: True)
+    desk.set(strong_help_mode="auto", strong_help_month_limit=0.0001, language="ru")
+    desk.say()
+    desk.calls(*STUCK)
+    desk.settle()
+    note = next(block for message in desk.session["messages"] for block in message.get("blocks") or [] if block.get("key") == "helpCeiling")
+    assert note["detail"] == "на месяц"
+    monkeypatch.setattr(desk.bridge, "unattended", lambda sid: False)
+    desk.bridge.help.book.add("help", desk.sid, "Big", 1, 1, 1)
+    desk.bridge.receive(desk.sid, {"type": "model_budget", "payload": {"id": "b", "profile": "big"}})
+    assert desk.sent("answer")[-1]["value"]["question"] == "Агент хочет позвать платную модель Big. Достигнут потолок: на этот чат. Разрешить этот вызов?"
+
+
 def test_an_offer_does_not_outlive_the_app(desk):
     desk.say()
     desk.calls(*STUCK)

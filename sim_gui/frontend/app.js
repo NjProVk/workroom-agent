@@ -738,6 +738,7 @@
 
   function renderComposer() {
     voice.render();
+    help.render();
     const permission =
       permissions.find((row) => row[0] === state.permission) || permissions[0];
     setMarkup(
@@ -1244,6 +1245,8 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Experimental).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
+    // What a stronger model advised (Settings -> Experimental).
+    advice: (...args) => help.advice(...args),
     // The library's passages an answer cites: marks in its text, and the passages under it.
     cite: (root, message) => ProjectLibrary.cite(root, message, t),
     sources: (message) => ProjectLibrary.footer(message, { t, escape }),
@@ -1259,6 +1262,8 @@
     },
   });
   const setMarkup = Transcript.markup;
+  const help = StrongHelp.create({ state, rpc, t, escape, icon, plural, formatNumber, setMarkup, field, tick: tickCalls, money: (usd) => costs.money(usd),
+    markdown: (text) => safeMarkdown(text), closePopover: () => closePopover() });
   const turnFacts = TurnFacts.create({ t, escape, icon, plural, setMarkup, unfollow: () => { follow.on = false; },
     ask: async (text) => {
       const session = await engineRpc("send", { id: state.current.id, text, model: state.model, permission_mode: state.permission });
@@ -1291,7 +1296,7 @@
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
-  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage });
+  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
@@ -2666,7 +2671,7 @@
      text from then on. Settings -> General can turn it off. */
   function sentTexts() {
     const own = (state.current?.messages || [])
-      .filter((row) => (row.role === "user" && !row.automatic) || row.role === "steering")
+      .filter((row) => ["user", "steering"].includes(row.role) && !row.automatic)
       .map((row) => row.text);
     const texts = own.length ? own : state.sentHistory || [];
     return [...new Set([...texts].reverse().filter((text) => String(text || "").trim()))];
@@ -2883,6 +2888,7 @@
     // The project's check before the answer, set for the open chat's project.
     if (state.settings.answer_check && state.current && session.id === state.current.id && !session.temporary)
       menu.push(["check-open", "shield", t("checkMenu")]);
+    menu.unshift(...help.menu(session));
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
       menu.splice(1, 0, ["split-open", "panel-right", t("splitOpen")]);
     popover(anchor, menu.map(([action, ic, label]) =>
@@ -3277,8 +3283,11 @@
         nextNote = next.cached ? t("costNextCold").replace("{cached}", costs.span(next.cached)) : t("costNextNoCache");
       }
     }
-    return tile("costChat", total, turn || (chat?.estimated ? t("costEstimatedNote") : ""), chat?.estimated ? t("costEstimatedTitle") : "") +
-      tile("costNext", nextValue, nextNote, t("costNextHelp") + (next?.provider ? "\n" + t("providerChipTitle").replace("{provider}", next.provider) : ""));
+    // A stronger model's advice and the models the agent called have prices of their own.
+    const others = chat?.others ? `${t("statsOthers")}: ${costs.money(chat.others)}` : "";
+    return tile("costChat", total, [turn || (chat?.estimated ? t("costEstimatedNote") : ""), others].filter(Boolean).join(" · "), chat?.estimated ? t("costEstimatedTitle") : "") +
+      (costs.openRouterChat() || chat?.answers
+        ? tile("costNext", nextValue, nextNote, t("costNextHelp") + (next?.provider ? "\n" + t("providerChipTitle").replace("{provider}", next.provider) : "")) : "");
   }
 
   function renderActivity(target = $("#details-content")) {
@@ -5256,6 +5265,7 @@
       if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
+          await help.handle(action, button.dataset, button) ||
           await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
