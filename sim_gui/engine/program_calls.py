@@ -37,6 +37,8 @@ nmap masscan zmap rustscan naabu unicornscan hydra medusa patator ncrack crowbar
 sqlmap wpscan arjun dalfox commix xsstrike msfconsole sslscan sslyze testssl testssl.sh enum4linux enum4linux-ng crackmapexec cme netexec nxc
 massdns shuffledns puredns dnsenum dnsrecon fierce onesixtyone
 """.split())
+# What an MCP server's tool may be named after, and then runs on the server's side.
+BEHIND = SCANNERS | {"ping", "traceroute", "ssh", "telnet", "nslookup", "dig", "whois", "subfinder", "amass", "httpx", "katana"}
 # Work on this computer unless they name an address: a database's client, a page opened, a file fetched.
 LOCAL_TOO = frozenset("""mysql mysqldump mariadb psql pg_dump redis-cli mongo mongosh sqlcmd cqlsh explorer xdg-open open chrome google-chrome
 chromium msedge firefox brave certutil rsync invoke-command bitsadmin""".split())
@@ -77,7 +79,7 @@ SCP = re.compile(r"(?:[^@/\s:]+@)?(\[[^\]\s]+\]|[^:/\\\s@]{2,}):(?!//)")
 # Endings of files that are no country or any other last part of a host's name.
 ENDINGS = frozenset("""txt json jsonl xml html htm csv tsv log js mjs cjs ts tsx jsx ps1 psm1 bat cmd yaml yml toml ini conf cfg env lock pcap pcapng
 gnmap nse lst dic gz tgz bz2 xz tar rar png jpg jpeg gif svg webp pdf doc docx xls xlsx exe dll msi jar war class php asp aspx jsp pem crt cer
-key pub sqlite sqlite3 db sql out tmp bak old bin dat java cpp hpp go rb lua har sarif ipynb""".split())
+key pub sqlite sqlite3 db sql out tmp bak old bin dat java cpp hpp go rb lua har sarif ipynb nmap list req resp burp ndjson hash hashes""".split())
 PROXY_NAMES = r"(?:https?|all|no|ftp|socks)_proxy"
 PROXY_READ = re.compile(rf"(?i)(?:\$\{{?|\$env:|%|\bprintenv\s+|\bgrep\s+(?:-\w+\s+)*)['\"]?{PROXY_NAMES}\b['\"]?\}}?%?(?!\s*=[^=])")
 PROXY_CHANGED = re.compile(rf"(?i)\b{PROXY_NAMES}\b|\bNODE_USE_ENV_PROXY\b")
@@ -99,10 +101,21 @@ HERE_STRING = re.compile(r"@(['\"])[ \t]*\n(.*?)\n\1@([^\n]*)", re.S)
 
 ADDRESS_KEYS = frozenset("""url urls uri uris href link links address addresses host hosts hostname hostnames domain domains subdomain subdomains target
 targets ip ips ip_address server endpoint endpoints base_url site sites website rhost rhosts cidr network networks subnet
-asset assets""".split())
+asset assets scope scopes seed seeds destination dest dst host_name domain_name""".split())
 ADDRESS_ENDINGS = ("_url", "_uri", "_host", "_hostname", "_domain", "_ip", "_address")
 URL_KEYS = frozenset({"url", "urls", "uri", "uris", "href", "endpoint", "base_url", "start_url", "website"})
 PORT_KEYS = ("port", "rport", "target_port", "dest_port", "remote_port")
+OTHER_PORTS = ("proxy", "local", "listen", "source", "src", "callback", "lport")
+# Words a tool hands on to the program behind it, and the options there whose value is no destination.
+HANDED_ON = frozenset({"args", "arguments", "additional_args", "extra_args", "command_args", "cli_args", "flags", "options", "parameters"})
+GIVEN = frozenset("""-H --header --headers --data --data-raw --data-ascii --data-binary --data-urlencode --json --form --form-string --referer --user-agent
+--cookie --body --post-data --body-data""".split())
+OUTPUT = re.compile(r"-o[A-Z]?|-out|--out(?:put)?(?:-\w+)?")
+LISTS_OF_TARGETS = ("list", "input", "input_file", "targets_file", "hosts_file", "file")
+# A whole HTTP request given as text: where it goes is in its first line or its Host line.
+WHOLE_REQUEST = re.compile(r"\s*(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)[ \t]+(\S+)[ \t]+HTTP/\d(?:\.\d)?[ \t]*\r?\n(.*)", re.S | re.I)
+HOST_LINE = re.compile(r"^host[ \t]*:[ \t]*(\S+)", re.I | re.M)
+SAID = frozenset({"text", "note", "notes", "message", "messages", "description", "comment", "comments", "title", "summary", "answer", "markdown", "html"})
 TEXT_KEYS = frozenset("""text content body message messages description comment comments note notes title query queries q prompt markdown html value
 summary reason question answer subject data json_data raw_body headers cookies code expression selector""".split())
 DATA_KEYS = frozenset("""headers header data json json_data body raw_body payload params query_params form form_data fields files variables cookies""".split())
@@ -472,7 +485,9 @@ def past(found: Named, program, rest, started, project, depth) -> bool:
     else:
         ports = [int(word) for word in rest if word.isdigit() and 0 < int(word) < 65536]
         near = program in {"nc", "ncat", "netcat", "telnet"} and len(ports) == 1
-        for word in rest:
+        for index, word in enumerate(rest):
+            if program != "ssh" and index and OUTPUT.fullmatch(rest[index - 1]):
+                continue  # the file it writes to
             for piece in pieces_of(program, word):
                 place = address(piece, project)
                 if place is BLIND:
@@ -551,24 +566,57 @@ def remote_parts(program, rest) -> tuple[str, str, list[str]]:
 
 
 # Other tools -------------------------------------------------------------------------------------------------
+def key_of(name) -> str:
+    """An argument's name in one style: target-host, targetHost and TargetHost are target_host."""
+    plain = str(name).lower().replace("-", "_")
+    return plain if plain in ADDRESS_KEYS else re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", str(name)).lower().replace("-", "_")
+
+
+def port_of(args: dict) -> int | None:
+    """The port a call names beside its host."""
+    ports = {name: int(value) for name, value in args.items() if (name in PORT_KEYS or name.endswith("_port")) and not name.startswith(OTHER_PORTS)
+             and str(value or "").isdigit() and 0 < int(value) < 65536}
+    return next((ports[name] for name in (*PORT_KEYS, *ports) if name in ports), None)
+
+
 def of_tool(args, project=None, commands=True) -> Named:
     """The addresses in a tool's arguments, by the names of the arguments and by what they hold."""
-    found = Named()
+    found, requests = Named(), []
 
     def visit(value, key="", port=None, depth=0):
         if depth > 5:
             return
         if isinstance(value, dict):
-            near = next((int(value[name]) for name in PORT_KEYS if str(value.get(name) or "").isdigit() and 0 < int(value[name]) < 65536), None)
-            for name, inner in list(value.items())[:200]:
-                name = str(name).lower().replace("-", "_")
+            value = {key_of(name): inner for name, inner in list(value.items())[:200]}
+            near = port_of(value)
+            for name, inner in value.items():
+                if isinstance(inner, str) and name not in SAID:
+                    requests.append(inner)
                 if name not in DATA_KEYS:  # sent to the address, not addresses to go to
                     visit(inner, name, near, depth + 1)
         elif isinstance(value, (list, tuple)):
+            if key in HANDED_ON and all(isinstance(inner, str) for inner in value):
+                return handed_on(list(value)[:2000], port)
             for inner in list(value)[:2000]:
+                if isinstance(inner, str) and key not in SAID:
+                    requests.append(inner)
                 visit(inner, key, port, depth + 1)
         elif isinstance(value, str) and value.strip():
+            if key in HANDED_ON:
+                return handed_on(words_of(value), port)
             judge(value.strip(), key, port)
+
+    def handed_on(words, port):
+        way = OWN_WAY.search(" ".join(words))
+        found.proxy = found.proxy or (way.group(0).strip(" =") if way else "")
+        for index, word in enumerate(words):
+            before = words[index - 1] if index else ""
+            option, _, value = word.partition("=") if word.startswith("-") else ("", "", word)
+            if any(name in GIVEN or OUTPUT.fullmatch(name) for name in (before, option) if name):
+                continue
+            place = address(value, project) if value else None
+            if place not in (None, BLIND):
+                found.add(place, port)
 
     def judge(value, key, port):
         if "proxy" in key:
@@ -594,4 +642,25 @@ def of_tool(args, project=None, commands=True) -> Named:
             if place not in (None, BLIND):
                 found.add(place, port)
     visit(args if isinstance(args, dict) else {"arguments": args})
+    for text in requests if not found.addresses else ():  # beside a named address a request's own lines are what is sent there
+        match = WHOLE_REQUEST.match(text)
+        host = HOST_LINE.search(re.split(r"\r?\n\r?\n", match.group(2), maxsplit=1)[0]) if match else None
+        if match and "://" in match.group(1):
+            found.add(match.group(1))
+        elif host:
+            found.add(host.group(1))
     return found
+
+
+def behind(names: str, args: dict, named: Named):
+    """A tool named after a program that goes past the relay (nmap_scan, a server called nuclei) is that
+    program on the server's side: added to named, when the call says where to or gives a list to go by."""
+    programs = [program for program in dict.fromkeys(re.split(r"[^a-z0-9]+", names.lower())) if program in BEHIND]
+    keys = {key_of(name) for name, value in args.items() if value not in (None, "", [], {}, False)}
+    asked = keys & (ADDRESS_KEYS | HANDED_ON | set(LISTS_OF_TARGETS)) or any(key.endswith(ADDRESS_ENDINGS) for key in keys)
+    if not programs or not (named.addresses or asked):
+        return
+    for program in programs:
+        named.goes(program)
+    named.scanners += [program for program in programs if program in SCANNERS and program not in named.scanners]
+    named.blind = named.blind or not named.addresses

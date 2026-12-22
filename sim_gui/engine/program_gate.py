@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 
 from agent_sim.core.tool_meta import get_tool_meta
-from sim_gui.engine.program_calls import Named, of_command, of_tool
+from sim_gui.engine.program_calls import Named, behind, of_command, of_tool
 
 COMMANDS = {"run_command": "cmd_command", "terminal_run": "command"}
 REMOTE = {"ssh_run_command": "cmd_command", "device_run": "command"}  # run on another computer
@@ -104,6 +104,8 @@ class ProgramGate:
             return None
         use = "browser" if meta.server in self.browsers else "network" if meta.server in self.networks else "mcp"
         named = of_tool(args, project, commands=use != "browser")
+        if use == "mcp":
+            behind(f"{meta.server} {name}", args, named)
         return use, named, bool(named.proxy)
 
     # Before a call ---------------------------------------------------------------------------------------
@@ -116,7 +118,8 @@ class ProgramGate:
 
     def judge(self, call, name, args, use, named, own_way):
         agent = self.agent()
-        answer = self.ask("gate", {"tool": name, "call": call, "use": use, "agent": agent, "addresses": named.addresses,
+        later = any(args.get(key) for key in ("background", "run_in_background", "wait_for"))
+        answer = self.ask("gate", {"tool": name, "call": call, "use": use, "agent": agent, "addresses": named.addresses, "later": later,
                                    "scanners": named.scanners, "around": bool(named.around), "proxy": named.proxy if own_way else ""})
         if answer is None:
             return {"behavior": "deny", "reason": SILENT} if named else None
@@ -149,7 +152,7 @@ class ProgramGate:
 
     def stop(self, call, decision, message):
         from agent_sim.core.confirmation import denial_message
-        self.end(call)
+        self.end(call, ran=False)
         return {"behavior": "deny", "reason": denial_message(decision, message)}
 
     def trouble(self, host):
@@ -184,15 +187,15 @@ class ProgramGate:
             return None
         return aside(lambda: self.end(call, ["console", "mcp", "browser"] if name in READERS else []))
 
-    def end(self, call, uses=()):
+    def end(self, call, uses=(), ran=True):
         self.open.pop(call, None)
-        told = str((self.ask("ended", {"call": call, "uses": list(uses)}) or {}).get("note") or "")
+        told = str((self.ask("ended", {"call": call, "uses": list(uses), "ran": ran}) or {}).get("note") or "")
         return {"note": f"[While this ran, the app refused a connection. {told}]"} if told else None
 
     def begin_turn(self):
         """The calls of a turn that was stopped, or that something else refused, never came to an end."""
         for call in [call for call, agent in list(self.open.items()) if not agent]:
-            self.end(call)
+            self.end(call, ran=False)
 
 
 class PageLeave:

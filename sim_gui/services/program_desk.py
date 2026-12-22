@@ -15,7 +15,7 @@ Everything but seat(), leave() and rules() runs on the relay's loop.
 from __future__ import annotations
 
 import asyncio
-from collections import deque
+from collections import Counter, deque
 import ipaddress
 import re
 import secrets
@@ -66,7 +66,8 @@ class Seat:
     def __init__(self, chat):
         self.chat, self.token = chat, secrets.token_urlsafe(24)
         self.program = self.title = self.block = ""   # title: text, or what gives it when asked
-        self.calls = {}                      # the tool calls under way: id -> {"tool", "use", "agent"}
+        self.calls = {}                      # the tool calls under way: id -> {"tool", "use", "agent", "named", ...} (gate)
+        self.tunnels = Counter()             # connections open now, by (use, host)
         self.refused = deque(maxlen=200)     # what the relay refused: (number, use, address, words)
         self.count, self.told = 0, {}        # use -> the last of those its agent heard of
         self.known = set()                   # addresses a page asked for that it heard of already
@@ -87,6 +88,12 @@ class Passage:
         self.desk, self.row, self.ticket = desk, row, ticket
         self.host, self.port, self.addresses = host, port, list(addresses)
         self.own, self.by_address, self.headers = kind == "own", by_address, headers or {}
+        self.held = None  # (the seat's tunnels, the key this one is counted under)
+
+    def hold(self, tunnels, key):
+        tunnels[key] += 1
+        self.held = (tunnels, key)
+        return self
 
     def finish(self, result, retry_after=None):
         """How it went: "connected", an HTTP status, or why it did not."""
@@ -107,6 +114,10 @@ class Passage:
     def leave(self):
         if self.ticket is not None:
             self.ticket.leave()
+        if self.held is not None:
+            tunnels, key = self.held
+            self.held = None
+            tunnels[key] -= 1
 
 
 async def look_up(host: str) -> list[str]:
@@ -252,14 +263,14 @@ class Desk:
 
     async def gate(self, seat, body) -> dict:
         """A tool call about to run: {"tool", "call", "use", "agent", "addresses": [{"text", "port"}],
-        "scanners": [...], "around" (it goes past the relay), "proxy" (the way out it picks itself)}.
-        Its addresses are judged together: one refused stops the call."""
+        "scanners": [...], "around" (it goes past the relay), "proxy" (the way out it picks itself),
+        "later" (it is only started now)}. Its addresses are judged together: one refused stops the call."""
         program, closed = self.standing(seat)
         if program is None:
             return {"allow": True, "free": True}
         tool, agent = str(body.get("tool") or ""), str(body.get("agent") or "")
         who = self.who(seat, agent)
-        verdicts, reasons, asks = [], [], []
+        verdicts, reasons, asks, inside = [], [], [], []
 
         async def judged(given):
             text = str(given.get("text") or "")
@@ -278,6 +289,8 @@ class Desk:
             if verdict is None:
                 continue
             verdicts.append({"text": text, "kind": verdict.kind, "rule": verdict.rule, "shown": verdict.shown, "detail": verdict.detail})
+            if verdict.kind in {"target", "helper"}:
+                inside.append((verdict, str(address.hosts[0]), address.path not in (None, "", "/")))
             if not verdict.allowed and not (verdict.kind == "unclear" and body.get("around")):
                 reason = closed or self.words(program, verdict, text)
                 if reason not in reasons:
@@ -304,7 +317,8 @@ class Desk:
                     "verdicts": verdicts}
         if len(seat.calls) > 200:
             seat.calls.pop(next(iter(seat.calls)))
-        seat.calls[str(body.get("call") or "")] = {"tool": tool, "use": str(body.get("use") or ""), "agent": agent}
+        seat.calls[str(body.get("call") or "")] = {"tool": tool, "use": str(body.get("use") or ""), "agent": agent, "lines": set(), "hosts": set(),
+                                                   "named": [] if body.get("around") or body.get("later") else inside}
         return {"allow": True, "program": program["name"], "verdicts": verdicts, **({"asks": asks} if asks else {})}
 
     async def asked(self, seat, body) -> dict:
@@ -318,8 +332,11 @@ class Desk:
 
     async def ended(self, seat, body) -> dict:
         """A call is over: what the relay refused to its kind meanwhile, told once. "uses": the kinds
-        whose refusals a call reads that ran nothing itself (the output of what was left running)."""
+        whose refusals a call reads that ran nothing itself (the output of what was left running). "ran":
+        false for a call that was stopped or never began."""
         call = seat.calls.pop(str(body.get("call") or ""), None)
+        if call is not None and body.get("ran", True):
+            self.by_name(seat, call)
         uses = {str(use) for use in body.get("uses") or [body.get("use") or (call or {}).get("use")] if use}
         fresh = [row for row in seat.refused if row[1] in uses and row[0] > seat.told.get(row[1], 0)]
         words = {}
@@ -333,6 +350,19 @@ class Desk:
         first, *others = words
         more = f" Refused as well: {', '.join(others[:8])}" + (f" and {len(others) - 8} more" if len(others) > 8 else "") + "." if others else ""
         return {"note": words[first] + more}
+
+    def by_name(self, seat, call):
+        """The lines of a call that only its words tell: a page inside https (the relay sees the host and the
+        port), and a target the app saw no connection to (a server that sends by itself, such as Burp's)."""
+        program, _closed = self.standing(seat)
+        if program is None or call["use"] not in {"mcp", "browser", "console"}:
+            return
+        for verdict, host, page in call["named"][:20]:
+            seen = host in call["hosts"] or seat.tunnels[(call["use"], host)] > 0
+            if verdict.shown in call["lines"] or (seen and not page):
+                continue
+            self.write({"program": program["id"], "chat": seat.chat, "title": seat.name, "who": self.who(seat, call["agent"]), "tool": call["tool"],
+                        "target": verdict.shown, "kind": verdict.kind, "rule": verdict.rule}, result="in a tunnel" if seen else "no connection seen")
 
     async def check(self, seat, body) -> dict:
         """One request, whole: {"method", "url", "hop" (the page that redirected here), "tool", "agent"}.
@@ -467,6 +497,9 @@ class Desk:
         literal = not isinstance(address.hosts[0], str)
         going = {"host": host, "port": port, "addresses": found, "kind": verdict.kind, "by_address": literal or bool(verdict.detail),
                  "headers": self.headers(program) if verdict.kind == "target" and not tunnel else {}}
+        for one in calls:
+            one["lines"].add(verdict.shown)
+            one["hosts"].add(host)
         if any(kept["seat"] is seat and kept["host"] == host for kept in self.open.values()) and use in {"network", "pages"}:
             return Passage(**going)  # check() counted this request and writes its line
         ticket = None
@@ -479,7 +512,7 @@ class Desk:
                 self.refuse(seat, program, who, tool, verdict.shown, verdict.rule, method, "wait")
                 raise Refused(words, 429) from None
         return Passage(self, {"program": program["id"], "chat": seat.chat, "title": seat.name, "who": who, "tool": tool, "method": method,
-                              "target": verdict.shown, "kind": verdict.kind, "rule": verdict.rule}, ticket, **going)
+                              "target": verdict.shown, "kind": verdict.kind, "rule": verdict.rule}, ticket, **going).hold(seat.tunnels, (use, host))
 
     def way(self, seat, use: str) -> str:
         """The proxy of the user's a connection goes on through, by its id; "" goes straight out."""

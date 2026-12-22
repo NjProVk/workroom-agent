@@ -3,6 +3,7 @@ is refused in words, a command that goes past the relay shows the user a card, f
 the app's own programs are kept from the agent's file tools and commands."""
 from __future__ import annotations
 
+import socket
 from types import SimpleNamespace
 
 from langchain_core.messages import ToolMessage
@@ -33,8 +34,10 @@ def mcp_tools():
     tool_meta.define("notes_save", is_mcp=True, server="notes", open_world=False)
     tool_meta.define("browser_navigate", is_mcp=True, server="browser")
     tool_meta.define("http_request", is_mcp=True, server="network")
+    tool_meta.define("nmap_scan", is_mcp=True, server="recon")
+    tool_meta.define("run", is_mcp=True, server="nuclei-mcp")
     yield
-    for name in ("fetch", "notes_save", "browser_navigate", "http_request"):
+    for name in ("fetch", "notes_save", "browser_navigate", "http_request", "nmap_scan", "run"):
         tool_meta.TOOL_META.pop(name, None)
 
 
@@ -210,6 +213,63 @@ def test_automated_tools_are_refused_where_the_program_forbids_them(chat):
     here = chat(automation="forbidden")
     refused, _result = call(here, "run_command", {"cmd_command": "nuclei -u https://www.target.test"})
     assert "forbids automated tools" in refused and "nuclei" in refused and here.worker.asked == []
+
+
+def test_a_scanner_behind_an_mcp_server_is_a_scanner(chat):
+    """It runs on the server's side, past the relay, as the command would: a card with the targets, and no
+    at all where the program forbids such tools."""
+    here = chat()
+    assert decision(here, "nmap_scan", {"target": "www.target.test"})["behavior"] == "allow"
+    assert "nmap" in here.worker.asked[0][1] and "www.target.test" in here.worker.asked[0][1]
+    decision(here, "run", {"list": "hosts.txt"})
+    assert "nuclei" in here.worker.asked[1][1] and "could not be read" in here.worker.asked[1][1]
+    refused, _result = call(here, "nmap_scan", {"target": "evil.test"})
+    assert "evil.test is outside" in refused and len(here.worker.asked) == 2
+    here.programs.save({**here.programs.get(here.row["id"]), "automation": "forbidden"})
+    refused, _result = call(here, "nmap_scan", {"target": "www.target.test"})
+    assert "forbids automated tools" in refused and "nmap" in refused
+
+
+def near(chat):
+    """A program whose target.test is the site on this computer, to be really connected to."""
+    here = chat(targets=["target.test", "*.target.test", "127.0.0.1"])
+    here.names["target.test"] = ["127.0.0.1"]
+
+    def lines():
+        return [(row["tool"], row["target"], row["result"]) for row in here.desk.journal(here.row["id"]).view()["rows"][::-1]]
+    return here, lines
+
+
+def test_a_call_the_relay_saw_nothing_of_is_written_down_as_such(chat):
+    """Burp's server sends the request itself, a browser of the user's own knows no proxy: the journal says
+    that the target was named and that the app saw no connection to it."""
+    here, lines = near(chat)
+    call(here, "fetch", {"url": "https://www.target.test/a"})
+    assert lines() == [("fetch", "https://www.target.test/a", "no connection seen")]
+    call(here, "fetch", {"url": f"http://target.test:{here.site}/b"}, lambda: here.fetch(f"http://target.test:{here.site}/b", use="mcp") and "page")
+    assert lines()[1:] == [("fetch", f"http://target.test:{here.site}/b", "200")]  # the relay saw all of it: nothing to add
+    # Not what was only started, nor what never ran, nor what the user saw on a card.
+    call(here, "run_command", {"cmd_command": "python watch.py --url https://www.target.test/", "background": True})
+    decision(here, "fetch", {"url": "https://www.target.test/c"})
+    here.gate.begin_turn()
+    call(here, "run_command", {"cmd_command": "nmap www.target.test"})
+    assert [result for _tool, _target, result in lines()[2:]] == ["the user allowed it"]
+
+
+def test_a_page_inside_https_is_written_down_by_its_call(chat):
+    """The relay sees the host and the port only; which page it was, the call says."""
+    here, lines = near(chat)
+    page = f"https://target.test:{here.site}/orders/1"
+    call(here, "browser_navigate", {"url": page}, lambda: str(here.connect(f"target.test:{here.site}", use="browser")))
+    assert lines() == [("browser_navigate", f"target.test:{here.site}", "connected"), ("browser_navigate", page, "in a tunnel")]
+    call(here, "browser_navigate", {"url": f"https://target.test:{here.site}/"}, lambda: str(here.connect(f"target.test:{here.site}", use="browser")))
+    assert lines()[2:] == [("browser_navigate", f"target.test:{here.site}", "connected")]  # no page: the relay's line says it all
+    # A browser keeps a connection open and asks for the next pages in it.
+    with socket.create_connection(("127.0.0.1", here.local["browser"]), timeout=10) as held:
+        held.sendall(f"CONNECT target.test:{here.site} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+        assert b" 200 " in held.recv(4096)
+        call(here, "browser_navigate", {"url": page})
+    assert lines()[-1] == ("browser_navigate", page, "in a tunnel")
 
 
 def test_an_empty_or_broken_program_stops_what_reaches_the_network(chat):

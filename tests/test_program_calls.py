@@ -135,6 +135,12 @@ def test_on_another_machine_nothing_goes_through_the_relay(project):
     assert command("ls -la /var/www", project, remote=True) == ([], [], False, False)
 
 
+def test_the_file_a_program_writes_to_is_no_host():
+    assert command("nmap -oN out.nmap -oX scan.found www.example.com")[:3] == (["www.example.com"], ["nmap"], False)
+    assert command("subfinder -d example.com -o subs.found")[0] == ["example.com"]
+    assert command("nuclei -l targets.list")[:3] == ([], ["nuclei"], True)  # a list on the disk: who is in it cannot be read
+
+
 def test_automated_tools_are_told_apart():
     assert of_command("nuclei -u https://a.example.com").scanners == ["nuclei"]
     assert of_command("python -m sqlmap -u https://a.example.com").scanners == ["sqlmap"]
@@ -161,6 +167,34 @@ def test_a_tools_addresses_are_found_by_name_and_by_shape(project):
     assert tool({"options": {"start_url": "https://www.example.com"}}) == [("https://www.example.com", None)]
     assert tool({"path": "https://evil.test/file"}) == [("https://evil.test/file", None)]
     assert tool({"target": "a.example.com, b.example.com"}) == [("a.example.com", None), ("b.example.com", None)]
+
+
+def test_the_names_of_arguments_are_read_in_any_style():
+    """Burp's own MCP server says targetHostname and targetPort."""
+    burp = {"content": "GET / HTTP/1.1\r\nHost: other.test\r\n\r\n", "targetHostname": "www.example.com", "targetPort": 8443, "usesHttps": True}
+    assert tool(burp) == [("www.example.com", 8443)]  # the Host line inside it is what a tester sends, not where
+    assert tool({"serverHost": "a.example.com", "serverPort": 22}) == [("a.example.com", 22)]
+    assert tool({"ipAddress": "198.18.0.7"}) == [("198.18.0.7", None)]
+    assert tool({"baseURL": "https://www.example.com/api"}) == [("https://www.example.com/api", None)]
+    assert tool({"host": "a.example.com", "proxyPort": 8080, "localPort": 3000, "listen_port": 1, "port": 443}) == [("a.example.com", 443)]
+    assert tool({"scope": ["a.example.com", "*.example.com"], "seeds": "b.example.com"}) == [("a.example.com", None), ("b.example.com", None)]
+
+
+def test_a_whole_request_goes_where_its_host_line_says():
+    request = "POST /login HTTP/1.1\r\nHost: www.example.com:8443\r\nOrigin: https://evil.test\r\n\r\nnext=https://evil.test"
+    assert tool({"request": request}) == [("www.example.com:8443", None)] and tool({"requests": [request]}) == [("www.example.com:8443", None)]
+    assert tool({"raw": "GET https://www.example.com/a HTTP/1.1\r\nHost: other.test\r\n\r\n"}) == [("https://www.example.com/a", None)]
+    assert tool({"url": "https://www.example.com/", "request": request.replace("www.example.com", "other.test")}) == [("https://www.example.com/", None)]
+    assert tool({"text": "GET / HTTP/1.1 is a request line"}) == []
+
+
+def test_the_words_a_tool_hands_on_to_a_program_are_read_as_its_own(project):
+    assert tool({"target": "a.example.com", "additional_args": "-sV -p 80 evil.test"}) == [("a.example.com", None), ("evil.test", None)]
+    assert tool({"args": ["-u", "https://www.example.com/FUZZ", "-w", "words.txt", "-o", "out.found"]}) == [("https://www.example.com/FUZZ", None)]
+    assert tool({"flags": "-d evil.test -o subs.found"}) == [("evil.test", None)]
+    assert tool({"extraArgs": "-H 'Origin: https://evil.test' https://www.example.com"}) == [("https://www.example.com", None)]
+    assert tool({"arguments": {"url": "https://www.example.com"}}) == [("https://www.example.com", None)]
+    assert tool({"args": ["--verbose", "exploit.py", "v1.2.3", "src/app.js"]}, project) == []
 
 
 def test_text_and_files_are_no_addresses(project):
