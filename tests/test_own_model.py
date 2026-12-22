@@ -970,7 +970,7 @@ def test_the_agent_reads_the_offer_and_passes_the_size_and_folder_the_card_shows
 def test_a_download_asked_by_the_agent_waits_for_the_users_approval(tmp_path, api):  # noqa: F811
     wanted = {"model": "m", "build": "Q4", "size_gb": 13.9, "folder": "F:/models"}
     api.main_script = lambda messages: None if any(row.get("role") == "tool" for row in messages) else ("own_model_download", wanted)
-    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"own_model_tools": True})
+    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"chat_model_tools": True})
     try:
         client.send(type="send", text="Get me a local model", planning=False)
         card = client.until("question", timeout=90)["payload"]

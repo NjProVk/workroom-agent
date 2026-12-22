@@ -233,12 +233,12 @@ def test_the_agents_tools_are_there_only_in_chats_begun_with_them(desk, monkeypa
     bridge = desk.bridge
     old = next(iter(bridge.sessions.values()))
     old["messages"] += [{"id": "a1", "role": "assistant", "content": "ok", "complete": True}, {"id": "m2", "role": "user", "text": "more"}]
-    assert bridge.place_options({}, old)["own_model_tools"] is False
+    assert bridge.place_options({}, old)["chat_model_tools"] is False
     bridge.update_configuration({"own_model_tools": True})
-    assert bridge.place_options({}, old)["own_model_tools"] is False
+    assert bridge.place_options({}, old)["chat_model_tools"] is False
     fresh = {**old, "id": "fresh", "messages": [{"id": "m1", "role": "user", "text": "hi"}]}
     fresh.pop("own_model_tools")
-    assert bridge.place_options({}, fresh)["own_model_tools"] is True
+    assert bridge.place_options({}, fresh)["chat_model_tools"] is True
     listing = bridge.own_model.listing()
     row = listing["models"][0]
     assert (row["model"], row["build"], row["role"]) == ("m", "Q4", "best") and row["folder"] == bridge.own_model.own.folders()["models"]

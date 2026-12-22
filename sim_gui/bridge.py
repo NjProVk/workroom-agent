@@ -2144,7 +2144,7 @@ class Bridge(QObject):
         if "own_model_tools" not in session:
             session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
                 sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
-        current["own_model_tools"] = session["own_model_tools"]
+        current["chat_model_tools"] = session["own_model_tools"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile:

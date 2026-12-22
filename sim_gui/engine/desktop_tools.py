@@ -498,7 +498,7 @@ class DesktopTools:
         # The project's library (Settings -> Experimental): documents the user added to answer from.
         if isinstance(self.options.get("library"), dict):
             additions.extend(self.library_tools(StructuredTool))
-        if self.options.get("own_model_tools"):
+        if self.options.get("chat_model_tools"):
             additions.extend(self.model_tools(StructuredTool))
 
         def start_session(task: str, title: str = "", folder: str = "") -> str:
