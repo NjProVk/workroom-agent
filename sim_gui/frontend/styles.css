@@ -12297,8 +12297,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--muted);
   font-size: calc(12px * var(--text-scale, 1));
 }
-:root[data-theme="dark"] .turn-facts,
-:root[data-theme="dark"] .scheme-facts {
+:root[data-theme="dark"] .turn-facts {
   --facts-warn: #dcab3c;
 }
 .facts-line {
@@ -12447,14 +12446,19 @@ button.facts-row:hover small {
   animation: search-flash 2.4s ease-out;
 }
 .scheme-block .scheme-facts {
-  --facts-warn: #96660a;
   color: var(--muted);
 }
 .scheme-block .scheme-facts.warn {
-  color: var(--facts-warn);
+  color: #96660a;
 }
 .scheme-block .scheme-facts.bad {
   color: var(--danger);
+}
+:root[data-theme="dark"] .scheme-block .scheme-facts.warn {
+  color: #dcab3c;
+}
+:root[data-theme="dark"] .scheme-block .scheme-facts.bad {
+  color: #e58a82;
 }
 /* A project's check at the end of an answer. */
 .check-block {

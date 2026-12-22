@@ -15,6 +15,15 @@ from test_scheme_team_page import block, team, with_scheme  # noqa: E402
 CHECK = {"agent": "", "block": 3, "key": "pytest", "text": "pytest -q", "kind": "tests", "result": "failed", "code": 1, "passed": 123, "failures": 1}
 
 
+# How far a text's colour is from what is behind it (WCAG contrast).
+RATIO = """(node) => { const parse = (value) => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
+  const light = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+    return .2126 * r + .7152 * g + .0722 * b; };
+  let back = node; while (getComputedStyle(back).backgroundColor === 'rgba(0, 0, 0, 0)') back = back.parentElement;
+  const [a, b] = [light(parse(getComputedStyle(node).color)), light(parse(getComputedStyle(back).backgroundColor))];
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }"""
+
+
 def facts(state="checked", **more):
     return {"state": state, "also": [], "check": CHECK, "checks": [CHECK], "edits": [], "undone": [], "running": [], "named": [],
             "errors": 0, "changed": 1, "later": False, **more}
@@ -129,18 +138,12 @@ def test_the_details_lead_to_each_call(page):  # noqa: F811
     # What has no call of its own to show is no button.
     assert body.locator('.facts-row', has_text="README.md").evaluate("node => node.tagName") == "DIV"
     # The notes are as readable as the design asks: 4.5 to 1.
-    ratio = """(node) => { const parse = (value) => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
-      const light = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
-        return .2126 * r + .7152 * g + .0722 * b; };
-      let back = node; while (getComputedStyle(back).backgroundColor === 'rgba(0, 0, 0, 0)') back = back.parentElement;
-      const [a, b] = [light(parse(getComputedStyle(node).color)), light(parse(getComputedStyle(back).backgroundColor))];
-      return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }"""
     for theme in ("light", "dark"):
         setting(page, theme=theme)
         page.mouse.move(0, 0)
         page.wait_for_timeout(300)
         for node in body.locator('h5, .facts-row small').all():
-            assert node.evaluate(ratio) >= 4.5, theme
+            assert node.evaluate(RATIO) >= 4.5, theme
 
 
 def test_a_subagents_check_opens_its_tab(page):  # noqa: F811
@@ -185,3 +188,8 @@ def test_a_schemes_block_shows_what_its_turn_did(page):  # noqa: F811
     card = page.locator('#scheme-blocks [data-block="b1"] .scheme-facts')
     expect(card).to_have_text("✕ Проверка не прошла: pytest — 1 упал")
     expect(page.locator('.scheme-facts')).to_have_count(1)
+    for theme in ("light", "dark"):
+        setting(page, theme=theme)
+        page.wait_for_timeout(300)
+        for level in ("ok", "warn", "bad"):
+            assert card.evaluate("(node, level) => { node.className = 'scheme-facts ' + level; return (" + RATIO + ")(node); }", level) >= 4.5, (theme, level)
