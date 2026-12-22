@@ -1,0 +1,346 @@
+"""One's own model, as the app runs it (services/own_model/ is the work itself).
+
+The page asks by one request, "own_model", with an action. What is downloaded is a plan made here and
+shown first: the page starts it by its number, so nothing is fetched that was not on the screen. When a
+job has its files, the server's profile joins the ones in Settings -> Model servers, the server is
+started and asked a question and a tool call, and a server that answers becomes the chats' own, unless
+the user has connected something else meanwhile.
+
+A failure goes to the page as a key it has words for (services/own_model/downloads.py, Trouble)."""
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+from .services import model_servers
+from .services.own_model import profile as profiles
+from .services.own_model import trial
+from .services.own_model.downloads import Control, Stopped, Trouble
+from .services.own_model.setup import OwnModel
+
+# Answered on a thread of the pool: they read the disk or ask a site.
+SLOW = {"overview", "picks", "table", "search", "look", "versions", "plan", "shelf", "remove_engine", "remove_model", "move", "pause", "cancel"}
+PLANS = 12  # plans kept for the page to start one of
+
+
+def gb(size) -> float:
+    return round((size or 0) / 2 ** 30, 1)
+
+
+class OwnModelHub(QObject):
+    # The job moved on, or the trial did (heard on their threads, told to the page on the window's).
+    moved = Signal()
+    asked = Signal(object)
+
+    def __init__(self, bridge):
+        super().__init__()
+        self.bridge = bridge
+        self.own = OwnModel(bridge.settings.directory, proxy=bridge.http_proxy, changed=self.moved.emit)
+        self.plans: dict[str, dict] = {}
+        self.trial: dict | None = None  # {"state", "step", "result", "profile"} of the server being tried
+        self.control = Control()
+        self.host = ""  # the chats' server when the job began
+        self.moved.connect(self.follow)
+        self.asked.connect(self.tried)
+
+    # -- The page's requests ---------------------------------------------------------------------------
+    def request(self, identifier, args):
+        action = str(args.get("action") or "")
+        if action in SLOW:
+            self.bridge.background(identifier, lambda: self.safely(action, args), lambda result: self.after(action, result))
+        else:
+            self.bridge.reply(identifier, self.after(action, self.safely(action, args)))
+
+    def safely(self, action, args):
+        try:
+            handler = getattr(self, "do_" + action, None)
+            if handler is None:
+                raise ValueError(f"Unknown request: {action}")
+            return handler(args)
+        except Trouble as trouble:
+            return {"trouble": {"key": trouble.key, "detail": trouble.detail}}
+
+    def after(self, action, result):
+        """What only the window's own thread may do: the profiles that name a folder that moved."""
+        if action == "move" and "old" in (result or {}):
+            self.point(result["old"], result["new"])
+            return self.safely("shelf", {})
+        return result
+
+    def do_overview(self, _args):
+        folders = [str((row.get("fields") or {}).get("model") or "") for row in self.profiles()]
+        return {**self.own.overview(folders), "job": self.view()}
+
+    def do_picks(self, args):
+        return {"models": self.own.picks(str(args.get("engine") or ""))}
+
+    def do_table(self, _args):
+        self.own.read_table()
+        return self.do_picks(_args)
+
+    def do_search(self, args):
+        return {"models": self.own.search(str(args.get("query") or "").strip())}
+
+    def do_look(self, args):
+        return self.own.look(str(args.get("repo") or ""), str(args.get("build") or ""), str(args.get("table") or ""))
+
+    def do_versions(self, args):
+        return {"versions": self.own.versions(str(args.get("engine") or "llamacpp"))}
+
+    def do_options(self, args):
+        return self.own.options({key: args[key] for key in ("engines_dir", "models_dir", "mirror", "table", "token") if key in args})
+
+    def do_plan(self, args):
+        choice = args.get("choice") if isinstance(args.get("choice"), dict) else {}
+        if choice.get("repo") and choice["repo"] not in self.own.looked:
+            self.own.look(str(choice["repo"]), str(choice.get("model_build") or ""))  # chosen before the app was closed
+        plan = self.own.plan(choice)
+        self.plans[plan["id"]] = plan
+        for old in list(self.plans)[:-PLANS]:
+            del self.plans[old]
+        return plan
+
+    def do_start(self, args):
+        plan = self.plans.get(str(args.get("plan") or ""))
+        if plan is None:
+            raise Trouble("plan", "")
+        self.stop_trial()
+        self.host = str(self.bridge.settings.values.get("ollama_host") or "")
+        self.own.start(plan)
+        return self.view()
+
+    def do_state(self, _args):
+        return self.view()
+
+    def do_resume(self, _args):
+        self.host = str(self.bridge.settings.values.get("ollama_host") or "")
+        self.own.resume()
+        return self.view()
+
+    def do_pause(self, _args):
+        self.own.pause()
+        return self.view()
+
+    def do_cancel(self, _args):
+        self.own.cancel()
+        return self.view()
+
+    def do_forget(self, _args):
+        self.stop_trial()
+        self.own.forget()
+        return self.view()
+
+    def do_launch(self, args):
+        """The finished job's server started again: as it was, or on the processor alone ("cpu")."""
+        self.launch(cpu=bool(args.get("cpu")))
+        return self.view()
+
+    def do_autostart(self, args):
+        """Whether the server starts with the app: the same switch as in its profile."""
+        identifier = (self.job() or {}).get("profile")
+        row = next((row for row in self.profiles() if row["id"] == identifier), None)
+        if row is not None:
+            self.bridge.server_save({"profile": {**row, "autostart": bool(args.get("value"))}})
+            self.bridge.servers_changed()
+        return self.view()
+
+    def do_shelf(self, _args):
+        return self.own.shelf(self.running())
+
+    def do_remove_engine(self, args):
+        self.own.remove_engine(str(args.get("folder") or ""), self.running())
+        return self.do_shelf(args)
+
+    def do_remove_model(self, args):
+        self.own.remove_model(str(args.get("path") or ""), self.running())
+        return self.do_shelf(args)
+
+    def do_show(self, args):
+        """A downloaded model in the system's file manager."""
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        from .services import workspace
+        target = Path(str(args.get("path") or "")).resolve()
+        if Path(self.own.folders()["models"]).resolve() not in target.parents or not target.is_file():
+            raise Trouble("gone", target.name)
+        if not workspace.reveal(target):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.parent)))
+        return True
+
+    def do_move(self, args):
+        kind = args.get("kind") if args.get("kind") in ("engines", "models") else "models"
+        return self.own.move(kind, str(args.get("folder") or ""), self.running())
+
+    def do_use_engine(self, args):
+        """The profiles that run one of the app's engines of this kind run this version from now on."""
+        shelf = self.own.shelf()["engines"]
+        chosen = next((row for row in shelf if row["folder"] == args.get("folder")), None)
+        if chosen is None:
+            raise Trouble("gone", str(args.get("folder") or ""))
+        changed = sum(self.point(row["folder"], chosen["folder"]) for row in shelf if row["engine"] == chosen["engine"] and row is not chosen)
+        return {**self.own.shelf(self.running()), "changed": changed}
+
+    # -- The agent's tools (Settings -> Experimental) ----------------------------------------------------
+    def agent(self, session, event):
+        """own_models and own_model_download from a chat's engine: they read the disk, so a pool thread answers."""
+        payload, process = event.get("payload") or {}, self.bridge.processes.get(session["id"])
+
+        def answer(value, error=None):
+            if process is not None and self.bridge.processes.get(session["id"]) is process:
+                process.write({"type": "answer", "id": payload.get("id"), "value": value if error is None else {"error": str(error)}})
+        if not session.get("own_model_tools"):
+            answer({"error": "These tools are not switched on for this chat."})
+        else:
+            self.bridge.run_task(lambda: self.listing() if event["type"] == "own_models" else self.fetch(payload), answer)
+
+    def listing(self) -> dict:
+        """What suits this computer and what is here already, in the words of the tool's answer."""
+        found = self.do_overview({})
+        rows = []
+        for row in found["models"]:
+            plan = self.own.plan(self.choice(found, row["model"]["id"], row["build"]["name"]))
+            rows.append({"model": row["model"]["id"], "build": row["build"]["name"], "name": row["model"]["name"], "role": row["role"],
+                         "license": row["model"]["license"], "fits": row["fits"], "size_gb": gb(plan["download"]), "folder": plan["folders"]["models"],
+                         "short": any(disk["short"] for disk in plan["disks"])})
+        card = found["card"]
+        return {"computer": {"card": card["name"] if card else "", "card_gb": gb(card["memory"]) if card else 0,
+                             "memory_gb": gb(found["computer"]["memory"]["total"])}, "models": rows,
+                "files": [{"name": row["name"], "path": row["value"], "size_gb": gb(row["size"])} for row in found["files"]][:20],
+                "engines": [row["program"] for row in found["found"]], "job": self.brief()}
+
+    @staticmethod
+    def choice(found, model, build) -> dict:
+        here = found["here"]
+        return {"engine": (here or found["engine"])["engine"], "model": model, "model_build": build, **({"program": here["program"]} if here else {})}
+
+    def fetch(self, asked) -> dict:
+        """A download the user has allowed on the card: only with the size and the folder that stood on it."""
+        found = self.do_overview({})
+        plan = self.own.plan(self.choice(found, str(asked.get("model") or ""), str(asked.get("build") or "")))
+        if abs(gb(plan["download"]) - float(asked.get("size_gb") or 0)) > 0.2 or Path(str(asked.get("folder") or "")) != Path(plan["folders"]["models"]):
+            return {"error": f"size_gb and folder do not match what would be downloaded: {gb(plan['download'])} GB to {plan['folders']['models']}. "
+                             "Take them from own_models and ask again."}
+        try:
+            self.plans[plan["id"]] = plan
+            self.do_start({"plan": plan["id"]})
+        except Trouble as trouble:
+            return {"error": f"The download did not start ({trouble})"}
+        return {"started": True, "job": self.brief()}
+
+    def brief(self) -> dict | None:
+        view = self.own.view()
+        return view and {"name": view["model"]["name"], "state": view["state"], "done_gb": gb(view["done"]), "size_gb": gb(view["size"])}
+
+    # -- The server of a finished job ------------------------------------------------------------------
+    def job(self) -> dict | None:
+        return self.own.state["job"]
+
+    def profiles(self) -> list[dict]:
+        return self.bridge.settings.values.get("model_servers") or []
+
+    def running(self) -> list[str]:
+        """What the servers that run now were started with: their files must stay."""
+        return [f"{row['command']}\n{row.get('env') or ''}" for row in self.profiles()
+                if self.bridge.servers.state(row["id"])["state"] in ("starting", "ready")]
+
+    def point(self, old: str, new: str) -> int:
+        rows = profiles.repoint(self.profiles(), old, new)
+        changed = sum(before != after for before, after in zip(self.profiles(), rows))
+        if changed:
+            self.bridge.settings.values["model_servers"] = model_servers.clean(rows)
+            self.bridge.settings.keep()
+            self.bridge.servers_changed()
+        return changed
+
+    def view(self) -> dict | None:
+        view = self.own.view()
+        if view is None:
+            return None
+        row = next((row for row in self.profiles() if row["id"] == (self.job() or {}).get("profile")), None)
+        return {**view, "only": view["choice"].get("only", ""), "launched": bool(row), "autostart": bool(row and row["autostart"]),
+                "url": row["url"] if row else "", "trial": self.trial, "server": self.bridge.servers.state(row["id"])["state"] if row else ""}
+
+    def follow(self):
+        """The job moved on. One that has just got all its files goes on to its server."""
+        job = self.job()
+        if job and job["state"] == "ready" and not job.get("followed"):
+            job["followed"] = True
+            self.own.keep()
+            if job["choice"].get("only") == "engine":
+                self.do_use_engine({"folder": job["engine"]["folder"]})
+            else:
+                self.launch()
+        self.tell()
+
+    def tell(self):
+        self.bridge.notify("own_model", self.view())
+
+    def launch(self, cpu=False):
+        """The profile made (or, for the same job, made again), its server started and tried."""
+        job = self.job()
+        self.stop_trial()
+        old = next((row for row in self.profiles() if row["id"] == job.get("profile")), None)
+        others = [row for row in self.profiles() if row is not old]
+        row = self.own.profile(others)
+        if cpu:
+            row = profiles.on_processor(row)
+        row.update(id=old["id"] if old else "", autostart=old["autostart"] if old else True)
+        job["profile"] = self.bridge.server_save({"profile": row})["id"]
+        self.own.keep()
+        kept = next(row for row in self.profiles() if row["id"] == job["profile"])
+        self.control = control = Control()
+        self.trial = {"state": "running", "step": "start", "result": None, "cpu": cpu}
+        threading.Thread(target=self.attempt, args=(kept, control, self.trial), daemon=True).start()
+        self.bridge.servers_changed()
+        self.tell()
+
+    def stop_trial(self):
+        self.control.stop.set()
+        self.trial = None
+
+    def attempt(self, row, control, mine):
+        def step(name):
+            mine["step"] = name
+            self.moved.emit()
+        try:
+            self.bridge.servers.stop(row["id"])  # the same job's server, when it still runs
+            result = trial.launch(self.bridge.servers, row, control, step)
+        except Stopped:
+            return
+        except Exception as error:  # noqa: BLE001 - said on the page, with the engine's own words beside it
+            result = {"key": "unknown", "next": "log", "line": str(error)[:300]}
+        self.asked.emit((row, control, mine, result))
+
+    def tried(self, outcome):
+        row, control, mine, result = outcome
+        if self.trial is not mine or control.stop.is_set():
+            return
+        # A model that answers but calls no tool still chats: it is used, and the page says what it cannot.
+        works = bool(result.get("answer"))
+        mine.update(state="done" if works else "failed", result=result)
+        if works:
+            from agent_sim.core.server_probe import detect_context
+            mine["context"] = 0
+            threading.Thread(target=self.context_of, args=(row, mine, detect_context), daemon=True).start()
+            if str(self.bridge.settings.values.get("ollama_host") or "") in (self.host, row["url"]):
+                self.bridge.server_use({"id": row["id"]})
+                self.bridge.update_configuration({"model": result.get("model") or ""})
+                mine["chosen"] = True
+        elif result.get("next") == "smaller" or result.get("key") == "slow":
+            smaller = self.own.smaller()
+            if smaller:
+                mine["smaller"] = {"model": smaller["model"]["id"], "name": smaller["model"]["name"], "build": smaller["build"]["name"], "size": smaller["size"]}
+        elif result.get("next") == "build":
+            mine["builds"] = self.own.other_builds(self.job()["engine"])
+        self.tell()
+
+    def context_of(self, row, mine, detect):
+        mine["context"] = detect(row["url"])
+        self.moved.emit()
+
+    def close(self):
+        self.stop_trial()
+        self.own.close()

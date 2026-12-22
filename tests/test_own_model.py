@@ -23,6 +23,7 @@ from sim_gui.services import model_servers
 from sim_gui.services.own_model import downloads, engines, hardware, models, profile, trial
 from sim_gui.services.own_model.downloads import Control, Stopped, Trouble, Web, download, part_of, unpack
 from sim_gui.services.own_model.setup import OwnModel
+from test_worker_integration import Client, api  # noqa: F401 (a fixture)
 
 GB = 2 ** 30
 DATA = bytes(range(256)) * 12000  # 3 MB
@@ -336,6 +337,7 @@ def test_the_cards_are_read_as_the_drivers_tell_them(monkeypatch, tmp_path):
     assert (old["compute"], new["compute"], new["memory"]) == (6.1, 12.0, 32607 * 2 ** 20)
     said["compute_cap"] = ""  # an older driver does not know the question
     assert hardware.nvidia_cards()[0]["compute"] < hardware.TURING
+    assert hardware.generation("NVIDIA GeForce RTX 5070 Ti") > hardware.BLACKWELL > hardware.generation("NVIDIA GeForce RTX 4080 SUPER") > hardware.TURING
     for name, values in {"card0": ("0x1002", "17163091968"), "card1": ("0x8086", "")}.items():
         (tmp_path / name / "device").mkdir(parents=True)
         (tmp_path / name / "device" / "vendor").write_text(values[0], encoding="ascii")
@@ -932,6 +934,47 @@ def test_pause_is_heard_while_a_file_is_read_over(tmp_path):
     assert (tmp_path / "m.gguf").is_file()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the registry of Windows")
+def test_windows_own_word_on_a_card_gives_the_same_build_when_nvidias_tool_is_silent(monkeypatch):
+    told, own = hardware.nvidia_cards(), [card for card in hardware.windows_cards() if card["vendor"] == "nvidia"]
+    if not told or not own:
+        pytest.skip("no NVIDIA card here")
+    where = {"os": "windows", "arch": "x64"}
+    assert own[0]["driver"] == told[0]["driver"] and engines.cuda_of({**where, "cards": own}) == engines.cuda_of({**where, "cards": told})
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' own counter")
 def test_windows_names_who_holds_the_graphics_memory():
     assert all(isinstance(pid, int) and used >= 0 for pid, used in hardware.windows_holders().items())
+
+
+def test_the_agent_reads_the_offer_and_passes_the_size_and_folder_the_card_shows():
+    from langchain_core.tools import StructuredTool
+
+    from sim_gui.engine.desktop_tools import DesktopTools
+    asked = []
+
+    class Worker:
+        def request(self, kind, payload, timeout=0):
+            asked.append((kind, payload))
+            if kind == "own_model_download":
+                return {"job": {"name": "M Q4", "size_gb": 13.9}} if payload["size_gb"] == 13.9 else {"error": "size_gb and folder do not match"}
+            return {"computer": {"card": "RTX", "card_gb": 16.0, "memory_gb": 63.1}, "files": [], "engines": [], "job": None,
+                    "models": [{"model": "m", "build": "Q4", "name": "M", "role": "best", "license": "MIT", "fits": "fast", "size_gb": 13.9, "folder": "F:/models", "short": False}]}
+    tools = {tool.name: tool for tool in DesktopTools.model_tools(type("Desk", (), {"worker": Worker()})(), StructuredTool)}
+    assert "model=m, build=Q4, size_gb=13.9, folder=F:/models" in tools["own_models"].invoke({})
+    assert tools["own_model_download"].invoke({"model": "m", "build": "Q4", "size_gb": 13.9, "folder": "F:/models"}).startswith("Started: M Q4")
+    assert tools["own_model_download"].invoke({"model": "m", "build": "Q4", "size_gb": 1, "folder": "F:/models"}).startswith("Error: size_gb")
+
+
+def test_a_download_asked_by_the_agent_waits_for_the_users_approval(tmp_path, api):  # noqa: F811
+    wanted = {"model": "m", "build": "Q4", "size_gb": 13.9, "folder": "F:/models"}
+    api.main_script = lambda messages: None if any(row.get("role") == "tool" for row in messages) else ("own_model_download", wanted)
+    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"own_model_tools": True})
+    try:
+        client.send(type="send", text="Get me a local model", planning=False)
+        card = client.until("question", timeout=90)["payload"]
+        assert "13.9" in json.dumps(card) and "F:/models" in json.dumps(card)
+        assert not [event for event in client.seen if event["type"] == "own_model_download"]  # nothing has been asked of the app yet
+    finally:
+        client.close()

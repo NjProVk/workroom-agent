@@ -43,6 +43,7 @@ class OwnModel:
         self.told = 0.0
         self.live = {"done": 0, "doing": ""}
         self.table: list[dict] | None = None  # the user's own, once read
+        self.releases: dict = {}  # (engine, version) -> its files, as GitHub listed them
         self.looked: dict = {}  # repository -> its row, as models.repository() read it
         try:
             self.state = {**EMPTY, **json.loads(self.path.read_text(encoding="utf-8"))}
@@ -138,19 +139,38 @@ class OwnModel:
                  for path in model_catalog.find_programs(name)["found"][:1]]
         roots = [Path(places["models"]), *model_catalog.model_roots(list(folders))]
         engine = self.engine_for(computer)
-        here = next((row for name in engines.PROGRAMS for row in found if row["engine"] == name), None)
+        # Ollama found is offered beside, not first: its library has fewer models to choose from.
+        here = next((row for name in ("llamacpp", "koboldcpp") for row in found if row["engine"] == name), None)
         choice = self.picks((here or engine or {}).get("engine", ""))
+        known = engines.table()
+        offers = [{"engine": name, "license": known[name]["license"], "version": known[name]["version"], "label": known[name]["label"],
+                   "published": known[name]["published"], "site": f"https://github.com/{known[name]['repo']}",
+                   "builds": engines.builds(name, computer, known[name]["assets"])} for name in engines.PROGRAMS]
         files = models.at_hand(model_catalog.gguf_files(roots), self.models(), memory)
         for row in files:
             # A small file left from some trial is no reason to go without a good model.
             row["first"] = bool(row["known"]) or not choice or row["size"] >= 0.6 * models.weights(choice[0]["build"])
         return {"computer": computer, "card": hardware.main_card(computer), "memory": memory, "folders": places,
-                "places": hardware.places(), "found": found, "here": here, "installed": installed, "engine": engine, "files": files,
+                "places": hardware.places(), "found": found, "here": here, "installed": installed, "engine": engine, "offers": offers,
+                "sites": engines.SITES, "files": files,
                 "models": choice, "options": self.public(), "job": self.view()}
 
     def picks(self, engine: str) -> list[dict]:
         """The models offered with this engine: Ollama has its own list of them."""
         return models.pick(self.computer(), models.for_ollama(self.models()) if engine == "ollama" else self.models())
+
+    def smaller(self) -> dict | None:
+        """The strongest model of the table that needs a good deal less memory than the job's own."""
+        job, memory = self.state["job"], models.budget(self.computer())
+        if not job or job["engine"]["engine"] == "ollama":
+            return None
+        choice = job["choice"]
+        rows = [{"model": model, "build": build, "size": models.size_of(model, build), **models.judge(model, build, memory)}
+                for model in self.models() for build in model["builds"]]
+        now = next((row["need"] for row in rows if (row["model"]["id"], row["build"]["name"]) == (choice.get("model"), choice.get("model_build"))),
+                   sum(item["size"] for item in job["items"] if item["kind"] == "model") or memory["fast"] or memory["slow"])
+        fits = [row for row in rows if row["fits"] != "no" and row["need"] <= 0.75 * now]
+        return max(fits, key=lambda row: (row["fits"] == "fast", row["model"]["rank"], row["need"]), default=None)
 
     @staticmethod
     def engine_for(computer) -> dict | None:
@@ -187,7 +207,7 @@ class OwnModel:
                     break
                 seen = models.inspect(web, row, chosen, self.hub(), self.token(), table)
                 row["builds"][row["builds"].index(chosen)] = seen
-                row["tools"] = row["tools"] or seen["tools"]
+                row["tools"] = seen["tools"]
                 models.learn(row, seen)
         keep = ("name", "size", "fits", "spill", "vision", "best", "table")
         return {**{key: row[key] for key in ("repo", "name", "license", "license_url", "tools", "gated", "architecture", "context")}, "build": name,
@@ -199,10 +219,11 @@ class OwnModel:
     def plan(self, choice: dict) -> dict:
         """The files, their sizes and places for a choice, nothing asked and nothing changed.
 
-        choice: "engine" and either "program" (one that is here) or "build" (with "release" {"version",
-        "assets"} for another version, or "archive" {"url", "sha256"} of the user's own); and either
+        choice: "engine" and either "program" (one that is here) or "build" (with "version", one that
+        versions() listed, or "archive" {"url", "sha256"} of the user's own); and either
         "file" (a model that is here, with "vision_file") or "model" (an id of the table, or
-        "repo" for one that look() read) with "model_build" and "vision"."""
+        "repo" for one that look() read) with "model_build" and "vision". "only": "engine" leaves the model
+        out: another version of an engine that is in use."""
         computer, places = self.computer(), self.folders()
         places = {"engines": str(choice.get("engines_dir") or places["engines"]), "models": str(choice.get("models_dir") or places["models"])}
         engine = str(choice.get("engine") or "llamacpp")
@@ -217,7 +238,9 @@ class OwnModel:
         memory = models.budget(computer)
         card = {"name": "", "file": str(choice.get("file") or ""), "vision": str(choice.get("vision_file") or ""), "sees": "", "table": "",
                 "memory": "processor" if made["build"] == "cpu" else memory["kind"]}
-        if not card["file"]:
+        if choice.get("only") == "engine":
+            pass
+        elif not card["file"]:
             items += self.model_items(engine, choice, memory, places["models"], card)
         elif not Path(card["file"]).is_file():
             raise Trouble("gone", card["file"])
@@ -227,12 +250,11 @@ class OwnModel:
             target = Path(item["target"])
             there = target if target.is_file() else part_of(target, item)
             item["there"] = min(there.stat().st_size, item["size"]) if item["kind"] != "pull" and there.is_file() else 0
-        return {"id": uuid.uuid4().hex[:12], "choice": {key: value for key, value in choice.items() if key != "release"}, "engine": made,
+        return {"id": uuid.uuid4().hex[:12], "choice": dict(choice), "engine": made,
                 "model": card, "items": items, "download": sum(item["size"] - item["there"] for item in items), "folders": places,
                 "disks": self.disks(items, places), "hosts": sorted({urlsplit(item["url"]).hostname for item in items})}
 
-    @staticmethod
-    def engine_items(engine, choice, computer, folder, made) -> list[dict]:
+    def engine_items(self, engine, choice, computer, folder, made) -> list[dict]:
         archive = choice.get("archive") or {}
         if archive.get("url"):
             url, digest = str(archive["url"]).strip(), str(archive.get("sha256") or "").strip().lower().removeprefix("sha256:")
@@ -244,12 +266,16 @@ class OwnModel:
             made.update(build="custom", version=hashlib.sha256(url.encode()).hexdigest()[:8], checked=bool(digest))
             files = [{"url": url, "name": inside(parts.path.split("/")[-1]).name or "engine", "size": 0, "sha256": digest}]
         else:
-            release = choice.get("release") or engines.table()[engine]
+            release = engines.table()[engine]
+            if choice.get("version") not in (None, "", release["version"]):
+                release = self.releases.get((engine, choice["version"]))
+                if release is None:
+                    raise Trouble("gone", str(choice["version"]))
             rows = engines.builds(engine, computer, release["assets"])
             row = next((row for row in rows if not choice.get("build") or row["build"] == choice["build"]), None)
             if row is None:
                 raise Trouble("no_build", engine)
-            made.update(build=row["build"], version=release["version"], checked=True)
+            made.update(build=row["build"], version=release["version"], label=release.get("label", ""), checked=True)
             files = engines.release_files(engine, release["version"], row, release["assets"])
         home = Path(folder) / engines.folder_name(engine, made["version"], made["build"])
         made["folder"] = str(home)
@@ -503,7 +529,7 @@ class OwnModel:
                 raise trouble
             control.check()
             inner = program.relative_to(fresh)
-            engines.record(fresh, engine=made["engine"], version=made["version"], build=made["build"], program=str(inner),
+            engines.record(fresh, engine=made["engine"], version=made["version"], label=made.get("label", ""), build=made["build"], program=str(inner),
                            installed=time.time(), checked=bool(made.get("checked")))
             if home.exists():
                 shutil.rmtree(home)
@@ -541,7 +567,7 @@ class OwnModel:
     def profile(self, profiles=()) -> dict:
         """The server's profile of a finished job, for "Model servers"."""
         job = self.state["job"]
-        if not job or job["state"] != "ready":
+        if not job or job["state"] != "ready" or not job["model"]["file"]:
             raise Trouble("not_ready", "")
         made, card = job["engine"], job["model"]
         pulled = next((item["target"] for item in job["items"] if item["kind"] == "pull"), "")
@@ -561,6 +587,7 @@ class OwnModel:
         """The engine's versions on GitHub, each with the builds that run here."""
         with self.web() as web:
             found = engines.releases(engine, web.text)
+        self.releases.update({(engine, row["version"]): row for row in found})
         rows = [{**row, "builds": engines.builds(engine, self.computer(), row["assets"])} for row in found]
         return [row for row in rows if row["builds"]]
 

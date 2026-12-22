@@ -38,7 +38,7 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 
 ## What it does
 
-- **Local.** Chats, settings and API keys are stored on your disk. The app connects only to the model server you choose (llama.cpp, Ollama, Strata or any OpenAI-compatible API) and to services you turn on yourself, such as notifications.
+- **Local.** Chats, settings and API keys are stored on your disk. The app connects only to the model server you choose (llama.cpp, Ollama, Strata or any OpenAI-compatible API) and to services you turn on yourself, such as notifications. If you ask for a model of your own, the app also downloads an engine from GitHub and a model from Hugging Face, and only after you press the button that names their size.
 - **Fast on one GPU.** Agents often make the model server read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, the tool list does not change, and the history keeps each message as the server read it. llama.cpp and Strata reuse their cache, and each answer shows how many tokens came from it.
 - **99% from the cache, measured on OpenRouter.** Checked on 16 December 2026: of the 617M input tokens sent in one day, 611M came from the cache and only 6.13M were read anew. The reason is the same as with local models: the history keeps each message as the provider read it, and the system prompt stays the same. Each chat also sends OpenRouter a `session_id` of its own, which keeps the chat with the provider that holds its cache. Claude, and Qwen served by Alibaba, cache only when the request asks for it; the app asks by itself.
 - **99.4% from the cache on Anthropic's own API too.** Measured with Claude Fable 5.2 in an hour of work on 15 December 2026: of 32.6M input tokens, 32.4M (99.4%) were read from the cache, 0.2M (0.6%) were new and were written into it for the next request, and only 118 tokens (0.0004%) were read without the cache. The app marks the end of each request for Claude's cache, so the next one finds everything before it there.
@@ -377,6 +377,10 @@ replaces the app's folder.
 <details>
 <summary><b>Local models</b></summary>
 
+- Your own model in one press: the app picks an engine build and a model for this computer's graphics
+  card and memory, downloads them (a break or a pause loses nothing), checks their SHA-256, starts the
+  model and asks it for an answer and a tool call. The engine, the build, the model, the folders and a
+  mirror of Hugging Face can all be changed.
 - Model servers the app starts (Settings → Model servers): llama.cpp, Strata, Ollama, LM Studio,
   KoboldCpp, vLLM or a command of your own, with ready settings. The program and the models are found
   on this computer, a model's vision file with it, and the server is watched until it answers.

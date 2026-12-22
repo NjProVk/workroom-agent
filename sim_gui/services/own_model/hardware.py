@@ -48,6 +48,11 @@ def system() -> dict:
     return {"os": name, "arch": arch}
 
 
+def generation(name: str) -> float:
+    """An NVIDIA card's compute capability by its name, when nothing says it."""
+    return 6.1 if OLD_NVIDIA.search(name) else 12.0 if re.search(r"\bRTX (?:PRO )?(?:50\d\d|\d000 BLACKWELL)", name, re.IGNORECASE) else 8.0
+
+
 def nvidia_smi() -> str:
     found = shutil.which("nvidia-smi")
     if found or os.name != "nt":
@@ -59,7 +64,8 @@ def nvidia_cards() -> list[dict]:
     """NVIDIA's cards with the driver's version and what decides the CUDA build: the card's
     compute capability (an older driver cannot say it; the name tells then)."""
     fields = ["name", "driver_version", "memory.total", "memory.used", "compute_cap"]
-    ask = lambda names: run(nvidia_smi(), "--query-gpu=" + ",".join(names), "--format=csv,noheader,nounits")
+    # A card put to sleep takes seconds to wake.
+    ask = lambda names: run(nvidia_smi(), "--query-gpu=" + ",".join(names), "--format=csv,noheader,nounits", timeout=20)
     cards = []
     for line in (ask(fields) or ask(fields[:4])).splitlines():
         parts = [part.strip() for part in line.split(",")]
@@ -67,7 +73,7 @@ def nvidia_cards() -> list[dict]:
             continue
         capability = number(parts[4]) if len(parts) > 4 else 0.0
         cards.append({"vendor": "nvidia", "name": parts[0], "driver": parts[1], "memory": int(number(parts[2]) * 2 ** 20),
-                      "used": int(number(parts[3]) * 2 ** 20), "compute": capability or (6.1 if OLD_NVIDIA.search(parts[0]) else TURING)})
+                      "used": int(number(parts[3]) * 2 ** 20), "compute": capability or generation(parts[0])})
     return cards
 
 
@@ -88,8 +94,11 @@ def windows_cards() -> list[dict]:
                 vendor = VENDORS.get((re.search(r"ven_([0-9a-f]{4})", str(value("MatchingDeviceId")).lower()) or ["", ""])[1], "")
                 memory = value("HardwareInformation.qwMemorySize")
                 if vendor:
-                    cards.append({"vendor": vendor, "name": str(value("DriverDesc")), "driver": str(value("DriverVersion")),
-                                  "memory": memory if isinstance(memory, int) else 0, "used": 0})
+                    name, driver, more = str(value("DriverDesc")), str(value("DriverVersion")), {}
+                    if vendor == "nvidia":  # Windows' 32.0.16.2140 is NVIDIA's 621.40
+                        digits = driver.replace(".", "")[-5:]
+                        driver, more = f"{digits[:3]}.{digits[3:]}", {"compute": generation(name)}
+                    cards.append({"vendor": vendor, "name": name, "driver": driver, "memory": memory if isinstance(memory, int) else 0, "used": 0, **more})
         except OSError:
             continue
     # A card moved to another slot leaves its old key behind.

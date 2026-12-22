@@ -215,9 +215,10 @@ def license_of(card: dict) -> str:
     return str(name[0] if isinstance(name, list) and name else name or "")
 
 
-def calls_tools(template) -> bool:
-    """Whether a model was made to call tools: its chat template has a place for them."""
-    return bool(re.search(r"\btools\b", str(template or "")))
+def calls_tools(template) -> bool | None:
+    """Whether a model was made to call tools: its chat template has a place for them. None: the site shows
+    no template (it reads one file of a repository, and that may be a table or a vision part)."""
+    return bool(re.search(r"\btools\b", str(template))) if template else None
 
 
 def repository(web, repo: str, hub: str = HUB, token="") -> dict:

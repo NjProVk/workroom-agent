@@ -91,6 +91,20 @@ def make(engine: str, program: str, model: str, *, name: str, memory: str, visio
     return {"id": "", "name": name, "engine": engine, "cwd": "", "autostart": False, "keep": False, "manual": False, "fields": fields, **built}
 
 
+def on_processor(row: dict) -> dict:
+    """The same profile without the graphics card: nothing for the engine to fit there, so the context is
+    the least an agent needs."""
+    fields = {**row["fields"], "context": str(CONTEXT), "gpu": "" if row["engine"] == "ollama" else "0"}
+    fields["extra"] = re.sub(r" --fit-(?:ctx|target) \d+", "", fields["extra"])
+    if fields["vision"] and "--no-mmproj-offload" not in fields["extra"] and "--mmprojcpu" not in fields["extra"]:
+        fields["extra"] += {"llamacpp": " --no-mmproj-offload", "koboldcpp": " --mmprojcpu"}.get(row["engine"], "")
+    built = command(row["engine"], fields)
+    if row["engine"] == "ollama":  # it takes the cards from its environment alone
+        built["env"] = "\n".join([line for line in row["env"].splitlines() if line.startswith("OLLAMA_MODELS=")] +
+                                 ["CUDA_VISIBLE_DEVICES=-1", "GGML_VK_VISIBLE_DEVICES=-1", built["env"]])
+    return {**row, "fields": fields, **built}
+
+
 def repoint(profiles: list[dict], old: str, new: str) -> list[dict]:
     """The profiles with one folder changed for another (another version of the engine, a folder moved);
     the rest of each stays as the user has it. A command written by hand is left alone when the new
