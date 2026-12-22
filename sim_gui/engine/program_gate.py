@@ -24,6 +24,7 @@ import urllib.error
 import urllib.request
 
 from agent_sim.core.tool_meta import get_tool_meta
+from sim_gui.engine.network_paths import foreign, host_of, near
 from sim_gui.engine.program_calls import Named, behind, of_command, of_tool
 
 COMMANDS = {"run_command": "cmd_command", "terminal_run": "command"}
@@ -40,6 +41,7 @@ SILENT = ("The app did not answer whether the security program of this chat lets
 PATHS = {"read_file", "write_file", "edit_file", "multi_edit", "apply_patch", "list_directory", "create_directory", "delete_file", "grep_search",
          "find_files", "get_file_stats", "file_diff", "view_image", "rag_search"}
 TEXTS = {"content", "new_string", "old_string", "edits", "description"}  # what a file is given, not which file
+A_PATH = re.compile(r"(?i)\s*(?:[\\/]{2}|\\\?\?\\|file:)")
 RULES_DOC = ("The rules of the security program this chat works under, as the user set them in the app: what may be tested, what is excluded, the helper "
              "addresses that may only be read, the pace, the headers to send and the program's own rules. Call it before you reach any address, and "
              "again when a call is refused. query: an address or a word; then only the lines about it come back, and whether the address is in scope.")
@@ -126,11 +128,39 @@ class ProgramGate:
     def reads(self, name, args) -> tuple[str, Named, bool] | None:
         """(the relay's port the call goes out by, what it names, whether it picks its own way out where
         that is refused and not asked about); None for a tool that reaches nothing."""
+        found, folders = self.goes(name, args), self.folders(name, args)
+        if not folders:
+            return found
+        found = found or ("", Named(), False)
+        for host in folders:  # a path that Windows opens on another computer, past the relay
+            found[1].goes("smb")
+            found[1].add(host, 445)
+        return found
+
+    def folders(self, name, args) -> list[str]:
+        """The other computers whose folders a tool is given to work in: \\\\server\\share, file://server/share."""
+        name, own = own_name(name), get_tool_meta(name).is_mcp
+        if name in REMOTE or name in MACHINES or not (own or name in PATHS or name in COMMANDS or name == "finding_save"):
+            return []
+        rows = [args.get("cwd")] if name in COMMANDS else [value for key, value in args.items() if own or key not in TEXTS]
+        found = []
+        while rows and len(found) < 50:
+            value = rows.pop()
+            if isinstance(value, dict):
+                rows += value.values()
+            elif isinstance(value, (list, tuple)):
+                rows += value
+            elif isinstance(value, str) and A_PATH.match(value) and "\n" not in value.strip():
+                found += [host_of(folder) for folder in foreign("'" + value.strip() + "'", str(self.worker.project))]
+        return list(dict.fromkeys(found))
+
+    def goes(self, name, args) -> tuple[str, Named, bool] | None:
         project, exposed = Path(self.worker.project), name
         name = own_name(name)
         if name in COMMANDS:
-            env = args.get("env") if isinstance(args.get("env"), dict) else {}
-            named = of_command(args.get(COMMANDS[name]), project / str(args.get("cwd") or ""), env=env)
+            env, cwd = args.get("env") if isinstance(args.get("env"), dict) else {}, str(args.get("cwd") or "")
+            # The folder of another computer is not looked into: to ask it whether a file is there is to call there.
+            named = of_command(args.get(COMMANDS[name]), None if foreign(cwd, str(project)) else project / cwd, env=env)
             return "console", named, named.proxy in env
         if name in REMOTE:
             return "", of_command(args.get(REMOTE[name]), None, remote=True), False
@@ -321,7 +351,10 @@ class ProgramFiles:
             if not word or len(word) > 1000 or "\n" in word:
                 continue
             try:
-                place = self.plain(Path(base, os.path.expanduser(word)).resolve())
+                path = Path(base, os.path.expanduser(word))
+                if not any(near(folder, path) for folder in (self.project, *self.paths)):
+                    continue  # on another computer, where none of them is: to follow it is to call there
+                place = self.plain(path.resolve())
             except (OSError, ValueError, RuntimeError):
                 continue
             if any(place == self.plain(path) or place.startswith(self.plain(path) + "/") for path in self.paths):

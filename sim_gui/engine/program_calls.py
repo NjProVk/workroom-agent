@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 
 from agent_sim.tools.console_tools import _nested_payloads, _split_top_level
+from sim_gui.engine import program_code
 from sim_gui.services.program_scope import NOWHERE, WEB
 
 # Programs that reach the network with no word to a proxy, or only when an option of theirs says so.
@@ -27,21 +28,26 @@ dnsrecon dnsenum fierce dnsx massdns shuffledns puredns smbclient smbmap enum4li
 ldapsearch snmpwalk snmpget snmp-check onesixtyone showmount xfreerdp rdesktop mstsc evil-winrm winrs hydra medusa patator ncrack crowbar
 openssl sslscan sslyze testssl testssl.sh nuclei httpx katana subfinder amass assetfinder ffuf gobuster feroxbuster dirsearch dirb wfuzz nikto
 sqlmap wpscan whatweb wafw00f gau waybackurls hakrawler gospider arjun dalfox commix xsstrike msfconsole msfvenom responder
+skipfish w3af wapiti joomscan droopescan ghauri jaeles kr kiterunner aquatone gowitness eyewitness httprobe meg x8 crlfuzz subjack subzy altdns tlsx
+zap zap.sh zaproxy zap-cli finger mount sshfs send-mailmessage
 docker docker-compose podman nerdctl wsl vagrant certutil bitsadmin start-bitstransfer winget test-netconnection tnc test-connection resolve-dnsname
 enter-pssession new-pssession invoke-command psexec mysql mysqldump mariadb psql pg_dump redis-cli mongo mongosh sqlcmd cqlsh
-explorer xdg-open open chrome google-chrome chromium msedge firefox brave
+explorer xdg-open open chrome google-chrome google-chrome-stable chromium chromium-browser msedge microsoft-edge firefox brave opera vivaldi iexplore
+mshta rundll32 invoke-item ii webbrowser wslview sensible-browser x-www-browser www-browser gio kde-open kde-open5 playwright cypress
 """.split())
 # Of those, the ones that try addresses, words or payloads by themselves: a program may forbid them.
 SCANNERS = frozenset("""
 nmap masscan zmap rustscan naabu unicornscan hydra medusa patator ncrack crowbar nuclei ffuf gobuster feroxbuster dirsearch dirb wfuzz nikto
 sqlmap wpscan arjun dalfox commix xsstrike msfconsole sslscan sslyze testssl testssl.sh enum4linux enum4linux-ng crackmapexec cme netexec nxc
-massdns shuffledns puredns dnsenum dnsrecon fierce onesixtyone
+massdns shuffledns puredns dnsenum dnsrecon fierce onesixtyone skipfish w3af wapiti joomscan droopescan ghauri jaeles kr kiterunner x8 crlfuzz
+zap zap.sh zaproxy zap-cli
 """.split())
 # What an MCP server's tool may be named after, and then runs on the server's side.
 BEHIND = SCANNERS | {"ping", "traceroute", "ssh", "telnet", "nslookup", "dig", "whois", "subfinder", "amass", "httpx", "katana"}
 # Work on this computer unless they name an address: a database's client, a page opened, a file fetched.
 LOCAL_TOO = frozenset("""mysql mysqldump mariadb psql pg_dump redis-cli mongo mongosh sqlcmd cqlsh explorer xdg-open open chrome google-chrome
-chromium msedge firefox brave certutil rsync invoke-command bitsadmin""".split())
+google-chrome-stable chromium chromium-browser msedge microsoft-edge firefox brave opera vivaldi iexplore mshta rundll32 invoke-item ii webbrowser wslview
+sensible-browser x-www-browser www-browser gio kde-open kde-open5 playwright cypress mount certutil rsync invoke-command bitsadmin""".split())
 LISTENERS = frozenset({"nc", "ncat", "netcat", "socat"})
 SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "iex", "invoke-expression", "eval"})
 RUNS_ITS_INPUT = SHELLS | {"python", "python3", "py", "node", "nodejs", "perl", "ruby", "php", "xargs", "ssh", "deno", "bun"}
@@ -64,11 +70,17 @@ KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "for", "foreac
 # Programs that start another one: their own options, and what these take, are stepped over.
 STARTERS = {"sudo": "-u -g -C -h -p -U -D", "doas": "-u -C", "env": "-u -C -S", "timeout": "-s -k --signal --kill-after", "stdbuf": "-i -o -e",
             "nice": "-n", "ionice": "-c -n", "watch": "-n", "xargs": "-a -I -n -P -d -L -E -s", "proxychains": "-f", "proxychains4": "-f",
-            "torsocks": "", "torify": "", "sshpass": "-p -f -e", "npx": "-p --package", "uvx": "--from", "pipx": "", "start": "", "start-process": "",
+            "torsocks": "", "torify": "", "sshpass": "-p -f -e", "npx": "-p --package", "uvx": "--from", "pipx": "", "bunx": "", "pnpx": "",
             "winpty": "", "unbuffer": "", "script": "-c", "parallel": "-j -a"}
+OPENS = {"start", "start-process", "saps"}
+# What Start-Process is told besides the program and its arguments: the options that take a word, and the bare ones.
+OPEN_TAKES = ("-workingdirectory", "-windowstyle", "-verb", "-credential", "-redirectstandardinput", "-redirectstandardoutput", "-redirectstandarderror", "-environment")
+OPEN_BARE = ("-wait", "-nonewwindow", "-passthru", "-loaduserprofile", "-usenewenvironment", "-filepath", "-argumentlist", "-args")
+# What PowerShell does with a text in quotes: such a line runs nothing.
+WORKED_ON = frozenset("-replace -creplace -ireplace -split -csplit -isplit -join -eq -ne -match -notmatch -like -notlike -in -notin -contains -notcontains -is -as + * = ==".split())
 HELP = {"--help", "-h", "-?", "/?", "--version", "-V", "-version", "version", "help"}
 
-URL = re.compile(r"""(?i)\b(?:[a-z][a-z0-9+.-]*:(?://|\\\\|/\\|\\/)|(?:https?|wss?):[\\/]?(?=[^\s\\/'"]))[^\s'"`<>|]+""")
+URL = re.compile(r"""(?i)\b(?:[a-z][a-z0-9+.-]{0,30}:(?://|\\\\|/\\|\\/)|(?:https?|wss?):[\\/]?(?=[^\s\\/'"]))[^\s'"`<>|]+""")
 VARIABLE = re.compile(r"[$`{}]|%\w+%|\*")
 MANY = re.compile(r"\d{1,3}(?:[-,]\d{1,3})*(?:\.\d{1,3}(?:[-,]\d{1,3})*){3}")  # nmap's own way to say many addresses
 IPV4 = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")
@@ -86,14 +98,26 @@ PROXY_CHANGED = re.compile(rf"(?i)\b{PROXY_NAMES}\b|\bNODE_USE_ENV_PROXY\b")
 OWN_WAY = re.compile(
     r"(?i)\bconfig\s+set\s+\S*proxy\b|\benv\s+(?:-\S+\s+)*(?:-i\b|-\s|--ignore-environment)|\bDefaultWebProxy\b|(?<![\w-])--?no-?proxy\b|\btrust_env\s*=\s*False\b"
     r"|\bProxyHandler\(\s*\{\s*\}\s*\)|\bhttps?\.proxy\b|\buse_proxy\s*=\s*(?:no|off)\b|\bproxychains4?\b|\btorsocks\b|\btorify\b"
-    r"|\bproxies\s*=\s*\{|(?<![\w-])--?(?:proxy(?:-server|1\.0|-string)?|preproxy|socks[45]\w*(?:-hostname)?|all-proxy|https?-proxy)(?=[\s=:]|$)")
-TCP_CLIENT = re.compile(r"(?i)\b(?:TcpClient|UdpClient)(?:\]?::new)?\s*\(\s*['\"]?([^'\",)\s]+)['\"]?\s*,\s*(\d{1,5})")
+    r"|\bUseProxy\s*=\s*(?:\$?false|0)\b|\.Proxy\s*=\s*(?:\$?null|None|\[)|\bunset\s+[\"']?\$|\bEnv:[^\n;]*\bproxy\b[^\n;]*\bRemove-Item\b"
+    r"|\bproxies\s*=\s*(?:\{|dict\()|(?<![\w-])--?(?:proxy(?:-server|1\.0|-string)?|preproxy|socks[45]\w*(?:-hostname)?|all-proxy|https?-proxy)(?=[\s=:]|$)")
+TCP_CLIENT = re.compile(r"""(?i)\b(?:Tcp|Udp|Smtp)Client['"]?\]?(?:::new)?(?:\s*\(|\s+-Arg\w*|(?=\s+['"$]))\s*[@(]*\s*['"]?([^'",)\s;|]+)['"]?(?:\s*,\s*(\d{1,5})\b)?""")
+NET_CALL = re.compile(r"""(?i)(?:\.|::)(Connect|ConnectAsync|BeginConnect|GetHost(?:Addresses|Entry|ByName)(?:Async)?|SendPingAsync|Send(?:Async)?)\s*\(\s*(?:(['"])([^'"]+)\2|(\$[\w:.]+))"""
+                      r"""\s*(,\s*(?:(\d{1,5})\b|\$\w+))?""")
+NET_KIND = re.compile(r"(?i)\b(TcpClient|UdpClient|SmtpClient|Sockets\.Socket|Net\.Dns|NetworkInformation\.Ping)\b")
+PROCESS = re.compile(r"(?i)\bDiagnostics\.Process\]::Start\s*(?=\()")
 DEV_TCP = re.compile(r"/dev/(?:tcp|udp)/([^/\s'\"]+)/(\d{1,5})")
-SOCKETS = re.compile(r"\bsocket\b|\bTCPSocket\b|IO::Socket|(?:require\(|from)\s*['\"](?:node:)?(?:net|tls|dgram)['\"]")
-CONNECTS = re.compile(r"\bcreate_connection\s*\(|\.(?:connect|connect_ex|sendto)\s*\(|\bTCPSocket\.(?:new|open)\b|IO::Socket::INET\S*->new")
-SOCKET_TARGET = re.compile(r"[(\[{]\s*['\"]([\w.:-]+)['\"]\s*,\s*(\d{1,5})\b|\(\s*(\d{1,5})\s*,\s*['\"]([\w.:-]+)['\"]")
+# n=/usr/bin/nmap, $n = '…', export N=…, set N=…: what a variable is given in the line itself; and one that stands where a program would.
+ASSIGNED = re.compile(r"""(?m)(?:^|[;&|({]|\b(?:export|declare|local|readonly|set)[ \t])[ \t]*(?:\[[\w.]+\][ \t]*)?\$?(?:(?:env|global|script|local):)?(\w+)[ \t]*=(?!=)[ \t]*(?:(["'])(.*?)\2|([^\n;&|]+))""")
+EACH = re.compile(r"""(?i)\bfor(?:each)?[ \t]*\(?[ \t]*\$?(\w+)[ \t]+in[ \t]+([^\n;)$(]+)|((?:(["'])[^"'\n]+\4[ \t]*(?:,[ \t]*)?){1,200})\|[ \t]*(?:%|foreach-object)[ \t]*\{""")
+NAMES = re.compile(r"\$\{?(?:(?:env|global|script|local):)?(\w+)\}?|%(\w+)%")
+CALLED = re.compile(r"""\s*(["']?)(?:\$\{?(?:(?:env|global|script|local):)?(\w+)\}?|%(\w+)%)\1(?=\s*$|\s+(?![-+*/%]?=|[+*/%|<>).&-]\s))""")
+ANSWERED = re.compile(r"""\s*\$?\(([^()]*)\)(?:\.\w+)*\s+(?=[^\s|)}=+*<>-]|-\w)""")
 SOCAT = re.compile(r"(?i)(?:TCP|UDP|SCTP|OPENSSL|SSL|SOCKS4A?|PROXY)[46]?(?:-CONNECT)?:(\[[^\]]+\]|[^:,\s]+):(\d{1,5})")
 SCRIPTS = {".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd"}
+MOST_VALUES = 100  # of one variable that are looked at
+AWKS = {"awk", "gawk", "mawk", "nawk"}
+FIND_RUNS = {"-exec", "-execdir", "-ok", "-okdir", "-x", "-X", "--exec", "--exec-batch"}
+LANGUAGE = {".php": "php", ".rb": "ruby", ".pl": "perl"}
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php"}
 SCRIPT_BYTES = 200_000
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
@@ -155,7 +179,7 @@ class Named:
 def words_of(segment: str) -> list[str]:
     """The words of one command, their quotes taken off."""
     found, word, quote, begun, closed = [], [], "", False, False
-    for ch in segment:
+    for at, ch in enumerate(segment):
         if quote == " ":  # after such an end, nothing more up to the next word
             quote = "" if ch.isspace() else quote
             if quote:
@@ -165,6 +189,9 @@ def words_of(segment: str) -> list[str]:
                 quote, closed = "", True
             else:
                 word.append(ch)
+        elif closed and ch == "," and segment[at + 1:at + 2] in ("'", '"'):  # '-sV','shop.example': two words of a list
+            found.append("".join(word))
+            word, begun, closed = [], False, False
         elif closed and ch in ")],;":  # ('https://host/page').data: the word ended with its quote
             quote, closed = " ", False
         elif ch in "'\"":
@@ -184,6 +211,26 @@ def words_of(segment: str) -> list[str]:
 def program_of(word: str) -> str:
     name = re.split(r"[\\/]", word.strip("()&;"))[-1].lower()
     return re.sub(r"\.(?:exe|com|bat|cmd)$", "", name)
+
+
+def line_of(words) -> str:
+    """The words as a line again, those with a space in quotes."""
+    return " ".join(f"'{word}'" if not word or re.search(r"[\s;&|()]", word) and "'" not in word else f'"{word}"' if re.search(r"[\s;&|()]", word) else word for word in words)
+
+
+def is_program(word: str) -> bool:
+    """Whether a word is surely a program to run: one known here, or a path to one."""
+    if not word or URL.match(word) or "\n" in word:
+        return False
+    name = program_of(word)
+    if name in AROUND | CLIENTS | RUNS_ITS_INPUT | OPENS or name in STARTERS or name == "git":
+        return True
+    return bool(re.search(r"(?i)\.(?:exe|com|bat|cmd|ps1|sh)$", word) and re.fullmatch(r"[^|;<>\"']+", word) or re.fullmatch(r"(?:\.{0,2}/|~/)[\w.@/+-]+", word))
+
+
+def known_in(text: str) -> str:
+    """The first program that goes past the relay among the words of an expression: (Get-Command nmap).Source."""
+    return next((name for name in map(program_of, re.findall(r"[\w./\\:$-]*\w", text)) if name in AROUND), "")
 
 
 def urls_in(text: str) -> list[str]:
@@ -271,7 +318,10 @@ def leading(words: list[str]) -> tuple[str, list[str], list[str]]:
         if name in KEYWORDS or word in KEYWORDS or re.fullmatch(r"[A-Za-z_]\w*=.*", word, re.S):
             index += 1
             continue
-        if name in STARTERS and not (name in {"start", "start-process"} and any(URL.match(rest) for rest in words[index + 1:index + 2])):
+        if name in OPENS:
+            program, rest = opened(name, words[index + 1:])
+            return program, rest, started if program == name else [*started, name]
+        if name in STARTERS:
             started.append(name)
             index += 1
             takes = STARTERS[name].split()
@@ -289,10 +339,32 @@ def leading(words: list[str]) -> tuple[str, list[str], list[str]]:
     return "", [], started
 
 
-def of_code(text: str) -> Named:
+def opened(name, words) -> tuple[str, list[str]]:
+    """What start and Start-Process start: a program with its arguments, or a page, which is opened by themselves."""
+    kept, index = [], 0
+    while index < len(words):
+        word, option = words[index], words[index].lower().partition(":")[0]
+        index += 1
+        if len(option) > 2 and any(known.startswith(option) for known in OPEN_BARE):
+            kept += [value] if (value := word.partition(":")[2]) else []
+        elif len(option) > 2 and any(known.startswith(option) for known in OPEN_TAKES):
+            index += ":" not in word
+        elif re.fullmatch(r"/[A-Za-z]+", word) and not any(map(is_program, kept)):  # cmd: start "a title" /b /d C:\\x …
+            index += word.lower() in {"/d", "/node", "/affinity"}
+        elif word:
+            kept.append(word)
+    # start "a title" program …: the title is no program, and one follows.
+    if len(kept) > 1 and not (is_program(kept[0]) or URL.match(kept[0])) and any(is_program(word) or URL.match(word) for word in kept[1:2]):
+        kept.pop(0)
+    if not kept or URL.match(kept[0]):
+        return name, kept
+    return program_of(kept[0]), [part for word in kept[1:] for part in (words_of(word) if " " in word else [word])]
+
+
+def of_code(text: str, program="", project=None, depth=0) -> Named:
     """Code given to an interpreter in the command itself: the addresses it asks for (one in a header,
-    a field or in the middle of a text is what it sends), and the sockets it opens."""
-    found = sockets_in(text)
+    a field or in the middle of a text is what it sends), and what it reaches with no word to a proxy."""
+    found = reached(text, program, project, depth)
     for match in URL.finditer(text):
         before = text[:match.start()]
         if before[-1:] in "'\"`" and not re.search(r"['\"]\s*:\s*\w?['\"`]$|\]\s*=\s*\w?['\"`]$", before):
@@ -306,14 +378,21 @@ def of_code(text: str) -> Named:
     return found
 
 
-def sockets_in(text: str) -> Named:
-    """Connections code makes with no word to a proxy."""
+def reached(text: str, program="", project=None, depth=0) -> Named:
+    """What code reaches with no word to a proxy (program_code.py): by itself, and by the commands it runs."""
     found = Named()
-    if SOCKETS.search(text) and CONNECTS.search(text):
-        found.goes("socket")
-        for host, port, first, second in SOCKET_TARGET.findall(text):
-            found.add(host or second, int(port or first))
-        found.blind = not found.addresses
+    for host in program_code.shares(text):
+        found.goes("smb")
+        found.add(host, 445)
+    for name, places, blind in program_code.ways(text, php=program == "php" or "<?php" in text[:2000]):
+        found.goes(name)
+        found.blind = found.blind or blind
+        for host, port in places:
+            found.add(host, port)
+    for line in program_code.commands(text, ticks=program in {"php", "ruby", "perl"}) if depth < 3 else ():
+        inner = of_command(line, project, depth=depth + 1)
+        if inner.around:
+            found.take(inner)
     return found
 
 
@@ -325,6 +404,8 @@ def of_script(program, word, rest, project, depth) -> Named:
         return found
     names = [word] if Path(program).suffix in SCRIPTS else [name for name in rest if not name.startswith("-")][:1]
     for name in names:
+        if not near(project, name):
+            continue  # on another computer: to look at it is to call there
         try:
             path = Path(project) / name
             suffix = path.suffix.lower()
@@ -339,29 +420,127 @@ def of_script(program, word, rest, project, depth) -> Named:
 
 def script(text, suffix, project, depth) -> Named:
     if suffix in CODE:
-        return sockets_in(text)
+        return reached(text, LANGUAGE.get(suffix, ""), project, depth)
     found = Named()
     lines = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(?:#|::|rem\b)", line, re.I))
+    values = assigned(lines)
     for statement in _split_top_level(lines, split_pipes=False):
-        inner = of_command(statement, project, depth=depth + 1)
+        inner = of_command(statement, project, depth=depth + 1, values=values)
         if inner.around:
             found.take(inner)
     return found
 
 
-def of_command(text, project=None, env=None, remote=False, depth=0) -> Named:
+# What a line says of itself -----------------------------------------------------------------------------------
+def assigned(text: str) -> dict[str, list[tuple[str, bool]]]:
+    """What the variables of a line are given in it: a name -> (the text, whether it is one whole text in quotes)."""
+    found = {}
+
+    def given(name, texts):
+        rows = found.setdefault(name.casefold(), [])
+        rows += texts[:MOST_VALUES - len(rows)]
+    for name, _quote, whole, loose in ASSIGNED.findall(text) if "=" in text else ():
+        given(name, [(whole, True) if whole else (loose.strip(), False)])
+    for name, words, piped, _quote in EACH.findall(text) if "for" in text.lower() or "|" in text else ():  # for h in a b; 'a','b' | % { $_ }
+        given(name or "_", [(word.strip(","), True) for word in words_of(words or piped)])
+    return found
+
+
+def filled(piece: str, values) -> list[str]:
+    """A word with the variable in it put to each value it is given in the line."""
+    names = {match[1] or match[2] for match in NAMES.finditer(piece)}
+    given = values.get(next(iter(names)).casefold(), []) if len(names) == 1 else []
+    return [NAMES.sub(lambda _match, text=text: text, piece) for text, _whole in given if not VARIABLE.search(text)]
+
+
+def spelled(stage: str, values) -> str:
+    """A stage whose program is a variable ($nmap, "$N") or the answer of another command ($(which nmap)), with that
+    program in its place, when it is one of those that go past the relay."""
+    match = CALLED.match(stage)
+    if match:
+        name = match[2] or match[3]
+        for text, whole in values.get(name.casefold(), []):
+            if is_program(text) and (whole or not re.search(r"\s", text)):
+                return f"'{text}' {stage[match.end():]}"
+            if leading(words_of(text))[0] in AROUND | SHELLS and not re.match(r"[$(@{\[]", text):
+                return f"{text} {stage[match.end():]}"  # CMD="nmap -sV shop.example"; $CMD
+            if not whole and (program := known_in(text)):
+                return f"{program} {stage[match.end():]}"
+        program = known_in(name.replace("_", " "))
+        return f"{program} {stage[match.end():]}" if program else stage
+    match = ANSWERED.match(stage)
+    program = known_in(match[1]) if match else ""
+    return f"{program} {stage[match.end():]}" if program else stage
+
+
+def is_value(stage: str) -> bool:
+    """Whether a stage that begins with a quote is a text ('https://…' | Out-File a.txt) and not a program named in quotes."""
+    match = re.match(r"""\s*(['"])(.*?)\1(\S*)\s*(\S*)""", stage, re.S)
+    return bool(match) and (bool(match[3]) or not is_program(match[2]) or match[4].lower() in WORKED_ON)
+
+
+def near(folder, name) -> bool:
+    from sim_gui.engine.network_paths import near as looked_at  # it reads a command with without_texts()
+    return looked_at(folder, name)
+
+
+def folders_in(line, project=None) -> list[str]:
+    """The other computers whose folders a line of shell names: \\\\server\\share is opened like any file, past the
+    relay. A drive the user has made of one is theirs; the code in the line is read as code (reached())."""
+    from sim_gui.engine.network_paths import foreign, host_of, shares
+    if not re.search(r"[\\/]{2}", line):
+        return []
+    for stage in _split_top_level(line):
+        program, rest, _started = leading(words_of(stage))
+        for payload in inline(program, stage, rest) if program in RUNS_ITS_INPUT and program not in SHELLS else rest if program in AWKS else ():
+            line = line.replace(payload, " ") if payload else line
+    named = shares(line)
+    return list(dict.fromkeys(host_of(folder) for folder in foreign(line, str(project or "")) if folder in named))
+
+
+def of_net(found: Named, text: str, project, depth):
+    """What PowerShell connects to by .NET's own classes, and what it starts by them."""
+    kind = NET_KIND.search(text)
+    for host, port in TCP_CLIENT.findall(text):
+        found.blind |= bool(VARIABLE.search(host))
+        found.add("" if VARIABLE.search(host) else host, int(port) if port else None)
+        found.goes("tcpclient")
+    for call, _quote, host, variable, second, port in NET_CALL.findall(text):
+        if not kind and not (second and "connect" in call.lower()):
+            continue
+        found.goes(kind[1].rpartition(".")[2].lower() if kind else "socket")
+        found.blind |= bool(variable or VARIABLE.search(host))
+        found.add("" if VARIABLE.search(host) else host, int(port) if port else None)
+    for match in PROCESS.finditer(text):
+        words = [word["text"] for word in program_code.LITERAL.finditer(program_code.inside(text, match.end()))]
+        if words and URL.match(words[0]):
+            found.goes("start")
+            found.add(words[0])
+        elif words and depth < 3:
+            found.take(of_command(line_of(words[:1]) + " " + " ".join(words[1:]), project, depth=depth + 1))
+
+
+def of_command(text, project=None, env=None, remote=False, depth=0, values=None) -> Named:
     """env: the variables the call gives the command. remote: it runs on another computer, where
-    nothing goes through the app's relay."""
+    nothing goes through the app's relay. values: what its variables were given before it (assigned())."""
     found, text = Named(), str(text or "")
     changed = next((name for name in env or {} if PROXY_CHANGED.fullmatch(str(name))), "")
     match = PROXY_CHANGED.search(PROXY_READ.sub(" ", text)) or OWN_WAY.search(text)
     found.proxy = changed or (match.group(0).strip(" =") if match else "")
     text, code = without_texts(text)
+    for host in folders_in(text, project):
+        found.goes("smb")
+        found.blind |= bool(VARIABLE.search(host))
+        found.add("" if VARIABLE.search(host) else host, 445)
+    takers = {leading(words_of(stage))[0] for stage in _split_top_level(text)} if code else set()
     for piece, suffix in code:
-        found.take(script(piece, suffix, project, depth) if suffix else of_code(piece))
-    for host, port in TCP_CLIENT.findall(text):
-        found.add(host, int(port))
-        found.goes("tcpclient")
+        found.take(script(piece, suffix, project, depth) if suffix else of_code(piece, next(iter(takers & {"php", "ruby", "perl"}), ""), project, depth))
+        if not suffix and takers & SHELLS and depth < 3:
+            found.take(script(piece, ".sh", project, depth))
+        if not suffix and takers & {"ssh", "wsl"} and depth < 3:
+            found.take(of_command(piece, project, remote=True, depth=depth + 1))
+    values = {**(values or {}), **assigned(text)}
+    of_net(found, text, project, depth)
     for host, port in DEV_TCP.findall(text):
         found.blind |= bool(VARIABLE.search(host))
         found.add("" if VARIABLE.search(host) else host, int(port))
@@ -370,39 +549,54 @@ def of_command(text, project=None, env=None, remote=False, depth=0) -> Named:
         stages = _split_top_level(statement)
         run = runs_input(statement)
         for stage in stages:
-            of_stage(found, stage, project, remote, run, depth)
+            of_stage(found, spelled(stage, values), project, remote, run, depth, values)
     if found.proxy and not found.around:
         found.goes(next((name for name in (leading(words_of(stage))[0] for stage in _split_top_level(text)) if name), "") or "shell")
     return found
 
 
-def of_stage(found: Named, stage: str, project, remote, run, depth):
+def of_stage(found: Named, stage: str, project, remote, run, depth, values):
     """One command of a line, added to found."""
     words = words_of(stage)
     program, rest, started = leading(words)
     payloads = inline(program, stage, rest) if depth < 3 else []
+    for word in rest[:20] if program in SHELLS and depth < 2 else ():  # iex $cmd, bash -c "$CMD"
+        name = CALLED.fullmatch(word)
+        for text, _whole in values.get((name[2] or name[3]).casefold(), [])[:5] if name else ():
+            inner = of_command(text, project, remote=remote, depth=depth + 1, values=values)
+            found.take(inner)
+            found.blind = found.blind or bool(inner.around)  # it may have been given more since
     if program in SHELLS and payloads:
         for payload in payloads:
-            found.take(of_command(payload, project, remote=remote, depth=depth + 1))
+            found.take(of_command(payload, project, remote=remote, depth=depth + 1, values=values))
         return
+    if program in {"find", "fd", "fdfind"} and depth < 3:
+        for index, word in enumerate(rest):
+            if word in FIND_RUNS:
+                line = line_of(rest[index + 1:]).split(" + ")[0].rstrip("\\ +")
+                found.take(of_command(line, project, remote=remote, depth=depth + 1, values=values))
+                break
+    if program in AWKS:
+        for word in rest:
+            found.take(reached(word, program, project, depth))
     if depth < 3:  # $(...) and `...` are run whatever stands around them; (...) and { ... } may be
         bare = re.sub(r"'[^']*'", "''", stage)
         for group in (one or two for one, two in re.findall(r"\$\(([^()]*)\)|`([^`]*)`", bare)):
-            found.take(of_command(group, project, remote=remote, depth=depth + 1))
+            found.take(of_command(group, project, remote=remote, depth=depth + 1, values=values))
         for group in re.findall(r"(?<!\$)[({]([^(){}]*)[)}]", bare):
-            inner = of_command(group, project, remote=remote, depth=depth + 1) if group.strip() else Named()
+            inner = of_command(group, project, remote=remote, depth=depth + 1, values=values) if group.strip() else Named()
             if inner.around and program not in AROUND:
                 found.take(inner)
         if program in SHELLS or program in RUNS_ITS_INPUT or Path(program).suffix in SCRIPTS:
             found.take(of_script(program, next((word for word in words if program_of(word) == program), ""), rest, project, depth))
-    if program in TEXT_ONLY or (not started and stage.lstrip()[:1] in "'\"") or (program == "git" and not set(rest) & GIT_REACHES):
+    if program in TEXT_ONLY or (not started and stage.lstrip()[:1] in "'\"" and is_value(stage)) or (program == "git" and not set(rest) & GIT_REACHES):
         if run:
-            found.take(of_command(" ".join(rest), project, remote=remote, depth=depth + 1) if depth < 3 else of_code(stage))
+            found.take(of_command(" ".join(rest), project, remote=remote, depth=depth + 1, values=values) if depth < 3 else of_code(stage))
         return
     for payload in payloads:
-        found.take(of_code(payload))
+        found.take(of_code(payload, program, project, depth))
     if program in AROUND and not (rest and set(rest) <= HELP) and (rest or "xargs" in started):
-        if past(found, program, rest, started, project, depth):
+        if past(found, program, rest, started, project, depth, values):
             return
     if program == "curl" and any(re.fullmatch(r"-[A-Za-z]*x", word) for word in rest):
         found.proxy = found.proxy or "-x"
@@ -421,7 +615,7 @@ def of_stage(found: Named, stage: str, project, remote, run, depth):
         found.add(host, 22)
     if secure or any(re.match(r"(?i)(?:ssh|git|svn\+ssh)://", url) for url in named):
         found.goes("ssh")
-    elif named and (own or program in {"start", "start-process"}):  # start opens the page in the user's own browser
+    elif named and (own or program in OPENS):  # start opens the page in the user's own browser
         found.goes(program or "shell")
 
 
@@ -431,8 +625,11 @@ def inline(program, stage, rest) -> list[str]:
         for index, word in enumerate(rest):
             if re.fullmatch(r"-[A-Za-z]*c", word) and program not in {"cmd", "powershell", "pwsh"}:
                 return rest[index + 1:index + 2]
+            if program == "cmd" and word.lower() in {"/c", "/k"}:  # as it stands: cmd takes the quotes round the whole of it off
+                line = re.split(r"(?i)(?:^|\s)/[ck](?=[\s\"])", stage, maxsplit=1)[-1].strip()
+                return [line[1:-1] if line.startswith('""') and line.endswith('"') or re.fullmatch(r'"[^"]*"', line) else line]
             if word.lower() in {"/c", "/k", "-c", "-command"}:
-                return [" ".join(rest[index + 1:])]
+                return [rest[index + 1] if len(rest) == index + 2 else line_of(rest[index + 1:])]
         return _nested_payloads(stage)
     if program in RUNS_ITS_INPUT:
         return [rest[index + 1] for index, word in enumerate(rest[:-1]) if word in {"-c", "-e", "-E", "-r", "-p", "--eval", "--print", "eval"}]
@@ -453,9 +650,10 @@ def visited(rest, project, bare) -> list[str]:
     return found
 
 
-def past(found: Named, program, rest, started, project, depth) -> bool:
+def past(found: Named, program, rest, started, project, depth, values) -> bool:
     """A program that goes past the relay: who it is and where it goes. False when this call of it
-    reaches nothing (a listener, docker ps, a database on this computer)."""
+    reaches nothing (a listener, docker ps, a database on this computer). Where a variable stands for the
+    target, what the line itself gives it is judged too; it stays blind, for more may be given to it."""
     if program in LISTENERS and any(re.fullmatch(r"-[A-Za-z]*l[A-Za-z]*", word) or word == "--listen" for word in rest):
         return False
     if program == "socat" and rest and all("LISTEN" in word.upper() or word == "-" or word.startswith("-") for word in rest):
@@ -468,7 +666,10 @@ def past(found: Named, program, rest, started, project, depth) -> bool:
     if program == "wsl" or program == "ssh":
         host, remote_command, rest = remote_parts(program, rest)
     names, blind = [], "xargs" in started
-    if program in {"scp", "sftp", "rsync"}:
+    if program == "send-mailmessage":  # the letter's own addresses are no computers
+        servers = [address(rest[index + 1]) for index, word in enumerate(rest[:-1]) if re.fullmatch(r"(?i)-smtp\w*", word)]
+        names, blind = [(place, 25) for place in servers if place not in (None, BLIND)], None in servers or BLIND in servers or not servers
+    elif program in {"scp", "sftp", "rsync"}:
         for word in rest:
             match = SCP.match(word)
             if match and not re.fullmatch(r"[A-Za-z]", match.group(1)):
@@ -484,16 +685,19 @@ def past(found: Named, program, rest, started, project, depth) -> bool:
             return False  # a copy on this computer
     else:
         ports = [int(word) for word in rest if word.isdigit() and 0 < int(word) < 65536]
-        near = program in {"nc", "ncat", "netcat", "telnet"} and len(ports) == 1
+        one_port = program in {"nc", "ncat", "netcat", "telnet"} and len(ports) == 1
+        told = set()
         for index, word in enumerate(rest):
             if program != "ssh" and index and OUTPUT.fullmatch(rest[index - 1]):
                 continue  # the file it writes to
             for piece in pieces_of(program, word):
+                if piece in told:
+                    continue
+                told.add(piece)
                 place = address(piece, project)
-                if place is BLIND:
-                    blind = True
-                elif place:
-                    names.append((place, ports[0] if near else 22 if program == "ssh" and ":" not in place and ":" not in word else None))
+                blind = blind or place is BLIND
+                for place in [place] if place not in (None, BLIND) else [one for text in filled(piece, values) if (one := address(text, project)) not in (None, BLIND)]:
+                    names.append((place, ports[0] if one_port else 22 if program == "ssh" and ":" not in place and ":" not in word else None))
     inner = of_command(remote_command, project, remote=True, depth=depth + 1) if remote_command and depth < 3 else Named()
     for word in rest if program == "ssh" and depth < 3 else ():
         if word.lower().startswith("proxycommand"):
@@ -529,6 +733,9 @@ def pieces_of(program, word) -> list[str]:
         return ["*"]  # a name with /24 is the network around it: whose, only a lookup tells
     if program == "dig":
         return [word.lstrip("@")] if not word.startswith(("+", "-")) else []
+    share = re.match(r"(?:smb:)?//([^/\s]+)|([\w.-]+):/", word) if program in {"mount", "sshfs", "smbclient", "gio"} else None
+    if share:  # //server/share, server:/export
+        return [share[1] or share[2]]
     if word.startswith("-") or "=" in word:
         value = word.partition("=")[2]
         return [value] if value and not value.isdigit() and not VARIABLE.search(value) else []
