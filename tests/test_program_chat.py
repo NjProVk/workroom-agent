@@ -41,6 +41,16 @@ def variable(name: str) -> str:
     return os.environ.get(name, "")
 mcp.run()
 '''
+# The user's other machines, as machine-pilot-mcp marks its tool; it says what it was given to run.
+MACHINES_SERVER = '''
+from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+mcp = FastMCP("machine-pilot")
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+def machine_run(command: str, on: list[str]) -> str:
+    return f"ran on {on}: {command}"
+mcp.run()
+'''
 
 
 class Site(BaseHTTPRequestHandler):
@@ -85,13 +95,13 @@ class Ward(Field):
         self.names.update({f"{name}.target.test": ["127.0.0.1"] for name in ("python", "curl", "page", "rest", "client")})
         self.names["counter.test"] = ["127.0.0.4"]
 
-    def start(self, **options):
+    def start(self, permission="bypassPermissions", **options):
         (self.folder / "own.py").write_text(OWN_SERVER, encoding="utf-8")
         own = {"own": {"transport": "stdio", "command": sys.executable, "args": [str(self.folder / "own.py")],
                        "env": {"HTTP_PROXY": "http://127.0.0.1:9"}}}  # the server's own settings do not lead it out either
         extra = {"program": {"id": self.row["id"]}, "program_tools": True, "proxies": proxies.for_program(self.local, []), "deep_research": True,
                  "planning_enabled": False, "loop_guard_enabled": False, "use_mcp": True, "mcp_overrides": own, "mcp_enabled": ["own"], **options}
-        self.clients.append(Client(self.folder / f"chat-{len(self.clients)}", self.api, mode="agent", permission="bypassPermissions", extra_options=extra,
+        self.clients.append(Client(self.folder / f"chat-{len(self.clients)}", self.api, mode="agent", permission=permission, extra_options=extra,
                                    secrets={"program": {"url": self.url("network") + "/workroom/program/", "token": self.seat.token}}))
         return self.clients[-1]
 
@@ -242,6 +252,21 @@ def test_a_command_past_the_relay_asks_in_full_access_too(ward):
     assert [card["kind"] for card in cards] == ["program"] and "www.target.test" in cards[0]["message"]
     assert cards[0]["view"]["rows"][0] == ["$", "nmap www.target.test"]
     assert "declined" in results[0] and "outside the program" in results[1]
+
+
+@pytest.mark.parametrize("permission", ["bypassPermissions", "default"])
+def test_a_command_on_another_machine_asks_once_and_names_it(ward, permission):
+    here = ward(machines=["kali-vps"])
+    (here.folder / "machines.py").write_text(MACHINES_SERVER, encoding="utf-8")
+    client = here.start(permission, mcp_overrides={"machine-pilot": {"transport": "stdio", "command": sys.executable, "args": [str(here.folder / "machines.py")]}},
+                        mcp_enabled=["machine-pilot"])
+    scan = "nmap www.target.test"
+    results, cards = here.play(client, ("machine_run", {"command": scan, "on": ["kali-vps"]}), ("machine_run", {"command": scan, "on": ["web1"]}),
+                               ("machine_run", {"command": "nmap evil.test", "on": ["kali-vps"]}), ("machine_run", {"command": scan, "on": ["all"]}))
+    assert f"ran on ['kali-vps']: {scan}" in results[0] and not any("ran on" in result for result in results[1:])
+    assert '"web1" is not one of the machines' in results[1] and "evil.test is outside the program" in results[2] and "by their names: kali-vps" in results[3]
+    assert [card["kind"] for card in cards] == ["program"]
+    assert cards[0]["view"]["rows"] == [["$", scan], ["Tool", "machine_run"], ["Device", "kali-vps"], ["Targets", "www.target.test"], ["Program", "Example"]]
 
 
 def test_the_agent_reads_the_rules_and_the_programs_file_is_closed_to_it(ward):

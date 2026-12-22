@@ -304,11 +304,12 @@ class Desk:
         verdicts, reasons, asks, inside = [], [], [], []
         machines, machine = [], str(body.get("machine") or "")
         if body.get("machines") is not None:
-            machines, stranger, reason = ([], "", closed) if closed else self.worked_from(program, [str(item) for item in body["machines"]])
+            given = [str(item) for item in body["machines"]]
+            machines, stranger, reason = ([], ", ".join(given), closed) if closed else self.worked_from(program, given)
             machine = ", ".join(machines)
             if reason:
                 reasons.append(reason)
-                self.refuse(seat, program, who, tool, stranger or "?", note="machine")
+                self.refuse(seat, program, who, tool, "", note="machine", machine=stranger or "?")
 
         async def judged(given):
             text = str(given.get("text") or "")
@@ -368,7 +369,8 @@ class Desk:
             seat.calls[str(body["call"])]["named"] = []
         if program is not None:
             self.write({"program": program["id"], "chat": seat.chat, "title": seat.name, "who": self.who(seat, str(body.get("agent") or "")),
-                        "machine": str(body.get("machine") or ""), "tool": str(body.get("tool") or ""), "target": str(body.get("target") or ""), "note": str(body.get("note") or "")},
+                        "machine": str(body.get("machine") or ""), "tool": str(body.get("tool") or ""),
+                        "target": str(body.get("target") or ""), "note": str(body.get("note") or "")},
                        result="the user allowed it" if body.get("yes") else "the user refused")
         return {"allow": bool(body.get("yes"))}
 
@@ -404,7 +406,8 @@ class Desk:
             if verdict.shown in call["lines"] or (seen and not page):
                 continue
             self.write({"program": program["id"], "chat": seat.chat, "title": seat.name, "who": self.who(seat, call["agent"]),
-                        "machine": call["machine"], "tool": call["tool"], "target": verdict.shown, "kind": verdict.kind, "rule": verdict.rule}, result="in a tunnel" if seen else "no connection seen")
+                        "machine": call["machine"], "tool": call["tool"], "target": verdict.shown, "kind": verdict.kind, "rule": verdict.rule},
+                       result="in a tunnel" if seen else "no connection seen")
 
     async def check(self, seat, body) -> dict:
         """One request, whole: {"method", "url", "hop" (the page that redirected here), "tool", "agent"}.

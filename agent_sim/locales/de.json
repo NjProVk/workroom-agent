@@ -121,7 +121,7 @@
   "trifecta.private": "Privat",
   "trifecta.now": "Jetzt",
   "program.pastTitle": "Das geht an den Prüfungen des Programms vorbei",
-  "program.past": "Dieser Aufruf geht selbst ins Netz ({names}). Die App kann hier nicht jede Adresse prüfen, das Tempo nicht halten und nichts protokollieren. Prüfen Sie daher die Ziele.",
+  "program.past": "Dieser Aufruf geht selbst ins Netz ({names}). Die App kann hier weder jede Adresse prüfen noch das Tempo halten, und im Protokoll steht nur Ihre Antwort. Prüfen Sie daher die Ziele.",
   "program.machine": "Gerät",
   "program.targets": "Ziele",
   "program.only": "{address} (das Programm nennt nur {rule})",

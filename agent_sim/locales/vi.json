@@ -121,7 +121,7 @@
   "trifecta.private": "Riêng tư",
   "trifecta.now": "Bây giờ",
   "program.pastTitle": "Việc này đi vòng qua phần kiểm tra của chương trình",
-  "program.past": "Lệnh gọi này tự ra mạng ({names}). Ở đây ứng dụng không thể kiểm tra từng địa chỉ, giữ tốc độ hay ghi nhật ký, nên hãy tự xem lại các mục tiêu.",
+  "program.past": "Lệnh gọi này tự ra mạng ({names}). Ở đây ứng dụng không thể kiểm tra từng địa chỉ hay giữ tốc độ, và nhật ký chỉ ghi câu trả lời của bạn, nên hãy tự xem lại các mục tiêu.",
   "program.machine": "Thiết bị",
   "program.targets": "Mục tiêu",
   "program.only": "{address} (chương trình chỉ nêu {rule})",

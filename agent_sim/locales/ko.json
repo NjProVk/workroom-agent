@@ -121,7 +121,7 @@
   "trifecta.private": "비공개",
   "trifecta.now": "지금",
   "program.pastTitle": "보안 프로그램의 검사를 거치지 않는 호출",
-  "program.past": "이 호출은 직접 네트워크에 접속합니다({names}). 앱이 여기서는 주소를 하나하나 확인하거나 속도를 지키거나 기록을 남길 수 없으니 대상을 직접 확인하세요.",
+  "program.past": "이 호출은 직접 네트워크에 접속합니다({names}). 앱이 여기서는 주소를 하나하나 확인하거나 속도를 지킬 수 없고 기록에는 내 답변만 남으니 대상을 직접 확인하세요.",
   "program.machine": "기기",
   "program.targets": "대상",
   "program.only": "{address} (프로그램에는 {rule}만 있음)",

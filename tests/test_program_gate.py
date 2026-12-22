@@ -233,7 +233,7 @@ def test_only_the_programs_machines_are_worked_from(chat):
         assert call(here, name, args) == (None, "ok"), (name, args)
     assert here.worker.asked == []
     row = here.desk.journal(here.row["id"]).view()["rows"][-1]
-    assert (row["tool"], row["target"], row["result"], row["note"]) == ("machine_run", "web1", "refused", "machine")
+    assert (row["tool"], row["machine"], row.get("target"), row["result"], row["note"]) == ("machine_run", "web1", None, "refused", "machine")
 
 
 def test_a_tool_renamed_because_two_servers_have_it_is_the_same_tool(chat):
@@ -262,6 +262,15 @@ def test_a_program_that_names_no_machine_is_worked_from_here_only(chat):
     assert "names no other machine" in refused and "Settings -> Bug bounty" in refused
     here.programs.switch(here.row["id"], False)
     assert call(here, "machine_run", {"command": "ls", "on": "web1"}) == (None, "ok")
+
+
+def test_a_program_that_lets_nothing_through_stops_the_machines_too(chat):
+    here = chat(machines=[KALI])
+    here.programs.troubles[here.row["id"]] = 'its line "admin.*" cannot be read'  # as for a file edited by hand
+    refused, _result = call(here, "machine_run", {"command": "ls", "on": ["kali-vps", "web1"]})
+    row = here.desk.journal(here.row["id"]).view()["rows"][0]
+    assert "lets nothing through" in refused and (row["machine"], row["note"]) == ("kali-vps, web1", "machine")
+    assert call(here, "machine_job", {"id": "j12"}) == (None, "ok")  # what already ran may be read
 
 
 def test_the_list_of_the_users_machines_tells_an_id_from_a_name_that_was_taken_over(chat):
