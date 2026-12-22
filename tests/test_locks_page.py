@@ -90,7 +90,7 @@ def test_a_closed_project(page):  # noqa: F811
     page.locator('#lock-host').fill('git.home.lan')
     page.locator('[data-action="lock-host-add"]').click()
     expect(root.locator('.locks-host code')).to_have_text(['git.home.lan'])
-    expect(root).to_contain_text('0 B')
+    expect(root).to_contain_text('из папки ушло: 0 Б')
     page.locator('#locks-home').scroll_into_view_if_needed()
     shot(page, "project-light")
 
