@@ -86,7 +86,7 @@ def clean_step(raw) -> dict:
     step = {"id": _text(raw.get("id"), 12) or uuid.uuid4().hex[:8], "do": do, "url": url, "title": _line(raw.get("title"), 200),
             "effect": {**{key: _text(effect[key], 2000) for key in ("url", "title", "download", "sends") if effect.get(key)}, **({"opens": True} if effect.get("opens") else {})},
             "off": _text(raw.get("off"), 20), "careful": raw.get("careful") is True, "place": place,
-            **({"why": _line(raw["why"], 160)} if raw.get("why") else {}), **({"was": [_line(one, 80) for one in raw["was"][-5:]]} if isinstance(raw.get("was"), list) else {})}
+            **({"repair": _line(raw["repair"], 80)} if raw.get("repair") else {}), **({"why": _line(raw["why"], 160)} if raw.get("why") else {}), **({"was": [_line(one, 80) for one in raw["was"][-5:]]} if isinstance(raw.get("was"), list) else {})}
     if do == "key":
         step["key"] = raw.get("key") if raw.get("key") in {"Enter", "Escape"} else "Enter"
     if do == "check":
@@ -279,7 +279,7 @@ def pack(row) -> dict:
     """The file: the steps and nothing of this computer or its owner (pictures, folders, runs, which secret)."""
     steps = []
     for step in copy.deepcopy(live(row)):
-        for key in ("image", "n", "id", "off", "offer"):
+        for key in ("image", "n", "id", "off", "offer", "repair", "was", "why"):
             step.pop(key, None)
         value = step.get("value") or {}
         if value.get("kind") == "secret":

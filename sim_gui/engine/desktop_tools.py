@@ -150,6 +150,8 @@ class DesktopTools:
             # The user's own model: what suits this computer; a download asks on a card, with its size and folder.
             "own_models": {"read_only": True},
             "own_model_download": {"destructive": True},
+            # What the user showed once in the browser: the tool itself asks before it starts one (shown_tool.py).
+            "recorded_actions": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -530,6 +532,9 @@ class DesktopTools:
             additions.extend(self.library_tools(StructuredTool))
         if self.options.get("chat_model_tools"):
             additions.extend(self.model_tools(StructuredTool))
+        if self.options.get("chat_shown_tool"):
+            from sim_gui.engine.shown_tool import shown_tool
+            additions.append(shown_tool(self, StructuredTool))
 
         def start_session(task: str, title: str = "", folder: str = "") -> str:
             """Start a separate chat session that works on its own task, like handing work to a colleague.

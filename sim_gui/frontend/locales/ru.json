@@ -4784,5 +4784,7 @@
   "shownBadge": "действие",
   "shownTab": "Действие",
   "scheduleRepeat_monthly": "Каждый месяц",
-  "pointWhileRecording": "Идёт запись. Сначала останови её."
+  "pointWhileRecording": "Идёт запись. Сначала останови её.",
+  "shownRepair": "Агент предлагает: теперь это «{name}».",
+  "shownRepairNo": "Нет"
 }

@@ -61,6 +61,7 @@
 .shown-chip { display: inline-flex; align-items: center; gap: 5px; margin-block-start: 6px; margin-inline-end: 6px; padding: 3px 10px; min-height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: calc(11.5px * var(--text-scale, 1)); font-style: normal; text-align: start; }
 .shown-chip svg { width: 12px; height: 12px; }
 .shown-chip.warn { background: none; border: 1px solid currentColor; color: var(--warn); }
+.shown-repair { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-block-start: 8px; font-size: calc(12px * var(--text-scale, 1)); }
 .shown-value { display: flex; flex-wrap: wrap; gap: 7px; margin-block-start: 8px; }
 .shown-value .inline-select, .shown-value input { flex: 1 1 180px; max-width: 320px; }
 .shown-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 20px; }

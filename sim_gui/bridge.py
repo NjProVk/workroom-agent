@@ -2551,6 +2551,9 @@ class Bridge(QObject):
             session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
                 sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["chat_model_tools"] = session["own_model_tools"]
+        if "shown_tool" not in session:  # the same for the actions the user showed once, when there are any
+            session["shown_tool"] = self.shown.enabled() and bool(self.shown.rows) and sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+        current["chat_shown_tool"] = session["shown_tool"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -4739,6 +4742,9 @@ class Bridge(QObject):
             return
         if event["type"] in lock_desk.EVENTS:
             self.lock_desk.event(session, event)
+            return
+        if event["type"] == "shown":
+            self.shown.agent(session, event.get("payload") or {})
             return
         if event["type"] in {"own_models", "own_model_download"}:
             self.own_model.agent(session, event)

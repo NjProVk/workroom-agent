@@ -88,8 +88,10 @@ window.ShownPage = { create(host) {
   }
   function stepRow(step, editing) {
     const why = step.off ? step.why || t(OFF[step.off] || "shownOff_model") : "";
-    const chips = [step.risky ? `<em class="shown-chip warn">${icon("shield")}${escape(t("shownAlways"))}</em>` : "",
+    let chips = [step.risky ? `<em class="shown-chip warn">${icon("shield")}${escape(t("shownAlways"))}</em>` : "",
       editing && step.offer && !step.off ? `<button type="button" class="shown-chip" data-action="shown-offer" data-n="${step.n}">${escape(filled("shownOffer", { what: step.offered }))}</button>` : ""].join("");
+    if (!editing && step.repair) chips += `<span class="shown-repair">${escape(filled("shownRepair", { name: step.repair }))} <button type="button" class="btn small" data-action="shown-repair" data-n="${step.n}" data-yes="1">${escape(t("shownYes"))}</button>` +
+      `<button type="button" class="btn small" data-action="shown-repair" data-n="${step.n}" aria-label="${escape(`${t("shownRepairNo")} ${step.n}`)}">${escape(t("shownRepairNo"))}</button></span>`;
     const buttons = !editing ? "" : `<button type="button" class="icon-button small" data-action="shown-careful" data-n="${step.n}" aria-pressed="${!!step.careful}" title="${escape(t("shownCareful"))}" aria-label="${escape(`${t("shownCareful")} ${step.n}`)}">${icon("shield")}</button>` +
       `<button type="button" class="btn small" data-action="shown-off" data-n="${step.n}" aria-label="${escape(`${t(step.off ? "shownBringBack" : "shownPutAside")} ${step.n}`)}">${escape(t(step.off ? "shownBringBack" : "shownPutAside"))}</button>`;
     return `<li class="shown-step${step.off ? " off" : ""}"><b>${step.n}</b><div><p dir="auto">${escape(step.words)}</p>${why ? `<small>${escape(why)}</small>` : ""}${chips}${editing && !step.off ? values(step) : ""}</div><span class="shown-tools">${buttons}</span></li>`;
@@ -239,6 +241,7 @@ window.ShownPage = { create(host) {
       case "shown-edit": view.draft = structuredClone(row); draw(); break;
       case "shown-run": update(await call("run", { id, chat, data: Object.fromEntries(row.given.map((one) => [one.name, view.given[one.name] ?? one.text])) })); break;
       case "shown-stop": update(await call("stop", { id })); break;
+      case "shown-repair": update(await call("repair", { id, n: Number(data.n), yes: !!data.yes })); break;
       case "shown-trust": update(await call("trust", { id })); break;
       case "shown-export": await call("file", { id }); break;
       case "shown-answer": update(await call("answer", { id, value: data.value })); break;
