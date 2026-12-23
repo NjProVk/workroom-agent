@@ -29,8 +29,8 @@ async def world(line):
     return (await line.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": WORLD}))["executionContextId"]
 
 
-async def evaluate(line, name, *arguments, by_value=True):
-    call = f"{PROBE}.{name}({', '.join(map(json.dumps, arguments))})"
+async def evaluate(line, name, *arguments, by_value=True, probe=PROBE):
+    call = f"{probe}.{name}({', '.join(map(json.dumps, arguments))})"
     reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value})
     if "exceptionDetails" in reply:
         detail = reply["exceptionDetails"]

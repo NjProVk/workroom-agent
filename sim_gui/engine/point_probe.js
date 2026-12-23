@@ -358,5 +358,7 @@
       return el && { clip: clip(el), from };
     },
     scroll: (x, y) => scrollTo({ left: x, top: y, behavior: "instant" }),
+    // For what stands on this file (show_probe.js).
+    parts: { tidy, cut, inside, above, rect, seen, roots, role, name, words, editable, reference, told, under, reveal, clip, typed, RANDOM, PASSING },
   };
 })()
