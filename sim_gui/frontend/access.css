@@ -10,7 +10,8 @@
 }
 
 /* Targets: 24 by 24 to hit (WCAG 2.5.8), however small the picture on them ------------------------------------------- */
-.tab-close { width: 24px; height: 24px; margin-inline: -2px -4px; border-radius: 5px; }
+/* The cross ends where its tab does: past the edge, a row of tabs that fits would scroll. */
+.tab-close { flex: none; width: 24px; height: 24px; margin-inline: -3px 0; border-radius: 5px; }
 .topbar-project, .context-indicator, .tab-button { min-height: 24px; }
 .link-button[data-action="setting-reset"] { min-height: 24px; margin-block: -5px; }
 .settings-search { padding-block: 0; }
@@ -38,7 +39,7 @@
   :root[data-sidebar="end"] .split-pane:not(.hidden) ~ .details { inset-inline: 0 auto; box-shadow: 14px 0 32px rgba(15, 23, 42, 0.18); }
 }
 :root[data-split="start"] .workspace-body > .split-pane { order: -1; border-inline-start: 0; border-inline-end: 1px solid var(--line); }
-:root[data-tab-close="start"] .tab-close { order: -1; margin-inline: -4px -2px; }
+:root[data-tab-close="start"] .tab-close { order: -1; margin-inline: 0 -3px; }
 /* The one switch of the left-handed mode, when only some of the sides are turned. */
 .switch:indeterminate { background: color-mix(in srgb, var(--accent) 45%, var(--field-line)); }
 .switch:indeterminate:before { inset-inline-start: 9px; }

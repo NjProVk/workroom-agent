@@ -208,6 +208,25 @@ def test_small_targets_can_be_hit(page):  # noqa: F811
     assert size(page.locator('[data-action="setting-reset"]:visible').first)[1] >= 24 and size(page.locator("#settings-search"))[1] >= 24
 
 
+@pytest.mark.parametrize("side", ["end", "start"])
+def test_the_cross_of_a_tab_ends_where_the_tab_does(page, side):  # noqa: F811
+    """Larger than its picture, the cross stays in its tab: past the edge it made a row that fits scroll, with a thick bar
+    under the tabs, and where the row ends a part of the cross could not be hit."""
+    open_chat(page)
+    page.evaluate("""(side) => { const f = window.__fixture; f.settings.tab_close_side = side; f.send('settings', f.settings); f.session.subagents = {};
+      for (const name of ['v16-analysis', 'firestone-xml-combat-log']) f.session.subagents[name] = { id: name, name, status: 'completed', task: 'x', stats: {}, messages: [] };
+      f.emit(); }""", side)
+    row = page.locator("#agent-tabs")
+    expect(row.locator(".agent-tab")).to_have_count(2)
+    expect(page.locator("html")).to_have_attribute("data-tab-close", side)
+    assert row.evaluate("(node) => node.scrollWidth - node.clientWidth") == 0
+    for tab in row.locator(".agent-tab").all():
+        edge, cross, name = (part.bounding_box() for part in (tab, tab.locator(".tab-close"), tab.locator('[data-action="agent-tab"]')))
+        assert cross["width"] >= 24 and edge["x"] <= cross["x"] and cross["x"] + cross["width"] <= edge["x"] + edge["width"] + 0.01
+        # Nor over the name: each of the two takes its own clicks.
+        assert name["x"] + name["width"] <= cross["x"] + 0.01 if side == "end" else cross["x"] + cross["width"] <= name["x"] + 0.01
+
+
 # What the system asks for ------------------------------------------------------------------------------------------
 COLOR = """([selector, property, part]) => { const canvas = document.createElement('canvas').getContext('2d'); canvas.fillStyle = getComputedStyle(document.querySelector(selector), part || null)[property]; canvas.fillRect(0, 0, 1, 1);
   return '#' + [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join(''); }"""
