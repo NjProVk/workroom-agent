@@ -14103,12 +14103,13 @@ button.facts-head:hover {
 }
 .locks-add {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0;
 }
 .locks-add input,
 #lock-search {
-  flex: 1;
+  flex: 1 1 190px;
   min-height: 38px;
   min-width: 0;
   border: 1px solid var(--line);
