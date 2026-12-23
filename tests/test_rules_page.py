@@ -116,7 +116,9 @@ def test_a_servers_variables_are_typed_as_lines_or_pasted(page):  # noqa: F811
     raw.fill("KEY=1")
     page.locator('[data-action="mcp-save"]').click()
     page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'mcp_config' && row.args.action === 'save')")
-    assert sent(page, "mcp_config")[-1] == {"action": "save", "name": "github", "config": {
+    last = sent(page, "mcp_config")[-1]
+    assert set(last.pop("draft")) == {"permission_allow", "permission_ask", "permission_deny", "mcp_approvals", "mcp_enabled", "hooks"}
+    assert last == {"action": "save", "name": "github", "config": {
         "transport": "stdio", "command": "npx", "args": ["-y", "server-github"], "env": {"KEY": "1"}}}
     expect(page.locator('#mcp-config-editor')).not_to_have_attribute("open", "")
 
@@ -150,7 +152,26 @@ def test_a_server_that_cannot_be_brought_back_is_asked_about(page):  # noqa: F81
     # One of the app's own is only hidden: nothing to ask.
     page.locator('[data-action="mcp-remove"][data-name="filesystem"]').click()
     page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'mcp_config')")
-    assert sent(page, "mcp_config") == [{"action": "remove", "name": "filesystem"}]
+    assert [{key: row[key] for key in ("action", "name")} for row in sent(page, "mcp_config")] == [{"action": "remove", "name": "filesystem"}]
+
+
+def test_what_an_earlier_server_of_the_name_was_allowed_is_not_saved_again(page):  # noqa: F811
+    """The app drops it from the settings; the page holds a copy of them, and its Save must not bring it back."""
+    page.evaluate("""() => { const f = window.__fixture; Object.assign(f.settings, { mcp_approvals: [{ server: 'github', tool: '*', args: null }], permission_allow: ['mcp__github', 'run_command(ls*)'] });
+      f.send('settings', f.settings); const plain = f.catalog;
+      f.catalog = () => { const last = f.calls.at(-1), drop = last.method === 'mcp_config' && last.args.action === 'save';
+        return { ...plain(), ...(drop ? { permits: { mcp_approvals: [], permission_allow: ['run_command(ls*)'] } } : {}) }; }; }""")
+    opened(page, "mcp")
+    page.locator('#mcp-config-editor > summary').click()
+    page.locator('#mcp-name').fill("github")
+    page.locator('#mcp-command').fill("npx")
+    page.locator('[data-action="mcp-save"]').click()
+    page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'mcp_config' && row.args.action === 'save')")
+    assert sent(page, "mcp_config")[-1]["draft"]["permission_allow"] == ["mcp__github", "run_command(ls*)"]
+    page.locator('#save-settings').click()
+    page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'save_settings')")
+    saved = sent(page, "save_settings")[-1]
+    assert saved["mcp_approvals"] == [] and saved["permission_allow"] == ["run_command(ls*)"]
 
 
 # Settings -> Permissions ------------------------------------------------------------------------------------------

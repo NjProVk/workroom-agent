@@ -408,7 +408,8 @@ window.DesktopControls = (function desktopControls() {
     async function saveServer(page = () => {}) {
       try {
         const was = mcpForm.editing(), { name, config } = mcpForm.config(state.catalog.mcp.map(server => server.name));
-        const { renamed, ...catalog } = await rpc("mcp_config", { action: "save", name, config, ...(was && was !== name ? { was, draft: userRules.named() } : {}) });
+        const { renamed, permits, ...catalog } = await rpc("mcp_config", { action: "save", name, config, draft: userRules.named(), ...(was && was !== name ? { was } : {}) });
+        Object.assign(state.settingsDraft, permits);
         state.catalog = catalog;
         if (renamed) {
           userRules.renamed(was, name, renamed.draft);
@@ -750,7 +751,9 @@ window.DesktopControls = (function desktopControls() {
           if ((server?.own || server?.overridden) && !await ask({ title: t("mcpRemoveAsk").replace("{name}", data.name),
             text: t(server.own ? "mcpRemoveText" : "mcpRemoveChanged"), yes: t("promptDelete") })) return true;
           captureSettings();
-          state.catalog = await rpc("mcp_config", { action: action.replace("mcp-", ""), name: data.name });
+          const { permits, ...catalog } = await rpc("mcp_config", { action: action.replace("mcp-", ""), name: data.name, draft: userRules.named() });
+          state.catalog = catalog;
+          Object.assign(state.settingsDraft, permits);
           if (action === "mcp-remove") state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(server => server !== data.name);
           if (data.name === mcpForm.editing()) mcpForm.reset();
           redrawKept();
@@ -763,7 +766,9 @@ window.DesktopControls = (function desktopControls() {
         case "mcp-import": {
           captureSettings();
           try {
-            state.catalog = await rpc("mcp_import", { text: value("mcp-json") });
+            const { permits, ...catalog } = await rpc("mcp_import", { text: value("mcp-json"), draft: userRules.named() });
+            state.catalog = catalog;
+            Object.assign(state.settingsDraft, permits);
           } catch (error) {
             formWrong(error);
             return true;
