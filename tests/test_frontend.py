@@ -1887,7 +1887,7 @@ def test_the_context_is_shown_by_its_parts(page):
     frame.locator('.ctx-toggle[data-part="system_tools"]').click()
     expect(frame.locator('.ctx-list')).to_contain_text('run_command')
     frame.locator('.ctx-toggle[data-part="memory_files"]').click()
-    expect(frame.locator('.ctx-list').last).to_contain_text('Записная книжка')
+    expect(frame.locator('.ctx-list').last).to_contain_text('Заметки из памяти')
     click_until_called(page, frame.locator('[data-action="context_exact"]'),
                        "window.__fixture.calls.some((call) => call.method === 'context_breakdown' && call.args.exact)")
     calls = [call for call in page.evaluate("window.__fixture.calls") if call["method"] == "context_breakdown"]
