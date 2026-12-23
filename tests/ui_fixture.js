@@ -52,6 +52,7 @@
     script_guard_way: "auto",
     compact_through_cache: false,
     point_edit: true,
+    show_once: true,
     custom_commands: [],
     secret_mask: "off",
     secret_mask_words: "",
@@ -831,6 +832,9 @@
             chars_removed: 112,
           };
           break;
+        case "shown":
+          result = { actions: [], secrets: [] };
+          break;
         case "browser_start":
           result = session;
           break;
@@ -1320,15 +1324,14 @@
           result = true;
       }
       // A test's own answer: { result } instead of the one above, { error }, { delay } in milliseconds.
+      // Or a promise of one: from the app's own code, which a test has exposed to the page.
+      const tell = (own) => setTimeout(() => {
+        const answer = JSON.stringify({ id, result: own.error ? null : "result" in own ? own.result : result, error: own.error || null });
+        for (const callback of callbacks.response) callback(answer);
+      }, own.delay || 0);
       const own = window.__fixtureReply?.(method, args) || {};
-      if ("result" in own) result = own.result;
-      setTimeout(
-        () =>
-          callbacks.response.forEach((callback) =>
-            callback(JSON.stringify({ id, result: own.error ? null : result, error: own.error || null })),
-          ),
-        own.delay || 0,
-      );
+      if (own.then) own.then((later) => tell(later || {}));
+      else tell(own);
     },
   };
   window.__fixture.catalog = () => ({

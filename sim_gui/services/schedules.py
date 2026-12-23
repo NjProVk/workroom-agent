@@ -76,9 +76,9 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
                 raise Wrong(f"{name}: choose at least one day", "wrongTaskDays", **place, field="day")
             item["days"] = days
         if repeat == "monthly":
-            day = str(row.get("day") or "")
+            day = str(row.get("day") or 1)
             if not day.isdigit() or not 1 <= int(day) <= 31:
-                raise Wrong(f"{name}: a day of the month, 1 to 31", "wrongNumber", **place, field="day_of_month", low=1, high=31)
+                raise Wrong(f"{name}: a day of the month, 1 to 31", "wrongNumber", **place, field="month_day", low=1, high=31)
             item["day"] = int(day)
         if repeat == "interval":
             try:

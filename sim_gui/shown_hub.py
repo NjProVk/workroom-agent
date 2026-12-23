@@ -126,7 +126,7 @@ class ShownHub(QObject):
         return told
 
     def listing(self) -> dict:
-        return {"actions": [self.view(row) for row in self.rows]}
+        return {"actions": [self.view(row) for row in self.rows], "secrets": [{"id": row["id"], "name": row["name"]} for row in self.bridge.lock_desk.secret_desk.rows]}
 
     def next_time(self, row) -> str:
         plan = row["schedule"]
@@ -412,7 +412,7 @@ class Run(threading.Thread):
 
     def view(self) -> dict:
         question = self.question
-        return {"step": self.at, "began": self.began.isoformat(), "by": self.by,
+        return {"step": self.at, "began": self.began.isoformat(), "by": self.by, "chat": self.chat,
                 **({"asks": {key: question.get(key) for key in ("id", "message", "options", "picture", "on_page", "secret")}} if question else {})}
 
     def end(self, why):
