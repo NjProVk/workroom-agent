@@ -220,16 +220,18 @@
     return el && whole(el);
   }
   const here = () => ({ url: location.href, title: tidy(document.title).slice(0, 200) });
-  /* How far over it and under it the next words are, as shares of the window: a name put there covers none. */
+  /* How far from it the next words are, over, under, to the left and to the right, as shares of the window: what is
+     drawn beside the element (its number, its name) covers none of them. */
   function room(el, far = 90) {
     const { x, y, width, height } = el.getBoundingClientRect(), doc = el.ownerDocument;
     const read = (left, top) => [...(doc.elementFromPoint(left, top)?.childNodes || [])].some((node) => node.nodeType === 3 && node.data.trim());
-    const until = (side) => {
-      for (let gap = 4; gap < far; gap += 7)
-        if ([2, 60, 120].some((dx) => read(x + Math.min(dx, width + 40), side < 0 ? y - gap : y + height + gap))) return gap;
+    const until = (spots) => {
+      for (let gap = 4; gap < far; gap += 7) if (spots(gap).some(([left, top]) => read(left, top))) return gap;
       return far;
     };
-    return [until(-1) / innerHeight, until(1) / innerHeight];
+    const along = [2, 60, 120].map((dx) => x + Math.min(dx, width + 40)), middle = y + height / 2;
+    return [until((gap) => along.map((left) => [left, y - gap])) / innerHeight, until((gap) => along.map((left) => [left, y + height + gap])) / innerHeight,
+            until((gap) => [[x - gap, middle]]) / innerWidth, until((gap) => [[x + width + gap, middle]]) / innerWidth];
   }
   const told = (el) => (el ? { ...reference(el), ...here(), room: room(el) } : null);
   function beside(el, way) {

@@ -139,13 +139,14 @@ window.PointMode = { create(host) {
       const left = Math.max(0, box[0] * width), top = Math.max(0, box[1] * height);
       Object.assign(node.style, { left: left + "px", top: top + "px", width: Math.min(width, (box[0] + box[2]) * width) - left + "px",
         height: Math.min(height, (box[1] + box[3]) * height) - top + "px" });
-      // The number stands outside, before the element or after it; with no room there, in the corner where a line ends.
-      const before = left, after = width - (box[0] + box[2]) * width, [start, end] = Way.rtl() ? [after, before] : [before, after];
-      node.classList.toggle("after", start < 28 && end >= 28);
-      node.classList.toggle("within", start < 28 && end < 28);
-      // The name stands over the element, or under it when it would cover words there and there is more room below.
-      const [over, under] = (node._item?.room || [1, 1]).map((share) => share * height), below = height - (box[1] + box[3]) * height;
-      node.classList.toggle("below", top < 26 || (over < 26 && under > over && below > 26));
+      // How much room there is on each side, up to the next words or the edge of the picture.
+      const words = node._item?.room || [1, 1, 1, 1], edge = [top, height - (box[1] + box[3]) * height, left, width - (box[0] + box[2]) * width];
+      const [over, under, before, after] = edge.map((space, side) => Math.min(space, words[side] * (side < 2 ? height : width)));
+      const [start, end] = Way.rtl() ? [after, before] : [before, after];
+      // The number stands outside where nothing is written; with no such place, in the corner where a line ends.
+      node.dataset.at = start >= 27 ? "start" : end >= 27 ? "end" : over >= 25 ? "over" : under >= 25 ? "under" : "corner";
+      // The name stands over the element, or under it when there is more room.
+      node.classList.toggle("below", over < 26 && under > over);
     }
     /* The layer lies exactly over the picture, whatever size the panel has. */
     function place() {
