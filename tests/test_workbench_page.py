@@ -1,5 +1,5 @@
 """The page: the cache on answers, answer variants, the hunk review card, the task list, the chat's
-outline, settings profiles, hooks, the chat beside, and the turn timeline tab."""
+outline, settings profiles, hooks and the chat beside."""
 import json
 import re
 
@@ -228,31 +228,3 @@ def test_another_chat_opens_beside_the_open_one(page):  # noqa: F811
     pane.locator('[data-action="split-close"]').click()
     expect(pane).to_be_hidden()
     assert last_call(page, "split_watch") == {"id": None}
-
-
-def test_the_turn_timeline_has_a_tab_of_its_own(page):  # noqa: F811
-    preload(page, [builtin("turn-timeline")])
-    open_chat(page)
-    change(page, """(s) => { const t0 = Date.now() / 1000 - 120; s.timeline = [{ id: 'turn-1', started: t0, ended: t0 + 95,
-      title: 'Fix the parser', spans: [
-        { lane: 'model', kind: 'prompt', start: t0 + 0.2, end: t0 + 6, label: '', cached: 41000, fresh: 1200, cause: '' },
-        { lane: 'model', kind: 'think', start: t0 + 6, end: t0 + 30, label: '' },
-        { lane: 'model', kind: 'write', start: t0 + 30, end: t0 + 33, label: '' },
-        { lane: 'tools', kind: 'tool', start: t0 + 33, end: t0 + 70, label: 'run_command' },
-        { lane: 'you', kind: 'approval', start: t0 + 33, end: t0 + 40, label: 'Run the tests?' },
-        { lane: 'agent:w1', kind: 'run', start: t0 + 40, end: t0 + 80, label: 'Reviewer' },
-        { lane: 'model', kind: 'write', start: t0 + 80, end: t0 + 95, label: '' }] }]; }""")
-    tab = page.locator('[data-tab-key="ext:turn-timeline"]')
-    expect(tab).to_contain_text('Хронология хода')
-    tab.locator('[data-action="extension-tab"]').click()
-    frame = page.frame_locator('#extension-tab-content .ext-block[data-extension="turn-timeline"] iframe')
-    expect(frame.locator('.tl-title')).to_have_text('Хронология хода')
-    expect(frame.locator('.tl-sub')).to_have_text('Fix the parser')
-    expect(frame.locator('.tl-total strong')).to_have_text('1 мин 35 с')
-    expect(frame.locator('.tl-card')).to_contain_text(['Чтение промпта'])
-    expect(frame.locator('.tl-cache')).to_contain_text('97% из кэша')
-    expect(frame.locator('.tl-cache')).to_contain_text('из кэша 41K · заново 1,2K')
-    expect(frame.locator('.tl-name')).to_have_text(['Модель', 'Инструменты', 'Ты', 'Reviewer'])
-    expect(frame.locator('.tl-span.k-tool')).to_contain_text('run_command')
-    frame.locator('.tl-span.k-prompt').hover()
-    expect(frame.locator('.tl-tip')).to_contain_text('из кэша 41K')

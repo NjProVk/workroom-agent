@@ -178,11 +178,11 @@ one, hunk by hunk, or for the whole session.
 
 ### Where did the time go?
 
-The turn timeline lays one turn out on a time axis: reading the prompt, reasoning, writing, each tool,
-the time it waited for you, and each subagent on its own lane — with the share of the prompt the server
-took from its cache.
+The turn timeline says it in words first: what the turn waited for the longest, and which step took the
+most. Then it shows the turn over time, a strip for the agent and one for each subagent, down to a single
+step when you zoom in, with the share of the prompts the server took from its cache.
 
-![The turn timeline: prompt reading, reasoning, tools and approvals on one axis](docs/media/timeline.png)
+![The turn timeline: the longest wait in words, the shares of the time, and the agent's and subagents' strips](docs/media/timeline.png)
 
 ### Make it look like yours
 

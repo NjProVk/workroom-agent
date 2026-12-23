@@ -9,6 +9,7 @@ one span ("steps") that says how much of it went on what.
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 import uuid
@@ -17,6 +18,7 @@ SPANS = 600  # more than this, and the short steps of the turn's beginning are f
 FOLDED = 400  # to about this many
 NEWEST = 150  # the steps that are never folded yet
 SHORT = {"prompt", "think", "write", "tool", "queue", "slot", "steps"}
+CODE = re.compile(r"(?:code|status|HTTP)[: ]+([45]\d\d)\b", re.I)  # in what a server's refusal says
 
 
 def folded(spans, started, now):
@@ -175,8 +177,9 @@ class TurnTimeline:
         """The server refused a request, and the app waits before it asks again (turn_support.retry_notice)."""
         wait = (notice.get("params") or {}).get("wait")
         if wait:
-            now = time.time()
-            self.add({"lane": self.lane(agent), "kind": "retry", "start": now, "end": now + float(wait), "label": ""})
+            now, code = time.time(), CODE.search(str(notice.get("detail") or ""))
+            label = code.group(1) if code else "429" if notice.get("key") == "modelRetryLimit" else ""
+            self.add({"lane": self.lane(agent), "kind": "retry", "start": now, "end": now + float(wait), "label": label})
 
     def waiting(self, kind, start, end, label=""):
         """The user was waited for: an approval card or a question."""

@@ -112,11 +112,12 @@ def test_the_pause_before_asking_again_is_named_and_ends_with_the_turn():
     from sim_gui.engine.turn_support import retry_notice
     made, sent = line()
     made.retry(retry_notice({"reason": "rate_limit", "wait": 20, "attempt": 1, "attempts": 4}))
-    made.retry(retry_notice({"reason": "busy", "wait": 5, "attempt": 1, "attempts": 4}), agent="a1")
+    made.retry(retry_notice({"reason": "busy", "wait": 5, "attempt": 1, "attempts": 4, "detail": "Error code: 503 - overloaded, 512 waiting"}), agent="a1")
+    made.retry(retry_notice({"reason": "unreachable", "wait": 2, "attempt": 1, "attempts": 3, "detail": "All connection attempts failed"}), agent="a2")
     made.retry(retry_notice({"reason": "rate_limit", "long": True, "until": "13:00"}))  # no pause: the turn ends here
-    first, second = shown(made, sent)
-    assert (first["lane"], first["kind"], round(first["end"] - first["start"])) == ("model", "retry", 20)
-    assert (second["lane"], round(second["end"] - second["start"])) == ("agent:a1", 5)
+    first, second, third = shown(made, sent)
+    assert (first["lane"], first["kind"], first["label"], round(first["end"] - first["start"])) == ("model", "retry", "429", 20)
+    assert (second["lane"], second["label"], round(second["end"] - second["start"])) == ("agent:a1", "503", 5) and third["label"] == ""
     made.end()  # stopped by the user in the middle of the pause
     assert all(span["end"] <= sent[-1]["ended"] for span in sent[-1]["spans"])
 

@@ -169,6 +169,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The variables and headers of an MCP server are lines of a name and a value, the values hidden. A line
   `NAME=value`, several of them or JSON can be pasted, and a saved value never comes to the page. A server that
   did not start says what to check, and one that cannot be brought back is removed only after a question.
+- The turn timeline is new. It says in words what the turn waited for the longest, counts every second once, so
+  that the shares make 100%, and shows the agent and each subagent on a strip of their own. Short steps are drawn
+  together as waves instead of a bar code, and a click zooms in until each has its name. A long wait for the user
+  is shortened, the longest steps and the losses of the server's cache are listed, and the turns of the chat are
+  chosen by their question. The pause after a server's refusal is named.
 - The permission mode “Plan” is called “View only” and the switch in the Mode menu “Plan first”, so they are not
   taken for one another. The subagents' panel has the same name everywhere.
 - New skills go to the main folder. Where to install is under “Advanced”, and a choice made before stays.
@@ -191,6 +196,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   script chosen for a hook is written with its whole path, so another project's file of that name is never run.
 - Rules and hooks for a tool of an MCP server name it by the server (`mcp__server__tool`) and hold whatever other
   servers call theirs.
+- The turn's timeline wrote down each request to the model twice, the second time as if reading the prompt had
+  taken all of it, so “Reading the prompt” and the number of requests were far too high. The tab reads turns
+  recorded so far without the doubles.
+- A turn of more than 600 steps lost its beginning on the timeline, and that time was called “other”. Now the
+  short steps of the beginning are kept together; for older turns the tab says what was not recorded.
 - The turn's timeline showed the reading of the prompt too short with OpenRouter: the server's signs of life were taken for
   the beginning of the answer.
 - The card of the changed files kept its words in a narrow column, with the button over them, beside a second

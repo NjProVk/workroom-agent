@@ -1,7 +1,7 @@
 {
   "name": "Turn timeline",
-  "version": "1.0",
-  "description": "What each turn's time went on: waiting for the model, reading the prompt (and how much came from the server's cache), reasoning, writing, tools, waiting for you, and each subagent.",
+  "version": "2.0",
+  "description": "Where each turn's time went: what was waited for the longest, what the agent and its subagents did one after another, which steps were the longest, and whether the server kept its cache.",
   "place": "tab",
   "data": [
     "timeline",
