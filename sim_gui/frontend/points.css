@@ -22,10 +22,10 @@
 .point-mark.open { box-shadow: 0 0 0 1px #ffffffb3, 0 0 0 3px var(--accent), 0 0 0 4px #0000002e; }
 .point-hover[hidden], .point-mark[hidden] { display: none; }
 .point-hover bdi { position: absolute; inset-block-end: calc(100% + 4px); inset-inline-start: -3px; max-width: 320px; padding: 3px 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: calc(11px * var(--text-scale, 1)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.point-hover.high bdi { inset-block: calc(100% + 4px) auto; }
-.point-mark .point-number { position: absolute; inset-block-start: -9px; inset-inline-start: -9px; min-width: 22px; height: 22px; border-radius: 11px; border: 2px solid #fff; pointer-events: auto; cursor: pointer; }
-.point-mark.high .point-number { inset-block-start: 2px; }
-.point-mark.small .point-number { inset-block-start: calc(50% - 11px); inset-inline-start: -28px; }
+.point-hover.below bdi { inset-block: calc(100% + 4px) auto; }
+.point-mark .point-number { position: absolute; inset-block-start: min(0px, 50% - 11px); inset-inline-start: -28px; min-width: 22px; height: 22px; border-radius: 11px; border: 2px solid #fff; pointer-events: auto; cursor: pointer; }
+.point-mark.after .point-number { inset-inline: auto -28px; }
+.point-mark.within .point-number { inset-block-start: 2px; inset-inline: auto 2px; }
 .point-mark .point-number:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* What to change here */

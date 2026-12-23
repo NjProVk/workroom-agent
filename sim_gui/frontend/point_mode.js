@@ -130,8 +130,13 @@ window.PointMode = { create(host) {
       const left = Math.max(0, box[0] * width), top = Math.max(0, box[1] * height);
       Object.assign(node.style, { left: left + "px", top: top + "px", width: Math.min(width, (box[0] + box[2]) * width) - left + "px",
         height: Math.min(height, (box[1] + box[3]) * height) - top + "px" });
-      node.classList.toggle("high", top < 24); // no room for a name over it
-      node.classList.toggle("small", (box[2] * width < 70 || box[3] * height < 34) && left > 28); // its number would cover it
+      // The number stands outside, before the element or after it; with no room there, in the corner where a line ends.
+      const before = left, after = width - (box[0] + box[2]) * width, [start, end] = Way.rtl() ? [after, before] : [before, after];
+      node.classList.toggle("after", start < 28 && end >= 28);
+      node.classList.toggle("within", start < 28 && end < 28);
+      // The name stands over the element, or under it when it would cover words there and there is more room below.
+      const [over, under] = (node._item?.room || [1, 1]).map((share) => share * height), below = height - (box[1] + box[3]) * height;
+      node.classList.toggle("below", top < 26 || (over < 26 && under > over && below > 26));
     }
     /* The layer lies exactly over the picture, whatever size the panel has. */
     function place() {
@@ -140,6 +145,7 @@ window.PointMode = { create(host) {
       Object.assign(layer.style, { left: image.offsetLeft + "px", top: image.offsetTop + "px", width: image.offsetWidth + "px", height: image.offsetHeight + "px" });
       for (const node of layer.querySelectorAll(".point-mark")) put(node, boxOf(node._item));
       const shown = layer.querySelector(".point-hover");
+      shown._item = hover;
       if (hover) shown.firstChild.textContent = points.named(hover);
       // The one being written about is outlined already, and its name stands over the field.
       put(shown, hover && !editor?._mark.items.some((item) => item.path === hover.path) && boxOf(hover));

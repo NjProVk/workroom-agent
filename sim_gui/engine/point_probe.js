@@ -220,7 +220,18 @@
     return el && whole(el);
   }
   const here = () => ({ url: location.href, title: tidy(document.title).slice(0, 200) });
-  const told = (el) => (el ? { ...reference(el), ...here() } : null);
+  /* How far over it and under it the next words are, as shares of the window: a name put there covers none. */
+  function room(el, far = 90) {
+    const { x, y, width, height } = el.getBoundingClientRect(), doc = el.ownerDocument;
+    const read = (left, top) => [...(doc.elementFromPoint(left, top)?.childNodes || [])].some((node) => node.nodeType === 3 && node.data.trim());
+    const until = (side) => {
+      for (let gap = 4; gap < far; gap += 7)
+        if ([2, 60, 120].some((dx) => read(x + Math.min(dx, width + 40), side < 0 ? y - gap : y + height + gap))) return gap;
+      return far;
+    };
+    return [until(-1) / innerHeight, until(1) / innerHeight];
+  }
+  const told = (el) => (el ? { ...reference(el), ...here(), room: room(el) } : null);
   function beside(el, way) {
     if (way === "up") {
       for (let node = above(el); node && node !== document.documentElement; node = above(node))

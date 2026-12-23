@@ -113,6 +113,8 @@ def test_a_place_is_named_the_way_it_is_seen(site):
     left, top, width, height = button["box"]
     assert 0 < left < 1 and 0 < top < 1 and 0 < width < 1 and 0 < height < 1
     assert ask(site, "point_step", place=button, way="down")["tag"] == "span"  # and the way into it is there
+    # The heading stands right over it: a name put there would cover it.
+    assert 0 < button["room"][0] < 0.05
     heading = at(site, "document.querySelector('h1')")
     assert (heading["role"], heading["name"]) == ("heading", "Coffee that waits")
     mail = at(site, "document.querySelector('#mail')")

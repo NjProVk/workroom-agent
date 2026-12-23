@@ -89,6 +89,9 @@ def test_a_place_is_named_marked_and_told_about(page):  # noqa: F811
     chip = page.locator("#attachments .point-chip")
     expect(chip).to_have_count(1)
     expect(chip).to_contain_text("кнопка «Заказать»")
+    # Its number stands outside of it, over none of its letters.
+    number, box = page.locator(".point-mark .point-number").bounding_box(), page.locator(".point-mark").bounding_box()
+    assert number["x"] + number["width"] <= box["x"] or number["x"] >= box["x"] + box["width"]
     # The mark lies on the button, and a click on its number opens it again.
     mark, layer = page.locator(".point-mark").bounding_box(), page.locator(LAYER).bounding_box()
     middle = spot(page, ".cta")
