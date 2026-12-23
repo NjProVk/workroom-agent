@@ -23,6 +23,8 @@ window.WatchersPage = (function watchersPage() {
     const mine = (id) => id.replace(/[^\w-]/g, "");
     const kindIcon = (kind) => icon(KINDS[kind] || "eye");
     const value = (text) => (/^-?\d+(\.\d+)?$/.test(text || "") ? Number(text).toLocaleString(language(), { maximumFractionDigits: 10 }) : text || "");
+    /* The same for a watcher: of an address, whether it answered, not only how fast. */
+    const saw = (row, last, down) => (row.source.kind === "alive" ? Way.dots(t(down ? "watchDown" : "watchUpNow"), last) : value(last));
     const button = (action, ic, label, more = "", quiet = "") => `<button class="btn${quiet}" data-action="${action}" ${more}>${icon(ic)}${escape(t(label))}</button>`;
     const small = (action, ic, label, more = "") => `<button class="icon-button small" data-action="${action}" ${more} title="${escape(label)}" aria-label="${escape(label)}">${icon(ic)}</button>`;
 
@@ -135,9 +137,9 @@ window.WatchersPage = (function watchersPage() {
     /* What it saw last and what it waits for. */
     function now(row) {
       if (row.state.trouble) return Way.text(row.state.why);
-      const said = Way.text(row.said.when);
-      if (!row.state.started) return said;
-      return row.state.last ? Way.dots(filled("watchNowIs", { value: value(row.state.last) }), said) : said;
+      const said = Way.text(row.said.waits);
+      const last = row.state.started && (row.state.last || row.source.kind === "alive") ? saw(row, row.state.last, row.state.down) : "";
+      return Way.dots(last && filled("watchNowIs", { value: last }), said);
     }
     function line(row) {
       const unseen = row.state.unseen ? `<i class="watch-dot" aria-hidden="true"></i><span class="sr-only">${escape(t("watchUnseen"))}</span>` : "";
@@ -154,7 +156,7 @@ window.WatchersPage = (function watchersPage() {
       const facts = [["watchFactWhen", row.said.when], ["watchFactDo", row.said.do], ["watchFactOften", Way.dots(row.said.every, hours)], ["watchFactMost", Way.dots(...limits)]];
       return `<header class="watch-head"><h3 id="watch-title" tabindex="-1"><bdi>${escape(row.name)}</bdi></h3><div class="watch-actions">` +
         button("watch-look", "refresh", "watchCheckNow", `${id} id="watch-look"${row.state.looking ? " disabled" : ""}`) +
-        button(row.paused ? "watch-resume" : "watch-pause", row.paused ? "restore" : "clock", row.paused ? "watchResume" : "watchPause", `${id} id="watch-pause"`) +
+        button(row.paused ? "watch-resume" : "watch-pause", row.paused ? "play" : "pause", row.paused ? "watchResume" : "watchPause", `${id} id="watch-pause"`) +
         button("watch-edit", "edit", "watchEdit", `${id} id="watch-edit"`) + small("watch-remove", "trash", t("watchRemove"), id) + `</div></header>` +
         (row.state.trouble ? `<div class="watch-trouble" role="status">${icon("alert")}<div><strong>${escape(Way.text(row.state.why))}</strong><small>${escape(filled("watchTroubleSince", { time: moment(row.state.trouble.since) }))}</small></div></div>` : "") +
         sees(row) + `<dl class="watch-facts">${facts.filter(([, said]) => said).map(([key, said]) => `<div><dt>${escape(t(key))}</dt><dd>${escape(Way.text(said))}</dd></div>`).join("")}</dl>` +
@@ -162,9 +164,9 @@ window.WatchersPage = (function watchersPage() {
     }
     /* What it looks at, and what stands there now. */
     function sees(row) {
-      const last = value(row.state.last), number = last && last.length < 24 && row.source.kind !== "feed" && row.source.kind !== "folder";
-      return `<div class="watch-sees"><div class="watch-seen${number ? " large" : ""}"><small>${escape(t(row.state.started ? "watchSeenNow" : "watchNotYet"))}</small>` +
-        `<strong>${escape(row.source.kind === "alive" && row.state.started && !row.state.last ? t("watchDown") : last || "—")}</strong>` +
+      const last = row.state.started ? saw(row, row.state.last, row.state.down) : "", number = last && last.length < 24 && row.source.kind !== "feed" && row.source.kind !== "folder";
+      return `<div class="watch-sees"><div class="watch-seen${number ? " large" : ""}"><small>${escape(t(!row.state.started ? "watchNotYet" : row.state.trouble ? "watchSeenLast" : "watchSeenNow"))}</small>` +
+        `<strong>${escape(last || "—")}</strong>` +
         (row.state.at ? `<small>${escape(moment(row.state.at))}</small>` : "") + `</div><div class="watch-where"><span>${escape(row.said.kind)}</span><code dir="ltr">${escape(row.said.source)}</code>` +
         `<p>${escape(t(row.judge.on ? "watchWithModel" : "watchPlainCode"))}</p>` +
         (row.state.holds.length && !row.paused ? `<p class="watch-holds">${escape(t("watchHoldsNow"))}</p>` : "") + `</div></div>`;
@@ -174,20 +176,20 @@ window.WatchersPage = (function watchersPage() {
     function journal(row) {
       const rows = [...view.journal].reverse(), shown = view.all ? rows : rows.slice(0, SHOWN);
       if (!rows.length) return `<p class="watch-none">${escape(t(row.paused ? "watchNoneYetPaused" : "watchNoneYet"))}</p>`;
-      return `<ol class="watch-journal">${shown.map(entry).join("")}</ol>` +
+      return `<ol class="watch-journal">${shown.map((one) => entry(row, one)).join("")}</ol>` +
         (rows.length > shown.length ? `<button class="btn small" data-action="watch-all" id="watch-all">${escape(filled("watchShowAll", { n: rows.length }))}</button>` : "");
     }
-    function entry(one) {
-      const [text, more] = said(one);
+    function entry(row, one) {
+      const [text, more] = said(row, one);
       const sort = one.kind === "event" ? "event" : ["trouble", "stepFailed"].includes(one.kind) ? "bad" : one.kind === "gap" ? "gap" : "";
       const time = one.count > 1 && one.until ? Way.along(moment(one.at), day(one.at) === day(one.until) ? clock(one.until) : moment(one.until)) : moment(one.at);
       return `<li class="${sort}"><time>${escape(time)}</time><i aria-hidden="true"></i><div><p>${text}</p>${more || ""}</div></li>`;
     }
-    function said(one) {
+    function said(row, one) {
       const text = (key, values) => escape(filled(key, values || {}));
       switch (one.kind) {
-        case "start": return [text("watchLine_start", { value: value(one.to) || "—" }), one.holds?.length ? `<small>${text("watchHoldsNow")}</small>` : ""];
-        case "same": return [(one.to ? text("watchLine_same", { value: value(one.to) }) : text("watchLine_nothing")) + (one.count > 1 ? ` <small>${escape(plural("watchTimes", one.count))}</small>` : "")];
+        case "start": return [text("watchLine_start", { value: saw(row, one.to, one.down) || "—" }), one.holds?.length ? `<small>${text("watchHoldsNow")}</small>` : ""];
+        case "same": return [(one.to || one.down ? text("watchLine_same", { value: saw(row, one.to, one.down) }) : text("watchLine_nothing")) + (one.count > 1 ? ` <small>${escape(plural("watchTimes", one.count))}</small>` : "")];
         case "event": return [happened(one), did(one)];
         case "trouble": return [text("watchTrouble_" + one.why, { detail: one.text || "" }) + (one.count > 1 ? ` <small>${escape(plural("watchTimes", one.count))}</small>` : "")];
         case "gap": return [text("watchGap_" + one.why, span(one.at, one.until))];
@@ -323,7 +325,7 @@ window.WatchersPage = (function watchersPage() {
       const count = one.do.length;
       const rows = one.do.map((row, index) => `<li class="watch-do"><span class="watch-tile">${icon(STEPS[row.do])}</span><div class="watch-do-main"><strong>${escape(t("watchStep_" + row.do))}</strong>${doing[row.do]?.(row, index) || ""}</div>` +
         `<span class="watch-do-moves">` + (count > 1 ? small("watch-do-up", "arrow-up", filled("watchUpStep", { n: index + 1 }), `data-index="${index}" id="watch-do-up-${index}"${index ? "" : " disabled"}`) +
-          small("watch-do-down", "chevron-down", filled("watchDownStep", { n: index + 1 }), `data-index="${index}" id="watch-do-down-${index}"${index < count - 1 ? "" : " disabled"}`) +
+          small("watch-do-down", "arrow-down", filled("watchDownStep", { n: index + 1 }), `data-index="${index}" id="watch-do-down-${index}"${index < count - 1 ? "" : " disabled"}`) +
           small("watch-do-remove", "close", filled("watchRemoveStep", { n: index + 1 }), `data-index="${index}"`) : "") + `</span></li>`).join("");
       return `<ol class="watch-steps" data-watch-field="do">${rows}</ol><div class="watch-adds" role="group" aria-label="${escape(t("watchStepAdd"))}">${Object.keys(STEPS).filter((name) => name !== "app" || !one.do.some((row) => row.do === "app")).map((name) =>
         `<button type="button" class="watch-add" data-action="watch-do-add" data-do="${name}">${icon("plus")}${escape(t("watchStep_" + name))}</button>`).join("")}</div>`;
@@ -333,7 +335,7 @@ window.WatchersPage = (function watchersPage() {
       app: () => `<small>${escape(t("watchStepHelp_app"))}</small>`,
       channel: (row, index) => `<div class="watch-two">` + select(`do-${index}`, `do.${index}.to`, [["", t("watchAllChannels")], ...(view.options?.channels || []).map((one) => [one.id, one.name]), ...(row.to && !(view.options?.channels || []).some((one) => one.id === row.to) ? [[row.to, t("watchChannelGone")]] : [])], row.to || "", t("watchStep_channel")) +
         select(`do-${index}-after`, `do.${index}.after`, [0, 5, 15, 30, 60, 180].concat([0, 5, 15, 30, 60, 180].includes(Number(row.after || 0)) ? [] : [Number(row.after)]).map((minutes) => [minutes, minutes ? filled("watchIfNotSeen", { n: minutes }) : t("watchRightAway")]), row.after || 0, t("watchWhenTell")) + `</div>` +
-        (view.options?.channels.length ? "" : `<small>${escape(t("watchNoChannel"))} <button type="button" class="link-button" data-action="watch-channels">${escape(t("watchOpenChannels"))}</button></small>`),
+        (row.to ? "" : `<small>${escape(t("watchAllChannelsHelp"))}</small>`) + (view.options?.channels.length ? "" : `<small>${escape(t("watchNoChannel"))} <button type="button" class="link-button" data-action="watch-channels">${escape(t("watchOpenChannels"))}</button></small>`),
       agent: (row, index) => `<textarea id="watch-do-${index}" data-watch="do.${index}.task" rows="3" aria-label="${escape(t("watchStep_agent"))}" placeholder="${escape(t("watchTaskHint"))}">${escape(row.task || "")}</textarea>` +
         `<div class="watch-two">` + field(`do-${index}-folder`, t("watchTaskFolder"), select(`do-${index}-folder`, `do.${index}.folder`, [["", t("temporaryFolder")], ...folders(row.folder)], row.folder || "")) +
         field(`do-${index}-mode`, t("permissions"), select(`do-${index}-mode`, `do.${index}.permission_mode`, [["default", t("askPermission")], ["plan", t("lookOnly")], ["acceptEdits", t("acceptEdits")], ["bypassPermissions", t("bypass")]], row.permission_mode || "default")) + `</div>` +
@@ -346,7 +348,7 @@ window.WatchersPage = (function watchersPage() {
     /* How often, the quiet hours, the day's limits. */
     function further(one) {
       const low = view.options?.fastest?.[one.source.kind] ?? 5, rows = [...new Set([...EVERY, Number(one.every)])].filter((minutes) => minutes >= low).sort((a, b) => a - b);
-      const often = (minutes) => (minutes % 1440 === 0 ? filled("watchEveryDays", { n: minutes / 1440 }) : minutes % 60 === 0 ? filled("watchEveryHours", { n: minutes / 60 }) : filled("watchEveryMinutes", { n: minutes }));
+      const often = (minutes) => (minutes === 60 ? t("watchEveryHour") : minutes === 1440 ? t("watchEveryDay") : minutes % 1440 === 0 ? filled("watchEveryDays", { n: minutes / 1440 }) : minutes % 60 === 0 ? filled("watchEveryHours", { n: minutes / 60 }) : filled("watchEveryMinutes", { n: minutes }));
       const atOnce = one.source.kind === "folder" ? `<p class="watch-help">${escape(t("watchFolderOnce"))}</p>` : field("every", t("watchFactOften"), select("every", "every", rows.map((minutes) => [minutes, often(minutes)]), Math.max(low, one.every)));
       return `<section class="watch-step watch-further"><h4>${escape(t("watchFurther"))}</h4>${atOnce}` + check("quiet", "quiet.on", one.quiet.on, t("watchQuiet"), t("watchQuietHelp")) +
         (one.quiet.on ? `<div class="watch-hours"><input type="time" id="watch-quiet-from" data-watch="quiet.from" value="${escape(one.quiet.from)}" aria-label="${escape(t("watchQuietFrom"))}"><span aria-hidden="true">–</span>` +
@@ -446,10 +448,10 @@ window.WatchersPage = (function watchersPage() {
       if (!row) return view.data ? `<p class="watch-card-gone">${icon("eye-off")}${escape(t("watchGone"))}</p>` : "";
       const about = `data-id="${escape(row.id)}" aria-describedby="watch-card-${mine(row.id)}"`;
       return `<div class="watch-card-head"><span class="watch-tile">${kindIcon(row.source.kind)}</span><span class="watch-main"><strong id="watch-card-${mine(row.id)}"><bdi>${escape(row.name)}</bdi></strong><small>${escape(Way.dots(row.said.kind, row.said.every))}</small></span>${mark(row)}</div>` +
-        `<dl class="watch-facts"><div><dt>${escape(t("watchCardNow"))}</dt><dd>${escape(row.state.trouble ? Way.text(row.state.why) : value(row.state.last) || "—")}</dd></div>` +
+        `<dl class="watch-facts"><div><dt>${escape(t("watchCardNow"))}</dt><dd>${escape(row.state.trouble ? Way.text(row.state.why) : saw(row, row.state.last, row.state.down) || "—")}</dd></div>` +
         `<div><dt>${escape(t("watchCardWhen"))}</dt><dd>${escape(Way.text(row.said.when))}</dd></div><div><dt>${escape(t("watchCardDo"))}</dt><dd>${escape(Way.text(row.said.do))}</dd></div></dl>` +
         `<div class="watch-actions">${button("watch-open", "eye", "watchOpen", about, " small")}${button("watch-change", "edit", "watchEdit", about, " small")}` +
-        button(row.paused ? "watch-resume" : "watch-pause", row.paused ? "restore" : "clock", row.paused ? "watchResume" : "watchPause", about, " small") + `</div>`;
+        button(row.paused ? "watch-resume" : "watch-pause", row.paused ? "play" : "pause", row.paused ? "watchResume" : "watchPause", about, " small") + `</div>`;
     }
 
     /* Buttons ----------------------------------------------------------------------------------------------------------- */

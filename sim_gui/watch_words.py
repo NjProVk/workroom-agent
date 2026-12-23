@@ -7,12 +7,18 @@ import re
 
 from PySide6.QtCore import QLocale
 
+from . import i18n
+
 PLAIN = re.compile(r"-?\d+(\.\d+)?")
 
 
 class Words:
     def __init__(self, bridge):
         self.bridge = bridge
+
+    @property
+    def language(self) -> str:
+        return self.bridge.settings.values.get("language") or "en"
 
     def text(self, key, **values) -> str:
         words = self.bridge.settings.text(key)
@@ -25,7 +31,8 @@ class Words:
         said = f"{value:.10f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value or "")
         if not PLAIN.fullmatch(said):
             return said
-        return QLocale(self.bridge.settings.values.get("language") or "en").toString(float(said), "f", len(said.partition(".")[2]))
+        written = [QLocale(language).toString(float(said), "f", len(said.partition(".")[2])) for language in (self.language, "en")]
+        return written[0] if any(sign in "0123456789" for sign in written[0]) else written[1]  # the page writes Western digits in Arabic too
 
     def source(self, row) -> str:
         source, kind = row["source"], row["source"]["kind"]
@@ -42,7 +49,7 @@ class Words:
         return self.source(row) if kind.startswith("own:") else self.text("watchKind_" + kind)
 
     def when(self, row) -> str:
-        parts = [self.text("watchWhen_" + one["is"], value=self.number(one.get("value")), times=one.get("times", "")) for one in row["when"]]
+        parts = [self.text("watchWhen_" + one["is"], value=self.number(one.get("value")), times=i18n.count(self.language, "watchTimes", one["times"]) if "times" in one else "") for one in row["when"]]
         said = self.text("watchAnd" if row["match"] == "all" else "watchOr").join(parts)
         return said + (self.text("watchIfMatters", ask=row["judge"]["ask"]) if row["judge"]["on"] else "")
 
@@ -61,11 +68,12 @@ class Words:
             return self.text("watchAtOnce")
         minutes = row["every"]
         unit, size = ("Days", 1440) if minutes % 1440 == 0 else ("Hours", 60) if minutes % 60 == 0 else ("Minutes", 1)
-        return self.text("watchEvery" + unit, n=minutes // size)
+        count = minutes // size
+        return self.text("watchEvery" + (unit if count > 1 or unit == "Minutes" else unit[:-1]), n=count)
 
     def all(self, row) -> dict:
         when, steps = self.when(row), "; ".join(map(self.step, row["do"]))
-        return {"kind": self.kind(row), "source": self.source(row), "when": when[:1].upper() + when[1:], "do": steps[:1].upper() + steps[1:], "every": self.every(row)}
+        return {"kind": self.kind(row), "source": self.source(row), "when": when[:1].upper() + when[1:], "do": steps[:1].upper() + steps[1:], "every": self.every(row), "waits": self.text("watchWaits", when=when)}
 
     def trouble(self, code, detail="") -> str:
         key = "watchTrouble_" + code

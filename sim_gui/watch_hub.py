@@ -203,11 +203,12 @@ class WatchHub:
         state["failed"], state["trouble"] = 0, None
         watchers.plan(row, state, now)
         first = not state["started"]
+        state["down"] = down = reading.up is False if reading is not None else state["down"]
         event = watchers.look(row, state, reading) if reading is not None else None
         if first:
-            watchers.write(state, "start", now, to=state["last"], holds=watchers.holds_now(row, state))
+            watchers.write(state, "start", now, to=state["last"], down=down, holds=watchers.holds_now(row, state))
         elif event is None:
-            watchers.write(state, "same", now, to=state["last"])
+            watchers.write(state, "same", now, to=state["last"], down=down)
         else:
             event["at"] = now
             line = watchers.write(state, "event", now, **{key: event[key] for key in ("why", "from", "to")},
@@ -312,7 +313,7 @@ class WatchHub:
     def shown(self, row) -> dict:
         state = self.state(row["id"])
         last = state["journal"][-1] if state["journal"] else {}
-        return {**{key: state[key] for key in ("last", "at", "next", "trouble", "unseen", "woken", "chat", "started")}, "looking": row["id"] in self.busy,
+        return {**{key: state[key] for key in ("last", "at", "next", "trouble", "unseen", "woken", "chat", "started", "down")}, "looking": row["id"] in self.busy,
                 "why": self.steps.words.trouble(state["trouble"]["code"], state["trouble"]["detail"]) if state["trouble"] else "",
                 "holds": watchers.holds_now(row, state), "today": watchers.today(state, datetime.now()), "line": {key: last.get(key) for key in ("kind", "at", "why")},
                 "lines": len(state["journal"]), "stamp": f"{len(state['journal'])}:{last.get('until') or last.get('at') or 0}:{len(last.get('did') or [])}"}

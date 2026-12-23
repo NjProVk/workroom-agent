@@ -261,7 +261,7 @@ def arrived(rows) -> list[dict]:
 # What happened ------------------------------------------------------------------------------------
 def fresh() -> dict:
     """What a watcher knows before it has looked: kept beside it, not in it."""
-    return {"started": False, "marks": [], "text": "", "seen": [], "last": None, "at": 0.0, "next": 0.0, "slow": 1, "failed": 0, "trouble": None, "unseen": 0,
+    return {"started": False, "marks": [], "text": "", "seen": [], "last": None, "down": False, "at": 0.0, "next": 0.0, "slow": 1, "failed": 0, "trouble": None, "unseen": 0,
             "day": {}, "held": [], "later": [], "chat": "", "woken": 0, "kept": {}, "journal": []}
 
 
