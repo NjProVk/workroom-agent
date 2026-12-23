@@ -19,7 +19,7 @@
     more: false, open: false };
   let parts = null, model = null, drawn = null, pointer = null;
 
-  const { text, format, number, short, length, moment, clock, day, shares, causeOf, refusals, unnamed, along, arrow } = Timeline;
+  const { text, format, number, short, length, moment, clock, day, shares, causeOf, refusals, losses, unnamed, along, arrow } = Timeline;
   const percent = (value) => (value < 1 ? "<" : "") + format("NumberFormat", { style: "percent" }, Math.max(1, value) / 100);
 
   function h(tag, attributes, ...children) {
@@ -709,14 +709,15 @@
   function drawCache() {
     const lanes = model.lanes.filter((lane) => lane.calls), known = lanes.filter((lane) => lane.known);
     const kept = known.reduce((sum, lane) => sum + lane.cached, 0), fresh = known.reduce((sum, lane) => sum + lane.fresh, 0), calls = lanes.reduce((sum, lane) => sum + lane.calls, 0);
-    const lost = model.steps.filter((span) => span.again || (span.cause === "first" && span.fresh > (span.cached || 0) * 0.4)).sort((a, b) => (b.again || b.fresh) - (a.again || a.fresh)), bad = lost.filter((span) => span.again);
+    const packs = model.lanes.flatMap((lane) => lane.spans.filter((span) => span.kind === "steps"));
+    const lost = [...model.steps, ...packs.filter(losses)].filter((span) => span.again || (span.cause === "first" && span.fresh > (span.cached || 0) * 0.4)).sort((a, b) => (b.again || b.fresh) - (a.again || a.fresh)), bad = lost.reduce((sum, span) => sum + losses(span), 0);
     parts.cache.hidden = !calls;
     if (!calls) return;
-    put(parts.cache, [Workroom.language, model.turn.id, kept, fresh, calls, lost.length, view.step], () => {
+    put(parts.cache, [Workroom.language, model.turn.id, kept, fresh, calls, lost.length, bad, view.step], () => {
       const head = [h("h2", {}, text("cacheTitle"))];
       if (!known.length) return [...head, h("p", { class: "note" }, text("cacheNone")), h("p", { class: "note" }, text("calls", { count: number(calls) }))];
       return [...head,
-        h("p", { class: "verdict" }, h("i", { class: "sign " + (bad.length ? "cold" : "good"), "aria-hidden": "true" }, bad.length ? "↻" : "✓"), h("b", {}, bad.length ? text("cacheLost", { count: number(bad.length) }) : text(model.lost ? "cacheKeptRecorded" : "cacheKept"))),
+        h("p", { class: "verdict" }, h("i", { class: "sign " + (bad ? "cold" : "good"), "aria-hidden": "true" }, bad ? "↻" : "✓"), h("b", {}, bad ? text("cacheLost", { count: number(bad) }) : text(model.lost || Timeline.vague(packs) ? "cacheKeptRecorded" : "cacheKept"))),
         h("div", { class: "cache-bar", "aria-hidden": "true" }, h("i", { class: "kept", style: `flex-grow:${kept}` }), h("i", { class: "r-read", style: `flex-grow:${fresh}` })),
         h("p", { class: "cache-line" }, h("span", {}, text("cacheKeptPart", { share: Timeline.kept(kept, fresh), count: short(kept) })), h("span", {}, dot("read"), text("cacheFresh", { count: short(fresh) }))),
         lost.length ? h("ol", {}, lost.slice(0, 4).map((span) => h("li", {}, h("button", { type: "button", class: "row lost", "data-key": "lost" + keyOf(span), "aria-current": keyOf(span) === view.step ? "true" : null, onclick: () => show(span) },

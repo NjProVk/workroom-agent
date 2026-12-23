@@ -21,6 +21,14 @@ SHORT = {"prompt", "think", "write", "tool", "queue", "slot", "steps"}
 CODE = re.compile(r"(?:code|status|HTTP)[: ]+([45]\d\d)\b", re.I)  # in what a server's refusal says
 
 
+def read_again(record):
+    """How many tokens of a prompt the server read once more though it had them: of what it held after this agent's last
+    request, what it did not find now. New text is no loss, however long; nor are the few thousand a turn's end costs."""
+    cached, fresh, held = record.get("cached") or 0, record.get("fresh") or 0, record.get("held") or 0
+    again = min(fresh, held - cached)
+    return again if again > 2000 and again > 0.1 * (cached + fresh) else 0
+
+
 def folded(spans, started, now):
     """The turn's spans with the short steps of its beginning folded: no second is lost and nothing is moved, there is only
     less detail where the picture is too small to show it. A step that took long keeps a span of its own."""
@@ -47,15 +55,19 @@ def folded(spans, started, now):
 
 def joined(first, second):
     made = {"lane": first["lane"], "kind": "steps", "start": min(first["start"], second["start"]),
-            "end": max(first["end"], second["end"]), "label": "", "sums": {}, "steps": 0, "calls": 0, "cached": 0, "fresh": 0, "failed": 0}
+            "end": max(first["end"], second["end"]), "label": "", "sums": {}, "steps": 0, "calls": 0, "cached": 0, "fresh": 0, "failed": 0,
+            "losses": 0, "again": 0, "causes": {}}
     for span in (first, second):
         whole = span["kind"] == "steps"
         for kind, seconds in (span["sums"] if whole else {span["kind"]: span["end"] - span["start"]}).items():
             made["sums"][kind] = made["sums"].get(kind, 0) + seconds
         made["steps"] += span["steps"] if whole else 1
         made["calls"] += span["calls"] if whole else span["kind"] == "prompt"
-        for name in ("cached", "fresh", "failed"):
+        for name in ("cached", "fresh", "failed", "again"):
             made[name] += int(span.get(name) or 0)
+        made["losses"] += span.get("losses", 0) if whole else bool(span.get("again"))
+        for cause, tokens in (span.get("causes", {}) if whole else {span.get("cause") or "": span["again"]} if span.get("again") else {}).items():
+            made["causes"][cause] = made["causes"].get(cause, 0) + tokens
     return made
 
 
@@ -131,6 +143,10 @@ class TurnTimeline:
             self.add({"lane": lane, "kind": "retry", "start": sent, "end": end, "label": str(record["refused"] or "")})
             return
         info = {key: record.get(key) for key in ("cached", "fresh", "prompt", "cause") if record.get(key) is not None}
+        if record.get("summary"):
+            info["summary"] = True  # a compaction's own prompt: not the agent's conversation read again
+        elif record.get("cached") is not None or record.get("fresh") is not None:
+            info["again"] = read_again(record)
         if record.get("queued"):
             start, stop = record["queued"]
             self.add({"lane": lane, "kind": "queue", "start": start, "end": stop, "label": ""})

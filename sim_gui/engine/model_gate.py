@@ -371,7 +371,7 @@ def cache_facts(body):
     when it ended), "reasoning" (the last turn's reasoning was left out when it ended), "history"
     (an earlier message changed: compaction, an edit), or "" when nothing before the new part
     changed (then a large re-read means the server lost the cache: another chat, a subagent or a
-    restart took its place)."""
+    restart took its place). "held" is the last request's size by the server's own count, once it is known."""
     if not isinstance(body, dict):
         return {"cause": "", "kept": 0}
     messages = list(body.get("messages") or [])
@@ -388,6 +388,10 @@ def cache_facts(body):
     CACHE_SEEN[key], CACHE_BEFORE[key] = now, before
     if before is None:
         return {"cause": "first", "kept": 0}
+    return {**compared(before, now, body, system, rest), **({"held": before["held"]} if before.get("held") else {})}
+
+
+def compared(before, now, body, system, rest):
     for name in ("model", "tools", "system", "slot"):
         if before[name] != now[name]:
             return {"cause": name, "kept": 0}
@@ -505,6 +509,9 @@ class UsageReport:
         if usage and isinstance(meta, dict) and "cause" in meta:
             # The server's figure is in: the answer and the turn's timeline give the settled cause.
             meta["cause"] = settled_cause(meta["cause"], meta.get("kept"), usage.get("cached"))
+            seen = CACHE_SEEN.get(meta.get("agent") or "main")
+            if seen is not None:
+                seen["held"] = usage.get("prompt") or 0
         if usage and self.listener is not None:
             try:
                 self.listener(str(url), {**usage, **{key: value for key, value in (meta or {}).items()

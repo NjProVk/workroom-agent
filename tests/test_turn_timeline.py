@@ -10,7 +10,7 @@ import httpx2
 import pytest
 
 from sim_gui.engine import model_gate
-from sim_gui.engine.turn_timeline import SPANS, TurnTimeline
+from sim_gui.engine.turn_timeline import SPANS, TurnTimeline, read_again
 from test_waiting_line import PAUSE, WORD, ask, model  # noqa: F401 (fixture)
 
 
@@ -220,3 +220,49 @@ def test_the_gate_reports_a_refusal_nowhere_but_there():
     made.model_call({"sent": 12.0, "end": 12.5, "refused": 0})
     assert [(span["kind"], span["label"]) for span in shown(made, sent)] == [("retry", "503"), ("retry", "")]
     assert model_gate.TIMELINE is not None
+
+
+def told(made, calls):
+    """Calls as the gate hands them on: (body, cached, fresh), or None for the body of a compaction's own request."""
+    for number, (body, cached, fresh) in enumerate(calls):
+        meta = {"agent": None, "summary": True} if body is None else model_gate.call_facts(body)
+        at, usage = made.turn["started"] + number, {"prompt": cached + fresh, "completion": 10, "cached": cached, "fresh": fresh}
+        model_gate.USAGE.report("http://x", usage, meta)
+        made.model_call({**meta, "sent": at, "first": at + 0.4, "write_start": at + 0.4, "end": at + 0.8, **usage})
+
+
+def test_a_long_new_message_and_a_summary_are_no_loss_of_the_cache():
+    """Lost is what the server held after this agent's last request, in the turn before too, and did not find now."""
+    model_gate.CACHE_SEEN.clear()
+    system, ask, answer = {"role": "system", "content": "s" * 4000}, {"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}
+    first, second = [system, ask], [system, ask, answer, {"role": "user", "content": "d" * 120000}]
+    third = [*second, answer, ask]
+    made, sent = line()
+    told(made, [({"model": "m", "messages": first}, 0, 1100)])
+    made.begin("A document pasted")
+    told(made, [({"model": "m", "messages": second}, 1100, 30000), ({"model": "m", "messages": third}, 31100, 300), (None, 0, 30000),
+                ({"model": "m", "messages": [system, ask]}, 1000, 1500)])
+    prompts = [span for span in shown(made, sent) if span["kind"] == "prompt"]
+    assert [span.get("again", 0) for span in prompts] == [0, 0, 0, 0] and [bool(span.get("summary")) for span in prompts] == [False, False, True, False]
+    # The first request of a turn that finds nothing of what was there is one, by the server's own count of the last.
+    told(made, [({"model": "m", "messages": third}, 2400, 29000)])
+    made.begin("Again")
+    told(made, [({"model": "m", "messages": [*third, ask]}, 0, 31500)])
+    [span] = [span for span in shown(made, sent) if span["kind"] == "prompt"]
+    assert (span["again"], span["cause"]) == (31400, "")
+    assert read_again({"cached": 28000, "fresh": 3000, "held": 30900}) == 0  # what a turn's end costs
+
+
+def test_a_loss_of_the_cache_is_not_folded_away():
+    made, sent = line()
+    start = made.turn["started"] = time.time() - 9000
+    for number in range(400):
+        at, lost = start + number * 20, number in {10, 11}
+        made.model_call({"agent": None, "sent": at, "first": at + 1, "write_start": at + 1, "end": at + 6, "cause": "system" if number == 11 else "",
+                         "cached": 0 if lost else 40000, "fresh": 40300 if lost else 300, "held": 40000 if number else 0})
+        made.add({"lane": "tools", "kind": "tool", "start": at + 6, "end": at + 19, "label": "grep"})
+    packs = [span for span in shown(made, sent) if span["kind"] == "steps"]
+    assert packs and sum(span["losses"] for span in packs) == 2 and sum(span["again"] for span in packs) == 80000
+    causes = [cause for span in packs for cause in span["causes"].items()]
+    assert sorted(causes) == [("", 40000), ("system", 40000)]
+
