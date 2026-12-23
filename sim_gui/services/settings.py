@@ -253,6 +253,9 @@ DEFAULTS = {
     # and put back in what it answers. "off", "cloud" (models outside this computer and its local
     # network) or "all" (local models too); the user's own words to hide, one per line.
     "secret_mask": "off", "secret_mask_words": "",
+    # Settings -> Locks -> Secrets (secret_desk.py): the user's own logins, passwords and tokens by name; the
+    # values are apart (protected_own_secrets). Kept from "all" models, only "cloud" ones, or "off".
+    "own_secrets": [], "secrets_mode": "all",
     # Experimental: Tasks in the sidebar. The queue does tasks one after another, each in a chat of
     # its own (sim_gui/task_queue.py); the board shows the chats by what they are doing.
     "task_queue": False, "task_board": False,
@@ -293,6 +296,7 @@ DEFAULTS = {
     # A key written where git would take it is told; a commit or a push that would carry one out asks
     # first, full access or not (engine/secret_guard.py). An MCP tool its server changed since it was
     # allowed is held back until the user accepts the change (agent_sim/mcp_client/tool_prints.py).
+    "locks_enabled": False, "locks_servers": {}, "locks_strict": False,
     "secret_guard": True, "mcp_tool_changes": True,
     # Settings -> Experimental: a call that would send something out, from a chat that read outside
     # content and touched private data, asks first, full access or not (engine/rule_of_two.py).
@@ -374,11 +378,12 @@ TELEGRAM_TOKEN = re.compile(r"\d{5,20}:[A-Za-z0-9_-]{30,60}")
 TELEGRAM_KEYRING = "telegram_token"
 RENDER_KEYRING = "web_render_key"
 SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
-               "protected_phone_devices", "protected_web_render_key"}
+               "protected_phone_devices", "protected_web_render_key", "protected_own_secrets"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
 MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
-                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled"}
+                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
+                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -616,6 +621,7 @@ class Settings:
 
     def public(self) -> dict:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
+        values.pop("own_secrets", None)  # Settings -> Locks -> Secrets asks for its list itself (secret_desk.py)
         values["external_agents"] = external_models.public(self.values["external_agents"])
         values["research_services"] = research.public_services(self.values["research_services"])
         values["research_catalog"] = research.catalog()

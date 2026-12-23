@@ -601,7 +601,11 @@ window.Transcript = (() => {
         if (block.params?.until_at && options.moment) label = label.replaceAll("{until}", options.moment(block.params.until_at));
         if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
         const text = label + (block.key && block.detail ? " — " + block.detail : "");
-        if (act) markup(node, `${escape(text)} <button class="btn small" data-action="${act[0]}">${escape(t(act[1]))}</button>`);
+        if (/^lock[A-Z]|^secrets[A-Z]/.test(block.key || "")) {
+          // About a closed file or a hidden secret (Settings -> Locks): the same sign as in the panels.
+          node.classList.add("lock-notice");
+          markup(node, `${icon(block.key === "secretsMissing" ? "alert" : /^s/.test(block.key) ? "key" : "lock")}<span>${escape(text)}</span>`);
+        } else if (act) markup(node, `${escape(text)} <button class="btn small" data-action="${act[0]}">${escape(t(act[1]))}</button>`);
         else if (node.textContent !== text || node.firstElementChild) {
           node.textContent = text;
           node._markup = null;

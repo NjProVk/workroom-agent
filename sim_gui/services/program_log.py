@@ -24,9 +24,10 @@ import threading
 from .quiet_text import masked
 
 # machine: the user's other computer the action came from; none: this one. run, scheme, round: the run
-# of a scheme the chat works in, the scheme's name, and which time its block works.
-FIELDS = ("n", "at", "chat", "title", "run", "scheme", "round", "who", "machine", "tool", "method", "target", "kind", "result", "rule", "note", "before",
-          "print")
+# of a scheme the chat works in, the scheme's name, and which time its block works. size: the bytes sent
+# (the journal of locks, lock_desk.py, which is one of these as well).
+FIELDS = ("n", "at", "chat", "title", "run", "scheme", "round", "who", "machine", "tool", "method", "target", "kind", "result", "size", "rule", "note",
+          "before", "print")
 BLOCK = 65536
 LOOKED, CHOICES = 50000, 100  # lines looked through for whose they are, and how many chats and runs are offered
 KEPT, READ = 2000, 8000  # characters of a field that are written, and that are looked through for a secret

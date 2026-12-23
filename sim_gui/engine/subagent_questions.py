@@ -60,8 +60,10 @@ PATH_KINDS = {"path_read_confirm", "path_write_confirm"}
 #   secret: a key on its way out by git (secret_guard);
 #   trifecta: a call that completes the chain a prompt injection needs (rule_of_two);
 #   mcp_change: an MCP tool its server changed since the user let it be (agent_sim/mcp_client);
-#   program: a call that goes past the checks of a security program (program_gate).
-HUMAN_KINDS = {"secret", "trifecta", "mcp_change", "program"}
+#   program: a call that goes past the checks of a security program (program_gate);
+#   lock, lock_again, lock_rules, lock_script: a closed file (lock_guard); lock_net: a way out of a closed project (home_gate);
+#   secret_use: a hidden secret's value on its way somewhere (secret_keeper).
+HUMAN_KINDS = {"secret", "trifecta", "mcp_change", "program", "lock", "lock_again", "lock_rules", "lock_script", "lock_net", "secret_use"}
 # The engine names the user's own ask rule in the prompt; such an action is the user's to decide.
 USER_RULE = "Confirmation required by rule:"
 # Thinking is turned off for the decision, but a server that thinks anyway needs room to finish.

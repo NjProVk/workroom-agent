@@ -32,6 +32,8 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode",
          # The security programs are a file of this computer, for its folders: so is whether they hold.
          "programs_enabled",
+         # So are the locks and the user's own secrets: a file must not say which server is the user's own.
+         "locks_enabled", "locks_servers", "locks_strict", "own_secrets", "secrets_mode",
          # The addresses of this computer's own network the agent may reach.
          "web_allow_hosts"}
 

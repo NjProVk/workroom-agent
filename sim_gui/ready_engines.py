@@ -238,6 +238,7 @@ class ReadyEngines(QObject):
             process.deleteLater()
             if session["id"] not in self.bridge.sessions:
                 self.bridge.program_hub.forget(session["id"])
+                self.bridge.lock_desk.forget(session["id"])
             self.bridge.remove_folder(runtime / session["id"], runtime)
             folder = Path(session["project"])
             if session.get("temporary") and folder.is_dir() and not any(folder.iterdir()) \

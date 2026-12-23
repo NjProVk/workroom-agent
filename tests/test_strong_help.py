@@ -3,6 +3,7 @@ advice comes back, and that the ceilings hold (sim_gui/strong_help.py)."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import threading
 
 import pytest
@@ -487,6 +488,51 @@ def test_closed_meanwhile(desk):
     desk.bridge.help.exit.locks = Locks()
     _, error = rpc(desk.bridge, "help", id=desk.sid, action="ask", offer=offer["id"])
     assert "closed now" in error and desk.api.requests == []
+
+
+def test_the_users_own_secrets_their_list_and_a_programs_hosts_go_by_name(desk, monkeypatch):
+    key = "sk-" + "Zz9" * 9
+    desk.bridge.lock_desk.secret_desk.save({"name": "shop password", "value": "Tr0ub4dor&3xyz", "kind": "password"})
+    monkeypatch.setattr(desk.bridge.program_hub, "hidden", lambda session: {"names": ["shop.test"], "nets": []})
+    desk.set(secret_mask="off", secret_mask_words="Project Falcon")
+    desk.api.server.script = lambda request, number: reply(
+        "Open " + request["messages"][-1]["content"].split("log in at ")[1].split(",")[0] + " with [[SECRET:shop_password]]")
+    desk.say(f'Project Falcon cannot log in at shop.test, password = "Tr0ub4dor&3xyz", the key {key}')
+    desk.calls(*STUCK)
+    shown = desk.act("text", offer=desk.offer()["id"])["text"]
+    assert not [value for value in ("shop.test", "Tr0ub4dor", "Falcon", key) if value in shown]
+    assert "[[SECRET:shop_password]]" in shown and "stand in for secrets" in shown
+    desk.ask()
+    # What was shown is what left, and the advice names the real host; a secret of the user's own keeps its name.
+    assert desk.api.requests[0]["messages"][-1]["content"] == shown
+    assert "Open shop.test with [[SECRET:shop_password]]" in desk.sent("inject")[0]["text"]
+    # A model of the user's own is not kept from the hosts.
+    monkeypatch.setattr(strong_model, "own", lambda profile: True)
+    desk.calls(*STUCK)
+    shown = desk.act("text", offer=desk.offer()["id"])["text"]
+    assert "log in at shop.test" in shown and "Tr0ub4dor" not in shown
+
+
+def test_a_closed_file_is_cut_before_the_card_shows_the_text(desk):
+    # A folder of its own: the app's data beside it holds the chat, and what an open file says is not closed.
+    bridge, project = desk.bridge, Path(desk.session["project"], "work")
+    project.mkdir()
+    desk.session["project"] = project = str(project)
+    secret = "The merger with Northwind closes on the ninth of March, and nobody outside the board may hear of it."
+    Path(project, "board.txt").write_text(secret + "\n" + secret[::-1] + "\n", encoding="utf-8")
+    desk.set(locks_enabled=True, locks_servers={desk.api.url.split("/")[2]: "cloud"})
+    bridge.lock_desk.call("locks_add", {"paths": ["board.txt"]}, project)
+    desk.say("Fix the letter that says: " + secret)
+    desk.calls(*STUCK)
+    shown = desk.act("text", offer=desk.offer()["id"])["text"]
+    assert "Northwind" not in shown and "Fix the letter that says" in shown
+    desk.ask()
+    assert desk.api.requests[0]["messages"][-1]["content"] == shown
+    # A chat that has read closed files sends nothing to a cloud model at all, and says why.
+    desk.session["locks_read"] = True
+    assert desk.act("view")["closed"] == bridge.settings.text("lockedChatError")
+    desk.set(locks_servers={desk.api.url.split("/")[2]: "own"})
+    assert desk.act("view")["closed"] == ""
 
 
 # -- Around it -------------------------------------------------------------------------------------

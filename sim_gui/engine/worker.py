@@ -144,6 +144,9 @@ class Worker:
         self.lock = threading.RLock()
         self.shutting_down = False
         self.permission_context = None
+        self.secrets = None  # the hidden secrets' values at the tool calls (engine/secret_keeper.py)
+        self.locks = None  # Settings -> Locks (engine/lock_guard.py)
+        self.attended = True  # the user is there to answer a card (not a schedule, a webhook, a scheme)
         # The permission mode as the app knows it; the engine changes it too (a plan approved).
         self.mode_told = None
         self.subagent_managers = []
@@ -444,7 +447,12 @@ class Worker:
         """Settings -> Experimental: which models are kept from the secrets, and the user's own list."""
         if isinstance(values, dict):
             from sim_gui.engine.secret_mask import MASK
-            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""), values.get("hosts"))
+            MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""),
+                           values.get("secrets") or (), values.get("names_mode") or "all", values.get("hosts"))
+            missing = ", ".join(str(name) for name in values.get("missing") or [] if values.get("names_mode") != "off")
+            if missing and missing != getattr(self, "told_missing", ""):
+                self.event("notice", {"key": "secretsMissing", "detail": missing})
+            self.told_missing = missing
 
     @staticmethod
     def compaction_keep(keep):
@@ -727,9 +735,13 @@ class Worker:
                         local_access.set_listed(command.get("web_allow_hosts") or [])
                 elif kind == "program_files" and hasattr(self, "program_files"):
                     self.program_files.paths = [str(path) for path in command.get("paths") or []]
+                elif kind == "mask":  # the list of secrets changed in Settings: from the next request on
+                    self.mask_secrets(command.get("mask"))
                 elif kind == "keep":
                     self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
+                    if self.locks is not None and command.get("locks_sent"):
+                        self.locks.sent_by_user(command["locks_sent"])
                     if command.get("wait"):
                         self.hold(command.get("text", ""), command.get("id"))
                     else:
@@ -864,6 +876,8 @@ class Worker:
             return "n" if kind != "text" else ""
         if self.full_access(kind):
             return "y"
+        if self.secrets is not None:
+            message = self.secrets.screen(str(message))  # a card also goes to the user's channels
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
         from sim_gui.engine.subagent_questions import QUESTION_NOTE
         subagent = CURRENT_SUBAGENT.get()
@@ -1189,13 +1203,33 @@ class Worker:
         # push that would carry one out asks first, full access or not.
         if options.get("secret_guard", True):
             from sim_gui.engine.secret_guard import SecretGuard
-            register_hook("pre_tool_use", SecretGuard(self, self.project).pre_tool_use)
+            from sim_gui.engine.secret_mask import MASK
+            register_hook("pre_tool_use", SecretGuard(self, self.project, MASK).pre_tool_use)
+        # Settings -> Locks: files closed to the models, at the tool calls and where requests leave.
+        if options.get("locks_enabled"):
+            from sim_gui.engine.lock_guard import LockGuard
+            self.locks = LockGuard(self, self.project, self.home_project, self.extra_folders, options)
+            register_hook("pre_tool_use", self.locks.pre_tool_use)
+            register_hook("post_tool_use", self.locks.post_tool_use)
+            # The whole project closed: the network of the agent's tools.
+            home = (command.get("secrets") or {}).get("home") or {}
+            if home.get("url"):
+                from sim_gui.engine.home_gate import HomeGate
+                gate = HomeGate(self, home)
+                register_hook("pre_tool_use", gate.pre_tool_use)
+                register_hook("post_tool_use", gate.post_tool_use)
         # Settings -> Experimental: the rule of two (outside content, private data, a call out).
         if options.get("rule_of_two"):
             from sim_gui.engine.rule_of_two import RuleOfTwo
             rule = RuleOfTwo(self)
             register_hook("pre_tool_use", rule.pre_tool_use)
             register_hook("post_tool_use", rule.post_tool_use)
+        # A hidden secret's value put in place of its name, where the user lets it go.
+        from sim_gui.engine.secret_keeper import SecretKeeper
+        from sim_gui.engine.secret_mask import MASK
+        self.secrets = SecretKeeper(self, self.project, MASK, self.runtime.parent.parent / "secrets" / "places.json")
+        register_hook("pre_tool_use", self.secrets.pre_tool_use)
+        register_hook("post_tool_use", self.secrets.post_tool_use)
         # Settings -> Experimental: what a page, a search, an MCP server or a file gives comes framed.
         if options.get("outside_frame"):
             from sim_gui.engine.outside_frame import OutsideFrame
@@ -1709,6 +1743,8 @@ class Worker:
         from agent_sim import embed
         self.set_planning(planning)
         self.guard.start_turn()
+        if self.locks is not None:
+            await asyncio.to_thread(self.locks.start_turn, self.attended)
         self.turn_usage = {"calls": 0, "prompt": 0, "completion": 0}
         self.turn_cost = {"usd": 0.0, "calls": 0}
         self.turn_provider = ""
@@ -1933,7 +1969,12 @@ class Worker:
             from sim_gui.engine.secret_mask import MASK
             hidden = MASK.take()
             if hidden:
-                self.event("notice", {"key": "secretsHidden", "detail": str(hidden)})
+                # The user's own by name, "shop password ×2"; the ones found without a name by their number.
+                own = {MASK.labels.get(name, name): places for name, places in hidden.items() if not name.startswith(("_", "hidden_"))}
+                if own:
+                    self.event("notice", {"key": "secretsNamed", "detail": ", ".join(name + (f" ×{places}" if places > 1 else "") for name, places in own.items())})
+                if len(hidden) > len(own):
+                    self.event("notice", {"key": "secretsHidden", "detail": str(len(hidden) - len(own))})
             emit("turn_usage", {"read": usage["prompt"] or self.control.ctx_used,
                                 "written": usage["completion"] or count_tokens("".join(partial)),
                                 "calls": usage["calls"], "exact": bool(usage["calls"]), **self.cache_summary(),
@@ -1991,6 +2032,9 @@ class Worker:
                         get_settings().prompt_cache_marks = bool(command["cache_marks"])
                     self.compaction_keep(command.get("keep"))
                     self.mask_secrets(command.get("mask"))
+                    self.attended = command.get("attended", True) is not False
+                    if self.locks is not None:
+                        self.locks.sent_by_user(command.get("locks_sent"))
                     await self.use_slots(command.get("slots"))
                     self.guard.configure(command.get("guard"))
                     self.follow_language((command.get("guard") or {}).get("language"))

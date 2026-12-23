@@ -133,32 +133,38 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None, ru
     from sim_gui.services import external_models
 
     provider = external_models.provider_of(profile, key)
-    hidden, hide, kinds = {}, None, (False, False)
+    clean, hide = str, None
     if mask:
         # Settings -> Experimental: the judge reads the conversation without its secrets too, and without a
         # security program's hosts where the program keeps them from such a model.
         from sim_gui.engine.secret_mask import Mask
         hide = Mask()
-        hide.configure(mask.get("mode"), mask.get("words"), [key], os.urandom(16), hosts=mask.get("hosts"))
-        kinds = hide.kinds(external_models.chat_base(profile.get("host")))
-    told = transcript(session, clean=(lambda text: hide.text(text, hidden, kinds)) if any(kinds) else str)
+        hide.configure(mask.get("mode"), mask.get("words"), [key], os.urandom(16), mask.get("secrets") or (), mask.get("names_mode") or "all", mask.get("hosts"))
+        base, model = external_models.chat_base(profile.get("host")), profile.get("model") or ""
+        formats, names = hide.applies(base, model), bool(hide.named) and hide.applies(base, model, hide.names_mode)
+        hosts = {} if hide.hides_hosts(base, model) else None
+        if formats or names or hosts is not None:
+            # Before a long text is cut: half a key is no longer known for one.
+            clean = lambda text: hide.text(text, "", formats, names, hosts)  # noqa: E731
+        else:
+            hide = None
     body = {"model": profile.get("model") or "", "stream": False,
             "messages": [{"role": "system", "content": JUDGE_SYSTEM},
-                         {"role": "user", "content": "<conversation>\n" + told + "\n</conversation>\n\n"
+                         {"role": "user", "content": "<conversation>\n" + transcript(session, clean=clean) + "\n</conversation>\n\n"
                           + judge_message(condition, running)}],
             **external_models.extra_body(provider, profile.get("reasoning") or "default",
                                          external_models.openrouter_routing(profile))}
-    if any(kinds):
-        body, more = hide.body(body, kinds)
-        hidden.update(more)
+    if hide is not None:
+        body = hide.body(body, formats, names, hosts=hosts)
     response = external_models.ask(profile, key, body, timeout)
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")
     message = (response.json().get("choices") or [{}])[0].get("message") or {}
     text = str(message.get("content") or "")
-    if hidden:
+    if hide is not None:
+        # The placeholders of this one request mean nothing later; the user's own secrets keep their names.
         from sim_gui.engine.secret_mask import Unmasker
-        text = Unmasker(hidden, False).plain(text)
+        text = Unmasker({**hide.known, **(hosts or {})}, False).plain(text)
     return verdict_of(text)
 
 

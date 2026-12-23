@@ -16,6 +16,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from sim_gui.services import app_requests
+
 REPOSITORY = "NjProVk/workroom-agent"
 API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +45,7 @@ def bundle() -> dict:
 
 def latest(timeout: float = 8.0) -> dict:
     request = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json", "User-Agent": "WorkroomAgent"})
+    app_requests.told(request.full_url)
     with urllib.request.urlopen(request, timeout=timeout) as answer:
         data = json.loads(answer.read(2_000_000))
     assets = [{"name": row.get("name", ""), "url": row.get("browser_download_url", ""), "size": row.get("size", 0),
@@ -74,6 +77,7 @@ def download(asset: dict, folder: Path, progress=None) -> Path:
     partial = target.with_suffix(target.suffix + ".part")
     digest = hashlib.sha256()
     request = urllib.request.Request(asset["url"], headers={"User-Agent": "WorkroomAgent"})
+    app_requests.told(request.full_url)
     with urllib.request.urlopen(request, timeout=30) as answer, partial.open("wb") as out:
         done = 0
         while chunk := answer.read(1 << 20):

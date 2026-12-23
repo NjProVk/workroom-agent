@@ -821,7 +821,7 @@
       state.attachments
         .map(
           (file, index) =>
-            `<span class="attachment-chip" title="${escape(file.path)}">${icon("files")} ${escape(basename(file.path))}<button data-action="remove-attachment" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
+            `<span class="attachment-chip" title="${escape(file.path)}">${icon(locksPage.closed(file.path) ? "lock" : "files")} ${escape(basename(file.path))}<button data-action="remove-attachment" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
         )
         .join("") +
         state.images
@@ -1014,6 +1014,7 @@
     if (links) html = ChatAids.linkPaths(html, chatAids.known);
     if (images.length) html = placeImages(html, images, media);
     if (html.includes("<table")) html = tablePaths(html);
+    html = SecretsPage.names(html, icon); // a hidden secret by its name (secrets.js)
     // Finished answers come back on every chat switch; streaming tails never repeat.
     if (!transient) {
       if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);
@@ -1402,6 +1403,13 @@
     clock: programsPage.clock, who: programsPage.who, platform: programsPage.platform, project: currentProject });
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
+  // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
+  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
+    redraw: () => {
+      renderConversation();
+      renderComposer();
+      if (state.details && !state.openFile && ["files", "changes"].includes(state.tab)) refreshDetails();
+    } });
   const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
     openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
@@ -2000,7 +2008,7 @@
   }
 
   function changeRows(changes) {
-    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span><b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${file.old_bytes || 0} B → ${escape(t("newSize"))}: ${file.new_bytes || 0} B${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
+    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${file.old_bytes || 0} B → ${escape(t("newSize"))}: ${file.new_bytes || 0} B${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
   }
 
   function renderConversation() {
@@ -2017,6 +2025,8 @@
     $("#messages").classList.toggle("hidden", !hasMessages);
     $("#session-topline").classList.toggle("hidden", !session);
     $("#terminal-open").hidden = state.settings.terminal_enabled === false;
+    locksPage.refresh();
+    setMarkup($("#lock-chips"), session ? locksPage.chips(session) : "");
     if (session) {
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-title").title = session.title || "";
@@ -2150,7 +2160,11 @@
     // then does what it does when nobody answers in time), a refusal goes without its reason.
     const skip = reason ? `<button class="btn" data-action="answer" data-value="">${escape(t("denyNoReason"))}</button>`
       : `<button class="btn" data-action="answer" data-value="" title="${escape(t(question.source ? "questionSkipGuardHelp" : "questionSkipHelp"))}">${escape(t("questionSkip"))}</button>`;
-    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a
+    // A closed file, or a way out of a closed project (locks.js): its own buttons, and a warning's look
+    // when the agent tries again.
+    const locked = isText ? null : locksPage.card(question);
+    target.classList.toggle("question-warn", locked?.tone === "warn");
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
@@ -2741,7 +2755,7 @@
     resizePrompt();
     renderComposer();
     try {
-      const answer = await engineRpc("send", {
+      const request = {
         id: fresh ? undefined : state.current?.id,
         text,
         // For a command of the user's own that names the open file.
@@ -2759,7 +2773,15 @@
         undo,
         // The chat is here already: what is new in it comes as news, and the answer without its messages.
         lean: !fresh && !!state.current,
-      });
+      };
+      let answer;
+      try {
+        answer = await engineRpc("send", request);
+      } catch (error) {
+        // Closed files attached for a cloud model: the user is asked once (locks.js).
+        if (!/^lockedFiles: /.test(error.message)) throw error;
+        answer = await locksPage.agreed(error) ? await engineRpc("send", { ...request, locks_agreed: true }) : null;
+      }
       if (!answer) {
         settleSent();
         giveBack(written, oldDraftKey);
@@ -2795,7 +2817,7 @@
     } catch (error) {
       settleSent();
       giveBack(written, oldDraftKey);
-      toast(error.message, true);
+      toast(locksPage.words(error) ? t(locksPage.words(error)) : error.message, true);
     } finally {
       sending = false;
       renderComposer();
@@ -3302,7 +3324,7 @@
               : git.files
                   .map(
                     (file) =>
-                      `<button class="file-row" data-action="open-diff" data-path="${escape(file.path)}">${icon("files")}<span class="filename" title="${escape(file.path)}">${escape(file.path)}</span>${file.added || file.removed ? `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span>` : ""}<span class="file-status">${escape(file.status)}</span></button>`,
+                      `<button class="file-row" data-action="open-diff" data-path="${escape(file.path)}">${icon("files")}<span class="filename" title="${escape(file.path)}">${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}${file.added || file.removed ? `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span>` : ""}<span class="file-status">${escape(file.status)}</span></button>`,
                   )
                   .join(""));
       } else if (state.tab === "files") {
@@ -3319,7 +3341,7 @@
             ? files
                 .map(
                   (file) =>
-                    `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}">${icon(file.directory ? "folder" : "files")}<span class="filename">${escape(file.name)}</span>${file.directory ? icon("chevron-right") : ""}</button>`,
+                    `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}"${file.directory ? ' data-folder="1"' : ""}${file.locked ? ` data-lock="${escape(JSON.stringify(file.locked))}"` : ""}>${icon(file.directory ? "folder" : "files")}<span class="filename">${escape(file.name)}</span>${locksPage.badge(file.locked, file.directory)}${file.directory ? icon("chevron-right") : ""}</button>`,
                 )
                 .join("")
             : `<div class="sidebar-empty">${escape(t("noFile"))}</div>`);
@@ -4552,7 +4574,7 @@
     ["app", [["general", "settings"], ["appearance", "palette"], ["accessibility", "access"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "keyboard"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
-    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["bounty", "target"],
+    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["locks", "lock"], ["bounty", "target"],
       ["schedules", "clock"], ["webhooks", "link"]]],
     ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
       ["extensions", "layers"]]],
@@ -4567,7 +4589,7 @@
     renderSettings();
     controls.settingsOpened(tab);
   }
-  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "bounty"]);
+  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
@@ -5043,6 +5065,9 @@
       case "proxies":
         html += proxiesPage.page(indexing);
         break;
+      case "locks":
+        html += locksPage.page(indexing);
+        break;
       case "bounty":
         html += programsPage.page(indexing);
         break;
@@ -5408,6 +5433,17 @@
         .map(([action, ic, label]) => `<button class="menu-item" data-action="${action}" ${at}>${icon(ic)}<span>${escape(t(label))}</span></button>`).join(""), event);
       return;
     }
+    // A file or a folder of the project panel, or a changed file.
+    const listed = event.target.closest(".file-row[data-path], .change-file[data-path]");
+    if (listed) {
+      const { path, folder, lock } = listed.dataset;
+      const at = `data-path="${escape(path)}"`;
+      const item = (action, ic, label) => `<button class="menu-item" data-action="${action}" ${at}>${icon(ic)}<span>${escape(t(label))}</span></button>`;
+      const known = lock ? JSON.parse(lock) : locksPage.closed(path) ? { rule: "/" + path, source: "user" } : null;
+      popover(listed, item(folder ? "open-folder" : "open-file", folder ? "folder" : "files", "pathOpen") + item("copy-path", "copy", "pathCopy") +
+        (folder ? "" : item("attach-path", "plus", "attachToMessage")) + '<div class="menu-separator"></div>' + locksPage.menuItem(path, !!folder, known), event);
+      return;
+    }
     const text = textMenu(event.target, event);
     const message = event.target.closest("#messages .message");
     const record = message && state.current?.messages.find((row) => row.id === message.dataset.message);
@@ -5478,7 +5514,7 @@
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
-          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) ||
+          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
           await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
@@ -5550,6 +5586,12 @@
         case "reveal-path":
           closePopover();
           await rpc("reveal_path", { id: state.current.id, path: chatAids.relative(button.dataset.path) });
+          break;
+        case "attach-path":
+          if (!state.attachments.some((file) => file.path === button.dataset.path))
+            state.attachments = [...state.attachments, { path: button.dataset.path }].slice(0, 8);
+          saveDraft();
+          renderComposer();
           break;
         case "copy-path":
           closePopover();
@@ -6433,6 +6475,7 @@
     const target = event.target;
     if (target.dataset?.setting === "model") openRouter.typed();
     externals.typed(target);
+    locksPage.typed(target);
     if (target.dataset?.setup) {
       setup.input(target);
       return;
@@ -6576,6 +6619,7 @@
     controls.changed(event);
     channelsPage.changed(event.target);
     proxiesPage.changed(event.target);
+    locksPage.changed(event.target);
     schedulePage.changed(event);
     personalPages.changed(event);
     if (["search-period", "search-folder"].includes(event.target.id)) {

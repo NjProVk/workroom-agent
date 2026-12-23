@@ -61,7 +61,7 @@ class TerminalHost(QObject):
             owner = {"sid": sid}
             terminal = Terminal(self.folder(sid), self.values().get("terminal_shell", "auto"),
                                 on_event=lambda event, owner=owner: self.arrived.emit(owner["sid"], event),
-                                own=lambda owner=owner: self.bridge.program_hub.console(owner["sid"]))
+                                own=lambda owner=owner: self.bridge.lock_desk.console(owner["sid"]) or self.bridge.program_hub.console(owner["sid"]))
             terminal.owner = owner
             self.terminals[sid] = terminal
         return terminal
@@ -78,6 +78,7 @@ class TerminalHost(QObject):
         self.terminals[sid] = terminal
         terminal.owner["sid"] = sid
         self.bridge.program_hub.forget(draft)
+        self.bridge.lock_desk.forget(draft)
         self.bridge.notify("terminal", {"chat": sid, "kind": "adopted", "from": draft})
         return True
 

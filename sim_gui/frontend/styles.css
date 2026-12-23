@@ -13232,3 +13232,571 @@ button.facts-head:hover {
     animation: none;
   }
 }
+/* Locks: files closed to the models (locks.js). */
+.lock-chips {
+  display: flex;
+  gap: 7px;
+  margin-inline: auto 6px;
+  flex: none;
+}
+.lock-chips:empty {
+  display: none;
+}
+.lock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 7px;
+  padding: 4px 9px;
+  color: var(--ink);
+}
+.session-topline .lock-chip span {
+  font-size: calc(11px * var(--text-scale, 1));
+  color: inherit;
+  white-space: nowrap;
+}
+.lock-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.lock-chip:hover {
+  background: var(--hover);
+}
+.lock-chip.home,
+.lock-chip.own {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+/* In a narrow window the signs stay, their words are in the tip. */
+@container app (max-width: 880px) {
+  .lock-chip span {
+    display: none;
+  }
+}
+.lock-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-inline-start: auto;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.lock-mark svg,
+.file-row .lock-mark svg {
+  width: 12px;
+  height: 12px;
+}
+.notice-block.lock-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.notice-block.lock-notice svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+.notice-block.lock-notice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.question.question-warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+.question.question-warn .question-header {
+  background: color-mix(in srgb, var(--warn) 13%, var(--card));
+  color: var(--warn);
+}
+.locks code {
+  font-family: var(--font-code);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.locks-scroll {
+  overflow-x: auto;
+}
+.locks-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-table th {
+  font-weight: 500;
+  color: var(--muted);
+  text-align: start;
+  font-size: calc(11px * var(--text-scale, 1));
+  padding: 6px 7px;
+  border-bottom: 1px solid var(--line);
+}
+.locks-table td {
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.locks-table td:first-child {
+  min-width: 110px;
+}
+.locks-table td small {
+  display: block;
+  color: var(--muted);
+}
+.locks-table td:last-child {
+  text-align: end;
+}
+.locks-table .inline-select {
+  min-width: 165px;
+}
+.locks-table.journal td {
+  white-space: nowrap;
+}
+.locks-table.journal td:nth-child(3) {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.locks-table.journal td:last-child {
+  text-align: start;
+}
+.locks-note {
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+.locks-note svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+  margin-inline-end: 6px;
+}
+.locks-add {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.locks-add input,
+#lock-search {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-add input.mono {
+  font-family: var(--font-code);
+}
+#lock-search {
+  width: 100%;
+  margin: 4px 0 8px;
+}
+.locks-box {
+  display: flex;
+  gap: 11px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+.locks-box > svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.locks-box > div {
+  min-width: 0;
+}
+.locks-box strong,
+.locks-box span,
+.locks-box small {
+  display: block;
+}
+.locks-box small {
+  color: var(--muted);
+}
+.locks-box .channel-actions {
+  margin-top: 9px;
+}
+.locks-box.warn {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--warn) 7%, var(--card));
+}
+.locks-box.warn > svg {
+  color: var(--warn);
+}
+.locks-label {
+  display: block;
+  font-size: calc(12px * var(--text-scale, 1));
+  margin: 14px 0 6px;
+}
+.locks-host,
+.locks-server {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 2px;
+}
+.locks-server small {
+  display: block;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.locks-server > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.locks-server .inline-select {
+  flex: 0 0 210px;
+  width: 210px;
+}
+.locks .locks-scroll + .channel-actions {
+  margin-top: 10px;
+}
+.locks-sum {
+  font-size: calc(12.5px * var(--text-scale, 1));
+  background: var(--accent-soft);
+  border-radius: 10px;
+  padding: 11px 14px;
+  margin: 8px 0;
+}
+/* The page's two halves, and the user's own secrets (secrets.js). */
+.locks-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 14px;
+}
+.locks-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-tabs button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.locks-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 550;
+}
+.locks-tabs svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.secret-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  container: secrets / inline-size;
+}
+.secret-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, auto) auto;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 11px 13px;
+}
+.secret-row + .secret-row {
+  border-top: 1px solid var(--line);
+}
+.secret-row.editing {
+  display: block;
+}
+.secret-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
+.secret-main strong {
+  font-size: calc(13px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.secret-kind {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 7px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+}
+.locks code.secret-value {
+  color: var(--muted);
+}
+.locks code.secret-value.open {
+  color: var(--ink);
+  user-select: text;
+}
+.secret-tools {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 86px;
+  gap: 2px;
+}
+.secret-status,
+.secret-wide,
+.secret-marks {
+  grid-column: 1 / -1;
+}
+.secret-status {
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.secret-missing {
+  vertical-align: top;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--warn);
+}
+.secret-missing svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-top: 2px;
+}
+.secret-wide {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-marks {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-marks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.secret-marks li > span {
+  flex: none;
+  color: var(--muted);
+}
+.secret-marks code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.secret-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.secret-form input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.secret-form input.mono {
+  font-family: var(--font-code);
+}
+.secret-form #secret-value {
+  grid-column: 1 / 3;
+}
+/* A long choice breaks inside its button: the arrow stays in it. */
+.secret-form .inline-select-trigger,
+.secret-mode .inline-select-trigger {
+  overflow-wrap: anywhere;
+}
+.secret-body {
+  container: secret-page / inline-size;
+}
+.secret-send {
+  display: flex;
+  gap: 6px;
+}
+.secret-send .btn {
+  flex: 1;
+  justify-content: center;
+}
+.secret-advice {
+  margin-top: 7px;
+}
+.secret-mode .inline-select {
+  flex: 0 0 210px;
+  width: 210px;
+}
+.secret-found {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  margin: 10px 0;
+  max-height: 260px;
+  overflow: auto;
+}
+.secret-found label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+}
+.secret-found label + label {
+  border-top: 1px solid var(--line);
+}
+.secret-found small {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.secret-code {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 9px 0;
+  max-height: 420px;
+  overflow: auto;
+  font-family: var(--font-code);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.75;
+}
+.secret-line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  padding-inline-end: 12px;
+}
+.secret-line i {
+  flex: none;
+  width: 44px;
+  padding-inline-end: 12px;
+  text-align: end;
+  font-style: normal;
+  color: var(--muted);
+  user-select: none;
+}
+.secret-line span {
+  white-space: pre;
+}
+.secret-gap {
+  color: var(--muted);
+  padding-inline-start: 28px;
+}
+.secret-spot {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border-radius: 4px;
+}
+.secret-spot.masked {
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 5px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+.secret-spot.doubt {
+  outline: 1px dashed var(--accent);
+}
+.secret-spot.missed {
+  border-radius: 0;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 4px;
+}
+.secret-spot.on {
+  outline: 2px solid var(--accent);
+}
+.secret-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 9px 0 0;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 5px;
+  padding: 0 6px;
+  font-size: 0.94em;
+}
+.secret-name svg {
+  width: 0.85em;
+  height: 0.85em;
+  align-self: center;
+  flex: none;
+}
+@container secrets (max-width: 430px) {
+  .secret-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .secret-row .secret-value {
+    grid-row: 2;
+  }
+  .secret-row .secret-tools {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .secret-marks li {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .secret-marks li > span {
+    flex: 1 0 100%;
+  }
+  .secret-marks code {
+    flex: 1;
+  }
+}
+@container secret-page (max-width: 520px) {
+  .secret-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .secret-form #secret-name,
+  .secret-form #secret-value,
+  .secret-form .secret-send {
+    grid-column: 1 / -1;
+  }
+}
+@container secret-page (max-width: 340px) {
+  .secret-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .secret-mode {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .secret-mode .inline-select {
+    flex: none;
+    width: 100%;
+  }
+}

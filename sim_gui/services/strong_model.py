@@ -93,9 +93,10 @@ def moved(session, answer, patterns=()) -> bool:
 
 def own(profile) -> bool:
     """A server of the user's own, which costs nothing. One that sends its "cloud" models on is not."""
-    from sim_gui.engine.secret_mask import local
+    from sim_gui.engine.secret_mask import cloud_name, cloud_tag, local
     from .external_models import chat_base
-    return local(chat_base(profile.get("host"))) and not re.search(r":(?:.*-)?cloud$", str(profile.get("model") or ""), re.I)
+    model = profile.get("model") or ""
+    return local(chat_base(profile.get("host"))) and not cloud_tag(model) and not cloud_name(model)
 
 
 def price(profile) -> dict | None:
@@ -118,7 +119,7 @@ ASK = """Another AI agent is stuck on the task below and asks for your advice. I
 you see only this summary, and nothing you write is run by itself. Say what is most likely wrong and why, then what to do, step by step, \
 so concretely that a weaker model can follow it (which file, which lines, what code), and how to tell that it worked. If something you \
 would need is missing here, say what the agent should look at first. Write in the language of the task and leave out what is not needed."""
-STAND_INS = "\nTexts like [[SECRET_xxxxxxxx]] stand in for secrets: where a value is needed, write its stand-in as it is."
+STAND_INS = "\nTexts like [[SECRET_xxxxxxxx]] or [[SECRET:name]] stand in for secrets: where a value is needed, write its stand-in as it is."
 QUESTION = "What is most likely wrong, and what should the agent do next?"
 OWN_MARK = re.compile(r"\[\[SECRET:[^\]\n]{1,120}\]\]")  # the user's own named secrets: a mark, not a value
 STANDING = re.compile(r"(\[\[SECRET[:_][^\]\n]{1,120}\]\])")  # any stand-in: nothing inside one is touched
@@ -219,11 +220,14 @@ class Hidden:
     """Secrets out of every text of the brief, whatever the settings say; found: a stand-in's name -> the secret.
     Asked before a text is put on one line or cut: then a password, or half a key, would no longer be known for one."""
 
-    def __init__(self, words="", known=(), salt=b""):
+    def __init__(self, words="", known=(), salt=b"", secrets=(), hosts=None):
+        """secrets: the user's own, by name (Settings -> Locks); hosts: what a security program keeps from this model."""
         from sim_gui.engine.secret_mask import Mask
         self.mask, self.found, self.home = Mask(), {}, home_folder()
         self.words = set()  # the names of values that may be ordinary words (APP=frontend)
-        self.mask.configure("all", words, known, salt)
+        self.named = False  # a secret of the user's own stands in the brief by its name
+        self.mask.configure("all", words, known, salt, secrets, "all", hosts)
+        self.listed = sorted((row.value for row in self.mask.listed.secrets), key=len, reverse=True)
 
     def put(self, text, spans) -> str:
         """The text with stand-ins in these places."""
@@ -242,7 +246,7 @@ class Hidden:
     def __call__(self, text, settings=False) -> str:
         """settings: it may be what a private file holds, so every NAME=value has its value hidden."""
         from sim_gui.engine.secret_mask import likely
-        text, marks = self.home.sub("~", str(text or "")), []
+        text, marks = self.mask.named.hide(self.home.sub("~", str(text or "")))[0], []
         # The user's own marks go through as single signs that no text has.
         base = next(start for start in range(0xE000, 0xF8FF, 0x200) if not any(chr(start) <= sign < chr(start + 0x200) for sign in text))
 
@@ -251,6 +255,9 @@ class Hidden:
                 marks.append(match[0])
             return chr(base + marks.index(match[0])) if marks.index(match[0]) < 0x200 else "[[SECRET]]"
         text = OWN_MARK.sub(sign, text)
+        self.named |= bool(marks)
+        for word in self.listed:  # the user's list hides them wherever they stand
+            text = self.put(text, [match.span() for match in re.finditer(re.escape(word), text)])
         if settings:
             values = [match for match in SETTING.finditer(text) if not STANDING.search(match[1]) and not re.search(r"[\ue000-\uf8ff]", match[1])]
             self.words |= {self.mask.name(match[1]) for match in values if not likely(match[1])}
@@ -258,6 +265,7 @@ class Hidden:
         text = self.put(text, self.mask.spans(text))
         text = self.put(text, half_keys(text))
         text = self.put(text, [match.span(1) for match in ASSIGNED.finditer(text) if likely(match[1])])
+        text = self.mask.without_hosts(text, self.found)
         for index, mark in enumerate(marks[:0x200]):
             text = text.replace(chr(base + index), mark)
         return text
@@ -407,9 +415,9 @@ def why(sign) -> str:
     return "the agent asked for it" if kind == "asked" else "the user asked for it"
 
 
-def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=None) -> dict:
+def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=None, secrets=(), hosts=None) -> dict:
     """{"text": all that leaves, "tokens": about how many, "hidden": the secrets it names by stand-ins}."""
-    hide = Hidden(words, known, salt)
+    hide = Hidden(words, known, salt, secrets, hosts)
     messages = session.get("messages") or []
     messages = messages[task_start(messages):]
     turn = work(session)
@@ -450,7 +458,7 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
             changes.append(target + "\n" + (shown[1].rstrip() if shown else "(changed)"))
             changed += [f'File "{target}", line {int(row[1]) + int(row[2] or 1) // 2}' for row in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", shown[1] if shown else "", re.M)]
     add("Its changes, the newest last", hide("\n\n".join(changes)), 2200, "end")
-    head = ASK + (STAND_INS if hide.found else "")
+    head = ASK + (STAND_INS if hide.found or hide.named else "")
     question = "## The question\n" + fit(hide(sign.get("question") or QUESTION), 800)
 
     def text():
@@ -468,7 +476,7 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
             add(f"From {hide(name)}", excerpt(path, lines, hide), min(left, 1500), "both")
         except OSError:
             continue
-        head = ASK + (STAND_INS if hide.found else "")
+        head = ASK + (STAND_INS if hide.found or hide.named else "")
     parts, question = [[hide.again(title), hide.again(body)] for title, body in parts], hide.again(question)
     while tokens(text()) > BRIEF_TOKENS:  # the parts are a little longer together than each was counted
         longest = max(parts, key=lambda part: tokens(part[1]))

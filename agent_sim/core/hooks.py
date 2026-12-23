@@ -86,6 +86,14 @@ def _merge(result: dict, value: Any):
         result.setdefault("notes", []).append(str(note))
 
 
+def _rewritten(payload: dict, result: dict) -> dict:
+    """The next hook sees a tool's result as the ones before it left it, so none undoes another."""
+    text, message = result.get("updated_result"), payload.get("result")
+    if text is None or getattr(message, "content", text) == text or not hasattr(message, "model_copy"):
+        return payload
+    return {**payload, "result": message.model_copy(update={"content": text})}
+
+
 def dispatch(event: str, payload: dict) -> dict:
     result = {}
     for callback in _items(event):
@@ -101,6 +109,7 @@ def dispatch(event: str, payload: dict) -> dict:
                 value.close()
             raise TypeError("Async hooks require adispatch().")
         _merge(result, value)
+        payload = _rewritten(payload, result)
         if result.get("behavior") == "deny":
             break  # the call will not run: a later hook must not ask the user about it
     return result
@@ -118,6 +127,7 @@ async def adispatch(event: str, payload: dict) -> dict:
         if inspect.isawaitable(value):
             value = await value
         _merge(result, value)
+        payload = _rewritten(payload, result)
         if result.get("behavior") == "deny":
             break
     return result

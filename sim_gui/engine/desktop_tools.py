@@ -114,6 +114,7 @@ class DesktopTools:
             "ask_stronger_model": {"read_only": True},
             # The user's proxies: names and addresses on this computer, never a login.
             "proxy_list": {"read_only": True},
+            "closed_files": {"read_only": True},
             # The security program over this chat (Settings -> Bug bounty), as the app holds it.
             "program_rules": {"read_only": True, "concurrency_safe": True},
             # Its findings: kept by the app, beside its journal; nothing of the user's is touched.
@@ -621,6 +622,13 @@ class DesktopTools:
                 rows = reply.get("proxies") if isinstance(reply, dict) and "proxies" in reply else self.options.get("proxies")
                 return listing(rows or [])
             additions.append(StructuredTool.from_function(proxy_list, name="proxy_list", description=TOOL_DOC))
+        # What is closed to the models (Settings -> Locks): a tool for the same reason.
+        if self.options.get("locks_enabled"):
+            from sim_gui.engine.lock_guard import TOOL_DOC as LOCKS_DOC
+
+            def closed_files(query: str = "") -> str:
+                return self.worker.locks.told_list(query) if self.worker.locks is not None else "Nothing is closed in this project."
+            additions.append(StructuredTool.from_function(closed_files, name="closed_files", description=LOCKS_DOC))
         # The chat's security program (Settings -> Bug bounty): a tool for the same reason, and one the
         # chat has from its first message or never.
         if self.options.get("program_tools"):

@@ -842,6 +842,8 @@
                 { name: "src", path: "src", directory: true },
                 { name: "README.md", path: "README.md", directory: false },
               ];
+          for (const file of result)  // closed in Settings -> Locks, as lock_desk.mark_files says
+            if (window.__fixture.settings.locks_enabled && window.__fixture.locks?.files.includes(file.path)) file.locked = { rule: "/" + file.path, source: "user" };
           break;
         case "read_file":
           result = {
@@ -908,6 +910,7 @@
           result = "[worker] Ready. No errors.";
           break;
         case "send":
+          { const refused = window.__fixture.refuseSend?.(args); if (refused) throw new Error(refused); }
           session.messages.push(
             { id: "send-user", role: "user", text: args.text, attachments: [] },
             {
@@ -1134,6 +1137,88 @@
               { tag: "google-vertex", name: "Google Vertex", quantization: "", context: 131072, prompt: 0, completion: 0, uptime: 99.6, throughput: 102, latency: 7.5, tools: true },
               { tag: "meta", name: "Meta", quantization: "fp8", context: 128000, prompt: 0, completion: 0, uptime: 97.2, throughput: 186, latency: 2.3, tools: true },
             ] };
+          break;
+        case "locks_view": case "locks_switch": case "locks_add": case "locks_remove": case "locks_rule": case "locks_accept":
+        case "locks_leave": case "locks_others": case "locks_home": case "locks_server": {
+          // Settings -> Locks: a list in memory, answered in the shape lock_desk.py answers.
+          const box = window.__fixture.locks = window.__fixture.locks || { rules: [], waiting: [], suggestions: ["deploy/id_rsa", "server.key"],
+            others: true, home_lock: { on: false, hosts: [] }, files: [], servers: [{ host: "localhost:11434", model: "qwen3:30b", word: "", own: true }] };
+          const settings = window.__fixture.settings;
+          if (method === "locks_switch") settings.locks_enabled = !!args.on;
+          const line = (path) => "/" + path + (/\.\w+$|^\./.test(path) ? "" : "/");
+          if (method === "locks_add") {
+            if (/^[!#]/.test(args.rule || "")) throw new Error("lockRuleInvalid");
+            for (const rule of [...(args.paths || []).map(line), ...(args.rule ? [args.rule] : [])])
+              box.rules.push({ id: "r" + (box.next = (box.next || 0) + 1), rule, source: "user", who: "ask", programs: true, hide: false, met: 1 });
+            box.files.push(...(args.paths || []));
+            box.suggestions = box.suggestions.filter((name) => !(args.paths || []).includes(name));
+          }
+          if (method === "locks_remove") {
+            box.rules = box.rules.filter((row) => args.path ? row.rule !== line(args.path) : row.id !== args.lock);
+            box.files = box.files.filter((name) => name !== args.path);
+          }
+          if (method === "locks_rule") Object.assign(box.rules.find((row) => row.id === args.lock && row.rule === args.rule), { who: args.who, programs: args.programs, hide: args.hide });
+          if (method === "locks_accept") box.waiting = box.waiting.filter((row) => row.file !== args.file);
+          if (method === "locks_leave") box.suggestions = [];
+          if (method === "locks_others") box.others = args.on;
+          if (method === "locks_server") Object.assign(box.servers.find((row) => row.host === args.host), { word: args.word, own: args.word !== "cloud" });
+          if (method === "locks_home") box.home_lock = { on: args.on, hosts: [...box.home_lock.hosts, ...(args.add ? [args.add] : [])].filter((name) => name !== args.remove) };
+          result = structuredClone({ enabled: !!settings.locks_enabled, project: "F:/work/atlas", name: "atlas", count: box.files.length, home: box.home_lock.on, ...box });
+          break;
+        }
+        case "secrets_view": case "secrets_save": case "secrets_remove": case "secrets_choose": case "secrets_mode": case "secrets_forget":
+        case "secrets_excuse": case "secrets_unexcuse": case "secrets_include": case "secrets_take": case "secrets_move": {
+          // Settings -> Locks -> Secrets: a list in memory, answered in the shape secret_desk.py answers.
+          const box = window.__fixture.secrets = window.__fixture.secrets || { rows: [], mode: "all", words: 0 };
+          const row = box.rows.find((entry) => entry.id === args.secret);
+          const add = (name, kind, extra = {}) => box.rows.push({ id: "s" + (box.rows.length + 1), name, kind, source: "kept", from: "", everywhere: false, missing: false,
+            start: "", way: kind === "login" ? "value" : "whole", not_here: [], places: [], ...extra });
+          if (method === "secrets_save") {
+            if (!args.name.trim()) throw new Error("secretNameEmpty");
+            if (row) Object.assign(row, { name: args.name, kind: args.kind, source: args.source, from: args.source === "kept" ? "" : args.value });
+            else add(args.name, args.kind, { source: args.source, from: args.source === "kept" ? "" : args.value, start: args.value.length > 7 ? args.value.slice(0, 2) : "" });
+          }
+          if (method === "secrets_remove") box.rows = box.rows.filter((entry) => entry !== row);
+          if (method === "secrets_choose") Object.assign(row, { everywhere: args.everywhere, way: args.everywhere ? "random" : "whole" });
+          if (method === "secrets_mode") box.mode = args.mode;
+          if (method === "secrets_forget") row.places = row.places.filter((place) => place !== args.place);
+          if (method === "secrets_excuse") row.not_here.push(args.path || args.line.replace("\0", "…"));
+          if (method === "secrets_unexcuse") row.not_here.splice(args.index, 1);
+          if (method === "secrets_take") for (const pick of args.picks) add(pick.name, pick.kind);
+          if (method === "secrets_move") { add(args.name + " 1", "other"); box.words = 0; }
+          result = structuredClone(box);
+          break;
+        }
+        case "secrets_advice":
+          result = args.value.length < 3 ? "short" : /^\d+$/.test(args.value) ? "value" : "";
+          break;
+        case "secrets_reveal":
+          result = "cupcake_now";
+          break;
+        case "secrets_find":
+          result = [{ file: ".env", name: "SMTP_PASSWORD", kind: "password" }, { file: "deploy/config.yml", name: "api_key", kind: "token" }];
+          break;
+        case "secrets_look": {
+          const spot = (t, hidden, why, more = {}) => ({ t, secret: "s1", name: "пароль магазина", hidden, doubt: false, why, mark: "a \0 b", ...more });
+          const login = { t: "логин магазина", secret: "s2", name: "логин магазина", hidden: true, doubt: false, why: "named", mark: "m" };
+          result = { path: args.path, hidden: 5, left: 2, lines: [
+            { n: 1, pieces: [{ t: 'login(lg="' }, login, { t: '", pwd="' }, spot("пароль магазина", true, "named"), { t: '")' }] },
+            { n: 2, pieces: [{ t: "# old password was " }, spot("пароль магазина", true, "whole", { doubt: true })] },
+            { n: 3, pieces: [{ t: 'note = "i_want_' }, spot("cupcake_now", false, "part"), { t: '_pleas"' }] },
+            { n: 4, pieces: [] },
+            { n: 40, pieces: [{ t: "def " }, spot("cupcake_now", false, "name"), { t: "():" + " # ".padEnd(160, "x") }] }] };
+          break;
+        }
+        case "locks_check":
+          result = { path: "config/keys.yml", there: true, lock: /env|keys/i.test(args.path) ? { rule: "config/", source: ".aiignore", who: "ask", programs: true } : null };
+          break;
+        case "locks_journal": {
+          const rows = (window.__fixture.lockJournal || []).filter((row) => !args.before || row.n < args.before).filter((row) => JSON.stringify(row).includes(args.text || ""));
+          result = { rows: rows.slice(0, args.limit), more: rows.length > args.limit, failed: "", sent: { bytes: 0, refused: rows.length } };
+          break;
+        }
+        case "locks_export":
+          result = "C:/Users/me/atlas.csv";
           break;
         case "proxy_save": {
           // Settings -> Proxies: kept like the app keeps it, with an address on 127.0.0.1 and no login shown.

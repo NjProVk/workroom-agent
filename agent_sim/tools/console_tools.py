@@ -1128,6 +1128,11 @@ def _build_args(cmd: str) -> List[str]:
     return [SHELL_PATH, "-c", cmd]
 
 
+# A host program's own hold around a command (Workroom Agent's strict locks): enter(argv) gives the
+# command to run and what to call when it is over, or raises PermissionError with the words for the agent.
+COMMAND_HOLD = {"enter": None}
+
+
 def _short(path: Path, base: Path) -> str:
     try:
         rel = path.relative_to(base)
@@ -1164,7 +1169,7 @@ def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional
                 wait_for: Optional[str] = None, wait_timeout: Optional[float] = None) -> str:
     proc: Optional[subprocess.Popen] = None
     handle: Optional[_ProcHandle] = None
-    unregister = None
+    unregister = release = None
     readers: List[threading.Thread] = []
     started = time.monotonic()
 
@@ -1244,6 +1249,12 @@ def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional
         else:
             popen_kwargs["start_new_session"] = True   # a process group of its own -> killpg
 
+        if COMMAND_HOLD["enter"] is not None:
+            try:
+                args, release = COMMAND_HOLD["enter"](args)
+            except PermissionError as exc:
+                return f"Error: {exc}"
+
         # ---------- background mode: the background_tasks contract kept exactly ----------
         if background or run_in_background:
             from agent_sim.core.background_tasks import background_tasks
@@ -1252,9 +1263,13 @@ def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional
             bg_kwargs.update(text=True, encoding="utf-8", errors="replace")
             started_task = background_tasks.start(args, bg_kwargs, timeout, label=cmd_command,
                                                   description=str(description or "").strip())
+            import json
+            begun = None if started_task.startswith("Error") else background_tasks.tasks.get(json.loads(started_task)["task_id"])
+            if release is not None and begun is not None:
+                over, release = release, None  # it lasts as long as the command does
+                threading.Thread(target=lambda: (begun.done.wait(), over()), daemon=True).start()
             if not wait_for or started_task.startswith("Error"):
                 return started_task
-            import json
             info = json.loads(started_task)
             waited = background_tasks.wait_for(info["task_id"], wait_for, wait_timeout)
             task = background_tasks.tasks.get(info["task_id"])
@@ -1379,6 +1394,8 @@ def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional
                 _ignored("tools/console_tools.py:1329", error)
         return f"Error: {type(exc).__name__}: {exc}"
     finally:
+        if release is not None:
+            release()
         if proc is not None:
             for pipe in (proc.stdout, proc.stderr):
                 try:

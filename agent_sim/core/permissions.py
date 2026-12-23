@@ -313,9 +313,20 @@ def command_path_rule(name: str, arguments: dict[str, Any]) -> tuple[str, str, s
     return found
 
 
+# A host program's own word on a file (Workroom Agent's locks): check(path) gives the reason it is
+# closed to the agent, or "". It holds for every tool that opens a file here, whatever the rules allow.
+CLOSED = {"check": None}
+
+
+def closed_reason(path) -> str:
+    return str(CLOSED["check"](path) or "") if CLOSED["check"] is not None else ""
+
+
 def path_is_blocked(path, operation: str = "read") -> bool:
     """Whether a deny or ask rule of the user's covers this file, for a tool that walks a folder
     (grep_search, find_files, list_directory) and must leave such files out of what it reads."""
+    if closed_reason(path):
+        return True
     context = get_permission_context()
     # Reading: the rules about reading. Changing: those about changing, and about reading as well.
     kinds = _READ_TOOLS if operation == "read" else _WRITE_TOOLS | _READ_TOOLS
@@ -416,6 +427,9 @@ def resolve_allowed_path(path: str | Path, base: str | Path | None = None, *, op
         raise PermissionError(f"Access denied: '{path}' is on another computer; network shares are not opened.")
     raw = Path(path).expanduser()
     target = raw.resolve() if raw.is_absolute() else (root / raw).resolve()
+    closed = closed_reason(raw if raw.is_absolute() else root / raw)
+    if closed:
+        raise PermissionError(closed)
     if not getattr(settings, "files_sandbox_enabled", True) and getattr(settings, "external_access_mode", "ask") != "deny":
         return target
     from agent_sim.core.tool_results import get_session_dir

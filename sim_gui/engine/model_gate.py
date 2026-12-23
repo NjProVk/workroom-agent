@@ -691,13 +691,16 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
     plain_sync, plain_async = httpx.Client.send, httpx.AsyncClient.send
     from sim_gui.engine.secret_mask import MASK
     from sim_gui.engine import claude_messages
+    from sim_gui.engine.lock_exit import EXIT
 
     # Every request below goes out through these two: a model that is not to see the secrets gets
-    # placeholders in their place, and its answer has the real values back before anything here
-    # reads it (Settings -> Experimental).
+    # placeholders in their place (secret_mask.py). So does one that is not to see the hosts of a
+    # security program, and its answer has those back before anything here reads it.
+    # Before that, the content of closed files is taken out (Settings -> Locks), of every request.
     def sync_send(self, request, *args, **kwargs):
         sign(request)
-        request, hidden = MASK.request(httpx, request)
+        request = EXIT.request(httpx, request, agent_key())
+        request, hosts = MASK.masked(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:
             kwargs["follow_redirects"] = False  # never forward x-api-key
@@ -710,11 +713,13 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 response = plain_sync(self, retry, *args, **kwargs)
         if target is not request:
             response = claude_messages.response_for(httpx, response, kwargs.get("stream"))
-        return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
+        return MASK.response(httpx, response, hosts, kwargs.get("stream")) if hosts else response
 
     async def async_send(self, request, *args, **kwargs):
         sign(request)
-        request, hidden = MASK.request(httpx, request)
+        if EXIT.on:
+            request = await asyncio.to_thread(EXIT.request, httpx, request, agent_key())
+        request, hosts = MASK.masked(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
         if target is not request:
             kwargs["follow_redirects"] = False  # never forward x-api-key
@@ -727,7 +732,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 response = await plain_async(self, retry, *args, **kwargs)
         if target is not request:
             response = claude_messages.response_for(httpx, response, kwargs.get("stream"))
-        return MASK.response(httpx, response, hidden, kwargs.get("stream")) if hidden else response
+        return MASK.response(httpx, response, hosts, kwargs.get("stream")) if hosts else response
 
     class Spliced(httpx.AsyncByteStream):
         def __init__(self, client, request, body, upstream, meta=None):

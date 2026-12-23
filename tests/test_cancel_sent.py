@@ -202,4 +202,4 @@ def test_the_card_of_a_stronger_model_comes_back_with_the_chat(app):
     app.help.ready["o1"] = made
     app.send_message({"id": session["id"], "text": "Sent by accident", "undo": 1000})
     rpc(app, "cancel", id=session["id"], undo=True)
-    assert undone(app, session) and rpc(app, "strong_help", id=session["id"], action="text", offer="o1") == {"text": made["text"]}
+    assert undone(app, session) and rpc(app, "help", id=session["id"], action="text", offer="o1") == {"text": made["text"]}

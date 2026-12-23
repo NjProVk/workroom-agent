@@ -194,6 +194,7 @@ class StrongHelp:
         runtime = self.bridge.settings.directory / "runtime" / sid
         runtime.mkdir(parents=True, exist_ok=True)
         more = {"words": str(self.values.get("secret_mask_words") or ""), "known": self.secrets(), "salt": chat_salt(runtime),
+                "secrets": self.bridge.lock_desk.secret_desk.secrets(), "hosts": None if strong_model.own(profile) else self.bridge.program_hub.hidden(session),
                 "patterns": self.patterns(session), "outputs": runtime / "outputs"}
 
         def work():

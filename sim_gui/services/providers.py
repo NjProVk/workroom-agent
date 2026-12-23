@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from agent_sim.core import claude, hosts
 
+from sim_gui.services import app_requests
+
 # provider: the engine's own name for how to talk to it ("auto" is a plain OpenAI-compatible API).
 PRESETS = [
     {"id": "llamacpp", "name": "llama.cpp", "url": "http://127.0.0.1:8080/v1", "provider": "llamacpp", "local": True,
@@ -92,6 +94,7 @@ def list_models(url: str, key: str = "", timeout: float = 8.0) -> dict:
     elif key:
         headers["Authorization"] = "Bearer " + key
     try:
+        app_requests.told(models_url(url))
         with KEYED.open(urllib.request.Request(models_url(url), headers=headers), timeout=timeout) as answer:
             data = json.loads(answer.read(4_000_000))
     except urllib.error.HTTPError as exc:
@@ -143,6 +146,7 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
         headers["Authorization"] = "Bearer " + key
     url = f"{OPENROUTER}/models/{urllib.parse.quote(model, safe='/:._-')}/endpoints"
     try:
+        app_requests.told(url)
         with KEYED.open(urllib.request.Request(url, headers=headers), timeout=timeout) as answer:
             data = json.loads(answer.read(4_000_000))
     except urllib.error.HTTPError as exc:
@@ -193,6 +197,7 @@ def _public_models(timeout: float = 12.0) -> dict | None:
     if not _models["rows"] or time.time() - _models["at"] > MODELS_AGE:
         request = urllib.request.Request(OPENROUTER + "/models", headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
         try:
+            app_requests.told(request.full_url)
             with KEYED.open(request, timeout=timeout) as answer:
                 data = json.loads(answer.read(20_000_000))
         except (OSError, ValueError) as exc:
@@ -240,6 +245,7 @@ def detect_provider(url: str, timeout: float = 1.5) -> str:
     def ask(address):
         try:
             request = urllib.request.Request(address, headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
+            app_requests.told(request.full_url)
             with urllib.request.urlopen(request, timeout=timeout) as answer:
                 return json.loads(answer.read(1_000_000))
         except (OSError, ValueError):

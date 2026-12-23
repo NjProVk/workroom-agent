@@ -1,0 +1,318 @@
+/* The user's own secrets (Settings -> Locks -> Secrets): logins, passwords and tokens a model sees only by
+   name. The app keeps the values and decides where they are hidden (sim_gui/secret_desk.py); the page has a
+   value only while the user types it or after "Show". Every change applies at once, to chats at work too. */
+window.SecretsPage = (function secretsPage() {
+  "use strict";
+  const KINDS = ["password", "login", "token", "other"];
+  const SOURCES = ["kept", "env", "command"];
+  const blank = () => ({ secret: "", name: "", kind: "password", source: "kept", value: "", advice: "" });
+  document.addEventListener("submit", (event) => {
+    if (event.target.matches?.("[data-secrets-form]")) event.preventDefault(); // Enter presses the form's button
+  });
+
+  return { create(host) {
+    const { rpc, t, escape, icon, toast, ask, projectArgs, redraw } = host;
+    const view = { data: null, error: "", form: blank(), shown: {}, found: null, picked: new Set(), path: "", look: null, spot: null, busy: "" };
+    const ERRORS = new Set(["secretNameEmpty", "secretNameTaken", "secretShort", "secretLong", "secretFromEmpty", "secretTooMany", "secretGone", "secretLookOutside", "secretLookFile"]);
+    const report = (error) => toast(ERRORS.has(error.message) ? t(error.message) : error.message, true);
+    const heading = (name) => `<h4 class="settings-subheading">${escape(t(name))}</h4>`;
+    const small = (action, ic, label, more = "") =>
+      `<button type="button" class="icon-button small" data-action="${action}" ${more} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+
+    async function load() {
+      try {
+        view.data = await rpc("secrets_view", projectArgs());
+        view.error = "";
+      } catch (error) {
+        view.error = error.message;
+      }
+      redraw();
+    }
+    const index = () => heading("secretAdd") + heading("secretMode") + heading("secretFindTitle") + heading("secretLookTitle");
+
+    function body() {
+      const data = view.data;
+      const intro = `<p class="settings-description">${escape(t("secretDescription"))}</p>`;
+      if (view.error) return intro + `<div class="notice-block">${escape(view.error)}</div>`;
+      if (!data) return intro + `<div class="settings-empty">${escape(t("loading"))}</div>`;
+      return `<div class="secret-body">` + intro + (data.rows.length ? `<div class="secret-list">${data.rows.map(row).join("")}</div>` : `<div class="settings-empty">${escape(t("secretEmpty"))}</div>`) + `<p class="locks-note">${escape(t("secretReach"))}</p>` +
+        (view.form.secret ? "" : heading("secretAdd") + form()) + words(data) + mode(data) + finder() + eyes() + `</div>`;
+    }
+
+    // The list -------------------------------------------------------------------------------------
+    function row(entry) {
+      const at = `data-secret="${escape(entry.id)}"`;
+      if (view.form.secret === entry.id) return `<div class="secret-row editing">${form()}</div>`;
+      const shown = view.shown[entry.id];
+      const from = entry.source === "env" ? t("secretFromEnv").replace("{name}", entry.from) : entry.source === "command" ? t("secretFromCommand").replace("{name}", entry.from) : "";
+      const status = entry.missing ? `<span class="secret-missing">${icon("alert")}${escape(t("secretMissing"))}</span>` : escape(t("secretWay_" + entry.way));
+      const marks = [
+        ...entry.places.map((place) => [t("secretGoes"), place.replace(/^(host|file|command|mcp):/, "").replace(/ #[0-9a-f]{8}$/, ""), "secret-forget", `data-place="${escape(place)}"`]),
+        ...entry.not_here.map((text, number) => [t("secretNotHere"), text, "secret-unexcuse", `data-index="${number}"`]),
+      ].map(([label, text, action, more]) =>
+        `<li><span>${escape(label)}</span><code title="${escape(text)}">${escape(text)}</code>${small(action, "close", "secretForget", `${at} ${more}`)}</li>`).join("");
+      return `<div class="secret-row"><div class="secret-main"><strong>${escape(entry.name)}</strong><span class="secret-kind">${escape(t("secretKind_" + entry.kind))}</span></div>` +
+        `<code class="secret-value${shown === undefined ? "" : " open"}">${entry.missing ? "—" : shown === undefined ? escape(entry.start) + "••••••" : escape(shown)}</code>` +
+        `<div class="secret-tools">${entry.missing ? "" : small("secret-show", shown === undefined ? "eye" : "close", shown === undefined ? "secretShow" : "secretHide", at)}${small("secret-edit", "edit", "secretEdit", at)}${small("secret-remove", "trash", "secretRemove", at)}</div>` +
+        `<small class="secret-status">${from ? escape(from) + " · " : ""}${status}</small>` +
+        (!entry.missing && (entry.way !== "random" || entry.everywhere)
+          ? `<label class="secret-wide"><input type="checkbox" data-secret-everywhere ${at}${entry.everywhere ? " checked" : ""}><span>${escape(t("secretEverywhere"))}</span></label>` : "") +
+        (marks ? `<ul class="secret-marks">${marks}</ul>` : "") + `</div>`;
+    }
+
+    function form() {
+      const draft = view.form, option = (value, chosen, label) => `<option value="${value}"${value === chosen ? " selected" : ""}>${escape(t(label + value))}</option>`;
+      const kept = draft.source === "kept";
+      const place = kept ? (draft.secret ? "secretValueKeep" : "secretValue") : draft.source === "env" ? "secretEnvPlaceholder" : "secretCommandPlaceholder";
+      return `<form class="secret-form" data-secrets-form>` +
+        `<input id="secret-name" value="${escape(draft.name)}" maxlength="60" autocomplete="off" placeholder="${escape(t("secretName"))}" aria-label="${escape(t("secretName"))}">` +
+        `<select id="secret-kind" aria-label="${escape(t("secretKind"))}">${KINDS.map((kind) => option(kind, draft.kind, "secretKind_")).join("")}</select>` +
+        `<select id="secret-source" aria-label="${escape(t("secretSource"))}">${SOURCES.map((source) => option(source, draft.source, "secretSource_")).join("")}</select>` +
+        `<input id="secret-value" class="${kept ? "" : "mono"}" type="${kept ? "password" : "text"}" value="${escape(draft.value)}" autocomplete="new-password" spellcheck="false" placeholder="${escape(t(place))}" aria-label="${escape(t(place))}">` +
+        `<div class="secret-send"><button class="btn primary" type="submit" data-action="secret-save">${escape(t(draft.secret ? "secretSave" : "secretAddButton"))}</button>` +
+        (draft.secret ? `<button class="btn" type="button" data-action="secret-cancel">${escape(t("cancel"))}</button>` : "") + `</div></form>` +
+        `<p class="locks-note secret-advice" id="secret-advice" role="status">${advice()}</p>`;
+    }
+    const advice = () => view.form.advice ? icon("alert") + escape(t("secretAdvice_" + view.form.advice))
+      : escape(t(view.form.source === "command" ? "secretCommandHelp" : view.form.source === "env" ? "secretEnvHelp" : "secretKeptHelp"));
+
+    function words(data) {
+      return data.words ? `<div class="locks-box">${icon("key")}<div><strong>${escape(t("secretWords").replace("{count}", data.words))}</strong><small>${escape(t("secretWordsHelp"))}</small>` +
+        `<div class="channel-actions"><button class="btn" data-action="secret-move">${escape(t("secretWordsMove"))}</button></div></div></div>` : "";
+    }
+    function mode(data) {
+      return `<div class="setting-toggle secret-mode"><span><strong>${escape(t("secretMode"))}</strong><small>${escape(t("secretModeHelp"))}</small></span>` +
+        `<select id="secret-mode" aria-label="${escape(t("secretMode"))}">${["all", "cloud", "off"].map((name) =>
+          `<option value="${name}"${data.mode === name ? " selected" : ""}>${escape(t("secretMode_" + name))}</option>`).join("")}</select></div>`;
+    }
+
+    // In the project -----------------------------------------------------------------------------------
+    function finder() {
+      const rows = view.found;
+      const list = !rows ? "" : !rows.length ? `<div class="settings-empty">${escape(t("secretFindNone"))}</div>`
+        : `<div class="secret-found">${rows.map((entry, number) => `<label><input type="checkbox" data-secret-pick="${number}"${view.picked.has(number) ? " checked" : ""}>` +
+          `<code>${escape(entry.name)}</code><small>${escape(entry.file)}</small><span class="secret-kind">${escape(t("secretKind_" + entry.kind))}</span></label>`).join("")}</div>` +
+          `<div class="channel-actions"><button class="btn primary" data-action="secret-take"${view.picked.size ? "" : " disabled"}>${escape(t("secretTake").replace("{count}", view.picked.size))}</button></div>`;
+      return heading("secretFindTitle") + `<p class="locks-note">${escape(t("secretFindHelp"))}</p>` +
+        `<div class="channel-actions"><button class="btn" data-action="secret-find"${view.busy === "find" ? " disabled" : ""}>${icon("search")}${escape(t("secretFind"))}</button></div>` + list;
+    }
+
+    // As the model sees it -------------------------------------------------------------------------------
+    const key = (line, number) => `${line}:${number}`;
+    function eyes() {
+      const seen = view.look;
+      const piece = (line, part, number) => {
+        if (!part.secret) return escape(part.t);
+        const how = part.hidden ? (part.doubt ? "masked doubt" : "masked") : "missed";
+        return `<button type="button" class="secret-spot ${how}${view.spot === key(line, number) ? " on" : ""}" data-action="secret-spot" data-spot="${key(line, number)}" title="${escape(t("secretWhy_" + part.why))}">${escape(part.t)}</button>`;
+      };
+      let gap = 0;
+      const rows = seen ? seen.lines.map((line) => {
+        const cut = line.n > gap + 1 && gap ? `<div class="secret-gap">⋯</div>` : "";
+        gap = line.n;
+        return cut + `<div class="secret-line"><i>${line.n}</i><span>${line.pieces.map((part, number) => piece(line.n, part, number)).join("") || " "}</span></div>`;
+      }).join("") : "";
+      return heading("secretLookTitle") + `<form class="locks-add" data-secrets-form><input id="secret-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder="src/config.py" aria-label="${escape(t("secretLookPath"))}">` +
+        `<button class="btn" type="submit" data-action="secret-look">${escape(t("secretLook"))}</button></form>` +
+        (!seen ? `<p class="locks-note">${escape(t("secretLookHelp"))}</p>` :
+          `<div class="secret-code" dir="ltr" tabindex="0" role="region" aria-label="${escape(seen.path)}">${rows || escape(t("secretLookNothing"))}</div>` +
+          `<div class="secret-legend"><span class="secret-spot masked">${escape(t("secretLegendHidden"))}</span><span class="secret-spot masked doubt">${escape(t("secretLegendDoubt"))}</span>` +
+          `<span class="secret-spot missed">${escape(t("secretLegendMissed"))}</span></div>` + chosen());
+    }
+    function part() {
+      const [line, number] = String(view.spot || "").split(":").map(Number);
+      return view.look?.lines.find((row) => row.n === line)?.pieces[number];
+    }
+    /* What may be put right about the place the user pressed. */
+    function chosen() {
+      const spot = part();
+      if (!spot) return `<p class="locks-note">${escape(t("secretSpotHelp"))}</p>`;
+      const button = (how, label) => `<button class="btn" data-action="secret-fix" data-how="${how}">${escape(t(label))}</button>`;
+      return `<div class="locks-box secret-fix" role="status"><div><strong>${escape(spot.name)}</strong><small>${escape(t("secretWhy_" + spot.why))}</small><div class="channel-actions">` +
+        (spot.hidden ? button("line", "secretFixLine") + button("path", "secretFixFile") : spot.why === "user" ? button("back", "secretFixBack") : button("everywhere", "secretEverywhere")) +
+        `</div></div></div>`;
+    }
+    async function look(quiet = false) {
+      if (!view.path.trim()) return;
+      try {
+        view.look = await rpc("secrets_look", { ...projectArgs(), path: view.path });
+      } catch (error) {
+        view.look = null;
+        if (!quiet) report(error);
+      }
+      view.spot = null;
+    }
+
+    // What the user does ------------------------------------------------------------------------------------
+    async function change(method, args = {}) {
+      try {
+        view.data = await rpc(method, { ...projectArgs(), ...args });
+        if (view.look) await look(true);
+        return true;
+      } catch (error) {
+        report(error);
+        return false;
+      } finally {
+        redraw();
+      }
+    }
+    let typing = 0;
+    function typed(target) {
+      if (target.id === "secret-name") view.form.name = target.value;
+      else if (target.id === "secret-path") view.path = target.value;
+      else if (target.id === "secret-value") {
+        view.form.value = target.value;
+        clearTimeout(typing);
+        typing = setTimeout(advise, 250);
+      } else return false;
+      return true;
+    }
+    /* Said while a value is typed: one too common is hidden only next to its name. */
+    async function advise() {
+      const { source, value, kind } = view.form;
+      const said = source === "kept" && value ? await rpc("secrets_advice", { ...projectArgs(), value, kind }).catch(() => "") : "";
+      if (view.form.value !== value || view.form.kind !== kind || view.form.source !== source) return;
+      view.form.advice = said || "";
+      const node = document.getElementById("secret-advice");
+      if (node) node.innerHTML = advice();
+    }
+    async function changed(target) {
+      const data = target?.dataset || {};
+      if (target?.id === "secret-kind") {
+        view.form.kind = target.value;
+        advise();
+      } else if (target?.id === "secret-source") {
+        Object.assign(view.form, { source: target.value, value: "", advice: "" });
+        redraw();
+      } else if (target?.id === "secret-mode") await change("secrets_mode", { mode: target.value });
+      else if ("secretEverywhere" in data) await change("secrets_choose", { secret: data.secret, everywhere: target.checked });
+      else if ("secretPick" in data) {
+        view.picked[target.checked ? "add" : "delete"](Number(data.secretPick));
+        redraw();
+      } else return false;
+      return true;
+    }
+    const entry = (id) => view.data?.rows.find((row) => row.id === id);
+
+    async function handle(action, data) {
+      switch (action) {
+        case "secret-save":
+          if (await change("secrets_save", { ...view.form })) {
+            delete view.shown[view.form.secret];
+            view.form = blank();
+            redraw();
+          }
+          return true;
+        case "secret-cancel":
+          view.form = blank();
+          redraw();
+          return true;
+        case "secret-edit": {
+          const row = entry(data.secret);
+          if (row) view.form = { ...blank(), secret: row.id, name: row.name, kind: row.kind, source: row.source, value: row.source === "kept" ? "" : row.from };
+          redraw();
+          document.getElementById("secret-name")?.focus();
+          return true;
+        }
+        case "secret-remove": {
+          const row = entry(data.secret);
+          if (row && await ask({ title: t("secretRemoveTitle").replace("{name}", row.name), text: t("secretRemoveText"), yes: t("secretRemove") })) await change("secrets_remove", { secret: row.id });
+          return true;
+        }
+        case "secret-show":
+          if (data.secret in view.shown) delete view.shown[data.secret];
+          else try {
+            view.shown[data.secret] = await rpc("secrets_reveal", { ...projectArgs(), secret: data.secret });
+          } catch (error) {
+            report(error);
+          }
+          redraw();
+          return true;
+        case "secret-forget":
+          await change("secrets_forget", { secret: data.secret, place: data.place });
+          return true;
+        case "secret-unexcuse":
+          await change("secrets_unexcuse", { secret: data.secret, index: Number(data.index) });
+          return true;
+        case "secret-move":
+          await change("secrets_move", { name: t("secretUnnamed") });
+          return true;
+        case "secret-find":
+          view.busy = "find";
+          redraw();
+          try {
+            view.found = await rpc("secrets_find", projectArgs());
+            view.picked = new Set(view.found.map((_row, number) => number));
+          } catch (error) {
+            report(error);
+          }
+          view.busy = "";
+          redraw();
+          return true;
+        case "secret-take":
+          if (await change("secrets_take", { picks: view.found.filter((_row, number) => view.picked.has(number)) })) {
+            view.found = null;
+            redraw();
+          }
+          return true;
+        case "secret-look":
+          await look();
+          redraw();
+          return true;
+        case "secret-spot":
+          view.spot = view.spot === data.spot ? null : data.spot;
+          redraw();
+          return true;
+        case "secret-fix": {
+          const spot = part();
+          if (!spot) return true;
+          if (data.how === "everywhere") await change("secrets_choose", { secret: spot.secret, everywhere: true });
+          else await change(data.how === "back" ? "secrets_include" : "secrets_excuse",
+            { secret: spot.secret, ...(data.how === "line" || data.how === "back" ? { line: spot.mark } : {}), ...(data.how === "path" || data.how === "back" ? { path: view.look.path } : {}) });
+          return true;
+        }
+      }
+      return false;
+    }
+    /* Leaving the page: what was shown or typed does not stay. */
+    function leave() {
+      view.shown = {};
+      view.form = blank();
+      view.found = null;
+    }
+
+    // In the chat --------------------------------------------------------------------------------------------
+    function card(question) {
+      if (question.kind !== "secret_use") return null;
+      const button = (value, label, primary = false) =>
+        `<button class="btn${primary ? " primary" : ""}" data-action="answer" data-value="${value}">${escape(t(label))}</button>`;
+      return { icon: "key", tone: "", actions: button("y", "secretPut", true) + (question.keep ? button("a", "secretAlways") : "") + button("n", "lockRefuse") };
+    }
+    return { body, index, load, handle, changed, typed, card, leave };
+  } };
+})();
+
+/* [[SECRET:shop_password]] in an answer's text as a sign with the secret's name. Only where it stands as
+   text: one inside an attribute (a link's address) stays as it is. */
+window.SecretsPage.names = function names(html, icon) {
+  if (!html.includes("[[SECRET")) return html;
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  const walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT), found = [];
+  while (walker.nextNode()) if (walker.currentNode.data.includes("[[SECRET") && !walker.currentNode.parentElement?.closest("pre")) found.push(walker.currentNode);
+  for (const node of found) {
+    const pieces = document.createDocumentFragment();
+    node.data.split(/(\[\[SECRET(?::[^\[\]:\n]{1,60}(?::[0-9a-f]{6})?|_[0-9a-f]{8})\]\])/).forEach((text, number) => {
+      if (number % 2 === 0) return text && pieces.append(text);
+      const name = /^\[\[SECRET:([^:\]]+)/.exec(text)?.[1];
+      const sign = document.createElement("span");
+      sign.className = "secret-name";
+      sign.title = text;
+      sign.innerHTML = icon("key");
+      sign.append(name && !name.startsWith("hidden_") ? name.replaceAll("_", " ") : "•••");
+      pieces.append(sign);
+    });
+    node.replaceWith(pieces);
+  }
+  return box.innerHTML;
+};

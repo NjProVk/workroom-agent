@@ -48,8 +48,21 @@ def final(exc: BaseException) -> bool:
     return no_money(exc) or _status(exc) in FINAL_CODES
 
 
+def held_back(exc: BaseException | None) -> bool:
+    """The host program itself did not let the request go (Workroom Agent's locks): its error is marked
+    "final", and the client's library has wrapped it into one of its own about the connection."""
+    seen = 0
+    while exc is not None and seen < 10:
+        if getattr(exc, "final", False) is True:
+            return True
+        exc, seen = exc.__cause__ or exc.__context__, seen + 1
+    return False
+
+
 def reason_of(exc: BaseException) -> str | None:
     """rate_limit, busy or unreachable; None for errors a repeat cannot fix."""
+    if held_back(exc):
+        return None
     names = {cls.__name__ for cls in type(exc).__mro__}
     if names & {"APITimeoutError", "ModelTimeoutError"}:
         return None  # the model is slow, not refusing: the turn's own handling decides
@@ -222,7 +235,7 @@ def pause(exc, attempt: int) -> None:
 
 
 def gave_up(exc: BaseException) -> bool:
-    if getattr(exc, "agent_sim_gave_up", None) is not None or final(exc):
+    if getattr(exc, "agent_sim_gave_up", None) is not None or final(exc) or held_back(exc):
         return True
     # A rejected Claude history is not a failed tool. The HTTP adapter already
     # had its one chance to repair the request before the graph saw this error.
