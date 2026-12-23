@@ -290,7 +290,7 @@ Las **Instrucciones del proyecto** son las reglas en `AGENTS.md` (también `Agen
 
 ## Idiomas, atajos y frecuencia de imagen
 
-La interfaz está traducida a 15 idiomas: inglés, ruso, ucraniano, polaco, alemán, francés, español, portugués, chino, coreano, vietnamita, hindi, bengalí, árabe y urdu. Las traducciones están en [sim_gui/frontend/locales](../sim_gui/frontend/locales) y la fuente es `en.json`. Para añadir un idioma, copia `en.json`, ponle el código del idioma, por ejemplo `pt-BR.json`, traduce los valores y escribe el nombre en `languageName`. Tras iniciar, aparecerá en la configuración. Las claves ausentes se toman del diccionario inglés. Los plurales son objetos cuyas claves indican las formas del idioma (`one`, `few`, `many`, `other`, más `zero` y `two` en árabe). `errors` traduce los mensajes de Python.
+La interfaz está traducida a 15 idiomas: inglés, ruso, ucraniano, polaco, alemán, francés, español, portugués, chino, coreano, vietnamita, hindi, bengalí, árabe y urdu. En árabe y urdu toda la ventana se dispone de derecha a izquierda; el código, la consola, las diferencias, las rutas y los bloques de un esquema siguen de izquierda a derecha, y cada mensaje sigue su propio idioma. Las traducciones están en [sim_gui/frontend/locales](../sim_gui/frontend/locales) y la fuente es `en.json`. Para añadir un idioma, copia `en.json`, ponle el código del idioma, por ejemplo `pt-BR.json`, traduce los valores y escribe el nombre en `languageName`. Tras iniciar, aparecerá en la configuración. Las claves ausentes se toman del diccionario inglés. Los plurales son objetos cuyas claves indican las formas del idioma (`one`, `few`, `many`, `other`, más `zero` y `two` en árabe). `errors` traduce los mensajes de Python.
 
 Herramienta de traducción [scripts/locales.py](../scripts/locales.py):
 
@@ -531,7 +531,7 @@ Comprobaciones específicas de la ventana Qt real:
 
 ## Límites de la versión actual
 
-Las vistas de archivos y diferencias permiten leer. El agente se encarga de la edición. La ejecución en la nube y la creación de PR no están implementadas. La interfaz aún no se invierte para árabe y urdu, aunque los mensajes se leen correctamente.
+Las vistas de archivos y diferencias permiten leer. El agente se encarga de la edición. La ejecución en la nube y la creación de PR no están implementadas.
 
 La compatibilidad de un modelo, base RAG o servidor MCP depende de la configuración del motor y la disponibilidad del servicio.
 

@@ -290,7 +290,7 @@ Under “Where to install,” choose the **test folder** (`skills-test` in the a
 
 ## Languages, keyboard shortcuts, and frame rate
 
-The interface is available in 15 languages: English, Russian, Ukrainian, Polish, German, French, Spanish, Portuguese, Chinese, Korean, Vietnamese, Hindi, Bengali, Arabic, and Urdu. Translations are in [sim_gui/frontend/locales](../sim_gui/frontend/locales), with `en.json` as the source. For a new language, copy `en.json`, name the file by its language code (for example `pt-BR.json`), translate the values, and set the language name in `languageName`. The language appears in Settings at startup. Missing keys fall back to the English dictionary. Plurals are objects with keys for the language's forms (`one`, `few`, `many`, `other`, plus `zero` and `two` in Arabic). The `errors` section translates Python messages.
+The interface is available in 15 languages: English, Russian, Ukrainian, Polish, German, French, Spanish, Portuguese, Chinese, Korean, Vietnamese, Hindi, Bengali, Arabic, and Urdu. In Arabic and Urdu the whole window is turned right to left; code, the console, diffs, paths, and the blocks of a scheme stay left to right, and each message follows its own language. Translations are in [sim_gui/frontend/locales](../sim_gui/frontend/locales), with `en.json` as the source. For a new language, copy `en.json`, name the file by its language code (for example `pt-BR.json`), translate the values, and set the language name in `languageName`. The language appears in Settings at startup. Missing keys fall back to the English dictionary. Plurals are objects with keys for the language's forms (`one`, `few`, `many`, `other`, plus `zero` and `two` in Arabic). The `errors` section translates Python messages.
 
 Translation tool [scripts/locales.py](../scripts/locales.py):
 
@@ -531,7 +531,7 @@ Separate checks for the real Qt window:
 
 ## Current limitations
 
-File views and diffs are read-only. The agent edits files. Cloud execution and PR creation are not implemented. The Arabic and Urdu interfaces are not yet mirrored right to left, though messages read correctly.
+File views and diffs are read-only. The agent edits files. Cloud execution and PR creation are not implemented.
 
 Support for a given model, RAG database, or MCP server depends on the engine configuration and whether the corresponding services are available.
 

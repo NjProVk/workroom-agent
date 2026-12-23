@@ -160,8 +160,10 @@ Put the block's words in `locales/<language>.json`, one flat object of strings p
 
 | What | For |
 | --- | --- |
-| `Workroom.onData(callback)` | `callback(data, update)` is called with the data and whenever it changes. `update` = `{data, language, texts, theme}`. Several callbacks may subscribe. |
+| `Workroom.onData(callback)` | `callback(data, update)` is called with the data and whenever it changes. `update` = `{data, language, direction, texts, theme}`. Several callbacks may subscribe. |
 | `Workroom.language` | The interface language, such as `"en"`, `"de"` or `"zh"`. |
+| `Workroom.direction` | `"rtl"` when the page is read from right to left (Arabic, Urdu), else `"ltr"`. For what a script places by itself. |
+| `Workroom.ltr(text)` | Keeps `"6K / 131K"`, `"+42"` or a path in order among Arabic words. The same text in other languages. |
 | `Workroom.place` | Where this block is: `"activity"`, `"panel"`, `"tab"` or `"composer"`. |
 | `Workroom.openTab()` | Opens this extension's tab beside Code (only when its `place` has `"tab"`). |
 | `Workroom.action(name)` | Asks the app for an action listed in the manifest's `actions`. Returns a promise. |
@@ -216,6 +218,8 @@ Parts of the interface are extensions in this same format, so they can be read a
 
 An example is copied into the extensions folder and switched on: open it and change it.
 
+In Arabic and Urdu the page is read from right to left, and the frame has `dir="rtl"`. Name the start and the end of a line in the styles (`margin-inline-start`, `inset-inline-end`, `text-align: end`), not the left and the right, and the block turns by itself. For a shift or a gradient there is `var(--way)`: 1, or -1 from right to left.
+
 ## Checklist before handing it over
 
 1. The folder name is lowercase latin letters, digits and dashes.
@@ -224,3 +228,4 @@ An example is copied into the extensions folder and switched on: open it and cha
 4. The block shows a clear "no data" when the field it needs is `null`.
 5. Colours come from the theme variables, so the block looks right in both the light and the dark theme.
 6. With several places, the block looks at `Workroom.place`: in `composer` one short line, no headings.
+7. The styles name the start and the end of a line, not the left and the right, so the block reads well in Arabic too.

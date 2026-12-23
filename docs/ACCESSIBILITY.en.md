@@ -76,6 +76,23 @@ it. What has the focus has an outline.
 - Buttons that are called the same (“Remove”, “Edit”) also say what they belong to: the file, the server, the secret.
 - A state is never told by colour alone: there is a sign, a shape or a word beside it.
 
+## Right to left
+
+In Arabic and Urdu the whole window is turned round: the sidebar stands on the right, the project panel on the left, arrows and
+sliders go the other way, time runs from right to left on a chart, and `←` `→` move along a row of tabs as it is seen. Dialogs,
+the first-run setup, extension blocks, an exported chat, the page for the phone and the tray's menu follow. The left-handed mode
+works in it too, and puts the sidebar on the left.
+
+- **Not turned:** code, the console, diffs, paths, addresses, commands, keys, numbers with a sign, clocks and ticks, and the
+  canvas of a scheme, where the blocks lie as you put them.
+- **A message goes by its own letters** in any language of the interface: each paragraph, list, table and quote of it. A line is
+  read from right to left when a third of its letters outside code are Arabic, Urdu, Hebrew or alike, so one that begins with
+  “GitHub” is still an Arabic line.
+- A long name (a chat, a file, a model) is cut at its end, whichever way it is written.
+
+**Not checked by a reader of either language.** It was measured box by box against the same page read from left to right, and
+looked at on pictures. If you read Arabic or Urdu, an issue about anything that looks odd to you is most welcome.
+
 ## How it is checked
 
 By the tests of the repository, on every change:
@@ -90,6 +107,8 @@ By the tests of the repository, on every change:
   eye without green cones the usual green and red are 13–16 apart (CIE76, where 25 is clearly another colour); the blue and
   orange are 100 or more, and in high contrast 68 or more.
 - The letters of the three fonts, read from the font files against the words of all 15 languages.
+- That no style names the left or the right side where it means the start or the end of a line (`tests/test_mirror.py`; each
+  exception stands there with its reason), and that the page read from right to left keeps code, paths and numbers in order.
 - The main things done from the keyboard alone: a new chat, a message, a card, a tab, Settings.
 
 By eye, on pictures of the screens: both looks, a wide and a small window, letters up to 24, line spacing up to 150%, no
@@ -100,7 +119,6 @@ to it in Narrator, NVDA, JAWS, VoiceOver or Orca yet. If you use one, an issue w
 
 ## What does not work yet
 
-- The Arabic and Urdu interfaces are not mirrored.
 - The canvas of a scheme (moving blocks, drawing links) and the order of the task queue and of the tabs need a mouse. What a
   block does is set in the form beside the canvas, which works from the keyboard.
 - The three fonts do not reach extension blocks and the agent's drawings: they live in frames of their own, which load nothing.
@@ -117,5 +135,10 @@ to it in Narrator, NVDA, JAWS, VoiceOver or Orca yet. If you use one, an issue w
   `.menu-item`. The keys come from `sim_gui/frontend/roles.js`. `data-keys="manual"` keeps the arrows from pressing what they
   reach.
 - What is chosen needs `aria-pressed`, `aria-selected` or `aria-current`, not only a class.
-- Left and right are `start` and `end` in the styles (`margin-inline-start`), so the left-handed mode and a mirrored page work.
+- Left and right are `start` and `end` in the styles (`margin-inline-start`, `inset-inline-end`), so the left-handed mode and
+  Arabic work; a test refuses the others. A shift, a shadow or a gradient has no such words: multiply it by `var(--way)`.
+- A name, or words that are not the interface's own, goes into the list of names in `styles.css` (look for `plaintext`). A
+  `dir` on the element itself would move its margins to the other side.
+- A script that writes a line of text uses `Way` (`sim_gui/frontend/way.js`): `Way.along(a, b)` for “a → b”, `Way.ltr("+42")`
+  for numbers with a sign or a slash, `Way.apart(name)` for a name inside a line. What `t()` fills in is set apart by itself.
 - Add the screen to `tests/test_axe.py`.

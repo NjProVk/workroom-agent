@@ -454,7 +454,6 @@ models.
 
 ## Known limits
 
-- The layout is not mirrored for Arabic and Urdu yet (text in messages reads right to left).
 - Saving a chat's cache to disk needs llama.cpp started with `--slot-save-path`; the files are large
   (hundreds of MB to a few GB for a long conversation).
 - File views and diffs are read-only: editing is the agent's work.
