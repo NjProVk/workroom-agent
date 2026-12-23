@@ -118,7 +118,7 @@ def test_the_first_paint_has_the_language_and_its_direction():
     import threading
     import urllib.request
     from sim_gui.web_host import PageServer, static_handler
-    for language, said in (("ar", b'<html lang="ar" dir="rtl" data-theme="dark"'), ("de", b'<html lang="de" dir="ltr" data-theme="dark"')):
+    for language, said in (("ar", b'<html lang="ar" data-theme="dark" dir="rtl"'), ("de", b'<html lang="de" data-theme="dark" dir="ltr"')):
         server = PageServer(("127.0.0.1", 0), static_handler(GUI / "frontend", "dark", b"", language=language))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:

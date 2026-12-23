@@ -862,11 +862,24 @@
     return (last.blocks || []).reduce((sum, block) => sum + String(block.text || "").length + String(block.result || "").length, 0)
       + Number(state.current.stats?.out_tok || 0);
   }
+  /* Where the message is until the model's first word, and since when: the engine starts and nothing has been sent, or the
+     request is made, on its way, at the server (engine/model_gate.py, Waiting). */
+  const WAITS = { preparing: "waitPreparing", sending: "waitSending", sent: "waitSent", heard: "waitHeard" };
+  function waitNow() {
+    const { status, stats = {} } = state.current || {}, wait = stats.model_wait;
+    if (status === "starting") return { key: "waitEngine", at: stats.turn_started };
+    return status === "running" && WAITS[wait?.state] && !stats.model_queued ? { key: WAITS[wait.state], at: wait.at } : null;
+  }
   function silentText() {
-    const id = state.current?.id || "", size = streamSize();
+    const id = state.current?.id || "", size = streamSize(), wait = waitNow();
+    if (wait) {
+      streamSeen = { id, size, at: Date.now() };
+      const seconds = Math.floor(Date.now() / 1000 - (wait.at || Infinity));
+      return seconds > 0 ? duration(seconds) : "";
+    }
     if (streamSeen.id !== id || streamSeen.size !== size) streamSeen = { id, size, at: Date.now() };
     const quiet = Date.now() - streamSeen.at;
-    return state.current?.status === "running" && !toolRunning() && quiet > 15000
+    return state.current?.status === "running" && !state.current.stats?.model_queued && !toolRunning() && quiet > 15000
       ? t("subagentSilent").replace("{seconds}", formatNumber(Math.round(quiet / 1000))) : "";
   }
   function renderSilent() {
@@ -874,6 +887,7 @@
     if (!node) return;
     const text = silentText(), shown = text ? " · " + text : "";
     if (node.hidden !== !text) node.hidden = !text;
+    node.classList.toggle("calm", !!waitNow());
     if (node.textContent !== shown) node.textContent = shown;
   }
   setInterval(renderSilent, 1000);
@@ -886,7 +900,7 @@
     if (checking) setMarkup($("#run-status"), checking);
     if (!running) return;
     const status = state.current.status;
-    const label = t(status === "starting" ? "starting" : status === "waiting" ? "waiting" : state.current.stats?.model_queued ? "modelQueued" : "running");
+    const label = t(waitNow()?.key || (status === "waiting" ? "waiting" : state.current.stats?.model_queued ? "modelQueued" : "running"));
     const phase = status === "running" && server.metrics && Date.now() - server.at < 5000 ? serverPhase(server.metrics.live) : "";
     const stopThinking = status === "running" && thinkingNow() && Date.now() > thinkingStopAt + 3000
       ? `<button data-action="stop-thinking" title="${escape(t("stopThinkingHelp"))}">${escape(t("stopThinking"))}</button>` : "";
@@ -7089,6 +7103,7 @@
     Icons.hydrate();
     applyTheme();
     translateStatic();
+    document.documentElement.dataset.ready = "";  // the page takes the place of the starting screen (.first-look)
     state.layout = initial.layout || {};
     state.defaults = initial.defaults || {};
     restoreDraft();

@@ -12,7 +12,7 @@ import subprocess
 
 from agent_sim.core.i18n import t
 from agent_sim.core.tool_meta import get_tool_meta
-from agent_sim.tools.console_tools import _split_top_level
+from agent_sim.core.command_split import split_top_level as _split_top_level
 from sim_gui.engine.network_paths import foreign, host_of
 from sim_gui.engine.program_calls import HELP, SHELLS, inline, leading, of_command, words_of
 from sim_gui.engine.program_gate import COMMANDS, MACHINES, READERS, ProgramGate, aside, machines_of, own_name
