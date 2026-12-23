@@ -1020,7 +1020,7 @@ window.Transcript = (() => {
         options.facts.draw(view.facts, message, !!context.editable && context.continuation === message.id);
         nodes.push(view.facts);
       }
-      // The places of a page the user marked, before the turn and after it (Settings -> Experimental).
+      // The places of a page the user marked, before the turn and after it (points.js).
       if (message.points_after?.length && options.points) {
         view.points ||= build("section", "points-after");
         markup(view.points, options.points.after(message));

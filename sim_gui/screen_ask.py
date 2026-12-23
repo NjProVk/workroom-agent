@@ -30,7 +30,7 @@ FADE = 180  # ms until a menu or the card before this one is gone from the scree
 FOLLOW = 100
 LIMITS = ("disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", "devices_enabled")  # off a chat once the user opens it
 # These keep, send or set something up, though the engine counts them among those that read: it asks nobody about them.
-ACT = {"notebook_save", "notebook_edit", "notebook_delete", "finding_save", "send_notification", "watch", "ask_stronger_model",
+ACT = {"notebook_save", "notebook_edit", "notebook_delete", "finding_save", "send_notification", "watch", "recorded_actions", "ask_stronger_model",
        "start_session", "session_mcp", "terminal_run", "own_model_download"}
 NOTE = ("[The user selected something on their screen, in any program, and asks about it from a small card shown over that program. "
         "The attached picture is what they selected. Look at it, then answer in a few short sentences in the language of the "

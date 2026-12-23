@@ -154,6 +154,8 @@ class DesktopTools:
             "own_model_download": {"destructive": True},
             # Watchers: the tool itself asks before it sets one up or changes one (watch_tools.py).
             "watch": {"read_only": True},
+            # What the user showed once in the browser: the tool itself asks before it starts one (shown_tool.py).
+            "recorded_actions": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -562,6 +564,9 @@ class DesktopTools:
         if self.options.get("chat_watch_tools"):
             from sim_gui.engine.watch_tools import watch_tool
             additions.append(watch_tool(self, StructuredTool))
+        if self.options.get("chat_shown_tool"):
+            from sim_gui.engine.shown_tool import shown_tool
+            additions.append(shown_tool(self, StructuredTool))
 
         def start_session(task: str, title: str = "", folder: str = "") -> str:
             """Start a separate chat session that works on its own task, like handing work to a colleague.

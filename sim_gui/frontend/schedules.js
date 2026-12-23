@@ -3,7 +3,7 @@
    caught up. The app keeps each task's last run; this page shows it with the next one. */
 window.Schedules = (function schedules() {
   "use strict";
-  const REPEATS = ["once", "daily", "weekdays", "interval"];
+  const REPEATS = ["once", "daily", "weekdays", "monthly", "interval"];
   const OTHER = "\nother"; // the last line of the folders: one is chosen in the system's own window
   return { create(host) {
     const { state, rpc, t, escape, icon, renderSettings, toast } = host;
@@ -49,6 +49,7 @@ window.Schedules = (function schedules() {
           : field("scheduleTime", `<input type="time" ${at("time")} value="${escape(row.time || "09:00")}">`)) +
         `</div>` +
         (row.repeat === "once" ? field("scheduleDate", `<input type="date" ${at("date")} value="${escape(row.date || "")}">`) : "") +
+        (row.repeat === "monthly" ? field("shownDay", `<input type="number" min="1" max="31" ${at("month_day")} value="${escape(row.day || 1)}">`) : "") +
         (row.repeat === "weekdays" ? `<div class="schedule-days">${days}</div>` : "") +
         `<div class="field-pair">` +
         field("scheduleTarget", `<select ${at("target")}>${option("new", t("scheduleTargetNew"), row.target)}${option("chat", t("scheduleTargetChat"), row.target)}</select>`) +
@@ -95,7 +96,8 @@ window.Schedules = (function schedules() {
         const key = element.dataset.schedule;
         if (key === "day") {
           if (element.checked) row.days.push(Number(element.dataset.day));
-        } else if (key === "enabled") row.enabled = element.checked;
+        } else if (key === "month_day") row.day = Number(element.value);
+        else if (key === "enabled") row.enabled = element.checked;
         else if (key === "every") row.every = Number(element.value);
         else if (element.value !== OTHER) row[key] = element.value;
       }

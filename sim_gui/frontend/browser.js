@@ -1,8 +1,9 @@
 "use strict";
 window.BrowserPanel = {
   /* page: the large view in a tab of its own; openPage opens that tab. shared holds who drives
-     the browser, so the side panel and the tab agree. point: marks on the page (point_mode.js). */
-  create({ rpc, escape, icon, t, session, showSession, settings, error, page = false, openPage = null, point = null,
+     the browser, so the side panel and the tab agree. extras: what else is done in the panel (point_mode.js,
+     shown_record.js), each with its own part of it. */
+  create({ rpc, escape, icon, t, session, showSession, settings, error, page = false, openPage = null, extras = [],
            shared = { takenOver: null } }) {
     let root = null,
       timer = null,
@@ -44,8 +45,9 @@ window.BrowserPanel = {
       inputChain.catch((exc) => status(exc.message || String(exc)));
       return inputChain;
     }
-    const pointing = point?.attach({ page, root: () => root, frame: () => frame, locked, status, call,
-      enqueue: (action, args) => enqueue(action, args).catch(() => {}) });
+    const parts = extras.map((extra) => extra.attach({ page, root: () => root, frame: () => frame, locked, status, call,
+      enqueue: (action, args) => enqueue(action, args).catch(() => {}) }));
+    const each = (what, ...args) => parts.map((part) => part[what]?.(...args));
     function status(message) {
       const line = root?.querySelector(".browser-status");
       if (line) line.textContent = message;
@@ -163,6 +165,25 @@ window.BrowserPanel = {
       image.addEventListener("pointercancel", finish);
       image.addEventListener("lostpointercapture", finish);
     }
+    /* A list of the page: the browser opens it in a window of its own, which the picture does not have. */
+    function pickFrom({ place, options }, event) {
+      const viewport = root.querySelector(".browser-viewport"), box = viewport.getBoundingClientRect();
+      const list = document.createElement("select"), spot = document.createElement("span");
+      for (const { text, value, on, off } of options) Object.assign(list.appendChild(new Option(text, value, on, on)), { disabled: !!off });
+      spot.className = "browser-spot";
+      spot.dataset.name = t("browserList");
+      spot.tabIndex = -1;
+      spot.style.left = UiZoom.page(event.clientX - box.left) + viewport.scrollLeft + "px";
+      spot.style.top = UiZoom.page(event.clientY - box.top) + viewport.scrollTop + "px";
+      spot.addEventListener("focus", () => {
+        root.querySelector(".browser-image").focus({ preventScroll: true });
+        spot.remove();
+      });
+      list.addEventListener("change", () => enqueue("choose", { place, value: list.value }).catch(() => {}));
+      viewport.querySelector(".browser-spot")?.remove();
+      viewport.append(spot);
+      InlineSelect.open(list, spot);
+    }
     async function flushText() {
       clearTimeout(textTimer);
       if (text) {
@@ -175,7 +196,7 @@ window.BrowserPanel = {
       generation++;
       clearTimeout(timer);
       clearTimeout(textTimer);
-      pointing?.stop();
+      each("stop");
       root = null;
       frame = null;
       text = "";
@@ -199,7 +220,7 @@ window.BrowserPanel = {
       if (watching) image.removeAttribute("tabindex");
       else image.tabIndex = 0;
       InlineSelect.refresh(root.querySelector(".browser-tabs"));
-      pointing?.draw();
+      each("draw");
     }
     function display(value) {
       frame = value;
@@ -260,7 +281,7 @@ window.BrowserPanel = {
       if (!root?.isConnected || !session()?.id) return;
       polling = true;
       try {
-        const value = await call("frame", pointing?.asks());
+        const value = await call("frame", Object.assign({}, ...each("asks")));
         if (token !== generation || !root?.isConnected) return;
         display(value);
         root.querySelector(".browser-status").textContent = value.connected
@@ -276,7 +297,7 @@ window.BrowserPanel = {
           image.src = value.image;
           image.style.aspectRatio = `${value.width} / ${value.height}`;
           fit();
-          pointing?.seen(value);
+          each("seen", value);
           const address = root.querySelector(".browser-url");
           if (document.activeElement !== address)
             address.value = value.url || "";
@@ -286,7 +307,7 @@ window.BrowserPanel = {
           const html = (value.tabs || [])
             .map(
               (tab) =>
-                `<option value="${escape(tab.id)}" ${tab.id === value.active ? "selected" : ""}>${escape((tab.agent ? (agents[tab.agent]?.name || tab.agent) + " · " : "") + (tab.title || tab.url || "about:blank"))}</option>`,
+                `<option value="${escape(tab.id)}" ${tab.id === value.active ? "selected" : ""}>${escape((tab.agent ? (agents[tab.agent]?.name || (tab.agent.startsWith("show:") ? t("shownTab") : tab.agent)) + " · " : "") + (tab.title || tab.url || "about:blank"))}</option>`,
             )
             .join("");
           if (tabs._html !== html) {
@@ -368,7 +389,7 @@ window.BrowserPanel = {
       container.replaceChildren(root);
       if (page) new ResizeObserver(fit).observe(root.querySelector(".browser-viewport"));
       InlineSelect.attach(root.querySelector(".browser-tabs"));
-      pointing?.mount();
+      each("mount");
       controls();
       root.addEventListener("click", async (event) => {
         const button = event.target.closest("[data-browser]");
@@ -426,7 +447,8 @@ window.BrowserPanel = {
           mark(event);
           await flushText();
           try {
-            await enqueue("click", point);
+            const answer = await enqueue("click", point);
+            if (answer?.choices) pickFrom(answer.choices, event);
           } catch (_exc) {
             mark(event, true);
           }

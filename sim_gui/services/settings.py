@@ -321,9 +321,12 @@ DEFAULTS = {
     "own_model_tools": False,
     # Watchers: a page, a feed, a price or a folder looked at by plain code (sim_gui/watch_hub.py).
     "watchers": False,
-    # Settings -> Experimental: "Point" in the browser panel marks places of a page to be changed, all of
+    # Settings -> Browser: "Point" in the browser panel marks places of a page to be changed, all of
     # them sent as one message (sim_gui/services/points.py).
-    "point_edit": False,
+    "point_edit": True,
+    # Settings -> Browser: "Record" in the browser panel writes down what the person does there, for the app to
+    # do again without a model (sim_gui/shown_hub.py).
+    "show_once": True,
     # "Answer again" keeps the earlier answers to page through and pick from.
     "answer_variants": True,
     # A second chat, or a subagent, beside the open one.

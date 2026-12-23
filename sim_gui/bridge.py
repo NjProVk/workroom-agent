@@ -305,7 +305,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "device_trust", "point_edit", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
+    "own_model_tools", "watchers", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -402,6 +402,8 @@ class Bridge(QObject):
         self.watchers = WatchHub(self)
         from .memory_hub import MemoryHub
         self.memory = MemoryHub(self)
+        from .shown_hub import ShownHub
+        self.shown = ShownHub(self)  # what the person showed once in the browser
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
@@ -512,10 +514,11 @@ class Bridge(QObject):
         self.fallback_timer.timeout.connect(self.check_main_server)
 
     def slow_tick(self):
-        """Every few seconds: a queue set to start at a time, a library page due to be fetched again, the watchers."""
+        """Every few seconds: a queue set to start at a time, a library page due to be fetched again, the watchers, an action's hour."""
         self.queue.tick()
         self.library.tick()
         self.watchers.tick()
+        self.shown.tick()
 
     @property
     def trash_directory(self):
@@ -1040,7 +1043,7 @@ class Bridge(QObject):
         """An approval or the agent's question for the user: the tray, the channels, Telegram."""
         identifier = session["id"]
         self.attention(session, "question" if payload.get("kind") == "text" else "approval", payload)
-        if payload.get("kind") == "text" and self.settings.telegram_answers_ready():
+        if payload.get("kind") == "text" and self.settings.telegram_answers_ready() and not at_computer(payload):
             self.ask_by_telegram(session, payload)  # the message to reply to is the notification
         elif payload.get("kind") != "text" and self.settings.telegram_approvals_ready():
             # At the computer the card is usually answered at once: the phone hears of it only
@@ -2055,19 +2058,16 @@ class Bridge(QObject):
                     session["workspace_id"] = self.settings.values["active_workspace"]
                     session["title"] = "Browser · " + Path(project).name
                     self.sessions[session["id"]] = session
-                session["browser_connected"] = True
-                if (session["id"] in self.processes and
-                        self.process_options[session["id"]].get("configuration_revision") != self.configuration_revision):
-                    self.require_idle(session)
-                    self.replace_process(session["id"])
-                if session["id"] not in self.processes:
-                    options = self.worker_options()
-                    options["configuration_revision"] = self.configuration_revision
-                    session["engine_only"] = True
-                    session["status"] = "starting"
-                    self.start_process(session, options)
-                self.mark(session, True)
+                self.open_browser(session)
                 self.reply(identifier, session)
+            elif method == "shown":
+                if args.get("action") == "bring":  # another person's action, from a file
+                    row = self.shown.bring()
+                    self.reply(identifier, {**self.shown.listing(), "brought": row["id"] if row else ""})
+                elif args.get("action") == "command":
+                    self.reply(identifier, self.shown.command(args.get("text"), str(args.get("chat") or "")))
+                else:
+                    self.shown.request(identifier, args)
             elif method == "answer":
                 session = self.session(args["id"])
                 question = session.get("question")
@@ -2076,7 +2076,8 @@ class Bridge(QObject):
                 process = self.processes.get(args["id"])
                 if process is None:
                     raise ValueError("This question is no longer active")
-                process.write({"type": "answer", "id": question["id"], "value": self.shown_places(session, args) or args.get("value")})
+                if not self.shown.answered(question["id"], args.get("value"), args.get("points")):
+                    process.write({"type": "answer", "id": question["id"], "value": self.shown_places(session, args) or args.get("value")})
                 self.reply(identifier, True)
             elif method == "chat_mode":
                 session = self.session(args["id"])
@@ -2630,6 +2631,9 @@ class Bridge(QObject):
         if "memory_terms" not in session:
             session["memory_terms"] = sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["memory_terms"] = session["memory_terms"]
+        if "shown_tool" not in session:  # the same for the actions the user showed once, when there are any
+            session["shown_tool"] = self.shown.enabled() and bool(self.shown.rows) and sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+        current["chat_shown_tool"] = session["shown_tool"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -2650,6 +2654,20 @@ class Bridge(QObject):
     def engine_options(self, session, args):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
         return self.place_options(self.chosen_options(session, args), session)
+
+    def open_browser(self, session):
+        """The chat's engine with its browser: started for it alone when the chat is not at work."""
+        session["browser_connected"] = True
+        if session["id"] in self.processes and self.process_options.get(session["id"], {}).get("configuration_revision") != self.configuration_revision:
+            self.require_idle(session)
+            self.replace_process(session["id"])
+        if session["id"] not in self.processes:
+            options = self.worker_options()
+            options["configuration_revision"] = self.configuration_revision
+            session["engine_only"] = True
+            session["status"] = "starting"
+            self.start_process(session, options)
+        self.mark(session, True)
 
     def send_message(self, args, again=None):
         """again: pictures, files and marks of a message sent before, by the chat's copies of them (sent_with)."""
@@ -4536,7 +4554,7 @@ class Bridge(QObject):
         task.signals.done.connect(finished)
         self.pool.start(task)
 
-    def telegram_card(self, sid, qid, message, markup, key=None, label="question"):
+    def telegram_card(self, sid, qid, message, markup, key=None, label="question", photo=b""):
         """Send a question or an approval to the phone and remember which card it answers."""
         if self.lock_desk.quiet(self.sessions.get(sid), "Telegram"):
             return
@@ -4557,11 +4575,13 @@ class Bridge(QObject):
                 self.telegram_error = str(error or value.get("error") or "")
                 print(f"Telegram {label}: " + self.telegram_error)
 
-        self.telegram_task(lambda: notifications.send(token, chat, message, reply_markup=markup), done)
+        self.telegram_task(lambda: notifications.send(token, chat, message, reply_markup=markup, **({"photo": photo} if photo else {})), done)
 
     def card_heading(self, session, question, title_key):
         text = self.settings.text
-        lines = [text(title_key), f"{text('notifyChat')}: {session.get('title') or text('untitled')}"]
+        # An action shown once asks under its own name, not as the chat's agent.
+        first = text("shownAsks").format(name=question["shown_name"]) if question.get("shown_name") else text(title_key)
+        lines = [first, f"{text('notifyChat')}: {session.get('title') or text('untitled')}"]
         if question.get("subagent_name"):
             lines.append(f"{text('notifySubagent')}: {question['subagent_name']}")
         return lines
@@ -4582,7 +4602,7 @@ class Bridge(QObject):
             markup = notifications.buttons([[(option, f"q:{key}:{index}")] for index, option in enumerate(options)])
         else:
             markup = {"force_reply": True, "input_field_placeholder": text("telegramReplyPlaceholder")[:64]}
-        self.telegram_card(sid, qid, "\n".join(lines), markup, key)
+        self.telegram_card(sid, qid, "\n".join(lines), markup, key, photo=notifications.photo(question.get("picture")))
 
     def approval_later(self, sid, qid):
         session = self.sessions.get(sid)
@@ -4684,7 +4704,7 @@ class Bridge(QObject):
             return
         sid, qid = entry["sid"], entry["qid"]
         session = self.sessions[sid]
-        self.processes[sid].write({"type": "answer", "id": qid, "value": value})
+        self.answer_from_afar(session, qid, value)
         notice = "telegramAnswered" if kind == "q" else ("telegramApprovedNotice" if value == "y" else "telegramDeniedNotice")
         apply_event(session, {"type": "notice", "payload": {"key": notice, "detail": label[:300]}})
         self.mark(session, True)
@@ -4733,11 +4753,29 @@ class Bridge(QObject):
         answer = text
         if command == "/skip" or answer == "-":
             answer = ""  # the agent hears that the user chose not to answer
-        self.processes[sid].write({"type": "answer", "id": qid, "value": answer})
-        apply_event(session, {"type": "notice", "payload": {"key": "telegramAnswered", "detail": answer[:300]}})
+        kept = self.unsaid(session, answer)
+        self.answer_from_afar(session, qid, answer)
+        apply_event(session, {"type": "notice", "payload": {"key": "telegramAnswered", "detail": kept[:300]}})
         self.mark(session, True)
         self.forget_telegram_question(qid)
         self.telegram_reply(self.settings.text("telegramAnswerSent"), event.get("message_id"))
+
+    def answer_from_afar(self, session, question_id, value):
+        """An answer from Telegram, a channel or the phone: to the chat's agent, or to an action that asked in its place."""
+        if not self.shown.answered(question_id, value):
+            self.processes[session["id"]].write({"type": "answer", "id": question_id, "value": value})
+
+    @staticmethod
+    def unsaid(session, value) -> str:
+        """What the chat keeps of an answer: of a one-time code, nothing."""
+        return "•••" if (session.get("question") or {}).get("secret") else str(value)
+
+    def say_everywhere(self, kind, title, text, session=None):
+        """The end of something nobody watches: to the channels and to Telegram, where they want to hear of it."""
+        self.channels.notify(kind, title, text, session)
+        if self.settings.notifications_ready() and not self.lock_desk.quiet(session, "Telegram"):
+            token, chat = self.settings.telegram_token(), self.settings.values["telegram_chat_id"]
+            self.telegram_task(lambda: notifications.send(token, chat, f"{title}\n\n{text}"))
 
     def expire_question(self, sid, question_id):
         """Nobody answered the agent's question in time: it goes on by itself (Settings -> Agent)."""
@@ -4830,6 +4868,9 @@ class Bridge(QObject):
             return
         if event["type"] in lock_desk.EVENTS:
             self.lock_desk.event(session, event)
+            return
+        if event["type"] == "shown":
+            self.shown.agent(session, event.get("payload") or {})
             return
         if event["type"] in {"own_models", "own_model_download"}:
             self.own_model.agent(session, event)
@@ -5100,6 +5141,10 @@ class Bridge(QObject):
             self.remember_tools(event["payload"])
         self.mark(session, event["type"] in {"question", "question_resolved", "turn_finished", "worker_exit",
                                             "tool_catalog", "mcp_state"}, full=False)
+        if event["type"] in {"turn_finished", "worker_exit"}:
+            self.shown.turn_ended(identifier)
+        if event["type"] == "worker_exit":
+            self.shown.engine_gone(identifier)
         if event["type"] == "turn_finished":
             QTimer.singleShot(0, self.trim_idle_processes)
             self.keep_variants(session)
@@ -5364,6 +5409,7 @@ class Bridge(QObject):
         self.webhooks.close()
         self.schemes.close()
         self.terminal_host.close()
+        self.shown.close()
         self.own_model.close()
         self.screen.close()
         self.servers.close()

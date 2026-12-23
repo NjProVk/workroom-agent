@@ -1,5 +1,5 @@
 """The user points at places of a page in the app's browser panel, and the agent changes them ("point and
-fix", Settings -> Experimental): what is under the pointer, a place described with its picture, and the same
+fix", Settings -> Browser): what is under the pointer, a place described with its picture, and the same
 places seen again after the agent's turn.
 
 Runs beside browser_server.py in the browser server's own Python. What an element is and how it is found
@@ -29,9 +29,16 @@ async def world(line):
     return (await line.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": WORLD}))["executionContextId"]
 
 
-async def evaluate(line, name, *arguments, by_value=True):
-    call = f"{PROBE}.{name}({', '.join(map(json.dumps, arguments))})"
-    reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value})
+async def evaluate(line, name, *arguments, by_value=True, probe=PROBE):
+    call = f"{probe}.{name}({', '.join(map(json.dumps, arguments))})"
+    for again in (True, True, False):
+        try:
+            reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value})
+            break
+        except Exception as exc:  # the page went to another between the two requests: that one has a world too
+            if not again or "context" not in str(exc):
+                raise
+            await asyncio.sleep(0.05)
     if "exceptionDetails" in reply:
         detail = reply["exceptionDetails"]
         raise ValueError((detail.get("exception") or {}).get("description") or detail.get("text") or "The page did not answer")

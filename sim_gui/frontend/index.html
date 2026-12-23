@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="watchers.css" />
     <link rel="stylesheet" href="points.css" />
     <link rel="stylesheet" href="memory.css" />
+    <link rel="stylesheet" href="shown.css" />
     <link rel="stylesheet" href="access.css" />
     <script defer src="vendor/marked.js"></script>
     <script defer src="vendor/purify.js"></script>
@@ -32,6 +33,8 @@
     <script defer src="sidebar.js"></script>
     <script defer src="points.js"></script>
     <script defer src="point_mode.js"></script>
+    <script defer src="shown_record.js"></script>
+    <script defer src="shown.js"></script>
     <script defer src="browser.js"></script>
     <script defer src="prompts.js"></script>
     <script defer src="commands.js"></script>
@@ -157,6 +160,7 @@
           <button class="sidebar-link" data-action="notebook" data-i18n-title="memoryPage"><span data-icon="book"></span><span data-i18n="memoryPage"></span></button>
           <button class="sidebar-link" data-action="schemes-open" data-i18n-title="schemes"><span data-icon="layers"></span><span data-i18n="schemes"></span></button>
           <button class="sidebar-link" data-action="tasks-open-window" id="tasks-link" data-i18n-title="tasks" hidden><span data-icon="board"></span><span data-i18n="tasks"></span></button>
+          <button class="sidebar-link" data-action="shown-open" id="shown-link" data-i18n-title="shownTitle" hidden><span data-icon="zap"></span><span data-i18n="shownTitle"></span></button>
           <button class="sidebar-link" data-action="library-open" id="library-link" data-i18n-title="library" hidden><span data-icon="books"></span><span data-i18n="library"></span></button>
           <button class="sidebar-link" data-action="watch-window" id="watchers-link" data-i18n-title="watchers" hidden><span data-icon="eye"></span><span data-i18n="watchers"></span><span class="watch-mark" hidden></span></button>
           <button class="sidebar-link" data-action="instructions" data-i18n-title="projectInstructions"><span data-icon="files"></span><span data-i18n="projectInstructions"></span></button>

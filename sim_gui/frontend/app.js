@@ -477,6 +477,7 @@
     controls.updateShortcutLabels();
     // The sidebar's links to what Settings -> Experimental switches on.
     tasksPage.link();
+    shownPage.link();
     projectLibrary.link();
     watchersPage.link();
     sidebarMenu.fit();
@@ -1361,7 +1362,7 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Experimental).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
-    // The marks on a page in a message, and the places before and after the turn (Settings -> Experimental).
+    // The marks on a page in a message, and the places before and after the turn (points.js).
     points: { inMessage: (message) => points.inMessage(message), after: (message) => points.after(message) },
     // The notes an answer drew on.
     memory: { on: () => memoryPage.line.on(), draw: (...args) => memoryPage.line.draw(...args) },
@@ -1608,14 +1609,22 @@
   const browserDriver = { takenOver: null, changed: () => { browserPanel.refresh(); browserPage.refresh(); } };
   const points = PagePoints.create({ state, t, escape, icon, plural, open: (id) => pointMode.show(id), start: () => pointMode.start(),
     changed: () => { renderComposer(); pointMode.draw(); } });
-  const pointMode = PointMode.create({ state, t, escape, icon, points, toast, prompt: () => $("#prompt"), openPage: () => openBrowserTab(),
+  const pointMode = PointMode.create({ state, t, escape, icon, points, toast, recording: () => shownRecord.on(), prompt: () => $("#prompt"), openPage: () => openBrowserTab(),
     changed: () => renderComposer(),
     send: async () => {
       await sendKey();
       if (state.surfaceBrowser && !state.points.length) toast(t("pointSent"));
     } });
+  // What the person shows once in the browser and the app does again: the recording there, and the window of actions.
+  const shownPage = ShownPage.create({ state, rpc, t, escape, icon, toast, ask, plural, filled, closeModal: () => closeModal(),
+    record: () => { openBrowserTab(); shownRecord.begin(); },
+    showIn: async (chat) => {
+      if (chat !== state.current?.id) await selectSession(chat);
+      pointMode.start();
+    } });
+  const shownRecord = ShownRecord.create({ state, rpc, t, escape, icon, toast, pointingOff: () => pointMode.off(), done: (action) => shownPage.draft(action) });
   const browserOptions = {
-    point: pointMode,
+    extras: [pointMode, shownRecord],
     rpc,
     escape,
     icon,
@@ -2301,7 +2310,7 @@
     // when the agent tries again.
     const locked = isText ? null : locksPage.card(question);
     target.classList.toggle("question-warn", locked?.tone === "warn");
-    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
@@ -2848,6 +2857,20 @@
       $("#prompt").value = "";
       $("#command-picker").classList.add("hidden");
       settingsModal("skills");
+      return;
+    }
+    // An action shown once has a command of its own: the app does it, and nothing goes to the agent.
+    try {
+      if (await shownPage.command(text)) {
+        $("#prompt").value = "";
+        $("#command-picker").classList.add("hidden");
+        resizePrompt();
+        saveDraft();
+        renderComposer();
+        return;
+      }
+    } catch (error) {
+      toast(t(error.message), true);
       return;
     }
     // The user's own command (Settings -> Commands). One that only fills the field is filled in here
@@ -4002,6 +4025,7 @@
       ["trash", t("trash"), "", () => clickAction("trash")],
       ["book", t("memoryPage"), "", () => clickAction("notebook")],
       (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
+      state.settings.show_once !== false && ["zap", t("shownTitle"), "", () => shownPage.open()],
       state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
       state.settings.watchers && ["eye", t("watchers"), "", () => watchersPage.open()],
       ["files", t("projectInstructions"), "", () => clickAction("instructions")],
@@ -5302,7 +5326,9 @@
           `<div class="setting-toggle"><span><strong data-label>${escape(t("browserForAgent"))}</strong><small data-help>${escape(t("browserForAgentHelp"))}</small></span>` +
           `<input class="switch" type="checkbox" id="browser-for-agent" ${draft.use_mcp && browserServers().some((name) => (draft.mcp_enabled || []).includes(name)) ? "checked" : ""} aria-label="${escape(t("browserForAgent"))}"></div>` +
           toggle("embedded_browser", "embeddedBrowser", "embeddedBrowserHelp") +
-          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp");
+          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp") +
+          toggle("point_edit", "pointTitle", "pointAbout") +
+          toggle("show_once", "shownSetting", "shownAbout");
         break;
       case "permissions":
         html +=
@@ -5649,7 +5675,7 @@
     // The user's own commands (Settings -> Commands) come before the skills, and win over a skill of their name.
     const own = ownCommands.picker();
     const taken = new Set(own.map(([command]) => command));
-    const all = [...commands, ["/skills", "commandSkills"], ...own, ...skills.filter(([command]) => !taken.has(command))];
+    const all = [...commands, ["/skills", "commandSkills"], ...own, ...shownPage.picker(), ...skills.filter(([command]) => !taken.has(command))];
     const matches =
       value.startsWith("/") && !value.includes("\n")
         ? all.filter(([command]) => command.startsWith(value)).slice(0, 14)
@@ -5659,7 +5685,7 @@
       .map(
         ([command, description, skill]) =>
           `<button data-action="command-select" data-value="${escape(command)}"><span>${escape(command)}</span>` +
-          (skill ? `<em class="command-skill">${escape(t(skill === "own" ? "commandOwnBadge" : "commandSkillBadge"))}</em>` : "") +
+          (skill ? `<em class="command-skill">${escape(t({ own: "commandOwnBadge", shown: "shownBadge" }[skill] || "commandSkillBadge"))}</em>` : "") +
           `<small>${escape(skill ? description : t(description))}</small></button>`,
       )
       .join("");
@@ -5843,7 +5869,7 @@
       if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
-          await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) ||
+          await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await screenAsk.handle(action, button.dataset, button) ||
           await externals.handle(action, button.dataset) ||
@@ -7357,6 +7383,8 @@
     else if (event.type === "servers") modelServers.update(event.payload);
     else if (event.type === "own_model") ownModel.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
+    else if (event.type === "shown") shownPage.update(event.payload);
+    else if (event.type === "shown_done") shownPage.finished(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);
     else if (event.type === "library") projectLibrary.update(event.payload);
     else if (event.type === "watchers") watchersPage.update(event.payload);
@@ -7464,6 +7492,7 @@
     restoreDraft();
     renderConversation();
     renderPinned();
+    shownPage.load();
     window.agentSimReady = true;
     reportFocus();
     // A fresh install: language, a model and a folder before anything else.

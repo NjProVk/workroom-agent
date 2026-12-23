@@ -117,7 +117,7 @@ window.InlineSelect = (() => {
   }, true);
   window.addEventListener("resize", () => close());
   window.addEventListener("blur", () => close());
-  const api = { attach, refresh, close, fallbackLabel: "" };
+  const api = { attach, refresh, close, open: show, fallbackLabel: "" };  // open: a list that is in no form, by any element
   return api;
 })();
 

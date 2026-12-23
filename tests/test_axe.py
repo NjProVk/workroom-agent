@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import time
+from types import SimpleNamespace
 
 import pytest
 from playwright.sync_api import expect
@@ -13,6 +14,7 @@ from playwright.sync_api import expect
 from sim_gui.services import machine_pilot
 import test_locks_page
 import test_secrets_page
+import test_shown_page
 from test_accessibility import PALE_HINTS
 from test_devices_page import machine
 from test_devices_page import tab as devices  # noqa: F401 (fixture)
@@ -516,6 +518,40 @@ def test_places_marked_on_a_page(page, theme, seen):  # noqa: F811
     seen.setdefault("points", set()).update(walk.settle(theme))
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_what_is_shown_once(page, tmp_path, monkeypatch, theme, seen):  # noqa: F811
+    desk = test_shown_page.Desk(page, tmp_path, monkeypatch)
+    try:
+        dress(page, theme)
+        walk = Walk(page)
+        test_shown_page.window(desk)
+        walk.look("actions: none yet")
+        page.keyboard.press("Escape")
+        test_shown_page.side(desk)
+        page.locator(".shown-record").click()
+        desk.told = {"on": True, "steps": test_shown_page.visit()}
+        expect(page.locator(".shown-steps li")).to_have_count(8)
+        walk.look("recording")
+        page.locator('[data-shown="stop"]').click()
+        expect(page.locator(".shown-step")).to_have_count(8)
+        walk.look("actions: just recorded")
+        page.locator("#shown-name").fill("Invoice")
+        page.locator('[data-action="shown-save"]').click()
+        expect(page.locator(".shown-head")).to_be_visible()
+        walk.look("actions: one of them")
+        row = desk.hub.rows[0]
+        text = desk.bridge.settings.text
+        desk.hub.runs[row["id"]] = SimpleNamespace(end=lambda why: None, join=lambda seconds: None, view=lambda: {"step": 8, "began": "", "by": "person", "chat": "", "asks": {
+            "id": "q", "message": "The site has changed", "picture": PIXEL, "options": [text("shownYes"), text("shownStop")], "on_page": None, "secret": None}})
+        desk.tell()
+        expect(page.locator(".shown-asks")).to_be_visible()
+        walk.look("actions: the site has changed")
+        seen.setdefault("shown", set()).update(walk.settle(theme))
+    finally:
+        desk.hub.runs.clear()
+        desk.bridge.close()
+
+
 def test_the_check_sees_a_fault(page):  # noqa: F811
     walk = Walk(page)
     page.evaluate("""() => document.querySelector('.topbar').insertAdjacentHTML('beforeend', '<button class="planted"></button><p class="pale" style="color: #c0c4cc">Too pale</p><input class="bare" aria-label="x" style="border: 1px solid #e2e8f0">')""")
@@ -524,6 +560,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) - {"devices", "points"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers"}:
+    if set(seen) - {"devices", "points", "shown"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"

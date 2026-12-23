@@ -11,7 +11,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The model names a new chat: a short title written at the start of its first answer and taken out of it
   before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
   touched (Settings → Agent, on).
-- Point and fix (Settings → Experimental, off as it comes): mark places of a page in the browser panel, on
+- Show it once (“Record” in the browser panel, “Actions” in the sidebar): what you do on a site is written down
+  as steps and done again by the app without a model: by a button, a schedule, a watcher or a command. It checks each
+  step, asks when the site has changed (in the app, Telegram or a channel) and remembers the answer. Passwords are
+  never recorded; paying, sending and deleting are always asked about.
+- Lists of a page can be opened and chosen from in the browser panel. A schedule can repeat every month.
+- Point and fix (“Point” in the browser panel): mark places of a page in the browser panel, on
   one page or several, say what to change at each, and send them all as one message. After the turn the
   answer shows each place before and after.
 - Memory in the sidebar, in place of the notebook's window; the notes kept so far open as they are. Each

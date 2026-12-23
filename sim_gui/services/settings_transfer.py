@@ -149,7 +149,7 @@ ASKED = (
     Asked("tools", "importTools", {
         "disabled_tools": ("importToolsOff", drops), "terminal_enabled": ("terminalEnabled", on),
         "terminal_agent": ("terminalAgentTools", on), "mcp_background": ("mcpBackground", on),
-        "own_model_tools": ("ownToolsTitle", on), "watchers": ("watchersTitle", on), "subagents_allow_tools": ("importSubagentTools", on), "subagents_allow_mcp": ("subagentsMcp", on)}),
+        "own_model_tools": ("ownToolsTitle", on), "watchers": ("watchersTitle", on), "show_once": ("shownSetting", on), "subagents_allow_tools": ("importSubagentTools", on), "subagents_allow_mcp": ("subagentsMcp", on)}),
     Asked("answers", "importAnswers", {
         "subagents_parent_answers": ("subagentsParentAnswers", on), "telegram_approvals": ("telegramApprovals", on),
         "telegram_answers": ("telegramAnswers", on)}),

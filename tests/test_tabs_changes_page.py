@@ -193,3 +193,31 @@ def test_settings_for_tabs_background_mcp_and_the_shortcut(page):  # noqa: F811
     page.locator('[data-action="settings-tab"][data-tab="about"]').click()
     main.locator('[data-action="make-shortcut"]').click()
     expect(page.locator('#shortcut-result')).to_contain_text(re.compile(r"Готово: .*Workroom Agent\.lnk"))
+
+
+def test_a_list_of_the_page_opens_in_the_panel(page):  # noqa: F811
+    """Its own window is in no picture of the page: the panel shows the choices, and the page hears of the one picked."""
+    open_chat(page)
+    open_browser_tab(page)
+    page.evaluate("""() => { window.asked = []; window.__fixtureReply = (method, args) => {
+      if (method !== 'browser' || !['click', 'choose'].includes(args.action)) return;
+      window.asked.push(args);
+      return { result: args.action === 'click' ? { connected: true, choices: { place: { tag: 'select', selector: '#month' }, options: [
+        { text: 'December', value: '12', on: true }, { text: 'November', value: '11' }, { text: 'October', value: '10', off: true }] } } : { connected: true } }; }; }""")
+    image = page.locator("#browser-tab-content .browser-image")
+    image.click(position={"x": 60, "y": 50})
+    menu = page.locator(".inline-select-menu")
+    expect(menu.locator("[role=option]")).to_have_text(["December", "November"])
+    expect(menu.locator('[aria-selected="true"]')).to_be_focused()
+    assert abs(menu.bounding_box()["x"] - image.bounding_box()["x"] - 60) < 12  # by the place that was clicked
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.asked.length === 2")
+    assert page.evaluate("window.asked[1]")["args"] == {"place": {"tag": "select", "selector": "#month"}, "value": "11"}
+    expect(menu).to_have_count(0)
+    expect(image).to_be_focused()
+    # Closed without a choice, nothing is sent.
+    image.click(position={"x": 60, "y": 50})
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    assert len(page.evaluate("window.asked")) == 3

@@ -1,17 +1,18 @@
 """Scheduled tasks (Settings -> Schedule): a prompt that starts by itself in a chat at a set time.
 
-A task runs once (a date and time), every day, on chosen weekdays, or every N minutes; into a
-chat of its own each time or into one existing chat. It runs only while the app is open: a time
+A task runs once (a date and time), every day, on chosen weekdays, on a day of each month, or every N
+minutes; into a chat of its own each time or into one existing chat. It runs only while the app is open: a time
 missed while it was closed is not caught up later. Times are the computer's local time.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import calendar
 import re
 
 from .wrong import Wrong
 
-REPEATS = ("once", "daily", "weekdays", "interval")
+REPEATS = ("once", "daily", "weekdays", "monthly", "interval")
 TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 LIMIT = 50
@@ -52,7 +53,7 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
                 raise Wrong("A scheduled task needs a name and a prompt", key, **place, field=field)
         repeat = row.get("repeat")
         if repeat not in REPEATS:
-            raise ValueError("Scheduled task: repeat must be once, daily, weekdays or interval")
+            raise ValueError("Scheduled task: repeat must be once, daily, weekdays, monthly or interval")
         item = {"id": identifier, "name": name, "prompt": prompt, "repeat": repeat, "enabled": bool(row.get("enabled", True)),
                 "time": str(row.get("time") or "09:00"), "date": str(row.get("date") or ""), "days": [], "every": 60,
                 "target": "chat" if row.get("target") == "chat" else "new",
@@ -74,6 +75,11 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
             if not days:
                 raise Wrong(f"{name}: choose at least one day", "wrongTaskDays", **place, field="day")
             item["days"] = days
+        if repeat == "monthly":
+            day = str(row.get("day") or 1)
+            if not day.isdigit() or not 1 <= int(day) <= 31:
+                raise Wrong(f"{name}: a day of the month, 1 to 31", "wrongNumber", **place, field="month_day", low=1, high=31)
+            item["day"] = int(day)
         if repeat == "interval":
             try:
                 item["every"] = int(row.get("every") or 0)
@@ -95,6 +101,13 @@ def _at(day: datetime, row) -> datetime:
     return day.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
 
+def _monthly(row, now: datetime, step: int) -> datetime:
+    """The day of this month or of one after it; a month too short for the day has it on its last."""
+    months = now.year * 12 + now.month - 1 + step
+    year, month = months // 12, months % 12 + 1
+    return _at(datetime(year, month, min(row["day"], calendar.monthrange(year, month)[1])), row)
+
+
 def last_due(row, now: datetime) -> datetime | None:
     """The latest moment not after now at which the task was meant to start."""
     if row["repeat"] == "once":
@@ -105,6 +118,8 @@ def last_due(row, now: datetime) -> datetime | None:
         if start is None or now < start + step:
             return None
         return start + step * ((now - start) // step)
+    if row["repeat"] == "monthly":
+        return next(when for when in (_monthly(row, now, 0), _monthly(row, now, -1)) if when <= now)
     for back in range(8):
         day = now - timedelta(days=back)
         when = _at(day, row)
@@ -125,6 +140,8 @@ def next_due(row, now: datetime) -> datetime | None:
         if now < start + step:
             return start + step
         return start + step * ((now - start) // step + 1)
+    if row["repeat"] == "monthly":
+        return next(when for when in (_monthly(row, now, 0), _monthly(row, now, 1)) if when > now)
     for ahead in range(8):
         day = now + timedelta(days=ahead)
         when = _at(day, row)

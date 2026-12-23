@@ -26,6 +26,7 @@ window.PointMode = { create(host) {
     drawAll();
   }
   function turn(on) {
+    if (on && host.recording()) return toast(t("pointWhileRecording")); // a click there is a step now
     mode.on = on;
     if (!on) close();
     drawAll();
@@ -96,6 +97,13 @@ window.PointMode = { create(host) {
       button.hidden = layer.hidden = !live;
       button.setAttribute("aria-pressed", on);
       panel.root().classList.toggle("pointing", on);
+      // An action of the person's own asks to be shown a place: they have just said that they will.
+      const { question: card } = state.current || {};
+      if (live && card?.shown && card.on_page && mode.asked !== card.id) {
+        mode.asked = card.id;
+        mode.begins = true;
+        return turn(true);
+      }
       const asks = live && state.current?.question?.on_page ? state.current.question.message : "";
       question.hidden = !asks;
       if (question.lastChild.textContent !== asks) question.lastChild.textContent = asks;

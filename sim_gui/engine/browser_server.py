@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import suppress
 import concurrent.futures
 import importlib.util
 import json
@@ -23,13 +24,16 @@ from urllib.parse import urlsplit
 
 if __package__:
     from . import browser_points as points
+    from . import page_record, page_replay
     from .browser_tabs import Own, with_proxy, with_tabs
 else:  # run as a script: its own folder is on the path
     import browser_points as points
+    import page_record
+    import page_replay
     from browser_tabs import Own, with_proxy, with_tabs
 
 
-INPUT = {"click", "move", "scroll", "text", "key", "press", "drag", "release"}
+INPUT = {"click", "move", "scroll", "text", "key", "press", "drag", "release", "choose"}
 DRAG_POINTS = 200
 QUICK = INPUT | points.QUICK
 KEYS = {"Enter": 13, "Tab": 9, "Backspace": 8, "Escape": 27, "ArrowLeft": 37, "ArrowRight": 39, "ArrowUp": 38,
@@ -129,7 +133,9 @@ def main():
         original.Session = lambda: Own(shown())
         original.main()
         return
-    registry = {"picked": None, "pictures": {}, "hidden": set()}  # hidden: tabs of the app's own, open for a moment
+    registry = {"picked": None, "pictures": {}, "hidden": set(),  # tabs of the app's own, open for a moment
+                "recorder": None,  # while the person shows how something is done
+                "runs": {}}  # what was shown, being done again: id -> page_replay.Run
     access_token = secrets.token_urlsafe(32)
     manifest = Path(os.environ["AGENT_SIM_GUI_BROWSER_MANIFEST"])
     embedded = embedded_session(tabbed, registry)
@@ -155,6 +161,49 @@ def main():
             raise
         viewport = await page.evaluate("({width:innerWidth,height:innerHeight,url:location.href,title:document.title})")
         registry["pictures"][shown] = {"image": "data:image/jpeg;base64," + data["data"], "active": shown, **viewport}
+
+    async def noted(what, *arguments):
+        """The recorder's part of an input. Whatever goes wrong with it, the person's click arrives all the same."""
+        if registry["recorder"] is not None:
+            with suppress(Exception):
+                async with asyncio.timeout(3):
+                    await getattr(registry["recorder"], what)(*arguments)
+
+    async def record(kind, arguments):
+        session, recorder = registry["session"], registry["recorder"]
+        if kind == "record_start":
+            shown = viewed(session) if session.browser is not None else None
+            if shown is None:
+                raise ValueError("No open tab")
+            registry["recorder"] = page_record.Recorder(session, arguments.get("salt"))
+            await registry["recorder"].begin(session.tabs[shown].page)
+        elif kind == "record_stop" and recorder is not None:
+            tab = viewed(session) if session.browser is not None else None
+            if tab in session.tabs:
+                await noted("end", session.tabs[tab].page)
+            registry["recorder"] = None
+        recorder = recorder or registry["recorder"]
+        return {"on": registry["recorder"] is not None, "steps": recorder.steps if recorder else []}
+
+    async def replay(kind, arguments):
+        """A step of an action that was shown once (page_replay.py), in its own tab."""
+        session, runs, identifier = registry["session"], registry["runs"], str(arguments.pop("id"))
+        if session.browser is None:
+            raise ValueError("The browser is not running")
+        if kind == "replay_open":
+            runs[identifier] = page_replay.Run(session, identifier, send_input)
+            await runs[identifier].open()
+            return {"tab": runs[identifier].tab}
+        run = runs.pop(identifier, None) if kind == "replay_close" else runs.get(identifier)
+        if run is None:
+            if kind == "replay_close":
+                return {}
+            raise ValueError("This action is not running")
+        if kind == "replay_show":
+            registry["picked"] = run.tab  # in the panel from now on
+            return {}
+        work = {"replay_marks": run.marks, "replay_dialog": run.dialog, "replay_seek": run.seek, "replay_act": run.act, "replay_check": lambda step, next=None: run.check(step, next), "replay_close": run.close}[kind]
+        return await work(**arguments) or {}
 
     async def action(kind, arguments):
         session = registry["session"]
@@ -192,7 +241,13 @@ def main():
                      "agent": session.owner(target["targetId"], targets)} for target in targets]
             places = arguments.get("places")  # what the user marked, or is about to
             marked = {"places": await points.where(session.tabs[shown].page, places)} if places else {}
+            if registry["recorder"] is not None:
+                marked["recording"] = len(registry["recorder"].steps)
             return {"connected": True, "tabs": tabs, **pictures[shown], **marked}
+        if kind.startswith("replay_"):
+            return await replay(kind, arguments)
+        if kind in {"record_start", "record_take", "record_stop"}:
+            return await record(kind, arguments)
         if kind in QUICK or kind == "point_again":
             # The user's input goes straight to the page: waiting for the agent's lock (held for a
             # whole navigation or wait) lost clicks, and every later click queued behind them.
@@ -205,12 +260,27 @@ def main():
                 return await points.again(session, shown, arguments["pages"], registry["hidden"])
             if kind in points.QUICK:
                 return await points.quick(session.tabs[shown].page, kind, arguments)
-            await send_input(session.tabs[shown].page, kind, arguments)
+            page = session.tabs[shown].page
+            if kind == "click":
+                # An opened list is a window of the browser's own, in no picture: the panel shows its choices itself.
+                choices = await page_record.ask(page, "list", float(arguments["x"]), float(arguments["y"]))
+                if choices:
+                    return {"connected": True, "active": shown, "choices": choices}
+            await noted("before", page, kind, arguments)
+            if kind == "choose":
+                if not await page_record.ask(page, "choose", arguments["place"], str(arguments.get("value"))):
+                    raise ValueError("This list has changed: open it again")
+            else:
+                await send_input(page, kind, arguments)
+            await noted("after", page, kind, arguments)
             return {"connected": True, "active": shown}
         # What the user does in the panel is done in the tab it shows, as the agent whose tab it is.
         wanted = None if kind == "new_tab" or session.browser is None else \
             str(arguments["id"]) if kind == "tab" else viewed(session)
-        agent = session.owner(wanted, await session.targets()) if wanted else ""
+        targets = await session.targets() if wanted else []
+        agent = session.owner(wanted, targets) if wanted else ""
+        left = viewed(session) if session.browser is not None else None
+        await noted("before", session.tabs[left].page if left in session.tabs else None, kind, arguments)
         async with session.turn.of(agent):
             await session.ensure()
             if wanted and wanted != session.active:
@@ -236,6 +306,8 @@ def main():
                 await session.tab.handle(bool(arguments.get("accept")), str(arguments.get("text", "")))
             elif kind not in {"state", "init", "tab"}:
                 raise ValueError("Unknown browser action")
+            opened = any(target["targetId"] == wanted and target.get("openerId") == left for target in targets)
+            await noted("after", session.page, kind, arguments, opened)
             return {"connected": True, "active": session.active}
 
     class Handler(BaseHTTPRequestHandler):

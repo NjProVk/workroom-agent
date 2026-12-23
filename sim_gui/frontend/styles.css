@@ -843,6 +843,12 @@ code {
   pointer-events: none;
   z-index: 2;
 }
+/* Where a list of the page was clicked: its choices open by it. */
+.browser-spot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+}
 /* Where a click went: a dot that fades, red when the page did not take it. */
 .browser-click {
   position: absolute;

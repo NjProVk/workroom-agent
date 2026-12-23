@@ -33,14 +33,14 @@ def drag(page, rows):  # noqa: F811
 def test_the_shade_folds_the_links_into_the_menu_button(page):  # noqa: F811
     more = page.locator('#sidebar-more')
     expect(more).to_be_hidden()
-    assert shown(page) == ['Закладки', 'Память', 'Схемы', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
+    assert shown(page) == ['Закладки', 'Память', 'Схемы', 'Действия', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
     expect(page.locator('#sidebar-grip')).to_have_attribute('title', 'Потяни вниз, чтобы убрать эти пункты в «Меню». Двойной клик сворачивает или разворачивает все.')
     # Two rows down: the Menu row takes one of them, so three links go into it, from the top.
     drag(page, 2)
     expect(more).to_be_visible()
     expect(more).to_contain_text('Меню')
     expect(more.locator('.sidebar-more-count')).to_have_text('3')
-    assert shown(page) == ['Инструкции проекта', 'Импорт сессии', 'Настройки']
+    assert shown(page) == ['Действия', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
     assert wait_call(page, "save_settings", lambda args: "sidebar_menu_fold" in args) == {"sidebar_menu_fold": 2}
     # The menu lists them in their order, Settings' key beside it when it is there.
     more.click()
@@ -54,9 +54,9 @@ def test_the_shade_folds_the_links_into_the_menu_button(page):  # noqa: F811
     # A double click on the bar unfolds a folded menu, and folds an open one whole; Settings goes last.
     page.locator('#sidebar-grip').dblclick()
     expect(more).to_be_hidden()
-    assert len(shown(page)) == 6
+    assert len(shown(page)) == 7
     page.locator('#sidebar-grip').dblclick()
-    expect(more.locator('.sidebar-more-count')).to_have_text('6')
+    expect(more.locator('.sidebar-more-count')).to_have_text('7')
     assert shown(page) == []
     more.click()
     expect(items.last).to_contain_text('Настройки')
@@ -69,7 +69,7 @@ def test_the_shade_folds_the_links_into_the_menu_button(page):  # noqa: F811
     assert shown(page) == ['Настройки']
     page.keyboard.press('Home')
     expect(more).to_be_hidden()
-    assert len(shown(page)) == 6
+    assert len(shown(page)) == 7
     assert wait_call(page, "save_settings", lambda args: args.get("sidebar_menu_fold") == 0) == {"sidebar_menu_fold": 0}
     assert page.evaluate("window.uiErrors") == []
 
@@ -79,7 +79,7 @@ def test_the_fold_is_kept_and_a_short_sidebar_folds_what_it_cannot_show(page):  
     # Kept in the settings: an app started again shows the menu as it was left.
     setting(page, sidebar_menu_fold=3)
     expect(more.locator('.sidebar-more-count')).to_have_text('4')
-    assert shown(page) == ['Импорт сессии', 'Настройки']
+    assert shown(page) == ['Инструкции проекта', 'Импорт сессии', 'Настройки']
     setting(page, sidebar_menu_fold=0)
     expect(more).to_be_hidden()
     # A short window: the links that do not fit fold into the menu, named as ever, and the sidebar
@@ -91,13 +91,13 @@ def test_the_fold_is_kept_and_a_short_sidebar_folds_what_it_cannot_show(page):  
     assert shown(page)[-1] == 'Настройки'
     page.set_viewport_size({"width": 1440, "height": 940})
     expect(more).to_be_hidden()
-    assert len(shown(page)) == 6
+    assert len(shown(page)) == 7
     # A link switched on in Settings (the library) takes its place among the links the shade folds.
     setting(page, project_library=True, sidebar_menu_fold=2)
     expect(more.locator('.sidebar-more-count')).to_have_text('3')
-    assert shown(page) == ['Библиотека', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
+    assert shown(page) == ['Действия', 'Библиотека', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
     setting(page, sidebar_menu_fold=4)
-    assert shown(page) == ['Импорт сессии', 'Настройки']
+    assert shown(page) == ['Инструкции проекта', 'Импорт сессии', 'Настройки']
     assert page.evaluate("window.uiErrors") == []
 
 
