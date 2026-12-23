@@ -514,7 +514,7 @@ def test_the_settings_say_where_the_key_is_kept(page):
     page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
     # Windows: DPAPI, a quiet line under the field.
     expect(page.locator('.key-storage-file')).to_have_count(0)
-    expect(page.locator('#setting-api_key + small')).to_contain_text('DPAPI')
+    expect(page.locator('#setting-api_key + small')).to_contain_text('в зашифрованном виде')
     page.locator('.settings-modal [data-action="close-modal"]').click()
     # No keyring on this computer: said plainly, with what to do about it.
     page.evaluate("window.__fixture.send('settings', {...window.__fixture.settings, key_storage: 'file'})")
@@ -1169,6 +1169,8 @@ def test_generation_tab_with_presets_and_own_values(page):
     expect(temperature).to_have_class('param-row off')
     expect(temperature.locator('[data-sampling]')).to_have_attribute('placeholder', '1')
     expect(temperature.locator('[data-sampling]')).to_be_disabled()
+    expect(temperature).to_be_hidden()  # the presets are enough for most: the parameters wait folded
+    page.locator('[data-more="sampling"] > summary').click()
     page.locator('[data-preset="precise"]').click()
     expect(page.locator('[data-preset="precise"]')).to_have_class('preset-chip active')
     expect(temperature.locator('[data-sampling]')).to_have_value('0.2')
@@ -1477,7 +1479,9 @@ def test_other_models_settings_keep_keys_out_of_the_page(page):
     page.locator('[data-ext="api_key"]').fill('sk-or-secret-123')
     page.locator('[data-action="ext-test"]').click()
     expect(page.locator('.ext-result')).to_contain_text('Работает')
-    page.locator('[data-action="ext-use-model"][data-model="gpt-mini"]').click()
+    page.evaluate("window.__fixtureServerModels = ['gpt-test', 'gpt-mini']")
+    page.locator('[data-ext-card] [data-model-show]').click()
+    page.locator('[data-model-name="gpt-mini"]').click()
     expect(page.locator('[data-ext="model"]')).to_have_value('gpt-mini')
     expect(page.locator('[data-ext="api_key"]')).to_have_value('sk-or-secret-123')
     page.locator('[data-ext="description"]').fill('Сложные архитектурные вопросы')

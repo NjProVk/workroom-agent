@@ -128,7 +128,7 @@ def test_openrouter_chosen_by_name_shows_the_section_too(page):  # noqa: F811
     page.locator('[data-setting="model"]').press("Tab")
     page.locator('[data-setting="api_provider"]').select_option("auto")
     page.locator('[data-setting="api_provider"]').select_option("openrouter")
-    expect(page.locator('.provider-picker .pp-needs')).to_have_text('Сначала укажи ID модели')
+    expect(page.locator('.provider-picker .pp-waits')).to_contain_text('Когда выберешь модель')
     expect(page.locator('[data-pp-reload]')).to_be_disabled()
 
 
@@ -422,8 +422,8 @@ def test_the_companies_follow_the_model_id_as_it_is_typed(page):  # noqa: F811
     page.evaluate("() => { Object.assign(window.__fixture.settings, { model: '', api_provider: 'openrouter' }); "
                   "window.__fixture.send('settings', window.__fixture.settings); }")
     open_tab(page, "provider")
-    needs = page.locator('.provider-picker .pp-needs')
-    expect(needs).to_have_text('Сначала укажи ID модели')
+    needs = page.locator('.provider-picker .pp-waits')
+    expect(needs).to_contain_text('Когда выберешь модель')
     # Typed, without leaving the field: asked once, for the whole ID, and the cursor stays in the field.
     page.locator('[data-setting="model"]').press_sequentially("meta/muse-ember-1.1:free")
     expect(page.locator('[data-or-tag]')).to_have_count(2)
@@ -434,7 +434,7 @@ def test_the_companies_follow_the_model_id_as_it_is_typed(page):  # noqa: F811
     assert calls(page, "openrouter_endpoints")[-1] == {"model": "meta/muse-ember-1.1:free", "fresh": True}
     # Emptied again: it says why there is no list.
     page.locator('[data-setting="model"]').fill("")
-    expect(needs).to_have_text('Сначала укажи ID модели')
+    expect(needs).to_contain_text('Когда выберешь модель')
 
 
 def test_a_request_waiting_for_the_providers_limit_says_when_it_tries_again(page):  # noqa: F811
@@ -524,8 +524,13 @@ def test_proxies_have_a_page_of_their_own_and_the_login_never_comes_back(page): 
     main = page.locator('#settings-main')
     expect(main).to_contain_text('логины от которых хранит приложение')
     page.locator('[data-action="proxy-add"]').click()
+    expect(page.locator('#proxy-name')).to_have_value('proxy-1')  # a free name is there already
     page.locator('#proxy-paste').fill('socks5://buyer:s3cret@proxy.example.com:1080')
     page.locator('#proxy-name').fill('us-1')
+    # The line went into the fields it is made of, and is not left in sight with its password.
+    expect(page.locator('#proxy-paste')).to_have_value('')
+    for part, value in (("host", "proxy.example.com"), ("port", "1080"), ("username", "buyer"), ("password", "s3cret"), ("kind", "socks5")):
+        expect(page.locator(f'#proxy-{part}')).to_have_value(value)
     page.locator('#proxy-note').fill('США')
     page.locator('[data-proxy-use="browser"]').check()
     page.locator('[data-action="proxy-save"]').click()
@@ -535,7 +540,7 @@ def test_proxies_have_a_page_of_their_own_and_the_login_never_comes_back(page): 
     expect(row).to_contain_text('http://127.0.0.1:47920')
     expect(row.locator('.channel-badge')).to_have_text('Браузер')
     saved = calls(page, "proxy_save")[-1]
-    assert saved["paste"].startswith("socks5://") and saved["proxy"]["defaults"] == ["browser"]
+    assert saved["paste"] == "" and saved["password"] == "s3cret" and saved["proxy"]["defaults"] == ["browser"]
     # Editing: the password field is empty (the page never has it) and says so.
     page.locator('[data-action="proxy-edit"]').click()
     expect(page.locator('#proxy-password')).to_have_value('')
@@ -557,7 +562,10 @@ def test_proxies_have_a_page_of_their_own_and_the_login_never_comes_back(page): 
     page.locator('[data-action="proxy-add"]').click()
     page.locator('#proxy-name').fill('bad name')
     page.locator('[data-action="proxy-save"]').click()
-    expect(page.locator('#proxy-form-result')).to_contain_text('латиница, цифры')
+    expect(page.locator('#proxy-name-wrong')).to_contain_text('латинские буквы')
+    expect(page.locator('#proxy-name')).to_be_focused()
+    page.locator('#proxy-name').fill('good-name')
+    expect(page.locator('#proxy-name-wrong')).to_have_count(0)
     assert page.evaluate("window.uiErrors") == []
 
 

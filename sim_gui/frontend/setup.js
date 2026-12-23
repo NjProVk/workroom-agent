@@ -104,7 +104,7 @@ window.SetupWizard = (function setupWizard() {
         const answer = await rpc("setup_check", { url: view.url, key: view.key });
         view.models = answer.models || [];
         view.model = view.models.includes(view.model) ? view.model : view.models[0] || "";
-        view.status = answer.ok ? { kind: "connected", count: view.models.length } : { kind: "failed", error: answer.error || "" };
+        view.status = answer.ok ? { kind: "connected", count: view.models.length } : { kind: "failed", error: answer.error || "", status: answer.status };
       } catch (error) {
         view.status = { kind: "failed", error: error.message };
       }
@@ -113,7 +113,7 @@ window.SetupWizard = (function setupWizard() {
     }
     /* Made when drawn, so a language chosen meanwhile shows in it too. */
     const statusText = () => ({ checking: t("setupChecking"), connected: t("setupConnected").replace("{count}", view.status.count),
-      failed: t("setupFailed").replace("{error}", view.status.error) })[view.status.kind];
+      failed: ModelField.says(t, view.status) })[view.status.kind];
     const preset = () => view.presets.find((row) => row.id === (view.pick || view.cloud)) || null;
 
     /* Drawing ----------------------------------------------------------------------------- */

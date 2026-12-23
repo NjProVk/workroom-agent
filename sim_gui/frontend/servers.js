@@ -190,7 +190,8 @@ window.ModelServers = (function modelServers() {
         return `<small data-help data-server-program-note>${escape(t("launchProgramFound").replace("{path}", found.picked))}</small>`;
       if (data.resolved) return empty;
       const others = (data.found || []).filter((path) => path !== row.fields.program).slice(0, 3);
-      return `<small data-help class="server-warn" data-server-program-note>${escape(t("launchProgramMissing").replace("{name}", row.fields.program || kindOf(row).program))}` +
+      return `<small data-help class="server-warn" data-server-program-note>${escape(t(row.engine === "llamacpp" ? "launchProgramMissingOwn" : "launchProgramMissing")
+        .replace("{name}", () => row.fields.program || kindOf(row).program).replace("{browse}", t("browse")).replace("{own}", t("ownChoose")))}` +
         others.map((path) => `<button class="link-button server-program-use" data-action="server-program" data-path="${escape(path)}">${escape(t("launchProgramUse").replace("{path}", path))}</button>`).join("") +
         `</small>`;
     }
@@ -321,6 +322,10 @@ window.ModelServers = (function modelServers() {
         `<button class="btn" data-action="server-browse" data-kind="${name}">${escape(t("browse"))}</button>${more}</div>`;
     }
 
+    /* Where the server runs: the path, and the system's dialog to pick the folder in. */
+    const folderField = (row) => `<div class="setting-field"><label for="server-cwd">${escape(t("launchFolder"))}</label><div class="field-with-button">` +
+      `<input id="server-cwd" value="${escape(row.cwd || "")}" autocomplete="off" spellcheck="false"><button class="btn" data-action="server-folder">${escape(t("browse"))}</button></div></div>`;
+
     function fieldsOf(row, kind) {
       const has = (name) => kind.fields.includes(name);
       let html = "";
@@ -395,10 +400,10 @@ window.ModelServers = (function modelServers() {
           : preview(row)) + `</div>` +
         `<details class="server-more" ${row.more ? "open" : ""}><summary>${escape(t("launchMore"))}</summary>` +
         `<div class="setting-field"><label for="server-env">${escape(t("launchEnv"))}</label><textarea id="server-env" rows="2" spellcheck="false">${escape(row.env || "")}</textarea></div>` +
-        (hand ? `<div class="field-pair">${input("server-url", "launchUrl", row.url)}${input("server-cwd", "launchFolder", row.cwd)}</div>` +
+        (hand ? `<div class="field-pair">${input("server-url", "launchUrl", row.url)}${folderField(row)}</div>` +
           input("server-ready", "launchReadyCommand", row.ready_command, "launchReadyCommandHelp") +
           input("server-stop", "launchStopCommand", row.stop_command, "launchStopCommandHelp")
-          : input("server-cwd", "launchFolder", row.cwd)) +
+          : folderField(row)) +
         check("server-autostart", "launchAutostart", row.autostart) + check("server-keep", "launchKeep", row.keep) + `</details>` +
         `<div class="prompt-editor-actions"><span class="prompt-error" id="server-error"></span><button class="btn" data-action="server-cancel">${escape(t("cancel"))}</button><button class="btn primary" data-action="server-done">${escape(t("promptDone"))}</button></div></div>`;
     }
@@ -571,6 +576,12 @@ window.ModelServers = (function modelServers() {
             }
             break;
           }
+          case "server-folder": {
+            read();
+            const folder = await rpc("workspace_folder", { title: t("launchFolder") });
+            if (folder) editing.cwd = folder;
+            break;
+          }
           case "server-catalog-refresh":
             read();
             await lookAround(true);
@@ -603,7 +614,14 @@ window.ModelServers = (function modelServers() {
               $("#server-error").textContent = t(problem);
               return true;
             }
-            const { state: _state, since: _since, code: _code, pid: _pid, engine_name: _name, warning: _warning, more: _more, ...profile } = editing;
+            // Said once: a server that needs no model (one that picks it by itself) is kept at the second press.
+            const model = editing.fields.model || editing.fields.catalog || (editing.fields.family && editing.fields.build);
+            if (!byHand(editing) && kindOf(editing).model === "file" && !model && !editing.warned) {
+              editing.warned = true;
+              FieldNote.wrong($("#server-field-model"), t("launchNeedsModel").replace("{done}", t("promptDone")));
+              return true;
+            }
+            const { state: _state, since: _since, code: _code, pid: _pid, engine_name: _name, warning: _warning, more: _more, warned: _warned, ...profile } = editing;
             await act("server_save", { profile });
             editing = null;
             break;

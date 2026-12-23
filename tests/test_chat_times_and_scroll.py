@@ -197,7 +197,7 @@ def test_the_providers_page_lists_the_models_of_the_server_typed(page):  # noqa:
     page.locator('[data-setting="api_provider"]').select_option("anthropic")
     expect(page.locator('[data-setting="ollama_host"]')).to_have_value("https://api.anthropic.com/v1")
     expect(page.locator('[data-setting="model"]')).to_have_value("claude-opus-5-5")
-    page.locator('[data-action="model-list"]').click()
+    page.locator('[data-model-show]').click()
     page.wait_for_function("() => window.__fixture.calls.some((call) => call.method === 'setup_check' && call.args.url === 'https://api.anthropic.com/v1')")
     page.locator('[data-setting="api_provider"]').select_option("openai")
     expect(page.locator('[data-setting="ollama_host"]')).to_have_value("https://api.openai.com/v1")

@@ -125,7 +125,7 @@ def test_an_other_model_has_the_same_picker_of_its_own(page):  # noqa: F811
     page.locator('[data-action="settings-tab"][data-tab="external"]').click()
     page.locator('[data-action="ext-add"][data-preset="openrouter"]').click()
     card = page.locator('[data-ext-card]').last
-    expect(card.locator('.pp-needs')).to_have_text("Сначала укажи ID модели")
+    expect(card.locator('.pp-waits')).to_contain_text("Когда выберешь модель")
     card.locator('[data-ext="model"]').press_sequentially(MODEL)
     expect(card.locator('[data-pp-row]')).to_have_count(len(ROWS))
     asked = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'openrouter_endpoints').at(-1).args")

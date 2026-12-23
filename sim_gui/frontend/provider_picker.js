@@ -152,7 +152,7 @@ window.ProviderPicker = (function providerPicker() {
       const precisions = [...new Set(endpoints.map(precise).filter(Boolean))].sort();
       const shown = rowsShown(id, endpoints).length;
       const failure = list?.error ? (t("orError_" + list.error) === "orError_" + list.error ? list.error : t("orError_" + list.error)) + (list.detail ? `: ${list.detail}` : "") : "";
-      const state_ = !model ? `<p class="pp-empty pp-needs">${escape(t("orNoModel"))}</p>`
+      const state_ = !model ? `<p class="pp-empty pp-waits">${escape(t("orNoModel"))}</p>`
         : !MODEL.test(model) ? `<p class="pp-empty pp-needs">${escape(t("orError_model"))}</p>`
           : list?.loading && !endpoints.length ? `<p class="pp-empty"><span class="spinner"></span>${escape(t("orLoading"))}</p>`
             : failure ? `<p class="pp-empty pp-needs">${escape(failure)}</p>`

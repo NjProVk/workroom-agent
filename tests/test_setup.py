@@ -295,7 +295,7 @@ def test_a_fresh_install_opens_the_setup_and_saves_its_choices():
             wizard.locator('[data-action="setup-cloud"][data-id="openrouter"]').click()
             wizard.locator('[data-setup="key"]').fill("bad-key")
             wizard.locator('[data-action="setup-next"]').click()
-            expect(wizard.locator(".setup-status")).to_contain_text("Нет ответа: the key was refused")
+            expect(wizard.locator(".setup-status")).to_contain_text("Сервер не принял ключ")
             expect(wizard.locator(".setup-steps .current")).to_contain_text("Модель")
             wizard.locator('[data-setup="key"]').fill("good-key")
             wizard.locator('[data-action="setup-check"]').click()
