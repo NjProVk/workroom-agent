@@ -190,6 +190,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- Importing a settings file asks before it changes a protection, where data goes, what the agent reads as
+  instructions or what it may do: each such thing is listed and taken only when ticked. Folders on other
+  computers are never taken, and a scheme from a file comes without full access.
 - Drawings in answers and extension blocks can no longer reach the network by any way the browser has (another
   page, a call, a link's early connection), and the page's own server never turns a request into a path on the disk.
 - The button that tests the connection answers again; it did nothing.
