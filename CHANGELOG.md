@@ -11,6 +11,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The model names a new chat: a short title written at the start of its first answer and taken out of it
   before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
   touched (Settings → Agent, on).
+- Point and fix (Settings → Experimental, off as it comes): mark places of a page in the browser panel, on
+  one page or several, say what to change at each, and send them all as one message. After the turn the
+  answer shows each place before and after.
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,

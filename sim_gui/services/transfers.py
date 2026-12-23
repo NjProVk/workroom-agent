@@ -5,6 +5,7 @@ import json
 import uuid
 from pathlib import Path
 
+from . import points
 from .settings import atomic_json
 from .store import apply_event
 
@@ -121,6 +122,9 @@ def desktop_transcript(data, outputs):
             message = {"id": uuid.uuid4().hex, "role": role}
             if role in {"user", "steering"}:
                 message.update(text=text_content(row.get("text")), attachments=[])
+                marks = points.read(row.get("points"))
+                if marks:
+                    message["points"] = marks
             elif role == "assistant":
                 message.update(complete=True, interrupted=bool(row.get("interrupted")),
                                cancelled=bool(row.get("cancelled")), blocks=[])
@@ -205,7 +209,7 @@ def cut_memory(path, text, later=0):
             # the engine adds to the message marks it again.
             content = content.rsplit(MESSAGE_MARK, 1)[1]
         # What the engine put after them and keeps with them: the turn's plan, its working memory.
-        for mark in ("\n\n<attached_", "\n\n## EXECUTION PHASE\n", "\n\n[PERSISTENT WORKING MEMORY"):
+        for mark in ("\n\n<attached_", points.OPENS, "\n\n## EXECUTION PHASE\n", "\n\n[PERSISTENT WORKING MEMORY"):
             content = content.split(mark, 1)[0]
         return content.strip()
 
@@ -253,8 +257,8 @@ def add_lost_turn(path, messages, started=None) -> bool:
                   for index, block in enumerate(blocks) if index >= at]
         rows = [{"role": "user", "content": "Go on with your previous answer."}]
     else:
-        said = [str(messages[asked].get("text") or "")]
-        said += [f"[Sent while you worked:]\n{row.get('text') or ''}" for row in messages[asked + 1:] if row.get("role") == "steering"]
+        said = [points.content(messages[asked])]
+        said += [f"[Sent while you worked:]\n{points.content(row)}" for row in messages[asked + 1:] if row.get("role") == "steering"]
         rows = [{"role": "user", "content": "\n\n".join(said)}]
     text = ""
     for block in blocks:
@@ -295,7 +299,7 @@ def edited_memory(messages):
     result = []
     for row in messages:
         if row["role"] in {"user", "steering"}:
-            result.append({"role": "user", "content": row["text"]})
+            result.append({"role": "user", "content": points.content(row)})
         elif row["role"] == "assistant":
             content = "\n\n".join(block.get("text", "") for block in row["blocks"] if block["type"] == "content")
             if content:

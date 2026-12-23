@@ -25,6 +25,7 @@
     permission: "default",
     attachments: [],
     images: [],
+    points: [], // places of a page marked for the agent (points.js)
     // Files dragged in from anywhere (not only the project): their contents travel with the message.
     files: [],
     // Chats chosen together in the sidebar, and the one chosen last (the start of a Shift run).
@@ -849,7 +850,7 @@
     $("#model-button").title = state.model;
     renderModelPlace();
     const running = isRunning();
-    const hasPrompt = !!$("#prompt").value.trim() || state.images.length > 0 || state.files.length > 0;
+    const hasPrompt = !!$("#prompt").value.trim() || holdsThings();
     const waiting = state.pendingSend || state.undo;
     const button = $("#send-button");
     button.classList.toggle("stop", running && !hasPrompt && !waiting);
@@ -877,7 +878,7 @@
     renderChoices();
     setMarkup(
       $("#attachments"),
-      state.attachments
+      points.chips() + state.attachments
         .map(
           (file, index) =>
             `<span class="attachment-chip" title="${escape(file.path)}">${icon(locksPage.closed(file.path) ? "lock" : "files")} ${escape(basename(file.path))}<button data-action="remove-attachment" data-index="${index}" aria-label="${escape(t("close"))}">×</button></span>`,
@@ -1360,6 +1361,8 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Experimental).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
+    // The marks on a page in a message, and the places before and after the turn (Settings -> Experimental).
+    points: { inMessage: (message) => points.inMessage(message), after: (message) => points.after(message) },
     // What a stronger model advised (Settings -> Experimental).
     advice: (...args) => help.advice(...args),
     // What a security program did not let through (Settings -> Bug bounty).
@@ -1596,7 +1599,16 @@
   }
   // Who drives the browser, shared by the side panel and the browser tab.
   const browserDriver = { takenOver: null, changed: () => { browserPanel.refresh(); browserPage.refresh(); } };
+  const points = PagePoints.create({ state, t, escape, icon, plural, open: (id) => pointMode.show(id), start: () => pointMode.start(),
+    changed: () => { renderComposer(); pointMode.draw(); } });
+  const pointMode = PointMode.create({ state, t, escape, icon, points, toast, prompt: () => $("#prompt"), openPage: () => openBrowserTab(),
+    changed: () => renderComposer(),
+    send: async () => {
+      await sendKey();
+      if (state.surfaceBrowser && !state.points.length) toast(t("pointSent"));
+    } });
   const browserOptions = {
+    point: pointMode,
     rpc,
     escape,
     icon,
@@ -2282,7 +2294,7 @@
     // when the agent tries again.
     const locked = isText ? null : locksPage.card(question);
     target.classList.toggle("question-warn", locked?.tone === "warn");
-    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
@@ -2470,14 +2482,16 @@
   function draftKey() {
     return state.current?.id || "new:" + currentProject();
   }
-  const pasted = new Map(); // draft key -> the pictures and files pasted into that chat's message
+  const pasted = new Map(); // draft key -> the pictures, files and marks given to that chat's message
+  const things = (of) => ({ images: of?.images || [], files: of?.files || [], points: of?.points || [] });
+  const holdsThings = (of = state) => Object.values(things(of)).some((items) => items.length);
   let shownDraft = null; // the draft key whose pasted items are in the composer now
   function saveDraft() {
     clearTimeout(draftTimer);
     const id = draftKey();
     // Pasted pictures and dropped files stay with the chat they were given to (in this window only:
     // they are not written anywhere), never going to the next chat opened.
-    pasted.set(id, { images: state.images, files: state.files });
+    pasted.set(id, things(state));
     keepDraft(id, opening ? opening.before : $("#prompt").value, state.attachments);
   }
   /* The text a chat's message field holds, wherever that field is: the open chat's or the one beside. */
@@ -2498,8 +2512,7 @@
     if (state.current || !from || from === key) return;
     // Pasted pictures and dropped files are not the folder's: they go along, unless that new chat
     // holds some of its own.
-    const some = (items) => !!(items && (items.images.length || items.files.length));
-    if (some(pasted.get(from)) && !some(pasted.get(key))) {
+    if (holdsThings(pasted.get(from) || {}) && !holdsThings(pasted.get(key) || {})) {
       pasted.set(key, pasted.get(from));
       pasted.delete(from);
     }
@@ -2517,9 +2530,7 @@
     $("#prompt").value = draft?.text || "";
     state.attachments = draft?.attachments || [];
     if (key !== shownDraft) {
-      const kept = pasted.get(key) || { images: [], files: [] };
-      state.images = kept.images;
-      state.files = kept.files;
+      Object.assign(state, things(pasted.get(key)));
       shownDraft = key;
     }
     resizePrompt();
@@ -2777,8 +2788,8 @@
     const join = (typed) => typed.trim() ? `${written.text.replace(/\s+$/, "")}\n\n${typed.replace(/^\s+/, "")}` : written.text;
     if (key !== draftKey() || opening) {
       // The reader has opened another chat since: the message waits in its own.
-      const kept = pasted.get(key) || { images: [], files: [] };
-      pasted.set(key, { images: [...(written.images || []), ...kept.images], files: [...(written.files || []), ...kept.files] });
+      const kept = things(pasted.get(key)), back = things(written);
+      pasted.set(key, Object.fromEntries(Object.keys(kept).map((kind) => [kind, [...back[kind], ...kept[kind]]])));
       keepDraft(key, join(state.drafts[key]?.text || ""), [...(written.attachments || []), ...(state.drafts[key]?.attachments || [])]);
       return;
     }
@@ -2786,21 +2797,44 @@
     state.attachments = [...(written.attachments || []), ...state.attachments];
     state.images = [...(written.images || []), ...state.images].slice(0, MAX_IMAGES);
     state.files = [...(written.files || []), ...state.files].slice(0, MAX_FILES);
+    state.points = [...(written.points || []), ...state.points];
     resizePrompt();
     saveDraft();
     renderComposer();
   }
 
+  /* The agent asked to be shown a place on the page: the marks are the answer, wherever they are sent from. */
+  async function answerWithPlaces(question) {
+    const written = { text: $("#prompt").value, points: state.points };
+    $("#prompt").value = "";
+    state.points = [];
+    sending = true;
+    resizePrompt();
+    renderComposer();
+    pointMode.draw();
+    try {
+      await points.described(written.points);
+      await rpc("answer", { id: state.current.id, question_id: question.id, value: written.text.trim() || t.plain("pointHere"), points: written.points });
+    } catch (error) {
+      giveBack(written);
+      toast(error.message, true);
+    } finally {
+      sending = false;
+      saveDraft();
+      renderComposer();
+    }
+  }
   async function send() {
     if (state.undo) return stopRun();
     if (sending) return;
+    if (state.current?.question?.on_page && state.points.length) return answerWithPlaces(state.current.question);
     if (cancelPendingSend()) return;
     const typed = $("#prompt").value.trim();
-    if (!typed && !state.images.length && !state.files.length && isRunning()) {
+    if (!typed && !holdsThings() && isRunning()) {
       await stopRun();
       return;
     }
-    const text = typed || (state.images.length ? t("imagePrompt") : state.files.length ? t("filePrompt") : "");
+    const text = typed || (state.points.length ? t.plain("pointPrompt") : state.images.length ? t("imagePrompt") : state.files.length ? t("filePrompt") : "");
     if (!text) return;
     // /skills opens the list of installed skills; /name (a skill) goes to the app like a message.
     if (/^\/skills\s*$/.test(text)) {
@@ -2831,6 +2865,14 @@
     closePopover();
     state.pendingSend = { delay, text, fresh, timer: setTimeout(sendNow, delay) };
     renderComposer();
+  }
+  /* The key that sends, wherever it is pressed. */
+  function sendKey() {
+    if (state.pendingSend) return sendNow();
+    if (!state.undo) return send();
+    if (!$("#prompt").value.trim() && !holdsThings()) return;
+    settleSent();
+    return send();
   }
   function sendNow() {
     const waiting = state.pendingSend;
@@ -2867,15 +2909,16 @@
     closePopover();
     // The field is free for the next message at once; what is in it when this one has gone stays.
     const oldDraftKey = draftKey();
-    const written = { text: $("#prompt").value, attachments: state.attachments, images: state.images, files: state.files };
+    const written = { text: $("#prompt").value, attachments: state.attachments, ...things(state) };
     $("#prompt").value = "";
     state.attachments = [];
-    state.images = [];
-    state.files = [];
+    Object.assign(state, things());
     clearTimeout(draftTimer); // until the message is in its chat, the draft on disk is still it
     resizePrompt();
     renderComposer();
+    if (written.points.length) pointMode.off();
     try {
+      await points.described(written.points);
       const request = {
         id: fresh ? undefined : state.current?.id,
         text,
@@ -2886,6 +2929,7 @@
         attachments: written.attachments.map((file) => file.path),
         images: written.images,
         files: written.files.map(({ name, data }) => ({ name, data })),
+        points: written.points,
         system_prompt: prompts.active()?.text || "",
         // What the Mode menu chose before the chat was made.
         ...(fresh || !state.current ? { mode: state.draftMode } : {}),
@@ -5790,7 +5834,7 @@
       if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
-          await help.handle(action, button.dataset, button) ||
+          await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
@@ -6110,6 +6154,7 @@
           // The pictures and the dropped files it was sent with come back too.
           state.images = [...state.images, ...(result.images || [])].slice(0, MAX_IMAGES);
           state.files = [...state.files, ...(result.files || [])].slice(0, MAX_FILES);
+          state.points = [...state.points, ...points.back(result.points)];
           resizePrompt();
           prompt.focus();
           renderComposer();
@@ -6131,9 +6176,10 @@
         case "turn-revert":
           // A second press confirms: the files of this turn and every later one are put back.
           if (button.dataset.armed !== "1") {
+            const before = button.innerHTML;
             button.dataset.armed = "1";
             button.textContent = t("turnRevertConfirm");
-            setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.textContent = t("turnRevert"); } }, 5000);
+            setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.innerHTML = before; } }, 5000);
             break;
           }
           {
@@ -6196,6 +6242,7 @@
           if (forked.draft) {
             state.drafts[forked.session.id] = forked.draft;
             state.attachments = forked.draft.attachments || [];
+            state.points = points.back(forked.draft.points);
             setPrompt(forked.draft.text || "");
             renderComposer();
           }
@@ -7089,13 +7136,7 @@
       $("#command-picker").classList.add("hidden");
       // Enter again while the message waits sends it now; the button and Esc take it back. An empty
       // Enter right after one that has left is the same press twice.
-      const { value } = event.target, empty = !value.trim() && !state.images.length && !state.files.length;
-      if (state.pendingSend) sendNow();
-      else if (!state.undo) send();
-      else if (!empty) {
-        settleSent();
-        send();
-      }
+      sendKey();
       return;
     }
     // Between messages and tabs (Settings -> Appearance): the key is left alone when switched off.

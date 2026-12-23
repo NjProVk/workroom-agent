@@ -932,7 +932,7 @@ window.Transcript = (() => {
             (message.images || [])
               .filter((image) => image.thumb)
               .map((image) => `<img class="message-image" src="${escape(image.thumb)}" alt="${escape(image.name)}" title="${escape(image.name)}">`)
-              .join(""),
+              .join("") + (options.points ? options.points.inMessage(message) : ""),
         );
         // Still waiting for the agent's step to end: taken back into the field (with what was
         // attached to it), or sent in at once. In the open, not among the icons shown on pointing.
@@ -1007,6 +1007,12 @@ window.Transcript = (() => {
         view.facts ||= build("div", "turn-facts");
         options.facts.draw(view.facts, message, !!context.editable && context.continuation === message.id);
         nodes.push(view.facts);
+      }
+      // The places of a page the user marked, before the turn and after it (Settings -> Experimental).
+      if (message.points_after?.length && options.points) {
+        view.points ||= build("section", "points-after");
+        markup(view.points, options.points.after(message));
+        nodes.push(view.points);
       }
       reconcile(view.content, nodes);
       if (cited && options.cite) options.cite(view.content, message);
@@ -1084,7 +1090,7 @@ window.Transcript = (() => {
       const rows = (line, width) => Math.max(1, Math.ceil(line.length / width));
       if (message.role !== "assistant")
         return Math.round(20 + String(message.text || "").split("\n").reduce((sum, line) => sum + 22.1 * rows(line, 101), 0) +
-          (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0));
+          (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0) + 26 * (message.points?.length || 0));
       const blocks = message.blocks || [];
       const work = blocks.findLastIndex((block) => !["content", "notice", "check"].includes(block.type));
       let height = 64 + (work >= 0 ? 41 : 0);

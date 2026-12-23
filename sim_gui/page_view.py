@@ -15,6 +15,8 @@ import json
 import re
 import sys
 
+from .services import points
+
 # What a call's row shows of its arguments (transcript.js, updateBlock), and how much of it fits there.
 ROW_ARGS = ("path", "file_path", "cmd_command", "command", "url", "query", "title", "description")
 ROW_CHARS = 400
@@ -68,7 +70,7 @@ def messages(rows, main=False):
         row = rows[index]
         blocks = row.get("blocks")
         if blocks is None:
-            shown.append(row)
+            shown.append(points.shown(row))
             continue
         last, held = len(blocks) - 1 if index == len(rows) - 1 else -1, []
         for at in range(len(blocks) - 1, -1, -1):

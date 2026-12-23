@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import turn_facts
+from . import points, turn_facts
 from .check_commands import FAILED, PASSED, harmless, heard, unwrapped
 from .outputs import COMMANDS
 
@@ -423,7 +423,7 @@ def brief(session, sign, *, words="", known=(), salt=b"", patterns=(), outputs=N
     turn = work(session)
     blocks = turn["blocks"]
     facts = turn_facts.facts(turn, patterns=patterns, tasks=session.get("background_tasks") or [])
-    asked = [str(message.get("text") or "") for message in messages
+    asked = [points.said(message) for message in messages
              if message.get("role") in {"user", "steering"} and not message.get("automatic") and not message.get("advice")]
     names = hide("\n".join(str(row.get("path") or "") for message in messages for row in message.get("attachments") or [])).split("\n")
     parts = []  # (title, text, tokens at most, what of it is kept)

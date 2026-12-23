@@ -38,7 +38,7 @@ from .services import export as chat_export, extensions, notifications, search a
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
 from .services.browser import relay_request
-from .services import cli_import, external_models, goals, icons as icon_files, research, sampling, schedules, skills, themes, transfers, turns
+from .services import cli_import, external_models, goals, icons as icon_files, points as page_points, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
 from . import answer_checks, i18n
 from .services import providers, settings_transfer, updates as app_updates
@@ -306,7 +306,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "device_trust",
+    "own_model_tools", "watchers", "device_trust", "point_edit",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -966,8 +966,8 @@ class Bridge(QObject):
         return aside
 
     def sent_with(self, session, row):
-        """What went with a message, for sending it again: the project's files by path, and the chat's
-        own copies of its pictures and dropped files. ValueError names one that is gone."""
+        """What went with a message, for sending it again: the project's files by path, the chat's own copies
+        of its pictures and dropped files, and the marks on pages. ValueError names a file that is gone."""
         runtime = self.settings.directory / "runtime" / session["id"]
         attachments, images, files = [], [], []
         older = None
@@ -987,7 +987,7 @@ class Bridge(QObject):
             self.require_file(item["copy"], item["name"])
         for item in files:
             self.require_file(item["copy"], item["path"])
-        return {"attachments": attachments, "again": {"images": images, "files": files}}
+        return {"attachments": attachments, "again": {"images": images, "files": files, "points": deepcopy(row.get("points") or [])}}
 
     def require_file(self, path, name):
         if not path or not Path(path).is_file():
@@ -2029,7 +2029,7 @@ class Bridge(QObject):
                 process = self.processes.get(args["id"])
                 if process is None:
                     raise ValueError("This question is no longer active")
-                process.write({"type": "answer", "id": question["id"], "value": args.get("value")})
+                process.write({"type": "answer", "id": question["id"], "value": self.shown_places(session, args) or args.get("value")})
                 self.reply(identifier, True)
             elif method == "chat_mode":
                 session = self.session(args["id"])
@@ -2591,7 +2591,7 @@ class Bridge(QObject):
         return self.place_options(self.chosen_options(session, args), session)
 
     def send_message(self, args, again=None):
-        """again: pictures and files of a message sent before, by the chat's copies of them (sent_with)."""
+        """again: pictures, files and marks of a message sent before, by the chat's copies of them (sent_with)."""
         text = str(args.get("text", "")).strip()
         if not text or len(text) > 250000:
             raise ValueError("Enter a message shorter than 250,000 characters")
@@ -2615,7 +2615,8 @@ class Bridge(QObject):
                 raise ValueError(f"No skill is named {call[0]}; installed skills are in Settings -> Skills")
         pictures = decode_images(args.get("images") or [])
         dropped = decode_files(args.get("files") or [])
-        again = again or {"images": [], "files": []}
+        points = page_points.read(args.get("points"))
+        again = again or {"images": [], "files": [], "points": []}
         session = self.session(args["id"]) if args.get("id") else None
         if session is not None:
             self.settle(session["id"])
@@ -2736,6 +2737,9 @@ class Bridge(QObject):
             if listed:
                 prompt += ("\n\n<attached_files>\nThe user attached these files to this message; copies are saved at "
                            "these paths. Open them with your file tools as needed:\n" + "\n".join(listed) + "\n</attached_files>")
+        points = page_points.store([*points, *again["points"]], folder, own_copy)
+        prompt += page_points.block(points, see=bool(current.get("vision_enabled")))
+        marked = {"points": points} if points else {}
         if session["status"] in {"running", "starting", "waiting"}:
             process = self.processes.get(session["id"])
             if not process:
@@ -2750,7 +2754,7 @@ class Bridge(QObject):
             if wait and (sent_with["images"] or sent_with["files"]):
                 self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
-                                        "images": images, "at": now(), **({"pending": True} if wait else {}),
+                                        "images": images, **marked, "at": now(), **({"pending": True} if wait else {}),
                                         **({"automatic": True, "advice": args["advice"]} if args.get("advice") else {})})
             # Keep the running assistant as the final message so stream events append to its blocks.
             if len(session["messages"]) >= 2 and session["messages"][-2]["role"] == "assistant":
@@ -2790,7 +2794,7 @@ class Bridge(QObject):
                 session["title_by"] = "words"
         if not args.get("continuation"):
             session["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": text, "attachments": attachments, "images": images,
-                                        "at": now(), **({"automatic": True} if args.get("automatic") else {}),
+                                        **marked, "at": now(), **({"automatic": True} if args.get("automatic") else {}),
                                         **({"goal": True} if args.get("goal") or goal else {}),
                                         **({"check": True} if args.get("check") else {}),
                                         **({"facts": True} if args.get("facts") else {}),
@@ -2994,6 +2998,7 @@ class Bridge(QObject):
             if data:
                 files.append({"name": row["name"], "size": row["size"], "data": data})
         self.reply(rpc, {"ok": True, "text": message.get("text", ""), "images": images, "files": files,
+                         "points": page_points.returned(message.get("points")),
                          "attachments": [row for row in message.get("attachments") or [] if not row.get("copy")]})
 
     # Writing to a subagent while it works (Settings -> Subagents) ---------------------------------
@@ -3763,7 +3768,7 @@ class Bridge(QObject):
 
         def text(row):
             if row["role"] != "assistant":
-                return str(row.get("text") or "")
+                return page_points.said(row)
             return "\n\n".join(block.get("text", "") for block in row.get("blocks") or [] if block.get("type") == "content")
         pinned = [{"role": "assistant" if row["role"] == "assistant" else "user", "text": text(row)[:PIN_CHARS]}
                   for row in session["messages"] if row.get("pinned")]
@@ -3780,7 +3785,7 @@ class Bridge(QObject):
                 if message["role"] == "assistant":
                     text = "\n\n".join(block.get("text", "") for block in message.get("blocks") or [] if block["type"] == "content")
                 else:
-                    text = str(message.get("text") or "")
+                    text = page_points.said(message)
                 rows.append({"session_id": session["id"], "title": session.get("title") or "", "message_id": message["id"],
                              "role": message["role"], "at": message.get("at") or "", "marked": message["bookmark"],
                              "archived": bool(session.get("archived")), "snippet": chat_search.bare(text, 240)})
@@ -3973,6 +3978,7 @@ class Bridge(QObject):
         self.store.save(child)
         if draft:
             self.store.save_draft(child["id"], draft)
+            draft = {**draft, "points": page_points.returned(row.get("points"))}  # the page keeps them, as it does pasted pictures
         self.mark(child, True)
         return {"session": child, "sessions": self.summaries(), "draft": draft}
 
@@ -3998,7 +4004,7 @@ class Bridge(QObject):
 
     def continue_last(self, session, args):
         last = session["messages"][-1]
-        request = next((row["text"] for row in reversed(session["messages"]) if row["role"] == "user"), "")
+        request = next((page_points.content(row) for row in reversed(session["messages"]) if row["role"] == "user"), "")
         partial = "\n\n".join(block["text"] for block in last.get("blocks", []) if block["type"] == "content")
         # The answer resumes in place, so the reader sees one reply instead of two fragments.
         last["blocks"] = [block for block in last.get("blocks", [])
@@ -4167,7 +4173,7 @@ class Bridge(QObject):
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted", "ended_as", "model", "model_id", "facts", "commands_followed")
+                    "reverted", "ended_as", "model", "model_id", "facts", "commands_followed", "points_after")
 
     @classmethod
     def variant_of(cls, answer):
@@ -5075,6 +5081,7 @@ class Bridge(QObject):
         session = self.sessions.get(identifier)
         if session is None:
             return
+        self.see_points_again(session)
         self.attention(session, "finished")
         if identifier in self.webhooks.runs:
             last = session["messages"][-1] if session["messages"] else {}
@@ -5087,6 +5094,25 @@ class Bridge(QObject):
         self.queue.chat_finished(identifier)
         self.watchers.steps.chat_finished(identifier)
         self.mark(session)
+
+    def shown_places(self, session, args) -> str:
+        """The answer to "show it on the page": the user's words with the places they marked."""
+        marks = page_points.store(page_points.read(args.get("points")), self.settings.directory / "runtime" / session["id"] / "core" / "attachments", Path)
+        see = bool((self.process_options.get(session["id"]) or {}).get("vision_enabled"))
+        return str(args.get("value") or "")[:20000] + page_points.block(marks, see, asked=True) if marks else ""
+
+    def see_points_again(self, session):
+        """The places the user marked on a page, as they look once a turn has changed files (services/points.py)."""
+        waiting, answer = page_points.unanswered(session["messages"]), session["messages"][-1] if session["messages"] else {}
+        if not waiting or answer.get("role") != "assistant":
+            return
+
+        def seen(rows, error):
+            if error is None and isinstance(rows, list) and any(row is answer for row in session["messages"]):
+                answer["points_after"] = page_points.after(waiting, rows)
+                self.mark(session, full=answer is not session["messages"][-1])
+        runtime, pages = self.settings.directory / "runtime" / session["id"], page_points.pages(waiting)
+        self.run_task(lambda: relay_request(runtime, "point_again", {"pages": pages}), seen)
 
     def trim_idle_processes(self):
         kept = self.schemes.team.busy_chats()  # a team run's chats keep their engines while it goes on

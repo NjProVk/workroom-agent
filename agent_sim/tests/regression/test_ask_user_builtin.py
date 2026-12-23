@@ -38,3 +38,16 @@ def test_an_mcp_servers_ask_user_is_left_out():
         assert "ask_user" not in manager._wrapped and "lookup" in manager._wrapped
     finally:
         manager.close()
+
+
+def test_a_question_about_a_place_on_the_page_says_so_to_the_host(monkeypatch):
+    seen = []
+
+    def answer(message, options=None):
+        seen.append(dict(confirmation.QUESTION_EXTRA.get() or {}))
+        return "This one"
+
+    monkeypatch.setattr(confirmation, "ask_text", answer)
+    ask_user_tool.invoke({"question": "Which button?", "on_page": True})
+    ask_user_tool.invoke({"question": "Which file?"})
+    assert seen == [{"on_page": True}, {}] and not confirmation.QUESTION_EXTRA.get()

@@ -1,8 +1,8 @@
 "use strict";
 window.BrowserPanel = {
   /* page: the large view in a tab of its own; openPage opens that tab. shared holds who drives
-     the browser, so the side panel and the tab agree. */
-  create({ rpc, escape, icon, t, session, showSession, settings, error, page = false, openPage = null,
+     the browser, so the side panel and the tab agree. point: marks on the page (point_mode.js). */
+  create({ rpc, escape, icon, t, session, showSession, settings, error, page = false, openPage = null, point = null,
            shared = { takenOver: null } }) {
     let root = null,
       timer = null,
@@ -44,6 +44,8 @@ window.BrowserPanel = {
       inputChain.catch((exc) => status(exc.message || String(exc)));
       return inputChain;
     }
+    const pointing = point?.attach({ page, root: () => root, frame: () => frame, locked, status, call,
+      enqueue: (action, args) => enqueue(action, args).catch(() => {}) });
     function status(message) {
       const line = root?.querySelector(".browser-status");
       if (line) line.textContent = message;
@@ -173,6 +175,7 @@ window.BrowserPanel = {
       generation++;
       clearTimeout(timer);
       clearTimeout(textTimer);
+      pointing?.stop();
       root = null;
       frame = null;
       text = "";
@@ -196,6 +199,7 @@ window.BrowserPanel = {
       if (watching) image.removeAttribute("tabindex");
       else image.tabIndex = 0;
       InlineSelect.refresh(root.querySelector(".browser-tabs"));
+      pointing?.draw();
     }
     function display(value) {
       frame = value;
@@ -256,7 +260,7 @@ window.BrowserPanel = {
       if (!root?.isConnected || !session()?.id) return;
       polling = true;
       try {
-        const value = await call("frame");
+        const value = await call("frame", pointing?.asks());
         if (token !== generation || !root?.isConnected) return;
         display(value);
         root.querySelector(".browser-status").textContent = value.connected
@@ -272,6 +276,7 @@ window.BrowserPanel = {
           image.src = value.image;
           image.style.aspectRatio = `${value.width} / ${value.height}`;
           fit();
+          pointing?.seen(value);
           const address = root.querySelector(".browser-url");
           if (document.activeElement !== address)
             address.value = value.url || "";
@@ -363,6 +368,7 @@ window.BrowserPanel = {
       container.replaceChildren(root);
       if (page) new ResizeObserver(fit).observe(root.querySelector(".browser-viewport"));
       InlineSelect.attach(root.querySelector(".browser-tabs"));
+      pointing?.mount();
       controls();
       root.addEventListener("click", async (event) => {
         const button = event.target.closest("[data-browser]");
