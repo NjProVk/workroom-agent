@@ -294,26 +294,34 @@ class ShownHub(QObject):
 
     # Its questions ------------------------------------------------------------------------------------------
     def put(self, run):
-        """The run's question into its chat, once no other question stands there."""
+        """The run's question into its chat, once no other question stands there; and there again, when a turn of the
+        chat's agent has cleared it away."""
         session, question = self.bridge.sessions.get(run.chat), run.question
-        if session is None or question is None or question.get("put"):
+        if session is None or question is None:
             return
+        self.timer.start(500)
         if session.get("question"):
-            self.timer.start(500)
             return
-        question["put"] = True
+        before, question["put"] = question.get("put"), True
         payload = {key: value for key, value in question.items() if key not in {"keys", "put"}}
         apply_event(session, {"type": "question", "payload": payload})
         session["status"] = session["question"]["return_status"]  # the chat's agent may be written to meanwhile
         self.bridge.mark(session, True)
-        self.bridge.question_to_user(session, payload)
+        if not before:
+            self.bridge.question_to_user(session, payload)
 
     def put_again(self):
-        waiting = [run for run in self.runs.values() if run.question and not run.question.get("put")]
+        waiting = [run for run in self.runs.values() if run.question]
         for run in waiting:
             self.put(run)
-        if all(run.question is None or run.question.get("put") for run in waiting):
+        if not waiting:
             self.timer.stop()
+
+    def engine_gone(self, chat):
+        """The browser went with the chat's engine: whatever was done in it is over."""
+        for run in list(self.runs.values()):
+            if run.chat == chat:
+                run.end("failed")
 
     def take_back(self, run):
         session, question = self.bridge.sessions.get(run.chat), run.question

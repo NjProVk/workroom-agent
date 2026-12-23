@@ -5015,6 +5015,8 @@ class Bridge(QObject):
                                             "tool_catalog", "mcp_state"}, full=False)
         if event["type"] in {"turn_finished", "worker_exit"}:
             self.shown.turn_ended(identifier)
+        if event["type"] == "worker_exit":
+            self.shown.engine_gone(identifier)
         if event["type"] == "turn_finished":
             QTimer.singleShot(0, self.trim_idle_processes)
             self.keep_variants(session)

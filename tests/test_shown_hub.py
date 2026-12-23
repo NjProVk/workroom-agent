@@ -419,3 +419,28 @@ def test_a_strangers_action_runs_after_it_was_looked_at(desk):
     asked(desk)  # for the password that did not travel
     desk.stop(row["id"])
     until(desk, lambda: done)
+
+
+def test_the_question_outlives_a_turn_of_the_chats_agent(desk, monkeypatch):
+    """The person writes to the chat while an action waits there: the turn's end clears the chat's card, not the question."""
+    told = []
+    monkeypatch.setattr(desk.bridge, "question_to_user", lambda session, payload: told.append(payload["id"]))
+    desk.browser.finds[8] = changed
+    row = keep(desk)
+    done = go(desk, row)
+    first = asked(desk)["id"]
+    desk.session.pop("question")
+    assert asked(desk)["id"] == first and told == [first]  # it is there again, and the phone does not ring twice
+    answer(desk, label(desk, "shownYes"))
+    until(desk, lambda: done)
+    assert done[0]["state"] == "done" and "question" not in desk.session
+
+
+def test_an_engine_that_dies_ends_the_action(desk):
+    desk.browser.finds[8] = changed
+    row = keep(desk)
+    done = go(desk, row)
+    asked(desk)
+    desk.bridge.receive(desk.session["id"], {"type": "worker_exit", "payload": {"code": 1}})
+    until(desk, lambda: done)
+    assert done[0]["state"] == "failed"
