@@ -2355,6 +2355,8 @@
   "denyAlwaysPath": "Esta ruta: {path}",
   "ruleAsks": "Tu regla {rule} pide aprobación.",
   "ruleAsksCommand": "Tu regla {rule} pide aprobación: el comando nombra {word}.",
+  "ruleAsksCall": "Tu regla {rule} pide aprobación: la llamada nombra {word}.",
+  "ruleAsksFolder": "Tu regla {rule} pide aprobación: la carpeta {word} es demasiado grande para revisarla entera y puede contener archivos cerrados por la regla.",
   "denyAlwaysAdded": "Regla de denegación añadida: {rule}. Cámbiala en Configuración → Permisos",
   "retryTitle": "Se perdió la conexión con el servidor del modelo",
   "autoRetry": "Reintentar un turno cuando se pierde la conexión",

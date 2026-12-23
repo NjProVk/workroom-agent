@@ -2346,6 +2346,8 @@
   "denyAlwaysPath": "Dieser Pfad: {path}",
   "ruleAsks": "Ihre Regel {rule} verlangt eine Bestätigung.",
   "ruleAsksCommand": "Ihre Regel {rule} verlangt eine Bestätigung: Der Befehl nennt {word}.",
+  "ruleAsksCall": "Ihre Regel {rule} verlangt eine Bestätigung: Der Aufruf nennt {word}.",
+  "ruleAsksFolder": "Ihre Regel {rule} verlangt eine Bestätigung: Der Ordner {word} ist zu groß, um ihn ganz zu durchsuchen, und kann Dateien enthalten, die die Regel sperrt.",
   "denyAlwaysAdded": "Verweigerungsregel hinzugefügt: {rule}. Änderbar in Einstellungen → Berechtigungen",
   "retryTitle": "Verbindung zum Modellserver verloren",
   "autoRetry": "Durchlauf bei Verbindungsabbruch wiederholen",

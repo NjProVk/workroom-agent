@@ -2332,6 +2332,8 @@
   "denyAlwaysPath": "Đường dẫn này: {path}",
   "ruleAsks": "Quy tắc {rule} của bạn yêu cầu phê duyệt.",
   "ruleAsksCommand": "Quy tắc {rule} của bạn yêu cầu phê duyệt: lệnh có nhắc đến {word}.",
+  "ruleAsksCall": "Quy tắc {rule} của bạn yêu cầu phê duyệt: lệnh gọi có nhắc đến {word}.",
+  "ruleAsksFolder": "Quy tắc {rule} của bạn yêu cầu phê duyệt: thư mục {word} quá lớn để xem hết và có thể chứa tệp bị quy tắc này đóng.",
   "denyAlwaysAdded": "Đã thêm quy tắc từ chối: {rule}. Đổi ở Cài đặt → Quyền",
   "retryTitle": "Mất kết nối máy chủ mô hình",
   "autoRetry": "Thử lại lượt khi mất kết nối",

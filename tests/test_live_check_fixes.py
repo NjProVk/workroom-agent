@@ -154,6 +154,11 @@ def test_a_rules_reason_is_told_in_the_interfaces_language():
     worker.options = {"language": "ru"}
     told = worker.card_reason("Confirmation required by rule: write_file(private/*) (the command names private/secret.txt)")
     assert told == "Твоё правило write_file(private/*) требует разрешения: в команде названо private/secret.txt."
+    assert worker.card_reason("Confirmation required by rule: edit_file(private/*) (the call names private/a (1).txt)") == \
+        "Твоё правило edit_file(private/*) требует разрешения: в вызове названо private/a (1).txt."
+    assert worker.card_reason("Confirmation required by rule: read_file(*.env) (the folder src is too large to look through, and files the rule "
+                              "closes may be in it)") == ("Твоё правило read_file(*.env) требует разрешения: папка src слишком велика, чтобы просмотреть "
+                                                          "её целиком, в ней могут быть файлы, закрытые правилом.")
     assert worker.card_reason("Confirmation required by rule: edit_file(config/**)") == "Твоё правило edit_file(config/**) требует разрешения."
     assert worker.card_reason("A change inside .git can make git run programs.") == "A change inside .git can make git run programs."
     assert worker.card_reason("") == ""

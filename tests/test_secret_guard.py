@@ -121,3 +121,20 @@ def test_full_access_still_shows_the_card_of_a_key_on_its_way_out():
     owner = SimpleNamespace(permission_context=SimpleNamespace(mode="bypassPermissions", ask_rules=[]), options={})
     assert Worker.full_access(owner, "approval") is True
     assert Worker.full_access(owner, "secret") is False
+
+def test_full_access_does_not_answer_a_rule_of_the_users(monkeypatch):
+    """The engine asks about a command that names what may not be changed; in full access that card was answered by itself."""
+    from agent_sim.core.confirmation import QUESTION_EXTRA
+    from sim_gui.engine import worker
+    shown = []
+    owner = SimpleNamespace(permission_context=SimpleNamespace(mode="bypassPermissions", ask_rules=[]), options={}, shutting_down=False, control=None,
+                            device_gate=None, secrets=SimpleNamespace(screen=lambda text: shown.append(text) or (_ for _ in ()).throw(StopIteration)))
+    owner.full_access = lambda kind: worker.Worker.full_access(owner, kind)
+    assert worker.Worker.question(owner, "confirm", "run it?") == "y" and not shown
+    token = QUESTION_EXTRA.set({"purpose": "tool_permission", "reason": "Confirmation required by rule: edit_file(private/*) (the command names private)"})
+    try:
+        with pytest.raises(StopIteration):  # it goes on to draw the card
+            worker.Worker.question(owner, "confirm", "run it?")
+    finally:
+        QUESTION_EXTRA.reset(token)
+    assert shown == ["run it?"]

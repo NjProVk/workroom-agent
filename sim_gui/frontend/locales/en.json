@@ -2277,6 +2277,8 @@
   "denyAlwaysPath": "This path: {path}",
   "ruleAsks": "Your rule {rule} asks for approval.",
   "ruleAsksCommand": "Your rule {rule} asks for approval: the command names {word}.",
+  "ruleAsksCall": "Your rule {rule} asks for approval: the call names {word}.",
+  "ruleAsksFolder": "Your rule {rule} asks for approval: the folder {word} is too large to look through, and files closed by the rule may be in it.",
   "denyAlwaysAdded": "Deny rule added: {rule}. Change it in Settings → Permissions",
   "retryTitle": "Lost connection to the model server",
   "autoRetry": "Retry a turn when the connection drops",

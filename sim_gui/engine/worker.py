@@ -853,12 +853,13 @@ class Worker:
         """Why the engine's own card asks, in the interface's language where the app knows the
         reason: a rule of the user's (the engine writes its reasons in English, for the model)."""
         import re
-        found = re.fullmatch(r"Confirmation required by rule: (.+?)(?: \(the command names (.+)\))?", str(reason or ""), re.S)
+        found = re.fullmatch(r"Confirmation required by rule: (.+?)(?: \(the (command|call|folder) (?:names )?(.+?)( is too large to look through, .+)?\))?",
+                             str(reason or ""), re.S)
         if not found:
             return str(reason or "")
         from sim_gui.i18n import text
-        return text(self.options.get("language"), "ruleAsksCommand" if found.group(2) else "ruleAsks",
-                    rule=found.group(1), word=found.group(2) or "")
+        return text(self.options.get("language"), "ruleAsks" + (found.group(2) or "").capitalize(),
+                    rule=found.group(1), word=found.group(3) or "")
 
     def full_access(self, kind):
         """Full access means no approvals, including paths outside the sandbox, which the engine
@@ -879,7 +880,11 @@ class Worker:
     def question(self, kind, message, default=None, check=None, extra=None):
         if self.shutting_down or (self.control and self.control.cancel.is_set()):
             return "n" if kind != "text" else ""
-        if self.full_access(kind):
+        # A rule of the user's asks in full access too: the engine asks so of a deny it is not sure of as well.
+        from agent_sim.core.confirmation import QUESTION_EXTRA
+        from sim_gui.engine.subagent_questions import USER_RULE
+        by_rule = str((QUESTION_EXTRA.get() or {}).get("reason") or "").startswith(USER_RULE)
+        if not by_rule and self.full_access(kind):
             return "y"
         from agent_sim import embed
         current, more = embed.current_tool_call(), {}
@@ -904,7 +909,6 @@ class Worker:
         with self.lock:
             self.pending[identifier] = item
         from sim_gui.engine.desktop_tools import CURRENT_MCP_CALL
-        from agent_sim.core.confirmation import QUESTION_EXTRA
         from agent_sim.core.run_control import get_active_control
         # What the engine's question carries beside its text (a local address a card can allow always).
         extra = {**(QUESTION_EXTRA.get() or {}), **more, **(extra or {})}
@@ -946,7 +950,7 @@ class Worker:
                 if check is not None and check():
                     return True
                 # Switching to full access while a card is open answers it.
-                if self.full_access(kind):
+                if not by_rule and self.full_access(kind):
                     return "y"
             if kind != "text" and self.device_gate is not None and str(item["value"]).lower() in {"y", "a", "true"}:
                 self.device_gate.agree()

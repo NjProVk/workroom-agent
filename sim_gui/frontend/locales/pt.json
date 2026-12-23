@@ -2355,6 +2355,8 @@
   "denyAlwaysPath": "Este caminho: {path}",
   "ruleAsks": "Sua regra {rule} pede aprovação.",
   "ruleAsksCommand": "Sua regra {rule} pede aprovação: o comando cita {word}.",
+  "ruleAsksCall": "Sua regra {rule} pede aprovação: a chamada cita {word}.",
+  "ruleAsksFolder": "Sua regra {rule} pede aprovação: a pasta {word} é grande demais para ser examinada inteira e pode ter arquivos fechados pela regra.",
   "denyAlwaysAdded": "Regra de negação adicionada: {rule}. Altere em Configurações → Permissões",
   "retryTitle": "Conexão com o servidor do modelo perdida",
   "autoRetry": "Tentar novamente após uma queda de conexão",

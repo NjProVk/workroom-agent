@@ -187,8 +187,29 @@ def call_paths(name: str, arguments: dict[str, Any]) -> list[str]:
 def _same_kind(rule_tool: str, name: str) -> bool:
     """Whether a deny or ask written for rule_tool covers name too. Allow rules never widen this way:
     an allow for reading must not let a file be written, nor an allow for edits let one be deleted."""
-    return (rule_tool in _WRITE_TOOLS and name in _WRITE_TOOLS) or \
-        (rule_tool in _READ_TOOLS and (name in _READ_TOOLS or name in _WRITE_TOOLS))
+    return (rule_tool in _WRITE_TOOLS and (name in _WRITE_TOOLS or name == "ssh_download_file")) or \
+        (rule_tool in _READ_TOOLS and (name in _READ_TOOLS or name in _WRITE_TOOLS or name in _SENT))
+
+
+# Tools that carry a file off this computer or bring one to it, with the argument that names it here.
+_SENT = {"ssh_upload_file": "local_path", "ssh_download_file": "local_path"}
+
+
+def _copied(name: str, arguments: dict[str, Any]) -> list[tuple[bool, str]]:
+    """The files of this computer that machine_copy reads or writes: (whether it writes, the path)."""
+    from agent_sim.core.tool_meta import get_tool_meta
+    own = get_tool_meta(name).original or re.sub(r"_\d+$", "", name.rsplit("__", 1)[-1])
+    if own != "machine_copy":
+        return []
+    path, to, target = str(arguments.get("path") or "."), arguments.get("to"), str(arguments.get("to_path") or ".")
+    found = []
+    if str(arguments.get("source") or "").strip().casefold() == "local":
+        found.append((False, path))
+    machines = to if isinstance(to, (list, tuple)) else re.split(r"[,\s]+", str(to or ""))
+    if any(str(one).strip().casefold() == "local" for one in machines):
+        # With / at its end to_path is the folder for the copy, else the copy itself.
+        found.append((True, target + re.split(r"[\\/]", path.rstrip("\\/"))[-1] if target.endswith(("/", "\\")) else target))
+    return found
 
 
 def remote_path(text) -> bool:
@@ -313,8 +334,9 @@ class _Pattern:
         near, whole = self.folders
         return any(name in near for name in names.near) or any(name in whole for name in names.whole)
 
-    def is_inside(self, names: _Names, look: _Look) -> bool:
-        """Whether something the rule closes lies in this folder: with the folder it would go too."""
+    def is_inside(self, names: _Names, look: _Look, rule: str) -> bool:
+        """Whether something the rule closes lies in this folder: with the folder it would go too. A folder too large
+        to look through is kept in look.unsure: it takes the user's word."""
         if any(_under(place, name) for place in self.places for name in names.whole):
             return True
         if not self.loose or not names.whole:
@@ -326,7 +348,9 @@ class _Pattern:
             path = _cased(path)
             if self.fits(_Names((path[len(names.root):].lstrip("/") if near else path,), (path,))):
                 return True
-        return not all_seen  # too much to look through: the rule is taken to hold
+        if not all_seen:
+            look.unsure = look.unsure or (rule, names.near[0])
+        return False
 
 
 def _moment() -> int:
@@ -410,7 +434,7 @@ class _Look:
     """One check: what it asks the disk is asked once for all the rules, and nothing is kept for the next one."""
 
     def __init__(self):
-        self.names, self.files = {}, {}
+        self.names, self.files, self.unsure = {}, {}, None
         try:
             from agent_sim.core.config import get_files_base_path
             self.root = get_files_base_path().resolve()
@@ -468,13 +492,22 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
     if not for_allow and pattern is not None and name != "run_command" and _same_kind(tool, name):
         if not pattern.strip("*"):
             return True  # any file: a call that names none (list_directory) is about the whole project
-        paths = call_paths(name, arguments)
+        sent = arguments.get(_SENT[name]) if name in _SENT else None
+        paths = [str(sent)] if sent else call_paths(name, arguments)
         if paths:
             # A deny or ask holds when any file the call touches matches; with a folder goes all that is in it.
             look = look or _Look()
             closed = look.pattern(pattern)
-            return any(closed.fits(names) or (name == "delete_file" and closed.is_inside(names, look))
+            return any(closed.fits(names) or (name == "delete_file" and closed.is_inside(names, look, rule))
                        for names in map(look.names_of, paths))
+    for writes, path in [] if for_allow or pattern is None else _copied(name, arguments):
+        if tool in _READ_TOOLS or writes and tool in _WRITE_TOOLS:
+            if not pattern.strip("*"):
+                return True
+            look = look or _Look()
+            closed, names = look.pattern(pattern), look.names_of(path)
+            if closed.fits(names) or closed.is_inside(names, look, rule):
+                return True
     # A rule about a command (with a pattern) holds in the console too; switching run_command off
     # altogether leaves the console tool, which has its own switch, as it is.
     if not (_name_matches(tool, name) or (pattern is not None and tool == "run_command" and name in _COMMAND_TOOLS)):
@@ -501,6 +534,10 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
             return all(_path_allowed(path, pattern) for path in paths)
         look = look or _Look()
         return any(look.pattern(pattern).fits(look.names_of(path)) for path in paths)
+    if not for_allow and arguments.get(_SENT.get(name)):  # ssh_upload_file(private/*)
+        look = look or _Look()
+        if look.pattern(pattern).fits(look.names_of(arguments[_SENT[name]])):
+            return True
     return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
 
 
@@ -546,44 +583,123 @@ def _from_its_folder(command: str, cwd) -> tuple[list[str], list[str]]:
     return words, list(dict.fromkeys(gone))
 
 
+# What a launcher is told to do is no path: the build of "npm run build", "make build", "docker build x". Only the word
+# right after the program (and after npm's run), and only one with no slash or dot in it; all others are read as paths.
+_TOLD = re.compile(r"""((?:^|[;|&(\r\n])\s*(?:[^\s;|&()"']*[\\/])?(?:(?:npm|pnpm|yarn|bun)(?:\.(?:exe|cmd|ps1))?(?:[ \t]+run(?=[ \t]))?"""
+                   r"""|(?:make|cargo|dotnet|gradlew?|mvnw?|go|docker|git)(?:\.(?:exe|cmd|bat))?)[ \t]+)[\w:@+-]+(?=\s|[;|&)]|$)""", re.I)
+
+
+def _read_as_command(command: str, cwd) -> tuple[list[str], list[str]]:
+    """The words of a command line that may be paths, and what it deletes, moves or renames."""
+    words = _command_words(_TOLD.sub(r"\1", command))
+    if cwd not in (None, ""):
+        words.append(str(cwd))
+    more, gone = _from_its_folder(command, cwd)
+    return list(dict.fromkeys([*words, *more])), gone
+
+
+# Servers whose tools work on the user's other machines: a path there is no file of this computer. The host names them.
+ELSEWHERE: set[str] = set()
+# Tools of the app that take a folder or a script by one argument.
+_GIVEN = {"session_mcp": "script", "start_session": "folder"}
+_PATH_KEY = re.compile(r"path|file|dir|folder|source|dest|cwd|root", re.I)
+_COMMAND_KEYS = {"command", "commands", "cmd", "script", "shell", "code", "exec", "input", "args", "argv", "arguments"}
+
+
+def _strings(value, key: str = "", is_path: bool = False, is_command: bool = False):
+    """(text, whether its key says it is a path, whether it says it is a command) of every text in a call's arguments."""
+    if isinstance(value, str):
+        yield value, is_path, is_command
+        return
+    value = value.model_dump() if hasattr(value, "model_dump") else value
+    if isinstance(value, dict):
+        for name, one in value.items():
+            name = str(name)
+            if re.search(r"[\\/.]", name):
+                yield name, False, False  # {"src/a.txt": "its new text"}
+            said = set(re.findall(r"[a-z]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).lower()))
+            yield from _strings(one, name, is_path or bool(_PATH_KEY.search(name)), is_command or bool(said & _COMMAND_KEYS))
+    elif isinstance(value, (list, tuple, set)):
+        for one in value:
+            yield from _strings(one, key, is_path, is_command)
+
+
+def _named_in_call(name: str, arguments: dict[str, Any], look: _Look) -> tuple[list, list, list]:
+    """What a tool of somebody else's (an MCP server's, the browser's) is given: (texts that name a file, each with
+    whether the file is there or the argument is one for a path; words of commands; what these commands take away)."""
+    from agent_sim.core.tool_meta import get_tool_meta
+    meta = get_tool_meta(name)
+    if name in _GIVEN:
+        return [(str(given), False)] if (given := arguments.get(_GIVEN[name])) else [], [], []
+    if not (meta.is_mcp or name.startswith("browser_")) or meta.server in ELSEWHERE:
+        return [], [], []
+
+    def there(text):
+        try:
+            return look.root is not None and not remote_path(text) and (look.root / Path(_said_plainly(text)).expanduser()).exists()
+        except (OSError, ValueError, RuntimeError):
+            return False
+    named, words, gone = {}, [], []
+    for text, is_path, is_command in _strings(arguments):
+        if is_command and len(text) < 100_000:
+            more, away = _read_as_command(text, arguments.get("cwd"))
+            words, gone = words + more, gone + away
+        for line in text.splitlines()[:200] if is_path else [text]:
+            line = re.sub(r"(?i)^view-source:", "", line.strip().strip("\"'").strip())
+            if not line or len(line) > 4000 or "\n" in line or re.match(r"(?i)(?!file:)[a-z][a-z0-9+.-]+://", line):
+                continue
+            marked = bool(re.search(r"[\\/.]", line))
+            # "build" in a search, or a sentence that ends in ".env", names no file; a name with spaces may.
+            if is_path or marked and (not re.search(r"\s", line) or there(line)):
+                named[line] = named.get(line) or is_path and marked or there(line)
+    return list(named.items()), list(dict.fromkeys(words)), gone
+
+
 def command_path_rule(name: str, arguments: dict[str, Any], look: _Look | None = None) -> tuple[str, str, str] | None:
-    """A rule about files that a command line runs into: (behavior, rule, the word that matched).
+    """A rule about files that a command line, or a call to somebody else's tool, runs into: (behavior, rule, the word
+    that matched).
 
     Rules written for file tools say nothing to a shell, so "never write private/*" used to stop
     write_file and let `Set-Content private/x` through once commands were allowed. A command is
     not parsed as a program: every word of it is tried as a path. A command that names a file or
     folder nobody may read is refused; one that names a file nobody may change is asked about (it
-    may only read it), whatever else allows commands."""
-    if name not in _COMMAND_TOOLS:
-        return None
+    may only read it), whatever else allows commands. So with the tools of MCP servers: what they
+    do with a file they are given is not known here."""
     context = get_permission_context()
     if not (context.deny_rules or context.ask_rules):
         return None
     look = look or _Look()
-    command, cwd = str(arguments.get("cmd_command", arguments.get("command", ""))), arguments.get("cwd")
-    words = _command_words(command)
-    if cwd not in (None, ""):
-        words.append(str(cwd))
-    more, gone = _from_its_folder(command, cwd)
-    words = list(dict.fromkeys([*words, *more]))
+    if name in _COMMAND_TOOLS:
+        given = []
+        words, gone = _read_as_command(str(arguments.get("cmd_command", arguments.get("command", ""))), arguments.get("cwd"))
+    else:
+        given, words, gone = _named_in_call(name, arguments, look)
+    if not (given or words or gone):
+        return None
     found, names = None, {}  # each word as the paths it may name, worked out once
     gone = [look.names_of(word) for word in gone]
     for behavior, rules in (("deny", context.deny_rules), ("ask", context.ask_rules)):
         for rule in rules:
             tool, pattern = _split_rule(rule)
-            if pattern in (None, "", "*") or not (tool in _READ_TOOLS or tool in _WRITE_TOOLS):
+            if pattern is None or not (tool in _READ_TOOLS or tool in _WRITE_TOOLS):
                 continue
-            closed = look.pattern(pattern)
-            for word in words:
-                if word not in names:
-                    called = look.names_of(word)
-                    # "git" and "status" are not files of the project: a rule about its whole path is not about them.
-                    names[word] = _Names(tuple(name.rstrip("/") or name for name in called.near),
-                                         called.whole if re.search(r"[\\/.~]", word) else ())
-                if closed.fits(names[word]) or closed.names_folder(names[word]):
-                    break
+            if pattern.strip("*"):
+                closed = look.pattern(pattern)
+                word = next((text for text, _is_file in given if closed.fits(look.names_of(text))), None)
             else:
-                word = next((one.near[0] for one in gone if closed.is_inside(one, look)), None)
+                word = next((text for text, is_file in given if is_file), None)  # any file
+            if word is None and pattern not in ("", "*"):
+                closed = look.pattern(pattern)
+                for word in words:
+                    if word not in names:
+                        called = look.names_of(word)
+                        # "git" and "status" are not files of the project: a rule about its whole path is not about them.
+                        names[word] = _Names(tuple(name.rstrip("/") or name for name in called.near),
+                                             called.whole if re.search(r"[\\/.~]", word) else ())
+                    if closed.fits(names[word]) or closed.names_folder(names[word]):
+                        break
+                else:
+                    word = next((one.near[0] for one in gone if closed.is_inside(one, look, rule)), None)
             if word is None:
                 continue
             if behavior == "deny" and tool in _READ_TOOLS:
@@ -663,9 +779,9 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
     for rule in context.deny_rules:
         if rule_matches(rule, name, arguments, look=look):
             return PermissionDecision("deny", f"Denied by rule: {rule}. {RULE_STANDS}", explicit=True)
-    guarded = command_path_rule(name, arguments, look)
+    guarded, said = command_path_rule(name, arguments, look), "command" if name in _COMMAND_TOOLS else "call"
     if guarded and guarded[0] == "deny":
-        return PermissionDecision("deny", f"Denied by rule: {guarded[1]} (the command names {guarded[2]}). {RULE_STANDS}",
+        return PermissionDecision("deny", f"Denied by rule: {guarded[1]} (the {said} names {guarded[2]}). {RULE_STANDS}",
                                   explicit=True)
     if read_only is None:
         from agent_sim.core.tool_meta import get_tool_meta
@@ -681,8 +797,12 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
     if guarded:
         # Asked even where commands are allowed (a rule, the session, full access): the rule is the user's.
         return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
-                                  f"Confirmation required by rule: {guarded[1]} (the command names {guarded[2]})",
+                                  f"Confirmation required by rule: {guarded[1]} (the {said} names {guarded[2]})",
                                   explicit=True)
+    if look is not None and look.unsure:
+        return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
+                                  f"Confirmation required by rule: {look.unsure[0]} (the folder {look.unsure[1]} is too large to look "
+                                  "through, and files the rule closes may be in it)", explicit=True)
     for rule in context.allow_rules:
         if rule_matches(rule, name, arguments, for_allow=True):
             return PermissionDecision("allow", f"Allowed by rule: {rule}", explicit=True)

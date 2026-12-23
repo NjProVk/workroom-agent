@@ -2355,6 +2355,8 @@
   "denyAlwaysPath": "Ce chemin : {path}",
   "ruleAsks": "Votre règle {rule} demande une approbation.",
   "ruleAsksCommand": "Votre règle {rule} demande une approbation : la commande nomme {word}.",
+  "ruleAsksCall": "Votre règle {rule} demande une approbation : l'appel nomme {word}.",
+  "ruleAsksFolder": "Votre règle {rule} demande une approbation : le dossier {word} est trop grand pour être parcouru en entier et peut contenir des fichiers fermés par la règle.",
   "denyAlwaysAdded": "Règle de refus ajoutée : {rule}. Modifiable dans Paramètres → Autorisations",
   "retryTitle": "Connexion au serveur du modèle perdue",
   "autoRetry": "Reprendre un tour après une coupure de connexion",
