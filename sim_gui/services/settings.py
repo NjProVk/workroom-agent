@@ -276,6 +276,9 @@ DEFAULTS = {
     # Experimental: a page for a phone on the local network: its port, and whether a phone may only
     # look. The phones let in are kept apart (protected_phone_devices), by requests of their own.
     "phone_page": False, "phone_port": 8765, "phone_view_only": False,
+    # Settings -> Devices: the user's other machines, off as it comes. The list and all that belongs to it is the
+    # hub's (sim_gui/device_host.py); here is only which machines a chat with full access need not ask about.
+    "devices_enabled": False, "device_trust": {},
     # Experimental: the network server's http_request may load a page in a hidden Chrome that runs
     # its scripts (render=True), or through the user's own server with Firecrawl's API at this
     # address; that server's key is kept apart (protected_web_render_key). web_render_key_at: when
@@ -386,7 +389,7 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
-                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode"}
+                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",

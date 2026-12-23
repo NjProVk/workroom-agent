@@ -407,6 +407,9 @@ class Bridge(QObject):
         from .phone import PhoneServer
         self.phone = PhoneServer(self)
         self.phone.apply()
+        from .device_host import DeviceHost
+        self.devices = DeviceHost(self)  # Settings -> Devices
+        self.devices.apply()
         self.processes = {}
         self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
@@ -2127,6 +2130,8 @@ class Bridge(QObject):
                     self.reply(identifier, self.library.action(args))
             elif method == "phone":
                 self.reply(identifier, self.phone.action(args))
+            elif method == "devices":
+                self.devices.request(identifier, args)
             elif method == "server_file":
                 # The program a profile starts, its model or the model's vision part, picked in the
                 # system's own dialog.
@@ -5100,6 +5105,7 @@ class Bridge(QObject):
         self.ready.close()
         for process in [*self.leaving.values(), *self.processes.values()]:
             process.shutdown()
+        self.devices.close()  # after the engines, whose tools use the same hub
         self.program_hub.close()
         self.flush()
         self.pool.waitForDone(10000)

@@ -1,0 +1,380 @@
+"""Settings -> Devices in the page (sim_gui/frontend/devices.js), its requests answered by the app's own code
+(sim_gui/device_host.py) over a stand-in for the hub: what test_device_host.py does with the real one is only
+remembered here."""
+from __future__ import annotations
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import json
+import re
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from test_frontend import page  # noqa: F401 (fixture)
+from playwright.sync_api import expect
+from sim_gui.device_host import DeviceHost
+from sim_gui.services import machine_pilot
+
+pytestmark = pytest.mark.skipif(not machine_pilot.available(), reason="machine-pilot's own packages are not installed (setup installs them)")
+
+
+def machine(name, kind="ssh", **more):
+    info = {"system": "Ubuntu 24.04", "shell": "bash", "user": "maria", "hostname": name}
+    row = {"id": "m-" + name, "name": name, "kind": kind, "ssh": f"maria@{name}", "labels": [], "info": {**info, **more.pop("info", {})}, "allows": ["read", "write", "run"],
+           "how": "ssh" if kind == "ssh" else "digits", "address": f"maria@{name}.example.com" if kind == "ssh" else "192.168.1.31", "via": "ssh" if kind == "ssh" else "network",
+           "added": time.time() - 9 * 86400, "seen": time.time() - 40, "online": kind != "ssh", "expected": False, "problem": "", "words": "", "reason": ""}
+    return {**row, **more}
+
+
+class Hub:
+    """What the app's side asks of the hub, answered from a list in memory."""
+
+    refused = type("HubError", (Exception,), {"words": "", "reason": ""})
+
+    def __init__(self, host, machines=(), requests=(), journal=()):
+        self.host, self.over, self.asked = host, False, []
+        self.machines, self.requests, self.journal = list(machines), list(requests), list(journal)
+        self.config = {"port": 47900, "listen": "", "name": "DESK", "bluetooth": False, "bluetooth_channel": 22, "ssh": ""}
+        self.window, self.listening, self.others, self.trouble = 0, [], [], None
+        self.hub = SimpleNamespace(call=self.call)
+
+    def ask(self, method, **params):
+        self.asked.append((method, params))
+        if self.trouble and method != "status":
+            wrong, self.trouble = self.trouble, None
+            raise wrong
+        row = next((one for one in self.machines if one["id"] == params.get("machine")), None)
+        if method == "pair/open":
+            self.window, self.listening = time.time() + 300, ["192.168.1.20"]
+            return {"until": self.window, "addresses": ["192.168.1.20", "fd00::20"], "port": 47900, "bluetooth": ""}
+        if method == "pair/close":
+            self.window, self.listening = 0, []
+        elif method == "pair/line":
+            _client, device = machine_pilot.load()
+            self.listening = ["192.168.1.20"]
+            line = device.PairingLine(["192.168.1.20", "100.64.0.2"], 47900, bytes(range(32)), b"k" * 16, int(time.time()) + 600)
+            return {"line": device.make_line(line), "until": time.time() + 600, "addresses": line.addresses, "port": 47900}
+        elif method == "machine/rename":
+            row["name"] = params["name"]
+        elif method == "machine/label":
+            row = next(one for one in self.machines if one["id"] == params["on"][0])
+            row["labels"] = [label for label in row["labels"] if label not in params["remove"]] + params["add"]
+        elif method == "machine/remove":
+            self.machines.remove(row)
+        elif method == "machine/try":
+            return {"problem": row["problem"], "words": row["words"], "reason": row["reason"], "seconds": 0.42}
+        elif method == "config":
+            self.config.update(params.get("set") or {})
+            return dict(self.config)
+        elif method == "journal":
+            return {"entries": self.journal}
+        elif method == "pair/answer":
+            request = next(one for one in self.requests if one["id"] == params["request"])
+            self.requests.remove(request)
+            if not params["yes"]:
+                return {"machine": None}
+            self.machines.append(machine(params["name"] or request["name"], "device", labels=params["labels"]))
+            return {"machine": self.machines[-1]}
+        elif method == "server/add":
+            self.machines.append(machine(params["name"] or params["target"].split("@")[-1], labels=params["labels"], address=params["target"]))
+            return {"machine": self.machines[-1]}
+        return {}
+
+    async def call(self, method, **params):
+        return self.ask(method, **params)
+
+    def do(self, work):
+        """On a thread of its own, as the real one: the test's own has a loop already."""
+        with ThreadPoolExecutor(1) as pool:
+            return pool.submit(asyncio.run, work)
+
+    async def look(self):
+        self.show()
+
+    def show(self):
+        status = {"name": self.config["name"], "port": self.config["port"], "listening": self.listening, "port_error": "", "folder": "~/.machine-pilot/hub",
+                  "bluetooth": {"on": self.config["bluetooth"] in (True, "on"), "available": True, "address": "", "channel": 22, "error": ""},
+                  "window_until": self.window, "clients": [{"name": name, "version": "1", "pid": 1} for name in self.others]}
+        self.host.seen = {"state": "on", "trouble": None, "status": status, "config": dict(self.config), "machines": self.machines, "requests": self.requests}
+
+    def finish(self, wait=0.0):
+        self.over = True
+
+
+class App:
+    """As much of the bridge as the devices need, without a window."""
+
+    def __init__(self, values=None):
+        self.settings = SimpleNamespace(values={"devices_enabled": False, "device_trust": {}, **(values or {})}, keep=lambda: None)
+        self.answer, self.told = None, []
+
+    def reply(self, _identifier, value=None, error=None):
+        self.answer = {"error": error, "result": value}
+
+    def background(self, identifier, work, done=lambda value: None):
+        value = work()
+        self.reply(identifier, done(value) or value)
+
+    def notify(self, kind, payload):
+        self.told.append((kind, payload))
+
+    def lock_setting(self, key, value):
+        self.settings.values[key] = value
+
+
+@pytest.fixture
+def tab(page, monkeypatch):  # noqa: F811
+    """The page over the app's own code. `page.open(...)` shows the tab with this hub."""
+    app = App()
+    host = page.host = DeviceHost(app)
+    monkeypatch.setattr(host, "apply", lambda: setattr(host, "following", page.hub if app.settings.values["devices_enabled"] else None)
+                        or (page.hub.show() if app.settings.values["devices_enabled"] else host.forget()))
+
+    def answer(_method, args):
+        try:
+            host.request("x", json.loads(args))
+        except Exception as exc:
+            return json.dumps({"error": str(exc), "result": None})
+        return json.dumps(app.answer)
+    page.expose_function("fixtureAnswer", answer)
+    page.evaluate("() => { window.fixtureAnswers = ['devices']; }")
+
+    def heard(news=None):
+        """The hub tells the app of a change."""
+        page.hub.show()
+        page.evaluate("(payload) => window.__fixture.send('devices', payload)", {**host.view(), "news": news})
+
+    def show(on=True, **hub):
+        page.hub = Hub(host, **hub)
+        host.forget()
+        app.settings.values["devices_enabled"] = on
+        host.apply()
+        page.locator('[data-action="settings"]').click()
+        page.locator('[data-action="settings-tab"][data-tab="devices"]').click()
+        root = page.locator("#devices-root")
+        expect(root.locator("#devices-on")).to_be_visible()
+        return root
+    page.show, page.heard, page.app = show, heard, app
+    return page
+
+
+def asked(tab, method):
+    return [params for name, params in tab.hub.asked if name == method]
+
+
+def test_off_as_it_comes_and_nothing_else_is_shown(tab):
+    root = tab.show(on=False)
+    expect(root).to_contain_text("Пока выключено, приложение ничего не запускает и не слушает")
+    expect(root.locator(".devices-tabs")).to_have_count(0)
+    root.locator("#devices-on").check()
+    expect(root.locator(".devices-start")).to_have_text("Устройств пока нет. Что добавим?")
+    assert tab.app.settings.values["devices_enabled"] is True
+
+
+def test_the_list_says_how_each_device_stands(tab):
+    root = tab.show(machines=[
+        machine("web1", labels=["web", "prod"]),
+        machine("build-pc", "device", info={"system": "Windows 11"}),
+        machine("laptop", "device", online=False, seen=time.time() - 7200),
+        machine("db1", problem="ssh was not let in", reason="not_let_in", words="maria@db1: Permission denied (publickey)."),
+        machine("pixel", "device", allows=["read"], info={"system": "Android 16"})])
+    rows = root.locator(".device-row")
+    expect(rows).to_have_count(5)
+    expect(rows.nth(0)).to_contain_text("По SSH, когда понадобится")
+    expect(rows.nth(0).locator(".device-label")).to_have_text(["web", "prod"])
+    expect(rows.nth(1)).to_contain_text("На связи · Windows 11")
+    expect(rows.nth(2)).to_contain_text("Был на связи 2 часа назад")
+    # Why not, in the words of this page, with what to try and what ssh said last.
+    expect(rows.nth(3)).to_contain_text("Сервер не впустил")
+    expect(rows.nth(3).locator(".devices-command code")).to_have_text("ssh maria@db1.example.com")
+    expect(rows.nth(3).locator(".devices-words")).to_have_text("maria@db1: Permission denied (publickey).")
+    expect(rows.nth(4)).to_contain_text("только чтение")
+    rows.nth(0).locator('[data-action="devices-try"]').click()
+    expect(rows.nth(0)).to_contain_text("Отвечает, 0.4 с")
+
+
+def test_a_computer_nearby_is_added_by_its_digits(tab):
+    root = tab.show()
+    root.locator("#devices-way-near").click()
+    expect(root.locator(".devices-command code").first).to_have_text("uvx machine-pilot-device")
+    root.locator("#devices-system-unix").click()
+    expect(root.locator(".devices-command code").first).to_contain_text("curl -fsSLO https://github.com/")
+    root.locator("#devices-open").click()
+    expect(root.locator("[data-until]")).to_have_text(re.compile(r"[45]:\d\d"))
+    expect(root).to_contain_text("--hub 192.168.1.20")
+    tab.hub.requests = [{"id": "r1", "how": "digits", "machine": {"name": "maria-laptop", "system": "Windows 11", "user": "maria"}, "address": "192.168.1.31",
+                         "via": "network", "until": time.time() + 280, "digits": "483 920", "name": "", "labels": [], "by": ""}]
+    tab.heard()
+    request = root.locator(".device-request")
+    expect(request).to_contain_text("maria-laptop просится в список")
+    expect(request.locator(".device-digits b")).to_have_text("483 920")
+    request.locator("#devices-name-r1").fill("maria-pc")
+    label = request.locator("#devices-label-r1")
+    label.fill("Дом")
+    label.press("Enter")
+    expect(tab.locator("#toasts")).to_contain_text("Метка состоит из латинских букв")
+    label.fill("home")
+    # Something else is heard meanwhile: what is typed stays, and so does the place in it.
+    tab.hub.others = ["claude-code"]
+    tab.heard()
+    expect(label).to_have_value("home")
+    request.locator('[data-action="devices-let"]').click()
+    until(tab, lambda: asked(tab, "pair/answer"))
+    assert asked(tab, "pair/answer") == [{"request": "r1", "yes": True, "name": "maria-pc", "labels": ["home"]}]
+    tab.heard({"added": "maria-pc"})
+    expect(tab.locator("#toasts")).to_contain_text("Добавлено: maria-pc")
+    expect(root.locator(".device-row strong")).to_have_text("maria-pc")
+
+
+def until(tab, holds):
+    for _ in range(100):
+        if holds():
+            return
+        tab.wait_for_timeout(50)
+    raise AssertionError("it never came")
+
+
+def test_a_server_is_added_or_says_why_not(tab):
+    root = tab.show()
+    root.locator("#devices-way-server").click()
+    root.locator("#devices-server").click()
+    expect(root.locator("#devices-target")).to_be_focused()  # nothing is asked without an address
+    assert not asked(tab, "server/add")
+    root.locator("#devices-target").fill("maria@web1.example.com:2222")
+    root.locator("#devices-label-new").fill("web")  # not finished with Enter, and meant all the same
+    wrong = tab.hub.refused("ssh was not let in")
+    wrong.reason, wrong.words = "not_let_in", "maria@web1: Permission denied (publickey)."
+    tab.hub.trouble = wrong
+    root.locator("#devices-server").click()
+    until(tab, lambda: asked(tab, "server/add"))
+    tab.heard()
+    failed = root.locator(".devices-failed")
+    expect(failed).to_contain_text("Не добавлено: maria@web1.example.com:2222")
+    expect(failed.locator(".devices-command code")).to_have_text("ssh maria@web1.example.com -p 2222")
+    expect(root.locator("#devices-target")).to_have_value("maria@web1.example.com:2222")  # to be put right
+    expect(root.locator(".devices-labels .device-label")).to_have_text("web")
+    failed.locator('[data-action="devices-dismiss"]').click()
+    expect(failed).to_have_count(0)
+    root.locator("#devices-server").click()
+    until(tab, lambda: len(asked(tab, "server/add")) == 2)
+    assert asked(tab, "server/add")[-1] == {"target": "maria@web1.example.com:2222", "name": "", "labels": ["web"]}
+    tab.heard()  # the hub's word that its list is another one comes on its own
+    tab.heard({"added": "web1.example.com:2222"})
+    expect(root.locator(".device-row")).to_have_count(1)
+
+
+def test_who_comes_by_the_line_is_in_the_list_and_a_form_begun_stays(tab):
+    root = tab.show()
+    root.locator("#devices-way-far").click()
+    root.locator("#devices-line").click()
+    expect(root.locator("#devices-far-command")).to_contain_text("uvx machine-pilot-device pair mp1:")
+    tab.hub.machines.append(machine("nas", "device", how="line"))
+    tab.heard({"added": "nas", "line": True})
+    expect(root.locator(".device-row strong")).to_have_text("nas")
+    expect(tab.locator("#toasts")).to_contain_text("Добавлено: nas")
+    root.locator("#devices-new").click()
+    root.locator("#devices-way-server").click()
+    root.locator("#devices-target").fill("maria@web1")
+    tab.hub.machines.append(machine("tablet", "device", how="line"))
+    tab.heard({"added": "tablet", "line": True})
+    expect(tab.locator("#toasts")).to_contain_text("Добавлено: tablet")
+    expect(root.locator("#devices-target")).to_have_value("maria@web1")
+
+
+def test_a_phone_gets_the_whole_command_in_a_code(tab):
+    root = tab.show()
+    root.locator("#devices-way-phone").click()
+    root.locator("#devices-line").click()
+    expect(root.locator(".devices-qr svg")).to_be_visible()
+    first = root.locator(".devices-qr path").get_attribute("d")
+    root.locator("#devices-phone-ios").click()
+    expect(root).to_contain_text("iSH")
+    assert root.locator(".devices-qr path").get_attribute("d") != first
+    root.locator(".devices-more summary").click()
+    expect(root.locator(".devices-more code")).to_contain_text("apk add python3 curl")
+    expect(root.locator(".devices-more code")).to_contain_text("pair mp1:")
+
+
+def test_what_a_device_is_called_and_whether_it_asks(tab):
+    root = tab.show(machines=[machine("web1", labels=["web"])])
+    root.locator('[data-action="devices-edit"]').click()
+    expect(tab.locator("#devices-heading")).to_be_focused()
+    root.locator("#devices-edit-name").fill("web-main")
+    root.locator('[data-action="devices-unlabel"]').click()
+    root.locator("#devices-label-edit").press_sequentially("prod,eu ")
+    expect(root.locator(".devices-labels .device-label")).to_have_text(["prod", "eu"])
+    root.locator("#devices-trust-full").check()
+    root.locator("#devices-save").click()
+    question = tab.locator(".settings-confirm-box")
+    expect(question).to_contain_text("Не спрашивать о командах на web1?")
+    question.locator('[data-confirm="no"]').click()
+    assert not asked(tab, "machine/rename") and tab.app.settings.values["device_trust"] == {}
+    root.locator("#devices-save").click()
+    question.locator('[data-confirm="yes"]').click()
+    row = root.locator(".device-row")
+    expect(row).to_contain_text("web-main")
+    expect(row).to_contain_text("без вопросов")
+    assert tab.app.settings.values["device_trust"] == {"m-web1": "full"}
+    assert asked(tab, "machine/label") == [{"on": ["m-web1"], "add": ["prod", "eu"], "remove": ["web"]}]
+    # Settings has nothing to save after that, and lets the window go without a question.
+    tab.keyboard.press("Escape")
+    expect(tab.locator(".settings-modal")).to_have_count(0)
+
+
+def test_a_device_goes_with_the_users_word_and_tidies_up_if_told(tab):
+    root = tab.show(machines=[machine("web1"), machine("laptop", "device", online=False)])
+    root.locator('[data-action="devices-remove"]').nth(1).click()
+    question = tab.locator(".settings-confirm-box")
+    expect(question.locator('[data-confirm="other"]')).to_have_count(0)  # it is not here to be tidied
+    question.locator('[data-confirm="no"]').click()
+    assert not asked(tab, "machine/remove")
+    root.locator('[data-action="devices-remove"]').first.click()
+    expect(question).to_contain_text("Твои ключи SSH и сам сервер останутся как есть")
+    question.locator('[data-confirm="other"]').click()
+    expect(root.locator(".device-row")).to_have_count(1)
+    assert asked(tab, "machine/remove") == [{"machine": "m-web1", "clean": True}]
+
+
+def test_the_journal_has_a_command_and_its_end_in_one_line(tab):
+    now = time.time()
+    root = tab.show(machines=[machine("web1"), machine("db1")], journal=[
+        {"at": now - 60, "action": "run", "client": "Workroom Agent", "job": "j1", "machine": "web1", "command": "uptime", "cwd": ""},
+        {"at": now - 59, "action": "end", "client": "Workroom Agent", "job": "j1", "machine": "web1", "state": "ended", "reason": "exit", "exit_code": 0, "seconds": 0.1},
+        {"at": now - 50, "action": "run", "client": "claude-code", "job": "j2", "machine": "db1", "command": "false", "cwd": ""},
+        {"at": now - 49, "action": "end", "client": "claude-code", "job": "j2", "machine": "db1", "state": "ended", "reason": "exit", "exit_code": 1, "seconds": 0.1},
+        {"at": now - 5, "action": "run", "client": "Workroom Agent", "job": "j3", "machine": "web1", "command": "sleep 60", "cwd": ""}])
+    root.locator("#devices-tab-journal").click()
+    rows = root.locator(".devices-log tbody tr")
+    expect(rows).to_have_count(3)
+    expect(rows.nth(0)).to_contain_text("идёт")
+    expect(rows.nth(1)).to_contain_text("код 1")
+    expect(rows.nth(1)).to_contain_text("claude-code")
+    expect(rows.nth(2).locator(".good")).to_have_text("код 0")
+    root.locator(".devices-filters .inline-select-trigger").click()
+    tab.locator(".inline-select-menu [role=option]", has_text="db1").click()
+    expect(rows).to_have_count(1)
+
+
+def test_the_connection_is_the_hubs_and_kept_at_once(tab):
+    root = tab.show(machines=[machine("web1")])
+    root.locator("#devices-tab-connection").click()
+    root.locator("#devices-port").fill("48000")
+    root.locator("#devices-port").press("Tab")
+    until(tab, lambda: {"set": {"port": "48000"}} in asked(tab, "config"))
+    expect(root.locator(".devices-mode").first).to_contain_text("Порт 48000 закрыт")
+    root.locator("#devices-bluetooth").check()
+    until(tab, lambda: {"set": {"bluetooth": "on"}} in asked(tab, "config"))
+    tab.hub.others = ["claude-code"]
+    tab.heard()
+    expect(root).to_contain_text("Сейчас этим списком пользуются ещё: claude-code.")
+
+
+def test_a_device_that_asks_while_another_page_is_open_is_told(tab):
+    tab.show()
+    tab.keyboard.press("Escape")
+    tab.hub.requests = [{"id": "r1", "how": "digits", "machine": {"name": "laptop"}, "address": "192.168.1.31", "via": "network", "until": time.time() + 280,
+                         "digits": "111 222", "name": "", "labels": [], "by": ""}]
+    tab.heard()
+    expect(tab.locator("#toasts")).to_contain_text("laptop просится в список: Настройки → Устройства")
