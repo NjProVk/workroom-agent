@@ -29,7 +29,7 @@ class Browser:
         self.asked.append((action, dict(arguments or {})))
         step = (arguments or {}).get("step") or {}
         if action == "state":
-            return {"available": True, "connected": self.on}
+            return {"connected": True, "active": "tab"} if self.on else {"available": True, "connected": False, "tabs": []}  # as browser_server.py says it
         if action in {"record_start", "record_take", "record_stop"}:
             return {"on": action != "record_stop", "steps": self.steps}
         if action == "replay_seek":

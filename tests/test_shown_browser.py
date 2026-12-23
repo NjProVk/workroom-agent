@@ -163,9 +163,9 @@ def test_a_field_says_its_last_word_and_its_kind(office):
 def test_a_password_is_nowhere_on_the_disk(office):
     record(office)
     folder = Path(office.panel.runtime)
-    found = [path for path in folder.rglob("*") if path.is_file() and PASSWORD.encode() in path.read_bytes()]
-    # The browser's own profile may hold what was typed into it for as long as it runs; nothing of ours does.
-    assert not [path for path in found if "browser-data" not in path.parts], found
+    # The browser's own folder is its own: it may hold what was typed for as long as it runs; nothing of ours does.
+    ours = [path for path in folder.rglob("*") if path.is_file() and "browser-data" not in path.parts]
+    assert ours and not [path for path in ours if PASSWORD.encode() in path.read_bytes()]
 
 
 # Done again ---------------------------------------------------------------------------------------------------
@@ -298,3 +298,64 @@ def test_a_step_that_brought_something_else_is_noticed(office, recorded):
     player.go(steps[:1])
     inside(office, "document.querySelector('#mail').addEventListener('input', (e) => { e.target.value = ''; })")
     assert ask(office, "replay_act", id="run1", step=steps[1], value={"text": "maria"}) == {"ok": False, "why": "value"}
+
+
+# The whole way: shown, put in order, done again, the site made over, asked, remembered --------------------------------
+
+def test_shown_once_and_done_for_good(office, tmp_path, monkeypatch):
+    from sim_gui import shown_hub
+    from test_qt_bridge import FakeProcess, bridge_with_chat
+    app, bridge, session = bridge_with_chat(tmp_path)
+    monkeypatch.setattr(shown_hub, "relay_request", lambda runtime, action="frame", arguments=None: ask(office, action, **(arguments or {})))
+    hub = bridge.shown
+    hub.FIND, hub.LOAD, hub.PAUSE = 3, 6, 0.1
+    bridge.processes[session["id"]] = FakeProcess()
+    session["browser_connected"] = True
+
+    def pump(check, seconds=60):
+        end = time.monotonic() + seconds
+        while not check():
+            app.processEvents()
+            time.sleep(0.01)
+            assert time.monotonic() < end, [(run.at, run.view(), run.is_alive()) for run in hub.runs.values()]
+
+    def go():
+        done = []
+        hub.run(row["id"], chat=session["id"], done=done.append)
+        return done
+    try:
+        bridge.lock_desk.secret_desk.save({"name": "Office", "kind": "password", "source": "kept", "value": PASSWORD})
+        hub.record("record_stop", session["id"], "")
+        hub.salt = SALT
+        steps = record(office)
+        monkeypatch.setattr(shown_hub, "relay_request", lambda *_: {"on": False, "steps": steps})
+        row = hub.record("record_stop", session["id"], SALT)["action"]
+        monkeypatch.setattr(shown_hub, "relay_request", lambda runtime, action="frame", arguments=None: ask(office, action, **(arguments or {})))
+        assert [step["n"] for step in row["steps"] if step["off"]] == [5, 6]  # the advertisement, and the way back
+        month = row["steps"][6]
+        assert month["offer"]["what"] == "month" or month["offer"] is None
+        month["value"] = {"kind": "date", "what": "month", "back": 0}
+        row = hub.save({**row, "name": "Счёт за месяц", "folder": str(tmp_path / "Счета")})
+        done = go()
+        pump(lambda: done or session.get("question"))
+        assert done and done[0]["state"] == "done", session.get("question")
+        now = time.localtime().tm_mon
+        assert [Path(file).name for file in done[0]["files"]] == [f"invoice-{now * 100 + 3}.pdf"] and Path(done[0]["files"][0]).read_bytes().startswith(b"%PDF")
+        # The office is made over.
+        office.version = 2
+        done = go()
+        pump(lambda: done or session.get("question"))
+        question = session["question"]
+        assert "Выгрузить" in question["message"] and "Скачать" in question["message"] and question["picture"].startswith("data:image/jpeg")
+        hub.answer(row["id"], bridge.settings.text("shownYes"))
+        pump(lambda: done)
+        assert done[0]["state"] == "done" and len(list((tmp_path / "Счета").iterdir())) == 2
+        done = go()
+        pump(lambda: done or session.get("question"))
+        assert done and done[0]["state"] == "done"  # remembered: nothing to ask
+        assert not [post for post in office.posts if post[0].startswith("/invoice/")]
+        kept = (tmp_path / "data" / "shown.json").read_text(encoding="utf-8")
+        assert PASSWORD not in kept and "Выгрузить" in kept
+        assert not [path for path in (tmp_path / "data").rglob("*") if path.is_file() and PASSWORD.encode() in path.read_bytes()]
+    finally:
+        bridge.close()

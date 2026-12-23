@@ -31,7 +31,14 @@ async def world(line):
 
 async def evaluate(line, name, *arguments, by_value=True, probe=PROBE):
     call = f"{probe}.{name}({', '.join(map(json.dumps, arguments))})"
-    reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value})
+    for again in (True, True, False):
+        try:
+            reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value})
+            break
+        except Exception as exc:  # the page went to another between the two requests: that one has a world too
+            if not again or "context" not in str(exc):
+                raise
+            await asyncio.sleep(0.05)
     if "exceptionDetails" in reply:
         detail = reply["exceptionDetails"]
         raise ValueError((detail.get("exception") or {}).get("description") or detail.get("text") or "The page did not answer")

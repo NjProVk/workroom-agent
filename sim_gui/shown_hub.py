@@ -456,7 +456,7 @@ class Run(threading.Thread):
         end = time.monotonic() + 90
         while True:
             told = self.relay("state")
-            if told.get("available") and not told.get("starting"):
+            if told.get("connected") or told.get("available") and not told.get("starting"):
                 break
             if time.monotonic() > end:
                 raise ValueError("The browser did not start")
