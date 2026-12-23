@@ -295,6 +295,16 @@ def test_done_and_failed_stand_apart_for_every_eye(theme):
         assert all(contrast(colors[text], colors[ground]) >= 4.5 for text in TEXTS for ground in GROUNDS)
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_switch_says_whether_it_is_on_in_high_contrast(page, theme):  # noqa: F811
+    """By where its knob is, so the knob has to be seen on both grounds: in the dark it was white on white when off."""
+    setting(page, theme=theme, high_contrast=True)
+    tab(page)
+    page.wait_for_timeout(300)
+    for state in ("#settings-main .switch:checked", "#settings-main .switch:not(:checked)"):
+        assert contrast(page.evaluate(COLOR, [state, "backgroundColor", "::before"]), page.evaluate(COLOR, [state, "backgroundColor"])) >= 3, state
+
+
 def test_a_theme_of_the_users_keeps_its_fonts_under_high_contrast(page):  # noqa: F811
     theme = {"id": "mine-abc123", "name": "Mine", "base": "dark", "colors": {"bg": "#203040", "ink": "#8899aa", "accent": "#445566"}, "fonts": {"ui": "Arial, sans-serif"},
              "chat": {"user-message-bg": "#334455"}}

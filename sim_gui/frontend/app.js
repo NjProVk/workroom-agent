@@ -6843,7 +6843,7 @@
      the page behind the backdrop, and a window that opens without taking the keyboard (Schemes,
      Tasks, the library) gets it, on its first field or else its close button. */
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
-    'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    'textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0 && node.checkVisibility();
   function windowLayer() {
     const root = $("#modal-root");
@@ -6855,10 +6855,12 @@
     const items = [...layer.querySelectorAll(FOCUSABLE)].filter(reachable);
     if (!items.length) return false;
     const at = items.indexOf(document.activeElement);
-    // Nothing of the window's own row has the focus, but the user was somewhere in it: on from there.
-    const from = at !== -1 ? null : layer.contains(document.activeElement) ? document.activeElement : access.held();
+    // Nothing of the window's own row has the focus, but the user was somewhere in it: on from there. What has the focus and
+    // is not of the row (a part that scrolls, a page put in focus) the browser itself goes on from.
+    const inside = at === -1 && layer.contains(document.activeElement), from = at !== -1 ? null : inside ? document.activeElement : access.held();
     const beside = from && (event.shiftKey ? items.findLastIndex((item) => from.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_PRECEDING)
       : items.findIndex((item) => from.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING));
+    if (inside && beside >= 0) return false;
     const next = at === -1 ? (beside >= 0 && from ? beside : event.shiftKey ? items.length - 1 : 0)
       : event.shiftKey ? (at === 0 ? items.length - 1 : -1) : (at === items.length - 1 ? 0 : -1);
     if (next === -1) return false;

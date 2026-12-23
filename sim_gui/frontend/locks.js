@@ -166,8 +166,8 @@ window.LocksPage = (function locksPage() {
         `<button class="btn" type="submit" data-action="lock-add">${icon("lock")}${escape(t("lockClose"))}</button></form>`;
     }
     /* A file or a folder shown to the app instead of its path typed. */
-    const pickers = (use) => `<button class="btn" type="button" data-action="lock-pick" data-use="${use}">${icon("files")}${escape(t("hookFile"))}</button>` +
-      `<button class="btn" type="button" data-action="lock-pick" data-use="${use}" data-folder="1">${icon("folder")}${escape(t("lockPickFolder"))}</button>`;
+    const pickers = (use) => `<button class="btn" type="button" data-action="lock-pick" data-use="${use}" aria-label="${escape(`${t("hookFile")}: ${t(use === "add" ? "lockClose" : "lockCheckPath")}`)}">${icon("files")}${escape(t("hookFile"))}</button>` +
+      `<button class="btn" type="button" data-action="lock-pick" data-use="${use}" data-folder="1" aria-label="${escape(`${t("lockPickFolder")}: ${t(use === "add" ? "lockClose" : "lockCheckPath")}`)}">${icon("folder")}${escape(t("lockPickFolder"))}</button>`;
     function waiting(data) {
       return data.waiting.map((entry) => {
         const lines = [...entry.gone, ...entry.excepted].map((line) => `<code>${escape(line)}</code>`).join(", ");

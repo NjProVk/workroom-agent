@@ -605,6 +605,20 @@ def test_a_button_that_asks_a_server_gives_the_focus_back(desk):
     assert desk.evaluate("document.activeElement === window.next")  # nor is it taken from where the user went
 
 
+def test_tab_goes_on_from_the_heading_of_a_closed_part(desk):
+    """The window that keeps Tab inside did not know these headings: from one of them Tab went back to the window's beginning."""
+    desk.turn("mcp")
+    heading = "details[data-keep=json] > summary"
+    desk.locator(heading).focus()
+    desk.keyboard.press("Tab")
+    assert desk.evaluate("document.activeElement.matches('#mcp-rule-editor > summary')")
+    desk.keyboard.press("Tab")
+    assert desk.evaluate("document.activeElement.matches('.settings-footer button')")
+    for _ in range(2):
+        desk.keyboard.press("Shift+Tab")
+    assert desk.evaluate("(heading) => document.activeElement.matches(heading)", heading)
+
+
 def test_every_page_of_settings_is_gone_through_by_tab(desk):
     """Whatever can be pressed is come to, and it is seen where the focus is."""
     look = """(node) => { const s = getComputedStyle(node), box = node.closest('.search-input, .field-with-button') || node, b = getComputedStyle(box); return [s.outlineStyle === 'none' ? '' : s.outlineWidth + s.outlineColor, s.boxShadow, s.borderColor, b.boxShadow, b.borderColor].join(); }"""
@@ -682,6 +696,7 @@ def test_the_strips_are_said_in_words_and_lead_back(page):  # noqa: F811
     expect(plot).to_be_focused()
     expect(told).to_have_text("")
     page.keyboard.press("+")
+    expect(frame.locator('[data-key="all"]')).to_be_enabled()  # drawn with the next frame of the screen
     frame.locator('[data-key="all"]').focus()
     page.keyboard.press("Enter")
     expect(frame.locator('[data-key="all"]')).to_be_disabled()
