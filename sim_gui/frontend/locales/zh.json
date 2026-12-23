@@ -641,6 +641,7 @@
   "mcpRemoveAsk": "要移除服务器“{name}”吗？",
   "mcpRemoveText": "它的设置和密钥会被清除。",
   "mcpRemoveChanged": "你在其中的设置和密钥会被清除。服务器本身之后可以恢复。",
+  "mcpRenamedLook": "服务器“{was}”现在名为“{name}”。这些规则和钩子没有更改：无法确定它们针对的是哪些工具。请检查它们是否仍按你的意愿工作。",
   "mcpNotStarted": "服务器没有启动。",
   "mcpCheckCommand": "请检查启动命令及其参数。",
   "mcpCheckAddress": "请检查地址，并确认服务器本身正在运行。",

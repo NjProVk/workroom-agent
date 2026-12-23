@@ -644,6 +644,7 @@
   "mcpRemoveAsk": "Usunąć serwer „{name}”?",
   "mcpRemoveText": "Jego ustawienia i klucze zostaną skasowane.",
   "mcpRemoveChanged": "Twoje zmiany i klucze tego serwera zostaną skasowane. Sam serwer będzie można przywrócić.",
+  "mcpRenamedLook": "Serwer „{was}” nazywa się teraz „{name}”. Te reguły i hooki nie zostały zmienione: nie da się z pewnością stwierdzić, których narzędzi dotyczą. Sprawdź, czy nadal robią to, czego chcesz.",
   "mcpNotStarted": "Serwer się nie uruchomił.",
   "mcpCheckCommand": "Sprawdź polecenie uruchamiające i jego argumenty.",
   "mcpCheckAddress": "Sprawdź adres i to, czy sam serwer działa.",

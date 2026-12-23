@@ -72,6 +72,10 @@
 :root:lang(ru) {
   --font-ui: "Segoe UI", system-ui, sans-serif;
 }
+/* The letters of a word hang together in these scripts: spread or squeezed, the word falls apart. */
+:root:is(:lang(hi), :lang(bn), :lang(ar), :lang(ur)) *:not(.brand, .brand *, .phone-code *, .device-digits *) {
+  letter-spacing: normal !important;
+}
 * {
   box-sizing: border-box;
 }
@@ -638,6 +642,7 @@ code {
   margin-top: 10px;
 }
 .profile-avatar {
+  flex: none;
   height: 31px;
   width: 31px;
   background: #dbd6c9;
@@ -1207,7 +1212,6 @@ code {
 .theme-preview-actions .btn svg {
   width: 13px;
   height: 13px;
-  margin-inline-end: 6px;
 }
 .theme-keys-toggle {
   display: inline-flex;
@@ -1541,7 +1545,6 @@ code {
 .theme-actions .btn svg {
   width: 13px;
   height: 13px;
-  margin-inline-end: 6px;
 }
 .theme-paste {
   width: 100%;
@@ -2834,6 +2837,7 @@ summary::-webkit-details-marker {
   padding: 8px 12px;
   /* As tall as the fields beside it, and the same size of type. */
   font-size: calc(12px * var(--text-scale, 1));
+  line-height: normal;
   text-align: -webkit-match-parent;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -3521,9 +3525,6 @@ body.settings-resizing {
     padding-inline-start: 23px;
     padding-inline-end: 23px;
   }
-  .permission-button > span {
-    max-width: 82px;
-  }
   .details {
     width: 320px;
   }
@@ -3536,8 +3537,7 @@ body.settings-resizing {
     font-size: calc(9px * var(--text-scale, 1));
   }
   .suggestions {
-    margin-inline-start: 18px;
-    margin-inline-end: 18px;
+    width: calc(100% - 36px);
   }
   .welcome h1 {
     font-size: calc(35px * var(--text-scale, 1));
@@ -7297,7 +7297,7 @@ body.dropping .composer {
 .prompt-badge {
   font-style: normal;
   font-weight: 500;
-  font-size: calc(8.5px * var(--text-scale, 1));
+  font-size: calc(10px * var(--text-scale, 1));
   padding: 2px 6px;
   border-radius: 99px;
   border: 1px solid var(--line);
@@ -7926,6 +7926,7 @@ mark,
   align-items: center;
   justify-content: center;
   padding: 20px;
+  border-radius: inherit;
   background: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 .settings-confirm-box {
@@ -8322,7 +8323,7 @@ mark,
 }
 .server-numbers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(120px * var(--text-scale, 1)), 1fr));
   gap: 0 16px;
   align-items: start;
 }
@@ -8332,14 +8333,15 @@ mark,
   text-overflow: ellipsis;
 }
 .server-sizes {
-  /* The five sizes in one row, each an equal share (wrapped, the last one stood alone). */
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
+  /* The five sizes in one row, each as wide as its number asks (wrapped, the last one stood alone). */
+  display: flex;
+  gap: 3px;
   margin-top: 6px;
 }
 .server-size {
-  padding: 2px 7px;
+  flex: 1 1 auto;
+  padding: 2px 0;
+  text-align: center;
   border: 1px solid var(--line);
   border-radius: 99px;
   background: var(--card);
@@ -8679,6 +8681,7 @@ mark,
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 28px;
   padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -9643,13 +9646,14 @@ button.armed {
 }
 .hook-find {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
   font-size: calc(11.5px * var(--text-scale, 1));
 }
-.hook-find .search-input {
+.hook-picker .hook-find .search-input {
   flex: 1;
-  min-width: 0;
+  min-width: min(100%, calc(150px * var(--text-scale, 1)));
 }
 .hook-tools {
   max-height: 330px;
@@ -11633,7 +11637,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .setup-size-row {
   display: grid;
-  grid-template-columns: minmax(120px, 200px) 1fr;
+  grid-template-columns: minmax(calc(120px * var(--text-scale, 1)), calc(200px * var(--text-scale, 1))) 1fr;
   align-items: center;
   gap: 12px;
 }
@@ -11655,6 +11659,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .setup-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 18px;
   padding: 16px 22px;
@@ -11675,8 +11680,9 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .setup-steps {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 18px;
+  gap: 4px 18px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -11687,9 +11693,11 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 .setup-steps li span {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 22px;
   height: 22px;
@@ -11719,6 +11727,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   background: none;
   color: var(--muted);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .setup-skip:hover {
@@ -14492,7 +14501,7 @@ button.facts-head:hover {
    check found, in the colours of a connection's result. */
 .webhook-grid.proxy-login,
 .webhook-grid.halves {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(230px * var(--text-scale, 1))), 1fr));
 }
 .channel-main small.proxy-ok {
   color: var(--green);
@@ -14908,11 +14917,17 @@ button.facts-head:hover {
 .locks-table .inline-select {
   min-width: 165px;
 }
+.locks-table .inline-select-trigger {
+  white-space: nowrap;
+}
 .locks-table.journal td {
   white-space: nowrap;
 }
 .locks-table.journal td:nth-child(3) {
-  max-width: 300px;
+  /* What the other columns leave, cut there rather than pushing the outcome out of sight. */
+  width: 100%;
+  min-width: calc(120px * var(--text-scale, 1));
+  max-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

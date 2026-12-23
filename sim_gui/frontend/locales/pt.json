@@ -643,6 +643,7 @@
   "mcpRemoveAsk": "Remover o servidor “{name}”?",
   "mcpRemoveText": "As configurações e as chaves dele serão apagadas.",
   "mcpRemoveChanged": "Suas alterações e as chaves dele serão apagadas. O servidor em si poderá ser recuperado.",
+  "mcpRenamedLook": "O servidor “{was}” agora se chama “{name}”. Estas regras e hooks não foram alterados: não dá para saber com certeza a quais ferramentas se referem. Verifique se ainda fazem o que você quer.",
   "mcpNotStarted": "O servidor não iniciou.",
   "mcpCheckCommand": "Confira o comando de inicialização e os argumentos.",
   "mcpCheckAddress": "Confira o endereço e se o próprio servidor está em execução.",

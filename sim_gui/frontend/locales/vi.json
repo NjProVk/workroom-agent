@@ -641,6 +641,7 @@
   "mcpRemoveAsk": "Xóa máy chủ “{name}”?",
   "mcpRemoveText": "Cài đặt và khóa của máy chủ sẽ bị xóa.",
   "mcpRemoveChanged": "Những gì bạn đã thay đổi và các khóa của máy chủ sẽ bị xóa. Bản thân máy chủ có thể khôi phục lại.",
+  "mcpRenamedLook": "Máy chủ “{was}” nay có tên là “{name}”. Các quy tắc và hook này chưa được đổi: không thể biết chắc chúng áp dụng cho công cụ nào. Hãy kiểm tra xem chúng có còn hoạt động đúng ý bạn không.",
   "mcpNotStarted": "Máy chủ không khởi động được.",
   "mcpCheckCommand": "Hãy kiểm tra lệnh khởi động và các đối số.",
   "mcpCheckAddress": "Hãy kiểm tra địa chỉ và xem chính máy chủ có đang chạy không.",
