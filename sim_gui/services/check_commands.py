@@ -243,8 +243,8 @@ def _unittest(text):
 
 def _jest(text):
     """Jest and vitest: the tests' line alone does not tell of a file that did not even load."""
-    tests = re.findall(r"^\s*Tests:?\s+(.*)$", text, re.M)
-    files = re.findall(r"^\s*(?:Test Suites:|Test Files)\s+(.*)$", text, re.M)
+    tests = re.findall(r"^[ \t]*Tests:?\s+(.*)$", text, re.M)
+    files = re.findall(r"^[ \t]*(?:Test Suites:|Test Files)\s+(.*)$", text, re.M)
     if not tests and not files:
         return None
     passed, failed = _sum(tests, "passed"), _sum(tests, "failed")
@@ -285,7 +285,7 @@ def _go(text):
 # package, or passed and failed apart), an output that was cut may hide a failure.
 SAYS = {
     "pytest": (_pytest, True), "unittest": (_unittest, True), "jest": (_jest, True), "go": (_go, False),
-    "mocha": (_counted(r"^\s*(\d+) passing\b", r"^\s*(\d+) failing\b"), False),
+    "mocha": (_counted(r"^[ \t]*(\d+) passing\b", r"^[ \t]*(\d+) failing\b"), False),
     "cargo": (_counted(r"^test result: .*?(\d+) passed", r"^test result: .*?(\d+) failed"), False),
     "dotnet": (_counted(r"\bPassed:\s*(\d+)", r"\bFailed:\s*(\d+)"), False),
     "maven": (_worded(r"^(?:\[INFO\] )?BUILD SUCCESS\b", r"^(?:\[\w+\] )?BUILD FAILURE\b"), True),
@@ -296,7 +296,7 @@ SAYS = {
     "pyright": (_worded(r"^0 errors, .*", r"^([1-9]\d*) errors?, .*"), True),
     "tsc": (_worded("", r"^.*\berror TS\d+:.*|^Found (\d+) errors?\b.*"), False),
     "eslint": (_worded("", r"^✖ \d+ problems? \(([1-9]\d*) errors?.*"), False),
-    "playwright": (_counted(r"^\s*(\d+) passed \(", r"^\s*(\d+) failed$"), False),
+    "playwright": (_counted(r"^[ \t]*(\d+) passed \(", r"^[ \t]*(\d+) failed$"), False),
     "rspec": (_worded(r"^[1-9]\d* examples?, 0 failures.*", r"^\d+ examples?, ([1-9]\d*) failures?.*"), True),
     "phpunit": (_worded(r"^OK \(\d+ tests?.*", r"^(?:FAILURES!|ERRORS!|Tests: \d+.*(?:Failures|Errors): \d+.*)"), True),
     "node": (_counted(r"^(?:#|ℹ) pass (\d+)", r"^(?:#|ℹ) fail (\d+)", both=True), True),

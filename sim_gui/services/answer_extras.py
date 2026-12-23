@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import re
 
-SUGGEST = re.compile(r"<suggest>\s*(.*?)\s*</suggest>", re.S | re.I)
-CHOICES = re.compile(r"<choices>(.*?)</choices>", re.S | re.I)
-QUESTION = re.compile(r"<question>\s*(.*?)\s*</question>", re.S | re.I)
-OPTION = re.compile(r"<option>\s*(.*?)\s*</option>", re.S | re.I)
+# Each goes no further than the next mark of its kind: one that is not closed would be read to the end from every mark.
+SUGGEST = re.compile(r"<suggest>((?:(?!<suggest>).)*?)</suggest>", re.S | re.I)
+CHOICES = re.compile(r"<choices>((?:(?!<choices>).)*?)</choices>", re.S | re.I)
+QUESTION = re.compile(r"<question>((?:(?!<question>).)*?)</question>", re.S | re.I)
+OPTION = re.compile(r"<option>((?:(?!<option>).)*?)</option>", re.S | re.I)
 FENCE = re.compile(r"(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$))")
 SUGGEST_LIMIT, QUESTION_LIMIT, OPTION_LIMIT = 500, 200, 120
 
@@ -54,7 +55,7 @@ def take(text: str) -> tuple[str, str, dict | None]:
         parts[index] = CHOICES.sub("", SUGGEST.sub("", part))
     clean = "".join(parts)
     if clean != text:
-        clean = re.sub(r"[ \t]+\n", "\n", clean)
+        clean = re.sub(r"(?<![ \t])[ \t]+\n", "\n", clean)
         clean = re.sub(r"\n{3,}", "\n\n", clean).rstrip()
     return clean, suggestion, choices
 

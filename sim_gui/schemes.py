@@ -130,7 +130,7 @@ def asked_in(question: dict) -> str:
     return " ".join(str(command or question.get("message") or view.get("title") or "").split())[:200]
 
 
-HANDOFF = re.compile(r"<handoff>\s*(.*?)\s*</handoff>", re.S | re.I)
+HANDOFF = re.compile(r"<handoff>((?:(?!<handoff>).)*?)</handoff>", re.S | re.I)
 
 
 def clean_scheme(raw: dict) -> dict:
@@ -254,7 +254,7 @@ def parse_handoff(text: str) -> dict:
     found = HANDOFF.findall(text or "")
     body = (text or "").strip()
     if found:
-        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", found[-1].strip())
+        raw = re.sub(r"^```(?:json)?\s*|(?<!\s)\s*```$", "", found[-1].strip())
         body = HANDOFF.sub("", text).strip()
         try:
             data = json.loads(raw)

@@ -51,31 +51,43 @@ def _snippet(text, folded, words):
     return ("…" if left else "") + piece + ("…" if right < len(text) else "")
 
 
-FENCE, RULE = re.compile(r"\s*(?:```|~~~)"), re.compile(r"\s*(?:\|?\s*:?-{3,}:?\s*)+\|?\s*$|\s*(?:(?:\* ?){3,}|(?:_ ?){3,})\s*$")
+# An answer may hold anything, and the list of bookmarks is made in the app's own thread: each of these goes over a
+# line once. What may repeat has a mark of its own between the repeats, and a run of marks is begun at its start only.
+FENCE, DASHES = re.compile(r"\s*(?:```|~~~)"), re.compile(r":?-{3,}:?")
+CODE = re.compile(r"(?<!`)`+([^`]+)`+")
 LEAD = re.compile(r"\s*(?:>\s?)*\s*(?:#{1,6}\s+)?(?:[-*+]\s+(?:\[[ xX]\]\s+)?)?")
 LINK = re.compile(r"!?\[([^\[\]\n]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+\"[^\"\n]*\")?\)")
-STRONG = re.compile(r"(\*\*|~~|__(?=[^_\n]*\s))(?=\S)(.+?)(?<=\S)\1(?!\w)")  # __init__ is a name, __two words__ are not
+STRONG = re.compile(r"(\*\*|~~|__(?=[^_\n]*\s))(?=\S)((?:(?!\1).)+)(?<=\S)\1(?!\w)")  # __init__ is a name, __two words__ are not
 EMPHASIS = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])")
+
+
+def ruled(line):
+    """A line drawn across the text, or the one under a table's head: |---|:---:|, ***, ___."""
+    line = line.strip()
+    if line[:1] in {"*", "_"}:
+        return line.count(line[0]) >= 3 and not line.strip(line[0] + " ")
+    return "-" in line and all(map(DASHES.fullmatch, line.replace("|", " ").split()))
 
 
 def bare(text, limit=0):
     """An answer as one plain line, for a list: its words without the marks Markdown puts around them. What stands in
     `code` is left as it is, so __init__ and **options keep their marks there."""
-    lines, code = [], False
+    lines, code, taken = [], False, 0
     for line in str(text or "").split("\n"):
         if FENCE.match(line):
             code = not code
             continue
         if not code:
-            if RULE.match(line):
+            if ruled(line):
                 continue
             line = LEAD.sub("", line, count=1)
-            parts = re.split(r"`+([^`]+)`+", LINK.sub(r"\1", line))
+            parts = CODE.split(LINK.sub(r"\1", line))
             line = "".join(part if number % 2 else EMPHASIS.sub(r"\1", STRONG.sub(r"\2", part)) for number, part in enumerate(parts))
             if line.lstrip().startswith("|"):
                 line = " · ".join(cell.strip() for cell in line.strip().strip("|").split("|"))
         lines.append(line)
-        if limit and sum(map(len, lines)) > 4 * limit:
+        taken += len(line)
+        if limit and taken > 4 * limit:
             break
     line = " ".join(" ".join(lines).split())
     return line[:limit] if limit else line

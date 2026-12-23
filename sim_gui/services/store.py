@@ -271,7 +271,7 @@ def seam(before: str, after: str):
     # Stopped in the middle of a word, and the word written again whole (the request to continue
     # asks for that): its first half goes. A whole word followed by a longer one that begins the
     # same way ("the then") is left alone: the longer word must be longer by two letters or more.
-    half, whole = SEAM_WORD_END.search(before), SEAM_WORD_START.match(after)
+    half, whole = SEAM_WORD_END.search(before, max(0, len(before) - 200)), SEAM_WORD_START.match(after)
     if half and whole and len(half.group()) >= 2 and len(whole.group()) >= len(half.group()) + 2 \
             and whole.group().casefold().startswith(half.group().casefold()):
         return before[:half.start()], after
