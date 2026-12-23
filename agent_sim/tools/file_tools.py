@@ -1622,7 +1622,7 @@ def find_files(path: str, pattern: str, max_results: int = 100) -> str:
         normalized = pattern.replace("\\", "/")
         matches: List[str] = []
         fallback: List[str] = []
-        scanned = 0
+        scanned = blocked = 0
         deadline = time.monotonic() + 15.0
         needle = normalized.strip("*").lower()
 
@@ -1635,22 +1635,28 @@ def find_files(path: str, pattern: str, max_results: int = 100) -> str:
                     break
                 file_path = Path(root) / filename
                 relative = file_path.relative_to(base_dir).as_posix()
-                if _matches_glob(relative, normalized):
+                exact = _matches_glob(relative, normalized)
+                if not exact and not (needle and needle in filename.lower() and len(fallback) < max_results):
+                    continue
+                if path_is_blocked(file_path):
+                    blocked += 1
+                elif exact:
                     matches.append(relative)
                     if len(matches) >= max_results:
                         break
-                elif needle and needle in filename.lower() and len(fallback) < max_results:
+                else:
                     fallback.append(relative)
             if len(matches) >= max_results or scanned > MAX_FILES_TO_SCAN:
                 break
 
+        left_out = f"\n({blocked} file(s) left out by the user's permission rules)" if blocked else ""
         if matches:
             note = f" (showing first {max_results})" if len(matches) >= max_results else ""
-            return f"Found {len(matches)} file(s) matching '{pattern}'{note}:\n" + "\n".join(matches)
+            return f"Found {len(matches)} file(s) matching '{pattern}'{note}:\n" + "\n".join(matches) + left_out
         if fallback:
             return (f"No exact glob matches for '{pattern}'. Substring matches "
-                    f"({len(fallback)}):\n" + "\n".join(fallback))
-        return f"No files found matching '{pattern}' in {path}"
+                    f"({len(fallback)}):\n" + "\n".join(fallback) + left_out)
+        return f"No files found matching '{pattern}' in {path}{left_out}"
     except Exception as exc:
         return f"Error finding files: {exc}"
 
