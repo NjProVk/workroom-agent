@@ -209,11 +209,11 @@ def test_the_builds_install_only_the_locked_packages(tmp_path, monkeypatch):
     monkeypatch.setattr(bundle, "target", lambda: "linux-x64")
     bundle.install_packages(Path("python"), ROOT / "agent_sim", tmp_path)
     app = tmp_path / "app"
-    for name in ("network", "browser", "desktop-pilot"):
+    for name in ("network", "browser", "desktop-pilot", "machine-pilot"):
         write(app / "mcp-servers" / name / "requirements.txt", "x\n")
     bundle.install_mcp_packages(Path("python"), app)
     expected = [lock.lock_path("bundle", "linux-x64")] + [lock.lock_path(f"mcp-{name}", "linux-x64")
-                                                       for name in ("network", "browser", "desktop-pilot")]
+                                                       for name in ("network", "browser", "desktop-pilot", "machine-pilot")]
     assert [Path(args[args.index("-r") + 1]) for args in calls] == expected
     # Each file checked against the lock's sha256, wheels only, nothing the lock does not name.
     for args in calls:

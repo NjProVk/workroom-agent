@@ -38,6 +38,7 @@ SERVERS = {
     "network": tuple(PLATFORMS),
     "browser": tuple(PLATFORMS),
     "desktop-pilot": ("windows-x64", "linux-x64"),
+    "machine-pilot": tuple(PLATFORMS),
 }
 
 
