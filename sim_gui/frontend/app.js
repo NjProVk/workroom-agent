@@ -4952,7 +4952,7 @@
       case "agent": {
         const part = (glyph, label) => `<h4 class="settings-subheading">${icon(glyph)}${escape(t(label))}</h4>`;
         html +=
-          `<p class="settings-description">${escape(t("nextTurn"))}</p>` +
+          `<p class="settings-description">${escape(t("agentTabHelp"))}</p>` +
           part("chat", "agentNewChat") +
           // Where a git project's new chats work: its folder, a branch of their own, or one their workspace shares.
           field("worktree_mode", "worktreeMode", "worktreeModeHelp", [
@@ -5232,7 +5232,7 @@
         html += experimental.page(indexing);
         break;
       case "about":
-        html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail about-version"><span>${escape(t("aboutVersion").replace("{version}", state.version || ""))}</span><button class="btn" data-action="about-copy">${icon("copy")}${escape(t("aboutCopy"))}</button></div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
+        html += `<div class="about-brand"><span class="brand-symbol">${Icons.logo()}</span>Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail about-version"><span>${escape(t("aboutVersion").replace("{version}", state.version || ""))}</span><button class="btn" data-action="about-copy">${icon("copy")}${escape(t("aboutCopy"))}</button></div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
           `<div class="about-detail"><strong>${escape(t("updatesTitle"))}</strong>${toggle("update_check", "updateCheck", "updateCheckHelp")}` +
           `<button class="btn" data-action="update-check-now">${icon("refresh")}${escape(t("updateCheckNow"))}</button><div id="update-result" class="connection-result" role="status"></div></div>` +
           // Windows: a shortcut that opens the window with no console beside it.
@@ -6474,12 +6474,13 @@
         }
         case "telegram-find": {
           captureSettings();
+          const draft = state.settingsDraft;
           const target = $("#telegram-found");
           button.disabled = true;
           target.className = "connection-result";
           target.textContent = "…";
           try {
-            const found = await rpc("telegram_find", { token: state.settingsDraft.telegram_token || "" });
+            const found = await rpc("telegram_find", { token: draft.telegram_token || "" });
             const chats = found.chats || [];
             // Whoever is chosen here may answer the agent and approve its actions: never a guess among several.
             if (chats.length === 1) telegramChat(chats[0].id, chats[0].name);

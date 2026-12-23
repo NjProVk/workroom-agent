@@ -3702,7 +3702,7 @@ class Bridge(QObject):
                     text = str(message.get("text") or "")
                 rows.append({"session_id": session["id"], "title": session.get("title") or "", "message_id": message["id"],
                              "role": message["role"], "at": message.get("at") or "", "marked": message["bookmark"],
-                             "archived": bool(session.get("archived")), "snippet": " ".join(text.split())[:240]})
+                             "archived": bool(session.get("archived")), "snippet": chat_search.bare(text, 240)})
         return sorted(rows, key=lambda row: str(row["marked"]), reverse=True)
 
     # Scheduled tasks ----------------------------------------------------------------------------

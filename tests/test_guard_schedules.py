@@ -116,6 +116,7 @@ def test_a_question_carries_what_the_engine_adds_beside_its_text(monkeypatch):
     worker.lock, worker.control, worker.shutting_down = threading.RLock(), None, False
     worker.pending, worker.desk, worker.permission_context, worker.options = {}, None, None, {}
     worker.recent_calls, worker.latest_calls, worker.command_copies, worker.timeline = {}, {}, None, None
+    worker.device_gate, worker.secrets = None, None
 
     def answer():
         while not worker.pending:

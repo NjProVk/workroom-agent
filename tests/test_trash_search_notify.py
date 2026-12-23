@@ -243,3 +243,19 @@ def test_notification_settings_keep_the_token_out_of_sight(tmp_path):
     settings.save({"ask_user_timeout": 60, "telegram_chat_id": "@my_channel"})
     settings.save({"clear_telegram_token": True})
     assert not settings.public()["has_telegram_token"] and not settings.notifications_ready()
+
+
+@pytest.mark.parametrize("text, line", [
+    ("### What changed\n\n- **12 tests passed**\n- [x] the *parser* reads `old_files`", "What changed 12 tests passed the parser reads old_files"),
+    ("See [the guide](docs/GUIDE.md) and ![a plan](x.png \"y\").", "See the guide and a plan."),
+    ("> quoted\n>> twice\n\n---\n1. first\n2. second", "quoted twice 1. first 2. second"),
+    ("| Name | Size |\n|---|---:|\n| a_b | 2 |", "Name · Size a_b · 2"),
+    ("```python\ndef __init__(self, **options): return 2 * 3 * 4\n```", "def __init__(self, **options): return 2 * 3 * 4"),
+    ("2 * 3 * 4, snake_case_name, __init__ and `**kwargs`", "2 * 3 * 4, snake_case_name, __init__ and **kwargs"),
+    ("~~old~~ __new__ words", "old __new__ words"),
+    ("", ""),
+])
+def test_a_bookmark_is_told_in_plain_words(text, line):
+    from sim_gui.services.search import bare
+    assert bare(text) == line
+    assert bare(text, 10) == line[:10]

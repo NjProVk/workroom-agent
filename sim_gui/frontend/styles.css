@@ -369,7 +369,7 @@ code {
 .sessions {
   flex: 1;
   overflow-y: auto;
-  min-height: 140px;  /* a few chats in sight at any interface scale */
+  min-height: clamp(140px, 30cqh, 230px);  /* a few chats in sight at any interface scale; the links below fold for them */
 }
 /* A sidebar short for the interface's scale (or a small window): the links below the chats fold
    into their Menu button (app.js sidebarMenu) as the shade does; the sidebar scrolls only if even
@@ -3216,11 +3216,9 @@ body.settings-resizing {
   font-size: calc(30px * var(--text-scale, 1));
   margin: 20px 0;
 }
-.about-brand svg {
-  color: var(--accent);
+.about-brand .brand-symbol :is(svg, img) {
   width: 44px;
   height: 44px;
-  stroke-width: 2.8;
 }
 .about-detail {
   padding: 12px 0;

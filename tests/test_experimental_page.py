@@ -68,7 +68,7 @@ def test_the_summary_through_the_cache_is_a_switch_off_as_it_comes(page):  # noq
     open_experimental(page)
     section = page.locator('[data-experiment="compact_through_cache"]')
     switch = page.locator('#toggle-compact_through_cache')
-    expect(section).to_contain_text('Сводка при сжатии — через кэш чата')
+    expect(section).to_contain_text('Быстрее сжимать длинный чат')
     expect(section).to_contain_text('сводка пишется обычным способом')
     expect(switch).not_to_be_checked()
     switch.check()

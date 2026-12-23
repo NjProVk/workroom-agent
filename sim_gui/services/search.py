@@ -51,6 +51,36 @@ def _snippet(text, folded, words):
     return ("…" if left else "") + piece + ("…" if right < len(text) else "")
 
 
+FENCE, RULE = re.compile(r"\s*(?:```|~~~)"), re.compile(r"\s*(?:\|?\s*:?-{3,}:?\s*)+\|?\s*$|\s*(?:(?:\* ?){3,}|(?:_ ?){3,})\s*$")
+LEAD = re.compile(r"\s*(?:>\s?)*\s*(?:#{1,6}\s+)?(?:[-*+]\s+(?:\[[ xX]\]\s+)?)?")
+LINK = re.compile(r"!?\[([^\[\]\n]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+\"[^\"\n]*\")?\)")
+STRONG = re.compile(r"(\*\*|~~|__(?=[^_\n]*\s))(?=\S)(.+?)(?<=\S)\1(?!\w)")  # __init__ is a name, __two words__ are not
+EMPHASIS = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])")
+
+
+def bare(text, limit=0):
+    """An answer as one plain line, for a list: its words without the marks Markdown puts around them. What stands in
+    `code` is left as it is, so __init__ and **options keep their marks there."""
+    lines, code = [], False
+    for line in str(text or "").split("\n"):
+        if FENCE.match(line):
+            code = not code
+            continue
+        if not code:
+            if RULE.match(line):
+                continue
+            line = LEAD.sub("", line, count=1)
+            parts = re.split(r"`+([^`]+)`+", LINK.sub(r"\1", line))
+            line = "".join(part if number % 2 else EMPHASIS.sub(r"\1", STRONG.sub(r"\2", part)) for number, part in enumerate(parts))
+            if line.lstrip().startswith("|"):
+                line = " · ".join(cell.strip() for cell in line.strip().strip("|").split("|"))
+        lines.append(line)
+        if limit and sum(map(len, lines)) > 4 * limit:
+            break
+    line = " ".join(" ".join(lines).split())
+    return line[:limit] if limit else line
+
+
 def _since(filters):
     value = str((filters or {}).get("since") or "")
     try:
