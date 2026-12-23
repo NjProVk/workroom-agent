@@ -87,7 +87,7 @@ def test_the_lines_stand_further_apart(page):  # noqa: F811
     assert height(places[0]) == pytest.approx(was[0] * 0.8, abs=0.2)
 
 
-FONTS = {"hyperlegible": ("Atkinson Hyperlegible Next", "AtkinsonHyperlegibleNext.woff2"), "dyslexic": ("OpenDyslexic", "OpenDyslexic-Regular.woff2")}
+FONTS = {"hyperlegible": ("Atkinson Hyperlegible Next", "AtkinsonHyperlegibleNext.woff2"), "andika": ("Andika", "Andika-Regular.woff2"), "dyslexic": ("OpenDyslexic", "OpenDyslexic-Regular.woff2")}
 
 
 @pytest.mark.parametrize("name", FONTS)
@@ -157,21 +157,23 @@ def test_what_is_said_of_a_fonts_letters_is_so(page, name):  # noqa: F811
 
 
 def test_the_letters_called_uneven_are(page):  # noqa: F811
-    """OpenDyslexic's Cyrillic small letters end at heights far apart; its Latin ones and those of other fonts do not."""
+    """OpenDyslexic's Cyrillic small letters end at heights far apart; its Latin ones and all of Andika's do not."""
     ttf, pens = pytest.importorskip("fontTools.ttLib", reason="reads the letters of a font file"), pytest.importorskip("fontTools.pens.boundsPen")
-    font = ttf.TTFont(FRONTEND / "fonts" / FONTS["dyslexic"][1])
-    names, glyphs = font.getBestCmap(), font.getGlyphSet()
 
-    def tops(letters):
-        found = []
+    def tops(name, letters):
+        """The difference between the highest and the lowest end, in thousandths of the letters' size."""
+        font, found = ttf.TTFont(FRONTEND / "fonts" / FONTS[name][1]), []
+        names, glyphs = font.getBestCmap(), font.getGlyphSet()
         for sign in letters:
             pen = pens.BoundsPen(glyphs)
             glyphs[names[ord(sign)]].draw(pen)
-            found.append(pen.bounds[3])
+            found.append(pen.bounds[3] * 1000 / font["head"].unitsPerEm)
         return max(found) - min(found)
-    assert tops("aceimnorsuvwxz".replace("i", "")) < 40 < 100 < tops("авгезиклмнопстхчшъыьэюя")
-    letters = page.evaluate("window.AccessPage.FONTS.find((font) => font.id === 'dyslexic').letters")
-    assert {language for language, how in letters.items() if how == "rough"} == {"ru", "uk"}
+    latin, cyrillic = "acemnorsuvwxz", "авгезиклмнопстхчшъыьэюя"
+    assert tops("dyslexic", latin) < 40 < 100 < tops("dyslexic", cyrillic)
+    assert tops("andika", latin) < 40 > tops("andika", cyrillic)
+    told = page.evaluate("Object.fromEntries(window.AccessPage.FONTS.map((font) => [font.id, font.letters]))")
+    assert {(name, language) for name, letters in told.items() for language, how in letters.items() if how == "rough"} == {("dyslexic", "ru"), ("dyslexic", "uk")}
 
 
 def test_the_page_says_honestly_what_a_font_cannot_do(page):  # noqa: F811
@@ -180,7 +182,9 @@ def test_the_page_says_honestly_what_a_font_cannot_do(page):  # noqa: F811
     expect(note).to_be_hidden()
     page.locator("#setting-reading_font").select_option("hyperlegible")
     expect(note).to_contain_text("нет букв этого языка")
-    expect(note).to_contain_text("В OpenDyslexic буквы этого языка есть, но нарисованы неровно")
+    expect(note).to_contain_text("В Andika они есть")  # the one that writes it well, not the one that does so unevenly
+    page.locator("#setting-reading_font").select_option("andika")
+    expect(note).to_be_hidden()
     page.locator("#setting-reading_font").select_option("dyslexic")
     expect(note).to_have_text(re.compile("^В OpenDyslexic буквы этого языка есть, но нарисованы неровно"))
     page.locator("#setting-reading_font").select_option("")
@@ -368,7 +372,7 @@ def test_the_settings_are_checked_and_stay_out_of_the_engine(tmp_path):
             settings.save(wrong)
 
 
-@pytest.mark.parametrize("name", ["OFL-AtkinsonHyperlegibleNext.txt", "OFL-OpenDyslexic.txt"])
+@pytest.mark.parametrize("name", ["OFL-AtkinsonHyperlegibleNext.txt", "OFL-Andika.txt", "OFL-OpenDyslexic.txt"])
 def test_a_font_comes_with_its_licence(name):
     root = FRONTEND.parents[1]
     text = (FRONTEND / "fonts" / name).read_text(encoding="utf-8")

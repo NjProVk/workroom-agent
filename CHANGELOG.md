@@ -38,9 +38,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   agent works, waits for an answer, is done or failed (each once, never word by word).
 - The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
 - Settings → Accessibility holds everything about how the window reads, looks and sounds, over any theme:
-  the interface scale and the text size (they were in Appearance, which now leads here), line spacing, two
-  fonts that come with the app (Atkinson Hyperlegible Next and OpenDyslexic, with a plain word about the
-  languages they cannot write), high contrast with text at 7:1, colours for colour blindness (blue and orange
+  the interface scale and the text size (they were in Appearance, which now leads here), line spacing, three
+  fonts that come with the app (Atkinson Hyperlegible Next, Andika and OpenDyslexic, with a plain word about
+  the languages they cannot write), high contrast with text at 7:1, colours for colour blindness (blue and orange
   instead of green and red), and no animations, by its own switch or when the system asks.
 - Two short sounds, one when an answer is needed and one when the agent has finished, also with the window
   open. They belong to the notifications: the same switches say what they are for.

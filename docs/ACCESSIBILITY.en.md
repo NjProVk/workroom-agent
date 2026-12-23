@@ -15,7 +15,7 @@ it, and **Cancel** takes it back.
 | Interface scale, 70–200% | Everything larger or smaller, as a browser's zoom does |
 | Text size, 10–24 | Only the letters, wherever there are any |
 | Line spacing, 80–200% | Messages, hints, code and the message box |
-| Font | The theme's, Atkinson Hyperlegible Next or OpenDyslexic (see below) |
+| Font | The theme's, Atkinson Hyperlegible Next, Andika or OpenDyslexic (see below) |
 | High contrast | Black on white, or white on black in the dark look: text at 7:1 at least, every edge drawn. A theme of your own keeps only its fonts |
 | Colours for colour blindness | Blue for added, done and chosen, orange for removed and failed |
 | No animations | Nothing spins, blinks or slides; a GIF shows its first frame |
@@ -26,17 +26,19 @@ it, and **Cancel** takes it back.
 Asked for by the system, high contrast and no animations are on without the switch. The contrast themes of Windows
 (forced colours) are followed too: the system then paints the window itself.
 
-### The two fonts
+### The three fonts
 
-Both come with the app under the SIL Open Font License and are read from the disk only once chosen. Neither writes every
-language, and the page says so beside the choice.
+They come with the app under the SIL Open Font License and are read from the disk only once chosen. Atkinson Hyperlegible
+Next, of the Braille Institute, keeps similar letters apart for people with low vision. Andika, of SIL, is drawn for people
+who are learning to read. OpenDyslexic has letters with heavier bottoms, which some people with dyslexia find easier. None of
+them writes every language, and the page says so beside the choice.
 
-| | Atkinson Hyperlegible Next | OpenDyslexic |
-|---|---|---|
-| English, German, French, Spanish, Portuguese, Polish | yes | yes |
-| Vietnamese | some letters are missing | yes |
-| Russian, Ukrainian | no | yes, but unevenly: some letters are thinner and smaller than others |
-| Arabic, Bengali, Chinese, Hindi, Korean, Urdu | no | no |
+| | Atkinson Hyperlegible Next | Andika | OpenDyslexic |
+|---|---|---|---|
+| English, German, French, Spanish, Portuguese, Polish | yes | yes | yes |
+| Vietnamese | some letters are missing | yes | yes |
+| Russian, Ukrainian | no | yes | yes, but unevenly: some letters are thinner and smaller than others |
+| Arabic, Bengali, Chinese, Hindi, Korean, Urdu | no | no | no |
 
 Where a font has no letters of a language, its words are drawn in the usual font. Code always keeps its own.
 
@@ -87,7 +89,7 @@ By the tests of the repository, on every change:
 - The colours for colour blindness, simulated for eyes without red, green or blue cones (Machado and others, 2009). For an
   eye without green cones the usual green and red are 13–16 apart (CIE76, where 25 is clearly another colour); the blue and
   orange are 100 or more, and in high contrast 68 or more.
-- The letters of the two fonts, read from the font files against the words of all 15 languages.
+- The letters of the three fonts, read from the font files against the words of all 15 languages.
 - The main things done from the keyboard alone: a new chat, a message, a card, a tab, Settings.
 
 By eye, on pictures of the screens: both looks, a wide and a small window, letters up to 24, line spacing up to 150%, no
@@ -101,7 +103,7 @@ to it in Narrator, NVDA, JAWS, VoiceOver or Orca yet. If you use one, an issue w
 - The Arabic and Urdu interfaces are not mirrored.
 - The canvas of a scheme (moving blocks, drawing links) and the order of the task queue and of the tabs need a mouse. What a
   block does is set in the form beside the canvas, which works from the keyboard.
-- The two fonts do not reach extension blocks and the agent's drawings: they live in frames of their own, which load nothing.
+- The three fonts do not reach extension blocks and the agent's drawings: they live in frames of their own, which load nothing.
   Colours, text size and stillness do.
 - Every chat in the sidebar is a stop for `Tab`. With many of them `Ctrl+K` is the shorter way.
 - The page for the phone follows the phone's own light or dark look, not these settings.

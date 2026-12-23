@@ -324,7 +324,7 @@ Die Aktualisierungsrate des Streams (5–60 Bilder/s) steht in **Einstellungen �
 
 **Einstellungen → Barrierefreiheit** gilt über jedem Design, hell oder dunkel. Eine Änderung ist sofort zu sehen, **Speichern** behält sie.
 
-- **Größe und Schrift.** Oberflächenskalierung, Textgröße, Zeilenabstand und zwei Schriften, die mit der App kommen: Atkinson Hyperlegible bei Sehschwäche und OpenDyslexic bei Legasthenie. Fehlen einer Schrift die Buchstaben Ihrer Sprache, sagt die Seite es.
+- **Größe und Schrift.** Oberflächenskalierung, Textgröße, Zeilenabstand und drei Schriften, die mit der App kommen: Atkinson Hyperlegible bei Sehschwäche, Andika mit schlichten Buchstaben für alle, die lesen lernen, und OpenDyslexic bei Legasthenie. Fehlen einer Schrift die Buchstaben Ihrer Sprache, sagt die Seite es.
 - **Hoher Kontrast.** Schwarz auf Weiß oder Weiß auf Schwarz, Text mindestens 7:1. Schaltet sich von selbst ein, wenn das System es verlangt.
 - **Farben für Farbenblinde.** Blau statt Grün und Orange statt Rot, immer mit einem Zeichen daneben.
 - **Keine Animationen.** Nichts dreht sich oder blinkt, und ein GIF zeigt sein erstes Bild. Schaltet sich von selbst ein, wenn das System es verlangt.

@@ -324,7 +324,7 @@ Gõ `/` để hiện lệnh `/goal` của ứng dụng (xem “Mục tiêu”) v
 
 **Cài đặt → Trợ năng** hoạt động trên mọi giao diện màu, sáng hoặc tối. Thay đổi hiện ngay và nút **Lưu** giữ lại.
 
-- **Kích thước và chữ.** Tỷ lệ giao diện, cỡ chữ, giãn dòng và hai phông đi kèm ứng dụng: Atkinson Hyperlegible cho người thị lực kém và OpenDyslexic cho người mắc chứng khó đọc. Nếu phông thiếu chữ của ngôn ngữ bạn dùng, trang sẽ cho biết.
+- **Kích thước và chữ.** Tỷ lệ giao diện, cỡ chữ, giãn dòng và ba phông đi kèm ứng dụng: Atkinson Hyperlegible cho người thị lực kém, Andika với chữ đơn giản cho người đang học đọc và OpenDyslexic cho người mắc chứng khó đọc. Nếu phông thiếu chữ của ngôn ngữ bạn dùng, trang sẽ cho biết.
 - **Độ tương phản cao.** Đen trên trắng hoặc trắng trên đen, chữ ít nhất 7:1. Tự bật khi hệ thống yêu cầu.
 - **Màu cho người mù màu.** Xanh dương thay cho xanh lá và cam thay cho đỏ, bên cạnh luôn có ký hiệu.
 - **Không có hiệu ứng động.** Không gì xoay hay nhấp nháy, GIF chỉ hiện khung hình đầu. Tự bật khi hệ thống yêu cầu.

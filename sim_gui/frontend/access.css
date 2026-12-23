@@ -44,15 +44,20 @@
 .switch:indeterminate:before { inset-inline-start: 9px; }
 
 /* A font made to be read more easily (Settings -> Accessibility), the files the app's own and read only once chosen. It is
-   asked for by name, so it wins over the font of a theme; code keeps its own. OpenDyslexic draws its letters larger and its
-   lines higher than others: brought to the size the setting names, or every button would grow. */
+   asked for by name, so it wins over the font of a theme; code keeps its own. Andika and OpenDyslexic ask for higher lines
+   than others, and OpenDyslexic draws its letters larger: brought to the usual, or every button would grow. */
 @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/AtkinsonHyperlegibleNext.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/AtkinsonHyperlegibleNext-Italic.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
 :root[data-font="hyperlegible"] { --font-ui: "Atkinson Hyperlegible Next", SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
+:root[data-font="andika"] { --font-ui: Andika, SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
 :root[data-font="dyslexic"] { --font-ui: OpenDyslexic, SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
 
 /* High contrast, asked for by the system or in Settings -> Accessibility: black on white or white on black, every text at

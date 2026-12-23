@@ -4115,7 +4115,7 @@
   "lineSpacingHelp": "Dans les messages, les aides et la zone de saisie. 100 % est l’interligne habituel.",
   "readingFont": "Police",
   "readingFontUsual": "Comme dans le thème",
-  "readingFontHelp": "Atkinson Hyperlegible distingue bien les lettres qui se ressemblent et aide en cas de basse vision. OpenDyslexic a des lettres plus lourdes en bas, que certaines personnes dyslexiques lisent plus facilement. Le code garde sa propre police.",
+  "readingFontHelp": "Atkinson Hyperlegible distingue bien les lettres qui se ressemblent et aide en cas de basse vision. Andika est dessinée pour ceux qui apprennent à lire : des lettres simples, cyrilliques aussi. OpenDyslexic a des lettres plus lourdes en bas, que certaines personnes dyslexiques lisent plus facilement. Le code garde sa propre police.",
   "readingFontNone": "{font} n’a pas les lettres de cette langue : ses mots restent tels quels, seuls les lettres latines et les chiffres changent.",
   "readingFontPart": "Il manque à {font} certaines lettres de cette langue : elles s’affichent dans la police habituelle.",
   "readingFontTry": "{font} les a toutes.",

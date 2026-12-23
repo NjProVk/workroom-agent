@@ -4068,7 +4068,7 @@
   "lineSpacingHelp": "메시지, 도움말, 입력란에 적용됩니다. 100%가 보통입니다.",
   "readingFont": "글꼴",
   "readingFontUsual": "테마와 같게",
-  "readingFontHelp": "Atkinson Hyperlegible은 비슷한 글자를 뚜렷이 구별해 시력이 약한 분께 도움이 됩니다. OpenDyslexic은 글자 아래쪽이 묵직해 난독증이 있는 일부 사람이 더 쉽게 읽습니다. 코드는 자체 글꼴을 유지합니다.",
+  "readingFontHelp": "Atkinson Hyperlegible은 비슷한 글자를 뚜렷이 구별해 시력이 약한 분께 도움이 됩니다. Andika는 읽기를 배우는 사람을 위해 그린 글꼴로 글자가 단순하며 키릴 문자도 있습니다. OpenDyslexic은 글자 아래쪽이 묵직해 난독증이 있는 일부 사람이 더 쉽게 읽습니다. 코드는 자체 글꼴을 유지합니다.",
   "readingFontNone": "{font}에는 이 언어의 글자가 없습니다. 글은 그대로이고 라틴 문자와 숫자만 바뀝니다.",
   "readingFontPart": "{font}에는 이 언어의 일부 글자가 없습니다. 그 글자는 보통 글꼴로 표시됩니다.",
   "readingFontTry": "{font}에는 모두 있습니다.",

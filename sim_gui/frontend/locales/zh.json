@@ -4068,7 +4068,7 @@
   "lineSpacingHelp": "用于消息、说明和输入框。100% 为通常的行距。",
   "readingFont": "字体",
   "readingFontUsual": "与主题一致",
-  "readingFontHelp": "Atkinson Hyperlegible 让相似的字母易于区分，适合视力较弱的人。OpenDyslexic 的字母底部更重，一些有阅读障碍的人读起来更轻松。代码保留自己的字体。",
+  "readingFontHelp": "Atkinson Hyperlegible 让相似的字母易于区分，适合视力较弱的人。Andika 为初学阅读的人设计，字母简单清楚，也包含西里尔字母。OpenDyslexic 的字母底部更重，一些有阅读障碍的人读起来更轻松。代码保留自己的字体。",
   "readingFontNone": "{font} 没有这种语言的文字：文字保持不变，只有拉丁字母和数字会改变。",
   "readingFontPart": "{font} 缺少这种语言的部分字母：这些字母以通常的字体显示。",
   "readingFontTry": "{font} 包含全部字母。",

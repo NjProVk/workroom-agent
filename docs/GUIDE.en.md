@@ -324,7 +324,7 @@ Typing `/` shows the app's `/goal` command (see “Goal”) and commands from th
 
 **Settings → Accessibility** works over any theme, light or dark. A change is seen at once and kept with **Save**.
 
-- **Size and letters.** Interface scale, text size, line spacing, and two fonts that come with the app: Atkinson Hyperlegible for low vision and OpenDyslexic for dyslexia. The page says when a font lacks the letters of your language.
+- **Size and letters.** Interface scale, text size, line spacing, and three fonts that come with the app: Atkinson Hyperlegible for low vision, Andika with plain letters for those who learn to read, and OpenDyslexic for dyslexia. The page says when a font lacks the letters of your language.
 - **High contrast.** Black on white or white on black, text at 7:1 at least. On by itself when the system asks for it.
 - **Colours for colour blindness.** Blue instead of green and orange instead of red, always with a sign beside them.
 - **No animations.** Nothing spins or blinks, and a GIF shows its first frame. On by itself when the system asks for it.

@@ -324,7 +324,7 @@ Digite `/` para ver `/goal` (veja “Meta”) e os comandos do motor original: `
 
 **Configurações → Acessibilidade** funciona sobre qualquer tema, claro ou escuro. Uma mudança aparece na hora e **Salvar** a mantém.
 
-- **Tamanho e letras.** Escala da interface, tamanho do texto, espaço entre linhas e duas fontes que vêm com o app: Atkinson Hyperlegible para baixa visão e OpenDyslexic para dislexia. Se faltarem a uma fonte as letras do seu idioma, a página avisa.
+- **Tamanho e letras.** Escala da interface, tamanho do texto, espaço entre linhas e três fontes que vêm com o app: Atkinson Hyperlegible para baixa visão, Andika com letras simples para quem está aprendendo a ler e OpenDyslexic para dislexia. Se faltarem a uma fonte as letras do seu idioma, a página avisa.
 - **Alto contraste.** Preto no branco ou branco no preto, texto a 7:1 no mínimo. Liga sozinho quando o sistema pede.
 - **Cores para daltonismo.** Azul em vez de verde e laranja em vez de vermelho, sempre com um sinal ao lado.
 - **Sem animações.** Nada gira nem pisca, e um GIF mostra o primeiro quadro. Liga sozinho quando o sistema pede.

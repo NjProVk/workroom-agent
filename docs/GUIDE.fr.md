@@ -324,7 +324,7 @@ Tapez `/` pour voir la commande `/goal` (voir « Objectif ») et les commandes d
 
 **Paramètres → Accessibilité** s’applique par-dessus tout thème, clair ou sombre. Un changement se voit aussitôt et **Enregistrer** le garde.
 
-- **Taille et lettres.** Échelle de l’interface, taille du texte, interligne et deux polices fournies avec l’app : Atkinson Hyperlegible pour la basse vision et OpenDyslexic pour la dyslexie. Si une police n’a pas les lettres de votre langue, la page le dit.
+- **Taille et lettres.** Échelle de l’interface, taille du texte, interligne et trois polices fournies avec l’app : Atkinson Hyperlegible pour la basse vision, Andika aux lettres simples pour ceux qui apprennent à lire, et OpenDyslexic pour la dyslexie. Si une police n’a pas les lettres de votre langue, la page le dit.
 - **Contraste élevé.** Noir sur blanc ou blanc sur noir, texte à 7:1 au moins. S’active de lui-même quand le système le demande.
 - **Couleurs pour les daltoniens.** Du bleu au lieu du vert et de l’orange au lieu du rouge, toujours avec un signe à côté.
 - **Aucune animation.** Rien ne tourne ni ne clignote, et un GIF montre sa première image. S’active de lui-même quand le système le demande.

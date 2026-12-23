@@ -712,7 +712,7 @@ class Settings:
             "turn_limit_default": {"continue", "stop", "answer"},
             "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
             **dict.fromkeys(("sidebar_side", "tab_close_side", "split_side", "menu_side"), {"start", "end"}),
-            "reading_font": {"", "hyperlegible", "dyslexic"}, "one_hand_keys": {"", "left", "right"},
+            "reading_font": {"", "hyperlegible", "andika", "dyslexic"}, "one_hand_keys": {"", "left", "right"},
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
             "script_guard": {"off", "mark", "fix"}, "script_guard_way": {"auto", "prefill", "message"},
             "secret_mask": {"off", "cloud", "all"}, "library_mode": {"words", "meaning", "both"},

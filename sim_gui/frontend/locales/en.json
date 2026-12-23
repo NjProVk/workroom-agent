@@ -4025,7 +4025,7 @@
   "lineSpacingHelp": "In messages, hints and the message box. 100% is the usual.",
   "readingFont": "Font",
   "readingFontUsual": "As in the theme",
-  "readingFontHelp": "Atkinson Hyperlegible keeps similar letters apart and helps with low vision. OpenDyslexic has letters with heavier bottoms, which some people with dyslexia find easier to read. Code keeps its own font.",
+  "readingFontHelp": "Atkinson Hyperlegible keeps similar letters apart and helps with low vision. Andika is drawn for people who are learning to read: plain letters, Cyrillic ones too. OpenDyslexic has letters with heavier bottoms, which some people with dyslexia find easier to read. Code keeps its own font.",
   "readingFontNone": "{font} has no letters of this language: its words stay as they are, only Latin letters and digits change.",
   "readingFontPart": "{font} lacks some letters of this language: those are drawn in the usual font.",
   "readingFontTry": "{font} has them all.",

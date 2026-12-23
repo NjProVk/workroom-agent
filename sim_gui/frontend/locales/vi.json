@@ -4068,7 +4068,7 @@
   "lineSpacingHelp": "Trong tin nhắn, lời giải thích và ô nhập. 100% là mức bình thường.",
   "readingFont": "Phông chữ",
   "readingFontUsual": "Như trong chủ đề",
-  "readingFontHelp": "Atkinson Hyperlegible giúp phân biệt các chữ giống nhau và hỗ trợ người thị lực kém. Chữ của OpenDyslexic nặng ở phần dưới, một số người mắc chứng khó đọc thấy dễ đọc hơn. Mã nguồn giữ phông riêng.",
+  "readingFontHelp": "Atkinson Hyperlegible giúp phân biệt các chữ giống nhau và hỗ trợ người thị lực kém. Andika được vẽ cho người đang học đọc: chữ đơn giản, có đủ chữ tiếng Việt. Chữ của OpenDyslexic nặng ở phần dưới, một số người mắc chứng khó đọc thấy dễ đọc hơn. Mã nguồn giữ phông riêng.",
   "readingFontNone": "{font} không có chữ của ngôn ngữ này: từ ngữ giữ nguyên, chỉ chữ Latinh và chữ số thay đổi.",
   "readingFontPart": "{font} thiếu một số chữ của ngôn ngữ này: những chữ đó hiện bằng phông thông thường.",
   "readingFontTry": "{font} có đủ các chữ.",

@@ -6,6 +6,7 @@ window.AccessPage = {
      drawn), part, or (not named) not at all. */
   FONTS: [
     { id: "hyperlegible", name: "Atkinson Hyperlegible Next", letters: { de: "whole", en: "whole", es: "whole", fr: "whole", pl: "whole", pt: "whole", vi: "part" } },
+    { id: "andika", name: "Andika", letters: { de: "whole", en: "whole", es: "whole", fr: "whole", pl: "whole", pt: "whole", ru: "whole", uk: "whole", vi: "whole" } },
     { id: "dyslexic", name: "OpenDyslexic", letters: { de: "whole", en: "whole", es: "whole", fr: "whole", pl: "whole", pt: "whole", ru: "rough", uk: "rough", vi: "whole" } },
   ],
   create(host) {
@@ -37,10 +38,10 @@ window.AccessPage = {
     function letters(draft) {
       const chosen = FONTS.find((font) => font.id === draft.reading_font), has = chosen?.letters[draft.language || "en"];
       if (!chosen || has === "whole") return "";
-      const say = (key, font) => t(key).replaceAll("{font}", font.name), better = { whole: "readingFontTry", rough: "readingFontRough" };
+      const say = (key, font) => t(key).replaceAll("{font}", font.name);
       if (has === "rough") return say("readingFontRough", chosen);
-      const other = FONTS.find((font) => better[font.letters[draft.language || "en"]]);
-      return say(has ? "readingFontPart" : "readingFontNone", chosen) + (other ? " " + say(better[other.letters[draft.language || "en"]], other) : "");
+      const other = FONTS.find((font) => font.letters[draft.language || "en"] === "whole");
+      return say(has ? "readingFontPart" : "readingFontNone", chosen) + (other ? " " + say("readingFontTry", other) : "");
     }
     const heading = (name, glyph) => `<h4 class="settings-subheading">${icon(glyph)}${escape(t(name))}</h4>`;
     const sides = () => `<div class="setting-toggle"><span><strong data-label>${escape(t("leftHanded"))}</strong><small data-help>${escape(t("leftHandedHelp"))}</small></span>` +

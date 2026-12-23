@@ -324,7 +324,7 @@ Wpisanie `/` pokazuje polecenie aplikacji `/goal` (zob. „Cel”) i polecenia o
 
 **Ustawienia → Dostępność** działa na każdym motywie, jasnym i ciemnym. Zmianę widać od razu, a zachowuje ją **Zapisz**.
 
-- **Rozmiar i litery.** Skala interfejsu, rozmiar tekstu, odstęp między wierszami i dwie czcionki dołączone do aplikacji: Atkinson Hyperlegible dla słabowidzących i OpenDyslexic przy dysleksji. Jeśli w czcionce brakuje liter twojego języka, strona to powie.
+- **Rozmiar i litery.** Skala interfejsu, rozmiar tekstu, odstęp między wierszami i trzy czcionki dołączone do aplikacji: Atkinson Hyperlegible dla słabowidzących, Andika z prostymi literami dla uczących się czytać i OpenDyslexic przy dysleksji. Jeśli w czcionce brakuje liter twojego języka, strona to powie.
 - **Wysoki kontrast.** Czarne na białym lub białe na czarnym, tekst co najmniej 7:1. Włącza się sam, gdy prosi o to system.
 - **Kolory dla daltonistów.** Niebieski zamiast zielonego i pomarańczowy zamiast czerwonego, zawsze ze znakiem obok.
 - **Bez animacji.** Nic się nie kręci ani nie miga, a GIF pokazuje pierwszą klatkę. Włącza się samo, gdy prosi o to system.

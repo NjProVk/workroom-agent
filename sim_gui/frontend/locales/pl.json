@@ -4146,7 +4146,7 @@
   "lineSpacingHelp": "W wiadomościach, podpowiedziach i polu wiadomości. 100% to zwykły odstęp.",
   "readingFont": "Czcionka",
   "readingFontUsual": "Jak w motywie",
-  "readingFontHelp": "Atkinson Hyperlegible wyraźnie rozróżnia podobne litery i pomaga przy słabym wzroku. OpenDyslexic ma litery cięższe u dołu, które niektórym osobom z dysleksją czyta się łatwiej. Kod zachowuje własną czcionkę.",
+  "readingFontHelp": "Atkinson Hyperlegible wyraźnie rozróżnia podobne litery i pomaga przy słabym wzroku. Andikę narysowano dla osób, które uczą się czytać: proste litery, także cyrylica. OpenDyslexic ma litery cięższe u dołu, które niektórym osobom z dysleksją czyta się łatwiej. Kod zachowuje własną czcionkę.",
   "readingFontNone": "{font} nie ma liter tego języka: jego słowa zostaną bez zmian, zmienią się tylko litery łacińskie i cyfry.",
   "readingFontPart": "{font} nie ma części liter tego języka: te rysuje zwykła czcionka.",
   "readingFontTry": "{font} ma je wszystkie.",
