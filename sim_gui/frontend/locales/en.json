@@ -1729,7 +1729,7 @@
   "modelRetryOffline": "The model server does not answer: trying again in {wait} s, attempt {attempt} of {attempts}",
   "modelRetryGaveUp": "The model server still did not take the request after {attempts} attempts",
   "modelRetryLong": "The provider asks to wait until {until}: the hourly or daily limit is probably used up, so the request is not sent again before then",
-  "modelSilence": "Wait for a silent model, s",
+  "modelSilence": "Wait for a silent model, seconds",
   "modelSilenceHelp": "How many seconds the model may send nothing (reading a long prompt or thinking) before the step is given up. 0 waits as long as it takes. Applies from the next message.",
   "compactTrigger": "Automatic compaction threshold, % of context",
   "compactTriggerHelp": "How full the context gets before compaction starts (50–95). The rest is room for the model's answer. Applies from the next message.",
