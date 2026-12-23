@@ -216,7 +216,7 @@ window.HooksPage = (function hooksPage() {
           return true;
         }
         case "hook-copy":
-          await rpc("copy", { text: t("hookProtocol") });
+          await rpc("copy", { text: t.plain("hookProtocol") });
           toast(t("themeDocsCopied"));
           return true;
       }

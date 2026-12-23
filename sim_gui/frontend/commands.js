@@ -127,7 +127,7 @@ window.OwnCommands = (function ownCommands() {
           editing = { index: -1, name: "", description: "", text: "", action: "send" };
           break;
         case "command-example":
-          state.settingsDraft.custom_commands = [...rows, { name: "review", description: "", text: t("commandExampleText"), action: "send" }];
+          state.settingsDraft.custom_commands = [...rows, { name: "review", description: "", text: t.plain("commandExampleText"), action: "send" }];
           break;
         case "command-place": {
           const text = $("#command-text");
