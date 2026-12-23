@@ -44,7 +44,7 @@ def test_the_agent_reads_the_steps_and_starts_an_action_with_a_yes(app, monkeypa
 
     def run(identifier, data=None, by="person", chat="", done=None):
         ran.append((identifier, data, by, chat))
-        done({"state": "done", "files": ["C:/Invoices/invoice-1203.pdf"], "note": "", "seconds": 5.2, "step": 8})
+        done({"id": identifier, "state": "done", "files": ["C:/Invoices/invoice-1203.pdf"], "note": "", "seconds": 5.2, "step": 8})
         return identifier
     monkeypatch.setattr(app.shown, "run", run)
     call(app, session, action="run", name="Invoice", data={"client": "Globex"})
@@ -57,6 +57,18 @@ def test_the_agent_reads_the_steps_and_starts_an_action_with_a_yes(app, monkeypa
     rpc(app, "answer", id=session["id"], question_id=session["question"]["id"], value="n")
     told(app, session)
     assert len(ran) == 1
+
+
+def test_a_stopped_turn_stops_the_action_it_started(app, monkeypatch):  # noqa: F811
+    row, ran, stopped = keep(app), [], []
+    monkeypatch.setattr(app.shown, "run", lambda identifier, *_args, **_more: ran.append(identifier))
+    monkeypatch.setattr(app.shown, "stop", stopped.append)
+    session = call(app, None, action="run", name="Invoice")
+    assert until(app, lambda: session.get("question"))
+    rpc(app, "answer", id=session["id"], question_id=session["question"]["id"], value="y")
+    assert until(app, lambda: ran)
+    rpc(app, "cancel", id=session["id"])
+    assert until(app, lambda: stopped, 10) and stopped == [row["id"]]
 
 
 def test_the_agent_offers_a_repair_and_the_person_decides(app):  # noqa: F811

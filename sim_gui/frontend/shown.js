@@ -9,7 +9,9 @@ window.ShownPage = { create(host) {
   const view = { data: null, id: "", draft: null, busy: false, given: {} }; // draft: an action not kept yet, or being changed
   const isOpen = () => !!$(".shown-modal");
   const enabled = () => state.settings.show_once !== false;
-  const call = (action, args = {}) => rpc("shown", { action, ...args });
+  const call = (action, args = {}) => rpc("shown", { action, ...args }).catch((error) => {
+    throw new Error(/^shown[A-Z]\w+$/.test(error.message) ? t(error.message) : error.message);
+  });
   const chosen = () => view.data?.actions.find((row) => row.id === view.id);
   const when = (value) => (value ? new Intl.DateTimeFormat(state.settings.language || "en", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "");
   const OFF = { wandered: "shownOff_wandered", again: "shownOff_again", hand: "shownOff_hand" };

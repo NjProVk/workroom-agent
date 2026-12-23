@@ -5011,6 +5011,8 @@ class Bridge(QObject):
             self.remember_tools(event["payload"])
         self.mark(session, event["type"] in {"question", "question_resolved", "turn_finished", "worker_exit",
                                             "tool_catalog", "mcp_state"}, full=False)
+        if event["type"] in {"turn_finished", "worker_exit"}:
+            self.shown.turn_ended(identifier)
         if event["type"] == "turn_finished":
             QTimer.singleShot(0, self.trim_idle_processes)
             self.keep_variants(session)

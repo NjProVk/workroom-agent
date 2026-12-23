@@ -228,6 +228,13 @@ def test_showing_it_opens_the_page_ready_to_point(desk):
     expect(desk.page.locator(".point-question")).to_contain_text("Щёлкни по тому")
 
 
+def test_what_is_missing_is_said_in_words(desk):
+    row = action(desk)
+    box = window(desk, row)
+    box.locator('[data-action="shown-run"]').click()  # no browser is open, and none is switched on for the agent
+    expect(desk.page.locator("#toasts")).to_contain_text("Включи браузер для агента")
+
+
 def test_nothing_shown_yet_and_a_file_of_a_stranger(desk):
     box = window(desk)
     expect(box).to_contain_text("Покажи один раз")

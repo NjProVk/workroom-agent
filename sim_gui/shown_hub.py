@@ -57,6 +57,7 @@ class ShownHub(QObject):
         self.path = bridge.settings.directory / "shown.json"
         self.rows = self.load()
         self.salt, self.since, self.runs = "", datetime.now(), {}
+        self.waited = {}  # chat -> the actions its agent has started and waits for
         self.asked.connect(lambda work: work())
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.put_again)
@@ -226,7 +227,7 @@ class ShownHub(QObject):
     # Runs ------------------------------------------------------------------------------------------------
     def run(self, identifier, data=None, by="person", chat="", done=None) -> str:
         """Start an action with what it is given ({name: text}). chat: the chat whose browser does it, when that is open;
-        else the action opens a browser of its own and closes it after. done({"state", "files", "note", "seconds"}) is
+        else the action opens a browser of its own and closes it after. done({"id", "state", "files", "note", "seconds"}) is
         called on the window's thread; state: done, stopped, unanswered or failed."""
         row = self.find(identifier)
         if identifier in self.runs:
@@ -373,6 +374,11 @@ class ShownHub(QObject):
         return {"id": row["id"], "name": row["name"]}
 
     # The agent's tool (engine/shown_tool.py) ----------------------------------------------------------------------
+    def turn_ended(self, chat):
+        """A run an agent waited for has nobody to wait for it any more: its turn was stopped."""
+        for identifier in self.waited.pop(chat, set()):
+            self.stop(identifier)
+
     def agent(self, session, payload):
         """list, steps, run, repair: answered into the chat's engine."""
         process, action = self.bridge.processes.get(session["id"]), payload.get("action")
@@ -380,6 +386,9 @@ class ShownHub(QObject):
         def answer(value):
             if process is not None and self.bridge.processes.get(session["id"]) is process:
                 process.write({"type": "answer", "id": payload.get("id"), "value": value})
+        def over(result):
+            self.waited.get(session["id"], set()).discard(result["id"])
+            answer({"text": self.report(result)})
         try:
             if action == "list":
                 answer({"text": "\n".join(self.brief(row) for row in self.rows)})
@@ -396,11 +405,9 @@ class ShownHub(QObject):
                 step["repair"] = called
                 self.keep()
                 answer({"name": row["name"]})
-            elif action == "stop":
-                self.stop(row["id"])
-                answer({})
             else:
-                self.run(row["id"], payload.get("data") if isinstance(payload.get("data"), dict) else None, "agent", session["id"], lambda result: answer({"text": self.report(result)}))
+                self.run(row["id"], payload.get("data") if isinstance(payload.get("data"), dict) else None, "agent", session["id"], over)
+                self.waited.setdefault(session["id"], set()).add(row["id"])
         except ValueError as exc:
             answer({"error": self.words.text(str(exc)) if str(exc).startswith("shown") else str(exc)})
 
@@ -508,7 +515,7 @@ class Run(threading.Thread):
                         self.relay(action, **({"id": self.row["id"]} if action == "replay_close" else {}))
                     except Exception:
                         pass  # the browser is gone already
-        result = {"state": state, "files": self.files, "note": " ".join([*self.notes, note]).strip(), "seconds": round((datetime.now() - self.began).total_seconds(), 1), "step": self.at}
+        result = {"id": self.row["id"], "state": state, "files": self.files, "note": " ".join([*self.notes, note]).strip(), "seconds": round((datetime.now() - self.began).total_seconds(), 1), "step": self.at}
         self.hub.asked.emit(lambda: self.hub.finished(self, result))
 
     def ready(self):

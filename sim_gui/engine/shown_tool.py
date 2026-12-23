@@ -19,7 +19,7 @@ def shown_tool(tools, StructuredTool):
     worker = tools.worker
 
     def ask(action, seconds=30, **payload):
-        reply = worker.ask_app("shown", {"action": action, **payload}, seconds, on_cancel=lambda identifier: worker.request("shown", {"action": "stop", **payload}, timeout=5) if action == "run" else None)
+        reply = worker.ask_app("shown", {"action": action, **payload}, seconds)
         return reply if isinstance(reply, dict) else {"error": "the app did not answer"}
 
     def allowed(call, title) -> str:
