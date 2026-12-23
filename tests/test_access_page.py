@@ -110,6 +110,32 @@ def test_a_font_is_the_apps_own_and_is_drawn(page, name):  # noqa: F811
     assert "Arial" in style(page, "body", "fontFamily")
 
 
+def test_the_fonts_pass_the_pages_own_policy():
+    """From the app's own server and under the policy of the real page, which the other tests lift for their waits."""
+    import threading
+
+    from playwright.sync_api import sync_playwright
+
+    from sim_gui.web_host import PageServer, static_handler
+    from test_frontend import launch
+    server = PageServer(("127.0.0.1", 0), static_handler(FRONTEND, "light", b""))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = launch(pw)
+            page = browser.new_page()  # noqa: F811
+            kinds = {}
+            page.on("response", lambda answer: kinds.__setitem__(answer.url.rsplit("/", 1)[-1], (answer.status, answer.headers.get("content-type"))))
+            page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+            for family, file in FONTS.values():
+                assert page.evaluate("async (family) => (await document.fonts.load(`16px '${family}'`, 'Aa')).map((font) => font.status)", family) == ["loaded"]
+                assert kinds[file] == (200, "font/woff2")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def coverage(file: str) -> dict[str, str]:
     """How much of each language's own words a font can write: whole, part or none."""
     ttf = pytest.importorskip("fontTools.ttLib", reason="reads the letters of a font file")
