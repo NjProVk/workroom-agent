@@ -65,6 +65,12 @@ def test_a_key_another_program_has_is_said_to_be_with_one_that_is_free():
     assert key.take("Shift+A")["error"] == "invalid"
 
 
+def test_a_system_that_gives_no_keys_does_not_stop_the_app():
+    def none(*_args):
+        raise OSError("No X server")
+    assert Key(none, lambda *_args: "").take("Ctrl+Alt+S") == {"error": "busy", "offer": ""}
+
+
 def test_a_key_that_types_a_letter_is_left_to_it():
     system = System(letters={"Ctrl+Alt+S": "ś"})
     assert system.key().take("Ctrl+Alt+S") == {"error": "letter", "letter": "ś", "offer": "Ctrl+Alt+Q"} and system.ours == {}

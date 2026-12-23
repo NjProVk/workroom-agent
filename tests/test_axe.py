@@ -143,7 +143,7 @@ def test_the_chat_and_its_windows(page, theme, seen):  # noqa: F811
     for name in ("changes", "files", "activity", "subagents", "browser"):
         page.locator(f'.details-tabs [data-tab="{name}"]').click()
         walk.look(f"panel: {name}")
-    for name in ("permission-menu", "mode-menu", "model-menu", "folder-menu", "session-menu"):
+    for name in ("add-menu", "permission-menu", "mode-menu", "model-menu", "folder-menu", "session-menu"):
         page.locator(f'#conversation [data-action="{name}"]').first.click()
         walk.look(f"menu: {name}")
         page.keyboard.press("Escape")
@@ -196,6 +196,11 @@ def test_the_forms_of_settings(page, theme, seen):  # noqa: F811
     press = lambda action, more="": page.locator(f'#settings-main [data-action="{action}"]{more}').first.click()  # noqa: E731
     tab = lambda name: page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()  # noqa: E731
     page.locator('.sidebar [data-action="settings"]').click()
+    page.evaluate("() => { window.__fixture.heldKeys = ['Ctrl+Alt+S']; Object.assign(window.__fixture.settings, { screen_key: 'Ctrl+Alt+S', screen_hosts: ['openrouter.ai:443'] }); window.__fixture.send('settings', window.__fixture.settings); }")
+    tab("shortcuts")
+    page.locator("[data-screen-key]").press("Control+Alt+s")
+    expect(page.locator('#screen-key-wrong [data-action="screen-key-use"]')).to_be_visible()
+    walk.look("keys: one that another program has")
     tab("hooks")
     press("hook-add")
     press("hook-ready")

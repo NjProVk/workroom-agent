@@ -146,6 +146,20 @@ def test_the_answer_is_shown_as_it_is_written_without_the_words_on_the_way(desk)
     assert card.now == ("finish", "На диске кончилось место.", "") and not desk.screen.timer.isActive()
 
 
+def test_an_answer_read_on_the_card_is_not_told_of_again(desk):
+    told = []
+    desk.channels.attention = lambda session, kind, *_rest: told.append(kind)
+    ask(desk)
+    [session] = chats(desk)
+    turn(desk, session["id"], "Ответ")
+    assert told == [] and not [event for event in desk.events if event["type"] == "attention"] and not session.get("unread")
+    # Gone on in the window, it is a chat like any other.
+    Card.last.continued.emit()
+    desk.receive(session["id"], {"type": "content", "payload": "Ещё"})
+    desk.receive(session["id"], {"type": "turn_finished"})
+    assert told == ["finished"]
+
+
 def test_a_large_picture_is_scaled_as_the_page_scales_one(desk):
     ask(desk, what=cut(width=3840, height=2160))
     [session] = chats(desk)

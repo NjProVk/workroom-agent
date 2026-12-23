@@ -68,7 +68,7 @@ def test_a_screen_that_gave_nothing_but_black_is_told_from_a_dark_one():
 @pytest.mark.parametrize("platform, environ, way", [
     ("win32", {}, "layer"), ("darwin", {}, "system"),
     ("linux", {"DISPLAY": ":0"}, "layer"), ("linux", {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}, "system"),
-    ("linux", {"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland"}, "system")])
+    ("linux", {"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland"}, "system"), ("linux", {}, "system")])
 def test_where_an_app_may_not_look_at_the_screen_the_system_asks_the_user(platform, environ, way):
     assert screen_pick.way(platform, environ) == way
 

@@ -320,3 +320,51 @@ def test_large_letters_and_lines_read_from_the_right_fit(values):
             assert label.property("kind") == "picture" or bool(label.alignment() & Qt.AlignmentFlag.AlignRight) == right
         whole(card)
         assert QRect(0, 0, 1536, 864).contains(seen(card))
+
+
+# From the key to the answer ------------------------------------------------------------------------------------------
+def test_from_the_key_to_the_answer(tmp_path, monkeypatch):
+    from sim_gui.bridge import Bridge
+    from sim_gui.engine.process import AgentProcess
+    from sim_gui.services import model_sight, screen_key, screen_pick
+    from sim_gui.services.settings import Settings
+    from test_qt_bridge import spin_until
+    from test_screen_ask import Tray
+    app, pressed = QApplication.instance(), []
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    monkeypatch.setattr(model_sight, "sees", lambda *_args, **_more: True)
+    monkeypatch.setattr(screen_pick, "way", lambda *_args: "layer")
+    monkeypatch.setattr(screen_pick, "in_game", lambda: False)
+    monkeypatch.setattr(screen_key, "windows", lambda held, key, told: pressed.append(told) or (lambda: None))
+    monkeypatch.setattr(screen_key, "x11", screen_key.windows)
+    monkeypatch.setattr(screen_key, "typed", lambda *_args: "")
+    settings = Settings(tmp_path / "data")
+    settings.save({"ollama_host": "http://127.0.0.1:8080/v1", "model": "eyes", "language": "ru"})
+    bridge = Bridge(settings)
+    try:
+        bridge.screen.attach(Tray())
+        pressed[-1]()
+        spin_until(app, lambda: bridge.screen.layer, timeout=5)
+        drag(bridge.screen.layer.sheets[1], QPoint(100, 100), QPoint(400, 300))
+        card = bridge.screen.card
+        assert isinstance(card, Card) and card.isVisible() and not bridge.screen.picking
+        assert bridge.screen.cut.image.width() == 450  # 300 units of a screen at 150 %
+        QTest.keyClicks(card.focusWidget(), "Why?")
+        QTest.keyClick(card.focusWidget(), Qt.Key.Key_Return)
+        spin_until(app, lambda: bridge.screen.sid, timeout=5)
+        sid = bridge.screen.sid
+        for event in ({"type": "ready"}, {"type": "content", "payload": "Because **so**."}):
+            bridge.receive(sid, event)
+        spin_until(app, lambda: card.answer.isVisible(), timeout=5)
+        assert card.answer.toPlainText() == "Because so."
+        bridge.receive(sid, {"type": "turn_finished"})
+        spin_until(app, lambda: not bridge.screen.timer.isActive(), timeout=5)
+        assert card.focusWidget() is card.answer
+        # Pressed again: the card goes before the next picture is taken, its chat stays.
+        pressed[-1]()
+        spin_until(app, lambda: bridge.screen.layer, timeout=5)
+        assert bridge.screen.card is None and sid in bridge.sessions
+        QTest.keyClick(bridge.screen.layer.sheets[0], Qt.Key.Key_Escape)
+        assert not bridge.screen.picking and bridge.screen.card is None
+    finally:
+        bridge.close()

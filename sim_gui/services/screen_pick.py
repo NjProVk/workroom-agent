@@ -99,8 +99,8 @@ class Cut:
 
 def way(platform=sys.platform, environ=os.environ) -> str:
     """"layer": the app shows the screen and the user points at it. "system": only the system may ask."""
-    wayland = environ.get("WAYLAND_DISPLAY") or environ.get("XDG_SESSION_TYPE") == "wayland"
-    return "system" if platform == "darwin" or (platform.startswith("linux") and wayland) else "layer"
+    x11 = environ.get("DISPLAY") and not environ.get("WAYLAND_DISPLAY") and environ.get("XDG_SESSION_TYPE") != "wayland"
+    return "layer" if platform == "win32" or (platform != "darwin" and x11) else "system"
 
 
 def shots() -> list[Shot]:

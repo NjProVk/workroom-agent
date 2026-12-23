@@ -31,8 +31,14 @@ class Key(QObject):
     def __init__(self, grab=None, types=None):
         """grab(held, key, pressed): takes a key and gives what gives it back, None when another program has it."""
         super().__init__()
-        self.grab, self.types = grab or {"win32": windows}.get(sys.platform, x11), types or typed
+        self.system, self.types = grab or {"win32": windows}.get(sys.platform, x11), types or typed
         self.combo, self.release = "", None
+
+    def grab(self, held, key, pressed):
+        try:
+            return self.system(held, key, pressed)
+        except OSError:
+            return None  # this system gives none
 
     def take(self, combo: str) -> dict:
         """The key in place of the one before; what is wrong with it, and one that is free instead."""

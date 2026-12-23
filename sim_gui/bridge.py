@@ -4419,6 +4419,8 @@ class Bridge(QObject):
     def attention(self, session, kind, question=None):
         """The page shows a Windows notification for this when its window is not in front
         (Settings -> Notifications); a hidden chat's turn ending counts too."""
+        if not question and self.screen.shows(session):
+            return  # the answer is before the user, on the card over another program
         last = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), {})
         detail = ""
         if question:
@@ -5066,7 +5068,7 @@ class Bridge(QObject):
         if session.get("scheme_block") or session.get("scheme_helper"):
             self.schemes.finished(identifier)
         # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
-        if identifier not in {self.visible, self.split} and self.settings.values.get("mark_unread", True):
+        if identifier not in {self.visible, self.split} and not self.screen.shows(session) and self.settings.values.get("mark_unread", True):
             session["unread"] = True
         self.queue.chat_finished(identifier)
         self.mark(session)
