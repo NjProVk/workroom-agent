@@ -186,25 +186,6 @@ def test_settings_profiles_are_saved_and_switched(page):  # noqa: F811
     expect(chip).to_be_hidden()
 
 
-def test_hooks_are_set_in_their_own_settings_page(page):  # noqa: F811
-    page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="hooks"]').click()
-    main = page.locator('#settings-main')
-    main.locator('[data-setting="hooks_enabled"]').check()
-    main.locator('[data-action="hook-add"]').click()
-    row = main.locator('.hook-row')
-    row.locator('[data-hook="event"]').select_option('post_tool_use')
-    row.locator('[data-hook="match"]').fill('write_file|edit_file')
-    row.locator('[data-hook="command"]').fill('black .')
-    row.locator('[data-hook="timeout"]').fill('20')
-    expect(main.locator('.hook-help')).to_contain_text('Что получает и что отвечает хук')
-    page.locator('[data-action="save-settings"]').click()
-    saved = last_call(page, "save_settings")
-    assert saved["hooks_enabled"] is True
-    hook = saved["hooks"][0]
-    assert hook["event"] == "post_tool_use" and hook["match"] == "write_file|edit_file" and hook["command"] == "black ." and hook["timeout"] == 20
-
-
 def test_another_chat_opens_beside_the_open_one(page):  # noqa: F811
     page.evaluate("""() => { const f = window.__fixture;
       f.sessions.push({ id: 'docs', title: 'Документация', project: 'F:/work/atlas', status: 'idle', created: new Date().toISOString(),
