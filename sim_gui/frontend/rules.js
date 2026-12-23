@@ -24,7 +24,7 @@ window.Rules = (function rules() {
 
     // Choosing a tool ------------------------------------------------------------------------------------
     function chooser(form, groups, name, chosen, open) {
-      return `<button type="button" class="rule-tool" data-action="${form}-tool" id="${form}-tool" aria-expanded="${open}">${chosen ? `<code>${escape(name)}</code>` : `<span>${escape(t("ruleChooseTool"))}</span>`}${icon("chevron-down")}</button>` +
+      return `<button type="button" class="rule-tool" data-action="${form}-tool" id="${form}-tool" aria-expanded="${open}" aria-label="${escape(t("mcpTool"))}: ${escape(chosen ? name : t("ruleChooseTool"))}">${chosen ? `<code>${escape(name)}</code>` : `<span>${escape(t("ruleChooseTool"))}</span>`}${icon("chevron-down")}</button>` +
         (open ? picker(form, groups, chosen) : "");
     }
     function picker(form, groups, chosen) {
@@ -61,7 +61,7 @@ window.Rules = (function rules() {
             : rule.tool ? `<p class="rule-any">${escape(t("ruleAnyCall"))}</p>` : "");
       const lists = LISTS.filter(([key]) => state.settingsDraft[key]?.length);
       return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` +
-        (lists.length ? lists.map(([key, label]) => `<div class="rule-group"><span class="hook-label">${escape(t(label))}</span>${rows(key, true)}</div>`).join("") : `<div class="settings-empty">${escape(t("rulesEmpty"))}</div>`) +
+        (lists.length ? lists.map(([key, label]) => `<div class="rule-group" role="group" aria-labelledby="rules-${key}"><span class="hook-label" id="rules-${key}">${escape(t(label))}</span>${rows(key, true)}</div>`).join("") : `<div class="settings-empty">${escape(t("rulesEmpty"))}</div>`) +
         `<section class="rule-form" id="rule-form">${field("rule-list", "ruleWhat", what)}${body}<div class="rule-send"><button class="btn primary" data-action="rule-save">${icon(rule.editing ? "check" : "plus")}${escape(t(rule.editing ? "ruleSave" : "mcpRuleAdd"))}</button>` +
         (rule.editing || rule.asked ? `<button class="btn" data-action="rule-cancel">${escape(t("cancel"))}</button>` : "") +
         `<button class="link-button" data-action="rule-by-hand">${escape(t(rule.byHand ? "hookFromList" : "ruleByHand"))}</button></div></section>` +
@@ -72,7 +72,7 @@ window.Rules = (function rules() {
     }
     function rows(key, editable = false) {
       const button = (action, ic, label, index) => `<button class="icon-button small" data-action="${action}" data-list="${key}" data-index="${index}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
-      return `<div class="rule-list">${(state.settingsDraft[key] || []).map((text, index) => `<div class="rule-row"><code>${escape(text)}</code><span class="inline-actions">` +
+      return `<div class="rule-list" data-last='${key === "web_allow_hosts" ? '[data-action="rule-add"]' : '[data-select="rule-list"]'}'>${(state.settingsDraft[key] || []).map((text, index) => `<div class="rule-row"><code>${escape(text)}</code><span class="inline-actions">` +
         `${editable ? button("rule-edit", "edit", "ruleEdit", index) : ""}${button("rule-remove", "trash", "mcpRuleRemove", index)}</span></div>`).join("")}</div>`;
     }
     /* A kept line back in the form: by its parts when they say all of it, as text otherwise. */
@@ -159,7 +159,7 @@ window.Rules = (function rules() {
       const field = (id, label, inner) => `<div class="setting-field"><label for="${id}">${escape(t(label))}</label>${inner}</div>`;
       const input = (id, key) => `<input id="${id}" data-mcp-rule-field="${key}" value="${escape(mcp[key])}" autocomplete="off" spellcheck="false">`;
       const chosen = mcp.tool ? `${mcp.server}/${mcp.tool}` : "";
-      return `<h4>${escape(t("mcpRules"))}</h4><p class="settings-description">${escape(t("mcpRulesHelp"))}</p><div class="rule-list" id="mcp-rules">${mcpList()}</div>` +
+      return `<h4>${escape(t("mcpRules"))}</h4><p class="settings-description">${escape(t("mcpRulesHelp"))}</p><div class="rule-list" id="mcp-rules" data-last="#mcp-rule-editor > summary">${mcpList()}</div>` +
         `<details class="settings-disclosure settings-add" id="mcp-rule-editor" data-keep="rule"${$("#mcp-rule-editor")?.open ? " open" : ""}><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>` +
         (mcp.byHand ? `<div class="field-pair">${field("rule-server", "mcpName", input("rule-server", "server"))}${field("rule-tool", "mcpTool", input("rule-tool", "tool"))}</div>`
           : field("mcp-rule-tool", "mcpTool", chooser("mcp-rule", serverTools(), `${mcp.server} / ${mcp.tool === "*" ? t("mcpRuleAllTools") : mcp.tool}`, chosen, mcp.open))) +
@@ -219,7 +219,12 @@ window.Rules = (function rules() {
         case "rule-save":
           if (save()) $("#rule-list")?.focus();
           return true;
-        case "rule-cancel": return again(() => { rule = fresh(); });
+        case "rule-cancel": {
+          const { editing } = rule, at = editing ? state.settingsDraft[editing.key].indexOf(editing.text) : -1;
+          again(() => { rule = fresh(); });
+          ($(`[data-action="rule-edit"][data-list="${editing?.key}"][data-index="${at}"]`) || $("#rule-list"))?.focus({ preventScroll: true });
+          return true;
+        }
         case "rule-edit":
           again(() => edit(data.list, Number(data.index)));
           $("#rule-form")?.scrollIntoView({ block: "nearest" });

@@ -15,7 +15,7 @@
   const REASON = { model: "model", prompt: "read", think: "think", write: "write", queue: "server", slot: "server", retry: "server", tool: "tool", run: "agents", you: "you" };
 
   const view = { turns: [], picked: null, scopes: [], order: "time", list: false, hot: null, tip: null, drag: null };
-  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, refusals, losses, unnamed, along, arrow } = Timeline;
+  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, refusals, losses, unnamed, said, settled, along, arrow } = Timeline;
   const label = (kind) => t(LABEL[kind] || kind);
   const cached = new Map();
   let root = null, tipBox = null, screen = null;
@@ -289,7 +289,7 @@
     for (const [name, value] of Object.entries(wanted))
       if (value !== undefined && value !== null && value !== false) {
         const line = value === true ? "" : String(value);
-        if (element.getAttribute(name) !== line) element.setAttribute(name, line);
+        if (element.getAttribute(name) !== line && !settled(element, name)) element.setAttribute(name, line);
       }
     const keyed = new Map([...element.childNodes].filter((child) => child.dataset?.key).map((child) => [child.dataset.key, child]));
     item.children.forEach((child, index) => {
@@ -331,10 +331,15 @@
     const scope = ends(record, view.scopes[view.scopes.length - 1]);
     const told = scope ? tell(record, scope) : record.whole;
     const rows = view.order === "long" ? longest(record, told, told) : told.rows;
+    if (view.kept !== undefined) view.row = Math.max(0, rows.findIndex((row) => sameId(row) === view.kept)); // the same line as before, else the first
+    delete view.kept;
     screen = { turns, turn, record, told, rows };
+    const held = root.contains(document.activeElement) ? document.activeElement : null;
     update(root, h("main", { class: "tl" + (turns.length > 1 ? "" : " single"), "data-hot": view.hot },
       h("div", { class: "tl-story", "data-key": "story" }, header(), told.steps.length || record.lost || scope ? [summary(), chart(), cachePanel()] : h("p", { class: "tl-empty" }, t(turn.ended ? "reason_none" : "noSpans"))),
       turns.length > 1 && turnList()));
+    // A button that is gone or out of use now leaves the focus to the turns' button it was under, or to the steps.
+    Timeline.refocus(held, held?.matches(".tl-turn") ? root.querySelector(".tl-turns-toggle") : [], root.querySelector('.tl-list [tabindex="0"]'));
     if (view.tip) hint();
   }
 
@@ -368,8 +373,9 @@
     return h("section", { class: "tl-sum", "aria-label": t("budget") }, crumbs(),
       h("div", { class: "tl-strip", "aria-hidden": "true" }, parts(told.sums, kinds)),
       h("div", { class: "tl-legend" }, listed.map(({ kind, value, share: part }) =>
-        h("button", { type: "button", class: "tl-kind", "data-do": "hot", "data-kind": kind, "data-key": kind, title: t("highlight"), "aria-pressed": String(view.hot === kind) },
-          dot(kind), h("span", {}, label(kind)), h("b", {}, length(value)), h("em", {}, percent(part, value))))));
+        h("button", { type: "button", class: "tl-kind", "data-do": "hot", "data-kind": kind, "data-key": kind, title: t("highlight"), "aria-pressed": String(view.hot === kind),
+          "data-live": !screen.turn.ended, "aria-label": said(label(kind), length(value), percent(part, value)) },
+          dot(kind), h("span", {}, label(kind)), " ", h("b", {}, length(value)), " ", h("em", {}, percent(part, value))))));
   }
 
   function chart() {
@@ -420,10 +426,11 @@
         ...row.own.map((piece) => { const [from, to] = clip({ a: Math.max(piece.a, row.a), b: Math.min(piece.b, row.b) }); return to > from && h("i", { class: "tl-bar tl-solid k-" + piece.kind, style: "inset-inline-start:" + place(from) + ";width:" + width(from, to) }); }),
       ];
     }
-    const said = [name, note, length(row.to - row.from), t("start", { at: moment(row.from - screen.record.from) })].filter(Boolean).join(", ");
+    const words = said(name, note, length(row.to - row.from), t("start", { at: moment(row.from - screen.record.from) }));
+    const described = !row.open && view.tip && view.tip.x === undefined && view.tip.element.dataset.row === String(index);
     return h("li", { "data-key": row.id }, h(row.opens ? "button" : "div", { class: "tl-row" + (row.opens ? " opens" : "") + (row.b - row.a >= size * 0.1 ? " big" : "") + (row.open ? " open" : ""), type: row.opens ? "button" : null,
-      role: row.opens ? null : "group", "data-row": index, tabindex: index === Math.min(view.row || 0, screen.rows.length - 1) ? "0" : "-1", "aria-label": said + (row.opens ? ". " + t("open") : "") },
-      h("span", { class: "tl-name" }, h("i", { class: "tl-dot k-" + kind }), h("b", { class: code ? "code" : null, dir: "auto" }, name), note && h("small", { class: warn ? "warn" : null }, note), row.opens && h("i", { class: "tl-into" })),
+      role: row.opens ? null : "group", "data-row": index, tabindex: index === Math.min(view.row || 0, screen.rows.length - 1) ? "0" : "-1", "aria-label": words + (row.opens ? ". " + t("open") : ""), "data-live": row.open, "aria-describedby": described ? "tl-tip" : null },
+      h("span", { class: "tl-name" }, h("i", { class: "tl-dot k-" + kind }), h("b", { class: code ? "code" : null, dir: "auto" }, name), " ", note && h("small", { class: warn ? "warn" : null }, note), row.opens && h("i", { class: "tl-into" })), " ",
       h("span", { class: "tl-time" }, length(row.to - row.from)),
       h("span", { class: "tl-plot" }, bars)));
   }
@@ -454,9 +461,10 @@
         const record = prepare(row), size = record.to - record.from, today = capital(day(row.started, "long")), named = today !== last;
         last = today;
         return h("li", { "data-key": row.id }, named && h("h3", {}, today),
-          h("button", { type: "button", class: "tl-turn", "data-do": "turn", "data-turn": row.id, "aria-current": row === turn ? "true" : null, title: row.title },
-            h("span", { class: "tl-turn-title", dir: "auto" }, row.title || t("untitled")),
-            h("span", { class: "tl-turn-time" }, clock(row.started), !row.ended && h("i", { class: "tl-now" }), h("b", {}, length(size))),
+          h("button", { type: "button", class: "tl-turn", "data-do": "turn", "data-turn": row.id, "aria-current": row === turn ? "true" : null, title: row.title,
+            "data-live": !row.ended, "aria-label": said(row.title || t("untitled"), clock(row.started), length(size), !row.ended && t("running")) },
+            h("span", { class: "tl-turn-title", dir: "auto" }, row.title || t("untitled")), " ",
+            h("span", { class: "tl-turn-time" }, clock(row.started), " ", !row.ended && h("i", { class: "tl-now" }), h("b", {}, length(size))),
             h("span", { class: "tl-turn-bar", "aria-hidden": "true" }, parts(record.whole.sums))));
       })));
   }
@@ -502,21 +510,24 @@
     tipBox.style.top = Math.max(8, y + 18 + box.height > tall ? (view.tip.y ?? at.top) - box.height - 10 : y + 18) + "px";
   }
   function hideHint() {
+    view.tip?.element.removeAttribute("aria-describedby");
     view.tip = null;
     if (tipBox) tipBox.hidden = true;
   }
 
   // What the reader does ----------------------------------------------------------------------------------------
-  function enter(scope) {
-    view.scopes.push(scope);
-    view.row = 0;
+  const sameId = (row) => row.id.replace(/^long:/, "");
+  const rowNow = () => screen.rows[view.row || 0] && sameId(screen.rows[view.row || 0]);
+  function enter(scope, kept) {
+    view.scopes.push({ back: rowNow(), ...scope }); // the line it was opened from
+    Object.assign(view, { row: 0, kept });
     view.order = "time";
     hideHint();
     render();
   }
-  function up(to) {
+  function up(to, back = view.scopes[Math.max(0, to)]?.back) {
     view.scopes.length = Math.max(0, to);
-    view.row = 0;
+    Object.assign(view, { row: 0, kept: back });
     hideHint();
     render();
   }
@@ -533,16 +544,18 @@
     const outer = ends(record, top?.zoomed ? view.scopes[view.scopes.length - 2] : top);
     const low = outer ? outer.a : record.from, high = outer ? outer.b : record.to;
     const size = Math.min(high - low, told.size * by), middle = row && by < 1 ? (row.a + row.b) / 2 : told.a + told.size / 2;
+    const back = top?.zoomed ? top.back : rowNow();
     if (top?.zoomed) view.scopes.pop();
-    if (by > 1 && size >= (high - low) * 0.99) return up(view.scopes.length - (top.zoomed ? 0 : 1));
+    if (by > 1 && size >= (high - low) * 0.99) return up(view.scopes.length - (top.zoomed ? 0 : 1), top.zoomed ? back : undefined);
     const a = Math.max(low, Math.min(high - size, middle - size / 2));
-    enter({ lane: told.lane, a, b: a + size, zoomed: true, name: stretch(a, a + size) });
+    enter({ lane: told.lane, a, b: a + size, zoomed: true, back, name: stretch(a, a + size) }, rowNow());
   }
   function pan(by) {
     const top = view.scopes[view.scopes.length - 1];
     const { record, told } = screen;
     if (!top || record.runs.some((run) => run.id === top.run && run.open)) return;
     const a = Math.max(record.from, Math.min(record.to - told.size, told.a + told.size * by));
+    view.kept = rowNow();
     Object.assign(top, { a, b: a + told.size, name: stretch(a, a + told.size), zoomed: true, run: null });
     render();
   }
@@ -581,7 +594,7 @@
         if (view.tip && !view.scopes.length) hideHint();
         else {
           up(view.scopes.length - 1);
-          focusRow(0);
+          focusRow(view.row);
         }
         event.preventDefault();
         return;
@@ -589,10 +602,10 @@
       if (event.target.dataset.row === undefined) return;
       const at = Number(event.target.dataset.row), page = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: screen.rows.length - 1 }[event.key], side = arrow(event.key);
       if (page !== undefined) focusRow(page);
-      else if (event.key === "+" || event.key === "=") { zoom(0.5); focusRow(0); }
-      else if (event.key === "-") { zoom(2); focusRow(0); }
-      else if (side === "ArrowLeft") { pan(-0.25); focusRow(0); }
-      else if (side === "ArrowRight") { pan(0.25); focusRow(0); }
+      else if (event.key === "+" || event.key === "=") { zoom(0.5); focusRow(view.row); }
+      else if (event.key === "-") { zoom(2); focusRow(view.row); }
+      else if (side === "ArrowLeft") { pan(-0.25); focusRow(view.row); }
+      else if (side === "ArrowRight") { pan(0.25); focusRow(view.row); }
       else return;
       event.preventDefault();
     });
@@ -601,6 +614,7 @@
       if (!row || !row.matches(":focus-visible")) return;
       view.tip = { element: row };
       hint();
+      if (!row.hasAttribute("data-live")) row.setAttribute("aria-describedby", "tl-tip");
     });
     root.addEventListener("focusout", hideHint);
     root.addEventListener("pointermove", (event) => {

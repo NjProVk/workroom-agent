@@ -198,14 +198,16 @@ window.Roles = { create(host) {
     sync();
   }
 
-  /* A list of buttons under the arrows: the chats of the sidebar, and what a search has found, begun from its field. */
+  /* A list of buttons under the arrows: the chats of the sidebar, what a search has found, and the tools of a hook or a
+     rule, these two begun from their field. */
   document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || !plain(event) || event.shiftKey || event.isComposing) return;
-    const row = event.target.closest?.(".session-row, .search-result:not(.palette-row)"), field = event.target.id === "session-search" ? event.target : null;
-    const list = row?.closest("#sessions, .search-results") || (field && event.key === "ArrowDown" && $("#search-results"));
+    const tools = event.target.closest?.(".hook-picker"), TOOL = ".rule-option, input[type=checkbox]";
+    const row = event.target.closest?.(tools ? TOOL : ".session-row, .search-result:not(.palette-row)"), field = event.target.id === "session-search" || (tools && event.target.matches(".search-input")) ? event.target : null;
+    const list = row?.closest("#sessions, .search-results, .hook-tools") || (field && event.key === "ArrowDown" && (tools ? tools.querySelector(".hook-tools") : $("#search-results")));
     if (!list || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const rows = [...list.querySelectorAll(".session-row, .search-result")].filter(shown), at = rows.indexOf(row);
-    const next = { ArrowDown: rows[at + 1], ArrowUp: rows[at - 1] || (at === 0 && $("#session-search")), Home: rows[0], End: rows.at(-1) }[event.key];
+    const rows = [...list.querySelectorAll(tools ? TOOL : ".session-row, .search-result")].filter(shown), at = rows.indexOf(row);
+    const next = { ArrowDown: rows[at + 1], ArrowUp: rows[at - 1] || (at === 0 && (tools ? tools.querySelector(".search-input") : $("#session-search"))), Home: rows[0], End: rows.at(-1) }[event.key];
     if (field && !next) return;
     event.preventDefault();
     next?.focus();

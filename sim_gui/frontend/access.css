@@ -1,7 +1,7 @@
 /* For whoever sees less, works from the keyboard or holds the mouse in the left hand. Loaded after the other sheets. */
 
 /* What a screen reader hears of the agent's state (access.js); at the top, or it would make the page a line longer. */
-#agent-status { inset-block-start: 0; inset-inline-start: 0; }
+:is(#agent-status, #page-status) { inset-block-start: 0; inset-inline-start: 0; }
 
 /* The focus is seen on whatever has it, not only on buttons and links --------------------------------------------------- */
 :is(input:is([type="checkbox"], [type="radio"], [type="range"]), summary, select, [tabindex="0"]:not(textarea, input, .resize-handle, .settings-splitter, .scheme-splitter, .sidebar-grip)):focus-visible {
@@ -108,7 +108,7 @@
    pictures away. What was told by a ground alone is told by an edge here, or keeps a colour of the system's. */
 @media (forced-colors: active) {
   :is(button, .session-row, .workspace-row, .theme-row, .profile-row, .palette-row, .scheme-block, .agent-chip, .preset-chip):is(.active, .selected),
-  [role="option"][aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  [role="option"][aria-selected="true"], .rule-option[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .surface-tab.active::after, .details-tabs button.active::after { forced-color-adjust: none; background: Highlight; }
   .switch, .mode-switch { forced-color-adjust: none; border: 1px solid ButtonText; background: Canvas; }
   .switch::before, .mode-switch::before { background: ButtonText; margin: -1px; }

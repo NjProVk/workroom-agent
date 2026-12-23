@@ -43,17 +43,17 @@ window.ProxiesPage = (function proxiesPage() {
 
     function body() {
       if (view.editing) return editor(view.editing);
-      return `<div class="channel-list">${rows().map(row).join("") || `<div class="settings-empty">${escape(t("proxiesEmpty"))}</div>`}</div>` +
+      return `<div class="channel-list" data-last='[data-action="proxy-add"]'>${rows().map(row).join("") || `<div class="settings-empty">${escape(t("proxiesEmpty"))}</div>`}</div>` +
         `<div class="channel-actions"><button class="btn primary" data-action="proxy-add">${icon("plus")}${escape(t("proxiesAdd"))}</button></div>` +
         `<p class="settings-description">${escape(t("proxiesHow"))}</p>`;
     }
+    const outcome = (check) => (check.busy ? t("proxyChecking") : check.ok ? t("proxyWorks").replace("{ip}", check.ip || "?").replace("{country}", check.country || "?")
+      : t(check.error || "proxyFailed") + (check.detail ? " — " + check.detail : ""));
     function row(entry) {
       const on = entry.enabled !== false;
       const uses = (entry.defaults || []).map((use) => `<span class="channel-badge">${escape(t("proxyUse_" + use))}</span>`).join("");
       const check = view.checks[entry.id];
-      const result = !check ? "" : check.busy ? `<small>${escape(t("proxyChecking"))}</small>`
-        : check.ok ? `<small class="proxy-ok">${escape(t("proxyWorks").replace("{ip}", check.ip || "?").replace("{country}", check.country || "?"))}</small>`
-          : `<small class="proxy-failed">${escape(t(check.error || "proxyFailed"))}${check.detail ? " — " + escape(check.detail) : ""}</small>`;
+      const result = !check ? "" : `<small${check.busy ? "" : ` class="${check.ok ? "proxy-ok" : "proxy-failed"}"`}>${escape(outcome(check))}</small>`;
       return `<div class="channel-row${on ? "" : " off"}" data-proxy-row="${escape(entry.id)}"><div class="channel-main"><strong>${escape(entry.name)}</strong>` +
         `<span class="channel-kind">${escape(Way.dots(entry.kind.toUpperCase(), `${entry.host}:${entry.port}`, entry.has_login && t("proxyWithLogin")))}</span>` +
         uses + (entry.note ? `<small>${escape(entry.note)}</small>` : "") +
@@ -70,7 +70,7 @@ window.ProxiesPage = (function proxiesPage() {
       const kinds = [["http", "HTTP"], ["https", "HTTPS"], ["socks5", "SOCKS5"]];
       const field = (name, label, value, extra = "", help = "") =>
         `<div class="setting-field"><label for="proxy-${name}">${escape(t(label))}</label><input id="proxy-${name}" data-proxy="${name}" value="${escape(value ?? "")}" ${extra}>${help ? `<small>${escape(t(help))}</small>` : ""}</div>`;
-      return `<div class="channel-editor proxy-editor">` +
+      return `<div class="channel-editor proxy-editor" data-then="${escape(`[data-action="proxy-edit"][data-id="${CSS.escape(draft.id)}"]|[data-action="proxy-add"]`)}">` +
         `<h4 class="settings-subheading">${icon(draft.id ? "edit" : "plus")}${escape(draft.id ? t("proxyEditing").replace("{name}", draft.name) : t("proxyNew"))}</h4>` +
         field("paste", "proxyPaste", draft.paste, 'spellcheck="false" autocomplete="off" placeholder="socks5://user:password@host:1080"', "proxyPasteHelp") +
         `<div class="webhook-grid">` + field("name", "proxyName", draft.name, 'maxlength="32" spellcheck="false" placeholder="us-1"', "proxyNameHelp") +
@@ -133,6 +133,7 @@ window.ProxiesPage = (function proxiesPage() {
         }
       }
       draw();
+      if (view.error) Access.say(view.error);
       return !view.editing;
     }
 
@@ -151,6 +152,7 @@ window.ProxiesPage = (function proxiesPage() {
         if (name === "kind") InlineSelect.refresh(field);
       }
       input.closest(".setting-field").querySelector("small").textContent = t("proxyPasted");
+      Access.say(t("proxyPasted"));
     }
     document.addEventListener("paste", (event) => {
       if (event.target.id === "proxy-paste") setTimeout(() => spread(event.target));
@@ -203,12 +205,14 @@ window.ProxiesPage = (function proxiesPage() {
         case "proxy-check":
           view.checks[data.id] = { busy: true };
           draw();
+          Access.say(t("proxyChecking"));
           try {
             view.checks[data.id] = await rpc("proxy_check", { id: data.id });
           } catch (error) {
             view.checks[data.id] = { ok: false, error: "proxyFailed", detail: error.message };
           }
           draw();
+          Access.say(outcome(view.checks[data.id]));
           return true;
         case "proxy-copy":
           await navigator.clipboard.writeText(data.url);

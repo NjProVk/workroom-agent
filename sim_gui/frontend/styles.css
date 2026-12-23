@@ -3138,6 +3138,8 @@ body.settings-resizing {
 }
 .model-menu button.at {
   background: var(--hover);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 .model-menu small {
   padding: 4px 10px 6px;
@@ -7771,6 +7773,7 @@ mark,
 }
 .ext-views label {
   display: flex;
+  min-height: 21px;
   align-items: baseline;
   gap: 7px;
   cursor: pointer;
@@ -9545,8 +9548,9 @@ button.armed {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.hook-row.off {
-  opacity: 0.6;
+/* Switched off, but there to be read and switched on again: quieter, not fainter than text may be. */
+.hook-row.off :is(label, .hook-label, input, .hook-chip) {
+  color: var(--muted);
 }
 .hook-row > .setting-field {
   min-width: 0;
@@ -10738,16 +10742,9 @@ a.path-link:hover {
   border-radius: 9px;
   background: var(--card);
 }
-.channel-row.off {
-  opacity: 0.6;
-}
-/* A proxy switched off: its text dimmed, its switch plain to see (to turn it back on). */
-.channel-row.off[data-proxy-row] {
-  opacity: 1;
-}
-.channel-row.off[data-proxy-row] .channel-main,
-.channel-row.off[data-proxy-row] .icon-button {
-  opacity: 0.6;
+/* Switched off: its text quieter, though not fainter than text may be, its switch plain to see (to turn it back on). */
+.channel-row.off .channel-main {
+  color: var(--muted);
 }
 .channel-main {
   flex: 1;

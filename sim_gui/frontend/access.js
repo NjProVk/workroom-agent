@@ -1,17 +1,23 @@
 /* The page for whoever works from the keyboard, with a screen reader or with the left hand: where the focus goes when
    a window closes, the page behind a window out of reach, the side panel's edge under the arrow keys, what the agent is
    doing said aloud, and the sides of the window (Settings -> Accessibility). */
-window.Access = { again(node, within) {
+window.Access = { /* Said once, whatever part of the page is drawn anew meanwhile: a line put in together with its own region is mostly not heard. */
+say(text) {
+  const region = document.getElementById("page-status");
+  region.textContent = "";
+  clearTimeout(this.saying);
+  this.saying = setTimeout(() => { region.textContent = text; }, 60);
+}, again(node, within) {
   /* The same button drawn anew inside that part of the page, by its id or by what its data say. */
   const data = Object.entries(node.dataset).map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}="${CSS.escape(value)}"]`).join("");
-  const find = (own) => own ? [...within.querySelectorAll(node.localName + own)].find((other) => other.getClientRects().length > 0) || null : null;
+  const find = (own) => own ? [...within.querySelectorAll(node.localName + own)].find((other) => other.getClientRects().length > 0 && other.checkVisibility()) || null : null;
   return find(node.id && "#" + CSS.escape(node.id)) || find(data);
 }, create(host) {
   "use strict";
   const { t, icon, roles } = host;
   const $ = (selector) => document.querySelector(selector);
   const shell = $(".app-shell"), root = $("#modal-root"), prompt = $("#prompt");
-  const there = (node) => !!node?.isConnected && node.getClientRects().length > 0;
+  const there = (node) => !!node?.isConnected && node.getClientRects().length > 0 && node.checkVisibility();  // what a closed disclosure holds has its boxes too
 
   /* Windows ------------------------------------------------------------------------------------------------------- */
   const WINDOWS = "#modal-root > *, body > .modal-overlay", OVER = "#modal-root, body > .modal-overlay, body > dialog, #popover, .inline-select-menu";
@@ -20,11 +26,13 @@ window.Access = { again(node, within) {
   let opened = null;  // what the open window was opened from: {node, mouse}
   let asked = null;   // where in the window the user was when it asked something: {node}
   let place = null;   // which of the buttons that do the same it was: {alike, at}
+  let waits = null;   // the button that is out of use while what it began goes on
   const alike = (node) => (node.dataset.action ? `${node.localName}[data-action="${CSS.escape(node.dataset.action)}"]` : "");
   document.addEventListener("focusin", ({ target }) => {
     if (!target.closest(OVER)) last = target;
     else if (!target.closest("#popover, .inline-select-menu, .settings-confirm")) {
       within = target;
+      waits = null;
       const of = alike(target), window_ = of && target.closest(WINDOWS);
       place = window_ ? { of, at: [...window_.querySelectorAll(of)].indexOf(target) } : null;
     }
@@ -55,17 +63,34 @@ window.Access = { again(node, within) {
     const back = toPrompt || (from.mouse && mouse) || !from.node ? null : there(from.node) ? from.node : window.Access.again(from.node, shell);  // the list it stood in may have been drawn anew
     (there(back) ? back : prompt).focus({ preventScroll: true });
   }
-  /* A window drew a part of itself anew, and what had the focus went with it: the focus is on the same button again, on
-     the one that took its place in a list, or at least in the window. */
+  /* Where the nearest part of the page around it sends the focus once it is gone (the first of these places that is there):
+     data-then on a form, back to what opened it; data-last on a list, when nothing is left in it. */
+  const sent = (node, name, window_) => (node.closest("[data-then], [data-last]")?.dataset[name] || "").split("|").map((where) => where && window_.querySelector(where)).find(there);
+  /* A window drew a part of itself anew, and what had the focus went with it: the focus is on the same button again, where
+     the part that is gone sends it, on the button that took its place in a list, or at least in the window. */
   function hold() {
     if (!opened || !within || within.isConnected || document.activeElement !== document.body || asked) return;
     const window_ = [...document.querySelectorAll(WINDOWS)].pop();
     if (!window_) return;
     const near = place && [...window_.querySelectorAll(place.of)].filter(there), page = window_.querySelector('[role="tabpanel"], .modal') || window_;
-    const next = window.Access.again(within, window_) || near?.[Math.min(place.at, near.length - 1)] || page;
+    // A field put in focus for whoever uses the mouse would only be framed for nothing.
+    const led = (name) => { const one = sent(within, name, window_); return mouse && one?.matches("input, textarea") ? null : one; };
+    const next = window.Access.again(within, window_) || led("then") || near?.[Math.min(place.at, near.length - 1)] || led("last") || page;
     if (next === page) page.tabIndex = -1;
+    if (next.disabled) waits = next;
     next.focus({ preventScroll: true });
   }
+  /* A button is out of use while it asks a server, and the browser takes the focus from it: it has it back once it works again,
+     unless the user has gone on. */
+  function back({ target }) {
+    if (target.disabled) waits = target === within && [target, document.body].includes(document.activeElement) ? target : waits;
+    else if (target === waits) {
+      waits = null;
+      if (document.activeElement === document.body) target.focus({ preventScroll: true });
+    }
+  }
+  /* Where the user is in the window though nothing has the focus: Tab goes on from there, not from the window's beginning. */
+  const held = () => { const window_ = [...document.querySelectorAll(WINDOWS)].pop(); return !within || !window_ ? null : there(within) ? within : window.Access.again(within, window_); };
   let soon = 0;
   /* The words beside a field are its name, also where the markup does not tie them to it. */
   let names = 0;
@@ -77,13 +102,15 @@ window.Access = { again(node, within) {
       field.setAttribute("aria-labelledby", label.id);
     }
   }
-  const watch = new MutationObserver(() => {
+  const watch = new MutationObserver((records) => {
+    for (const record of records) if (record.type === "attributes") back(record);
+    if (records.every((record) => record.type === "attributes")) return;
     follow();
     name();
     hold();
     soon ||= requestAnimationFrame(() => { soon = 0; roles.belong(root); });
   });
-  watch.observe(root, { childList: true, subtree: true });
+  watch.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
   watch.observe(document.body, { childList: true });
 
   /* The side panel's edge ------------------------------------------------------------------------------------------ */
@@ -208,5 +235,5 @@ window.Access = { again(node, within) {
     box.checked = over === Object.keys(USUAL).length;
     box.indeterminate = over > 0 && !box.checked;
   }
-  return { follow, listen, sides, side, turned, choices, mark, SIDES: Object.keys(USUAL) };
+  return { follow, held, listen, sides, side, turned, choices, mark, SIDES: Object.keys(USUAL) };
 } };

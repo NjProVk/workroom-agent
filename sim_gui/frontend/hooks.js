@@ -44,7 +44,7 @@ window.HooksPage = (function hooksPage() {
       return `<p class="settings-description">${escape(t("hooksDescription"))}</p>` +
         `<p class="hook-note">${icon("info")}<span>${escape(t("hooksNotWebhooks"))} <button class="link-button" data-action="settings-tab" data-tab="webhooks">${escape(t("hooksOpenWebhooks"))}</button></span></p>` +
         toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") + (list.length ? offNote("hooks_enabled") : "") +
-        (list.length ? `<div class="hook-list">${list.map(card).join("")}</div>` : "") +
+        (list.length ? `<div class="hook-list" data-last='[data-action="hook-add"]'>${list.map(card).join("")}</div>` : "") +
         `<div class="hook-add"><button class="btn${list.length ? "" : " primary"}" data-action="hook-add">${icon("plus")}${escape(t("hookAdd"))}</button><span>${escape(t("hookReady"))}</span>` +
         READY.map(([key, command], number) => `<button class="btn hook-ready" data-action="hook-ready" data-number="${number}"><span>${escape(t(key))}</span><code>${escape(command.split(/ 1>&2/)[0])}</code></button>`).join("") + `</div>` +
         `<details class="hook-help"><summary>${escape(t("hookProtocolTitle"))}</summary><button class="btn" data-action="hook-copy">${icon("copy")}${escape(t("themeDocsCopy"))}</button><pre>${escape(t("hookProtocol"))}</pre></details>`;
@@ -52,7 +52,7 @@ window.HooksPage = (function hooksPage() {
     function card(row, index) {
       const at = `data-index="${index}"`, id = `hook-${index}`;
       const option = (value, label) => `<option value="${value}"${value === row.event ? " selected" : ""}>${escape(t(label))}</option>`;
-      return `<section class="hook-row${row.enabled === false ? " off" : ""}" data-hook-row="${index}">` +
+      return `<section class="hook-row${row.enabled === false ? " off" : ""}" data-hook-row="${index}" role="group" aria-label="${escape(`${index + 1}. ${row.command || t("hookCommand")}`)}">` +
         `<div class="setting-field"><label for="${id}-event">${escape(t("hookEvent"))}</label><select id="${id}-event" data-tool-hook="event" ${at}>${option("pre_tool_use", "hookBefore")}${option("post_tool_use", "hookAfter")}</select></div>` +
         `<div class="setting-field hook-which">${which(row, index)}</div>` +
         `<div class="setting-field hook-what"><label for="${id}-command">${escape(t("hookCommand"))}</label><div class="hook-command"><input id="${id}-command" class="mono" data-tool-hook="command" ${at} value="${escape(row.command || "")}" placeholder="python .agent/hooks/check.py" spellcheck="false">` +
@@ -66,13 +66,13 @@ window.HooksPage = (function hooksPage() {
     function which(row, index) {
       const mine = look(row), at = `data-index="${index}"`;
       if (mine.rule)
-        return `<label for="hook-${index}-match">${escape(t("hookMatch"))}</label><input id="hook-${index}-match" class="mono" data-tool-hook="match" ${at} value="${escape(row.match || "")}" placeholder="write_file|edit_file" spellcheck="false">` +
-          `<small class="hook-fits">${fitting(row)}</small><button class="link-button" data-action="hook-rule" ${at}>${escape(t("hookFromList"))}</button>`;
+        return `<label for="hook-${index}-match">${escape(t("hookMatch"))}</label><input id="hook-${index}-match" class="mono" data-tool-hook="match" ${at} value="${escape(row.match || "")}" placeholder="write_file|edit_file" spellcheck="false" aria-describedby="hook-${index}-fits"${fits(row.match || ".*") ? "" : ' aria-invalid="true"'}>` +
+          `<small class="hook-fits" id="hook-${index}-fits">${fitting(row)}</small><button class="link-button" data-action="hook-rule" ${at}>${escape(t("hookFromList"))}</button>`;
       return `<span class="hook-label" id="hook-${index}-tools">${escape(t("hookTools"))}</span><div class="hook-chips" role="group" aria-labelledby="hook-${index}-tools">${chips(row, index)}</div>` + (mine.open ? picker(row, index) : "");
     }
     function chips(row, index) {
       const mine = chosen(row), names = new Set(known()), at = `data-index="${index}"`;
-      return (mine.length ? mine.map((name) => `<span class="hook-chip${names.size && !names.has(name) ? " gone" : ""}"${names.size && !names.has(name) ? ` title="${escape(t("hookToolGone"))}"` : ""}>${named(name)}` +
+      return (mine.length ? mine.map((name) => `<span class="hook-chip${names.size && !names.has(name) ? " gone" : ""}"${names.size && !names.has(name) ? ` title="${escape(t("hookToolGone"))}"` : ""}>${named(name)}${names.size && !names.has(name) ? `<span class="sr-only">${escape(t("hookToolGone"))}</span>` : ""}` +
         `<button type="button" data-action="hook-drop" ${at} data-name="${escape(name)}" title="${escape(t("hookToolDrop"))}" aria-label="${escape(`${t("hookToolDrop")}: ${name}`)}">${icon("close")}</button></span>`).join("")
         : `<span class="hook-any">${escape(t("hookAnyTool"))}</span>`) +
         `<button class="btn" data-action="hook-pick" ${at} aria-expanded="${look(row).open}">${icon(look(row).open ? "check" : "plus")}${escape(t(look(row).open ? "hookPickDone" : "hookPick"))}</button>`;
@@ -93,12 +93,13 @@ window.HooksPage = (function hooksPage() {
       if (!known().length) return "";
       return found.length ? escape(t("hookRuleFits")) + " " + found.slice(0, 6).map((name) => `<code>${escape(name)}</code>`).join(", ") + (found.length > 6 ? ` +${found.length - 6}` : "") : escape(t("hookRuleNone"));
     }
+    const TRIED = { goes: "hookTryGoes", denied: "hookTryDenied", ask: "hookTryAsk", changed: "hookTryChanged", quiet: "hookTryQuiet", told: "hookTryTold", failed: "hookTryFailed" };
+    const outcome = (said) => [t(TRIED[said.kind]), (said.text || "").slice(0, 300)].filter(Boolean).join(" ");
     /* What came of trying it, in plain words. */
     function tried(row) {
       const said = look(row).tried;
       if (!said) return "";
-      const words = { goes: "hookTryGoes", denied: "hookTryDenied", ask: "hookTryAsk", changed: "hookTryChanged", quiet: "hookTryQuiet", told: "hookTryTold", failed: "hookTryFailed" };
-      return `<div class="hook-tried ${said.kind === "failed" ? "bad" : ""}" role="status">${icon(said.kind === "failed" ? "alert" : "check")}<div><strong>${escape(t(words[said.kind]))}</strong>` +
+      return `<div class="hook-tried ${said.kind === "failed" ? "bad" : ""}">${icon(said.kind === "failed" ? "alert" : "check")}<div><strong>${escape(t(TRIED[said.kind]))}</strong>` +
         (said.text ? `<pre>${escape(said.text)}</pre>` : "") + `<small>${escape(t("hookTried").replace("{tool}", said.tool).replace("{seconds}", said.seconds.toLocaleString(state.settings.language || "en")))}</small></div></div>`;
     }
 
@@ -138,6 +139,8 @@ window.HooksPage = (function hooksPage() {
       if (target.dataset.toolHook === "match" && row) {
         row.match = target.value;
         target.parentElement.querySelector(".hook-fits").innerHTML = fitting(row);
+        if (fits(row.match || ".*")) target.removeAttribute("aria-invalid");
+        else target.setAttribute("aria-invalid", "true");
         return true;
       }
       return false;
@@ -167,11 +170,15 @@ window.HooksPage = (function hooksPage() {
           return true;
         case "hook-pick":
           again(() => { look(row).open = !look(row).open; });
-          root().querySelector(`[data-hook-row="${index}"] [data-tool-hook="find"]`)?.focus();
+          root().querySelector(`[data-hook-row="${index}"] ${look(row).open ? '[data-tool-hook="find"]' : '[data-action="hook-pick"]'}`)?.focus({ preventScroll: !look(row).open });
           return true;
-        case "hook-drop":
+        case "hook-drop": {
+          const at = chosen(row).indexOf(data.name);
           choose(row, index, data.name, false);
+          const left = root().querySelectorAll(`[data-hook-row="${index}"] [data-action="hook-drop"]`);
+          (left[Math.min(at, left.length - 1)] || root().querySelector(`[data-hook-row="${index}"] [data-action="hook-pick"]`)).focus({ preventScroll: true });
           return true;
+        }
         case "hook-rule": {
           capture();
           // Back to the list: the tools the pattern fits stay chosen. One that fits none of them stays as it is:
@@ -206,13 +213,17 @@ window.HooksPage = (function hooksPage() {
             return true;
           }
           again(() => Object.assign(mine, { busy: true, tried: null }));
+          Access.say(t("setupChecking"));
           try {
             mine.tried = await rpc("hook_try", { ...projectArgs(), row: { event: row.event, command: row.command, timeout: row.timeout }, tool: (chosen(row)[0] || fits(row.match || ".*")?.[0] || "").replace(/^mcp__.+?__/, "") });
           } catch (error) {
             toast(error.message, true);
           }
           mine.busy = false;
-          if (root()?.querySelector("[data-hook-row]")) again();
+          if (root()?.querySelector("[data-hook-row]")) {
+            again();
+            if (mine.tried) Access.say(outcome(mine.tried));
+          }
           return true;
         }
         case "hook-copy":

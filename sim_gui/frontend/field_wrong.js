@@ -3,12 +3,16 @@
 window.FieldWrong = (function fieldWrong() {
   "use strict";
   const NOTE = "field-wrong";
+  // A select has the app's own list drawn over it, and that is what gets the focus.
+  const shownAs = (field) => field.closest(".inline-select")?.querySelector(".inline-select-trigger") || field;
   function clear(root = document) {
     for (const note of root.querySelectorAll("." + NOTE)) note.remove();
     for (const field of root.querySelectorAll("[data-field-wrong]")) {
       delete field.dataset.fieldWrong;
-      field.removeAttribute("aria-invalid");
-      field.removeAttribute("aria-describedby");
+      for (const one of [field, shownAs(field)]) {
+        one.removeAttribute("aria-invalid");
+        if (one.getAttribute("aria-describedby") === NOTE) one.removeAttribute("aria-describedby");
+      }
     }
   }
   /* field: an input, a list or a whole card (what is wrong is then said at its end). */
@@ -21,8 +25,10 @@ window.FieldWrong = (function fieldWrong() {
     field.dataset.fieldWrong = "";
     if (!typed) field.append(note);
     else {
-      field.setAttribute("aria-invalid", "true");
-      field.setAttribute("aria-describedby", NOTE);
+      for (const one of [field, shownAs(field)]) {
+        one.setAttribute("aria-invalid", "true");
+        one.setAttribute("aria-describedby", NOTE);
+      }
       // Under the whole line of the field: its button or the list drawn over a select belong to it.
       const frame = field.closest(".setting-field, .setting-toggle, .secret-form, form, details, section");
       let line = field.closest("label") || field;
@@ -32,7 +38,7 @@ window.FieldWrong = (function fieldWrong() {
       field.addEventListener("input", gone, { once: true });
       field.addEventListener("change", gone, { once: true });
     }
-    const seen = field.closest(".inline-select")?.querySelector(".inline-select-trigger") || field;
+    const seen = shownAs(field);
     seen.scrollIntoView({ block: "center" });
     if (typed) seen.focus({ preventScroll: true });
   }

@@ -224,3 +224,8 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
   .tl-tick.first { transform: translate(calc(-8px * var(--way)), -50%); }
   .tl-time { padding-inline-end: 0; }
 }
+/* The system's own colours: it takes grounds away, and here they are the picture. */
+@media (forced-colors: active) {
+  i[class*="k-"], .tl-columns i, .tl-now { forced-color-adjust: none; }
+  .tl .tl-turn[aria-current], .tl button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

@@ -54,21 +54,21 @@ window.McpForm = (function mcpForm() {
     const input = (id, value, hint) => `<input id="${id}" value="${escape(value)}" placeholder="${escape(hint)}" autocomplete="off" spellcheck="false">`;
     function pairs(kind, label, help, hint) {
       const raw = draft.raw[kind], at = `data-kind="${kind}"`;
-      const line = (row, number) => `<div class="mcp-pair"><input id="mcp-${kind}-${number}" data-pair="name" ${at} data-number="${number}" value="${escape(row.name)}" placeholder="${escape(hint)}" aria-label="${escape(t("mcpPairName"))}" autocomplete="off" spellcheck="false">` +
-        `<input type="${row.shown ? "text" : "password"}" data-pair="value" ${at} data-number="${number}" value="${escape(row.value)}" placeholder="${escape(t(row.kept ? "mcpPairKept" : "mcpPairValue"))}" aria-label="${escape(t("mcpPairValue"))}" autocomplete="new-password" spellcheck="false">` +
-        button("mcp-pair-show", "eye", row.shown ? "mcpPairHide" : "mcpPairShow", number, kind) + button("mcp-pair-remove", "trash", "mcpPairRemove", number, kind) + `</div>`;
+      const line = (row, number) => `<div class="mcp-pair"><input id="mcp-${kind}-${number}" data-pair="name" ${at} data-number="${number}" value="${escape(row.name)}" placeholder="${escape(hint)}" aria-label="${escape(`${t("mcpPairName")} ${number + 1}`)}" autocomplete="off" spellcheck="false">` +
+        `<input type="${row.shown ? "text" : "password"}" data-pair="value" ${at} data-number="${number}" value="${escape(row.value)}" placeholder="${escape(t(row.kept ? "mcpPairKept" : "mcpPairValue"))}" aria-label="${escape(`${t("mcpPairValue")}: ${row.name || number + 1}`)}" autocomplete="new-password" spellcheck="false">` +
+        button("mcp-pair-show", "eye", row.shown ? "mcpPairHide" : "mcpPairShow", number, kind, row.name) + button("mcp-pair-remove", "trash", "mcpPairRemove", number, kind, row.name) + `</div>`;
       return `<div class="setting-field" role="group" aria-labelledby="mcp-${kind}-label"><span class="hook-label" id="mcp-${kind}-label">${escape(t(label))}</span>` +
         (raw === null
-          ? `<div class="mcp-pairs">${draft[kind].map(line).join("")}</div><div class="mcp-pairs-more"><button class="btn" data-action="mcp-pair-add" ${at}>${icon("plus")}${escape(t("mcpPairAdd"))}</button>`
+          ? `<div class="mcp-pairs" data-last='[data-action="mcp-pair-add"][data-kind="${kind}"]'>${draft[kind].map(line).join("")}</div><div class="mcp-pairs-more"><button class="btn" data-action="mcp-pair-add" ${at}>${icon("plus")}${escape(t("mcpPairAdd"))}</button>`
           : `<textarea id="mcp-${kind}" aria-labelledby="mcp-${kind}-label" spellcheck="false">${escape(raw)}</textarea><div class="mcp-pairs-more">`) +
         `<button class="link-button" data-action="mcp-pairs-raw" ${at}>${escape(t(raw === null ? "mcpPairsRaw" : "mcpPairsRows"))}</button></div><small>${escape(t(help))}</small></div>`;
     }
-    const button = (action, ic, label, number, kind) => `<button type="button" class="icon-button small" data-action="${action}" data-kind="${kind}" data-number="${number}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+    const button = (action, ic, label, number, kind, of) => `<button type="button" class="icon-button small" data-action="${action}" data-kind="${kind}" data-number="${number}" title="${escape(t(label))}" aria-label="${escape(`${t(label)}: ${of || number + 1}`)}">${icon(ic)}</button>`;
 
     function markup() {
       const local = draft.transport === "stdio";
       const option = (value, label) => `<option value="${value}"${draft.transport === value ? " selected" : ""}>${escape(t(label))}</option>`;
-      return `<details class="settings-disclosure settings-add primary" id="mcp-config-editor" data-keep="editor"${draft.open ? " open" : ""}><summary>${icon(draft.editing ? "edit" : "plus")}${escape(draft.editing ? t("mcpEditing").replace("{name}", draft.editing) : t("mcpAdd"))}</summary>` +
+      return `<details class="settings-disclosure settings-add primary" id="mcp-config-editor" data-keep="editor" data-then="${escape(`[data-action="mcp-edit"][data-name="${CSS.escape(draft.editing)}"]|#mcp-config-editor > summary`)}"${draft.open ? " open" : ""}><summary>${icon(draft.editing ? "edit" : "plus")}${escape(draft.editing ? t("mcpEditing").replace("{name}", draft.editing) : t("mcpAdd"))}</summary>` +
         field("mcp-name", "mcpName", input("mcp-name", draft.name, "github"), "mcpNameHelp") +
         field("mcp-transport", "mcpTransport", `<select id="mcp-transport">${option("stdio", "mcpTransport_stdio")}${option("streamable_http", "mcpTransport_http")}${option("sse", "mcpTransport_sse")}</select>`) +
         `<div id="mcp-stdio"${local ? "" : " hidden"}>${field("mcp-command", "mcpCommand", input("mcp-command", draft.command, "npx"))}` +
