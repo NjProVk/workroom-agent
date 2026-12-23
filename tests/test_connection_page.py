@@ -38,6 +38,7 @@ def test_a_model_is_chosen_from_the_servers_list(page):  # noqa: F811
     model, rows = page.locator('#setting-model'), page.locator('.model-menu [data-model-name]')
     page.locator('[data-model-field="main"] [data-model-show]').click()
     expect(rows).to_have_count(3)  # every one, whatever the field holds
+    expect(rows.last).to_be_in_viewport(ratio=1)
     expect(model).to_be_focused()
     model.fill("qwen")
     expect(rows).to_have_text(["qwen3-coder", "qwen3-vl"])
@@ -132,3 +133,37 @@ def test_a_key_goes_only_to_the_server_it_was_saved_for(monkeypatch):
                          ("https://main.example/v1", "a"), ("https://main.example/v1", "gone")):
         bridge.Bridge.setup_check(desk, "1", {"url": url, "saved_key": True, "profile": profile})
     assert [key for _url, key in asked] == ["main-key", "", "other-key", "", ""]
+
+
+def test_the_microphone_and_the_voice_are_tried_before_saving(page):  # noqa: F811
+    page.evaluate("""() => { Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: async () => new AudioContext().createMediaStreamDestination().stream } }); }""")
+    open_tab(page, "voice")
+    button, said = page.locator('#voice-check'), page.locator('#voice-check-result')
+    page.locator('#setting-voice_url').fill("http://127.0.0.1:9999/inference")
+    button.click()
+    expect(said).to_contain_text("Говори")
+    expect(button).to_contain_text("Готово")
+    page.wait_for_timeout(900)
+    button.click()
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'voice_transcribe')")
+    assert calls(page, "voice_transcribe")[-1]["try"]["voice_url"] == "http://127.0.0.1:9999/inference"
+    expect(button).to_contain_text("Проверить микрофон")
+    expect(page.locator('#voice-check-result.ok')).to_contain_text("Услышал")
+    page.locator('#setting-speech_engine').select_option("server")
+    page.locator('#setting-speech_voice').fill("af_heart")
+    page.locator('#speech-check').click()
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'speech_synthesize')")
+    tried = calls(page, "speech_synthesize")[-1]
+    assert tried["try"]["speech_voice"] == "af_heart" and tried["text"]
+    assert not calls(page, "save_settings")
+
+
+def test_what_is_tried_stays_with_the_voice():
+    from types import SimpleNamespace
+
+    from sim_gui.bridge import Bridge
+    desk = SimpleNamespace(settings=SimpleNamespace(values={"voice_enabled": False, "voice_url": "a", "proxies": [1]}))
+    assert Bridge.voice_values(desk, {}, "voice_") is desk.settings.values
+    tried = Bridge.voice_values(desk, {"try": {"voice_url": "b", "proxies": []}}, "voice_")
+    assert tried == {"voice_enabled": True, "voice_url": "b", "proxies": [1]}

@@ -69,6 +69,7 @@ window.ModelField = (function modelField() {
       input.setAttribute("aria-expanded", "true");
       input.setAttribute("aria-controls", menu.id);
       open = { key, at: -1 };
+      menu.scrollIntoView({ block: "nearest" });
       menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
     }
     function pick(key, name) {
