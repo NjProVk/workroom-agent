@@ -6,8 +6,23 @@
 window.ProxiesPage = (function proxiesPage() {
   "use strict";
   const USES = ["http", "browser", "console"];
+  // Which field a refusal is about (services/proxies.py).
+  const ABOUT = { proxyBadName: "name", proxyNameTaken: "name", proxyBadKind: "kind", proxyBadHost: "host", proxyCircle: "host", proxyBadPort: "port" };
 
-  return { create(host) {
+  /* A proxy as its provider gives it, in parts: kind://login:password@host:port, host:port:login:password or
+     host:port. null: not one. */
+  function parse(text) {
+    const value = String(text || "").trim(), plain = value.match(/^([^\s:@/]+):(\d+):([^:\s]+):(\S+)$/);
+    if (plain) return { kind: "http", host: plain[1], port: plain[2], username: plain[3], password: plain[4] };
+    const parts = value.match(/^(?:([a-z][a-z0-9]*):\/\/)?(?:([^\s:@/]*)(?::([^\s/]*))?@)?(\[[^\]]+\]|[^\s:@/]+):(\d+)\/?$/i);
+    if (!parts) return null;
+    const scheme = (parts[1] || "http").toLowerCase(), kind = { socks5h: "socks5", socks: "socks5" }[scheme] || scheme;
+    if (!["http", "https", "socks5"].includes(kind)) return null;
+    const plainly = (part) => { try { return decodeURIComponent(part || ""); } catch { return part || ""; } };
+    return { kind, host: parts[4].replace(/^\[|\]$/g, ""), port: parts[5], username: plainly(parts[2]), password: plainly(parts[3]) };
+  }
+
+  return { parse, create(host) {
     const { state, rpc, t, escape, icon, toast, ask } = host;
     const view = { editing: null, checks: {}, error: "" };
     const rows = () => state.settings.proxies || [];
@@ -77,7 +92,10 @@ window.ProxiesPage = (function proxiesPage() {
         `<div id="proxy-form-result" class="connection-result${view.error ? " error" : ""}">${escape(view.error)}</div></div>`;
     }
     function fresh() {
-      return { id: "", name: "", kind: "socks5", host: "", port: "", username: "", note: "", defaults: [], has_login: false };
+      const taken = new Set(rows().map((entry) => entry.name));
+      let number = 1;
+      while (taken.has("proxy-" + number)) number++;
+      return { id: "", name: "proxy-" + number, kind: "socks5", host: "", port: "", username: "", note: "", defaults: [], has_login: false };
     }
     function read() {
       const value = (name) => document.querySelector(`[data-proxy="${name}"]`);
@@ -93,8 +111,26 @@ window.ProxiesPage = (function proxiesPage() {
       };
     }
 
+    /* A line pasted whole goes into the fields it is made of, and its own is empty again: what is saved is
+       what the fields show. */
+    function spread(input) {
+      const parts = parse(input.value);
+      if (!parts) return;
+      input.value = "";
+      for (const [name, value] of Object.entries(parts)) {
+        const field = document.querySelector(`[data-proxy="${name}"]`);
+        field.value = value;
+        if (name === "kind") InlineSelect.refresh(field);
+      }
+      input.closest(".setting-field").querySelector("small").textContent = t("proxyPasted");
+    }
+    document.addEventListener("paste", (event) => {
+      if (event.target.id === "proxy-paste") setTimeout(() => spread(event.target));
+    });
+
     /* A row's switch: the proxy off or back on at once. */
     async function changed(target) {
+      if (target?.id === "proxy-paste") spread(target);
       const id = target?.dataset?.proxySwitch;
       if (!id) return false;
       target.disabled = true;
@@ -138,7 +174,12 @@ window.ProxiesPage = (function proxiesPage() {
             toast(t("proxySaved"));
           } catch (error) {
             view.editing = { ...view.editing, ...args.proxy, username: args.username };
-            view.error = t(error.message) === error.message ? error.message : t(error.message);
+            const text = t(error.message), about = ABOUT[error.message];
+            if (about) {
+              FieldNote.wrong(document.querySelector(`[data-proxy="${about}"]`), text);
+              return true;
+            }
+            view.error = text;
           }
           draw();
           return true;

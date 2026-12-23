@@ -343,7 +343,7 @@ def test_voice_input_shows_its_button_and_makes_a_16k_recording(page):  # noqa: 
     expect(page.locator('#voice-button')).to_be_visible()
     # No server yet: the button says where to set it.
     page.locator('#voice-button').click()
-    expect(page.locator('.toast').last).to_contain_text('Голосовой ввод')
+    expect(page.locator('.toast').last).to_contain_text('Настройках → Голос')
     header = page.evaluate("""() => {
       const samples = VoiceInput.resample([new Float32Array(48000).fill(0.5)], 48000);
       const bytes = VoiceInput.wav(samples, 16000);

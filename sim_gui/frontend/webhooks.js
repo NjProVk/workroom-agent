@@ -5,8 +5,9 @@
    once, when it is made; the app keeps only its encrypted copy. */
 window.WebhooksPage = (function webhooksPage() {
   "use strict";
+  const HERE = "127.0.0.1", EVERYWHERE = "0.0.0.0";
   return { create(host) {
-    const { rpc, t, escape, icon, toast, ask } = host;
+    const { state, rpc, t, escape, icon, toast, ask, modelField } = host;
     const view = { data: null, loading: false, error: "", editing: null, token: null };
 
     function page(indexing) {
@@ -55,9 +56,13 @@ window.WebhooksPage = (function webhooksPage() {
       const status = data.running
         ? `<div class="connection-result ok">${escape(t("webhooksListening").replace("{url}", data.base_url))}</div>`
         : data.error ? `<div class="connection-result error">${escape(data.error)}</div>` : "";
+      const address = data.host || HERE, place = [HERE, EVERYWHERE].includes(address) ? address : "";
+      const places = [[HERE, t("webhooksHostHere")], [EVERYWHERE, t("devicesListenAll")], ["", t("webhooksHostOther")]];
       return `<div class="channel-editor">` +
         flag('data-hook-server="enabled"', t("webhooksEnabled"), data.enabled) +
-        `<div class="webhook-grid"><div class="setting-field"><label for="webhooks-host">${escape(t("webhooksHost"))}</label><input id="webhooks-host" data-hook-server="host" value="${escape(data.host || "127.0.0.1")}"><small>${escape(t("webhooksHostHelp"))}</small></div>` +
+        `<div class="webhook-grid"><div class="setting-field"><label for="webhooks-place">${escape(t("webhooksHost"))}</label><select id="webhooks-place" data-hook-place>` +
+        places.map(([value, label]) => `<option value="${value}"${value === place ? " selected" : ""}>${escape(label)}</option>`).join("") + `</select>` +
+        `<input id="webhooks-host" data-hook-server="host" value="${escape(address)}" aria-label="${escape(t("webhooksHostOther"))}" spellcheck="false"${place ? " hidden" : ""}><small>${escape(t("webhooksHostHelp"))}</small></div>` +
         `<div class="setting-field"><label for="webhooks-port">${escape(t("webhooksPort"))}</label><input id="webhooks-port" type="number" data-hook-server="port" value="${escape(data.port || 8787)}"></div></div>` +
         `<div class="setting-field"><label for="webhooks-public">${escape(t("webhooksPublicUrl"))}</label><input id="webhooks-public" data-hook-server="public_url" value="${escape(data.public_url || "")}" placeholder="https://agent.example.com"><small>${escape(t("webhooksPublicUrlHelp"))}</small></div>` +
         `<div class="channel-actions"><button class="btn" data-action="webhooks-apply">${escape(t("webhooksApply"))}</button></div>${status}</div>`;
@@ -93,6 +98,29 @@ window.WebhooksPage = (function webhooksPage() {
         `<button class="btn" data-action="webhook-token-hide">${escape(t("close"))}</button></div></div>`;
     }
 
+    /* Whether calls are taken, at once; the address and the port as they stand in the fields. */
+    async function configure(enabled) {
+      const field = (name) => document.querySelector(`#webhooks-root [data-hook-server="${name}"]`);
+      view.data = await rpc("webhooks_configure", { enabled, host: field("host").value.trim(), port: Number(field("port").value), public_url: field("public_url").value });
+      draw();
+    }
+    async function changed(target) {
+      if (target?.matches?.("[data-hook-place]")) {
+        const input = document.getElementById("webhooks-host");
+        input.hidden = !!target.value;
+        input.value = target.value;
+        if (!target.value) input.focus();
+      } else if (target?.dataset?.hookServer === "enabled") {
+        target.disabled = true;
+        try {
+          await configure(target.checked);
+        } catch (error) {
+          Object.assign(target, { disabled: false, checked: !target.checked });
+          toast(error.message, true);
+        }
+      }
+    }
+
     const MODES = ["acceptEdits", "bypassPermissions", "default", "plan"];
     function editor(draft) {
       const select = (name, options, value) => `<select data-hook="${name}" id="hook-${name}">` +
@@ -108,8 +136,10 @@ window.WebhooksPage = (function webhooksPage() {
         `<div class="setting-field webhook-agent-only"><label for="hook-project">${escape(t("webhookFolder"))}</label><div class="webhook-folder"><input id="hook-project" data-hook="project" value="${escape(draft.project)}" spellcheck="false">` +
         `<button class="btn" data-action="webhook-folder">${icon("folder")}${escape(t("webhookChoose"))}</button></div><small>${escape(t("webhookFolderHelp"))}</small></div>` +
         `<div class="setting-field"><label for="hook-instructions">${escape(t("webhookInstructions"))}</label><textarea id="hook-instructions" data-hook="instructions" rows="7" spellcheck="false" placeholder="${escape(t("webhookInstructionsPlaceholder"))}">${escape(draft.instructions)}</textarea><small>${escape(t("webhookInstructionsHelp"))}</small></div>` +
-        `<div class="webhook-agent-only"><div class="webhook-grid"><div class="setting-field"><label for="hook-permission_mode">${escape(t("webhookPermission"))}</label>${select("permission_mode", MODES.map((mode) => [mode, t("webhookMode_" + mode)]), draft.permission_mode)}</div>` +
-        `<div class="setting-field"><label for="hook-model">${escape(t("webhookModel"))}</label><input id="hook-model" data-hook="model" value="${escape(draft.model)}" placeholder="${escape(t("webhookModelPlaceholder"))}"></div></div>` +
+        `<div class="webhook-agent-only"><div class="webhook-grid halves"><div class="setting-field"><label for="hook-permission_mode">${escape(t("webhookPermission"))}</label>${select("permission_mode", MODES.map((mode) => [mode, t("webhookMode_" + mode)]), draft.permission_mode)}</div>` +
+        // A call works on the app's own server, so its models are the ones to choose from.
+        modelField.markup("webhook", { id: "hook-model", attributes: 'data-hook="model"', value: draft.model, label: escape(t("webhookModel")), fill: false,
+          placeholder: t("webhookModelPlaceholder"), source: () => ({ url: state.settings.ollama_host || "", key: "", saved_key: true }) }) + `</div>` +
         `<h4 class="settings-subheading">${icon("check")}${escape(t("webhookAfter"))}</h4>` +
         `<div class="setting-field"><label for="hook-git">${escape(t("webhookGit"))}</label>${select("git", [["none", t("webhookGit_none")], ["commit", t("webhookGit_commit")], ["push", t("webhookGit_push")]], draft.git)}</div>` +
         `<div class="setting-field"><label for="hook-after_command">${escape(t("webhookCommand"))}</label><input id="hook-after_command" data-hook="after_command" value="${escape(draft.after_command)}" spellcheck="false" placeholder="python parser.py --once"><small>${escape(t("webhookCommandHelp"))}</small></div>` +
@@ -139,15 +169,12 @@ window.WebhooksPage = (function webhooksPage() {
       const root = document.getElementById("webhooks-root");
       switch (action) {
         case "webhooks-apply": {
-          const field = (name) => root.querySelector(`[data-hook-server="${name}"]`);
           try {
-            view.data = await rpc("webhooks_configure", { enabled: field("enabled").checked, host: field("host").value,
-              port: Number(field("port").value), public_url: field("public_url").value });
+            await configure(root.querySelector('[data-hook-server="enabled"]').checked);
           } catch (error) {
             toast(error.message, true);
-            return true;
           }
-          break;
+          return true;
         }
         case "webhook-add":
           view.editing = fresh();
@@ -207,6 +234,6 @@ window.WebhooksPage = (function webhooksPage() {
       return true;
     }
 
-    return { page, handle, reload: load };
+    return { page, handle, changed, reload: load };
   } };
 })();

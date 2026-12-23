@@ -1836,10 +1836,10 @@ class Bridge(QObject):
                 self.background(identifier, providers.model_names)
             elif method == "speech_synthesize":
                 from .services import speech
-                values, spoken = self.settings.values, str(args.get("text") or "")
+                values, spoken = self.voice_values(args, "speech_"), str(args.get("text") or "")
                 self.background(identifier, lambda: speech.synthesize(values, spoken))
             elif method == "voice_transcribe":
-                values = self.settings.values
+                values = self.voice_values(args, "voice_")
                 audio = str(args.get("audio") or "")
                 self.background(identifier, lambda: voice.transcribe(values, audio))
             elif method == "split_watch":
@@ -2206,14 +2206,7 @@ class Bridge(QObject):
             elif method == "models":
                 # This task receives the credential only in Python, never through the WebChannel.
                 options = dict(self.settings.values)
-                key = self.settings.api_key()
-                if not key:
-                    # Only configparser: a local "os" here would shadow the module's in all of
-                    # request() and break the branches above that read os.name.
-                    import configparser
-                    parser = configparser.ConfigParser(interpolation=None)
-                    parser.read(Path(options["engine_path"]) / "config.ini", encoding="utf-8")
-                    key = os.environ.get("AGENT_SIM_API_KEY") or parser.get("agent_sim", "api_key", fallback="")
+                key = self.main_key()
                 self.background(identifier, lambda: workspace.discover_models(options, key))
             # The first-run setup: known servers, the local ones that answer, a server checked
             # with the key typed for it (which goes no further than Python), the choices saved.
@@ -2260,11 +2253,7 @@ class Bridge(QObject):
             elif method == "setup_detect":
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":
-                url, key = str(args.get("url") or "").strip(), str(args.get("key") or "").strip()
-                # The stored key goes only to the server it was saved for, whatever address the page names.
-                if not key and args.get("saved_key") and providers.same_origin(url, self.settings.values.get("ollama_host")):
-                    key = self.settings.api_key()
-                self.background(identifier, lambda: providers.list_models(url, key))
+                self.setup_check(identifier, args)
             elif method == "setup_finish":
                 self.reply(identifier, self.finish_setup(args))
             elif method == "settings_export":
@@ -3330,6 +3319,36 @@ class Bridge(QObject):
         public = self.settings.public()
         self.notify("settings", public)
         return {**(result or {}), "proxies": public["proxies"]}
+
+    def setup_check(self, identifier, args):
+        """The models of the server at an address, with the key typed for it, else the saved one: the chat's own or,
+        with profile, that of one of the Other models. A saved key goes only to the server it was saved for, whatever
+        address the page names."""
+        url, key = str(args.get("url") or "").strip(), str(args.get("key") or "").strip()
+        if not key and args.get("saved_key"):
+            if profile := args.get("profile"):
+                stored = next((row for row in self.settings.values["external_agents"] if row.get("id") == profile), {})
+                if providers.same_origin(url, stored.get("host")):
+                    key = external_models.keys([stored]).get(str(stored["id"]), "")
+            elif providers.same_origin(url, self.settings.values.get("ollama_host")):
+                key = self.main_key()
+        self.background(identifier, lambda: providers.list_models(url, key))
+
+    def main_key(self):
+        """The chat's own server's key: the saved one, else the environment's or the engine's config.ini."""
+        if key := self.settings.api_key():
+            return key
+        import configparser
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(Path(self.settings.values["engine_path"]) / "config.ini", encoding="utf-8")
+        return os.environ.get("AGENT_SIM_API_KEY") or parser.get("agent_sim", "api_key", fallback="")
+
+    def voice_values(self, args, prefix):
+        """The settings of the voice, or those typed in Settings -> Voice and tried there before they are saved."""
+        tried = args.get("try")
+        if not isinstance(tried, dict):
+            return self.settings.values
+        return {**self.settings.values, **{key: value for key, value in tried.items() if str(key).startswith(prefix)}, prefix + "enabled": True}
 
     def proxy_save(self, args):
         """A proxy added or changed (Settings -> Proxies). A line pasted whole fills its parts; a

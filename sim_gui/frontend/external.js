@@ -13,7 +13,7 @@ window.ExternalModels = (function externalModels() {
     ollama: { name: "Ollama", host: "http://127.0.0.1:11434", api_provider: "ollama", access: "tools" },
   };
   return { create(host) {
-    const { state, rpc, t, escape, icon, renderSettings, picker, whatIf } = host;
+    const { state, rpc, t, escape, icon, renderSettings, picker, whatIf, modelField } = host;
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const results = {};
 
@@ -61,6 +61,14 @@ window.ExternalModels = (function externalModels() {
         openRouter: () => openRouter(own()) }, indexing, { model: drawn("model"), host: drawn("host"), provider: drawn("api_provider") });
     }
 
+    /* The model, from the list of the server typed above it. */
+    function modelOf(row, index) {
+      const own = () => profiles().find((item) => item.id === row.id) || {};
+      const typed = (name) => String(document.querySelector(`[data-ext="${name}"][data-index="${profiles().indexOf(own())}"]`)?.value ?? own()[name] ?? "").trim();
+      return modelField.markup("ext:" + row.id, { id: "ext-model-" + index, attributes: `data-ext="model" data-index="${index}"`, value: row.model, label: escape(t("model")),
+        source: () => ({ url: typed("host"), key: typed("api_key"), saved_key: !own().clear_key, profile: row.id }) });
+    }
+
     function card(row, index, indexing) {
       const result = results[row.id];
       const status = !result ? "" : result.pending
@@ -68,22 +76,19 @@ window.ExternalModels = (function externalModels() {
         : result.ok
           ? `${icon("check")}${escape(t("externalWorks"))} · ${escape(result.model)} · ${escape(String(result.seconds))} ${escape(t("secondsShort"))}${result.reply ? ` · «${escape(result.reply.slice(0, 40))}»` : ""}`
           : `${icon("close")}${escape(result.error || t("externalFailed"))}`;
-      const models = (result?.models || []).slice(0, 40);
       return `<section class="ext-card" data-ext-card="${escape(row.id)}">` +
         `<header>${icon("link")}<strong>${escape(row.name || t("externalUnnamed"))}</strong><span>${escape(row.model || "")}</span>` +
         `<button class="icon-button small" data-action="ext-remove" data-index="${index}" title="${escape(t("externalRemove"))}" aria-label="${escape(t("externalRemove"))}">${icon("trash")}</button></header>` +
         `<div class="field-pair">${input(index, "name", "externalName", row.name, 'maxlength="80"')}${select(index, "api_provider", "providerType", PROVIDERS.map(([key, name]) => [key, key === "auto" ? t("providerAuto") : name]), row.api_provider || "auto")}</div>` +
         input(index, "host", "baseUrl", row.host, 'placeholder="https://openrouter.ai/api/v1"') +
-        `<div class="field-pair">${input(index, "model", "modelId", row.model, 'list="ext-models-' + index + '"')}` +
+        `<div class="field-pair">${modelOf(row, index)}` +
         `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : cloudHost(row.host) ? "externalKeyNeeded" : "externalKeyOptional"))}"></div></div>` +
-        `<datalist id="ext-models-${index}">${models.map((name) => `<option value="${escape(name)}">`).join("")}</datalist>` +
         (openRouter(row) ? routingBlock(row, index, indexing) : cost(row, index, indexing)) +
         `<div class="field-pair">${select(index, "reasoning", "reasoning", [["default", t("externalReasoningDefault")], ["off", t("reasoningOff")], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], row.reasoning || "default")}` +
         select(index, "access", "externalModelAccess", [["none", t("externalAccessNone")], ["read", t("externalAccessRead")], ["tools", t("externalAccessTools")], ["all", t("externalAccessAll")]], row.access || "none") + `</div>` +
         `<div class="setting-field"><label for="ext-description-${index}">${escape(t("externalWhen"))}</label><textarea id="ext-description-${index}" data-ext="description" data-index="${index}" rows="2" maxlength="1200" placeholder="${escape(t("externalWhenPlaceholder"))}">${escape(row.description || "")}</textarea><small>${escape(t("externalWhenHelp"))}</small></div>` +
         (row.has_key ? `<span class="ext-clear"><input type="checkbox" data-ext="clear_key" data-index="${index}" ${row.clear_key ? "checked" : ""} aria-label="${escape(t("clearKey"))}"> ${escape(t("clearKey"))}</span>` : "") +
         `<div class="ext-test"><button class="btn" data-action="ext-test" data-index="${index}">${icon("refresh")}${escape(t("testConnection"))}</button><span class="ext-result ${result && !result.pending ? (result.ok ? "ok" : "error") : ""}">${status}</span></div>` +
-        (models.length > 1 ? `<div class="ext-models">${models.slice(0, 12).map((name) => `<button class="preset-chip small" data-action="ext-use-model" data-index="${index}" data-model="${escape(name)}">${escape(name)}</button>`).join("")}</div>` : "") +
         `</section>`;
     }
 
@@ -127,9 +132,6 @@ window.ExternalModels = (function externalModels() {
         }
         case "ext-remove":
           rows.splice(index, 1);
-          break;
-        case "ext-use-model":
-          rows[index].model = data.model;
           break;
         case "ext-test": {
           const row = rows[index];

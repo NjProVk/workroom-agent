@@ -765,7 +765,8 @@
           result = [{ id: "ollama", name: "Ollama", url: "http://127.0.0.1:11434/v1", provider: "ollama", local: true, models: ["qwen3:8b", "llama3.2"] }];
           break;
         case "setup_check":
-          result = args.key === "good-key" ? { ok: true, models: ["openai/gpt-oss-120b", "qwen/qwen3-coder"] }
+          result = window.__fixtureServerModels ? { ok: true, models: window.__fixtureServerModels }
+            : args.key === "good-key" ? { ok: true, models: ["openai/gpt-oss-120b", "qwen/qwen3-coder"] }
             : { ok: false, models: [], error: "the key was refused", status: 401 };
           break;
         case "setup_finish":

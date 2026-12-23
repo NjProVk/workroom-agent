@@ -151,7 +151,7 @@ window.WhatIf = (function whatIf() {
           group("wiCurrent", current ? [title(current)] : []) +
           group("wiProjects", projects.map((row) => option("project:" + row.project, `${basename(row.project)} (${row.chats})`))) +
           group("wiChats", list.filter((row) => row !== current).map(title)) + `</select>`;
-      const body = !picked || !list.length ? "" : !model ? says(t("orNoModel")) : place.openRouter() ? withCompanies(place, model) : withModel(place, model);
+      const body = !picked || !list.length ? "" : !model ? says(t("wiNoModel")) : place.openRouter() ? withCompanies(place, model) : withModel(place, model);
       return `<div class="wi-head"><div><strong>${escape(t("wiTitle"))}</strong><small>${escape(t("wiHelp"))}</small></div>${choice}</div>` +
         (body || (picked && place.main) ? `<div class="wi-body">${body}${picked && place.main ? compared() : ""}</div>` : "");
     }

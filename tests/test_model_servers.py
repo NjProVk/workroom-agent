@@ -471,7 +471,7 @@ def test_the_program_and_the_models_are_found_on_this_computer(page):  # noqa: F
     # A program typed that is not there: said so, with the one found to take instead.
     page.locator('[data-server-field="program"]').fill('C:\\nope\\strata.cmd')
     page.locator('[data-server-field="program"]').dispatch_event('change')
-    expect(page.locator('[data-server-program-note]')).to_contain_text('«C:\\nope\\strata.cmd» на этом компьютере не найден.')
+    expect(page.locator('[data-server-program-note]')).to_contain_text('«C:\\nope\\strata.cmd» на этом компьютере нет.')
     page.locator('[data-action="server-program"]').click()
     expect(page.locator('[data-server-field="program"]')).to_have_value(strata)
     # Model files Strata does not know: it says so, and the command names the files alone.

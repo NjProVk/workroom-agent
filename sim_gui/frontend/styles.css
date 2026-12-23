@@ -2991,6 +2991,84 @@ body.settings-resizing {
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
+/* A model's field: its server's list opens under it (model_field.js). */
+.model-field .field-with-button {
+  position: relative;
+}
+.model-field .btn,
+.server-more .field-with-button .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.model-field small[hidden] {
+  display: none;
+}
+.model-menu {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + 4px);
+  inset-inline: 0;
+  max-height: 300px;
+}
+.model-menu button {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.model-menu button.at {
+  background: var(--hover);
+}
+.model-menu small {
+  padding: 4px 10px 6px;
+}
+/* A mistake under the field it is about. */
+.setting-field small.field-wrong {
+  color: var(--danger);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.setting-field:has(> .field-wrong) > small:not(.field-wrong) {
+  display: none;
+}
+.setting-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.connection-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 18px;
+}
+.connection-check .connection-result {
+  flex: 1 1 260px;
+  margin: 0;
+}
+/* What few people need, folded at the end of its part of the page. */
+.settings-more {
+  margin: 14px 0 18px;
+}
+.settings-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+  cursor: pointer;
+  list-style: none;
+}
+.settings-more > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-more > summary:hover {
+  color: var(--ink);
+}
+.settings-more > summary svg {
+  width: 13px;
+  height: 13px;
+}
+.settings-more[open] > summary svg {
+  transform: rotate(180deg);
+}
 .setting-toggle {
   display: flex;
   align-items: center;
@@ -6894,12 +6972,6 @@ body.dropping .composer {
 .ext-result.error {
   color: var(--danger);
 }
-.ext-models {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
 .preset-chip.small {
   padding: 5px 9px;
   border-radius: 99px;
@@ -6908,20 +6980,17 @@ body.dropping .composer {
 /* "Add:" and its ready forms: the label on a line of its own, the buttons in columns of one
    width, so a row that does not fit goes on as an even second row, not as one stray button. */
 .ext-add {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(132px * var(--text-scale, 1)), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .ext-add > span {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
 }
 .ext-add > .btn {
-  justify-content: center;
-  min-width: 0;
-  white-space: normal;
-  text-align: center;
+  white-space: nowrap;
 }
 
 /* Six start cards in two rows instead of three tall ones. */
@@ -10258,6 +10327,9 @@ a.path-link:hover {
   grid-template-columns: 1fr 140px;
   gap: 10px;
 }
+.setting-field .inline-select + input {
+  margin-top: 8px;
+}
 .webhook-folder {
   display: flex;
   gap: 6px;
@@ -11858,7 +11930,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  margin-bottom: 12px;
+  margin-block: 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
   font-size: calc(12px * var(--text-scale, 1));
@@ -13859,7 +13931,8 @@ button.facts-head:hover {
 
 /* Settings -> Proxies: the login and its password side by side, each as wide as the other; what a
    check found, in the colours of a connection's result. */
-.webhook-grid.proxy-login {
+.webhook-grid.proxy-login,
+.webhook-grid.halves {
   grid-template-columns: 1fr 1fr;
 }
 .channel-main small.proxy-ok {

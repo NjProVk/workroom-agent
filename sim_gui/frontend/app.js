@@ -1366,7 +1366,8 @@
   // What a chat would have cost with the provider and the model set in Settings.
   const whatIf = WhatIf.create({ state, rpc, t, escape, icon, money: costs.money, picker: providerPicker,
     cloudHost: (address) => externals.cloudHost(address) });
-  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker, whatIf });
+  const modelField = ModelField.create({ rpc, t, escape, icon });
+  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker, whatIf, modelField });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
@@ -1431,9 +1432,11 @@
   const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send() });
   // Answers read aloud: the button under an answer follows what is being read.
   const speech = SpeechOutput.create({ state, rpc, t, toast, changed: () => { if (state.current) renderConversation(); } });
+  const voicePage = VoicePage.create({ state, t, escape, icon, voice, speech, capture: () => captureSettings(), redraw: () => renderSettingsSoon(),
+    field: (...args) => field(...args), toggle: (...args) => toggle(...args), more: (...args) => settingsMore(...args) });
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
-  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
+  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField });
   const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
@@ -3070,17 +3073,11 @@
         : "");
   }
 
-  async function loadModels(test = false) {
+  async function loadModels() {
     const result = await rpc("models");
     state.models = result.models;
     filterModels();
-    if (test && $("#connection-result")) {
-      $("#connection-result").className =
-        "connection-result " + (result.connected ? "ok" : "fail");
-      $("#connection-result").textContent = result.connected
-        ? `${t("connected")} ${result.models.length}`
-        : `${t("notConnected")} ${result.error}`;
-    } else if (!result.connected && !test) {
+    if (!result.connected) {
       // Said inside the open menu: this runs on every open and is not worth a toast.
       const list = $("#model-list");
       if (list) list.insertAdjacentHTML("afterbegin", `<div class="sidebar-empty">${escape(t("modelsFailed"))}</div>`);
@@ -3593,7 +3590,7 @@
   const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
     "proxy-copy", "settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",
-    "settings-discard", "settings-save-close", "save-settings", "test-connection", "model-list", "notify-test", "telegram-find", "telegram-chat", "extensions-folder",
+    "settings-discard", "settings-save-close", "save-settings", "test-connection", "voice-check", "speech-check", "notify-test", "telegram-find", "telegram-chat", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
     "check-add", "check-edit", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
@@ -4125,6 +4122,16 @@
     // copy (a double click selects a word), never a second switch.
     return `<div class="setting-toggle"><span><strong data-label>${escape(t(label))}</strong>${changedMark(key, !!state.settingsDraft[key])}${help ? `<small data-help>${escape(t(help))}</small>` : ""}</span><input class="switch" type="checkbox" id="toggle-${key}" data-setting="${key}" ${state.settingsDraft[key] ? "checked" : ""} aria-label="${escape(t(label))}"></div>`;
   }
+  /* What few people need, folded: open when something in it is not as it comes (changed), and as the
+     user left it while Settings is open. */
+  const foldedOpen = new Map();
+  document.addEventListener("toggle", (event) => {
+    if (event.target.dataset?.more) foldedOpen.set(event.target.dataset.more, event.target.open);
+  }, true);
+  function settingsMore(id, title, body, changed = false) {
+    return `<details class="settings-more" data-more="${id}"${foldedOpen.get(id) ?? changed ? " open" : ""}>` +
+      `<summary>${escape(t(title))}${icon("chevron-down")}</summary>${body}</details>`;
+  }
   /* Generation parameters. A parameter with its switch off is not sent, so the server's own
      value stays; the row then shows that value rather than an empty field. */
   const SAMPLING_GROUPS = [
@@ -4177,8 +4184,9 @@
       Object.keys(SAMPLING_PRESETS).map((name) =>
         `<button class="preset-chip" data-action="sampling-preset" data-preset="${name}"><strong>${escape(t("samplingPreset_" + name))}</strong><small>${escape(t("samplingPresetHelp_" + name))}</small></button>`).join("") +
       `</div><div class="param-summary" id="param-summary"></div>` +
-      SAMPLING_GROUPS.map(([group, ic, rows]) =>
-        `<section class="param-card"><header>${icon(ic)}<span>${escape(t("samplingGroup_" + group))}</span><em>${escape(t("samplingOwnColumn"))}</em></header>${rows.map(paramRow).join("")}</section>`).join("") +
+      settingsMore("sampling", "samplingByHand", SAMPLING_GROUPS.map(([group, ic, rows]) =>
+        `<section class="param-card"><header>${icon(ic)}<span>${escape(t("samplingGroup_" + group))}</span><em>${escape(t("samplingOwnColumn"))}</em></header>${rows.map(paramRow).join("")}</section>`).join(""),
+      Object.keys(state.settingsDraft.sampling || {}).length > 0) +
       `<details class="param-card param-advanced" ${extra ? "open" : ""}><summary>${icon("code")}<span>${escape(t("samplingExtra"))}</span>${icon("chevron-down")}</summary>` +
       `<textarea id="setting-sampling_extra" data-setting="sampling_extra" rows="4" spellcheck="false" placeholder='{"typical_p": 0.9}'>${escape(extra)}</textarea>` +
       `<small id="sampling-extra-note">${escape(t("samplingExtraHelp"))}</small></details>`;
@@ -4377,6 +4385,7 @@
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
+    foldedOpen.clear();
     const layout = state.layout?.settings || {};
     const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
     $("#modal-root").innerHTML =
@@ -4747,7 +4756,7 @@
     const node = exact || [...main.querySelectorAll("[data-label], .param-info strong")]
       .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row");
     if (!node) return;
-    if (node.closest("details")) node.closest("details").open = true;
+    for (let box = node.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
     if (node.closest("[data-needs]")) node.closest("[data-needs]").hidden = false;
     node.scrollIntoView({ block: "center" });
     node.classList.remove("setting-flash");
@@ -4760,6 +4769,15 @@
   const CLAUDE_URL = "https://api.anthropic.com/v1", OPENROUTER_URL = "https://openrouter.ai/api/v1";
   const originOf = (url) => { try { return new URL(String(url || "").trim()).origin; } catch { return ""; } };
   const claudeHost = (url) => /^https:\/\/api\.anthropic\.com(?::443)?(?:\/v1)?\/?$/i.test(String(url || "").trim());
+
+  /* What to ask the server on the Connection page with: its address and key as they stand in the
+     fields, saved or not. */
+  function connectionTyped() {
+    const typed = (key) => { const input = $(`#settings-main [data-setting="${key}"]`);
+      return (input?.type === "checkbox" ? input.checked : input?.value) ?? state.settingsDraft?.[key]; };
+    const url = String(typed("ollama_host") || "").trim();
+    return { url: claudeHost(url) ? CLAUDE_URL : url, key: typed("api_key") || "", saved_key: !typed("clear_api_key") };
+  }
 
   /* One page of Settings as markup; indexing (for the search) skips anything that loads. */
   function settingsPage(tab, indexing = false) {
@@ -4884,7 +4902,7 @@
             // Where the key is kept on this computer; without a keyring the page says so plainly.
             draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
               : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
-          toggle("clear_api_key", "clearKey") +
+          (draft.has_api_key ? toggle("clear_api_key", "clearKey") : "") +
           `<div class="field-pair">` +
           field("api_provider", "providerType", "", [
             ["auto", t("providerAuto")],
@@ -4901,17 +4919,15 @@
             ["high", t("reasoning_high")],
           ]) +
           `</div>` +
-          field("model", "modelId", "modelIdHelp") +
-          // The models of the server typed above, to pick from instead of typing an ID.
-          `<div class="setting-field"><div class="settings-toolbar"><button class="btn" data-action="model-list">${icon("refresh")}${escape(t("refreshModels"))}</button></div><div id="model-list" aria-live="polite"></div></div>` +
+          // The models of the server typed above, to pick from instead of typing a name.
+          modelField.markup("main", { id: "setting-model", attributes: 'data-setting="model"', value: draft.model, help: t("modelFieldHelp"),
+            label: `<span data-label>${escape(t("model"))}</span>${changedMark("model", draft.model ?? "")}`, source: connectionTyped }) +
+          `<div class="connection-check"><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button>` +
+          `<div id="connection-result" class="connection-result" role="status">${escape(t("testTyped"))}</div></div>` +
           (claudeHost(draft.ollama_host) ? toggle("claude_prompt_cache", "claudeCache", "claudeCacheHelp") : "") +
           // With OpenRouter: which company serves the model, and how OpenRouter picks one.
           openRouter.section(indexing) +
           field("model_silence_timeout", "modelSilence", "modelSilenceHelp", null, "number") +
-          toggle("single_model_stream", "singleStream", "singleStreamHelp") +
-          toggle("llama_slots", "llamaSlots", "llamaSlotsHelp") +
-          toggle("slot_save", "slotSave", "slotSaveHelp") +
-          field("slot_save_min_tokens", "slotSaveMinTokens", "slotSaveMinTokensHelp", null, "number") +
           // A turn cut off by the network starts again; then, if set, another model takes over.
           `<h4 class="settings-subheading">${icon("refresh")}${escape(t("retryTitle"))}</h4>` +
           toggle("auto_retry_enabled", "autoRetry", "autoRetryHelp") +
@@ -4921,7 +4937,12 @@
           `</div>` +
           field("fallback_model", "fallbackModel", "fallbackModelHelp", [["", t("fallbackOff")],
             ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
-          `<div style="height:18px"></div><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button><div id="connection-result" class="connection-result">${escape(t("testSaved"))}</div>`;
+          settingsMore("own-server", "ownServerTuning",
+            toggle("single_model_stream", "singleStream", "singleStreamHelp") +
+            toggle("llama_slots", "llamaSlots", "llamaSlotsHelp") +
+            toggle("slot_save", "slotSave", "slotSaveHelp") +
+            field("slot_save_min_tokens", "slotSaveMinTokens", "slotSaveMinTokensHelp", null, "number"),
+            ["single_model_stream", "llama_slots", "slot_save", "slot_save_min_tokens"].some((key) => key in state.defaults && !sameAsDefault(key, draft[key])));
         break;
       case "agent":
         html +=
@@ -5074,10 +5095,12 @@
         break;
       case "browser":
         html +=
-          `<p class="settings-description">${escape(t("sameMcpBrowser"))}</p>` +
+          `<p class="settings-description">${escape(t("browserPageHelp"))}</p>` +
+          // The browser is one of the MCP servers: this switch turns on MCP and the server together.
+          `<div class="setting-toggle"><span><strong data-label>${escape(t("browserForAgent"))}</strong><small data-help>${escape(t("browserForAgentHelp"))}</small></span>` +
+          `<input class="switch" type="checkbox" id="browser-for-agent" ${draft.use_mcp && (draft.mcp_enabled || []).includes("browser") ? "checked" : ""} aria-label="${escape(t("browserForAgent"))}"></div>` +
           toggle("embedded_browser", "embeddedBrowser", "embeddedBrowserHelp") +
-          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp") +
-          `<div class="notice-block">${escape(t("enableBrowserMcp"))}</div><button class="btn" data-action="settings-tab" data-tab="mcp">${escape(t("mcp"))}</button>`;
+          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp");
         break;
       case "permissions":
         html +=
@@ -5137,27 +5160,7 @@
           `</div>`;
         break;
       case "voice":
-        html +=
-          `<p class="settings-description">${escape(t("voiceDescription"))}</p>` +
-          toggle("voice_enabled", "voiceEnabled", "voiceEnabledHelp") +
-          field("voice_api", "voiceApi", "voiceApiHelp", [["whispercpp", t("voiceApi_whispercpp")], ["openai", t("voiceApi_openai")]]) +
-          field("voice_url", "voiceUrl", "voiceUrlHelp") +
-          `<div class="field-pair">` +
-          field("voice_language", "voiceLanguage", "voiceLanguageHelp") +
-          field("voice_model", "voiceModel", "voiceModelHelp") +
-          `</div>` +
-          toggle("voice_auto_send", "voiceAutoSend", "voiceAutoSendHelp") +
-          // The other way round: answers read aloud, by the system's voices or a speech server.
-          `<h4 class="skill-heading">${escape(t("speechTitle"))}</h4>` +
-          toggle("speech_enabled", "speechEnabled", "speechEnabledHelp") +
-          field("speech_engine", "speechEngine", "speechEngineHelp", [["system", t("speechEngine_system")], ["server", t("speechEngine_server")]]) +
-          field("speech_url", "speechUrl", "speechUrlHelp") +
-          `<div class="field-pair">` +
-          field("speech_model", "speechModel", "") +
-          field("speech_voice", "speechVoice", "speechVoiceHelp") +
-          `</div>` +
-          field("speech_rate", "speechRate", "", null, "number") +
-          toggle("speech_auto", "speechAuto", "speechAutoHelp");
+        html += voicePage.page(indexing);
         break;
       case "hooks":
         html += hooksPage.page();
@@ -6391,38 +6394,26 @@
           if (path) $("#setting-python_path").value = path;
           break;
         }
-        case "model-list": {
-          captureSettings();
-          const draft = state.settingsDraft;
-          const target = $("#model-list");
-          if (!target) break;
+        case "test-connection": {
+          const args = connectionTyped();
+          $("#connection-result").className = "connection-result";
+          $("#connection-result").textContent = t("setupChecking");
           button.disabled = true;
-          target.textContent = t("setupChecking");
           try {
-            const result = await rpc("setup_check", { url: claudeHost(draft.ollama_host) ? CLAUDE_URL : draft.ollama_host,
-              key: draft.api_key, saved_key: !draft.clear_api_key });
-            if (!result.ok || !result.models.length) {
-              target.textContent = result.ok ? t("noModels") : t("setupFailed").replace("{error}", result.error);
-              break;
-            }
-            const select = document.createElement("select");
-            select.setAttribute("aria-label", t("setupModelTitle"));
-            select.add(new Option(t("setupModelTitle"), ""));
-            for (const id of result.models) select.add(new Option(id, id));
-            select.onchange = () => {
-              if (!select.value) return;
-              const input = $("#setting-model");
-              input.value = select.value;
-              input.dispatchEvent(new Event("change", { bubbles: true }));
-            };
-            target.replaceChildren(select);
+            const answer = await rpc("setup_check", args);
+            const target = $("#connection-result");
+            if (!target) break;
+            if (answer.ok) modelField.learn("main", args, answer.models);
+            target.className = "connection-result " + (answer.ok ? "ok" : "error");
+            target.textContent = answer.ok ? `${t("connected")} ${answer.models.length}` : ModelField.says(t, answer);
           } finally {
             button.disabled = false;
           }
           break;
         }
-        case "test-connection":
-          if (await saveSettings(false)) await loadModels(true);
+        case "voice-check":
+        case "speech-check":
+          await voicePage.handle(action);
           break;
         case "notify-test": {
           captureSettings();
@@ -6689,6 +6680,12 @@
       access.mark(state.settingsDraft);
       accessPage.changed(event.target);
     }
+    voicePage.changed(event.target);
+    if (event.target.id === "browser-for-agent" && state.settingsDraft) {
+      const draft = state.settingsDraft, others = (draft.mcp_enabled || []).filter((name) => name !== "browser");
+      Object.assign(draft, event.target.checked ? { use_mcp: true, mcp_enabled: [...others, "browser"] } : { mcp_enabled: others });
+    }
+    webhooksPage.changed(event.target);
     controls.changed(event);
     channelsPage.changed(event.target);
     proxiesPage.changed(event.target);
