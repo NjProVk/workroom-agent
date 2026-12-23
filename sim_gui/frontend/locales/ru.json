@@ -4631,5 +4631,6 @@
   "pointRole_page": "страница",
   "pointRole_block": "блок",
   "pointShow": "Показать на странице",
-  "pointHere": "Вот здесь."
+  "pointHere": "Вот здесь.",
+  "browserList": "Список на странице"
 }

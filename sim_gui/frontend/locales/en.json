@@ -4506,5 +4506,6 @@
   "pointRole_page": "page",
   "pointRole_block": "block",
   "pointShow": "Show it on the page",
-  "pointHere": "Right here."
+  "pointHere": "Right here.",
+  "browserList": "List on the page"
 }

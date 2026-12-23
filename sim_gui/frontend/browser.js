@@ -163,6 +163,25 @@ window.BrowserPanel = {
       image.addEventListener("pointercancel", finish);
       image.addEventListener("lostpointercapture", finish);
     }
+    /* A list of the page: the browser opens it in a window of its own, which the picture does not have. */
+    function pickFrom({ place, options }, event) {
+      const viewport = root.querySelector(".browser-viewport"), box = viewport.getBoundingClientRect();
+      const list = document.createElement("select"), spot = document.createElement("span");
+      for (const { text, value, on, off } of options) Object.assign(list.appendChild(new Option(text, value, on, on)), { disabled: !!off });
+      spot.className = "browser-spot";
+      spot.dataset.name = t("browserList");
+      spot.tabIndex = -1;
+      spot.style.left = UiZoom.page(event.clientX - box.left) + viewport.scrollLeft + "px";
+      spot.style.top = UiZoom.page(event.clientY - box.top) + viewport.scrollTop + "px";
+      spot.addEventListener("focus", () => {
+        root.querySelector(".browser-image").focus({ preventScroll: true });
+        spot.remove();
+      });
+      list.addEventListener("change", () => enqueue("choose", { place, value: list.value }).catch(() => {}));
+      viewport.querySelector(".browser-spot")?.remove();
+      viewport.append(spot);
+      InlineSelect.open(list, spot);
+    }
     async function flushText() {
       clearTimeout(textTimer);
       if (text) {
@@ -426,7 +445,8 @@ window.BrowserPanel = {
           mark(event);
           await flushText();
           try {
-            await enqueue("click", point);
+            const answer = await enqueue("click", point);
+            if (answer?.choices) pickFrom(answer.choices, event);
           } catch (_exc) {
             mark(event, true);
           }
