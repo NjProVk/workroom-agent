@@ -2374,6 +2374,8 @@
   "denyAlwaysPath": "Ta ścieżka: {path}",
   "ruleAsks": "Twoja reguła {rule} wymaga zgody.",
   "ruleAsksCommand": "Twoja reguła {rule} wymaga zgody: polecenie wymienia {word}.",
+  "ruleAsksCall": "Twoja reguła {rule} wymaga zgody: wywołanie wymienia {word}.",
+  "ruleAsksFolder": "Twoja reguła {rule} wymaga zgody: folder {word} jest zbyt duży, by przejrzeć go w całości, i mogą w nim być pliki zamknięte przez regułę.",
   "denyAlwaysAdded": "Dodano odmowę: {rule}. Zmień w Ustawieniach → Uprawnienia",
   "retryTitle": "Utracono połączenie z serwerem modelu",
   "autoRetry": "Ponawiaj turę po zerwaniu połączenia",

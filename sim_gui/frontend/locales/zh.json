@@ -2332,6 +2332,8 @@
   "denyAlwaysPath": "此路径：{path}",
   "ruleAsks": "你的规则 {rule} 要求先批准。",
   "ruleAsksCommand": "你的规则 {rule} 要求先批准：命令中提到了 {word}。",
+  "ruleAsksCall": "你的规则 {rule} 要求先批准：调用中提到了 {word}。",
+  "ruleAsksFolder": "你的规则 {rule} 要求先批准：文件夹 {word} 太大，无法全部查看，其中可能有被该规则关闭的文件。",
   "denyAlwaysAdded": "已添加拒绝规则：{rule}。可在设置 → 权限中更改",
   "retryTitle": "与模型服务器的连接已断开",
   "autoRetry": "断开连接时重试本轮",

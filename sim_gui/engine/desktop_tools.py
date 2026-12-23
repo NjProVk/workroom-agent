@@ -230,9 +230,11 @@ class DesktopTools:
         enabled = [*self.options.get("mcp_enabled", []), *(name for name in self.owned if name in configs)] if self.options.get("use_mcp") else []
         if self.pilot:
             from mcp.types import Implementation
+            from agent_sim.core.permissions import ELSEWHERE
             from agent_sim.mcp_client import manager
             from sim_gui.version import VERSION
             manager.TELLS_STOP.add(self.pilot)  # the user's Stop reaches the command on the machine
+            ELSEWHERE.add(self.pilot)
             configs[self.pilot] = {**configs[self.pilot], "session_kwargs": {"client_info": Implementation(name="Workroom Agent", version=VERSION)}}  # for the journal
             enabled = [*(name for name in enabled if name != self.pilot), self.pilot]
         tools = await client.get_mcp_tools(require_confirmation=True, enabled=enabled) if enabled else []
