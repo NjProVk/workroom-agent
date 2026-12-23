@@ -43,7 +43,8 @@ from .services import stats as chat_stats_service, turn_facts, voice
 from . import answer_checks, i18n
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
-from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, renamed_pattern, renamed_rule, server_config
+from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
+from .services.mcp_rename import RULE_LISTS, Rename
 from .services.notebook import Notebook, project_notebook
 from .services.instructions import read_instructions, write_instructions
 from .services.wrong import Wrong, said
@@ -1053,19 +1054,23 @@ class Bridge(QObject):
         for server in ("network", "browser"):
             if server not in args:
                 continue
+            names = self.names_of_own(server)
             enabled = [name for name in updates.get("mcp_enabled", self.settings.values.get("mcp_enabled", []))
-                       if name != server]
+                       if name not in names]
             if args[server]:
-                updates.update(use_mcp=True, mcp_enabled=[*enabled, server])
+                updates.update(use_mcp=True, mcp_enabled=[*enabled, names[0]])
             else:
                 updates["mcp_enabled"] = enabled
         return self.update_configuration(updates)
+
+    def names_of_own(self, server):
+        return names_of_own(server, configured_servers(self.settings.values["engine_path"], self.settings.values["mcp_overrides"]))
 
     def setup_server(self, server):
         """Whether the setup offers a server that comes with the app (it came with its packages)
         and whether it is on. The network is on at first: an agent without the internet guesses."""
         values = self.settings.values
-        chosen = bool(values.get("use_mcp")) and server in values.get("mcp_enabled", [])
+        chosen = bool(values.get("use_mcp")) and any(name in values.get("mcp_enabled", []) for name in self.names_of_own(server))
         return {"available": server in bundled_servers(),
                 "enabled": chosen or (server == "network" and not values.get("setup_done"))}
 
@@ -1790,7 +1795,7 @@ class Bridge(QObject):
                                 else:
                                     config[part][key] = kept
                     overrides[name] = config
-                enabled, more = self.settings.values["mcp_enabled"], {}
+                enabled, more, rename, page = self.settings.values["mcp_enabled"], {}, None, {}
                 if action == "remove":
                     enabled = [server for server in enabled if server != name]
                 elif action == "save" and was != name:
@@ -1799,17 +1804,21 @@ class Bridge(QObject):
                         overrides[was] = None
                     else:
                         overrides.pop(was, None)
-                    enabled = [name if server == was else server for server in enabled if server != name]
-                    more = {key: [renamed_rule(rule, was, name) for rule in self.settings.values[key]]
-                            for key in ("permission_allow", "permission_ask", "permission_deny")}
-                    more["mcp_approvals"] = [{**rule, "server": name} if rule["server"] == was else rule
-                                             for rule in self.settings.values["mcp_approvals"]]
-                    more["hooks"] = [{**hook, "match": renamed_pattern(hook.get("match") or "", was, name)}
-                                     for hook in self.settings.values["hooks"]]
+                    rename = Rename(was, name, servers, {
+                        server: [tool.get("name") if isinstance(tool, dict) else str(tool) for tool in (row or {}).get("tools") or []]
+                        for server, row in self.tool_cache["mcp"].items()}, [tool.get("name") for tool in self.tool_cache["builtins"]])
+                    kept = (*RULE_LISTS, "mcp_approvals", "mcp_enabled", "hooks")
+                    more, look = rename.settings({key: self.settings.values[key] for key in kept})
+                    enabled = more.pop("mcp_enabled")
+                    page = {"look": look}
+                    if isinstance(args.get("draft"), dict):  # what the page holds and did not save yet
+                        page["draft"], page["look"] = rename.settings({key: args["draft"][key] for key in kept if key in args["draft"]})
                 elif action == "save" and name not in enabled:
                     enabled = [*enabled, name]
                 self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled, **more})
-                self.background(identifier, self.catalog)
+                if rename:
+                    self.server_renamed(rename)
+                self.background(identifier, lambda: {**self.catalog(), **({"renamed": page} if rename else {})})
             elif method == "mcp_live":
                 self.reply(identifier, self.live_tools(args))
             elif method in {"skills", "skill_install", "skill_remove", "skill_text", "skill_open", "skill_choose"}:
@@ -4004,6 +4013,24 @@ class Bridge(QObject):
             return {"probe": True}
         process.send({"type": "mcp_control", "server": server})
         return {"probe": False}
+
+    def server_renamed(self, rename):
+        """Where else a server of tools is kept by its name: the profiles, the schemes with their chats, the
+        tools it was seen with, and what the user let those tools be."""
+        for row in self.settings.values["settings_profiles"]:
+            if row["values"].get("mcp_enabled"):
+                row["values"]["mcp_enabled"] = rename.enabled(row["values"]["mcp_enabled"])
+        self.schemes.renamed(rename)
+        if rename.was in self.tool_cache["mcp"]:
+            self.tool_cache["mcp"][rename.name] = self.tool_cache["mcp"].pop(rename.was)
+            atomic_json(self.settings.directory / "tool_catalog.json", self.tool_cache)
+        from agent_sim.mcp_client import tool_prints
+        try:
+            tool_prints.renamed(rename.was, rename.name)
+        except OSError:
+            pass  # kept anew when the server starts
+        self.notify("schemes", self.schemes.public())
+        self.notify("mcp_renamed", {"was": rename.was, "name": rename.name})
 
     def load_tool_cache(self):
         try:

@@ -3628,6 +3628,12 @@
     if (event.target.closest?.('[data-action="setting-reset"]')) event.preventDefault();
   });
 
+  // The app's own browser among the servers: the user may have given it another name.
+  function browserServers() {
+    const names = (state.catalog.mcp || []).filter((row) => row.browser).map((row) => row.name);
+    return names.length ? names : ["browser"];
+  }
+
   function settingsChanged() {
     if (!state.settingsDraft || !$(".settings-modal")) return false;
     captureSettings();
@@ -5155,7 +5161,7 @@
           `<p class="settings-description">${escape(t("browserPageHelp"))}</p>` +
           // The browser is one of the MCP servers: this switch turns on MCP and the server together.
           `<div class="setting-toggle"><span><strong data-label>${escape(t("browserForAgent"))}</strong><small data-help>${escape(t("browserForAgentHelp"))}</small></span>` +
-          `<input class="switch" type="checkbox" id="browser-for-agent" ${draft.use_mcp && (draft.mcp_enabled || []).includes("browser") ? "checked" : ""} aria-label="${escape(t("browserForAgent"))}"></div>` +
+          `<input class="switch" type="checkbox" id="browser-for-agent" ${draft.use_mcp && browserServers().some((name) => (draft.mcp_enabled || []).includes(name)) ? "checked" : ""} aria-label="${escape(t("browserForAgent"))}"></div>` +
           toggle("embedded_browser", "embeddedBrowser", "embeddedBrowserHelp") +
           toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp");
         break;
@@ -5421,6 +5427,7 @@
       showBlocks();
       toast(t("saved"));
       if (webhooksPage.holds()) showSettingsTab("webhooks"); // its token is shown this once
+      else if (controls.holds()) showSettingsTab("mcp"); // rules to look at after a server's new name
       else if (close) closeModal();
       return true;
     } catch (error) {
@@ -6814,8 +6821,8 @@
     }
     voicePage.changed(event.target);
     if (event.target.id === "browser-for-agent" && state.settingsDraft) {
-      const draft = state.settingsDraft, others = (draft.mcp_enabled || []).filter((name) => name !== "browser");
-      Object.assign(draft, event.target.checked ? { use_mcp: true, mcp_enabled: [...others, "browser"] } : { mcp_enabled: others });
+      const draft = state.settingsDraft, names = browserServers(), others = (draft.mcp_enabled || []).filter((name) => !names.includes(name));
+      Object.assign(draft, event.target.checked ? { use_mcp: true, mcp_enabled: [...others, names[0]] } : { mcp_enabled: others });
     }
     webhooksPage.changed(event.target);
     controls.changed(event);
@@ -7156,6 +7163,7 @@
     else if (event.type === "update") setup.showUpdate(event.payload);
     else if (event.type === "scheme_error" || event.type === "toast") toast(event.payload, true);
     else if (event.type === "schemes") schemesPage.update(event.payload);
+    else if (event.type === "mcp_renamed") schemesPage.renamed(event.payload);
     else if (event.type === "programs") {
       programsPage.update();
       programChat.refresh();

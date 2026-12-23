@@ -113,6 +113,36 @@ def test_an_unfinished_channel_command_or_prompt_is_not_dropped(page):  # noqa: 
     assert calls(page, "channel_save")[-1]["secrets"] == {"url": "https://hook.example.com/x"}
 
 
+def test_the_cross_asks_about_every_rule_that_save_would_take(page):  # noqa: F811
+    put(page, permission_deny=["run_command(git push*)", "edit_file( src/* )"], permission_allow=[], permission_ask=[])
+    open_tab(page, "permissions")
+    page.locator(SAVE).click()  # fields the made-up settings lack are filled in: from here on nothing differs by itself
+    expect(page.locator('.settings-modal')).to_have_count(0)
+
+    def edited(number=0):
+        page.locator('[data-action="rule-edit"][data-list="permission_deny"]').nth(number).click()
+
+    def chosen():
+        pick(page, '#rule-list', "permission_deny")
+        page.locator('#rule-tool').click()
+        page.locator('[data-action="rule-pick"][data-value="todo_write"]').click()
+
+    def back():
+        pick(page, '#rule-list', "permission_ask")
+        pick(page, '#rule-list', "permission_allow")
+    for work, asks in ((lambda: (edited(), pick(page, '#rule-list', "permission_ask")), True), (lambda: (edited(), page.locator('#rule-about').fill("")), True),
+                       (chosen, True), (lambda: page.locator('[data-rule-input="web_allow_hosts"]').fill("192.168.1.20"), True),
+                       (back, False), (edited, False), (lambda: edited(1), False)):
+        open_tab(page, "permissions")
+        work()
+        if asks:
+            asks_about(page)
+        page.locator(CLOSE).click()
+        if asks:
+            page.locator('.settings-confirm [data-action="settings-discard"]').click()
+        expect(page.locator('.settings-modal')).to_have_count(0)
+
+
 def test_a_typed_key_is_not_sent_to_another_server_by_a_click(page):  # noqa: F811
     page.evaluate("window.__fixtureServerModels = ['claude-opus-5-5']")
     open_tab(page, "provider")

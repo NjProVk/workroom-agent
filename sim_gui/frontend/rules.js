@@ -83,6 +83,7 @@ window.Rules = (function rules() {
       const refused = key !== "permission_allow", bare = kind && parts[2] === undefined && refused;
       const whole = parts && !bare && (kind || parts[2] === undefined) && (kind || allTools().some((group) => group.tools.some((tool) => tool.name === parts[1])));
       rule = { ...fresh(key), editing: { key, text }, ...(whole ? { tool: parts[1], about: refused && parts[2] === "*" ? "" : parts[2] || "" } : { byHand: true, text }) };
+      rule.editing.line = line();
     }
     /* Said under the field when its page is the one shown. */
     const wrong = (selector, text) => {
@@ -106,11 +107,16 @@ window.Rules = (function rules() {
       redraw();
       return true;
     }
+    /* Whether something was chosen or typed in a form and is not in its list: Save takes it along, closing asks. */
+    const touched = () => (rule.editing ? rule.list !== rule.editing.key || line() !== rule.editing.line
+      : rule.byHand ? !!rule.text.trim() : !!rule.about.trim() || rule.tool !== "run_command" || rule.list !== rule.from);
+    const touchedMcp = () => !!(mcp.server.trim() || mcp.tool.trim() || mcp.args.trim());
+    const typedAddress = () => !!$('[data-rule-input="web_allow_hosts"]')?.value.trim();
+    const unsaved = () => touched() || touchedMcp() || typedAddress();
     /* Settings Save takes along a rule that was typed and not added; false when it is only begun. One that would
        hold for any command or file is not added so: that takes the user's own press on its button. */
     function flush() {
-      if (rule.editing ? rule.list === rule.editing.key && (rule.byHand ? rule.text.trim() : line()) === rule.editing.text
-        : rule.byHand ? !rule.text.trim() : !rule.about.trim() && rule.tool === "run_command" && rule.list === rule.from) return flushAddress();
+      if (!touched()) return flushAddress();
       if (!rule.byHand && kindOf(rule.tool) && !rule.about.trim()) {
         if ($("#rule-about")) {
           rule.asked = true;
@@ -120,7 +126,7 @@ window.Rules = (function rules() {
       }
       return save() && flushAddress();
     }
-    const flushAddress = () => !$('[data-rule-input="web_allow_hosts"]')?.value.trim() || addAddress();
+    const flushAddress = () => !typedAddress() || addAddress();
     async function choosePath(folder) {
       const chosen = await rpc("project_file", { ...projectArgs(), title: t(folder ? "ruleFolderTitle" : "ruleFileTitle"), ...(folder ? { folder: true } : {}) });
       if (!chosen) return;
@@ -180,9 +186,7 @@ window.Rules = (function rules() {
       redraw();
       return true;
     }
-    const flushMcp = () => !(mcp.server.trim() || mcp.tool.trim() || mcp.args.trim()) || saveMcp();
-    const unsaved = () => !!(rule.about.trim() || (rule.byHand && rule.text.trim() && rule.text.trim() !== rule.editing?.text) || mcp.tool.trim() || mcp.args.trim()) &&
-      !(rule.editing && line() === rule.editing.text && !mcp.tool.trim() && !mcp.args.trim());
+    const flushMcp = () => !touchedMcp() || saveMcp();
 
     // What the user does --------------------------------------------------------------------------------------
     async function handle(action, data) {
@@ -254,22 +258,21 @@ window.Rules = (function rules() {
       else return false;
       return true;
     }
-    /* A server got another name: what the page holds about it follows, as the app does with what is saved
-       (services/mcp.py, renamed_rule and renamed_pattern). */
-    function renamed(was, name) {
-      const draft = state.settingsDraft, plain = [was, name].map((one) => one.replace(/[^a-zA-Z0-9_-]/g, "_"));
-      const one = (text) => {
-        const rest = text.startsWith(`mcp__${was}`) ? text.slice(`mcp__${was}`.length) : null;
-        if (rest !== null && /^(?:__|\(|$)/.test(rest)) return `mcp__${name}${rest}`;
-        return text.startsWith(plain[0] + "__") ? plain[1] + text.slice(plain[0].length) : text;
-      };
-      for (const [key] of LISTS) draft[key] = (draft[key] || []).map(one);
-      draft.mcp_approvals = (draft.mcp_approvals || []).map((row) => (row.server === was ? { ...row, server: name } : row));
-      draft.mcp_enabled = draft.mcp_enabled.map((server) => (server === was ? name : server));
-      const written = (one, dot) => one.replace(/[^\w-]/g, dot);
-      const inHooks = new RegExp(`(?<![\\w-])mcp__${written(was, "\\\\?\\$&")}__`, "g");
-      draft.hooks = (draft.hooks || []).map((hook) => ({ ...hook, match: (hook.match || "").replace(inHooks, () => `mcp__${written(name, "\\$&")}__`) }));
+    /* A server got another name: what the page holds about it is written anew by the app (services/mcp_rename.py),
+       as it does with what is saved. The rule in the form goes along at the end of a list. */
+    const NAMED = [...LISTS.map(([key]) => key), "mcp_approvals", "mcp_enabled", "hooks"];
+    const named = () => Object.fromEntries(NAMED.map((key) => [key, [...(state.settingsDraft[key] || []), ...(key === "permission_ask" ? [line()] : [])]]));
+    function renamed(was, name, told) {
+      const draft = state.settingsDraft, open = rule.editing, at = open ? draft[open.key].indexOf(open.text) : -1;
+      const form = told.permission_ask.pop(), mine = touched();
+      Object.assign(draft, told);
+      if (mcp.server === was) mcp.server = name;
+      if (mine && form !== line()) Object.assign(rule, { byHand: true, text: form, open: false });
+      if (at < 0 || draft[open.key][at] === open.text) return;
+      // The rule in the form is that one of the list still.
+      if (mine) open.text = draft[open.key][at];
+      else edit(open.key, at);
     }
-    return { flush, flushMcp, unsaved, renamed, permissions, mcpRules, mcpChanged, handle, typed, changed, enter, reset: () => { rule = fresh(); mcp = freshMcp(); } };
+    return { flush, flushMcp, unsaved, named, renamed, permissions, mcpRules, mcpChanged, handle, typed, changed, enter, reset: () => { rule = fresh(); mcp = freshMcp(); } };
   } };
 })();

@@ -116,6 +116,15 @@ def accept(server: str, name: str | None = None) -> None:
         _save(data)
 
 
+def renamed(server: str, name: str) -> None:
+    """The user gave the server another name: its tools are still the ones they let be."""
+    with _lock:
+        data = _load()
+        if server in data:
+            data[name] = data.pop(server)
+            _save(data)
+
+
 def quiet_schema(schema):
     """The parameters without their descriptions: a held tool's new text can hide there too."""
     if not isinstance(schema, dict):

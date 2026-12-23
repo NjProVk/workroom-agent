@@ -9,9 +9,11 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.services import external_models, schedules  # noqa: E402
+from sim_gui.services.mcp_rename import Rename  # noqa: E402
 from sim_gui.services.settings import clean_hooks  # noqa: E402
 from sim_gui.services.wrong import said  # noqa: E402
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_rules_bridge import RENAMED_HOOKS, RENAMED_RULES  # noqa: E402
 
 
 def opened(page, tab, **settings):  # noqa: F811
@@ -355,28 +357,151 @@ def test_forms_opened_and_left_alone_hold_nothing_up(page):  # noqa: F811
 
 
 # A server's name, and what goes with it ------------------------------------------------------------------------------------------
+def renames(page, others=("filesystem",)):  # noqa: F811
+    """The app's side of a rename: its own code, as the bridge calls it."""
+    asked, catalog = [], page.evaluate("window.__fixture.catalog()")
+
+    def answer(_method, raw):
+        args = json.loads(raw)
+        asked.append(args)
+        if args["action"] == "get":
+            return json.dumps({"error": None, "result": {"transport": "stdio", "command": "npx", "args": [], "env": {"TOKEN": "********"}}})
+        told = catalog
+        if args.get("was"):
+            catalog["mcp"] = [{**row, "name": args["name"]} if row["name"] == args["was"] else row for row in catalog["mcp"]]
+            draft, look = Rename(args["was"], args["name"], [args["was"], *others]).settings(args.get("draft") or {})
+            told = {**catalog, "renamed": {"draft": draft, "look": look}}
+        return json.dumps({"error": None, "result": told})
+    page.expose_function("fixtureAnswer", answer)
+    page.evaluate("() => { window.fixtureAnswers = ['mcp_config']; }")
+    return asked
+
+
+def rename(page, name="web", was="browser"):  # noqa: F811
+    page.locator(f'header [data-action="mcp-edit"][data-name="{was}"]').click()
+    page.locator('#mcp-name').fill(name)
+
+
 def test_a_server_renamed_takes_its_rules_along_and_no_other_servers_place(page):  # noqa: F811
     opened(page, "mcp", mcp_enabled=["browser"], permission_deny=["mcp__browser__browser_click", "browser__run(x)", "mcp__browser2__a"],
            mcp_approvals=[{"server": "browser", "tool": "*", "args": None}, {"server": "filesystem", "tool": "read", "args": None}],
            hooks=[{"id": "h1", "event": "pre_tool_use", "match": "mcp__browser__browser_click|mcp__browser2__a|write_file", "command": "check"}])
-    page.evaluate("""() => { window.fixtureAnswers = ['mcp_config']; window.asked = []; window.fixtureAnswer = (method, args) => { window.asked.push(JSON.parse(args));
-      const got = { transport: 'stdio', command: 'npx', args: [], env: { TOKEN: '********' } };
-      return Promise.resolve(JSON.stringify({ error: null, result: window.asked.at(-1).action === 'get' ? got : window.__fixture.catalog() })); }; }""")
+    asked = renames(page)
     page.locator('header [data-action="mcp-edit"][data-name="browser"]').click()
     page.locator('#mcp-name').fill("filesystem")
     page.locator('[data-action="mcp-save"]').click()
     expect(page.locator('#mcp-name + .field-wrong')).to_have_text("Сервер с таким именем уже есть.")
     page.locator('#mcp-name').fill("web")
     page.locator('[data-action="mcp-save"]').click()
-    page.wait_for_function("window.asked.at(-1).action === 'save'")
-    last = page.evaluate("window.asked.at(-1)")
-    assert (last["name"], last["was"], last["config"]["env"]) == ("web", "browser", {"TOKEN": "********"})
     expect(page.locator('#mcp-rules')).to_contain_text("web / все инструменты")
+    expect(page.locator('#mcp-renamed')).to_have_count(0)  # all of it could be told
+    last = asked[-1]
+    assert (last["name"], last["was"], last["config"]["env"]) == ("web", "browser", {"TOKEN": "********"})
     assert kept(page, "mcp_enabled") == ["web"]
     saved = kept_last(page)
     assert [row["server"] for row in saved["mcp_approvals"]] == ["web", "filesystem"]
     assert saved["permission_deny"] == ["mcp__web__browser_click", "web__run(x)", "mcp__browser2__a"]
     assert [hook["match"] for hook in saved["hooks"]] == ["mcp__web__browser_click|mcp__browser2__a|write_file"]
+
+
+def test_the_page_and_the_app_rename_alike_and_name_what_they_cannot(page):  # noqa: F811
+    was, name, others, rules = RENAMED_RULES[0]
+    _was, _name, _others, hooks = RENAMED_HOOKS[0]
+    others = ["github", "network"]
+    opened(page, "mcp", mcp_enabled=[was], permission_ask=[], permission_deny=[text for text, _new in rules], mcp_approvals=[],
+           hooks=[{"id": f"hook-{at}", "event": "pre_tool_use", "match": text, "command": f"check {at}"} for at, (text, _new) in enumerate(hooks)])
+    renames(page, others)
+    rename(page, name)
+    # Named by Save too, when the server's form was only filled in: the window waits for it once.
+    page.locator('[data-action="save-settings"]').click()
+    look = page.locator('#mcp-renamed')
+    expect(look).to_be_visible()
+    expect(look).to_contain_text("Сервер «browser» теперь называется «web»")
+    expect(look.locator('.rule-row code')).to_have_text([text for text, new in [*rules, *hooks] if new is None])
+    saved = kept_last(page)
+    assert saved["permission_deny"] == [text if new is None else new for text, new in rules]
+    assert [hook["match"] for hook in saved["hooks"]] == [text if new is None else new for text, new in hooks]
+    # One put right is not named any more.
+    look.locator('[data-tab="permissions"]').first.click()
+    page.locator('.rule-row').filter(has=page.locator('code', has_text=re.compile(r"^mcp__bro\*$"))).locator('[data-action="rule-remove"]').click()
+    page.locator('#settings-tab-mcp').click()
+    expect(look.locator('.rule-row')).to_have_count(sum(new is None for _text, new in [*rules, *hooks]) - 1)
+    page.locator('[data-action="save-settings"]').click()
+    expect(page.locator('.settings-modal')).to_have_count(0)
+
+
+def test_the_browsers_switch_finds_it_under_its_new_name(page):  # noqa: F811
+    page.evaluate("""() => { const catalog = window.__fixture.catalog;
+      window.__fixture.catalog = () => { const all = catalog(); Object.assign(all.mcp[0], { name: 'web', browser: true }); return all; }; }""")
+    opened(page, "browser", use_mcp=True, mcp_enabled=["web"])
+    switch = page.locator('#browser-for-agent')
+    expect(switch).to_be_checked()
+    switch.uncheck()
+    switch.check()
+    assert kept(page, "mcp_enabled") == ["web"]
+
+
+def test_a_rule_open_in_its_form_is_that_rule_after_the_servers_new_name(page):  # noqa: F811
+    opened(page, "permissions", mcp_enabled=["browser"], permission_deny=["mcp__browser__*"])
+    page.locator('[data-action="rule-edit"]').click()
+    page.locator('#settings-tab-mcp').click()
+    renames(page)
+    rename(page)
+    page.locator('[data-action="mcp-save"]').click()
+    expect(page.locator('#mcp-config-editor')).not_to_have_attribute("open", "")
+    page.locator('#settings-tab-permissions').click()
+    expect(page.locator('#rule-text')).to_have_value("mcp__web__*")
+    # Typed over and not added yet, it follows as well.
+    page.locator('#rule-text').fill("mcp__web__evaluate")
+    page.locator('#settings-tab-mcp').click()
+    rename(page, "net", "web")
+    page.locator('[data-action="mcp-save"]').click()
+    expect(page.locator('#mcp-config-editor')).not_to_have_attribute("open", "")
+    page.locator('#settings-tab-permissions').click()
+    expect(page.locator('#rule-text')).to_have_value("mcp__net__evaluate")
+    assert kept(page, "permission_deny") == ["mcp__net__evaluate"]
+
+
+def test_a_servers_form_put_aside_loses_nothing(page):  # noqa: F811
+    opened(page, "mcp", mcp_enabled=["browser"])
+    asked = renames(page)
+    form, command = page.locator('#mcp-config-editor'), page.locator('#mcp-command')
+    pencil = lambda name: page.locator(f'header [data-action="mcp-edit"][data-name="{name}"]')  # noqa: E731
+    pencil("browser").click()
+    # Left alone and folded, it is a new server's form again.
+    form.locator('> summary').click()
+    page.locator('#settings-tab-permissions').click()
+    page.locator('#settings-tab-mcp').click()
+    expect(form.locator('> summary')).not_to_contain_text("browser")
+    # Its own pencil folds it with what was typed, and opens it again.
+    pencil("browser").click()
+    command.fill("mine")
+    pencil("browser").click()
+    expect(form).not_to_have_attribute("open", "")
+    pencil("browser").click()
+    expect(form).to_have_attribute("open", "")
+    expect(command).to_have_value("mine")
+    # Another one's asks first.
+    pencil("filesystem").click()
+    page.locator('.settings-confirm [data-confirm="no"]').click()
+    expect(command).to_have_value("mine")
+    # Folded by its heading, it is asked about on closing and taken along by Save.
+    form.locator('> summary').click()
+    page.locator('.settings-modal .modal-header [data-action="close-modal"]').click()
+    page.locator('[data-action="settings-keep"]').click()
+    page.locator('[data-action="save-settings"]').click()
+    expect(page.locator('.settings-modal')).to_have_count(0)
+    assert [(row["name"], row["config"]["command"]) for row in asked if row["action"] == "save"] == [("browser", "mine")]
+    # Let go by the user's own word.
+    page.evaluate("() => { window.__fixture.calls.length = 0; }")
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('#settings-tab-mcp').click()
+    pencil("browser").click()
+    command.fill("other")
+    pencil("filesystem").click()
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
+    expect(page.locator('#mcp-name')).to_have_value("filesystem")
+    expect(command).to_have_value("npx")
 
 
 def test_a_server_the_user_set_up_is_asked_about_though_it_can_come_back(page):  # noqa: F811

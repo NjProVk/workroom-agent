@@ -141,9 +141,18 @@ def proxy_env(options):
     return env
 
 
+def names_of_own(kind, configs) -> list:
+    """What the app's own browser or network server goes by: the user may have given it another name."""
+    return [name for name, config in configs.items() if isinstance(config, dict) and is_own(config, kind)] or [kind]
+
+
 def is_network(config, folder=BUNDLED) -> bool:
     """Whether a server's launch command runs the app's own network server."""
-    script = (Path(folder) / "network" / "server.py").resolve()
+    return is_own(config, "network", folder)
+
+
+def is_own(config, kind, folder=BUNDLED) -> bool:
+    script = (Path(folder) / kind / "server.py").resolve()
 
     def ours(argument):
         try:
@@ -228,23 +237,6 @@ def approval_rules(rules):
                 rule["ask"] and (rule["tool"] == ANY_TOOL or rule.get("args") is not None))):
             raise ValueError("An exception from allow-all names one tool")
     return rules
-
-
-def renamed_rule(rule: str, was: str, name: str) -> str:
-    """A permission rule about a server's tools after the server got another name. The engine knows such a tool
-    as mcp__server__tool, and as server__tool when another server has one called the same (mcp_client/manager.py)."""
-    plain = [re.sub(r"[^a-zA-Z0-9_-]", "_", one) for one in (was, name)]
-    if re.match(re.escape(f"mcp__{was}") + r"(?:__|\(|$)", rule):
-        return f"mcp__{name}" + rule[len(f"mcp__{was}"):]
-    return plain[1] + rule[len(plain[0]):] if rule.startswith(plain[0] + "__") else rule
-
-
-def renamed_pattern(pattern: str, was: str, name: str) -> str:
-    """The same for a hook's pattern of tool names (engine/user_hooks.py). The page puts a backslash before a
-    name's dots there; the user may have left them bare."""
-    old = "".join(one if re.match(r"[\w-]", one, re.ASCII) else r"\\?" + re.escape(one) for one in was)
-    new = re.sub(r"[^\w-]", r"\\\g<0>", name, flags=re.ASCII)
-    return re.sub(rf"(?<![\w-])mcp__{old}__", lambda _: f"mcp__{new}__", pattern)
 
 
 def matches(rules, server, tool, arguments):

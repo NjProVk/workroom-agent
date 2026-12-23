@@ -227,6 +227,20 @@ window.SchemesPage = (function schemesPage() {
       drawRuns();
     }
 
+    /* An MCP server got another name: the scheme being edited follows, as the app does with the saved ones
+       (services/mcp_rename.py, scheme). */
+    function renamed({ was, name }) {
+      if (!view.scheme) return;
+      const named = (rows) => [...new Set(rows.map((row) => (row === was ? name : row)))];
+      for (const block of view.scheme.blocks) {
+        const adv = block.advanced;
+        if (adv?.mcp_servers) adv.mcp_servers = named(adv.mcp_servers);
+        if (adv?.mcp_tools_off) adv.mcp_tools_off = [...new Set(adv.mcp_tools_off.map((pair) => (pair.startsWith(was + "/") ? name + pair.slice(was.length) : pair)))];
+        for (const helper of block.helpers || []) if (helper.mcp_servers) helper.mcp_servers = named(helper.mcp_servers);
+      }
+      if (document.querySelector(".schemes-modal")) redraw();
+    }
+
     /* Drawing ----------------------------------------------------------------------------- */
     function draw() {
       drawHead();
@@ -1465,6 +1479,6 @@ window.SchemesPage = (function schemesPage() {
       dialog.querySelector('[data-action="scheme-close-keep"]').focus();
       return true;
     }
-    return { open, handle, update, holdsClose, programsChanged };
+    return { open, handle, update, renamed, holdsClose, programsChanged };
   } };
 })();

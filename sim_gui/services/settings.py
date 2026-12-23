@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
 from . import external_models, icons, providers, research, sampling, schedules, themes
 from .skills import list_skills, test_dir
-from .mcp import approval_rules, bundled_servers, configured_servers
+from .mcp import approval_rules, bundled_servers, configured_servers, is_own
 from .wrong import Wrong
 from sim_gui import i18n
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
@@ -999,10 +999,11 @@ class Settings:
         # What the engine's file or the app itself has: hidden, it can be brought back (removed_mcp).
         base = configured_servers(engine, {}, bundled)
         # "bundled": the app's own server, as it comes (not replaced by a configuration of the same name);
-        # "own": added in Settings only, so taking it out is for good.
+        # "own": added in Settings only, so taking it out is for good; "browser": runs the app's own browser.
         servers = [{"name": name, "transport": conf.get("transport", "stdio"),
                     "overridden": name in self.values["mcp_overrides"],
-                    "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf, "own": name not in base}
+                    "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf, "own": name not in base,
+                    "browser": is_own(conf, "browser")}
                    for name, conf in mcp.items() if isinstance(conf, dict)] if isinstance(mcp, dict) else []
         skills = list_skills(engine, self.directory, self.values["skills_install_target"], self.values["skills_custom_path"])
         return {"modes": self.modes(engine), "mcp": servers, "skills": skills,

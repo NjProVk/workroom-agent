@@ -642,6 +642,7 @@
   "mcpRemoveAsk": "Remove the server “{name}”?",
   "mcpRemoveText": "Its settings and keys will be erased.",
   "mcpRemoveChanged": "What you changed in it and its keys will be erased. The server itself can be brought back.",
+  "mcpRenamedLook": "The server “{was}” is now called “{name}”. These rules and hooks were not changed: which tools they name cannot be told for certain. Check that they still do what you want.",
   "mcpNotStarted": "The server did not start.",
   "mcpCheckCommand": "Check the start command and its arguments.",
   "mcpCheckAddress": "Check the address and that the server itself is running.",

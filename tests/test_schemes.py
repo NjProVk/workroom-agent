@@ -244,6 +244,69 @@ def test_a_block_runs_with_its_own_model_generation_mcp_and_subagents(tmp_path, 
         bridge.close()
 
 
+def test_a_renamed_server_of_tools_is_followed_by_the_schemes(tmp_path, no_engine, monkeypatch):
+    monkeypatch.setenv("AGENT_SIM_HOME", str(tmp_path / "engine-home"))
+    _app, bridge, _session = bridge_with_chat(tmp_path)
+    try:
+        config = {"transport": "stdio", "command": "npx", "args": [], "env": {}}
+
+        def ask(**args):
+            bridge.request(json.dumps({"id": "x", "method": "mcp_config", "args": {"action": "save", "config": config, **args}}))
+        ask(name="docs")
+        bridge.tool_cache["builtins"] = TOOLS
+        bridge.settings.values["scheme_team_mode"] = True
+        blocks = [{"id": "a", "name": "Writer", "start": True, "mcp": True,
+                   "advanced": {"mcp_servers": ["docs", "fs"], "mcp_tools_off": ["docs/read_file", "docs2/search"]},
+                   "helpers": [{"id": "h", "name": "Reader", "kind": "subagent", "mcp": True, "mcp_servers": ["docs"]}]},
+                  {"id": "b", "name": "Plain", "mcp": True}]
+        saved = bridge.schemes.save({"name": "Own", "mode": "team", "project": str(tmp_path), "blocks": blocks, "links": [{"from": "a", "to": "b", "kind": "always"}]})
+        run = bridge.schemes.runs[bridge.schemes.start(saved["id"], "Write the docs")["run"]]
+        chat = bridge.sessions[run["chats"]["a"]]
+        assert "docs__read_file" in chat["overrides"]["disabled_tools"]
+        ask(name="papers", was="docs")
+        for scheme in (bridge.schemes.rows()[0], run["scheme"]):
+            block = scheme["blocks"][0]
+            assert sorted(block["advanced"]["mcp_servers"]) == ["fs", "papers"] and sorted(block["advanced"]["mcp_tools_off"]) == ["docs2/search", "papers/read_file"]
+            assert block["helpers"][0]["mcp_servers"] == ["papers"] and scheme["blocks"][1]["advanced"]["mcp_servers"] == []
+        # The chat it works in goes on with the server, less the same tool.
+        options = bridge.chosen_options(chat, {})
+        assert "papers" in options["mcp_enabled"] and "docs" not in options["mcp_enabled"]
+        assert "papers__read_file" in options["disabled_tools"] and "docs__read_file" not in options["disabled_tools"]
+        assert options["scheme_team"]["helpers"][0]["mcp_servers"] == ["papers"]
+        assert json.loads(bridge.settings.path.read_text(encoding="utf-8"))["schemes"][0]["blocks"][0]["helpers"][0]["mcp_servers"] == ["papers"]
+    finally:
+        bridge.close()
+
+
+def test_a_scheme_being_edited_follows_a_renamed_server():
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            page.locator('[data-action="schemes-open"]').click()
+            page.locator('#scheme-inspector [data-scheme-field="name"]').fill("Night shift")
+            page.locator("#scheme-canvas .scheme-block:not(.scheme-finish) .scheme-block-head").first.click()
+            page.locator('#scheme-inspector [data-scheme-field="block.mcp"]').check()
+            page.locator('#scheme-inspector .scheme-advanced > summary').click()
+            page.locator('#scheme-inspector [data-scheme-mcp="github"]').check()
+            page.locator('#scheme-inspector [data-scheme-mcp-tool="github/create_issue"]').uncheck()
+            page.evaluate("""() => { const f = window.__fixture;
+              f.send('schemes', { ...f.schemes, mcp: ['hub'], mcp_tools: { hub: ['create_issue', 'list_issues'] } });
+              f.send('mcp_renamed', { was: 'github', name: 'hub' }); }""")
+            expect(page.locator('#scheme-inspector [data-scheme-mcp="hub"]')).to_be_checked()
+            expect(page.locator('#scheme-inspector [data-scheme-mcp-tool="hub/create_issue"]')).not_to_be_checked()
+            page.locator('[data-action="scheme-save"]').first.click()
+            page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'scheme_save')")
+            sent = page.evaluate("window.__fixture.calls.filter((call) => call.method === 'scheme_save').at(-1).args")
+            own = next(block["advanced"] for block in sent["blocks"] if (block.get("advanced") or {}).get("mcp_servers"))
+            assert (sent["name"], own["mcp_servers"], own["mcp_tools_off"]) == ("Night shift", ["hub"], ["hub/create_issue"])
+        finally:
+            browser.close()
+
+
 def test_a_scheme_with_limited_tools_needs_the_tool_list(tmp_path, no_engine):
     app, bridge, _session = bridge_with_chat(tmp_path)
     try:
