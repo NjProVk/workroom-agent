@@ -149,5 +149,6 @@
   "cacheKeptRecorded": "在已记录的部分，缓存没有丢失",
   "reads": "每次请求重新读取的量，最多 {most}",
   "shortSteps": "短步骤：{count}",
+  "before": "本轮开始前另有 {time}：引擎正在启动和准备。",
   "after": "回答后仍在工作：{names}。"
 }

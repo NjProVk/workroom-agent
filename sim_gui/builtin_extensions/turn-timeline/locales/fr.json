@@ -149,5 +149,6 @@
   "cacheKeptRecorded": "Le cache n’a pas été perdu dans la partie enregistrée",
   "reads": "Relu à chaque requête, {most} au plus",
   "shortSteps": "Étapes courtes : {count}",
+  "before": "Avant le tour, il s’est écoulé encore {time} : le moteur démarrait et se préparait.",
   "after": "Encore au travail après la réponse : {names}."
 }

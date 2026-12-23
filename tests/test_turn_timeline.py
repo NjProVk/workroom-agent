@@ -11,6 +11,8 @@ import pytest
 
 from sim_gui.engine import model_gate
 from sim_gui.engine.turn_timeline import SPANS, TurnTimeline, read_again
+from sim_gui.services.settings import DEFAULT_ENGINE
+from test_qt_bridge import bridge_with_chat
 from test_waiting_line import PAUSE, WORD, ask, model  # noqa: F401 (fixture)
 
 
@@ -347,3 +349,42 @@ def test_the_gate_tells_of_a_call_at_each_of_its_steps(model, monkeypatch, sync)
     ask(model, httpx2, sync=sync)
     assert [[key for key in ("waits", "sent", "write_start") if key in row] for row in told] == [["waits"], ["sent"], ["sent", "write_start"]]
     assert not any("end" in row for row in told) and len(model.calls) == 1
+
+
+def test_a_turn_keeps_when_it_was_asked_for(clock):
+    """The chat counts from the moment the message was sent. With the engine's start told nowhere, its 27 seconds were 11 here."""
+    kept = []
+    made = TurnTimeline(lambda kind, turn: kept.append(turn))
+
+    def asked(value):
+        made.begin("Fix it", value)
+        made.end()
+        return kept[-1].get("asked")
+    assert asked(clock[0] - 16) == clock[0] - 16
+    assert [asked(value) for value in (None, "soon", True, float("nan"), clock[0] - .4, clock[0] + 5)] == [None] * 6
+
+
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
+def test_a_turn_goes_by_the_words_the_chat_shows(tmp_path, monkeypatch):
+    """The engine is given more than was typed: what a command stands for, the app's own notes, the files. The list of
+    turns named a turn by all of that."""
+    from sim_gui.engine.process import AgentProcess
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    app, bridge, session = bridge_with_chat(tmp_path, {"custom_commands": [{"name": "greet", "action": "send", "text": "Say hello to {{args}}"}]})
+
+    def sent(**args):
+        session["status"], before = "idle", time.time()
+        bridge.send_message({"id": session["id"], **args})
+        row = bridge.processes[session["id"]].outbox[-1]
+        assert before <= row["asked"] <= time.time()
+        return row
+    try:
+        row = sent(text="/greet Sam")
+        assert row["title"] == "/greet Sam" and "Say hello to Sam" in row["text"]
+        session["pending_note"] = "Added by the desktop app: a note."
+        assert sent(text="And Kim")["title"] == "And Kim"
+        # What goes on with the last answer is no message of its own.
+        row = sent(text="Your previous answer was stopped before it was finished.", continuation=True)
+        assert row["title"] == "And Kim" and row["text"].startswith("Your previous answer")
+    finally:
+        bridge.close()

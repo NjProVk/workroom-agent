@@ -144,7 +144,7 @@
     // Nothing of its own while subagents work: the agent waits, whether or not the call that started them was kept.
     lanes[0].waits = [...main.filter((span) => span.hands), ...awaited.flatMap((lane) => lane.runs.map(([start, end]) => ({ lane: lane.id, kind: "run", label: lane.name, start, end })))];
     const result = { key, turn, whole, lost, lanes, sums, counted, names, steps, rolled: rows.some((span) => span.kind === "steps"),
-      folds: folds(rows, whole, lost), profile: null, late: Timeline.late(turn, told) };
+      folds: folds(rows, whole, lost), profile: null, around: Timeline.around(turn, told) };
     ready.set(turn.id, result);
     return result;
   }
@@ -427,14 +427,14 @@
     const working = model.lanes.slice(1).filter((lane) => lane.open).map((lane) => lane.name);
     const doing = open ? (open.lane.startsWith("agent:") ? model.names[open.lane] + ": " : "") + (ROLE_OF[open.kind] === "you" ? text("role_you") : nameOf(open)) : working.join(", ");
     const [first, more] = reason();
-    put(parts.head, [Workroom.language, turn.id, turn.ended, length(whole), first, more, doing, usual, lost > 0, model.late], () => [
+    put(parts.head, [Workroom.language, turn.id, turn.ended, length(whole), first, more, doing, usual, lost > 0, model.around.join()], () => [
       h("p", { class: "when" }, day(turn.started) + ", " + clock(turn.started) + (turn.ended ? " – " + clock(turn.ended) : ""),
         turn.ended ? null : h("span", { class: "live" }, doing ? text("doing", { what: doing }) : text("running"))),
       h("h1", { dir: "auto", title: turn.title }, turn.title || text("untitled")),
       h("div", { class: "answer" }, h("strong", {}, length(whole)),
         h("p", {}, h("b", {}, first), more ? " " + more : "", usual ? h("span", { class: "usual" }, text("usual", { time: length(usual) })) : null)),
       lost ? h("p", { class: "note" }, text("lostNote", { time: length(lost) })) : null,
-      model.late ? h("p", { class: "note" }, model.late) : null,
+      ...model.around.map((line) => h("p", { class: "note" }, line)),
     ]);
   }
 

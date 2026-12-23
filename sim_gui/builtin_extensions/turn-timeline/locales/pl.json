@@ -149,5 +149,6 @@
   "cacheKeptRecorded": "W zapisanej części pamięć podręczna nie przepadła",
   "reads": "Przeczytano od nowa w każdym zapytaniu, najwyżej {most}",
   "shortSteps": "Krótkie kroki: {count}",
+  "before": "Przed turą minęło jeszcze {time}: silnik się uruchamiał i przygotowywał.",
   "after": "Po odpowiedzi nadal pracowali: {names}."
 }

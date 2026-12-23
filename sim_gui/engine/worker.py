@@ -1768,7 +1768,7 @@ class Worker:
             if text:
                 messages.insert(0, SystemMessage(content=text))
 
-    async def turn(self, text, planning=True):
+    async def turn(self, text, planning=True, title=None, asked=None):
         from agent_sim.core.working_memory import tap_stream
         from agent_sim.ui.prompt_bridge import prompt_handler
         from agent_sim.core.run_control import set_active_control
@@ -1791,7 +1791,7 @@ class Worker:
         self.turn_speed = 0
         self.script_notes = []
         if self.timeline is not None:
-            self.timeline.begin(text)
+            self.timeline.begin(text if title is None else title, asked)
         if self.command_copies is not None:
             self.command_copies.before.clear()  # a command refused last turn left its record behind
             self.command_copies.missed = False
@@ -2084,7 +2084,7 @@ class Worker:
                     self.terminal_note = (self.terminal_note + "\n\n" + str(command.get("terminal") or "")).strip()[:100000]
                     # Deep research's brief: its texts come when the user is there to answer one.
                     self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
-                    await self.turn(str(command.get("text", "")), command.get("planning", True))
+                    await self.turn(str(command.get("text", "")), command.get("planning", True), command.get("title"), command.get("asked"))
                 elif kind == "mcp_control" and self.model:
                     server = command.get("server")
                     if server:
