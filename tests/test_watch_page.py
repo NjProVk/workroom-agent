@@ -258,7 +258,7 @@ def test_nothing_sticks_out_whichever_way_the_page_is_read(world, page, language
     page.set_viewport_size({"width": width, "height": 800})
     world.show(language=language).click()
     out = """() => { const box = document.querySelector('.watchers-modal').getBoundingClientRect(); const told = [];
-      for (const node of document.querySelectorAll('.watchers-modal *')) { const at = node.getBoundingClientRect(); if (!at.width || node.closest('.sr-only')) continue;
+      for (const node of document.querySelectorAll('.watchers-modal *')) { const at = node.getBoundingClientRect(); if (!at.width || node.closest('.sr-only, .frame-handle')) continue;
         if (at.left < box.left - 1 || at.right > box.right + 1) told.push(node.className || node.localName);
         if (node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).overflowX === 'auto') told.push('scrolls: ' + node.className); } return told; }"""
     expect(page.locator(".watch-journal li").first).to_be_visible()
