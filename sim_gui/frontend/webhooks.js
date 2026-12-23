@@ -111,6 +111,7 @@ window.WebhooksPage = (function webhooksPage() {
     }
     /* What was refused, under its field. */
     function wrong(error, kind) {
+      if (!document.getElementById("webhooks-root")) return false; // said once the page is opened (flush)
       const field = error.wrong?.field && document.querySelector(`#webhooks-root [${kind}="${error.wrong.field}"]`);
       if (field && !field.hidden) FieldWrong.show(field, error.message);
       else toast(error.message, true);

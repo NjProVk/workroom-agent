@@ -799,7 +799,7 @@ def test_the_canvas_has_a_right_click_menu_and_asks_before_deleting():
             page.locator(".schemes-modal .inline-select-trigger").first.focus()
             page.keyboard.press("Delete")
             expect(question).to_have_count(0)
-            blocks.nth(0).locator(".scheme-block-head").click()
+            page.evaluate("document.activeElement.blur()")
             page.keyboard.press("Delete")
             question.locator('[data-confirm="yes"]').click()
             expect(blocks).to_have_count(2)

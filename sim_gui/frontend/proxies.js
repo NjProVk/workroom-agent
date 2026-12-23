@@ -72,7 +72,7 @@ window.ProxiesPage = (function proxiesPage() {
         `<div class="setting-field"><label for="proxy-${name}">${escape(t(label))}</label><input id="proxy-${name}" data-proxy="${name}" value="${escape(value ?? "")}" ${extra}>${help ? `<small>${escape(t(help))}</small>` : ""}</div>`;
       return `<div class="channel-editor proxy-editor">` +
         `<h4 class="settings-subheading">${icon(draft.id ? "edit" : "plus")}${escape(draft.id ? t("proxyEditing").replace("{name}", draft.name) : t("proxyNew"))}</h4>` +
-        field("paste", "proxyPaste", "", 'spellcheck="false" autocomplete="off" placeholder="socks5://user:password@host:1080"', "proxyPasteHelp") +
+        field("paste", "proxyPaste", draft.paste, 'spellcheck="false" autocomplete="off" placeholder="socks5://user:password@host:1080"', "proxyPasteHelp") +
         `<div class="webhook-grid">` + field("name", "proxyName", draft.name, 'maxlength="32" spellcheck="false" placeholder="us-1"', "proxyNameHelp") +
         `<div class="setting-field"><label for="proxy-kind">${escape(t("proxyKind"))}</label><select id="proxy-kind" data-proxy="kind">` +
         kinds.map(([key, label]) => `<option value="${key}"${key === (draft.kind || KIND) ? " selected" : ""}>${label}</option>`).join("") + `</select></div></div>` +
