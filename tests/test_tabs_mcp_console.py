@@ -93,7 +93,7 @@ def fake_mcp_tool(seconds=0.4, reply="found atlas", schema=None, name="slow_sear
 def wrapped(tool, background=True, rules=()):
     from agent_sim.mcp_client import client
     from sim_gui.engine.desktop_tools import DesktopTools
-    host = SimpleNamespace(rules=list(rules), options={"mcp_background": background})
+    host = SimpleNamespace(rules=list(rules), options={"mcp_background": background}, pilot="")
     wrap = DesktopTools.mcp_wrapper(host, client.wrap_mcp_tool)
     return wrap(tool, require_confirmation=False, server_name="slow", exposed_name=tool.name)
 

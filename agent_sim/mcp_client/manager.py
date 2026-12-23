@@ -38,6 +38,33 @@ def tell_meta(session):
     session.call_tool = call_tool
 
 
+# Servers told that a call was given up (notifications/cancelled), by name: they undo what it began. The SDK's client
+# only stops waiting. Empty by default.
+TELLS_STOP: set = set()
+
+
+def tell_stop(session):
+    plain = session.send_request
+
+    async def send_request(request, *args, **kwargs):
+        number = session._request_id  # the one this request takes
+        try:
+            return await plain(request, *args, **kwargs)
+        except asyncio.CancelledError:
+            from mcp.types import CancelledNotification, CancelledNotificationParams, ClientNotification
+            word = CancelledNotificationParams(requestId=number, reason="timed out" if _LATE.get()() else "the user stopped it")
+            told = asyncio.ensure_future(session.send_notification(ClientNotification(CancelledNotification(method="notifications/cancelled", params=word))))
+            _TOLD.add(told)
+            told.add_done_callback(_TOLD.discard)
+            raise
+
+    session.send_request = send_request
+
+
+_LATE: ContextVar = ContextVar("mcp_call_late", default=lambda: False)  # whether the call's own time limit gave it up
+_TOLD: set = set()
+
+
 def call_timeout(config) -> float | None:
     for value in ((config or {}).get("call_timeout"), os.environ.get("AGENT_SIM_MCP_CALL_TIMEOUT")):
         if value is None or str(value).strip() == "":
@@ -139,6 +166,8 @@ class MCPManager:
                     session = await stack.enter_async_context(client.session(name))
                     if name in CALL_META:
                         tell_meta(session)
+                    if name in TELLS_STOP:
+                        tell_stop(session)
                     raw = await load_mcp_tools(session)
                 self._state(name, status="ready", error="", tools={tool.name: tool for tool in raw})
                 self._publish(name, raw)
@@ -206,6 +235,7 @@ class MCPManager:
                     f"{state['error']} Use mcp_restart(server_name={server!r}), then tool_search to refresh schemas.")
         limit = call_timeout(self.servers.get(server))
         deadline = asyncio.timeout(limit)
+        _LATE.set(deadline.expired)
         try:
             async with deadline:
                 return await tool.ainvoke(args)

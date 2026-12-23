@@ -15,7 +15,7 @@ from agent_sim.core.tool_meta import get_tool_meta
 from agent_sim.tools.console_tools import _split_top_level
 from sim_gui.engine.network_paths import foreign, host_of
 from sim_gui.engine.program_calls import HELP, SHELLS, inline, leading, of_command, words_of
-from sim_gui.engine.program_gate import COMMANDS, READERS, ProgramGate, aside
+from sim_gui.engine.program_gate import COMMANDS, MACHINES, READERS, ProgramGate, aside, machines_of, own_name
 
 CLOSED = ("The user closed this project: nothing leaves it but for the addresses they listed in Settings -> Locks. {what} Do not try to reach "
           "the network another way; go on without it, and say in your answer what you would need and why.")
@@ -90,6 +90,8 @@ class HomeGate(ProgramGate):
             folder = str(args.get("project") or args.get("folder") or "")
             same = not folder or Path(folder).resolve() == Path(self.worker.project).resolve()
             return None if same else self.closed("A session in another folder would take this project's work out of it.")
+        if own_name(name) in MACHINES:
+            return self.to_machines(call, name, args)
         if name not in COMMANDS:
             self.ask("gate", {"call": call, "tool": name, "use": "mcp", "agent": self.agent()}, 10)
             self.open[call] = self.agent()
@@ -120,6 +122,18 @@ class HomeGate(ProgramGate):
             return {"behavior": "allow", "reason": "The user let this one command out."}
         self.end(call, ran=False)
         return self.closed("The user did not let this command out to the network.")
+
+    def to_machines(self, call, name, args):
+        """The user's other machines are outside, and the way there passes no relay: each call is asked about."""
+        given, gate = machines_of(own_name(name), args) or [], getattr(self.worker, "device_gate", None)
+        known = {row["id"]: str(row.get("address") or "").rpartition("@")[2] for row in gate.machines(own_name(name), args)} if gate is not None else {}
+        outside = [known.get(item) or item for item in given if item != "local" and not (known.get(item) and self.lets_out(known[item]))]
+        if not outside:
+            return None
+        where = ", ".join(outside[:5])
+        yes = self.word("", where)
+        self.ask("asked", {"call": call, "tool": name, "agent": self.agent(), "target": where, "yes": yes})
+        return {"behavior": "allow", "reason": "The user let this one call out."} if yes else self.closed("The user did not let this go to another machine.")
 
     def git_goes(self, command, args) -> list[str]:
         """The remotes outside the list that a git command would talk to."""

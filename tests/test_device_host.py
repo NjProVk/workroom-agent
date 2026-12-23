@@ -8,6 +8,7 @@ import socket
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -193,6 +194,44 @@ def test_who_comes_by_a_line_is_told_and_the_line_is_used_up(app, other):
     assert app.devices.view()["line"] is None
     news = [told["payload"]["news"] for told in app.told if told.get("type") == "devices" and told["payload"].get("news")]
     assert news == [{"added": "laptop", "line": True}, {"added": "nas", "line": True}]
+
+
+def engine(app, kind, wait=60, **payload):
+    """What a chat's engine is told when it asks the app."""
+    (sid,), told = app.sessions, []
+    app.processes[sid] = SimpleNamespace(write=told.append, alive=lambda: False, shutdown=lambda *_: None, stop_later=lambda *_: None)
+    try:
+        app.receive(sid, {"type": kind, "payload": {"id": "q1", **payload}})
+        spin_until(app.qt, lambda: told, wait)
+    finally:
+        app.processes.pop(sid)
+    assert told[0]["type"] == "answer" and told[0]["id"] == "q1"
+    return told[0]["value"]
+
+
+def test_a_chats_gate_hears_of_the_machines_and_answers_for_a_new_one(app, other):
+    assert "off" in engine(app, "device_rows")["error"]
+    switch_on(app)
+    _laptop, row = by_line(app, other)
+    told = engine(app, "device_rows")
+    assert [(one["id"], one["name"], one["state"], one["trust"]) for one in told["machines"]] == [(row["id"], "laptop", "online", "ask")]
+    assert told["requests"] == [] and told["port"] and not told["window_until"]
+    assert app.program_hub.machines() == [{"id": row["id"], "name": "laptop", "system": row["system"], "online": True}]
+    ask(app, "open")
+    nas = other("nas")
+    nas.run(lambda: (nas.device.pair_by_digits(), nas.device.serve()))
+    seen(app, lambda view: view["requests"])
+    (request,) = engine(app, "device_rows")["requests"]
+    assert (request["how"], request["machine"], request["address"]) == ("digits", "nas", "127.0.0.1") and len(request["digits"]) == 7
+    added = engine(app, "device_answer", request=request["id"], yes=True, name="storage", labels=["home"])
+    assert (added["machine"]["name"], added["machine"]["labels"]) == ("storage", ["home"]) and added["machine"]["system"]
+    assert engine(app, "device_answer", request=request["id"], yes=True)["error"]  # it is answered
+
+
+def test_the_chats_own_servers_are_not_others(app):
+    switch_on(app)
+    status = {"clients": [{"name": "Workroom Agent", "pid": 1}, {"name": "claude-code", "pid": 2}, {"name": "", "pid": 3}]}
+    assert app.devices.others(status) == ["claude-code"]
 
 
 def test_names_labels_trust_and_the_end_of_a_machine(app, other):

@@ -19,6 +19,7 @@ from PySide6.QtCore import QObject, Signal
 from .services import channels
 from .services.channels import Card, Context, Note, Reply
 from .services.secrets import forget_key, protect, unprotect
+from .engine.subagent_questions import AT_COMPUTER
 from .services.store import apply_event
 
 NAME = re.compile(r"[\w .,()'&+/-]{1,60}")
@@ -244,6 +245,10 @@ class ChannelHub(QObject):
             from sim_gui.task_queue import plan_text
             if plan_text(question):
                 lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
+        if question.get("kind") in AT_COMPUTER:
+            body = "\n".join([*(line for line in lines if line is not None), "", text("phoneAnswerAtComputer")]).strip()
+            self.notify(event, f"{APP} · {session.get('title') or text('untitled')}", body, session, priority="high")
+            return
         options = [str(row) for row in question.get("options") or []][:8]
         if asking:
             choices = [(option, option) for option in options]

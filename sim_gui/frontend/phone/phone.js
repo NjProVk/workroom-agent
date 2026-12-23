@@ -171,6 +171,7 @@
     if (card.plan) box.append(el("pre", "plan", card.plan));
     for (const text of card.notes) box.append(el("p", "", text));
     if (state.viewOnly) return box;
+    if (card.local_only) return add(box, el("small", "", t("phoneAnswerAtComputer")));
     // Answered here: the card stays until the agent has taken the answer, with nothing more to press.
     if (state.answered.has(card.id)) return add(box, el("small", "", t("phoneSent")));
     const reply = async (value) => {

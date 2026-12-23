@@ -78,8 +78,9 @@ class ProgramHub:
 
     def machines(self) -> list[dict]:
         """The user's other computers, each with its "id" and "name", as Settings -> Devices keeps them;
-        nothing while the app has no such list."""
-        return []
+        nothing while that is off."""
+        devices = getattr(self.bridge, "devices", None)
+        return devices.known() if devices is not None else []
 
     def on(self) -> bool:
         return bool(self.values.get("programs_enabled"))

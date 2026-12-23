@@ -1214,7 +1214,7 @@ def test_settings_menu_fits_short_windows_and_large_text(page, height, scale):
       return {navBottom: n.bottom, footerTop: f.top, aboutTop: a.top, aboutBottom: a.bottom, navTop: n.top,
               buttons: nav.querySelectorAll('button').length};
     }""")
-    assert layout["buttons"] == 34  # Accessibility, Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research, Experimental, Commands, Model servers, Proxies, Bug bounty and Locks joined the tabs
+    assert layout["buttons"] == 35  # Accessibility, Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research, Experimental, Commands, Model servers, Proxies, Bug bounty, Locks and Devices joined the tabs
     assert layout["navBottom"] <= layout["footerTop"] + 1
     assert layout["navTop"] <= layout["aboutTop"] and layout["aboutBottom"] <= layout["navBottom"] + 1
     page.locator('.modal').screenshot(path=str(ARTIFACTS / f"settings-menu-{height}-{scale}.png"))

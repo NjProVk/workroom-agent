@@ -1280,6 +1280,7 @@
   "phoneCodeExpired": "The code has expired. Show a new one on the computer.",
   "phoneCodeWrong": "The code is not right.",
   "phoneChatGone": "This chat is no longer there.",
+  "phoneAnswerAtComputer": "Answer this at the computer: commands on your devices are not approved from here.",
   "imageUnreadable": "The image could not be read",
   "tooManyImages": "Up to 6 images per message",
   "imageTooLarge": "The image is larger than 25 MB",

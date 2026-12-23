@@ -9,6 +9,7 @@ import sys
 import time
 from typing import Literal
 
+from sim_gui.services import machine_pilot
 from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
 from sim_gui.services.notebook import Notebook, project_notebook
 from sim_gui.services.settings import atomic_json
@@ -157,6 +158,11 @@ class DesktopTools:
         self.path = runtime / "owned-mcp.json"
         self.owned = {}
         self.servers = configured_servers(engine, options.get("mcp_overrides", {}))
+        # Settings -> Devices: the user's other machines, through the app's own copy of machine-pilot; the same tools
+        # whatever machines there are. device_tools.py asks before each call.
+        self.pilot = "machine-pilot" if options.get("devices_enabled") and machine_pilot.available() else ""
+        if self.pilot:
+            self.servers[self.pilot] = machine_pilot.server(project)
         self.runtime = runtime
         self.notebook = Notebook(runtime.parent.parent)
         # The notebooks the agent has: the one shared by all projects, and this project's own.
@@ -221,9 +227,17 @@ class DesktopTools:
         from sim_gui.services.mcp import bundled_names
         tool_prints.trust(bundled_names(configs))
         tool_prints.enable(self.options.get("mcp_tool_changes", True))
-        selected = list(self.options.get("mcp_enabled", []))
-        enabled = [*selected, *(name for name in self.owned if name in configs)]
+        enabled = [*self.options.get("mcp_enabled", []), *(name for name in self.owned if name in configs)] if self.options.get("use_mcp") else []
+        if self.pilot:
+            from mcp.types import Implementation
+            from agent_sim.mcp_client import manager
+            from sim_gui.version import VERSION
+            manager.TELLS_STOP.add(self.pilot)  # the user's Stop reaches the command on the machine
+            configs[self.pilot] = {**configs[self.pilot], "session_kwargs": {"client_info": Implementation(name="Workroom Agent", version=VERSION)}}  # for the journal
+            enabled = [*(name for name in enabled if name != self.pilot), self.pilot]
         tools = await client.get_mcp_tools(require_confirmation=True, enabled=enabled) if enabled else []
+        if not self.options.get("use_mcp"):  # the user has no servers here, so there are none to restart
+            tools = [tool for tool in tools if (tool.metadata or {}).get("is_mcp")]
         self.manager = client.get_mcp_manager()
         if self.manager is None:
             self.manager = MCPManager({}, True)
@@ -249,7 +263,7 @@ class DesktopTools:
             from agent_sim.core.permissions import check_tool_permission, permission_granted, get_permission_context
             from agent_sim.mcp_client.allow_list import is_session_denied
             # ask_user waits for the user's answer: there is nothing to leave running.
-            offered = background and tool.name != "ask_user" and mcp_background.offers(tool.args_schema)
+            offered = background and tool.name != "ask_user" and server_name != self.pilot and mcp_background.offers(tool.args_schema)
             wrapped = original_wrap(mcp_background.launcher(tool) if offered else tool,
                                     require_confirmation, server_name, exposed_name)
             where = f"{server_name or '?'}/{tool.name}"
@@ -302,6 +316,8 @@ class DesktopTools:
                         mcp_background.LAUNCH.reset(launched)
 
             update = {"func": invoke, "coroutine": ainvoke}
+            if server_name == self.pilot and tool.name == "machine_run":
+                update["description"] = f"{wrapped.description} The user is asked about each call, so put into one command what belongs together."
             if offered:
                 update["args_schema"] = mcp_background.with_parameter(wrapped.args_schema)
             return wrapped.model_copy(update=update)
@@ -926,7 +942,7 @@ class DesktopTools:
         else:
             text = ("Right now no built-in tool asks for approval (full access); MCP tools and explicit "
                     "rules may still ask.")
-        return text
+        return text + (" Each call that works on another machine (machine_*) asks, unless the user trusts that machine." if self.pilot else "")
 
     def related_notes(self, text, shown):
         """Notes worth attaching to a user message. Each version of a note is attached once per chat."""

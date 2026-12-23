@@ -1,0 +1,336 @@
+"""The gate before the tools of machine-pilot (Settings -> Devices): what an agent does on the user's other machines.
+
+First, before any other gate, a call's names, labels and "all" become the ids of the machines they mean now. So
+every gate and every card speaks of the machines the call will run on, whatever is renamed or labelled meanwhile.
+
+Last, after all of them, comes the card: a person says yes to each call, in a chat with full access too. There is one
+card for a call. When another gate has asked about it already (a security program, a hidden secret, a closed project),
+its card names the machines and its yes is enough. None is shown for what only looks at the app's own list, and none
+in a chat with full access for machines that the user trusts with that.
+
+A new machine is the user's yes as well: machine_add leaves a request with the hub, and its card comes when the
+machine is found and has proved itself.
+
+The ways around the card are closed to the agent's tools: the hub's folder, which holds the way into it, and its
+commands for a terminal. It looks at what a call names; a script that hides it is for the approvals and the sandbox."""
+from __future__ import annotations
+
+import json
+import re
+from types import SimpleNamespace
+
+from agent_sim.core.i18n import t
+from sim_gui.engine.program_calls import SHELLS, inline, leading, words_of
+from sim_gui.engine.program_gate import COMMANDS, ProgramFiles, ProgramGate, aside, own_name
+from sim_gui.engine.turn_support import result_text
+from sim_gui.services import machine_pilot
+
+KIND, ADD = "machine", "machine_add"  # cards that only a person at this computer answers
+FULL = "bypassPermissions"
+# Where a call names the machines it works on.
+WORKS = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("on",), "machine_copy": ("source", "to"), "machine_label": ("on",)}
+LOCAL = "local"  # this computer, as machine_copy calls it
+SHOWN = 300      # lines of a file on the card
+WAITING = re.compile(r"(.+) waits until \d\d:\d\d for the user's yes")
+HARMLESS = {"list", "log", "status", "doctor"}  # commands of the hub's program that only show something
+HELPS = {"-h", "--help", "--version"}
+KEYS = ("This path holds the keys of the user's other devices, or the app's settings that say which of them ask. The agent's tools may not touch it. "
+        "The machine_* tools work on the devices.")
+TERMINAL = ("Only the user starts this, in a terminal of their own: it acts on the user's other devices, or lets another computer act on this one, "
+            "without their yes. The machine_* tools work on the devices and ask the user.")
+SILENT = "The app did not answer which devices there are, so nothing was sent. Try once more; if it stays so, tell the user."
+SUBAGENT = "Only the user can allow this, and you cannot ask them. Say in your report what is to be done on which device; the main agent can do it."
+
+
+def no(reason) -> dict:
+    return {"behavior": "deny", "reason": reason}
+
+
+def yes(reason="") -> dict:
+    return {"behavior": "allow", "reason": reason}
+
+
+def listed(value) -> list[str]:
+    """Models often write one name where a list is meant."""
+    items = value if isinstance(value, (list, tuple)) else str(value or "").split(",")
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def one_line(value) -> str:
+    """What the agent wrote, as one line of the card: it cannot add a line of its own there."""
+    return re.sub(r"\s*[\r\n\u2028\u2029]+\s*", " ⏎ ", str(value or "").strip())
+
+
+def described(row) -> str:
+    return f"{row['name']} ({row['system']})" if row.get("system") else str(row["name"])
+
+
+def by_terminal(command, depth=0) -> bool:
+    """Whether a command starts the hub's program to act on machines, or this computer's as a device of another."""
+    from agent_sim.tools.console_tools import _split_top_level
+    for stage in _split_top_level(str(command or "")):
+        program, rest, _started = leading(words_of(stage))
+        if depth < 3 and program in SHELLS and any(by_terminal(payload, depth + 1) for payload in inline(program, stage, rest)):
+            return True
+        if program in {"python", "python3", "py"}:
+            at = next((index for index, word in enumerate(rest) if word == "-m" or not word.startswith("-")), len(rest))
+            named = rest[at + 1:] if rest[at:at + 1] == ["-m"] else rest[at:]
+            program, rest = re.split(r"[\\/]", named[0])[-1] if named else "", named[1:]
+        program = program.removesuffix(".py").replace("_", "-")
+        if HELPS & set(rest):
+            continue
+        if program == "machine-pilot-device":
+            return True
+        if program in {"machine-pilot-mcp", "machine-pilot"}:
+            words = [word for index, word in enumerate(rest) if not word.startswith("-") and rest[index - 1:index] not in (["--only"], ["--local-files"])]
+            if not words or words[0] not in HARMLESS:
+                return True
+    return False
+
+
+class DeviceGate:
+    def __init__(self, worker, hub):
+        """hub: the folder of the hub's own files."""
+        self.worker = worker
+        self.files = ProgramFiles([hub, worker.runtime.parent.parent / "settings.json"], worker.project, KEYS)
+        self.rows = {}         # id -> the machine as the app last told of it
+        self.calls = {}        # a call's id -> the ids of the machines it works on
+        self.agreed = set()    # calls the user said yes to, on whichever card
+        self.allowed = set()   # what they allowed to the end of the chat
+        self.jobs = set()      # the numbers of what this chat has begun
+
+    # The app and the machines ---------------------------------------------------------------------------------
+    def look(self) -> dict:
+        """The machines, and who asks to become one, as the app has them now; {"error"} when it cannot say."""
+        told = self.worker.request("device_rows", {}, timeout=30)
+        if not isinstance(told, dict) or told.get("error"):
+            return {"error": str((told or {}).get("error") or SILENT)}
+        self.rows = {row["id"]: row for row in told.get("machines") or []}
+        return told
+
+    def meant(self, given) -> list[str]:
+        """The ids of the machines a call means, in its order. SelectionError with the names there are when one fits nothing."""
+        machine_pilot.load()
+        from machine_pilot.selection import select
+        machines = [SimpleNamespace(id=row["id"], name=row["name"], labels=row["labels"]) for row in self.rows.values()]
+        wanted = listed(given)
+        if not wanted or any(item.casefold() != LOCAL for item in wanted):
+            select(machines, [item for item in wanted if item.casefold() != LOCAL])  # one name that fits nothing spoils the call
+        found = [LOCAL] if [LOCAL] == [item.casefold() for item in wanted] else []
+        for item in [] if found else wanted:
+            found += [LOCAL] if item.casefold() == LOCAL else [row.id for row in select(machines, [item])]
+        return list(dict.fromkeys(found))
+
+    def machines(self, name, args) -> list[dict]:
+        """The other machines of a call whose names are ids by now."""
+        given = [item for key in WORKS.get(name, ()) for item in listed(args.get(key))]
+        return [self.rows[item] for item in dict.fromkeys(given) if item in self.rows]
+
+    # Before every other gate --------------------------------------------------------------------------------------
+    def exact(self, payload):
+        tool, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
+        refused = self.files.pre_tool_use(payload)
+        if refused is not None:
+            return refused
+        if tool in COMMANDS:
+            return no(TERMINAL) if by_terminal(args.get(COMMANDS[tool])) else None
+        name, call = own_name(tool), str(payload.get("tool_call_id") or "")
+        if name not in WORKS:
+            return None
+        return aside(lambda: self.resolve(name, call, args))
+
+    def resolve(self, name, call, args):
+        told = self.look()
+        if told.get("error"):
+            return no(told["error"])
+        try:
+            for key in WORKS[name]:
+                found = self.meant(args.get(key)) if name == "machine_copy" or listed(args.get(key)) != [LOCAL] else self.meant([])
+                args[key] = found[0] if key == "source" and len(found) == 1 else found
+        except ValueError as exc:
+            return no(str(exc))
+        self.agreed.discard(call)  # some servers number the calls of every reply anew
+        self.calls[call] = [row["id"] for row in self.machines(name, args)]
+        return {"updated_input": args}
+
+    # The card of any gate about such a call ---------------------------------------------------------------------------
+    def named(self, kind, call, message) -> str:
+        """Another gate's card, with the machines under its title."""
+        rows = [self.rows[one] for one in self.calls.get(call) or () if one in self.rows]
+        if kind in (KIND, ADD) or not rows:
+            return message
+        title, _, rest = message.partition("\n")
+        return f"{title}\n{t('device.on')}: {', '.join(map(described, rows))}\n{rest}"
+
+    def agree(self, call):
+        if call in self.calls:
+            self.agreed.add(call)
+
+    # After every other gate -----------------------------------------------------------------------------------------------
+    def ask(self, payload):
+        tool, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
+        name, call = own_name(tool), str(payload.get("tool_call_id") or "")
+        if name == "machine_list" or name == "machine_job" and str(args.get("action") or "read") != "stop":
+            return yes("It only looks at what the app has.")
+        if name == "machine_add":
+            return aside(lambda: self.open_up(args))
+        if name in WORKS or name == "machine_job":
+            return aside(lambda: self.unheld(tool, name, call, args))
+        return None
+
+    def unheld(self, tool, name, call, args):
+        """The strict mode of the locks keeps closed files open while a call runs: not while the user reads its card."""
+        locks = self.worker.locks
+        held = locks is not None and getattr(locks, "kept", None) is not None
+        if held:
+            locks.let_go()
+        told = self.decide(tool, name, call, args)
+        return locks.hold(tool) or told if held and (told or {}).get("behavior") == "allow" else told
+
+    def decide(self, tool, name, call, args):
+        if call in self.agreed:
+            return yes("The user allowed it on a card.")
+        if ProgramGate.refused_anyway(tool, args):
+            return None
+        if name == "machine_job" and str(args.get("id") or "").partition("/")[0].strip() in self.jobs:
+            return yes("This chat began it.")
+        rows = self.machines(name, args)
+        away = [row["name"] for row in rows if row["state"] == "away"]
+        if away and name != "machine_label":
+            return no(f"{', '.join(away)}: not connected now, so nothing was done anywhere. The program on that device has to run and reach this computer. "
+                      "Leave the device out, or tell the user.")
+        from agent_sim.core.permissions import get_permission_context
+        full = get_permission_context().mode == FULL
+        if full and rows and all(row["trust"] == "full" for row in rows):
+            return yes("Full access, and the user trusts these devices with it.")
+        key, scope = self.scope(name, args, rows)
+        if key and key <= self.allowed:
+            return yes("The user allowed it for this chat.")
+        title, lines, more = self.card(name, args, rows)
+        if full:
+            lines.append(t("device.always"))
+        decision = self.confirm(KIND, title, lines, more, **({"session_scope": scope, "allow_session": lambda: self.allowed.update(key)} if key else {}))
+        return yes("The user allowed it.") if decision else self.declined(decision, "The user declined this on these devices.")
+
+    @staticmethod
+    def scope(name, args, rows) -> tuple[set, str]:
+        """What a yes for the chat is for: reading on these machines, or a command exactly as it stands."""
+        if name == "machine_read":
+            return {("read", row["id"]) for row in rows}, t("device.scopeRead")
+        if name == "machine_run":
+            told = {key: args.get(key) for key in ("command", "cwd", "stop_after", "one_by_one") if args.get(key) not in (None, "", False)}
+            return {json.dumps([told, sorted(row["id"] for row in rows)], sort_keys=True, default=str)}, t("device.scopeCall")
+        return set(), ""
+
+    def card(self, name, args, rows) -> tuple[str, list[str], dict]:
+        """(its title, its lines, the text it shows)."""
+        on = f"{t('device.on')}: {', '.join(map(described, rows))}"
+        path = one_line(args.get("path")) or "."
+        if name == "machine_run":
+            lines, limit = [on], args.get("stop_after")
+            if args.get("cwd"):
+                lines.append(f"{t('device.folder')}: {one_line(args['cwd'])}")
+            if limit is not None:
+                lines.append(t("device.forever") if not float(limit) else f"{t('device.limit')}: {t('device.seconds', count=limit)}")
+            return t("device.runTitle"), [*lines, *([t("device.turns")] if args.get("one_by_one") else [])], {}
+        if name == "machine_read":
+            return t("device.readTitle"), [on, f"{t('device.path')}: {path}"], {}
+        if name == "machine_write":
+            whole = args.get("content") is not None
+            return t("device.writeTitle"), [on, f"{t('device.path')}: {path}", *([t("device.whole")] if whole else [])], {"change_lines": self.change(args)}
+        if name == "machine_copy":
+            source = next((described(row) for row in rows if row["id"] == args.get("source")), t("device.here"))
+            to = [t("device.here") if item == LOCAL else described(self.rows[item]) for item in listed(args.get("to")) if item == LOCAL or item in self.rows]
+            lines = [f"{t('device.from')}: {source}: {path}", f"{t('device.to')}: {', '.join(to)}: {one_line(args.get('to_path'))}"]
+            return t("device.copyTitle"), [*lines, *([t("device.overwrite")] if args.get("overwrite") else [])], {}
+        if name == "machine_label":
+            given = [(t("device.newLabels"), args.get("add")), (t("device.oldLabels"), args.get("remove"))]
+            return t("device.labelTitle"), [on, *(f"{word}: {one_line(', '.join(listed(labels)))}" for word, labels in given if listed(labels))], {}
+        return t("device.stopTitle"), [f"{t('device.job')}: {one_line(args.get('id'))}"], {}
+
+    def change(self, args) -> list[str]:
+        """The file as it will stand, or each place that changes, for the card."""
+        if args.get("content") is not None:
+            rows = ["+ " + line for line in str(args["content"]).splitlines()]
+        else:
+            rows = []
+            for edit in args.get("edits") or []:
+                edit = edit if isinstance(edit, dict) else {}
+                rows += ["—"] * bool(rows) + [f"{sign} {line}" for sign, key in (("-", "old"), ("+", "new")) for line in str(edit.get(key) or "").splitlines()]
+        return rows if len(rows) <= SHOWN else [*rows[:SHOWN], f"… (+{len(rows) - SHOWN})"]
+
+    def confirm(self, kind, title, lines, more=None, **options):
+        from agent_sim.core.confirmation import QUESTION_EXTRA, ConfirmationDecision, confirm_action
+        from sim_gui.engine.subagents import CURRENT_SUBAGENT
+        agent = CURRENT_SUBAGENT.get()
+        if agent and not agent.get("can_ask"):
+            return ConfirmationDecision(False, SUBAGENT, unasked=True)
+        screen = getattr(self.worker.secrets, "screen", str)  # a hidden secret's value stands in the call by now
+        more = {key: [screen(line) for line in value] for key, value in (more or {}).items()}
+        token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "purpose": kind, **more})
+        try:
+            return confirm_action("\n".join(map(screen, lines)), title=title, default=False, prompt_kind=kind, **options)
+        finally:
+            QUESTION_EXTRA.reset(token)
+
+    @staticmethod
+    def declined(decision, message):
+        from agent_sim.core.confirmation import denial_message
+        return no(denial_message(decision, message))
+
+    # A new machine -----------------------------------------------------------------------------------------------------------
+    def open_up(self, args):
+        """Before machine_add. A server or a code is asked about when it is found; without either, this computer opens a
+        port for machines nearby, and that is asked first."""
+        if str(args.get("ssh") or "").strip() or str(args.get("code") or "").strip():
+            return yes("The user is asked when the device is found.")
+        told = self.look()
+        if told.get("error"):
+            return no(told["error"])
+        if told.get("window_until"):
+            return yes("This computer waits for new devices already.")
+        decision = self.confirm(ADD, t("device.openTitle"), [t("device.openNote", port=told.get("port") or "")])
+        return yes("The user allowed it.") if decision else self.declined(decision, "The user declined to let new devices connect.")
+
+    def add(self, args, text):
+        """After machine_add: its answer says who waits for a yes. The user is asked here, and the model reads what came of it."""
+        waits = WAITING.match(text)
+        requests = self.look().get("requests") or [] if waits else []
+        asks = next((one for one in requests if waits[1] == (one["address"] if one["how"] == "ssh" else f"{one['machine']} at {one['address']}")), None)
+        if asks is None:
+            return None
+        name, labels = str(args.get("name") or asks["name"] or ""), listed(args.get("labels")) or list(asks["labels"])
+        system = " · ".join(part for part in (asks["system"], asks["user"]) if part)
+        rows = [(t("device.name"), name or ("" if asks["how"] == "ssh" else asks["machine"])), (t("device.system"), system), (t("device.address"), asks["address"]),
+                (t("device.digits"), asks["digits"]), (t("device.labels"), ", ".join(labels))]
+        note = {"ssh": "device.addServer", "digits": "device.addDigits"}.get(asks["how"])
+        decision = self.confirm(ADD, t("device.addTitle"), [*(f"{word}: {one_line(value)}" for word, value in rows if value), *([t(note)] if note else []), t("device.addNote")])
+        told = self.worker.ask_app("device_answer", {"request": asks["id"], "yes": bool(decision), "name": name, "labels": labels}, 300) or {"error": SILENT}
+        if not decision:
+            from agent_sim.core.confirmation import denial_message
+            return denial_message(decision, f"The user said no: {waits[1]} was not added.")
+        machine = told.get("machine")
+        if not machine:
+            return f"{waits[1]} was not added: {told.get('error') or 'the time is up'}" + (f"\nIn its own words: {told['words']}" if told.get("words") else "")
+        return (f"Added {machine['name']}." + (f" Labels: {', '.join(machine['labels'])}." if machine.get("labels") else "")
+                + (f" It says it runs {machine['system']}." if machine.get("system") else "") + " Each call to it asks the user.")
+
+    def after(self, payload):
+        """post_tool_use."""
+        result = payload.get("result")
+        name, call = own_name(str(payload.get("name") or "")), str(getattr(result, "tool_call_id", "") or "")
+        self.calls.pop(call, None)
+        self.agreed.discard(call)
+        if name not in {"machine_run", "machine_copy", "machine_add"}:
+            return None
+        text = result_text(getattr(result, "content", "")) or ""
+        if name != "machine_add":
+            begun = re.match(r"j\d+\b", text)  # the hub's own words come first, before anything of a machine's
+            self.jobs.update([begun[0]] if begun else [])
+            return None
+        args = dict(payload.get("args") or {})
+
+        def answer():
+            told = self.add(args, text)
+            return {"updated_result": told} if told else None
+        return aside(answer)

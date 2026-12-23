@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import ipaddress
+import os
 from pathlib import Path
 import sys
 
@@ -35,6 +36,21 @@ def load():
     from machine_pilot import client
     import machine_pilot_device as device
     return client, device
+
+
+def hub_folder() -> Path:
+    """What the hub keeps, the way into it included."""
+    _client, device = load()
+    return device.state_folder() / "hub"
+
+
+def server(project) -> dict:
+    """The MCP server for one chat, as the engine starts it. Of this computer its tools reach the project's folder alone,
+    for copies from there and to there."""
+    safe = ["-P"] if sys.version_info >= (3, 11) else []  # nothing in the project's folder is taken for a module
+    env = {"PYTHONPATH": os.pathsep.join(map(str, places())), "PYTHONNOUSERSITE": "1"}
+    env.update({name: os.environ[name] for name in ("MACHINE_PILOT_HOME", "SSH_AUTH_SOCK") if os.environ.get(name)})
+    return {"transport": "stdio", "command": sys.executable, "args": [*safe, "-m", "machine_pilot", "--local-files", str(project)], "env": env}
 
 
 def launch(folder: Path):

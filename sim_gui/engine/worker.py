@@ -146,6 +146,7 @@ class Worker:
         self.permission_context = None
         self.secrets = None  # the hidden secrets' values at the tool calls (engine/secret_keeper.py)
         self.locks = None  # Settings -> Locks (engine/lock_guard.py)
+        self.device_gate = None  # Settings -> Devices (engine/device_tools.py)
         self.attended = True  # the user is there to answer a card (not a schedule, a webhook, a scheme)
         # The permission mode as the app knows it; the engine changes it too (a plan approved).
         self.mode_told = None
@@ -903,6 +904,8 @@ class Worker:
         options = [str(row)[:120] for row in default][:8] if kind == "text" and isinstance(default, (list, tuple)) else None
         from agent_sim import embed
         current = embed.current_tool_call()
+        if self.device_gate is not None and current is not None:
+            message = self.device_gate.named(kind, str(current.call_id), str(message))
         call = command = None
         if kind != "text" and current is not None:
             known = (self.recent_calls.get(str(current.call_id)) or self.latest_calls.get(str(current.name))
@@ -939,6 +942,8 @@ class Worker:
                 # Switching to full access while a card is open answers it.
                 if self.full_access(kind):
                     return "y"
+            if self.device_gate is not None and current is not None and str(item["value"]).lower() in {"y", "a", "true"}:
+                self.device_gate.agree(str(current.call_id))
             return item["value"]
         finally:
             with self.lock:
@@ -1108,7 +1113,7 @@ class Worker:
         # The server is asked about the model meanwhile: the model is made with its answer.
         from agent_sim.core.model_info import fetch_ahead
         asked = asyncio.create_task(asyncio.to_thread(fetch_ahead, options.get("model") or None))
-        if options.get("use_mcp"):
+        if options.get("use_mcp") or self.desktop_tools.pilot:
             mcp_tools = await self.desktop_tools.connect(engine, runtime)
         self.tracker = await tracker
         await asyncio.gather(asked, return_exceptions=True)
@@ -1195,6 +1200,13 @@ class Worker:
         from sim_gui.engine.program_gate import ProgramFiles, ProgramGate
         self.program_files = ProgramFiles(options.get("program_files") or [], self.project)
         register_hook("pre_tool_use", self.program_files.pre_tool_use)
+        # Settings -> Devices: a call to the user's other machines names exact ones before any gate looks at it, and
+        # after all of them comes its card.
+        if self.desktop_tools.pilot:
+            from sim_gui.engine.device_tools import DeviceGate
+            from sim_gui.services import machine_pilot
+            self.device_gate = DeviceGate(self, machine_pilot.hub_folder())
+            register_hook("pre_tool_use", self.device_gate.exact)
         if self.program is not None:
             self.program_gate = ProgramGate(self, self.program, *self.desktop_tools.own_servers())
             register_hook("pre_tool_use", self.program_gate.pre_tool_use)
@@ -1250,6 +1262,9 @@ class Worker:
             self.command_copies = CommandSnapshots(self.project, runtime, options.get("command_snapshot_max_files", 20000))
             register_hook("pre_tool_use", self.command_copies.pre_tool_use)
             register_hook("post_tool_use", lambda payload: self.command_copies.post_tool_use(payload, self.last_checkpoint))
+        if self.device_gate is not None:
+            register_hook("pre_tool_use", self.device_gate.ask)
+            register_hook("post_tool_use", self.device_gate.after)
         self.publish_breakdown()
 
     def cache_options(self, options):

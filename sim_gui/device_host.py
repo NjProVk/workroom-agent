@@ -104,6 +104,7 @@ class Following(threading.Thread):
 
 class DeviceHost(QObject):
     moved = Signal(object)  # from the connection's thread: news for the page, if there are any
+    settled = Signal(str, object)  # from there too: an answer for a chat's engine
 
     def __init__(self, bridge):
         super().__init__()
@@ -111,6 +112,7 @@ class DeviceHost(QObject):
         self.following: Following | None = None
         self.forget()
         self.moved.connect(self.tell)
+        self.settled.connect(self.write)
 
     @property
     def values(self) -> dict:
@@ -179,8 +181,8 @@ class DeviceHost(QObject):
 
     @staticmethod
     def others(status) -> list[str]:
-        """Who else uses this list of machines now."""
-        return sorted({one["name"] for one in status["clients"] if one["pid"] != os.getpid() and one["name"]})
+        """Who else uses this list of machines now; the app's own chats do so under its name."""
+        return sorted({one["name"] for one in status["clients"] if one["pid"] != os.getpid() and one["name"] not in ("", APP)})
 
     def row(self, one) -> dict:
         info = one.get("info") or {}
@@ -207,6 +209,58 @@ class DeviceHost(QObject):
         """The machines for other parts of the app: a security program says from which of them it may be worked."""
         return [{"id": one["id"], "name": one["name"], "system": (one.get("info") or {}).get("system", ""), "online": one["online"]}
                 for one in self.seen.get("machines") or []]
+
+    # What a chat's gate asks (engine/device_tools.py) -------------------------------------------------------
+    def engine(self, chat, event) -> bool:
+        """The machines as they are now, or the user's answer about a new one; False for any other event."""
+        if event["type"] not in {"device_rows", "device_answer"}:
+            return False
+        payload = event.get("payload") or {}
+        if self.following is None or self.seen["state"] != "on":
+            why = (self.seen.get("trouble") or {}).get("text") or "The app is still connecting to the devices. Try again in a moment."
+            self.write(chat, {"id": payload.get("id"), "value": {"error": why if self.following else "Settings -> Devices is switched off."}})
+        else:
+            work = self.rows_of if event["type"] == "device_rows" else self.answer_of
+            self.following.do(work(chat, payload, self.following))
+        return True
+
+    async def rows_of(self, chat, payload, following):
+        """Asked of the hub anew: what has just changed counts for the call that is about to run."""
+        try:
+            await following.look()
+            value = self.for_engine()
+        except following.refused as exc:
+            value = {"error": str(exc)}
+        self.settled.emit(chat, {"id": payload.get("id"), "value": value})
+
+    def for_engine(self) -> dict:
+        view = self.view()
+        requests = [{**{key: one[key] for key in ("id", "how", "address", "digits", "name", "labels")},
+                     **{key: str(one["machine"].get(name) or "") for key, name in (("machine", "name"), ("system", "system"), ("user", "user"))}}
+                    for one in self.seen["requests"]]
+        return {"machines": view["machines"], "requests": requests, "port": view["hub"]["port"],
+                "window_until": view["window_until"] if view["window_until"] > time.time() else 0}
+
+    async def answer_of(self, chat, payload, following):
+        request, yes = str(payload.get("request") or ""), bool(payload.get("yes"))
+        self.answered.update([request] if yes else [])
+        try:
+            told = await following.hub.call("pair/answer", request=request, yes=yes, name=str(payload.get("name") or ""), labels=list(payload.get("labels") or []))
+            machine = told["machine"]
+            value = {"machine": machine and {"name": machine["name"], "labels": machine["labels"], "system": (machine.get("info") or {}).get("system", "")}}
+        except following.refused as exc:
+            value = {"machine": None, "error": str(exc), "words": getattr(exc, "words", "")}
+        finally:
+            self.answered.discard(request)
+        self.settled.emit(chat, {"id": payload.get("id"), "value": value})
+        if not following.over:
+            with contextlib.suppress(following.refused):
+                await following.look()
+
+    def write(self, chat, answer):
+        process = self.bridge.processes.get(chat)
+        if process:
+            process.write({"type": "answer", **answer})
 
     # What the page asks ----------------------------------------------------------------------------------
     def request(self, identifier, args):
