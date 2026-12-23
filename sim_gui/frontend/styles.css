@@ -198,10 +198,10 @@ code {
 }
 .first-look p {
   margin: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale, 1));
 }
 .first-look small {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--subtle);
   animation: first-look 0.4s 4s both;
 }
