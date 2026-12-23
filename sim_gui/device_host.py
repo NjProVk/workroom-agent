@@ -76,12 +76,13 @@ class Following(threading.Thread):
                     "requests": requests["requests"]})
 
     async def leave(self):
-        """A hub that only this app has used ends with it. One in the middle of a copy finishes that first."""
+        """A hub that only this app and its chats have used ends with it: it would listen on for ten minutes. One in
+        the middle of a copy finishes that first."""
         with contextlib.suppress(self.refused, TimeoutError, OSError):
             async with asyncio.timeout(3):
                 if await self.hub.running():
                     users = (await self.hub.call("status"))["clients"]
-                    if all(one["pid"] == os.getpid() for one in users):
+                    if all(one["pid"] == os.getpid() or one["name"] == APP for one in users):
                         await self.hub.call("retire")
         await self.hub.close()
 

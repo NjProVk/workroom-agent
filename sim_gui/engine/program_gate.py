@@ -274,7 +274,7 @@ class ProgramGate:
         if work.get("run"):
             block, number = str(work.get("block") or ""), int(work.get("round") or 1)
             lines.append(f"{t('program.scheme')}: {work.get('scheme')}: " + (t("program.round", block=block, number=number) if number > 1 else block))
-        if answer.get("machine"):
+        if answer.get("machine") and call not in getattr(getattr(self.worker, "device_gate", None), "calls", ()):  # else they stand on it already
             lines.append(f"{t('program.machine')}: {answer['machine']}")
         if targets:
             lines.append(f"{t('program.targets')}: " + ", ".join(

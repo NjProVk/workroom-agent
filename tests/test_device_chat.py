@@ -20,6 +20,7 @@ pytestmark = pytest.mark.skipif(not machine_pilot.available(), reason="machine-p
 def app(tmp_path, monkeypatch, api):  # noqa: F811
     _client, device = machine_pilot.load()
     monkeypatch.setenv(device.HOME_VARIABLE, str(tmp_path / "pilot"))
+    monkeypatch.setenv("AGENT_SIM_HOME", str(tmp_path / "engine"))  # what MCP tools looked like is kept there, by the server's name
     hub = tmp_path / "pilot" / "hub"
     hub.mkdir(parents=True)
     (hub / "config.json").write_text(json.dumps({"listen": "127.0.0.1", "port": free_port(), "name": "DESK"}), encoding="utf-8")
@@ -124,3 +125,18 @@ def test_the_agent_adds_a_machine_with_the_users_two_yes(app, other):  # noqa: F
     assert "Tell the user" in results[0] and results[1].startswith("Added nas. Labels: home.") and "hi" in results[2]
     digits = dict(map(tuple, cards[1]["view"]["rows"]))["On its screen"]
     assert any(digits in question for question in [*nas[0].questions, *nas[0].lines])
+
+
+def test_switched_off_the_hub_ends_though_a_chat_has_used_it(app, other):  # noqa: F811
+    switch_on(app)
+    by_line(app, other)
+    results, _cards = play(app, ("machine_list", {}))
+    assert "laptop" in results[0] and app.devices.view()["hub"]["others"] == []
+    ask(app, "enable", on=False)
+    began = time.monotonic()
+    while app.hub_file.exists() and time.monotonic() - began < 8:
+        app.qt.processEvents()
+        time.sleep(0.05)
+    assert not app.hub_file.exists()  # it would go on listening for ten minutes
+    results, cards = play(app, ("machine_run", {"command": "echo x", "on": "laptop"}))
+    assert not cards and "machine_run" not in str([tool["function"]["name"] for tool in app.api.requests[-1].get("tools") or []])

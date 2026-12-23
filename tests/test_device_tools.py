@@ -63,9 +63,9 @@ class Worker:
         from agent_sim.core.confirmation import QUESTION_EXTRA
         if kind == "text":
             return "Use the staging one"
-        message = self.device_gate.named(kind, self.call, str(message))
+        message, more = self.device_gate.named(kind, self.call, str(message))
         answer = self.answers.pop(0) if self.answers else "n"
-        self.asked.append(SimpleNamespace(kind=kind, message=message, extra={**(QUESTION_EXTRA.get() or {}), **(extra or {})}, options=message.rsplit("\n\n", 1)[-1]))
+        self.asked.append(SimpleNamespace(kind=kind, message=message, extra={**(QUESTION_EXTRA.get() or {}), **more, **(extra or {})}, options=message.rsplit("\n\n", 1)[-1]))
         if answer in {"y", "a", True}:
             self.device_gate.agree(self.call)
         return answer
@@ -310,6 +310,7 @@ def test_the_programs_card_is_the_only_one(tmp_path, chat):
     gate = worker.hooks["pre_tool_use"][1].__self__
     assert call(worker, "machine_run", command="nmap www.example.com", on="web1")[0]
     assert [card.kind for card in worker.asked] == ["program"] and gate.seen[0][1]["machines"] == [WEB1]
+    assert worker.asked[0].message.count("web1") == 1 and "Devices: web1 (Ubuntu 24.04)" in worker.asked[0].message
     gate.granted = True  # the same was allowed to the end of the chat, on the same machine
     assert call(worker, "machine_run", identifier="call-2", command="nmap www.example.com", on="web1")[0] and len(worker.asked) == 1
     # What names no target is the program's to let go and still the user's to see.
@@ -444,7 +445,11 @@ def test_a_closed_project_asks_as_for_the_network(chat, name, args):
     worker = chat("y", "n", between=[Home], mode=FULL, machines=trusted)
     where = "to" if name == "machine_copy" else "on"
     assert call(worker, name, **args, **{where: ["web1"]})[0]
-    assert [card.kind for card in worker.asked] == ["lock_net"] and "Devices: web1 (Ubuntu 24.04)" in worker.asked[0].message
+    # Its yes is the call's only one, so the card says all that the call does.
+    card, facts = worker.asked[0], {"machine_run": ["Devices: web1"], "machine_write": ["Devices: web1", "Path: x"], "machine_read": ["Path: /etc/hosts"],
+                                    "machine_copy": ["From: this computer: src", "To: web1 (Ubuntu 24.04): /srv/"]}[name]
+    assert [card.kind for card in worker.asked] == ["lock_net"] and all(fact in card.message for fact in facts) and "The project is closed" in card.message
+    assert card.extra.get("change_lines") == (["+ y"] if name == "machine_write" else None)
     ran, reason = call(worker, name, identifier="call-2", **args, **{where: ["web1"]})
     assert ran is None and "closed this project" in reason and [card.kind for card in worker.asked] == ["lock_net", "lock_net"]
 
@@ -526,4 +531,4 @@ def test_a_call_to_another_machine_is_a_way_out(chat, name, args):
     rule = worker.hooks["pre_tool_use"][1].__self__
     rule.outside, rule.private = "read_pages https://evil.example", "read_file .env"
     assert call(worker, name, **args)[0]
-    assert [card.kind for card in worker.asked] == ["trifecta"] and "Devices: web1 (Ubuntu 24.04)" in worker.asked[0].message
+    assert [card.kind for card in worker.asked] == ["trifecta"] and "web1 (Ubuntu 24.04)" in worker.asked[0].message

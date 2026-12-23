@@ -877,6 +877,10 @@ class Worker:
             return "n" if kind != "text" else ""
         if self.full_access(kind):
             return "y"
+        from agent_sim import embed
+        current, more = embed.current_tool_call(), {}
+        if self.device_gate is not None and current is not None:
+            message, more = self.device_gate.named(kind, str(current.call_id), str(message))
         if self.secrets is not None:
             message = self.secrets.screen(str(message))  # a card also goes to the user's channels
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
@@ -897,15 +901,11 @@ class Worker:
         from agent_sim.core.confirmation import QUESTION_EXTRA
         from agent_sim.core.run_control import get_active_control
         # What the engine's question carries beside its text (a local address a card can allow always).
-        extra = {**(QUESTION_EXTRA.get() or {}), **(extra or {})}
+        extra = {**(QUESTION_EXTRA.get() or {}), **more, **(extra or {})}
         active_control = get_active_control() or self.control
         from sim_gui.engine.turn_support import call_command, question_view
         # A text question's default carries the answers the agent offers (ask_user options).
         options = [str(row)[:120] for row in default][:8] if kind == "text" and isinstance(default, (list, tuple)) else None
-        from agent_sim import embed
-        current = embed.current_tool_call()
-        if self.device_gate is not None and current is not None:
-            message = self.device_gate.named(kind, str(current.call_id), str(message))
         call = command = None
         if kind != "text" and current is not None:
             known = (self.recent_calls.get(str(current.call_id)) or self.latest_calls.get(str(current.name))

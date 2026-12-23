@@ -2148,7 +2148,7 @@
         view.notes.map((note) => `<p>${escape(note)}</p>`).join("") +
         // What an MCP server changed in a tool since it was allowed: was (−) and is now (+).
         (question.change_lines?.length ? `<pre class="question-diff">${question.change_lines.map((line) =>
-          `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("\n")}</pre>` : "")
+          `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("")}</pre>` : "")
       : escape(reason ? t("denyReasonAsk") : question.message);
     // What the agent says the command is for: a line above the command, which stays the main thing.
     const purpose = !isText ? Transcript.commandPurpose(question.call) : "";

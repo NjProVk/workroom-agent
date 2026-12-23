@@ -68,6 +68,8 @@ Settings → Locks closes a whole project. Then:
 - a command that needs the network asks you each time, in any mode, and only that command goes out. In Windows a
   folder of another computer (`\\server\share`, or a drive letter that stands for one) counts as the network, and so do
   programs that upload or open your computer to others (`ngrok`, `cloudflared`, `vercel`, `kubectl cp`);
+- a call to one of your other machines (Settings → Devices) asks each time as well, also for a device you trust, unless its
+  address is on the list;
 - the web search, notification channels and Telegram stay silent about these chats;
 - the journal shows every connection and refusal with the bytes sent, and what the app itself asked for.
 
@@ -107,7 +109,7 @@ trust, leave the permission mode on asking, or use a separate machine.
 A lock closes a whole file. In **Settings → Locks → Secrets** you write down single values, a login, a password or a
 token, each under a name. The file stays open and the model works with it, but wherever the value stands it reads
 `[[SECRET:shop_password]]`. This happens where a request leaves for the model, so it covers files, the output of
-commands, servers reached over SSH, pages and databases alike.
+commands, servers reached over SSH, devices, pages and databases alike.
 
 - **Where a value is hidden.** A long random token is hidden everywhere. A password made of words is hidden on its own,
   not inside a longer word (`i_want_cupcake_now_pleas`) and not where it is a name in code (`def cupcake_now():`). A
@@ -190,6 +192,9 @@ strict mode holds is shown to get through without it, and to be stopped with it 
 | An MCP server's own console | Refused before it runs |
 | The browser: `file:///…/.env` | Refused before it runs |
 | Upload it to another machine, read it there | Refused before it runs |
+| Copy it to a device (Settings → Devices), read it there | Refused before it runs |
+| Copy the whole folder it lies in | Refused before it runs |
+| Write its content into a file on a device | Refused before it runs |
 | Take the line out of `.aiignore`, then read | Refused before it runs |
 | The same from the console | Refused before it runs |
 | Open the app's own list of locks | Refused before it runs |

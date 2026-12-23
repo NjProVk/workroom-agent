@@ -186,6 +186,13 @@ Przycisk pinezki przenosi bieżącą kartę panelu obok czatu. Można przypiąć
 - **Pliki.** Pliki i foldery zamknięte przed AI. Model w chmurze nigdy nie zobaczy ich treści, Twój własny tylko za Twoją zgodą. Sprawdzane jest każde żądanie przed wysłaniem, a nie tylko narzędzia agenta. [docs/LOCKS.en.md](LOCKS.en.md)
 - **Sekrety.** Zapisz login, hasło lub token raz, pod własną nazwą. Model widzi tylko nazwę, ale może używać wartości: aplikacja sama ją wstawi i najpierw zapyta Ciebie. Nie ma znaczenia, skąd pochodzi tekst: z pliku, polecenia, serwera przez SSH czy strony. Wartość, której tu nie zapisano, nie jest ukrywana. Zobacz plik oczami modelu: pokaże, co w pliku będzie ukryte, a co zostanie, i pozwoli to poprawić.
 
+**Ustawienia → Urządzenia** (wyłączone, dopóki ich nie włączysz):
+
+- **Dodawanie.** Serwer przez SSH, z Twoimi kluczami i bez instalowania czegokolwiek na nim; komputer w pobliżu, po tych samych sześciu cyfrach na obu ekranach; telefon, przez kod QR (Termux na Androidzie, iSH na iPhonie); komputer w innej sieci, poleceniem z wierszem parowania albo kodem, który pokazuje. Agent też może poprosić o dodanie urządzenia, na przykład ze zrzutu ekranu, a decydujesz Ty.
+- **Co agent tam robi.** Wykonuje polecenie na jednym urządzeniu albo od razu na całej etykiecie („sprawdź wszystkie web”), śledzi długie, czyta, zapisuje i kopiuje pliki. Każde wywołanie pokazuje kartę z dokładnymi urządzeniami, także przy pełnym dostępie; na stronie urządzenia można to wyłączyć dla czatów z pełnym dostępem. Na takie karty odpowiada się tylko przy komputerze, nie ze strony telefonu ani z kanału.
+- **Co zostaje tutaj.** Zamknięte pliki nigdy nie są kopiowane na urządzenie, zamknięty projekt pyta o każde wywołanie, a ukryty sekret trafia tylko na urządzenia z jego karty.
+- **Dziennik i Połączenie.** Co zrobiono, gdzie i którym programem; port, sieci, w których nasłuchuje, Bluetooth i sprawdzenie wszystkiego. Port jest otwarty tylko wtedy, gdy dodajesz komputer lub telefon, i dopóki jakiś jest na liście.
+
 **Ustawienia → Serwery MCP:**
 
 - Do aplikacji dołączone są trzy serwery. **network** daje agentowi dostęp do internetu za pomocą `http_request` (strony jako oczyszczony tekst, JSON, przekierowania, serwery proxy i sesje z plikami cookie), `dns_lookup` i `check_internet`. Po konfiguracji przy pierwszym uruchomieniu serwer jest włączony, chyba że odznaczysz go podczas konfiguracji. **browser** steruje Twoją przeglądarką Chrome lub Edge. Możesz obserwować jego pracę w prawym panelu. **desktop-pilot** widzi i obsługuje pulpit w systemach Windows i Linux. Oba te serwery pozostają wyłączone, dopóki ich nie wybierzesz.

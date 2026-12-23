@@ -130,8 +130,12 @@ class HomeGate(ProgramGate):
         outside = [known.get(item) or item for item in given if item != "local" and not (known.get(item) and self.lets_out(known[item]))]
         if not outside:
             return None
-        where = ", ".join(outside[:5])
-        yes = self.word("", where)
+        from sim_gui.engine.lock_guard import said_yes
+        where, title = ", ".join(outside[:5]), t("lock.netTitle")
+        if gate is not None:
+            title = gate.card(own_name(name), args, gate.machines(own_name(name), args))[0]  # what the call does comes under it (worker.question)
+        lines = [title, *([] if gate is not None else [f"{t('lock.netWhere')}: {where}"]), t("lock.netNote")]
+        yes = self.worker.attended and said_yes(self.worker.question("lock_net", "\n".join(lines), extra={"purpose": "lock_net"}))
         self.ask("asked", {"call": call, "tool": name, "agent": self.agent(), "target": where, "yes": yes})
         return {"behavior": "allow", "reason": "The user let this one call out."} if yes else self.closed("The user did not let this go to another machine.")
 

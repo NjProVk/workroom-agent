@@ -94,7 +94,7 @@ class DeviceGate:
         self.worker = worker
         self.files = ProgramFiles([hub, worker.runtime.parent.parent / "settings.json"], worker.project, KEYS)
         self.rows = {}         # id -> the machine as the app last told of it
-        self.calls = {}        # a call's id -> the ids of the machines it works on
+        self.calls = {}        # a call's id -> its tool and arguments, with the machines themselves
         self.agreed = set()    # calls the user said yes to, on whichever card
         self.allowed = set()   # what they allowed to the end of the chat
         self.jobs = set()      # the numbers of what this chat has begun
@@ -150,17 +150,18 @@ class DeviceGate:
         except ValueError as exc:
             return no(str(exc))
         self.agreed.discard(call)  # some servers number the calls of every reply anew
-        self.calls[call] = [row["id"] for row in self.machines(name, args)]
+        self.calls[call] = name, args
         return {"updated_input": args}
 
     # The card of any gate about such a call ---------------------------------------------------------------------------
-    def named(self, kind, call, message) -> str:
-        """Another gate's card, with the machines under its title."""
-        rows = [self.rows[one] for one in self.calls.get(call) or () if one in self.rows]
-        if kind in (KIND, ADD) or not rows:
-            return message
+    def named(self, kind, call, message) -> tuple[str, dict]:
+        """Another gate's card, with all that the call does under its title: a yes there is the only one."""
+        if kind in (KIND, ADD, "text") or call not in self.calls:
+            return message, {}
+        name, args = self.calls[call]
+        _title, lines, more = self.card(name, args, self.machines(name, args))
         title, _, rest = message.partition("\n")
-        return f"{title}\n{t('device.on')}: {', '.join(map(described, rows))}\n{rest}"
+        return "\n".join([title, *lines, rest]), more
 
     def agree(self, call):
         if call in self.calls:
