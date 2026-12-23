@@ -7,8 +7,8 @@ import re
 
 from .notebook import BODY_LIMIT, TITLE_LIMIT, checked_term
 
-SECTION = re.compile(r"##\s+(.*?)\s*<!-- notebook: (global|project) -->\s*$")
-HEADING = re.compile(r"#{1,6}\s+(.+?)\s*#*\s*$")
+SECTION = re.compile(r"##\s+(.*)<!-- notebook: (global|project) -->$")
+HEADING = re.compile(r"#{1,6}\s+(.+)$")
 KNOWN = re.compile(r"<!-- (written .*) -->\s*$")
 FENCE = re.compile(r"\s*(```|~~~)")
 FIELDS = {"written": "updated", "until": "until", "from": "project", "by": "author", "used": "used", "private": "private"}
@@ -35,13 +35,13 @@ def read(text):
     ours = any(SECTION.match(line) for line in lines)
     scope, name, notes, note, fenced = "global", "", [], None, False
     for line in lines:
-        section = SECTION.match(line)
+        section = SECTION.match(line.rstrip())
         if section:
-            scope, name, note = section[2], section[1] if section[2] == "project" else "", None
+            scope, name, note = section[2], section[1].strip() if section[2] == "project" else "", None
             continue
         if not ours and FENCE.match(line):
             fenced = not fenced  # a "# comment" in a piece of code is no heading
-        heading = None if fenced else HEADING.match(line)
+        heading = None if fenced else HEADING.match(line.rstrip().rstrip("#").rstrip())  # "## Title ##" is one as well
         if heading and (not ours or line.startswith("### ")):
             note = {"scope": scope, "name": name, "title": heading[1][:TITLE_LIMIT], "lines": []}
             notes.append(note)

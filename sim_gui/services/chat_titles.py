@@ -25,6 +25,8 @@ LONGEST = 60
 OPEN, CLOSE = "<chat_title>", "</chat_title>"
 INSIDE = 200  # a mark not closed after this many characters is ordinary text
 MARK = re.compile(OPEN + "(.{0,%d}?)" % INSIDE + CLOSE, re.S | re.I)
+# Where a mark begins, or may, at the end of what has come so far: every other "<" is the answer's own.
+BEGINS = re.compile(OPEN + "|(?:" + "|".join(OPEN[:size] for size in range(len(OPEN) - 1, 0, -1)) + r")\Z", re.I)
 FENCES = ("```", "~~~")
 QUOTED = re.compile(r"[\"«“„]([^\"«»“”„]*)[\"»”“]\.?")
 # What makes a message something other than the user's own words (Bridge.send_message).
@@ -88,7 +90,8 @@ class TitleCutter:
 
     def begin(self):
         self.held = ""
-        self.line = ""  # the shown text's last line, so far
+        self.line = ""  # the shown text's last line: how it begins, "" while it is blank
+        self.ticks = 0  # and how many ` are in it
         self.fence = ""  # the code block it is in
         self.fresh = True  # nothing shown yet
         self.cut = self.skip = False  # a mark was taken out; the blank lines after it go too
@@ -119,7 +122,8 @@ class TitleCutter:
                 text = text.lstrip()
                 self.skip = not text
                 continue
-            before, sign, rest = text.partition("<")
+            begins = BEGINS.search(text)
+            before, sign, rest = (text[:begins.start()], "<", text[begins.start() + 1:]) if begins else (text, "", "")
             if before.strip() or not self.fresh:
                 show(before)
                 before = ""
@@ -130,7 +134,7 @@ class TitleCutter:
             code = self.in_code()
             mark = None if code else MARK.match(text)
             if mark:
-                self.cut, self.skip = True, not self.line.strip()
+                self.cut, self.skip = True, not self.line
                 titles += filter(None, [clean(mark.group(1))])
                 text = text[mark.end():]
             elif not code and may_open(text):
@@ -143,16 +147,20 @@ class TitleCutter:
 
     def read(self, piece: str) -> None:
         self.fresh = False
-        *ended, self.line = (self.line + piece).split("\n")
-        for line in ended:
-            start = line.lstrip()[:3]
-            if self.fence:
-                self.fence = "" if start == self.fence else self.fence
-            elif start in FENCES:
-                self.fence = start
+        for number, part in enumerate(piece.split("\n")):
+            if number:  # the line before it has ended
+                start = self.line[:3]
+                if self.fence:
+                    self.fence = "" if start == self.fence else self.fence
+                elif start in FENCES:
+                    self.fence = start
+                self.line, self.ticks = "", 0
+            if len(self.line) < 3:
+                self.line = (self.line + part[:len(part) - len(part.lstrip()) + 3]).lstrip()
+            self.ticks += part.count("`")
 
     def in_code(self) -> bool:
-        return bool(self.fence) or self.line.lstrip().startswith(FENCES) or self.line.count("`") % 2 == 1
+        return bool(self.fence) or self.line.startswith(FENCES) or self.ticks % 2 == 1
 
 
 def may_open(text: str) -> bool:
