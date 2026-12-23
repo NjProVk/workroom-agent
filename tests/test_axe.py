@@ -216,6 +216,7 @@ def test_the_forms_of_settings(page, theme, seen):  # noqa: F811
     page.locator('.rule-option[data-value="read_file"]').click()
     walk.look("rules: a rule about files")
     press("rule-edit")
+    page.locator('.settings-confirm [data-confirm="yes"]').click()  # the form held a rule already
     press("rule-by-hand")
     page.locator("#rule-text").fill("a b")
     press("rule-save")
