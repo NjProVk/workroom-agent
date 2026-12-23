@@ -86,7 +86,7 @@ def test_no_data_no_watcher_then_data_a_card_and_a_watcher(app, site):
     assert [card["kind"] for card in cards] == ["watch"] * 3
     assert site.host in cards[0]["view"]["title"] and "New models" in cards[2]["view"]["title"]
     facts = dict(cards[2]["view"]["rows"])
-    assert "Muse 5" in facts["There now"] and "something new" in facts["Tell when"] and facts["Do"] == "Tell in the app"
+    assert "Muse 5" in facts["There now"] and "Something new" in facts["Tell when"] and facts["Do"] == "Tell in the app"
     answer = next(message for message in reversed(app.chat["messages"]) if message["role"] == "assistant")
     assert answer["watchers"] == [row["id"]] and app.watchers.state(row["id"])["journal"][0]["kind"] == "start"
 
