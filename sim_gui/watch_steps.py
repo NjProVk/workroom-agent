@@ -1,5 +1,5 @@
 """What a watcher does when something happened (watch_hub.py calls it on the window's thread): tells the user in the
-app and in their channels, gives the agent a task, starts a scheme, posts to an address, one step after another.
+app and in their channels, gives the agent a task, starts a scheme or an action the user showed once, posts to an address, one step after another.
 
 What a source gave is another's text: the agent gets it between the marks of outside_frame.py, and nothing in it chooses
 a step. In quiet hours the messages wait and come as one in the morning; the work goes on. "If I have not seen it" waits
@@ -88,6 +88,8 @@ class Steps:
                         self.post(row, step, event, did, state)
                 elif step["do"] == "scheme":
                     self.bridge.schemes.start(step["scheme"], "\n\n".join(filter(None, (step["task"], self.content(row, event)))), {"title": row["name"]})
+                elif step["do"] == "shown":
+                    self.shown(row, step, did)
                 elif not watchers.may(row, state, "model", now):
                     did["note"] = "limit"
                 else:
@@ -238,6 +240,22 @@ class Steps:
         else:
             self.bridge.send_message({"id": session["id"], "text": prompt, **given})
         did["chat"] = line["chat"] = state["chat"]
+
+    def shown(self, row, step, did):
+        """An action runs in a browser of its own and asks the user itself where it must. Nothing of what was noticed is
+        typed into it: that is another's text."""
+        hub = self.bridge.shown
+        did["to"] = next((one["name"] for one in hub.rows if one["id"] == step["action"]), "")
+        if not hub.enabled():
+            raise ValueError(self.text("watchShownOff"))
+
+        def done(result):
+            did.update({"note": "done"} if result["state"] == "done" else {"error": hub.words.result(result)[:300]})
+            self.hub.changed(row["id"])
+        try:
+            hub.run(step["action"], by="watcher", done=done)
+        except ValueError as exc:
+            raise ValueError(self.text(str(exc)) if str(exc).startswith("shown") else str(exc)) from None
 
     def chat_finished(self, sid):
         """The turn of a watcher's chat is over: what it cost goes to its line, and the task that waited begins."""

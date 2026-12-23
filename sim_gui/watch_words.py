@@ -61,6 +61,8 @@ class Words:
             return self.text("watchDo_agent", task=" ".join(step["task"].split())[:160])
         if step["do"] == "scheme":
             return self.text("watchDo_scheme", name=next((one["name"] for one in self.bridge.schemes.rows() if one["id"] == step["scheme"]), "?"))
+        if step["do"] == "shown":
+            return self.text("watchDo_shown", name=next((one["name"] for one in self.bridge.shown.rows if one["id"] == step["action"]), "?"))
         return self.text("watchDo_" + step["do"], address=step.get("address", ""))
 
     def every(self, row) -> str:

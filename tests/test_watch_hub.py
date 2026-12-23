@@ -232,6 +232,39 @@ def test_steps_go_in_their_order_and_one_that_fails_stops_nothing(world, site):
     assert posted["watcher"] == "Coin" and posted["from"] == "92000" and posted["to"] == "80000" and posted["why"] == ["below"]
 
 
+def test_an_action_shown_once_is_done_and_its_end_stands_in_the_journal(world, site, monkeypatch):
+    actions, runs = world.bridge.shown, []
+    actions.rows = [{"id": "a1", "name": "Invoice"}]
+    monkeypatch.setattr(actions, "run", lambda identifier, data=None, by="person", chat="", done=None: runs.append((identifier, data, by, done)))
+    row = started(world, site, do=[{"do": "shown", "action": "a1"}, {"do": "app"}])
+    assert world.hub.options()["actions"] == [{"id": "a1", "name": "Invoice"}] and "Invoice" in world.hub.steps.words.step(row["do"][0])
+    see(world, row, price(80000))
+    [(identifier, data, by, done)] = runs
+    did = world.hub.state(row["id"])["journal"][-1]["did"]
+    assert (identifier, data, by) == ("a1", None, "watcher") and did[0] == {"do": "shown", "to": "Invoice"} and did[1]["do"] == "app"
+    ended = {"id": "a1", "files": [], "note": "", "seconds": 4, "step": 3}
+    done({**ended, "state": "done"})
+    assert did[0]["note"] == "done"
+    see(world, row, price(99000))
+    see(world, row, price(70000))
+    runs[1][3]({**ended, "state": "failed"})
+    assert "3" in world.hub.state(row["id"])["journal"][-1]["did"][0]["error"]
+
+    # What cannot be started says why, in words, and the next step has its turn.
+    def cannot(*_args, **_more):
+        raise ValueError("shownNoBrowser")
+    monkeypatch.setattr(actions, "run", cannot)
+    see(world, row, price(99000))
+    see(world, row, price(60000))
+    did = world.hub.state(row["id"])["journal"][-1]["did"]
+    assert did[0]["error"] == world.bridge.settings.text("shownNoBrowser") and did[1]["do"] == "app"
+    world.bridge.settings.values["show_once"] = False
+    see(world, row, price(99000))
+    see(world, row, price(50000))
+    assert world.hub.state(row["id"])["journal"][-1]["did"][0]["error"] == world.bridge.settings.text("watchShownOff")
+    assert world.hub.options()["actions"] == []
+
+
 @pytest.fixture
 def channel(world, site):
     site.pages["/told"] = (200, "", {})

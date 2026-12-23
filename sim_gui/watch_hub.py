@@ -319,12 +319,13 @@ class WatchHub:
                 "lines": len(state["journal"]), "stamp": f"{len(state['journal'])}:{last.get('until') or last.get('at') or 0}:{len(last.get('did') or [])}"}
 
     def options(self) -> dict:
-        """What the form offers: the channels, the schemes, the MCP servers, the models, the user's own sources."""
+        """What the form offers: the channels, the schemes, the actions shown once, the MCP servers, the models, the user's own sources."""
         language = self.values.get("language", "en")
         kinds, errors = watch_sources.own_kinds(self.bridge.settings.directory / "watch_sources")
         return {"channels": [*([{"id": "telegram", "name": "Telegram"}] if self.bridge.settings.notifications_ready() else []),
                              *({"id": row["id"], "name": row["name"]} for row in self.bridge.channels.rows() if row.get("enabled"))],
-                "schemes": [{"id": row["id"], "name": row["name"]} for row in self.bridge.schemes.rows()], "servers": sorted(self.servers()),
+                "schemes": [{"id": row["id"], "name": row["name"]} for row in self.bridge.schemes.rows()],
+                "actions": [{"id": row["id"], "name": row["name"]} for row in self.bridge.shown.rows] if self.bridge.shown.enabled() else [], "servers": sorted(self.servers()),
                 "models": [{"id": row["id"], "name": row.get("name") or row.get("model")} for row in self.values.get("external_agents") or []],
                 "own": [{**schema(cls_as(cls, kind), language), "kind": kind} for kind, cls in kinds.items()], "errors": errors, "folder": str(self.bridge.settings.directory / "watch_sources"),
                 "fastest": watch_sources.FASTEST, "render": bool(self.values.get("web_render"))}

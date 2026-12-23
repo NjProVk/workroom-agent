@@ -31,7 +31,7 @@ WORDS = ("appears", "gone")
 # What can be asked of a source: whether an address answers has no price, a page is not silent.
 WHEN = {"items": ("new", "change", *WORDS), "alive": ("down", "up"), "value": ("change", *NUMBERS, *WORDS)}
 MODES = ("plan", "default", "acceptEdits", "bypassPermissions")  # from the strictest
-STEP_KINDS = ("app", "channel", "agent", "scheme", "post")
+STEP_KINDS = ("app", "channel", "agent", "scheme", "shown", "post")
 IDENTIFIER = re.compile(r"[a-z0-9]{6,32}")
 SECRET_NAME = re.compile(r"(?i)(?:^|[^a-z])key$|apikey|^appid$|token|secret|passw|pwd|auth(?!or)|signature|^sig$|session|credential")
 SECRET_PART = re.compile(r"(?=.*\d)(?:[A-Za-z0-9~+=]{20,}|(?=.*[a-z])(?=.*[A-Z])[\w~.:+=-]{40,})")
@@ -187,6 +187,10 @@ def clean_steps(rows, old=()) -> list[dict]:
             item.update(scheme=str(row.get("scheme") or "")[:60], task=str(row.get("task") or "").strip()[:20_000])
             if not item["scheme"]:
                 raise Wrong("Choose the scheme", "watchWrongScheme", field=field)
+        if sort == "shown":  # what the user showed once in the browser (shown_hub.py)
+            item.update(action=str(row.get("action") or "")[:60])
+            if not item["action"]:
+                raise Wrong("Choose the action", "watchWrongShown", field=field)
         if sort == "post":
             item.update(clean_address(row, [one for one in old if one.get("do") == "post"], field, True))
         result.append(item)

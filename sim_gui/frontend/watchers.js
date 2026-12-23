@@ -5,7 +5,7 @@
 window.WatchersPage = (function watchersPage() {
   "use strict";
   const KINDS = { page: "globe", feed: "bell", json: "chart", folder: "folder", alive: "server", command: "terminal", mcp: "plug" };
-  const STEPS = { app: "bell", channel: "phone", agent: "spark", scheme: "layers", post: "upload" };
+  const STEPS = { app: "bell", channel: "phone", agent: "spark", scheme: "layers", shown: "zap", post: "upload" };
   // What can be asked of each kind, the likeliest first.
   const WHEN = { page: ["change", "below", "above", "fell", "rose", "moved", "appears", "gone"], json: ["below", "above", "fell", "rose", "moved", "change", "appears", "gone"],
     feed: ["new", "appears", "gone"], folder: ["new", "change", "appears", "gone"], alive: ["down", "up"], command: ["change", "below", "above", "moved", "appears", "gone"], mcp: ["change", "below", "above", "moved", "appears", "gone"] };
@@ -211,7 +211,7 @@ window.WatchersPage = (function watchersPage() {
     /* What became of each step, and what it cost. */
     function did(one) {
       const chips = (one.did || []).map((step) => {
-        const word = step.do === "judge" ? filled("watchJudge_" + step.note, { text: step.text || "" }) : Way.dots(step.to ? filled("watchDid_" + step.do, { name: step.to }) : t("watchDid_" + step.do + (step.do === "channel" || step.do === "post" ? "_plain" : "")),
+        const word = step.do === "judge" ? filled("watchJudge_" + step.note, { text: step.text || "" }) : Way.dots(step.to ? filled("watchDid_" + step.do, { name: step.to }) : t("watchDid_" + step.do + (["channel", "post", "shown"].includes(step.do) ? "_plain" : "")),
           step.note ? t("watchNote_" + step.note) : "", step.error ? filled("watchNote_error", { text: step.error }) : "");
         const chat = step.do === "agent" && (step.chat || one.chat);
         return chat && state.sessions.some((row) => row.id === chat) ? `<button class="watch-chip link" data-action="watch-chat" data-id="${escape(chat)}">${escape(word)}${icon("arrow-up-right")}</button>`
@@ -327,7 +327,7 @@ window.WatchersPage = (function watchersPage() {
         `<span class="watch-do-moves">` + (count > 1 ? small("watch-do-up", "arrow-up", filled("watchUpStep", { n: index + 1 }), `data-index="${index}" id="watch-do-up-${index}"${index ? "" : " disabled"}`) +
           small("watch-do-down", "arrow-down", filled("watchDownStep", { n: index + 1 }), `data-index="${index}" id="watch-do-down-${index}"${index < count - 1 ? "" : " disabled"}`) +
           small("watch-do-remove", "close", filled("watchRemoveStep", { n: index + 1 }), `data-index="${index}"`) : "") + `</span></li>`).join("");
-      return `<ol class="watch-steps" data-watch-field="do">${rows}</ol><div class="watch-adds" role="group" aria-label="${escape(t("watchStepAdd"))}">${Object.keys(STEPS).filter((name) => name !== "app" || !one.do.some((row) => row.do === "app")).map((name) =>
+      return `<ol class="watch-steps" data-watch-field="do">${rows}</ol><div class="watch-adds" role="group" aria-label="${escape(t("watchStepAdd"))}">${Object.keys(STEPS).filter((name) => (name !== "app" || !one.do.some((row) => row.do === "app")) && (name !== "shown" || view.options?.actions?.length)).map((name) =>
         `<button type="button" class="watch-add" data-action="watch-do-add" data-do="${name}">${icon("plus")}${escape(t("watchStep_" + name))}</button>`).join("")}</div>`;
     }
     const folders = (chosen) => [...new Set([state.settings.default_project, ...(state.settings.workspaces || []).flatMap((space) => space.folders), chosen].filter(Boolean))].map((path) => [path, path]);
@@ -342,6 +342,8 @@ window.WatchersPage = (function watchersPage() {
         field(`do-${index}-model`, t("model"), select(`do-${index}-model`, `do.${index}.model`, [["", t("watchMainModel")], ...[...new Set([row.model, ...(state.models || [])].filter(Boolean))].map((name) => [name, name])], row.model || "")) + `<small>${escape(t("watchTaskHelp"))}</small>`,
       scheme: (row, index) => select(`do-${index}`, `do.${index}.scheme`, [["", "—"], ...(view.options?.schemes || []).map((one) => [one.id, one.name])], row.scheme || "", t("watchStep_scheme")) +
         `<textarea data-watch="do.${index}.task" id="watch-do-${index}-task" rows="2" aria-label="${escape(t("watchSchemeTask"))}" placeholder="${escape(t("watchSchemeTask"))}">${escape(row.task || "")}</textarea>`,
+      shown: (row, index) => select(`do-${index}`, `do.${index}.action`, [["", "—"], ...(view.options?.actions || []).map((one) => [one.id, one.name])], row.action || "", t("watchStep_shown")) +
+        `<small>${escape(t("watchStepHelp_shown"))}</small>`,
       post: (row, index) => input(`do-${index}`, `do.${index}.address`, row.address, `dir="ltr" placeholder="https://hooks.example.com/…" aria-label="${escape(t("watchAddress"))}"`) + `<small>${escape(t("watchStepHelp_post"))}</small>`,
     };
 

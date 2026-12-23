@@ -148,7 +148,7 @@ def test_the_journal_folds_what_did_not_change_and_keeps_its_length():
     ({"name": " "}, "watchWrongName"), ({"source": {"kind": "json", "address": "ftp://x"}}, "watchWrongAddress"), ({"source": {"kind": "folder", "folder": ""}}, "watchWrongFolder"),
     ({"source": {"kind": "command", "command": ""}}, "watchWrongCommand"), ({"when": []}, "watchWrongWhen"), ({"when": [{"is": "below", "value": "cheap"}]}, "watchWrongNumber"),
     ({"when": [{"is": "appears", "value": ""}]}, "watchWrongWord"), ({"do": [{"do": "agent", "task": ""}]}, "watchWrongTask"), ({"do": [{"do": "post", "address": "x"}]}, "watchWrongAddress"),
-    ({"do": [{"do": "scheme", "scheme": ""}]}, "watchWrongScheme"), ({"judge": {"on": True, "ask": ""}}, "watchWrongJudge")])
+    ({"do": [{"do": "scheme", "scheme": ""}]}, "watchWrongScheme"), ({"do": [{"do": "shown"}]}, "watchWrongShown"), ({"judge": {"on": True, "ask": ""}}, "watchWrongJudge")])
 def test_what_is_wrong_is_said_at_its_field(change, key):
     with pytest.raises(Wrong) as caught:
         row(**change)
