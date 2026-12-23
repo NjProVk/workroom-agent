@@ -9,6 +9,9 @@
   outline-offset: 2px;
 }
 
+/* In a list that scrolls, an outline around the button is cut off at the list's edge. */
+.hook-tools .rule-option:focus-visible { outline-offset: -3px; }
+
 /* Targets: 24 by 24 to hit (WCAG 2.5.8), however small the picture on them ------------------------------------------- */
 /* The cross ends where its tab does: past the edge, a row of tabs that fits would scroll. */
 .tab-close { flex: none; width: 24px; height: 24px; margin-inline: -3px 0; border-radius: 5px; }
@@ -76,6 +79,9 @@
   --green: #8ff0ad; --danger: #ffb9b1; --warn: #ffcaa3; --tool-call-error: #ffb9b1; --diff-removed-marker: #ffb9b1;
 }
 :root[data-contrast="high"] :is(button, a, input, summary, select, [tabindex]):focus-visible { outline-width: 3px; }
+
+/* A switch says by its knob whether it is on: white on a white ground it was not seen. */
+:root[data-contrast="high"] :is(.switch, .mode-switch)::before { background: var(--card); box-shadow: none; }
 
 /* Colours for colour blindness: blue for what is added, done and chosen, orange for what is removed and failed. The usual
    green and red are one colour to an eye without red or green cones; these stay apart for every kind (test_access_page.py). */

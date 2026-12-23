@@ -99,6 +99,7 @@
           for (const [key, value] of Object.entries(values || {})) document.documentElement.style.setProperty(key, value);
           document.documentElement.dataset.motion = values?.["--motion"] || "";
           document.documentElement.dir = direction === "rtl" ? "rtl" : "ltr";
+          document.documentElement.dataset.contrast = values?.["--contrast"] || "";
         }
         addEventListener("message", (event) => {
           if (event.source !== parent || !event.data) return;

@@ -348,8 +348,8 @@ def test_the_locks_and_the_secrets(page, theme, seen):  # noqa: F811
     expect(page.locator(".secret-row.editing")).to_have_count(0)  # the form alone
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
-    if page.locator('[data-action="settings-discard"]').count():
-        page.locator('[data-action="settings-discard"]').click()
+    if page.locator('[data-action="settings-discard"].danger').count():  # "Cancel" at the bottom of the window does the same
+        page.locator('[data-action="settings-discard"].danger').click()
     expect(page.locator(".modal")).to_have_count(0)
     page.evaluate("() => { window.__fixture.session.locks_read = ['.env']; }")
     page.locator('[data-action="session"]').first.click()

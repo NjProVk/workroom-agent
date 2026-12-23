@@ -73,7 +73,7 @@ window.WebhooksPage = (function webhooksPage() {
       return `<div class="channel-row${row.enabled ? "" : " off"}"><div class="channel-main"><strong>${escape(row.name)}</strong>` +
         `<span class="channel-kind">${escape(target)}</span>` +
         (row.running.length ? `<span class="channel-badge two-way">${escape(t("webhookRunning"))}</span>` : "") +
-        (row.enabled ? "" : `<span class="sr-only">${escape(t("settingOff"))}</span>`) + (row.url ? `<small><code>POST ${escape(row.url)}</code></small>` : `<small>${escape(t("webhooksOff"))}</small>`) +
+        (row.enabled ? "" : `<span class="channel-badge">${escape(t("settingOff"))}</span>`) + (row.url ? `<small><code>POST ${escape(row.url)}</code></small>` : `<small>${escape(t("webhooksOff"))}</small>`) +
         (last ? `<small>${escape(last)}</small>` : "") + `</div>` +
         `<div class="channel-buttons">` +
         (row.url ? `<button class="icon-button small" data-action="webhook-copy" data-url="${escape(row.url)}" title="${escape(t("webhookCopyUrl"))}" aria-label="${escape(t("webhookCopyUrl"))}">${icon("copy")}</button>` : "") +

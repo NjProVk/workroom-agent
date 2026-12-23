@@ -60,7 +60,7 @@ window.Extensions = (function extensions() {
     function theme() {
       const style = getComputedStyle(document.documentElement);
       return { ...Object.fromEntries(THEME_KEYS.map((key) => [key, style.getPropertyValue(key).trim()]).filter(([, value]) => value)),
-        "--motion": document.documentElement.dataset.motion || "usual" };
+        "--motion": document.documentElement.dataset.motion || "usual", "--contrast": document.documentElement.dataset.contrast || "usual" };
     }
 
     /* Only what the manifest asked for. */

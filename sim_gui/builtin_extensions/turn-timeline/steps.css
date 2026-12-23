@@ -111,7 +111,8 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
 .tl-table { border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
 .tl .tl-row {
   display: grid;
-  grid-template-columns: minmax(0, calc(350px * var(--text-scale, 1))) calc(92px * var(--text-scale, 1)) minmax(0, 1fr);
+  /* Large letters do not push the picture of the time out: the names grow with them only as far as there is room. */
+  grid-template-columns: minmax(0, min(350px * var(--text-scale, 1), max(350px, 42%))) calc(92px * var(--text-scale, 1)) minmax(0, 1fr);
   align-items: center;
   width: 100%;
   box-sizing: border-box;
@@ -145,6 +146,8 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
 .tl-bar { position: absolute; top: 50%; height: 14px; margin-top: -7px; min-width: 2px; border-radius: 2px; }
 .tl-under { background: var(--c); opacity: 0.3; }
 .tl-under.full { opacity: 1; }
+/* In high contrast what ran beside is an empty bar with an edge, not a pale one. */
+html[data-contrast="high"] .tl-under:not(.full), html[data-contrast="high"] .tl-pale i { opacity: 1; background: none; box-shadow: inset 0 0 0 1.5px var(--c, var(--k-tool)); }
 .tl-solid { background: var(--c); }
 .tl-mix { display: flex; height: 6px; margin-top: -3px; overflow: hidden; }
 .tl-mix i { background: var(--c); }
