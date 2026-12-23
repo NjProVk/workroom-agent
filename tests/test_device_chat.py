@@ -138,5 +138,8 @@ def test_switched_off_the_hub_ends_though_a_chat_has_used_it(app, other):  # noq
         app.qt.processEvents()
         time.sleep(0.05)
     assert not app.hub_file.exists()  # it would go on listening for ten minutes
-    results, cards = play(app, ("machine_run", {"command": "echo x", "on": "laptop"}))
+    # Nor is there another way in: the hub's own files stay closed to the agent, and so does its program.
+    results, cards = play(app, ("machine_run", {"command": "echo x", "on": "laptop"}), ("read_file", {"path": str(app.hub_file.parent / "key.pem")}),
+                          ("run_command", {"cmd_command": "uvx machine-pilot-mcp run all 'echo x'"}))
+    assert "keys of the user's other devices" in results[1] and "Only the user starts this" in results[2]
     assert not cards and "machine_run" not in str([tool["function"]["name"] for tool in app.api.requests[-1].get("tools") or []])

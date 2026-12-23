@@ -39,9 +39,8 @@ def load():
 
 
 def hub_folder() -> Path:
-    """What the hub keeps, the way into it included."""
-    _client, device = load()
-    return device.state_folder() / "hub"
+    """What the hub keeps, the way into it included. Every chat asks where it is, so nothing is loaded for it."""
+    return Path(os.path.expanduser(os.environ.get("MACHINE_PILOT_HOME") or "~/.machine-pilot")) / "hub"
 
 
 def server(project) -> dict:

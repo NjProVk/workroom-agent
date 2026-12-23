@@ -1202,11 +1202,14 @@ class Worker:
         register_hook("pre_tool_use", self.program_files.pre_tool_use)
         # Settings -> Devices: a call to the user's other machines names exact ones before any gate looks at it, and
         # after all of them comes its card.
-        if self.desktop_tools.pilot:
-            from sim_gui.engine.device_tools import DeviceGate
-            from sim_gui.services import machine_pilot
-            self.device_gate = DeviceGate(self, machine_pilot.hub_folder())
-            register_hook("pre_tool_use", self.device_gate.exact)
+        from sim_gui.services import machine_pilot
+        if self.desktop_tools.pilot or machine_pilot.hub_folder().is_dir():
+            from sim_gui.engine.device_tools import DeviceGate, DeviceKeys
+            closed = [machine_pilot.hub_folder(), *([runtime.parent.parent / "settings.json"] if self.desktop_tools.pilot else [])]
+            register_hook("pre_tool_use", DeviceKeys(self.project, closed).pre_tool_use)
+            if self.desktop_tools.pilot:
+                self.device_gate = DeviceGate(self)
+                register_hook("pre_tool_use", self.device_gate.exact)
         if self.program is not None:
             self.program_gate = ProgramGate(self, self.program, *self.desktop_tools.own_servers())
             register_hook("pre_tool_use", self.program_gate.pre_tool_use)

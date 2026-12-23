@@ -17,7 +17,7 @@ from agent_sim.core.hooks import dispatch, isolated_hooks
 from agent_sim.core.permissions import PermissionContext, isolated_permissions
 from agent_sim.ui.prompt_bridge import prompt_handler
 from sim_gui.engine import device_tools, rule_of_two
-from sim_gui.engine.device_tools import DeviceGate
+from sim_gui.engine.device_tools import DeviceGate, DeviceKeys
 from sim_gui.engine.home_gate import HomeGate
 from sim_gui.engine.secret_keeper import SecretKeeper
 from sim_gui.engine.secret_mask import Mask
@@ -86,7 +86,7 @@ def chat(tmp_path):
     """A chat with the gate, and other gates between its two parts as in worker.initialize."""
     def build(*answers, between=(), mode="default", **more):
         worker = Worker(tmp_path, *answers)
-        worker.gate = worker.device_gate = DeviceGate(worker, tmp_path / "pilot" / "hub")
+        worker.gate = worker.device_gate = DeviceGate(worker)
         worker.told.update(more)
         middle = [one(worker) for one in between]
         worker.hooks = {"pre_tool_use": [worker.gate.exact, *(one.pre_tool_use for one in middle), worker.gate.ask],
@@ -138,6 +138,14 @@ def test_what_fits_nothing_is_refused_with_what_there_is(chat, args, words):
     worker = chat("y")
     ran, reason = call(worker, "machine_run", command="uptime", **args)
     assert ran is None and words in reason and not worker.asked
+
+
+def test_a_copy_has_one_source(chat):
+    worker = chat("y", "y")
+    for source in ("label:web", ["web1", "desk"], ""):
+        ran, reason = call(worker, "machine_copy", source=source, path="a", to=["desk"], to_path="/a")
+        assert ran is None and not worker.asked, source
+    assert "one machine" in call(worker, "machine_copy", source="label:web", path="a", to=["desk"], to_path="/a")[1]
 
 
 def test_without_the_app_or_machines_nothing_runs(chat):
@@ -369,14 +377,21 @@ def test_an_answer_for_nobody_stays_as_it_is(chat):
 
 
 # Ways around the card ------------------------------------------------------------------------------------------------
-def test_the_hubs_folder_is_closed_to_the_agents_tools(chat, tmp_path):
-    worker = chat("y", mode=FULL)
+def test_the_hubs_folder_is_where_the_hub_has_it(monkeypatch, tmp_path):
+    _client, device = machine_pilot.load()
+    assert machine_pilot.hub_folder() == device.state_folder() / "hub"
+    monkeypatch.setenv(device.HOME_VARIABLE, str(tmp_path / "pilot"))
+    assert machine_pilot.hub_folder() == device.state_folder() / "hub" == tmp_path / "pilot" / "hub"
+
+
+def test_the_hubs_folder_is_closed_to_the_agents_tools(tmp_path):
     hub = tmp_path / "pilot" / "hub"
+    keys = DeviceKeys(tmp_path, [hub])
     for name, args in (("read_file", {"path": str(hub / "hub.json")}), ("run_command", {"cmd_command": f"cat '{hub / 'machines.json'}'"}),
                        ("list_directory", {"path": str(hub)}), ("terminal_run", {"command": f"type {hub}\\key.pem"})):
-        refused = worker.gate.exact({"name": name, "args": args, "tool_call_id": "c"})
+        refused = keys.pre_tool_use({"name": name, "args": args, "tool_call_id": "c"})
         assert refused["behavior"] == "deny" and "devices" in refused["reason"], name
-    assert worker.gate.exact({"name": "read_file", "args": {"path": "src/app.py"}, "tool_call_id": "c"}) is None
+    assert keys.pre_tool_use({"name": "read_file", "args": {"path": "src/app.py"}, "tool_call_id": "c"}) is None
 
 
 @pytest.mark.parametrize("command, closed", [
@@ -386,9 +401,8 @@ def test_the_hubs_folder_is_closed_to_the_agents_tools(chat, tmp_path):
     ("python mcp-servers/machine-pilot/device/machine_pilot_device.py code", True), ("bash -c 'machine-pilot-mcp run web1 ls'", True),
     ("machine-pilot-mcp --help", False), ("machine-pilot-mcp list", False), ("uvx machine-pilot-mcp doctor", False), ("git clone https://github.com/x/machine-pilot-mcp", False),
     ("cd machine-pilot-mcp && python -m pytest tests", False), ("grep -rn machine_pilot src", False), ("python -m pytest tests/test_machine_pilot.py", False)])
-def test_the_terminals_way_to_the_machines_is_the_users(chat, command, closed):
-    worker = chat("y", mode=FULL)
-    decided = worker.gate.exact({"name": "run_command", "args": {"cmd_command": command}, "tool_call_id": "c"})
+def test_the_terminals_way_to_the_machines_is_the_users(tmp_path, command, closed):
+    decided = DeviceKeys(tmp_path, [tmp_path / "hub"]).pre_tool_use({"name": "run_command", "args": {"cmd_command": command}, "tool_call_id": "c"})
     assert ((decided or {}).get("behavior") == "deny") is closed
 
 

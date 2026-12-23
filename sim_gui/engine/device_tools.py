@@ -88,11 +88,22 @@ def by_terminal(command, depth=0) -> bool:
     return False
 
 
+class DeviceKeys:
+    """The ways around the card. They stay closed while devices are off: then the user has let no agent near them."""
+
+    def __init__(self, project, files):
+        self.files = ProgramFiles(files, project, KEYS)
+
+    def pre_tool_use(self, payload):
+        tool, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
+        if tool in COMMANDS and by_terminal(args.get(COMMANDS[tool])):
+            return no(TERMINAL)
+        return self.files.pre_tool_use(payload)
+
+
 class DeviceGate:
-    def __init__(self, worker, hub):
-        """hub: the folder of the hub's own files."""
+    def __init__(self, worker):
         self.worker = worker
-        self.files = ProgramFiles([hub, worker.runtime.parent.parent / "settings.json"], worker.project, KEYS)
         self.rows = {}         # id -> the machine as the app last told of it
         self.calls = {}        # a call's id -> its tool and arguments, with the machines themselves
         self.agreed = set()    # calls the user said yes to, on whichever card
@@ -128,13 +139,7 @@ class DeviceGate:
 
     # Before every other gate --------------------------------------------------------------------------------------
     def exact(self, payload):
-        tool, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
-        refused = self.files.pre_tool_use(payload)
-        if refused is not None:
-            return refused
-        if tool in COMMANDS:
-            return no(TERMINAL) if by_terminal(args.get(COMMANDS[tool])) else None
-        name, call = own_name(tool), str(payload.get("tool_call_id") or "")
+        name, args, call = own_name(str(payload.get("name") or "")), dict(payload.get("args") or {}), str(payload.get("tool_call_id") or "")
         if name not in WORKS:
             return None
         return aside(lambda: self.resolve(name, call, args))
@@ -146,7 +151,9 @@ class DeviceGate:
         try:
             for key in WORKS[name]:
                 found = self.meant(args.get(key)) if name == "machine_copy" or listed(args.get(key)) != [LOCAL] else self.meant([])
-                args[key] = found[0] if key == "source" and len(found) == 1 else found
+                if key == "source" and len(found) != 1:
+                    return no("source names one machine, or \"local\" for this computer. Copy from each of them by itself.")
+                args[key] = found[0] if key == "source" else found
         except ValueError as exc:
             return no(str(exc))
         self.agreed.discard(call)  # some servers number the calls of every reply anew
