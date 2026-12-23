@@ -4398,7 +4398,7 @@
     WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
-    $("#settings-nav-tabs .active")?.scrollIntoView({ block: "nearest" }); // the list is longer than the window
+    showOpenTab();
     try {
       const catalog = await rpc("catalog");
       const changed = JSON.stringify(catalog) !== JSON.stringify(state.catalog);
@@ -4641,7 +4641,12 @@
     state.settingsTab = tab;
     renderSettings();
     $("#settings-main").scrollTop = 0; // a page begins at its beginning, wherever the one before was left
+    showOpenTab();
     controls.settingsOpened(tab);
+  }
+  /* The list of pages is longer than the window, and a page may be opened by a link in another one. */
+  function showOpenTab() {
+    $("#settings-nav-tabs .active")?.scrollIntoView({ block: "nearest" });
   }
   /* What the line at the bottom says of a page: what is added there is kept at once, or all of it is, or it is for the
      next message. A page it has nothing to say of has none. */
@@ -4754,6 +4759,7 @@
     $("#settings-search").dataset.searching = "";
     state.settingsTab = tab;
     renderSettings();
+    showOpenTab();
     controls.settingsOpened(state.settingsTab);
     const main = $("#settings-main");
     const exact = key && (main.querySelector(`[data-setting="${CSS.escape(key)}"]`)?.closest(".setting-field, .setting-toggle") ||

@@ -122,3 +122,16 @@ def test_the_chart_keeps_its_letters_on_a_wide_page(page):  # noqa: F811
         assert last["x"] + last["width"] <= card["x"] + card["width"]
         assert page.locator(".stats-chart .labels text").first.bounding_box()["y"] < page.locator(".stats-legend").bounding_box()["y"]
     assert heights[0] == heights[1]
+
+
+def test_a_page_opened_by_a_link_is_in_sight_in_the_list_too(page):  # noqa: F811
+    page.set_viewport_size({"width": 1100, "height": 620})
+    page.keyboard.press("Control+,")
+    page.locator('[data-action="settings-tab"][data-tab="hooks"]').click()
+    page.locator('#settings-nav-tabs').evaluate("(list) => { list.scrollTop = 0; for (let box = list; box && box.id !== 'modal-root'; box = box.parentElement) box.scrollTop = 0; }")
+    link = page.locator('#settings-main [data-action="settings-tab"][data-tab="webhooks"], #settings-main [data-tab="webhooks"]').first
+    link.click()
+    seen = page.evaluate("""() => { const tab = document.querySelector('#settings-nav-tabs .active'), box = tab.getBoundingClientRect(),
+      foot = document.querySelector('.settings-modal .modal-footer, .settings-footer')?.getBoundingClientRect().top ?? innerHeight;
+      return [tab.dataset.tab, box.top > 0 && box.bottom <= foot + 1]; }""")
+    assert seen == ["webhooks", True]
