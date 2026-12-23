@@ -201,9 +201,9 @@ window.Extensions = (function extensions() {
       const views = (row) => {
         if ((row.views || []).length < 2) return "";
         const picked = state.settingsDraft?.extension_views?.[row.id], shown = row.views.includes(picked) ? picked : row.views[0];
-        return `<div class="ext-views" role="radiogroup" aria-label="${escape(t("extensionView"))}: ${escape(nameOf(row))}"><span>${escape(t("extensionView"))}</span>` +
+        return `<div class="ext-views" role="radiogroup" aria-label="${escape(t("extensionView"))}: ${escape(nameOf(row))}"><span>${escape(t("extensionView"))}</span><div>` +
           row.views.map((view) => `<label><input type="radio" name="ext-view-${escape(row.id)}" value="${escape(view)}" data-extension-view="${escape(row.id)}"${view === shown ? " checked" : ""}>` +
-            `<span><b>${escape(wordOf(row, "view_" + view) || view)}</b> ${escape(wordOf(row, `view_${view}_note`))}</span></label>`).join("") + `</div>`;
+            `<span><b>${escape(wordOf(row, "view_" + view) || view)}</b> ${escape(wordOf(row, `view_${view}_note`))}</span></label>`).join("") + `</div></div>`;
       };
       const card = (row) => {
         const on = row.builtin ? !off.has(row.id) : enabled.has(row.id);

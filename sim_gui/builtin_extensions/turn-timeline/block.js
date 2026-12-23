@@ -147,7 +147,7 @@ const Timeline = (() => {
       soon();
     });
     setInterval(() => { if (turns.some((turn) => !turn.ended)) soon(); }, 1000);
-    addEventListener("resize", soon);
+    new ResizeObserver(soon).observe(document.documentElement); // a scrollbar that came or went counts too
     return soon;
   }
 
