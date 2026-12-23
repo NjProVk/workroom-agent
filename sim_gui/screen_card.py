@@ -287,8 +287,8 @@ class Card(QWidget):
         self.answer.show()
         self.settle()
 
-    def finish(self, text, note=""):
-        """The turn is over; note: what is to be said of it besides the answer."""
+    def finish(self, text, note="", chat=True):
+        """The turn is over; note: what is to be said of it besides the answer; chat: there is one to go on in."""
         parts = [self.question]
         for part in (self.question, self.answer):
             part.setParent(None)  # they go over to the new stage as they are
@@ -298,11 +298,11 @@ class Card(QWidget):
             parts.append(self.answer)
         if note:
             parts.append(self.label(note, "small" if text else ""))
-        go_on = self.button(self.words("screenContinue"), self.continued.emit, "main")
-        buttons = [go_on, self.button(self.words("close"), self.close)]
+        buttons = [self.button(self.words("screenContinue"), self.continued.emit, "main")] if chat else []
         if text:
-            buttons.insert(1, self.button(self.words("screenCopy"), lambda: QGuiApplication.clipboard().setText(text)))
-        self.stage(*parts, self.buttons(*buttons), focus=self.answer if text else go_on)
+            buttons.append(self.button(self.words("screenCopy"), lambda: QGuiApplication.clipboard().setText(text)))
+        buttons.append(self.button(self.words("close"), self.close))
+        self.stage(*parts, self.buttons(*buttons), focus=self.answer if text else buttons[0])
         self.say(" ".join(part for part in (text[:1500], note) if part))
 
     def say(self, text):

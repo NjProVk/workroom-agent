@@ -82,6 +82,8 @@ class Window(QMainWindow):
         from .tray import Tray
         self.quitting = False
         self.tray = Tray(self.bridge, self.bring_back, self.quit_from_tray, lambda: self.isVisible(), app_icon())
+        if not smoke_path:
+            self.bridge.screen.attach(self.tray)
         self.channel.registerObject("desktop", self.bridge)
         self.page.setWebChannel(self.channel)
         self.setCentralWidget(self.view)

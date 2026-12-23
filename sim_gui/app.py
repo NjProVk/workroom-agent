@@ -122,6 +122,8 @@ def main():
     parser.add_argument("--browser", choices=["auto", "chrome", "edge"], default="auto", help="Browser that draws the interface")
     parser.add_argument("--server", action="store_true",
                         help="No window: the webhooks, notification channels and agents only (on a server)")
+    parser.add_argument("--screen", action="store_true",
+                        help="Select something on the screen and ask about it, in the app already running if there is one")
     # Taken by sim_gui/launch.py before Qt loads; listed here so --help shows it.
     parser.add_argument("--cli", action="store_true",
                         help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
@@ -164,7 +166,7 @@ def main():
                 return 1
             # The app already runs on this data folder (maybe only in the tray): it shows its window.
             from .web_host import ask_running_instance
-            if not ask_running_instance(directory):
+            if not ask_running_instance(directory, b"screen" if args.screen else b"show"):
                 QMessageBox.information(None, "Workroom Agent", settings.text("alreadyOpen"))
             return 0
         if args.project:
@@ -178,7 +180,7 @@ def main():
             return result
         if browser:
             app.setQuitOnLastWindowClosed(False)
-            result = run_in_browser(settings, lambda: start_bridge(settings), FRONTEND, app_icon(), browser)
+            result = run_in_browser(settings, lambda: start_bridge(settings), FRONTEND, app_icon(), browser, args.screen)
             lock.unlock()
             return result
         from .qt_window import Window

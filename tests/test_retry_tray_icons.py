@@ -384,7 +384,7 @@ def test_the_tray_menu_runs_the_users_items(tmp_path, monkeypatch):
         assert tray.keeps_running()
         tray.build()
         labels = [action.text() for action in tray.menu.actions() if not action.isSeparator()]
-        assert labels[:3] == ["Show Workroom Agent", "New session" if "New session" in labels else labels[1], "Settings"]
+        assert labels[:4] == ["Show Workroom Agent", "New session" if "New session" in labels else labels[1], "Ask about the screen", "Settings"]
         assert {"Docs", "Nightly now", "Tray settings", "Quit Workroom Agent"} <= set(labels)
         for item in bridge.settings.values["tray_items"]:
             tray.run_item(item)
@@ -405,11 +405,12 @@ def test_the_tray_menu_runs_the_users_items(tmp_path, monkeypatch):
         bridge.close()
 
 
-def test_a_second_start_shows_the_first_ones_window(tmp_path):
+@pytest.mark.parametrize("asked", ["show", "screen"])  # main.py, and main.py --screen
+def test_a_second_start_is_told_to_the_app_already_running(tmp_path, asked):
     app = qt_app()
     from sim_gui.web_host import ask_running_instance, single_instance
     shown = []
-    server = single_instance(tmp_path, lambda: shown.append(1))
+    server = single_instance(tmp_path, lambda: shown.append("show"), lambda: shown.append("screen"))
     assert server is not None
     try:
         # The second start is another process, as when the app is launched again.
@@ -418,13 +419,13 @@ def test_a_second_start_shows_the_first_ones_window(tmp_path):
         root = Path(__file__).resolve().parents[1]
         code = ("import sys; from pathlib import Path; from PySide6.QtCore import QCoreApplication; app = QCoreApplication([]); "
                 f"sys.path.insert(0, {str(root)!r}); from sim_gui.web_host import ask_running_instance; "
-                f"print(ask_running_instance(Path({str(tmp_path)!r})))")
+                f"print(ask_running_instance(Path({str(tmp_path)!r}), {asked.encode()!r}))")
         child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, cwd=root)
         deadline = time.monotonic() + 15
         while (child.poll() is None or not shown) and time.monotonic() < deadline:
             app.processEvents()
             time.sleep(0.02)
-        assert child.stdout.read().strip() == "True" and shown == [1]
+        assert child.stdout.read().strip() == "True" and shown == [asked]
         assert ask_running_instance(tmp_path / "nobody") is False
     finally:
         server.close()

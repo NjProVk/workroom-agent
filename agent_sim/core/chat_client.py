@@ -77,6 +77,10 @@ class ChatOpenAI(_ChatOpenAI):
         from agent_sim.core.debug import debug
 
         debug("Image input rejected: disabling vision for this session and continuing with text.")
+        from agent_sim.core.run_control import get_active_control
+        listener = getattr(get_active_control(), "on_vision_refused", None)
+        if listener is not None:
+            listener()
         return True
 
     def _recover_without_field(self, exc) -> bool:

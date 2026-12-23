@@ -346,3 +346,25 @@ def test_a_server_that_wants_one_system_message_gets_the_summary_in_it(tmp_path)
     finally:
         worker.close()
         api.close()
+
+
+def test_a_server_that_turns_a_picture_away_is_told_of_once(tmp_path):
+    """The app hands a question about the screen to a model that sees (sim_gui/screen_ask.py)."""
+    path = tmp_path / "runtime" / "core" / "attachments" / "screen.png"  # where the app puts what comes with a message
+    path.parent.mkdir(parents=True)
+
+    def script(request, number):
+        if "image_url" in json.dumps(request["messages"]):
+            return refusal(400, "This model does not support image input.")
+        return tool_plan([("c1", "view_image", {"file_path": str(path)})]) if number == 0 else text_plan("I cannot see it.")
+    api = Api(script)
+    worker = Worker(tmp_path, api, mode="agent", permission="default", extra_options={**OPTIONS, "disabled_tools": ["run_command", "write_file"]})
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 60)
+    try:
+        events = worker.turn(f"What is this? {path}")
+        assert said(events) == "I cannot see it." and [event["type"] for event in events].count("vision_refused") == 1
+        offered = {tool["function"]["name"] for tool in api.requests[0]["tools"]}
+        assert "view_image" in offered and not {"run_command", "write_file"} & offered
+    finally:
+        worker.close()
+        api.close()

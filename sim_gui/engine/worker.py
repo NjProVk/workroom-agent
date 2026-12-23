@@ -1103,6 +1103,7 @@ class Worker:
         # answer, rewritten at each try.
         self.control.on_model_retry = lambda info: self.event("notice", retry_notice(info))
         self.control.on_field_refused = lambda field: self.event("notice", {"key": "fieldRefused", "detail": field})
+        self.control.on_vision_refused = lambda: self.event("vision_refused")
         set_active_control(self.control)
         # The agent hears when a command it left running in the background ends.
         from agent_sim.core.background_tasks import background_tasks

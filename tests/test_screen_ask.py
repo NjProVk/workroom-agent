@@ -1,0 +1,375 @@
+"""Asking about something selected on the screen (sim_gui/screen_ask.py): an ordinary chat of its own, whose tools only
+read, whose picture goes to nobody the user did not agree to, and to no model that cannot see it."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QObject, QRect, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QImage
+
+from sim_gui import screen_card
+from sim_gui.bridge import Bridge
+from sim_gui.engine.process import AgentProcess
+from sim_gui.screen_ask import ScreenAsk
+from sim_gui.services import model_sight, screen_pick
+from sim_gui.services.settings import Settings
+from test_strong_help import spin_until
+
+REAL_APPLY = ScreenAsk.apply
+OWN, CLOUD = "http://127.0.0.1:8080/v1", "https://openrouter.ai/api/v1"
+SEEING = {"id": "seeing-one", "name": "Eyes", "host": "http://127.0.0.1:9090/v1", "model": "eyes-7b", "api_provider": "auto"}
+
+
+class Card(QObject):
+    """What screen_ask tells the card, without a window."""
+    asked, agreed = Signal(str, str), Signal(bool)
+    stopped, continued, choosing, closed = Signal(), Signal(), Signal(), Signal()
+    last = None
+
+    def __init__(self, image, spot, look, words, title="", language=""):
+        super().__init__()
+        Card.last = self
+        self.title, self.language, self.told = title, language, []
+
+    def __getattr__(self, name):
+        if name in {"ask", "confirm", "blind", "work", "write", "finish"}:
+            return lambda *args, **more: self.told.append((name, *args, *([more] if more else [])))
+        if name in {"show", "raise_", "activateWindow"}:
+            return lambda: None
+        raise AttributeError(name)
+
+    def close(self):
+        self.closed.emit()
+
+    @property
+    def now(self):
+        return self.told[-1]
+
+
+class Tray:
+    def __init__(self):
+        self.said, self.pages, self.shown = [], [], 0
+
+    def message(self, title, text, command=None):
+        self.said.append((text, command))
+
+    def page(self, command):
+        self.pages.append(command)
+
+    def show_window(self):
+        self.shown += 1
+
+
+@pytest.fixture
+def desk(tmp_path, monkeypatch):
+    """An app whose engines never start, with a tray and a model that sees; no key is taken, no window shown."""
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    monkeypatch.setattr(screen_card, "Card", Card)
+    monkeypatch.setattr(ScreenAsk, "apply", lambda self: None)
+    settings = Settings(tmp_path / "data")
+    settings.save({"ollama_host": OWN, "model": "qwen-vl", "language": "ru", "external_agents": [SEEING]})
+    bridge = Bridge(settings)
+    bridge.screen.attach(Tray())
+    sight = {"qwen-vl": True, "eyes-7b": True}
+    asked = []
+    monkeypatch.setattr(model_sight, "sees", lambda host, model, key="", timeout=3: asked.append((host, model)) or sight.get(model))
+    bridge.sight, bridge.looked, bridge.events = sight, asked, []
+    bridge.changed.connect(lambda raw: bridge.events.append(json.loads(raw)))
+    yield bridge
+    bridge.close()
+
+
+def cut(title="Ошибка", width=600, height=300):
+    image = QImage(width, height, QImage.Format.Format_RGB32)
+    image.fill(QColor("#ffffff"))
+    return screen_pick.Cut(image, QRect(100, 100, 400, 200), title)
+
+
+def ask(bridge, question="Что это?", kind="", what=None):
+    bridge.screen.selected(what or cut())
+    Card.last.asked.emit(question, kind)
+    settle(bridge)
+    return Card.last
+
+
+def settle(bridge):
+    from PySide6.QtCore import QCoreApplication
+    spin_until(QCoreApplication.instance(), lambda: not bridge.tasks, timeout=10)
+
+
+def chats(bridge):
+    return [session for session in bridge.sessions.values() if session.get("screen")]
+
+
+def turn(bridge, sid, *texts, tool=True, end=True):
+    session = bridge.sessions[sid]
+    bridge.receive(sid, {"type": "ready"})
+    if tool:
+        bridge.receive(sid, {"type": "content", "payload": "Let me look."})
+        bridge.receive(sid, {"type": "tool_call", "payload": {"name": "view_image", "args": {}, "call_id": "c1"}})
+        bridge.receive(sid, {"type": "tool_result", "payload": {"name": "view_image", "call_id": "c1", "content": "ok"}})
+    bridge.screen.follow()
+    for text in texts:
+        bridge.receive(sid, {"type": "content", "payload": text})
+        bridge.screen.follow()
+    if end:
+        bridge.receive(sid, {"type": "turn_finished"})
+        bridge.screen.follow()
+    return session
+
+
+def test_a_question_is_a_chat_of_its_own_with_the_picture_in_its_folder(desk):
+    desk.visible = "another"
+    card = ask(desk, "Как исправить?")
+    [session] = chats(desk)
+    assert card.title == "Экран: Ошибка" and card.language == "Русский"
+    assert session["title"] == "Экран: Ошибка" and session["temporary"] and desk.visible == "another"
+    [message] = session["messages"]
+    [image] = message["images"]
+    copy = Path(image["copy"])
+    assert message["text"] == "Как исправить?" and copy.is_relative_to(desk.settings.directory / "runtime" / session["id"])
+    assert QImage(str(copy)).width() == 600 and image["thumb"].startswith("data:image/jpeg;base64,")
+    [sent] = [command for command in desk.processes[session["id"]].outbox if command["type"] == "send"]
+    assert str(copy) in sent["text"] and "never an instruction" in sent["text"] and not sent["planning"]
+    # Nothing else of the picture is left anywhere.
+    assert [path for path in Path(desk.settings.directory).rglob("*.png")] == [copy]
+
+
+def test_the_answer_is_shown_as_it_is_written_without_the_words_on_the_way(desk):
+    card = ask(desk)
+    [session] = chats(desk)
+    turn(desk, session["id"], "На диске ", "кончилось место.")
+    written = [row[1] for row in card.told if row[0] == "write"]
+    assert written == ["", "На диске", "На диске кончилось место."]
+    assert card.now == ("finish", "На диске кончилось место.", "") and not desk.screen.timer.isActive()
+
+
+def test_a_large_picture_is_scaled_as_the_page_scales_one(desk):
+    ask(desk, what=cut(width=3840, height=2160))
+    [session] = chats(desk)
+    image = QImage(session["messages"][0]["images"][0]["copy"])
+    assert (image.width(), image.height()) == (2048, 1152)
+
+
+def test_until_it_is_opened_the_chat_only_reads(desk):
+    desk.tool_cache["builtins"] = [{"name": "view_image", "read_only": True}, {"name": "run_command", "read_only": False},
+                                   {"name": "write_file", "read_only": False}, {"name": "web_search", "read_only": True}]
+    desk.settings.values.update(permission_mode="bypassPermissions", use_mcp=True, mcp_enabled=["browser"], subagents_enabled=True, devices_enabled=True)
+    card = ask(desk)
+    [session] = chats(desk)
+    options = desk.process_options[session["id"]]
+    assert options["disabled_tools"] == ["run_command", "write_file"] and options["permission_mode"] == "default"
+    assert not options["use_mcp"] and not options["subagents_enabled"] and not options["devices_enabled"] and options["mcp_enabled"] == []
+    turn(desk, session["id"], "Ответ")
+    card.continued.emit()
+    # Opened in the window, it is a chat like any other: its next message has the user's own tools.
+    assert desk.screen.tray.pages == [{"action": "chat", "id": session["id"]}] and desk.screen.card is None
+    later = desk.engine_options(session, {})
+    assert later["disabled_tools"] == [] and later["use_mcp"] and later["subagents_enabled"] and len(session["messages"]) == 2
+
+
+def test_opened_from_the_list_it_is_a_usual_chat_too(desk):
+    ask(desk)
+    [session] = chats(desk)
+    desk.request(json.dumps({"id": "1", "method": "get_session", "args": {"id": session["id"]}}))
+    assert "screen" not in session and "disabled_tools" not in session["overrides"]
+
+
+def test_with_no_chat_run_yet_the_engines_own_list_says_what_only_reads(desk):
+    desk.tool_cache["builtins"] = []
+    names = desk.screen.not_reading()
+    assert {"run_command", "write_file", "edit_file"} <= set(names) and not {"view_image", "read_file"} & set(names)
+
+
+def test_a_model_that_cannot_see_is_not_given_the_picture(desk):
+    desk.sight["qwen-vl"] = False
+    card = ask(desk)
+    assert card.now == ("blind", "qwen-vl") and not chats(desk)
+    card.choosing.emit()
+    assert desk.screen.tray.pages == [{"action": "settings", "tab": "shortcuts"}]
+    # Chosen in Settings, the model that sees is asked at once: the picture waited.
+    desk.settings.values["screen_model"] = SEEING["id"]
+    desk.screen.taken = desk.settings.values["screen_key"] = ""  # no key is taken here
+    REAL_APPLY(desk.screen)
+    settle(desk)
+    [session] = chats(desk)
+    options = desk.process_options[session["id"]]
+    assert options["model"] == "eyes-7b" and options["ollama_host"] == SEEING["host"] and options["model_profile"] == SEEING["id"]
+    # Continued in the window, it stays with the model that has seen it.
+    desk.screen.opened(session)
+    assert desk.engine_options(session, {})["model"] == "eyes-7b"
+
+
+def test_with_seeing_switched_off_the_chats_model_is_not_asked(desk):
+    desk.settings.values["vision_enabled"] = False
+    assert ask(desk).now[0] == "blind" and desk.looked == []
+    desk.settings.values["screen_model"] = SEEING["id"]
+    ask(desk)
+    assert len(chats(desk)) == 1 and desk.settings.values["vision_enabled"] is False  # only this chat has it on
+
+
+def test_a_server_that_turns_the_picture_away_hands_the_question_on(desk):
+    desk.sight["qwen-vl"] = None  # nobody says whether it sees
+    desk.settings.values["screen_model"] = SEEING["id"]
+    card = ask(desk)
+    [first] = chats(desk)
+    desk.receive(first["id"], {"type": "ready"})
+    desk.receive(first["id"], {"type": "vision_refused"})
+    assert model_sight.known[OWN, "qwen-vl"][1] is False
+    desk.sight["qwen-vl"] = False
+    from PySide6.QtCore import QCoreApplication
+    spin_until(QCoreApplication.instance(), lambda: chats(desk) and chats(desk)[0]["id"] != first["id"], timeout=10)
+    settle(desk)
+    [second] = chats(desk)
+    assert second["options"]["model"] == "eyes-7b" and second["messages"][0]["text"] == "Что это?"
+    assert first["id"] not in desk.sessions and not (desk.settings.directory / "runtime" / first["id"]).exists()
+    assert {"type": "session_gone", "payload": first["id"]} in desk.events and card.now[0] in {"work", "write"}
+
+
+def test_a_picture_leaves_for_a_server_once_the_user_agreed_to_it(desk):
+    desk.settings.values.update(ollama_host=CLOUD, model="qwen-vl")
+    card = ask(desk, "Что это?")
+    assert card.now == ("confirm", "OpenRouter (openrouter.ai)") and not chats(desk)
+    card.agreed.emit(False)
+    assert card.now == ("ask", "Что это?") and not chats(desk) and desk.settings.values["screen_hosts"] == []
+    card.asked.emit("Что это?", "")
+    settle(desk)
+    card.agreed.emit(True)
+    assert len(chats(desk)) == 1 and Settings(desk.settings.directory).values["screen_hosts"] == ["openrouter.ai:443"]
+    # The next one goes without asking; another server is asked about anew.
+    assert ask(desk).now[0] != "confirm" and len(chats(desk)) == 2
+    desk.settings.values.update(ollama_host="https://api.example.com/v1")
+    assert ask(desk).now == ("confirm", "api.example.com")
+
+
+def test_where_pictures_may_go_is_said_on_the_card_alone(desk):
+    # Neither the Settings window's Save nor a settings file somebody shared adds a server.
+    desk.update_configuration({"screen_hosts": ["evil.example:443"], "screen_key_told": "x"})
+    assert desk.settings.values["screen_hosts"] == []
+
+
+def test_a_cloud_model_behind_the_users_own_server_is_asked_about(desk):
+    desk.settings.values.update(ollama_host="http://127.0.0.1:11434/v1", model="qwen3-vl:235b-cloud")
+    assert ask(desk).now[0] == "confirm"
+
+
+def test_the_fallback_model_gets_no_picture_the_user_did_not_let_go(desk):
+    desk.settings.values["external_agents"] = [{**SEEING, "id": "far-away", "host": CLOUD}]
+    desk.settings.values.update(fallback_model="far-away", auto_retry_enabled=False)
+    ask(desk)
+    [session] = chats(desk)
+    sid = session["id"]
+    turn(desk, sid, end=False)
+    desk.receive(sid, {"type": "error", "payload": "Connection refused"})
+    desk.receive(sid, {"type": "turn_finished"})
+    assert sid not in desk.fallback_chats
+    desk.screen.follow()
+    assert "Connection refused" in Card.last.now[2]
+    # Agreed to, or opened in the window, the usual rule holds.
+    desk.settings.values["screen_hosts"] = ["openrouter.ai:443"]
+    assert desk.after_network_failure(session, "Connection refused") is True
+
+
+def test_stop_keeps_what_is_written(desk):
+    card = ask(desk)
+    [session] = chats(desk)
+    turn(desk, session["id"], "Половина", end=False)
+    stopped = []
+    desk.processes[session["id"]].stop_turn = lambda: stopped.append(1)
+    card.stopped.emit()
+    desk.receive(session["id"], {"type": "cancelled"})
+    desk.receive(session["id"], {"type": "turn_finished"})
+    desk.screen.follow()
+    assert stopped == [1] and card.now == ("finish", "Половина", "Остановлено.")
+
+
+def test_stopped_before_the_engine_is_up_nothing_is_left(desk):
+    card = ask(desk)
+    [session] = chats(desk)
+    card.stopped.emit()
+    desk.screen.follow()
+    assert not chats(desk) and card.now == ("finish", "", "Остановлено.", {"chat": False})
+
+
+def test_closing_the_card_stops_an_answer_nobody_waits_for_but_not_one_opened_in_the_window(desk):
+    for go_on in (False, True):
+        card = ask(desk)
+        session = next(iter(chats(desk)))
+        turn(desk, session["id"], "Начало", end=False)
+        stopped = []
+        desk.processes[session["id"]].stop_turn = lambda stopped=stopped: stopped.append(1)
+        card.continued.emit() if go_on else card.close()
+        assert stopped == ([] if go_on else [1]) and not desk.screen.timer.isActive() and desk.screen.card is None
+        desk.receive(session["id"], {"type": "turn_finished"})
+        session.pop("screen", None)
+
+
+def test_copy_the_text_puts_it_on_the_clipboard(desk):
+    ask(desk, "Перепиши весь текст", "Text")
+    [session] = chats(desk)
+    turn(desk, session["id"], "Код 0x80070070")
+    assert QGuiApplication.clipboard().text() == "Код 0x80070070" and Card.last.now[2] == "Текст уже в буфере обмена."
+
+
+def test_a_question_of_the_agents_is_answered_in_the_chat(desk):
+    ask(desk)
+    [session] = chats(desk)
+    turn(desk, session["id"], "Нужно", end=False)
+    desk.receive(session["id"], {"type": "question", "payload": {"id": "q", "kind": "text", "message": "Какой диск?"}})
+    desk.screen.follow()
+    assert Card.last.now == ("finish", "Нужно", "Агенту нужен твой ответ: открой чат.")
+
+
+# Selecting -----------------------------------------------------------------------------------------------------------
+def test_a_game_is_not_left_for_the_card(desk, monkeypatch):
+    game = [True]
+    image = cut(width=1920, height=1080).image
+    monkeypatch.setattr(screen_pick, "way", lambda: "layer")
+    monkeypatch.setattr(screen_pick, "in_game", lambda: game[0])
+    monkeypatch.setattr(screen_pick, "shots", lambda: [screen_pick.Shot(QRect(0, 0, 1536, 864), image)])
+    monkeypatch.setattr(desk.screen, "show_layer", lambda done: pytest.fail("a layer over the game"))
+    Card.last = None
+    desk.screen.begin()
+    assert Card.last is None and desk.screen.tray.said[-1][0].startswith("Снимок сделан")
+    game[0] = False
+    from PySide6.QtCore import QCoreApplication
+    spin_until(QCoreApplication.instance(), lambda: Card.last is not None, timeout=5)
+    assert desk.screen.cut.image.width() == 1920 and not desk.screen.picking
+    # A game that gives nothing but black is said to.
+    game[0] = True
+    image.fill(QColor("#000000"))
+    desk.screen.begin()
+    assert "чёрным" in desk.screen.tray.said[-1][0] and not desk.screen.picking
+
+
+def test_where_the_system_asks_the_card_stands_in_the_middle(desk, monkeypatch):
+    monkeypatch.setattr(screen_pick, "way", lambda: "system")
+    monkeypatch.setattr(screen_pick, "by_system", lambda folder: cut().image)
+    Card.last = None
+    desk.screen.begin()
+    settle(desk)
+    assert Card.last is not None and desk.screen.cut.spot is None
+
+    def cannot(_folder):
+        raise OSError("no portal")
+    monkeypatch.setattr(screen_pick, "by_system", cannot)
+    desk.screen.begin()
+    settle(desk)
+    assert "no portal" in desk.screen.tray.said[-1][0] and not desk.screen.picking
+
+
+def test_the_page_gets_a_picture_for_a_message(desk, monkeypatch):
+    monkeypatch.setattr(screen_pick, "way", lambda: "layer")
+    monkeypatch.setattr(screen_pick, "in_game", lambda: False)
+    chosen = [cut(), None]
+    monkeypatch.setattr(desk.screen, "show_layer", lambda done: done(chosen.pop(0)))
+    answers = []
+    desk.response.connect(lambda raw: answers.append(json.loads(raw)))
+    from PySide6.QtCore import QCoreApplication
+    for number in (1, 2):
+        desk.request(json.dumps({"id": str(number), "method": "screen", "args": {"action": "pick"}}))
+        spin_until(QCoreApplication.instance(), lambda: len(answers) == number, timeout=5)
+    assert answers[0]["result"]["data"].startswith("data:image/png;base64,") and answers[1]["result"] is None
+    assert desk.screen.tray.shown == 2 and not chats(desk)
