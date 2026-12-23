@@ -13,6 +13,8 @@ import pytest
 
 from shown_site import PASSWORD, serve
 from sim_gui.services import mcp as mcp_service
+from sim_gui.services import shown
+from test_cancel_sent import app, until as engine_until  # noqa: F401 (fixture)
 from test_points_browser import ask, js, panel  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.skipif("browser" not in mcp_service.bundled_servers(),
@@ -370,3 +372,21 @@ def test_shown_once_and_done_for_good(office, tmp_path, monkeypatch):
         assert not [path for path in (tmp_path / "data").rglob("*") if path.is_file() and PASSWORD.encode() in path.read_bytes()]
     finally:
         bridge.close()
+
+
+def test_a_schedule_does_it_with_nobody_there(office, app, tmp_path):  # noqa: F811
+    """By the real engine and a browser started for the action alone, in a chat that has none; both end with it."""
+    from datetime import datetime
+    row = shown.begin(record(office), [], SALT)
+    row["steps"][2]["value"] = {"kind": "text", "text": PASSWORD}  # the office is made up, and so is its password
+    app.settings.save({"use_mcp": True, "mcp_enabled": ["browser"]})
+    row = app.shown.save({**row, "name": "Счёт", "folder": str(tmp_path / "Счета"), "schedule": {"repeat": "daily", "time": "10:00", "enabled": True}})
+    app.shown.find(row["id"])["schedule"]["created"] = "2026-01-01T00:00:00"
+    app.shown.since = datetime(2026, 12, 1)
+    app.shown.tick(datetime(2026, 12, 24, 10, 1))
+    assert engine_until(app, lambda: app.shown.find(row["id"])["runs"], 120), [run.view() for run in app.shown.runs.values()]
+    [run] = app.shown.find(row["id"])["runs"]
+    assert run["state"] == "done" and run["by"] == "schedule" and run["files"] == ["invoice-1103.pdf"], run
+    assert (tmp_path / "Счета" / "invoice-1103.pdf").read_bytes() == b"%PDF /file/1103"
+    chat = app.shown.find(row["id"])["chat"]
+    assert engine_until(app, lambda: chat not in app.processes and not app.leaving, 20) and not app.api.requests  # no model was asked

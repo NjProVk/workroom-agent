@@ -362,6 +362,12 @@ def test_a_schedule_a_command_and_a_watcher_start_it(desk, monkeypatch):
     desk.tick(datetime(2027, 1, 1, 10, 1))
     desk.tick(datetime(2027, 1, 1, 10, 2))
     assert started[1:] == [(row["id"], None, "schedule")]
+    # A command the person made themselves (Settings -> Commands) stays theirs.
+    desk.bridge.settings.save({"custom_commands": [{"name": "review", "description": "", "text": "Review", "action": "send"}]})
+    assert desk.save({**desk.find(row["id"]), "command": "review"})["command"] == ""
+    desk.save({**desk.find(row["id"]), "command": "invoice"})
+    desk.bridge.settings.save({"custom_commands": [{"name": "invoice", "description": "", "text": "Mine", "action": "send"}]})
+    assert desk.command("/invoice") is None and len(started) == 2
     row = desk.save({**desk.find(row["id"]), "command": "goal"})  # the app's own
     assert row["command"] == ""
 

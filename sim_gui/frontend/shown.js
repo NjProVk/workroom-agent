@@ -261,7 +261,8 @@ window.ShownPage = { create(host) {
   }
   /* /name in the message field: true when an action was started by it. */
   async function command(text) {
-    if (!enabled() || !text.startsWith("/")) return false;
+    const name = /^\/(\S+)/.exec(text)?.[1].toLowerCase();
+    if (!enabled() || !name || !view.data?.actions.some((row) => row.command === name)) return false;
     const started = await call("command", { text, chat: state.current?.browser_connected ? state.current.id : "" });
     if (started) toast(filled("shownStarted", { name: started.name }));
     return !!started;

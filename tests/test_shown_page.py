@@ -277,9 +277,12 @@ def test_a_command_starts_it_from_the_message_field(desk, monkeypatch):
     expect(page.locator("#prompt")).to_have_value("")
     expect(page.locator("#toasts")).to_contain_text("Счёт за прошлый месяц")
     assert not [call for call in page.evaluate("window.__fixture.calls") if call["method"] == "send"]
+    asked = "window.__fixture.calls.filter((call) => call.method === 'shown' && call.args.action === 'command').length"
+    before = page.evaluate(asked)
     page.locator("#prompt").fill("/неизвестное")
     page.locator("#send-button").click()
     assert wait_call(page, "send", lambda args: args["text"] == "/неизвестное")
+    assert page.evaluate(asked) == before == 1  # a command of nobody's is not even asked about
 
 
 def test_the_buttons_go_with_the_switch(desk):

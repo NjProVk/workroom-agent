@@ -96,7 +96,7 @@ class ShownHub(QObject):
             raise Wrong("Give the action a name", "wrongNoName", field="name")
         if not shown.live(row):
             raise ValueError("An action needs steps")
-        if row["command"] in RESERVED or any(one["command"] == row["command"] and one is not old for one in self.rows if row["command"]):
+        if row["command"] in RESERVED | self.persons() or any(one["command"] == row["command"] and one is not old for one in self.rows if row["command"]):
             row["command"] = ""
         if row["schedule"]:
             made = {"created": "", **row["schedule"], "id": "shown-" + row["id"], "name": row["name"], "prompt": "-", "target": "new"}
@@ -369,11 +369,15 @@ class ShownHub(QObject):
                     row["runs"].insert(0, {"at": row["last"], "by": "schedule", "state": "failed", "seconds": 0, "step": 0, "files": [], "places": [], "note": str(exc)})
                 self.keep()
 
+    def persons(self) -> set:
+        """The commands the person made in Settings: an action takes none of their names."""
+        return {str(one.get("name") or "").casefold() for one in self.bridge.settings.values.get("custom_commands") or []}
+
     def command(self, text, chat="") -> dict | None:
         """/name and what was typed after it: the first given value is all of it, or its words one by one."""
         found = re.match(r"/([^\W_][\w-]*)(?:\s+(.*))?$", str(text or "").strip(), re.S)
         row = next((row for row in self.rows if found and row["command"] and row["command"] == found[1].casefold()), None)
-        if row is None or not self.enabled():
+        if row is None or not self.enabled() or row["command"] in self.persons():
             return None
         typed, names = (found[2] or "").strip(), [one["name"] for one in shown.given(row)] or ["1"]
         from .services.commands import words
