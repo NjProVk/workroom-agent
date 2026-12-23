@@ -17,7 +17,7 @@
   "toolResults": "w tym wyniki narzędzi",
   "memory_instructions": "Instrukcje projektu (AGENTS.md)",
   "memory_notes": "Notatki projektu",
-  "memory_notebook": "Notatnik",
+  "memory_notebook": "Notatki z pamięci",
   "estimate": "Szacunek silnika, poprawiony według odpowiedzi serwera. „Policz dokładnie” używa tokenizera serwera modelu.",
   "exact": "Dokładnie: policzone tokenizerem serwera modelu (bez znaczników szablonu czatu).",
   "noTokenizer": "Serwer modelu nie ma /tokenize, więc to szacunek silnika.",

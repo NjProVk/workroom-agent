@@ -17,7 +17,7 @@
   "toolResults": "de ello, resultados de herramientas",
   "memory_instructions": "Instrucciones del proyecto (AGENTS.md)",
   "memory_notes": "Notas del proyecto",
-  "memory_notebook": "Cuaderno",
+  "memory_notebook": "Notas de la memoria",
   "estimate": "Estimación del motor, corregida con las respuestas del servidor. «Contar exacto» usa el tokenizador del servidor del modelo.",
   "exact": "Exacto: contado por el tokenizador del servidor del modelo (sin el marcado de la plantilla de chat).",
   "noTokenizer": "El servidor del modelo no tiene /tokenize, así que esta es la estimación del motor.",

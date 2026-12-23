@@ -17,7 +17,7 @@
   "toolResults": "其中工具结果",
   "memory_instructions": "项目说明（AGENTS.md）",
   "memory_notes": "项目笔记",
-  "memory_notebook": "笔记本",
+  "memory_notebook": "来自记忆的笔记",
   "estimate": "引擎的估算，按服务器的回复校正。“精确计算”使用模型服务器的分词器。",
   "exact": "精确：由模型服务器的分词器计算（不含聊天模板的标记）。",
   "noTokenizer": "模型服务器没有 /tokenize，因此显示的是引擎的估算。",

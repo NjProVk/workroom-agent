@@ -17,7 +17,7 @@
   "toolResults": "그중 도구 결과",
   "memory_instructions": "프로젝트 지침(AGENTS.md)",
   "memory_notes": "프로젝트 노트",
-  "memory_notebook": "노트북",
+  "memory_notebook": "기억의 메모",
   "estimate": "서버 응답으로 보정한 엔진의 추정치입니다. \"정확히 세기\"는 모델 서버의 토크나이저를 씁니다.",
   "exact": "정확: 모델 서버의 토크나이저로 셌습니다(채팅 템플릿 마크업 제외).",
   "noTokenizer": "모델 서버에 /tokenize가 없어 엔진의 추정치를 보여 줍니다.",

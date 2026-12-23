@@ -17,7 +17,7 @@
   "toolResults": "trong đó kết quả công cụ",
   "memory_instructions": "Hướng dẫn dự án (AGENTS.md)",
   "memory_notes": "Ghi chú dự án",
-  "memory_notebook": "Sổ tay",
+  "memory_notebook": "Ghi chú từ bộ nhớ",
   "estimate": "Ước lượng của bộ máy, đã chỉnh theo phản hồi của máy chủ. \"Đếm chính xác\" dùng bộ tách token của máy chủ mô hình.",
   "exact": "Chính xác: đếm bằng bộ tách token của máy chủ mô hình (không có phần đánh dấu của mẫu trò chuyện).",
   "noTokenizer": "Máy chủ mô hình không có /tokenize, nên đây là ước lượng của bộ máy.",

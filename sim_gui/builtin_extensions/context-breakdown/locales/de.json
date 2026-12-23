@@ -17,7 +17,7 @@
   "toolResults": "davon Werkzeugergebnisse",
   "memory_instructions": "Projektanweisungen (AGENTS.md)",
   "memory_notes": "Projektnotizen",
-  "memory_notebook": "Notizbuch",
+  "memory_notebook": "Notizen aus dem Gedächtnis",
   "estimate": "Schätzung der Engine, korrigiert durch die Antworten des Servers. „Genau zählen“ nutzt den Tokenizer des Modellservers.",
   "exact": "Genau: gezählt vom Tokenizer des Modellservers (ohne das Markup der Chatvorlage).",
   "noTokenizer": "Der Modellserver hat kein /tokenize, daher ist das die Schätzung der Engine.",
