@@ -183,6 +183,18 @@ def test_a_folder_gives_whole_files_by_a_mask_and_knows_a_changed_one(tmp_path):
     assert watchers.look(changes, state, read(source, "", Context()))["left"] == [str(tmp_path / "bill.pdf")]
 
 
+def test_a_folder_with_a_whole_disk_in_it_is_not_gone_through(tmp_path, monkeypatch):
+    from sim_gui.services.watch_sources import near
+    monkeypatch.setattr(near, "WALKED", 30)
+    for number in range(8):
+        (tmp_path / str(number)).mkdir()
+        for name in "abcde":
+            (tmp_path / str(number) / f"{name}.txt").write_text("", encoding="utf-8")
+    with pytest.raises(Trouble) as caught:  # none of them is what the mask asks for
+        read({"kind": "folder", "folder": str(tmp_path), "mask": "*.pdf", "deep": True}, "", Context())
+    assert caught.value.code == "largeFolder"
+
+
 def test_a_closed_folder_is_not_looked_into(tmp_path):
     aged(tmp_path / "a.txt")
     aged(tmp_path / "secret.txt")

@@ -253,7 +253,11 @@ class Steps:
             waiting = state.get("tasks") or []
             if waiting and session.get("status") == "idle":
                 task = waiting.pop(0)
-                self.bridge.send_message({"id": sid, "text": task["text"], **task["given"]})
+                try:
+                    self.bridge.send_message({"id": sid, "text": task["text"], **task["given"]})
+                except Exception as exc:  # the app is in the middle of ending the chat's turn: that goes on
+                    self.hub.failed_step(row["id"], str(exc))
+                    continue
                 line = next((line for line in state["journal"] if line["at"] == task["line"]), None)
                 if line is not None:
                     line["chat"] = sid

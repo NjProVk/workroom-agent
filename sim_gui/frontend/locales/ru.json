@@ -2508,6 +2508,8 @@
   "watchCardDo": "Сделать",
   "watchAsk_command": "Дозорный будет сам запускать эту команду, без вопросов",
   "watchAsk_local": "Дозорному нужен адрес твоей сети: {name}",
+  "watchAsk_tool": "Дозорный будет сам обращаться к инструменту сервера MCP, без вопросов: {name}",
+  "watchAsk_folder": "Дозорному нужна папка: {name}",
   "watchAsk_change": "Изменить дозорного «{name}»?",
   "watchAsk_pause": "Поставить на паузу «{name}»?",
   "watchAsk_resume": "Снова смотреть за «{name}»?",

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from .outside_frame import framed_text
+
 DOC = """Watchers: the app itself looks at something again and again, around the clock and at no cost, and tells the user (or gives an agent a task) only when what they asked for happens. Use it when the user asks to watch, follow, keep an eye on or be told about something later; never poll in a loop instead.
 You find the source: a feed or a JSON address is better than a page, a place on a page better than the whole page. "add" first reads the source: when nothing comes, nothing is set up, and you get the reason to tell the user or to try another source.
 action: "try" reads a source once and shows what it gives; "add" sets a watcher up; "list"; "change", "pause", "resume", "remove" take watcher, its id from list.
@@ -57,20 +59,47 @@ def watch_tool(tools, StructuredTool):
                 return "The user declined: nothing was changed."
         return ""
 
+    def closed_to_this(source, arguments) -> str:
+        """"" for a source the agent could read itself: the app must not run, call or list for it what the rules, the
+        chat's mode or the user keep from the agent."""
+        from agent_sim.core.permissions import check_tool_permission, resolve_allowed_path
+        kind = source["kind"]
+        if kind == "folder" and source["folder"].strip():
+            decision = check_tool_permission("list_directory", {"path": source["folder"]})
+            if decision.behavior == "deny":
+                return f"Error: {decision.reason}"
+            try:  # a folder outside the project is asked about here, as for any other tool
+                source["folder"] = str(resolve_allowed_path(source["folder"], tools.project))
+            except PermissionError as exc:
+                return f"Error: {exc}"
+            return allowed(arguments, {"action": "ask", "what": "folder", "name": source["folder"]}) if decision.behavior == "ask" else ""
+        if kind == "command":
+            from agent_sim.tools.console_tools import _guard
+            refused, decision, name = _guard(source["command"]), check_tool_permission("run_command", {"cmd_command": source["command"], "cwd": source["cwd"]}), source["command"]
+        elif kind == "mcp":
+            from agent_sim.core.tool_meta import TOOL_META
+            from sim_gui.services.mcp import matches
+            server, tool, given = source["server"], source["tool"], source["args"]
+            if not tools.options.get("use_mcp") or server not in (tools.options.get("mcp_enabled") or []):
+                return f"Error: the MCP server {server!r} is switched off or does not exist. Servers: {', '.join(tools.options.get('mcp_enabled') or []) or 'none'}."
+            published = next((name for name, meta in TOOL_META.items() if meta.is_mcp and meta.server == server and (meta.original or name) == tool), f"mcp__{server}__{tool}")
+            refused = f"Error: the user switched off the tool {tool!r}." if published in (tools.options.get("disabled_tools") or []) else ""
+            decision, name = check_tool_permission(published, given, read_only=False), f"{server} / {tool}"
+            if decision.behavior == "ask" and not decision.explicit and matches(tools.rules, server, tool, given):
+                return ""  # the user lets this call pass without a question (Settings -> MCP)
+        else:
+            return ""
+        if refused or decision.behavior == "deny":
+            return refused or f"Error: {decision.reason}"
+        if worker.locks is not None and tools.options.get("locks_enabled"):
+            return "Error: some files are closed to models here (Settings -> Locks), so only the user can set up a watcher with a command or a tool of a server, on the Watchers page."
+        return allowed(arguments, {"action": "ask", "what": "command" if kind == "command" else "tool", "name": name}) if decision.behavior == "ask" else ""
+
     def look(source, watcher, arguments) -> tuple[dict, str]:
         """(what the app read, "" or why there is nothing): the user's network and a command need the user's word first."""
-        if source["kind"] == "command":
-            from agent_sim.core.permissions import check_tool_permission
-            from agent_sim.tools.console_tools import _guard
-            refused = _guard(source["command"])
-            decision = check_tool_permission("run_command", {"cmd_command": source["command"]})
-            if refused or decision.behavior == "deny":
-                return {}, refused or f"Error: {decision.reason}"
-            if worker.locks is not None and tools.options.get("locks_enabled"):
-                return {}, "Error: some files are closed to models here (Settings -> Locks), so only the user can set up a watcher with a command, on the Watchers page."
-            said = allowed(arguments, {"action": "ask", "what": "command", "name": source["command"]}) if decision.behavior == "ask" else ""
-            if said:
-                return {}, said
+        said = closed_to_this(source, arguments)
+        if said:
+            return {}, said
         found = ask("try", LOOK, source=source, watcher=watcher)
         if found.get("failed") == "local":
             said = allowed(arguments, {"action": "ask", "what": "local", "name": found["detail"]})
@@ -80,7 +109,7 @@ def watch_tool(tools, StructuredTool):
         if found.get("error"):
             return {}, f"Error: {found['error']}"
         if found.get("failed"):
-            return {}, (f"Nothing could be read ({found['failed']}: {found['detail']}), so there is no watcher. {found['words']}\n"
+            return {}, (f"Nothing could be read ({found['failed']}), so there is no watcher.\n{framed_text('watch', found['words'])}\n"
                         "Try another source, or tell the user plainly what stands in the way.")
         return found, ""
 
@@ -144,4 +173,5 @@ def listing(reply) -> str:
         return f"Error: {reply['error']}"
     rows = [f"- {row['name']} (watcher {row['id']}){', paused' if row['paused'] else ''}: {row['said']['source']}; tells when: {row['said']['when']}; does: {row['said']['do']}; {row['said']['every']}; last: {row['last'] or 'nothing yet'}"
             + (f"; TROUBLE: {row['trouble']}" if row["trouble"] else "") for row in reply["watchers"]]
-    return "\n".join(rows) or "There are no watchers yet."
+    # Names, last values and troubles hold words of what is watched.
+    return framed_text("watch", "\n".join(rows)) if rows else "There are no watchers yet."

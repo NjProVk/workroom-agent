@@ -2405,6 +2405,8 @@
   "watchCardDo": "Do",
   "watchAsk_command": "A watcher will run this command by itself, unasked",
   "watchAsk_local": "A watcher needs an address of your own network: {name}",
+  "watchAsk_tool": "The watcher will call this tool of an MCP server by itself, without asking: {name}",
+  "watchAsk_folder": "A watcher needs a folder: {name}",
   "watchAsk_change": "Change the watcher “{name}”?",
   "watchAsk_pause": "Pause “{name}”?",
   "watchAsk_resume": "Resume “{name}”?",

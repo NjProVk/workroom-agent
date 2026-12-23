@@ -12,6 +12,7 @@ from .base import Context, Reading, Trouble
 from .web import fetch, stands
 
 FILES = 5000            # a folder with more needs a mask or a narrower place
+WALKED = 100_000        # and one with so much in it, whatever the mask, is not gone through every minute
 SETTLED = 3.0           # seconds a file must be left alone: a download is news when it is whole
 HALF = re.compile(r"(?i)\.(crdownload|part|partial|tmp|download|opdownload|!ut)$|^~\$|^\.~lock|^\.ds_store$|^desktop\.ini$|^thumbs\.db$")
 COMMAND_TIME = 60
@@ -26,11 +27,12 @@ def folder(source, _address, context: Context) -> Reading:
     if context.closed(root):
         raise Trouble("closed", root)
     masks = [mask.strip().casefold() for mask in re.split(r"[;,]", source.get("mask") or "") if mask.strip()]
-    found, writing, left, now = [], False, [root], time.time()
-    while left:
+    found, writing, left, now, walked = [], False, [root], time.time(), 0
+    while left and not context.stop.is_set():
         try:
             with os.scandir(left.pop()) as rows:
                 for row in rows:
+                    walked += 1
                     if row.is_dir(follow_symlinks=False):
                         if source.get("deep") and row.name != ".git":
                             left.append(row.path)
@@ -45,8 +47,8 @@ def folder(source, _address, context: Context) -> Reading:
         except OSError as exc:
             if not found and not left:
                 raise Trouble("noFolder", f"{root} ({exc.strerror})") from None
-        if len(found) > FILES:
-            raise Trouble("largeFolder", FILES)
+        if len(found) > FILES or walked > WALKED:
+            raise Trouble("largeFolder", FILES if len(found) > FILES else WALKED)
     found.sort(reverse=True)
     items = [{"id": f"{path}\n{int(at)}", "title": name, "link": "", "text": path} for at, path, name in found if not context.closed(path)]
     return Reading(items=items, leaves=True, title=root.name, again=SETTLED + 2 if writing else 0)

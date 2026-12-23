@@ -434,3 +434,16 @@ def test_a_settings_file_brings_watchers_without_keys_and_paused(world, site):
     assert world.hub.arrive(data["watchers"]) == 1
     new = world.hub.rows[-1]
     assert new["paused"] and new["id"] != world.hub.rows[0]["id"] and world.hub.read(new["source"], {})[1].code == "address"  # its key did not come along
+
+
+def test_a_task_that_cannot_be_given_does_not_break_the_end_of_the_turn(world, site, monkeypatch):
+    row = world.hub.save(coin(site, do=[{"do": "agent", "task": "Write"}]))
+    settled(world)
+    state = world.hub.state(row["id"])
+    state["chat"], state["tasks"] = world.session["id"], [{"text": "Go", "given": {}, "line": 0}]
+
+    def closed(_args):
+        raise ValueError("This project is closed")
+    monkeypatch.setattr(world.bridge, "send_message", closed)
+    world.hub.steps.chat_finished(world.session["id"])
+    assert not state["tasks"] and state["journal"][-1]["kind"] == "stepFailed" and "closed" in state["journal"][-1]["text"]
