@@ -16,7 +16,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 from pathlib import Path
 import shlex
 import shutil
@@ -25,10 +24,11 @@ import threading
 import time
 import uuid
 
+from agent_sim.core.child_env import without_secrets
+
 MARK = "\x01END "
 OUTPUT_KEPT = 200_000  # characters kept of one command's output
 ENTRIES_KEPT = 300
-SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
 
 # One request per line: {"id": ..., "code": base64 of the command}. The command runs in the loop's
 # own scope, so variables and the current folder carry over; its output streams line by line.
@@ -141,8 +141,7 @@ class Terminal:
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             # The app's own credentials (AGENT_SIM_API_KEY and the like) stay out: the agent types
             # here too, and printing the environment would show them.
-            environment = {name: value for name, value in os.environ.items()
-                           if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
+            environment = without_secrets(os.environ)
             environment.update({"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "TERM": "dumb", "NO_COLOR": "1"})
             extra, _setup = self.surroundings()
             environment.update(extra)  # the proxy chosen for commands (Settings -> Proxies)

@@ -1405,6 +1405,7 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
+  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
     hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
@@ -1428,7 +1429,7 @@
   // Settings -> Devices: the user's other machines that the agent works on.
   const devicesPage = DevicesPage.create({ state, rpc, t, escape, icon, toast, ask, dotted, listed, filled, qr: PhonePage.qr });
   // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
-  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
+  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
     redraw: () => {
       renderConversation();
       renderComposer();
@@ -3568,7 +3569,7 @@
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "model-list", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
-    "check-add", "check-edit", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
+    "check-add", "check-edit", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
     // Opening an empty form changes nothing yet: closing Settings then asks nothing.
     "server-new", "prompt-new", "command-new", "webhook-add", "channel-add", "server-cancel", "prompt-cancel",
     "command-cancel", "webhook-cancel", "channel-cancel"]);
@@ -4210,7 +4211,7 @@
   }
 
   function captureSettings() {
-    if ($("[data-hook]")) captureHooks();
+    hooksPage.capture();
     prompts.capture();
     externals.capture();
     research.capture();
@@ -4360,34 +4361,6 @@
   /* Settings → Appearance: the user's own themes, the documentation to hand another AI, and a
      place to paste or open the JSON it returns. Built-in light and dark stay as they are. */
   const SAFE_COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d.,%\s/]+\)|[a-z]{3,24})$/i;
-  /* Settings -> Hooks: the user's own commands, run before or after the agent's tool calls. */
-  const hookRows = () => (state.settingsDraft.hooks ||= []);
-  function hooksPage() {
-    const option = (value, label, chosen) => `<option value="${value}" ${value === chosen ? "selected" : ""}>${escape(label)}</option>`;
-    const rows = hookRows().map((row, index) =>
-      `<section class="hook-row${row.enabled === false ? " off" : ""}"><div class="field-pair">` +
-      `<div class="setting-field"><label>${escape(t("hookEvent"))}</label><select data-hook="event" data-index="${index}">` +
-      option("pre_tool_use", t("hookBefore"), row.event) + option("post_tool_use", t("hookAfter"), row.event) + `</select></div>` +
-      `<div class="setting-field"><label>${escape(t("hookMatch"))}</label><input data-hook="match" data-index="${index}" value="${escape(row.match || "")}" placeholder="write_file|edit_file" spellcheck="false"></div></div>` +
-      `<div class="setting-field"><label>${escape(t("hookCommand"))}</label><input data-hook="command" data-index="${index}" value="${escape(row.command || "")}" placeholder="python .agent/hooks/check.py" spellcheck="false"></div>` +
-      `<div class="hook-foot"><label class="hook-timeout">${escape(t("hookTimeout"))} <input type="number" data-hook="timeout" data-index="${index}" value="${escape(String(row.timeout ?? 30))}" min="1" max="600"></label>` +
-      `<label class="hook-enabled"><input type="checkbox" data-hook="enabled" data-index="${index}" ${row.enabled !== false ? "checked" : ""}> ${escape(t("hookEnabled"))}</label>` +
-      `<button class="icon-button small" data-action="hook-remove" data-index="${index}" title="${escape(t("hookRemove"))}" aria-label="${escape(t("hookRemove"))}">${icon("trash")}</button></div></section>`).join("");
-    return `<p class="settings-description">${escape(t("hooksDescription"))}</p>` +
-      toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") +
-      `<div class="hook-list">${rows || `<div class="settings-empty">${escape(t("hooksEmpty"))}</div>`}</div>` +
-      `<button class="btn" data-action="hook-add">${icon("plus")}${escape(t("hookAdd"))}</button>` +
-      `<details class="hook-help"><summary>${escape(t("hookProtocolTitle"))}</summary><pre>${escape(t("hookProtocol"))}</pre></details>`;
-  }
-  function captureHooks() {
-    $$("[data-hook]").forEach((input) => {
-      const row = hookRows()[Number(input.dataset.index)];
-      if (!row) return;
-      const key = input.dataset.hook;
-      row[key] = input.type === "checkbox" ? input.checked : key === "timeout" ? Number(input.value) : input.value;
-    });
-  }
-
   /* Settings -> Accessibility: the sides of the window turned all at once. */
   function leftHanded(on) {
     captureSettings();
@@ -4609,6 +4582,7 @@
     if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
     state.settingsTab = tab;
     renderSettings();
+    $("#settings-main").scrollTop = 0; // a page begins at its beginning, wherever the one before was left
     controls.settingsOpened(tab);
   }
   const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty", "devices"]);
@@ -4627,7 +4601,7 @@
     // bottom does not take those back: it is for the fields.
     const note = $(".settings-modal .settings-footer > span");
     if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
-    $("#settings-main").innerHTML = settingsPage(state.settingsTab);
+    $("#settings-main").innerHTML = `<div class="settings-page">${settingsPage(state.settingsTab)}</div>`;
     $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
     access.mark(state.settingsDraft);
@@ -5133,7 +5107,7 @@
           toggle("speech_auto", "speechAuto", "speechAutoHelp");
         break;
       case "hooks":
-        html += hooksPage();
+        html += hooksPage.page();
         break;
       case "mcp":
         html += toggle("use_mcp", "enableMcp", "enableMcpHelp") +
@@ -5540,7 +5514,7 @@
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
-          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await devicesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
+          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await hooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await devicesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
           await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
@@ -5694,17 +5668,6 @@
           $("#shortcut-result").textContent = t("shortcutMade").replace("{paths}", made.paths.join(" · "));
           break;
         }
-        case "hook-add":
-          captureHooks();
-          hookRows().push({ id: "hook-" + Math.random().toString(36).slice(2, 10), event: "pre_tool_use", match: "",
-            command: "", timeout: 30, enabled: true });
-          renderSettings();
-          break;
-        case "hook-remove":
-          captureHooks();
-          hookRows().splice(Number(button.dataset.index), 1);
-          renderSettings();
-          break;
         case "pinned-tab-remove":
           state.settingsDraft.pinned_tabs = (state.settingsDraft.pinned_tabs || []).filter((row) => row.key !== button.dataset.key);
           renderSettings();
@@ -6502,6 +6465,7 @@
     if (target.dataset?.setting === "model") openRouter.typed();
     externals.typed(target);
     locksPage.typed(target);
+    hooksPage.typed(target);
     if (target.dataset?.setup) {
       setup.input(target);
       return;
@@ -6649,6 +6613,7 @@
     channelsPage.changed(event.target);
     proxiesPage.changed(event.target);
     locksPage.changed(event.target);
+    hooksPage.changed(event.target);
     schedulePage.changed(event);
     personalPages.changed(event);
     if (["search-period", "search-folder"].includes(event.target.id)) {

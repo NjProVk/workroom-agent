@@ -1652,6 +1652,16 @@ class Bridge(QObject):
                 self.reply(identifier, self.workspace_action(args))
             elif method == "workspace_folder":
                 self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Workspace folder")) or None)
+            elif method == "project_file":
+                # One file, picked in the system's own dialog that opens in the project; "inside" is its path from there.
+                project = self.lock_project(args)
+                path = QFileDialog.getOpenFileName(self.dialog_parent(), str(args.get("title") or ""), project)[0]
+                inside = path and project and Path(path).resolve().is_relative_to(Path(project).resolve())
+                self.reply(identifier, {"path": path, "inside": Path(path).resolve().relative_to(Path(project).resolve()).as_posix() if inside else ""} if path else None)
+            elif method == "hook_try":
+                from .engine import user_hooks
+                row, folder = dict(args.get("row") or {}), self.lock_project(args) or str(Path.home())
+                self.background(identifier, lambda: user_hooks.try_out(row, folder, str(args.get("tool") or "")))
             elif method == "instructions":
                 project = self.session(args["id"])["project"] if args.get("id") else self.settings.values["default_project"]
                 if not project or not Path(project).is_dir():
@@ -3371,7 +3381,7 @@ class Bridge(QObject):
     def secret_request(self, identifier, method, args):
         """Settings -> Locks -> Secrets. A change counts from the next request on, in the chats at work too."""
         project, desk = self.lock_project(args), self.lock_desk.secret_desk
-        quiet = method in {"secrets_view", "secrets_reveal", "secrets_find", "secrets_look", "secrets_advice"}
+        quiet = method in {"secrets_view", "secrets_reveal", "secrets_find", "secrets_files", "secrets_look", "secrets_advice"}
 
         def tell(found):
             if not quiet:

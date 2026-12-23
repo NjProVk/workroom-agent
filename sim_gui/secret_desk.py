@@ -141,6 +141,8 @@ class SecretDesk:
             return named_secrets.advice(clean(args.get("value")), str(args.get("kind") or ""))
         if method == "secrets_find":
             return self.find(project)
+        if method == "secrets_files":
+            return self.files(project)
         if method == "secrets_look":
             return self.look(project, str(args.get("path") or ""))
         change = {"secrets_save": self.save, "secrets_remove": self.remove, "secrets_choose": self.choose, "secrets_excuse": self.excuse,
@@ -151,7 +153,7 @@ class SecretDesk:
         with self.lock:
             if change[method] is not None:
                 change[method](args, project)
-        return self.view()
+        return self.view(project)
 
     def row(self, args) -> dict:
         found = next((row for row in self.rows if row["id"] == str(args.get("secret") or "")), None)
@@ -159,7 +161,7 @@ class SecretDesk:
             raise ValueError("secretGone")
         return found
 
-    def view(self) -> dict:
+    def view(self, project="") -> dict:
         allowed, rows = self.places.rows(), []
         for row in list(self.rows):
             value = self.value(row)
@@ -170,7 +172,7 @@ class SecretDesk:
                          "places": allowed.get(slug(row["name"]), [])})
         values = self.bridge.settings.values
         words = [line for line in str(values.get("secret_mask_words") or "").splitlines() if is_word(line)]
-        return {"rows": rows, "mode": values.get("secrets_mode", "all"), "words": len(words)}
+        return {"rows": rows, "mode": values.get("secrets_mode", "all"), "words": len(words), "project": Path(project).name if project else ""}
 
     def keep(self):
         self.bridge.settings.keep()
@@ -257,8 +259,8 @@ class SecretDesk:
             self.keep()
 
     # From the project, from the old list ------------------------------------------------------------------------
-    def settings_in(self, project):
-        """(file, name, value) of the logins, passwords and tokens in a project's settings files."""
+    def settings_files(self, project):
+        """(path from the project, text) of its settings files."""
         root, count = Path(project), 0
         for folder, folders, names in os.walk(root):
             folders[:] = [name for name in folders if name not in UNWALKED]
@@ -273,14 +275,24 @@ class SecretDesk:
                     text = path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-                for match in GIVEN.finditer(text):
-                    value = next((part for part in match.groups()[1:] if part), "").strip()
-                    if names_a_secret(match[1]) and named_secrets.SHORTEST <= len(value) <= 500 and not NOT_A_SECRET.search(value) \
-                            and value.casefold() not in {"true", "false", "null", "none", "undefined"} and "[[SECRET" not in value \
-                            and not value.startswith(("$", "{", "%", "!", "process.", "os.", "env(")):
-                        yield path.relative_to(root).as_posix(), match[1], value
+                yield path.relative_to(root).as_posix(), text
             if count > WALKED:
                 return
+
+    def settings_in(self, project):
+        """(file, name, value) of the logins, passwords and tokens in a project's settings files."""
+        for file, text in self.settings_files(project):
+            for match in GIVEN.finditer(text):
+                value = next((part for part in match.groups()[1:] if part), "").strip()
+                if names_a_secret(match[1]) and named_secrets.SHORTEST <= len(value) <= 500 and not NOT_A_SECRET.search(value) \
+                        and value.casefold() not in {"true", "false", "null", "none", "undefined"} and "[[SECRET" not in value \
+                        and not value.startswith(("$", "{", "%", "!", "process.", "os.", "env(")):
+                    yield file, match[1], value
+
+    def files(self, project) -> list[str]:
+        """The files worth a look first: .env and its kin, then the other settings files nearest to the project's folder."""
+        names = [file for file, _text in self.settings_files(project)] if project else []
+        return sorted(names, key=lambda file: (not Path(file).name.startswith(".env"), file.count("/"), file))[:8]
 
     def find(self, project) -> list[dict]:
         known, found = {row["value"] for row in self.secrets()}, []
@@ -327,8 +339,12 @@ class SecretDesk:
         """A file's lines in pieces: {"t": text}, and for a place {"t", "secret": id, "name", "hidden", "doubt", "why", "mark"}."""
         place = real(path, project)
         root = Path(os.path.realpath(project)) if project else None
-        if root is None or not place.is_relative_to(root):
+        if root is None:
+            raise ValueError("secretNoProject")
+        if not place.is_relative_to(root):
             raise ValueError("secretLookOutside")
+        if not place.exists():
+            raise ValueError("secretLookGone")
         try:
             raw = place.read_bytes()[:READ_LIMIT] if place.is_file() else None
         except OSError:

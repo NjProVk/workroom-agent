@@ -1221,9 +1221,18 @@
           if (method === "secrets_unexcuse") row.not_here.splice(args.index, 1);
           if (method === "secrets_take") for (const pick of args.picks) add(pick.name, pick.kind);
           if (method === "secrets_move") { add(args.name + " 1", "other"); box.words = 0; }
-          result = structuredClone(box);
+          result = { project: window.__fixture.noProject ? "" : "atlas", ...structuredClone(box) };
           break;
         }
+        case "secrets_files":
+          result = [".env", "deploy/config.yml"];
+          break;
+        case "project_file":
+          result = window.__fixture.projectFile === undefined ? { path: "F:/work/atlas/tools/check.py", inside: "tools/check.py" } : window.__fixture.projectFile;
+          break;
+        case "hook_try":
+          result = { kind: "goes", text: "", tool: args.tool || "write_file", seconds: 0.4, ...window.__fixture.hookTry };
+          break;
         case "secrets_advice":
           result = args.value.length < 3 ? "short" : /^\d+$/.test(args.value) ? "value" : "";
           break;

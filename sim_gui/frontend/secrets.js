@@ -11,9 +11,10 @@ window.SecretsPage = (function secretsPage() {
   });
 
   return { create(host) {
-    const { rpc, t, escape, icon, toast, ask, projectArgs, redraw } = host;
-    const view = { data: null, error: "", form: blank(), shown: {}, found: null, picked: new Set(), path: "", look: null, spot: null, busy: "" };
-    const ERRORS = new Set(["secretNameEmpty", "secretNameTaken", "secretShort", "secretLong", "secretFromEmpty", "secretTooMany", "secretGone", "secretLookOutside", "secretLookFile"]);
+    const { rpc, t, escape, icon, toast, ask, projectArgs, chooseProject, redraw } = host;
+    const view = { data: null, error: "", form: blank(), shown: {}, found: null, picked: new Set(), path: "", look: null, problem: "", files: [], spot: null, busy: "" };
+    const ERRORS = new Set(["secretNameEmpty", "secretNameTaken", "secretShort", "secretLong", "secretFromEmpty", "secretTooMany", "secretGone"]);
+    const LOOK = new Set(["secretNoProject", "secretLookOutside", "secretLookGone", "secretLookFile"]);
     const report = (error) => toast(ERRORS.has(error.message) ? t(error.message) : error.message, true);
     const heading = (name) => `<h4 class="settings-subheading">${escape(t(name))}</h4>`;
     const small = (action, ic, label, more = "") =>
@@ -27,6 +28,10 @@ window.SecretsPage = (function secretsPage() {
         view.error = error.message;
       }
       redraw();
+      // The files worth a look first come a moment later: a large project takes a while to go through.
+      view.files = view.data?.project ? await rpc("secrets_files", projectArgs()).catch(() => []) : [];
+      const place = document.getElementById("secret-files");
+      if (place) place.innerHTML = quick();
     }
     const index = () => heading("secretAdd") + heading("secretMode") + heading("secretFindTitle") + heading("secretLookTitle");
 
@@ -36,7 +41,7 @@ window.SecretsPage = (function secretsPage() {
       if (view.error) return intro + `<div class="notice-block">${escape(view.error)}</div>`;
       if (!data) return intro + `<div class="settings-empty">${escape(t("loading"))}</div>`;
       return `<div class="secret-body">` + intro + (data.rows.length ? `<div class="secret-list">${data.rows.map(row).join("")}</div>` : `<div class="settings-empty">${escape(t("secretEmpty"))}</div>`) + `<p class="locks-note">${escape(t("secretReach"))}</p>` +
-        (view.form.secret ? "" : heading("secretAdd") + form()) + words(data) + mode(data) + finder() + eyes() + `</div>`;
+        (view.form.secret ? "" : heading("secretAdd") + form()) + words(data) + mode(data) + (data.project ? finder() + eyes() : noProject()) + `</div>`;
     }
 
     // The list -------------------------------------------------------------------------------------
@@ -87,9 +92,14 @@ window.SecretsPage = (function secretsPage() {
     }
 
     // In the project -----------------------------------------------------------------------------------
+    const named = (key) => escape(t(key).replace("{project}", view.data.project));
+    function noProject() {
+      return heading("secretFindTitle") + `<div class="locks-box">${icon("folder")}<div><strong>${escape(t("secretNoProject"))}</strong><small>${escape(t("secretNoProjectHelp"))}</small>` +
+        `<div class="channel-actions"><button class="btn" data-action="secret-folder">${escape(t("chooseFolder"))}</button></div></div></div>`;
+    }
     function finder() {
       const rows = view.found;
-      const list = !rows ? "" : !rows.length ? `<div class="settings-empty">${escape(t("secretFindNone"))}</div>`
+      const list = !rows ? "" : !rows.length ? `<p class="locks-note secret-none" role="status">${icon("check")}${named("secretFindNone")}</p>`
         : `<div class="secret-found">${rows.map((entry, number) => `<label><input type="checkbox" data-secret-pick="${number}"${view.picked.has(number) ? " checked" : ""}>` +
           `<code>${escape(entry.name)}</code><small>${escape(entry.file)}</small><span class="secret-kind">${escape(t("secretKind_" + entry.kind))}</span></label>`).join("")}</div>` +
           `<div class="channel-actions"><button class="btn primary" data-action="secret-take"${view.picked.size ? "" : " disabled"}>${escape(t("secretTake").replace("{count}", view.picked.size))}</button></div>`;
@@ -99,6 +109,8 @@ window.SecretsPage = (function secretsPage() {
 
     // As the model sees it -------------------------------------------------------------------------------
     const key = (line, number) => `${line}:${number}`;
+    const quick = () => !view.files.length ? "" : `<div class="secret-quick"><span>${escape(t("secretLookQuick"))}</span>` +
+      view.files.map((file) => `<button type="button" class="btn" data-action="secret-see" data-path="${escape(file)}"${view.look?.path === file ? ' aria-pressed="true"' : ""}><code>${escape(file)}</code></button>`).join("") + `</div>`;
     function eyes() {
       const seen = view.look;
       const piece = (line, part, number) => {
@@ -112,9 +124,12 @@ window.SecretsPage = (function secretsPage() {
         gap = line.n;
         return cut + `<div class="secret-line"><i>${line.n}</i><span>${line.pieces.map((part, number) => piece(line.n, part, number)).join("") || " "}</span></div>`;
       }).join("") : "";
-      return heading("secretLookTitle") + `<form class="locks-add" data-secrets-form><input id="secret-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder="src/config.py" aria-label="${escape(t("secretLookPath"))}">` +
+      return heading("secretLookTitle") + `<p class="locks-note">${escape(t("secretLookHelp"))}</p>` +
+        `<form class="locks-add" data-secrets-form><button class="btn" type="button" data-action="secret-file">${icon("files")}${escape(t("secretLookPick"))}</button>` +
+        `<input id="secret-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder="${escape(t("secretLookType"))}" aria-label="${escape(t("secretLookPath"))}">` +
         `<button class="btn" type="submit" data-action="secret-look">${escape(t("secretLook"))}</button></form>` +
-        (!seen ? `<p class="locks-note">${escape(t("secretLookHelp"))}</p>` :
+        (view.problem ? `<p class="locks-note secret-problem" role="alert">${icon("alert")}${named(view.problem)}</p>` : "") + `<div id="secret-files">${quick()}</div>` +
+        (!seen ? "" :
           `<div class="secret-code" dir="ltr" tabindex="0" role="region" aria-label="${escape(seen.path)}">${rows || escape(t("secretLookNothing"))}</div>` +
           `<div class="secret-legend"><span class="secret-spot masked">${escape(t("secretLegendHidden"))}</span><span class="secret-spot masked doubt">${escape(t("secretLegendDoubt"))}</span>` +
           `<span class="secret-spot missed">${escape(t("secretLegendMissed"))}</span></div>` + chosen());
@@ -136,9 +151,11 @@ window.SecretsPage = (function secretsPage() {
       if (!view.path.trim()) return;
       try {
         view.look = await rpc("secrets_look", { ...projectArgs(), path: view.path });
+        view.problem = "";
       } catch (error) {
         view.look = null;
-        if (!quiet) report(error);
+        view.problem = LOOK.has(error.message) ? error.message : "";
+        if (!quiet && !view.problem) report(error);
       }
       view.spot = null;
     }
@@ -259,6 +276,22 @@ window.SecretsPage = (function secretsPage() {
           await look();
           redraw();
           return true;
+        case "secret-see":
+          view.path = data.path;
+          await look();
+          redraw();
+          return true;
+        case "secret-file": {
+          const picked = await rpc("project_file", { ...projectArgs(), title: t("secretLookTitle") });
+          if (!picked) return true;
+          view.path = picked.inside || picked.path;
+          await look();
+          redraw();
+          return true;
+        }
+        case "secret-folder":
+          if (await chooseProject()) await load();
+          return true;
         case "secret-spot":
           view.spot = view.spot === data.spot ? null : data.spot;
           redraw();
@@ -279,6 +312,7 @@ window.SecretsPage = (function secretsPage() {
       view.shown = {};
       view.form = blank();
       view.found = null;
+      view.problem = "";
     }
 
     // In the chat --------------------------------------------------------------------------------------------

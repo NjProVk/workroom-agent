@@ -32,6 +32,7 @@ from typing import Dict, List, Optional, Tuple
 from langchain_core.tools import tool
 
 from agent_sim.core import get_files_base_path
+from agent_sim.core.child_env import without_secrets
 from agent_sim.core.cmd_allow import skip_cmd_confirmation
 from agent_sim.core.command_split import nested_payloads as _nested_payloads, split_top_level as _split_top_level
 from agent_sim.core.confirmation import require_confirmation
@@ -968,16 +969,6 @@ def _hint(text: str, returncode: Optional[int]) -> Optional[str]:
 # ======================================================================================
 # THE CHILD'S ENVIRONMENT: as non-interactive as possible, and UTF-8
 # ======================================================================================
-SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
-
-
-def without_secrets(environment) -> Dict[str, str]:
-    """The environment without the engine's own credentials (AGENT_SIM_API_KEY and the like):
-    a command the agent runs never needs them, and printing the environment would show them."""
-    return {name: value for name, value in environment.items()
-            if not (name.upper().startswith("AGENT_SIM_") and SECRET_NAME.search(name))}
-
-
 # What a host program adds to every command's environment (a desktop app: the proxy the user chose
 # for commands, as an address on this computer). Commands only: not the engine's own requests.
 COMMAND_ENV: Dict[str, str] = {}

@@ -26,6 +26,9 @@ import json
 import os
 import re
 import subprocess
+import time
+
+from agent_sim.core.child_env import without_secrets
 
 LIMIT = 20000  # characters of a tool's result a hook gets
 
@@ -40,7 +43,8 @@ class UserHooks:
                 continue
             try:
                 pattern = re.compile(str(row.get("match") or ""))
-            except re.error:
+            except re.error as exc:
+                self.tell(row, f"its rule for the tools cannot be read ({exc})")
                 continue
             self.rows.append({**row, "pattern": pattern})
 
@@ -58,7 +62,6 @@ class UserHooks:
 
     def run(self, row, payload):
         """(exit code, stdout, stderr); None for the code when it could not run or took too long."""
-        from agent_sim.tools.console_tools import without_secrets
         environment = {**without_secrets(os.environ), "AGENT_SIM_EVENT": payload["event"], "AGENT_SIM_TOOL": payload["tool"],
                        "AGENT_SIM_PROJECT": self.project}
         try:
@@ -74,6 +77,9 @@ class UserHooks:
 
     def tell(self, row, problem):
         self.worker.event("notice", {"key": "hookFailed", "detail": f"{row['command'][:120]}: {problem[:300]}"})
+
+    def feedback(self, name, text):
+        self.worker.hook_feedback(f"[A hook ran after your {name} call and says: {text[:4000]}]")
 
     def agent_of(self):
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
@@ -139,6 +145,42 @@ class UserHooks:
                 elif code != 0:
                     self.tell(row, err or f"exit code {code}")
                 if feedback:
-                    self.worker.hook_feedback(f"[A hook ran after your {name} call and says: {feedback[:4000]}]")
+                    self.feedback(name, feedback)
             return None
         return self.later(after)
+
+
+# What a made-up call has in it, by the tool a hook is tried with (Settings -> Hooks -> Try).
+SAMPLES = {"write_file": {"path": "example.py", "content": "print('hello')\n"}, "read_file": {"path": "example.py"},
+           "edit_file": {"path": "example.py", "old_string": "hello", "new_string": "hi"}, "run_command": {"command": "echo hello"}}
+
+
+class Trial(UserHooks):
+    """One hook run from Settings through the code a chat goes through, its answer kept instead of told."""
+    def __init__(self, row, project):
+        self.said = None
+        super().__init__(None, [{**row, "enabled": True, "match": "", "timeout": min(int(row.get("timeout") or 30), 60)}], project)
+
+    def tell(self, _row, problem):
+        self.said = {"kind": "failed", "text": problem[:2000]}
+
+    def feedback(self, _name, text):
+        self.said = {"kind": "told", "text": text[:2000]}
+
+    def agent_of(self):
+        return "main"
+
+
+def try_out(row, project, tool="") -> dict:
+    """{"kind", "text", "seconds"}: what would come of a call of this tool with this hook on."""
+    trial, name, began = Trial(row, project), tool or "write_file", time.monotonic()
+    call = {"name": name, "args": dict(SAMPLES.get(name, {})), "result": "Done."}
+    if row.get("event") == "post_tool_use":
+        trial.post_tool_use(call)
+        said = trial.said or {"kind": "quiet", "text": ""}
+    else:
+        answer = trial.pre_tool_use(call) or {}
+        changed = json.dumps(answer["updated_input"], ensure_ascii=False)[:2000] if "updated_input" in answer else ""
+        said = trial.said or {"deny": {"kind": "denied", "text": answer.get("reason", "")}, "ask": {"kind": "ask", "text": answer.get("reason", "")}}.get(
+            answer.get("behavior"), {"kind": "changed", "text": changed} if changed else {"kind": "goes", "text": ""})
+    return {**said, "tool": name, "seconds": round(time.monotonic() - began, 1)}

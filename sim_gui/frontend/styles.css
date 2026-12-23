@@ -2684,9 +2684,9 @@ summary::-webkit-details-marker {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 34px;
+  min-height: 38px;
   padding: 8px 12px;
-  /* The same size of type as the fields beside it. */
+  /* As tall as the fields beside it, and the same size of type. */
   font-size: calc(12px * var(--text-scale, 1));
   text-align: left;
   border: 1px solid var(--line);
@@ -2901,6 +2901,11 @@ body.settings-resizing {
   flex: 1;
   overflow: auto;
   padding: 25px 30px;
+}
+/* However wide the window is, a switch stays near its words and a line near enough to read. */
+.settings-page {
+  max-width: calc(1080px * var(--text-scale, 1));
+  margin-inline: auto;
 }
 .settings-main h3 {
   font-size: calc(16px * var(--text-scale, 1));
@@ -4810,7 +4815,6 @@ textarea.tall.prose {
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
   line-height: calc(1.6 * var(--line-scale, 1));
-  text-align: center;
 }
 /* A field with its button: the button as tall as the field. */
 .settings-toolbar:has(> .search-input) > .btn {
@@ -7221,9 +7225,12 @@ mark,
   min-width: min(620px, 100%);
   min-height: min(420px, 100%);
 }
+/* As tall as the window, and no wider than its list and page have use for: past that the words, the switches
+   and the buttons below only part from each other. */
 .modal.settings-modal.maximized {
   resize: none;
-  width: 100% !important;
+  width: min(100%, calc(1400px * var(--text-scale, 1))) !important;
+  margin-inline: auto;
   height: 100% !important;
   border-radius: 10px;
 }
@@ -8791,37 +8798,297 @@ button.armed {
   color: var(--danger, #c0392b);
 }
 
-/* The user's hooks. */
+/* The user's hooks (hooks.js): when, for which tools, what to run. */
+.hook-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -4px 0 18px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: calc(1.55 * var(--line-scale, 1));
+}
+.hook-note svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+.hook-row .link-button,
+.hook-note .link-button {
+  margin: 0;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.hook-fits + .link-button {
+  margin-top: 6px;
+}
 .hook-list {
   display: grid;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 12px;
+  margin-top: 16px;
 }
 .hook-row {
-  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 15px 18px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
 .hook-row.off {
   opacity: 0.6;
 }
-.hook-foot {
+.hook-row > .setting-field {
+  min-width: 0;
+  margin: 0;
+}
+.hook-row > .hook-what,
+.hook-row > .hook-foot,
+.hook-row > .hook-tried {
+  grid-column: 1 / -1;
+}
+.hook-label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.hook-row .mono {
+  font-family: var(--font-code);
+}
+.hook-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+}
+.hook-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding-block: 3px;
+  padding-inline: 10px 4px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.hook-chip code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hook-chip button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.hook-chip button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.hook-chip svg {
+  width: 11px;
+  height: 11px;
+}
+.hook-chip.gone {
+  background: none;
+  outline: 1px dashed var(--field-line);
+  outline-offset: -1px;
+  color: var(--muted);
+}
+.hook-any {
+  margin-inline-end: 4px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.hook-picker {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+.hook-picker > .settings-description {
+  margin: 0 0 10px;
+}
+.hook-find {
   display: flex;
   align-items: center;
   gap: 14px;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.hook-find .search-input {
+  flex: 1;
+  min-width: 0;
+}
+.hook-tools {
+  max-height: 330px;
+  margin-top: 10px;
+  overflow: auto;
+}
+.hook-tools fieldset {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.hook-tools legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 5px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+}
+.hook-tools legend svg {
+  width: 13px;
+  height: 13px;
+}
+.hook-tools fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 2px 10px;
+}
+.setting-field .hook-tools label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 6px 7px;
+  border-radius: 7px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.setting-field .hook-tools label[hidden] {
+  display: none;
+}
+.hook-tools label:hover {
+  background: var(--hover);
+}
+.hook-tools input {
+  flex: none;
+  margin-top: 1px;
+}
+.hook-tools label > span {
+  min-width: 0;
+}
+.hook-tools code {
+  font-size: calc(12px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.setting-field .hook-tools small {
+  margin-top: 1px;
+  line-height: calc(1.4 * var(--line-scale, 1));
+}
+.hook-command {
+  display: flex;
+  gap: 8px;
+}
+.hook-command input {
+  flex: 1;
+}
+.hook-command .btn {
+  flex: none;
+}
+.hook-bad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+.hook-bad svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.hook-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
   font-size: calc(12px * var(--text-scale, 1));
 }
-.hook-foot .icon-button {
-  margin-left: auto;
+.hook-foot label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.hook-foot .btn {
+  margin-inline-start: auto;
 }
 .hook-timeout input {
   width: 80px;
-  margin-left: 6px;
-  padding: 7px 10px;
+}
+.hook-tried {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.hook-tried.bad {
+  background: color-mix(in srgb, var(--warn) 9%, var(--card));
+}
+.hook-tried > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.hook-tried.bad > svg {
+  color: var(--warn);
+}
+.hook-tried > div {
+  min-width: 0;
+  flex: 1;
+}
+.hook-tried strong {
+  font-weight: 550;
+}
+.hook-tried pre {
+  max-height: 180px;
+  margin: 7px 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.hook-tried small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.hook-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.hook-add > span {
+  margin-inline: 4px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.hook-ready code {
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
 }
 .hook-help {
-  margin-top: 12px;
+  margin-top: 20px;
   font-size: calc(12px * var(--text-scale, 1));
+}
+.hook-help .btn {
+  margin-top: 10px;
 }
 .hook-help pre {
   white-space: pre-wrap;
@@ -8829,6 +9096,11 @@ button.armed {
   background: var(--code);
   padding: 10px 12px;
   border-radius: 8px;
+}
+@container app (max-width: 900px) {
+  .hook-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* A second chat beside the open one. */
@@ -13837,6 +14109,7 @@ button.facts-head:hover {
 .locks-add input,
 #lock-search {
   flex: 1;
+  min-height: 38px;
   min-width: 0;
   border: 1px solid var(--line);
   background: var(--card);
@@ -14069,6 +14342,7 @@ button.facts-head:hover {
   margin: 10px 0 0;
 }
 .secret-form input {
+  min-height: 38px;
   min-width: 0;
   width: 100%;
   border: 1px solid var(--line);
@@ -14129,6 +14403,27 @@ button.facts-head:hover {
   min-width: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+.secret-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 12px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.secret-quick .btn {
+  padding: 5px 10px;
+}
+.secret-quick .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.locks .secret-none svg {
+  color: var(--accent);
+}
+.locks .secret-problem {
+  color: var(--warn);
 }
 .secret-code {
   border: 1px solid var(--line);

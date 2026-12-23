@@ -127,7 +127,7 @@ def test_a_file_as_the_model_sees_it(desk):
     assert desk.ask("secrets_unexcuse", secret=identifier, index=0)["rows"][0]["not_here"] == []
     with pytest.raises(ValueError, match="secretGone"):
         desk.ask("secrets_excuse", secret=identifier, line=f"x {WORD}")  # the value never gets into the settings this way
-    for path, error in (("../data/settings.json", "secretLookOutside"), ("nothing.py", "secretLookFile")):
+    for path, error in (("../data/settings.json", "secretLookOutside"), ("nothing.py", "secretLookGone")):
         with pytest.raises(ValueError, match=error):
             desk.ask("secrets_look", path=path)
 
