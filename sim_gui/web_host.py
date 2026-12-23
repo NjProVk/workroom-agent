@@ -458,7 +458,7 @@ class WebHost(QObject):
 
 def focus_window(pid: int, title: str) -> bool:
     """Bring the browser's app window to the front (restored if minimized). Windows only."""
-    from .win_identity import find_window
+    from .win_identity import find_window, to_front
     found = find_window(pid, title)
     if found is None:
         return False
@@ -466,14 +466,7 @@ def focus_window(pid: int, title: str) -> bool:
     handle = ctypes.c_void_p(found)
     if user32.IsIconic(handle):
         user32.ShowWindow(handle, 9)  # SW_RESTORE
-    # Windows refuses focus to a background process unless its input is attached.
-    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    ours = ctypes.windll.kernel32.GetCurrentThreadId()
-    theirs = user32.GetWindowThreadProcessId(handle, None)
-    user32.AttachThreadInput(ours, theirs, True)
-    user32.SetForegroundWindow(handle)
-    user32.BringWindowToTop(handle)
-    user32.AttachThreadInput(ours, theirs, False)
+    to_front(found)
     return True
 
 

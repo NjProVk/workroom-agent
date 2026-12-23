@@ -4,7 +4,7 @@ the wheel and the arrows go from a window to its parts and back, Tab from window
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QColor, QCursor, QPainter, QPen, QPixmap
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QColor, QCursor, QGuiApplication, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from .services.native_look import Look
@@ -12,6 +12,15 @@ from .services.screen_pick import Cut, Shot
 
 SMALLEST = 8  # a rectangle narrower than this is a click with an unsteady hand
 OVER_ALL = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+
+
+def forward(window: QWidget):
+    """In front of the other programs, and the keyboard with it: what is typed goes here now."""
+    window.raise_()
+    window.activateWindow()
+    if QGuiApplication.platformName() == "windows":
+        from .win_identity import to_front
+        to_front(int(window.winId()))
 
 
 class Sheet(QWidget):
@@ -175,8 +184,7 @@ class Layer(QObject):
         for sheet in self.sheets:
             sheet.show()
         here = next((sheet for sheet in self.sheets if sheet.shot.area.contains(QCursor.pos())), self.sheets[0])
-        here.raise_()
-        here.activateWindow()
+        forward(here)
         here.setFocus()
 
     def pointed(self, on: Sheet):

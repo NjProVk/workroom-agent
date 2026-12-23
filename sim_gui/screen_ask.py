@@ -197,6 +197,7 @@ class ScreenAsk(QObject):
         if cut is None:
             return
         from .screen_card import Card
+        from .screen_layer import forward
         self.clear()
         self.cut = cut
         language = self.values.get("language") or "en"
@@ -209,8 +210,7 @@ class ScreenAsk(QObject):
         self.card.choosing.connect(lambda: self.open({"action": "settings", "tab": "shortcuts"}))
         self.card.closed.connect(self.closed)
         self.card.show()
-        self.card.raise_()
-        self.card.activateWindow()
+        forward(self.card)
 
     def closed(self):
         """Nobody reads on: an answer still being written is stopped, as it costs time or money."""
