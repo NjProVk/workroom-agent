@@ -24,6 +24,7 @@
 .browser-page.recording > .shown-side { position: absolute; inset-block: 0; inset-inline-end: 0; width: 300px; max-height: none; border-block-start: 0; border-inline-start: 1px solid var(--line); }
 
 /* The window */
+#question .question-actions:empty { display: none; }
 #question .question-picture { max-width: calc(100% - 30px); margin-inline: 15px; }
 .modal.shown-modal { width: 1040px; height: 780px; }
 .shown-body { flex: 1; min-height: 0; display: flex; container: shown / inline-size; }

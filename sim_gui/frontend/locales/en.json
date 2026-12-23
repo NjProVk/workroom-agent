@@ -4660,5 +4660,6 @@
   "pointWhileRecording": "A recording is going on. Stop it first.",
   "shownRepair": "The agent offers: it is \"{name}\" now.",
   "shownRepairNo": "No",
-  "shownAsks": "Action \"{name}\""
+  "shownAsks": "Action \"{name}\"",
+  "shownWhy_site": "This is another site than when it was shown. The password is not written here."
 }

@@ -300,6 +300,9 @@ def unpack(data) -> dict:
     row = clean({key: data.get(key) for key in ("name", "said", "command", "steps")})
     for step in row["steps"]:
         step["off"] = ""
+        step.pop("offer", None)
+        if (step.get("value") or {}).get("kind") in {"line", "secret"}:  # my files and my secrets are not for it to name
+            step["value"] = {"kind": "ask", **({"secret": "password"} if step["value"]["kind"] == "secret" else {})}
     return {**row, "strange": True, "made": datetime.now().replace(microsecond=0).isoformat()}
 
 

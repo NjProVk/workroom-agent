@@ -4787,5 +4787,6 @@
   "pointWhileRecording": "Идёт запись. Сначала останови её.",
   "shownRepair": "Агент предлагает: теперь это «{name}».",
   "shownRepairNo": "Нет",
-  "shownAsks": "Действие «{name}»"
+  "shownAsks": "Действие «{name}»",
+  "shownWhy_site": "Это другой сайт, не тот, что при показе. Пароль сюда не пишу."
 }

@@ -113,6 +113,9 @@ class Run:
         self.before = {"url": (await points.ask(page, "state"))["url"], "files": set(self.files), "tabs": {target["targetId"] for target in await self.session.targets()}}
         if do == "open":
             return await self.go(step["url"])
+        kept = step.get("value") or {}
+        if (step.get("secret") or kept.get("secret") or kept.get("kind") == "secret") and urlsplit(self.before["url"]).netloc != urlsplit(step["url"]).netloc:
+            return {"ok": False, "why": "site"}  # a password is for the site it was shown on
         if do in {"back", "forward", "refresh"}:
             await self.history(do)
         elif do in {"type", "choose"}:

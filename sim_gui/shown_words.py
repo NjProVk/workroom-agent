@@ -50,7 +50,7 @@ class Words:
         return self.text("shown_" + do)
 
     def failed(self, step, told) -> str:
-        why = self.text("shownWhy_" + told["why"]) if told.get("why") in {"covered", "gone", "disabled", "option", "value", "address"} else ""
+        why = self.text("shownWhy_" + told["why"]) if told.get("why") in {"covered", "gone", "disabled", "option", "value", "address", "site"} else ""
         return self.text("shownQFailed").format(n=step["n"], step=self.step(step), why=why).strip()
 
     def result(self, result) -> str:

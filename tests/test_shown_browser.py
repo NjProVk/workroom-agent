@@ -249,6 +249,17 @@ def test_the_visit_is_done_again_in_a_tab_of_its_own(office, recorded):
     assert len(ask(office, "frame")["tabs"]) == 1
 
 
+def test_a_password_goes_to_the_site_it_was_shown_on_and_to_no_other(office, recorded):
+    steps = useful(recorded)
+    player = Player(office)
+    player.go(steps[:2], **words(steps))
+    # The same field on the page of another address, as after a link that leads elsewhere now.
+    for step in ({**steps[2], "url": "https://office.example/"}, {**steps[2], "secret": "", "value": {"kind": "secret", "id": "s1"}, "url": "https://office.example/"}):
+        assert player.act(step, {"text": PASSWORD}) == {"ok": False, "why": "site"}
+    assert PASSWORD not in str(inside(office, "[...document.querySelectorAll('input')].map((one) => one.value).join()"))
+    assert player.act(steps[2], {"text": PASSWORD})["ok"]
+
+
 def test_another_word_in_the_same_place_is_never_taken_for_the_same(office, recorded):
     steps = useful(recorded)
     office.version = 2

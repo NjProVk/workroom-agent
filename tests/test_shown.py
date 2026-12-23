@@ -128,6 +128,10 @@ def test_a_strangers_file_is_held_to_what_an_action_is():
                   {**file, "steps": [{"do": "open", "url": "javascript:alert(1)"}]}, {**file, "steps": [{"do": "open", "url": "file:///C:/x"}]}, {**file, "steps": [{"do": "click"}]}):
         with pytest.raises(ValueError):
             shown.unpack(wrong)
+    # A file made by hand does not read a file of mine into somebody's page, nor name a secret of mine.
+    typed = file["steps"][1]
+    sly = shown.unpack({**file, "steps": [{**typed, "value": {"kind": "line", "path": "C:/Users/me/keys.txt"}}, {**typed, "value": {"kind": "secret", "id": "s1"}}]})
+    assert [step["value"] for step in sly["steps"]] == [{"kind": "ask"}, {"kind": "ask", "secret": "password"}]
     big = shown.unpack({**file, "name": "n" * 9000, "steps": [{**file["steps"][0], "title": "t" * 9000, "evil": 1}] * 3, "command": "../../x"})
     assert len(big["name"]) <= 120 and "evil" not in json.dumps(big) and big["command"] == ""
 
