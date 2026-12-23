@@ -307,7 +307,7 @@ def test_nothing_the_model_names_is_opened_by_itself(monkeypatch):
     assert card.answer.loadResource(2, QUrl("file:///c:/a.png")) is None
 
 
-@pytest.mark.parametrize("values", [{"language": "ar"}, {"language": "de", "font_size": 24}, {"language": "ru", "font_size": 24, "ui_scale": 200},
+@pytest.mark.parametrize("values", [{"language": "ar"}, {"language": "de", "font_size": 24}, {"language": "fr", "font_size": 20}, {"language": "vi", "font_size": 20}, {"language": "ru", "font_size": 24, "ui_scale": 200},
                                     {"language": "ur", "theme": "dark", "high_contrast": True}])
 def test_large_letters_and_lines_read_from_the_right_fit(values):
     card = card_at(**values)

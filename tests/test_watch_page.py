@@ -157,6 +157,7 @@ def test_the_list_and_one_watcher_with_its_journal(world, page):  # noqa: F811
 
 
 def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa: F811
+    world.bridge.shown.rows = [{"id": "a1", "name": "Счёт за месяц"}]
     world.show().click()
     window = page.locator(".watchers-modal")
     expect(window.locator(".watch-empty")).to_contain_text("Дозорных пока нет")
@@ -188,10 +189,14 @@ def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa:
     page.keyboard.press("Enter")
     expect(form.locator(".watch-do strong").first).to_have_text("Дать задачу агенту")
     expect(form.locator("#watch-do-0")).to_have_value("Напиши, почему упала")
+    # What was shown once in the browser is a step as well.
+    form.locator('[data-do="shown"]').click()
+    form.locator("select#watch-do-2").evaluate("node => { node.value = 'a1'; node.dispatchEvent(new Event('change', { bubbles: true })); }")
     form.locator("#watch-save").click()
     expect(window.locator("#watch-title")).to_have_text("Биткоин")
+    expect(window).to_contain_text("действие «Счёт за месяц»")
     row, = world.hub.rows
-    assert row["source"]["path"] == "bitcoin.usd" and row["when"] == [{"is": "below", "value": 90000}] and [step["do"] for step in row["do"]] == ["agent", "app"]
+    assert row["source"]["path"] == "bitcoin.usd" and row["when"] == [{"is": "below", "value": 90000}] and [step["do"] for step in row["do"]] == ["agent", "app", "shown"] and row["do"][2]["action"] == "a1"
     assert world.hub.state(row["id"])["last"] == "92000.5"
     expect(window.locator(".watch-journal li")).to_contain_text("Начал следить. Сейчас: 92 000,5")
     # Changed: the form comes back as it was.
