@@ -19,6 +19,7 @@ window.SplitView = (function splitView() {
         state.split = { kind, id, session };
         await rpc("split_watch", { id });
       } else {
+        await host.agentReady(id);
         state.split = { kind, id, chat: state.current?.id };
         await rpc("split_watch", { id: null });
       }
@@ -48,6 +49,7 @@ window.SplitView = (function splitView() {
       const session = split?.kind === "chat" ? split.session : null;
       const shown = !!(session || agent);
       pane.classList.toggle("hidden", !shown);
+      pane.parentElement.classList.toggle("has-split", shown);
       if (!shown) return;
       // The width chosen, but never more than about a third of the window: in a narrow window the
       // open chat keeps room to be read and written in.
@@ -85,6 +87,8 @@ window.SplitView = (function splitView() {
       }
       // A subagent beside the chat is written to as in its own tab (Settings -> Subagents).
       const write = host.subagentWrite();
+      if (agent && !agent.messages) host.agentTranscript(agent);
+      list.dataset.waiting = agent && !agent.messages ? t("loading") : "";
       transcript.update(list, (session ? session.messages : write.messages(agent)) || [],
         { id: session ? session.id : state.current.id, name: session ? "Workroom Agent" : agent.name, editable: false,
           ...(agent ? { agent: agent.id, writable: write.on(agent) } : {}) });

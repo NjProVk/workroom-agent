@@ -140,12 +140,12 @@ def test_delegation_is_hidden_and_cannot_execute_until_operator_command():
             install_subagent_tools(mode)
             tool = next(tool for tool in mode._tools if tool.name == "delegate_task")
             bound = llm.bind_tools(mode._tools)
-            assert "tools" not in llm._get_request_payload([HumanMessage(content="task")], **bound.kwargs)
+            assert "delegate_task" not in str(llm._get_request_payload([HumanMessage(content="task")], **bound.kwargs))
             denied = await tool.ainvoke({"task": "look up a fact"})
             assert "disabled" in denied and not requests
             assert "allowed" in subagents_command(mode, "True")
             payload = llm._get_request_payload([HumanMessage(content="task")], **bound.kwargs)
-            assert any(item["function"]["name"] == "delegate_task" for item in payload["tools"])
+            assert any(item["function"]["name"] == "delegate_task" for item in payload["extra_body"]["tools"])
             result = await tool.ainvoke({"task": "look up a fact", "name": "research"})
             assert "child finding" in result and len(requests) == 1
             assert mode._subagent_manager.status()[0]["status"] == "completed"

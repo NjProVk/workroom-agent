@@ -15,6 +15,7 @@ from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
 from . import external_models, icons, providers, research, sampling, schedules, themes
 from .skills import list_skills
 from .mcp import approval_rules, bundled_servers, configured_servers
+from sim_gui import i18n
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -682,7 +683,7 @@ class Settings:
             "theme": {"light", "dark", "system", *("custom:" + row["id"] for row in candidate["custom_themes"])},
             "theme_light": {"light", "dark", *("custom:" + row["id"] for row in candidate["custom_themes"])},
             "theme_dark": {"light", "dark", *("custom:" + row["id"] for row in candidate["custom_themes"])},
-            "language": set(self.translations()),
+            "language": set(i18n.names()),
             "permission_mode": {"default", "acceptEdits", "plan", "bypassPermissions"},
             "worktree_mode": {"off", "chat", "shared"},
             "api_provider": providers.PROVIDERS,
@@ -974,6 +975,12 @@ class Settings:
         """A native dialog's text in the interface language."""
         from sim_gui.i18n import text
         return text(self.values.get("language"), key)
+
+    def page_translations(self) -> dict:
+        """What the page starts with: its language and English whole, the others by their names. Another
+        language comes when it is chosen (Bridge.tell_words)."""
+        whole = {"en", self.values.get("language")}
+        return {code: i18n.strings(code) if code in whole else {"languageName": name} for code, name in i18n.names().items()}
 
     @staticmethod
     def translations() -> dict:

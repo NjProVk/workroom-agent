@@ -74,6 +74,8 @@ The main cost of streaming is the work done per frame, so that work scales with 
 
 The page applies the delta in `applyTail`. If the counters disagree, it requests `get_session`, and the response becomes the new baseline on the Python side. For a chat that is offscreen, Python sends only `session_summary` and sends it only when the sidebar row changes.
 
+The chat itself goes to the page through `page_view.py`: what can be seen when it opens. A finished step carries its name, state, times, and the arguments its row shows; `held`, a number that changes only with its words, stands for the rest, and the page asks for them with `chat_step` when the step is opened. A subagent comes without its transcript until the page asks with `subagent_messages`; from then on its deltas come too. Code that reads a step's result, arguments, or thought on the page must be ready for `held`.
+
 `transcript.js` splits the reply's Markdown at `stableBoundary`. The next token cannot change anything before the boundary, so that part is built once. On each frame, `marked` and DOMPurify process only the tail. The boundary never falls inside a code block or before a continuation of a list, block quote, or table. When the reply is complete, the full text is built once. A collapsed tool group's rows are created when it first opens.
 
 `Store.save_later` serializes the session on the Qt thread while that thread owns the object. A separate thread commits to SQLite using its own connection. `Store.delete` and `Store.close` wait for the queue.

@@ -74,14 +74,14 @@ def test_cli_import_keeps_order_and_desktop_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(export), ""))
     bridge = Bridge(settings)
     try:
-        session = call(app, bridge, "import")
+        session = bridge.sessions[call(app, bridge, "import")["id"]]  # the page gets the steps without their words
         blocks = session["messages"][-1]["blocks"]
         assert [block["type"] for block in blocks] == ["thinking", "tool", "content", "tool", "content"]
         assert blocks[1]["name"] == "read_file"
         assert blocks[1]["output"]["chars"] == len(long_output)
         bridge.export_session(session["id"])
         monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(export), ""))
-        restored = call(app, bridge, "import")
+        restored = bridge.sessions[call(app, bridge, "import")["id"]]
         assert restored["messages"][-1]["blocks"][1]["output"]["chars"] == len(long_output)
         assert restored["messages"][-1]["blocks"][1]["output"]["id"] != blocks[1]["output"]["id"]
         source.write_text(json.dumps({
@@ -338,6 +338,7 @@ def test_streaming_sends_only_what_changed(tmp_path):
         cleared = stream("question_resolved", {"id": "q"})["payload"]
         assert cleared["question"] is None
         stream("subagent_status", {"id": "worker", "name": "Проверка", "status": "running"})
+        call(app, bridge, "subagent_messages", id=session["id"], subagent_id="worker")  # it is looked at
         agent = stream("subagent_event", {"id": "worker", "event": {"type": "content", "payload": "Шаг"}})["payload"]["agents"]["worker"]
         assert agent["tail"]["blocks"][0]["text"] == "Шаг"
         agent = stream("subagent_event", {"id": "worker", "event": {"type": "content", "payload": " два"}})["payload"]["agents"]["worker"]

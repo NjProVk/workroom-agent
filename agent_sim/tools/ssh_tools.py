@@ -24,14 +24,13 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from agent_sim.core.debug import ignored as _ignored
 
-try:
-    import paramiko
-except ImportError as exc:  # pragma: no cover
-    raise ImportError("Please install paramiko: pip install paramiko") from exc
+if find_spec("paramiko") is None:  # pragma: no cover
+    raise ImportError("Please install paramiko: pip install paramiko")
 
 from langchain_core.tools import tool
 
@@ -254,7 +253,17 @@ def _fingerprint(key) -> str:
     return "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=")
 
 
-class _HostKeyPolicy(paramiko.MissingHostKeyPolicy):
+class _Paramiko:
+    """The library, loaded at the first connection: most chats make none, and it is a tenth of the engine's start."""
+    def __getattr__(self, name):
+        import paramiko as library
+        return getattr(library, name)
+
+
+paramiko = _Paramiko()
+
+
+class _HostKeyPolicy:
     def __init__(self, mode: str, store: Path):
         self.mode = mode
         self.store = store

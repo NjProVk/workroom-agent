@@ -69,11 +69,22 @@ def _encoding():
         return None
 
 
+_counted: dict[tuple[int, int], int] = {}  # a text's hash and length -> its tokens
+
+
 def count_tokens(text: str) -> int:
     encoding = _encoding()
-    if encoding is not None:
+    if encoding is None:
+        return math.ceil(len(text) / 4)
+    if len(text) < 200:
         return len(encoding.encode(text, disallowed_special=()))
-    return math.ceil(len(text) / 4)
+    # The whole conversation is counted several times before every request: a long text only once.
+    key = (hash(text), len(text))
+    if key not in _counted:
+        if len(_counted) > 20000:
+            _counted.clear()
+        _counted[key] = len(encoding.encode(text, disallowed_special=()))
+    return _counted[key]
 
 
 def _text(content: Any) -> str:

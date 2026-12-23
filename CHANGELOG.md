@@ -44,6 +44,30 @@ All notable changes to Workroom Agent are listed here. The format follows
   menu; what other models cost is in the chat's cost and in the statistics.
 - The README says how to check a release file's build provenance (`gh attestation verify`).
 
+### Changed
+
+- A message leaves at once instead of waiting a second. For as long as Settings → General → “Time to
+  cancel a message” says (a second as it comes) × or Esc takes it back: its request is cut off, the
+  chat, its goal and the engine are as they were, and the text, pictures and files are in the field
+  again. The agent runs no tool until that time is over. A cloud service may have begun to count the
+  tokens of a cancelled message. A message for an agent at work still waits here before it goes.
+- Long chats are drawn from their end, and what is out of sight is neither laid out nor painted; a
+  piece of an answer changes its own message and nothing else. A chat of a thousand messages opens
+  about ten times faster, and an answer streams in it as in a new one. The same for a subagent's tab
+  and a chat beside. Find in page, copying the whole chat, bookmarks and the marks beside the
+  scrollbar work as before.
+- A chat of thousands of steps opens with what can be seen of it: what a step was given and brought
+  back, the thoughts and the subagents' transcripts come when they are opened. An emoji in a chat no
+  longer makes the whole of it slow to hand to the window.
+- The window opens while the app is still loading, and the page starts with its own language and
+  English instead of all fifteen.
+- An engine starts without the console's and SSH libraries, which are loaded when they are used. A
+  long conversation no longer slows down every step of the agent before its request, and a long file
+  the agent writes is not sent to the window again with every piece of it.
+- At rest the window draws nothing: the logo on the first screen stops after a few rounds. Changes in
+  a long list of chats draw one row, a large chat is written to the disk less often while it is
+  answered, and the model server's figures are asked without reading the certificates every time.
+
 ### Fixed
 
 - “Answer again”, “Edit and send again” and “Continue” stopped before the model was asked, or failing

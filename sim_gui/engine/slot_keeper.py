@@ -91,9 +91,10 @@ class SlotKeeper:
     @staticmethod
     def call(root, slot, action, name, headers):
         import httpx
+        from agent_sim.core.hosts import tls
         try:
             response = httpx.post(f"{root}/slots/{slot}", params={"action": action}, json={"filename": name},
-                                  headers=headers, timeout=TIMEOUT)
+                                  headers=headers, timeout=TIMEOUT, verify=tls())
         except Exception as exc:  # the server is gone: its cache is gone with it
             return None, f"{type(exc).__name__}: {exc}"
         try:

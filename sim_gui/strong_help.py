@@ -244,6 +244,18 @@ class StrongHelp:
             self.ready.pop(offer["id"], None)
             self.bridge.mark(session, True)
 
+    def kept(self, session):
+        """What the card would send, kept while the user's message can still be cancelled (Bridge.hold_sent)."""
+        return self.ready.get(((session.get("help") or {}).get("offer") or {}).get("id"))
+
+    def returned(self, session, made=None):
+        """The chat is as it was before a message: its card is back, or gone when nothing stands behind it."""
+        offer = (session.get("help") or {}).get("offer")
+        if offer and made is not None:
+            self.ready[offer["id"]] = made
+        elif offer and offer["id"] not in self.ready:
+            session["help"].pop("offer")
+
     def dealt_with(self, session):
         """From here on the signs count anew."""
         last = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)

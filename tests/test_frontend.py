@@ -1307,18 +1307,54 @@ def wait_sent(page, count=1, timeout=3.0):
         page.wait_for_timeout(50)
 
 
-def test_send_waits_a_moment_and_can_be_taken_back(page):
+def test_a_message_leaves_at_once_and_can_be_taken_back(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-setting="send_delay_ms"]').select_option("1000")
     page.locator('[data-action="save-settings"]').click()
     expect(page.locator('.modal')).to_have_count(0)  # saved and applied, not only sent
     assert page.evaluate("window.__fixture.settings.send_delay_ms") == "1000"
+    page.locator('[data-action="session"]').click()
+    before = page.locator('#messages').inner_text()
+    cancelled = "window.__fixture.calls.filter(call => call.method === 'cancel').map(call => call.args)"
+    for number, take_back in enumerate((page.locator('#send-button').click, lambda: page.keyboard.press('Escape')), 1):
+        page.locator('#prompt').fill('Случайно отправленный текст')
+        page.locator('#prompt').press('Enter')
+        wait_sent(page, number, timeout=0.5)
+        assert page.evaluate("window.__fixture.calls.filter(call => call.method === 'send').at(-1).args.undo") == 1000
+        expect(page.locator('#prompt')).to_have_value('')  # free for the next message
+        expect(page.locator('#messages')).to_contain_text('Случайно')
+        expect(page.locator('#send-button')).to_have_class('send-button pending')
+        expect(page.locator('#composer-hint')).to_contain_text('Esc')
+        take_back()
+        expect(page.locator('#prompt')).to_have_value('Случайно отправленный текст')
+        expect(page.locator('#send-button')).not_to_have_class('send-button pending')
+        assert page.evaluate(cancelled) == [{"id": "fixture-session", "undo": True}] * number
+        expect(page.locator('#messages')).not_to_contain_text('Случайно')
+        assert page.locator('#messages').inner_text() == before
+    # The same key twice sends once; after that time the message can only be stopped.
+    page.locator('#prompt').press('Enter')
+    page.locator('#prompt').press('Enter')
+    page.wait_for_timeout(1300)
+    assert sends(page) == 3 and len(page.evaluate(cancelled)) == 2
+    expect(page.locator('#send-button')).not_to_have_class('send-button pending')
+    # What is typed right after a message is the next one, and Enter sends it.
+    page.locator('#prompt').fill('Второе')
+    page.locator('#prompt').press('Enter')
+    page.wait_for_timeout(100)
+    page.locator('#prompt').press_sequentially('Третье')
+    page.locator('#prompt').press('Enter')
+    wait_sent(page, 5)
+    assert len(page.evaluate(cancelled)) == 2
+
+
+def test_a_message_for_an_agent_at_work_waits_and_can_be_taken_back(page):
+    page.locator('[data-action="session"]').click()
+    page.evaluate("window.__fixture.settings.send_delay_ms = 1000; window.__fixture.send('settings', window.__fixture.settings); window.__fixture.session.status = 'running'; window.__fixture.emit()")
+    expect(page.locator('#run-status')).to_be_visible()
     page.locator('#prompt').fill('Случайно отправленный текст')
     page.locator('#prompt').press('Enter')
     expect(page.locator('#send-button')).to_have_class('send-button pending')
-    expect(page.locator('#composer-hint')).to_contain_text('Esc')
     page.locator('#send-button').click()
-    expect(page.locator('#send-button')).not_to_have_class('send-button pending')
     page.wait_for_timeout(1300)
     assert sends(page) == 0
     expect(page.locator('#prompt')).to_have_value('Случайно отправленный текст')
@@ -1335,6 +1371,7 @@ def test_send_waits_a_moment_and_can_be_taken_back(page):
     page.wait_for_timeout(400)
     assert sends(page) == 0
     wait_sent(page)
+    page.evaluate("window.__fixture.session.status = 'running'; window.__fixture.emit()")
     page.locator('#prompt').fill('Второе')
     page.locator('#prompt').press('Enter')
     page.locator('#prompt').press('Enter')

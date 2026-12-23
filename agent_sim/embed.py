@@ -73,6 +73,33 @@ def conversation(model) -> list:
     return model.memory._messages
 
 
+def state(model) -> dict:
+    """The conversation as it is now, for go_back(): a message may be cancelled after its turn has begun."""
+    from agent_sim.core.session_history import archive_size
+    journal = getattr(model, "working_memory", None)
+    return {"messages": model.memory.get_all(), "compaction": model.memory.last_compaction, "archive": archive_size(),
+            "journal": list(journal.turns) if hasattr(journal, "turns") else None,
+            "own": {name: _copied(getattr(model, name)) for name in
+                    ("_past_tool_executions", "_pending_skill_inject", "_restored_session_context") if hasattr(model, name)}}
+
+
+def go_back(model, before: dict) -> None:
+    """The conversation as state() found it; what the turn since then wrote into the session's archive goes too."""
+    from agent_sim.core.session_history import archive_back_to, save_session_snapshot
+    model.memory.restore(before["messages"], before["compaction"])
+    for name, value in before["own"].items():
+        setattr(model, name, value)
+    if before["journal"] is not None:
+        model.working_memory.clear()
+        model.working_memory.turns = before["journal"]
+    save_session_snapshot(model)
+    archive_back_to(before["archive"])
+
+
+def _copied(value):
+    return list(value) if isinstance(value, list) else value
+
+
 def context_limit(model) -> int:
     return int(getattr(model, "_ctx_limit", 0) or 0)
 

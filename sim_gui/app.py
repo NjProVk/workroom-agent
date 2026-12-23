@@ -10,7 +10,6 @@ from PySide6 import __version_info__
 from PySide6.QtCore import Qt, QStandardPaths, QLockFile
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from .bridge import Bridge
 from .services.settings import Settings
 
 FRONTEND = Path(__file__).parent / "frontend"
@@ -41,6 +40,7 @@ def run_server(app, settings):
     import signal
     from PySide6.QtCore import QTimer
 
+    from .bridge import Bridge
     app.setQuitOnLastWindowClosed(False)
     bridge = Bridge(settings)
     bridge.webhooks.apply(force=True)
@@ -67,6 +67,15 @@ def run_server(app, settings):
         return app.exec()
     finally:
         bridge.close()
+
+
+def start_bridge(settings):
+    """The app behind the window. Its modules are loaded here, while the browser starts (web_host.run)."""
+    from .bridge import Bridge
+    bridge = Bridge(settings)
+    bridge.ready.activate()
+    bridge.start_update_checks()  # once a day at most, and only while Settings -> About allows it
+    return bridge
 
 
 def app_icon():
@@ -166,10 +175,7 @@ def main():
             return result
         if browser:
             app.setQuitOnLastWindowClosed(False)
-            bridge = Bridge(settings)
-            bridge.ready.activate()
-            bridge.start_update_checks()  # once a day at most, and only while Settings -> About allows it
-            result = run_in_browser(settings, bridge, FRONTEND, app_icon(), browser)
+            result = run_in_browser(settings, lambda: start_bridge(settings), FRONTEND, app_icon(), browser)
             lock.unlock()
             return result
         from .qt_window import Window

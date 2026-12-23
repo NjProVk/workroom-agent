@@ -253,6 +253,12 @@ class ChatOpenAI(_ChatOpenAI):
                 refused_fields.drop(payload["extra_body"], refused)
         self._sent = frozenset(payload) | frozenset(payload.get("extra_body") or {}) | frozenset(refused_fields.ADDED) \
             | ({refused_fields.ONE_SYSTEM} if more_systems else frozenset())
+        # The SDK looks through every message and tool for files and dates to turn into JSON. These are
+        # JSON already, and in a long chat that walk took longer than all the rest before the request:
+        # they go around it, in the part of the body it adds as it is.
+        if payload.get("messages"):
+            ready = {key: payload.pop(key) for key in ("messages", "tools") if payload.get(key)}
+            payload.update(messages=[], extra_body={**(payload.get("extra_body") or {}), **ready})
         return payload
 
 

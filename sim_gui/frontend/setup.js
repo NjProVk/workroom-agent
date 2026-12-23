@@ -27,7 +27,7 @@ window.SetupWizard = (function setupWizard() {
         busy: false, folder: state.settings.default_project || "", temporary: false, updates: state.settings.update_check !== false,
         theme: state.settings.theme, language: again ? state.settings.language : systemLanguage(),
         network: { available: false, enabled: false }, browser: { available: false, enabled: false } });
-      if (view.language !== state.settings.language) use({ language: view.language });
+      if (view.language !== state.settings.language) await use({ language: view.language });
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay setup-overlay" data-backdrop="keep"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
       draw();
@@ -41,7 +41,13 @@ window.SetupWizard = (function setupWizard() {
       search();
     }
     /* A choice shows at once (the language, the theme); it is saved when the setup ends. */
-    function use(values) {
+    let wanted = "";
+    async function use(values) {
+      if (values.language) {
+        wanted = values.language;
+        await host.learnLanguage(values.language).catch((error) => toast(error.message, true));
+        if (wanted !== values.language) return; // another one was chosen meanwhile
+      }
       state.settings = { ...state.settings, ...values };
       host.applyTheme();
       host.translateStatic();
@@ -227,7 +233,7 @@ window.SetupWizard = (function setupWizard() {
       if (!action.startsWith("setup-") && !action.startsWith("update-")) return false;
       switch (action) {
         case "setup-open": host.closeModal(); await open(true); break;
-        case "setup-language": use({ language: data.code }); draw(); break;
+        case "setup-language": await use({ language: data.code }); draw(); break;
         case "setup-theme": use({ theme: data.theme }); draw(); break;
         case "setup-size": {
           const size = SIZES[data.key];

@@ -920,7 +920,7 @@
           break;
         case "cancel":
           // A session still starting gives its message back.
-          if (session.status === "starting") {
+          if (session.status === "starting" || args.undo) {
             session.status = "idle";
             session.messages = session.messages.filter((row) => row.id !== "send-user" && row.id !== "send-assistant");
             setTimeout(emit, 5);

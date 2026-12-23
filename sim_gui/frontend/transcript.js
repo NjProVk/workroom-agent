@@ -39,15 +39,17 @@ window.Transcript = (() => {
     }
   }
   function reconcile(parent, nodes) {
+    // What goes, goes first: one left in its place would have every node after it moved.
+    const wanted = new Set(nodes);
+    for (let node = parent.firstElementChild; node;) {
+      const next = node.nextElementSibling;
+      if (!wanted.has(node)) node.remove();
+      node = next;
+    }
     let position = parent.firstElementChild;
     for (const node of nodes) {
       if (node === position) position = position.nextElementSibling;
       else parent.insertBefore(node, position);
-    }
-    while (position) {
-      const next = position.nextElementSibling;
-      position.remove();
-      position = next;
     }
   }
 
@@ -173,6 +175,7 @@ window.Transcript = (() => {
         pre.after(frame);
       } else if (!shown && frame) frame.remove();
       pre.hidden = shown;
+      wrap.classList.toggle("drawn", shown);
       if (wrap.dataset.preview === "visual") codeShown[shown ? "delete" : "add"](text);
       else shownRenders[shown ? "add" : "delete"](text);
       button.hidden = false;
@@ -250,14 +253,22 @@ window.Transcript = (() => {
       if (!time) return "";
       return `<span class="tool-time" dir="ltr" title="${escape(time.title)}"><span>${escape(time.from)}</span>` +
         (ended ? `<span class="tool-to"> → ${escape(time.to)}</span><span> · ${escape(time.took)}</span>`
-          : `<span data-since="${Number(started)}"></span>`) + `</span>`;
+          : `<span class="since" data-since="${Number(started)}"></span>`) + `</span>`;
     }
 
     /* A long list folds from wherever the reader is in it: its row stays at the top of the view while
        the list goes by (styles.css), and once folded it is in view, not somewhere above. */
     function foldable(node) {
       node.firstElementChild.addEventListener("click", (event) => {
-        if (!node.open || event.target.closest("button, a")) return;
+        if (event.target.closest("button, a")) return;
+        const step = node._view;
+        if (!node.open) {
+          if (step && !words(step)) {
+            event.preventDefault();
+            openStep(step);
+          }
+          return;
+        }
         event.preventDefault();
         node.open = false;
         node.scrollIntoView({ block: "nearest" });
@@ -265,7 +276,55 @@ window.Transcript = (() => {
       return node;
     }
 
-    function blockNode(block, key, context) {
+    /* A step comes without its words, what it was given and brought back, a thought's text: "held"
+       stands for them (sim_gui/page_view.py). They are asked for when it is opened, and kept with
+       its row; words that changed since have another "held". */
+    const words = (view) => (view.block.held === undefined ? view.block : view.got?.held === view.block.held ? view.got.block : null);
+    function askWords(view) {
+      const { held } = view.block;
+      if (view.asking?.held !== held) {
+        const asking = view.asking = { held, done: rpc("chat_step", view.place)
+          .then((block) => { view.got = { held, block }; })
+          .finally(() => { if (view.asking === asking) view.asking = null; }) };
+      }
+      return view.asking.done;
+    }
+    function fillStep(view) {
+      const block = words(view);
+      if (block) (block.type === "tool" ? toolBody : thoughtBody)(view, block);
+      else askWords(view).then(() => { if (view.node.open && words(view)) fillStep(view); }, error);
+    }
+    /* It opens with its words in it, so nothing under it moves twice. Should they be long in coming (a
+       computer at work), it opens without them and says that they are on their way. */
+    function openStep(view) {
+      if (view.opening) return;
+      const open = () => {
+        clearTimeout(view.opening);
+        view.opening = 0;
+        view.node.open = true;
+      };
+      view.opening = setTimeout(() => {
+        if (!view.body.firstChild) view.body.append(build("small", "step-waiting", escape(t("loading"))));
+        open();
+      }, 200);
+      askWords(view).then(() => {
+        if (words(view)) fillStep(view);
+        if (view.opening) open();
+      }, (exc) => {
+        if (view.opening) clearTimeout(view.opening);
+        else view.node.open = false;
+        view.opening = 0;
+        view.body.querySelector(".step-waiting")?.remove();
+        error(exc);
+      });
+    }
+    function thoughtBody(view, block) {
+      if (view.body.textContent !== block.text) view.body.textContent = block.text;
+    }
+
+    function blockNode(block, message, index, context) {
+      const key = message.id + "-" + index;
+      const place = { id: context.id, message_id: message.id, index, ...(context.agent ? { subagent_id: context.agent } : {}) };
       if (block.type === "tool") {
         const node = build("details", "tool-block");
         node.dataset.block = key;
@@ -277,8 +336,9 @@ window.Transcript = (() => {
           summary,
           body,
           block,
-          context,
+          context: context.id,
           key,
+          place,
           loaded: 0,
           text: "",
           resultKey: null,
@@ -286,7 +346,7 @@ window.Transcript = (() => {
         };
         node._view = view;
         node.addEventListener("toggle", () => {
-          if (node.open) toolBody(view);
+          if (node.open) fillStep(view);
         });
         return foldable(node);
       }
@@ -297,9 +357,9 @@ window.Transcript = (() => {
           `<summary>${icon("activity")}<span></span>${icon("chevron-down")}</summary><div class="thought-body"></div>`,
         );
         node.dataset.block = key;
-        node._view = { block, key };
+        const view = node._view = { node, body: node.lastElementChild, block, key, place };
         node.addEventListener("toggle", () => {
-          if (node.open) node.lastElementChild.textContent = node._view.block.text;
+          if (node.open) fillStep(view);
         });
         return foldable(node);
       }
@@ -318,8 +378,8 @@ window.Transcript = (() => {
       return node;
     }
 
-    function toolBody(view) {
-      const block = view.block;
+    function toolBody(view, block) {
+      view.whole = block;
       const fingerprint = JSON.stringify([
         block.args,
         block.result,
@@ -403,7 +463,7 @@ window.Transcript = (() => {
     }
     function updateMore(view, remaining) {
       const total =
-        view.block.output?.chars ?? codepoints(view.block.result).length;
+        view.whole.output?.chars ?? codepoints(view.whole.result).length;
       const count =
         remaining?.remaining_chars ?? Math.max(0, total - view.loaded);
       view.more.hidden = count <= 0;
@@ -411,9 +471,9 @@ window.Transcript = (() => {
         remaining?.remaining_bytes ??
         Math.max(
           0,
-          (view.block.output?.bytes ||
-            view.block.result_bytes ||
-            new TextEncoder().encode(view.block.result || "").length) -
+          (view.whole.output?.bytes ||
+            view.whole.result_bytes ||
+            new TextEncoder().encode(view.whole.result || "").length) -
             new TextEncoder().encode(view.text).length,
         );
       view.more.textContent = `${t("showMore")} · ${number(count)} ${t("characters")} · ${size(bytes)}`;
@@ -423,14 +483,14 @@ window.Transcript = (() => {
       view.more.disabled = true;
       try {
         let page;
-        if (view.block.output)
+        if (view.whole.output)
           page = await rpc("tool_output", {
             id: view.context,
-            output_id: view.block.output.id,
+            output_id: view.whole.output.id,
             offset: view.loaded,
           });
         else {
-          const all = codepoints(view.block.result);
+          const all = codepoints(view.whole.result);
           page = {
             text: all.slice(view.loaded, view.loaded + 24000).join(""),
             next_offset: Math.min(all.length, view.loaded + 24000),
@@ -486,15 +546,12 @@ window.Transcript = (() => {
           `${icon(toolIcon(block.name))}${name}<span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span>${timeMarkup(block.started, block.state === "running" ? 0 : block.ended)}<span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
         );
         options.tick?.(view.summary);
-        if (node.open) toolBody(view);
+        if (node.open) fillStep(view);
       } else if (block.type === "thinking") {
         const title = node.querySelector("summary span");
         if (title.textContent !== t("thinking"))
           title.textContent = t("thinking");
-        if (node.open) {
-          const body = node.lastElementChild;
-          if (body.textContent !== block.text) body.textContent = block.text;
-        }
+        if (node.open) fillStep(view);
       } else if (block.type === "content") {
         if (
           view.text !== block.text ||
@@ -663,7 +720,7 @@ window.Transcript = (() => {
       for (const { block, index } of group.blocks) {
         let child = node._items.get(index);
         if (!child || child._view.block.type !== block.type) {
-          child = blockNode(block, message.id + "-" + index, context.id);
+          child = blockNode(block, message, index, context);
           node._items.set(index, child);
         }
         updateBlock(child, block, context.id);
@@ -684,6 +741,10 @@ window.Transcript = (() => {
 
     function groupNode(view, group, message, context, grouped) {
       let node = view.groups.get(group.key);
+      // The same steps, shown the same way as they were drawn: nothing to work out.
+      const drawn = [view.display, message.complete, group === grouped.at(-1), ...(group.blocks || [group]).map((item) => item.block)];
+      // (A notice may offer what depends on the notices after it.)
+      if (node?._drawn?.length === drawn.length && group.type !== "notice" && node._drawn.every((value, index) => value === drawn[index])) return node;
       if (group.type === "sequence") {
         if (!node) {
           node = build("details", "tool-sequence");
@@ -718,15 +779,12 @@ window.Transcript = (() => {
         fillSequence(node);
       } else {
         if (!node || node._view.block.type !== group.block.type) {
-          node = blockNode(
-            group.block,
-            message.id + "-" + group.index,
-            context.id,
-          );
+          node = blockNode(group.block, message, group.index, context);
           view.groups.set(group.key, node);
         }
         updateBlock(node, group.block, context.id, !message.complete, noticeAct(message, group.block, context));
       }
+      node._drawn = drawn;
       return node;
     }
 
@@ -937,20 +995,143 @@ window.Transcript = (() => {
 
     let putOff = false; // a block with selected text in it was left as it is, for now
     let selected = null; // where the selected text begins, when there is any
-    function update(container, messages, context) {
-      // Asked before anything is changed: afterwards the answer would need the whole chat laid out.
+    function lookAtSelection() {
       const selection = window.getSelection();
       selected = selection && !selection.isCollapsed ? selection.anchorNode : null;
+    }
+
+    /* A long chat is drawn from its end: its last messages at once, the others when they come near the
+       view (the browser says so) or when there is time. Until then a message stands in the page empty,
+       about as high as it will be; out of the view the browser lays none out (styles.css). */
+    const AT_ONCE = 16;
+    const lists = new WeakMap(); // container -> { shown: what it was last drawn for, late: articles without their words yet, timer }
+    const waiting = new Set(); // the lists that have such articles
+    function listOf(container) {
+      let list = lists.get(container);
+      if (!list) {
+        lists.set(container, list = { shown: null, late: [], timer: 0 });
+        container.addEventListener("contentvisibilityautostatechange", (event) => {
+          const article = event.target;
+          if (!article._view) return;
+          article._far = event.skipped;
+          if (!article._due || article._far) return;
+          lookAtSelection();
+          draw(article);
+        }, true);
+      }
+      return list;
+    }
+    function draw(article) {
+      const { _due: due, _view: view } = article;
+      if (!due) return;
+      article._due = null;
+      article._late = false;
+      article.classList.toggle("bookmarked", !!due.message.bookmark);
+      article.classList.toggle("pinned", !!due.message.pinned);
+      putOff = false;
+      view.display = due.display;
+      updateArticle(article, due.message, due.context);
+      article._message = putOff ? null : due.message; // null: drawn again next time
+      article._display = due.display;
+      if (!putOff) return;
+      for (const node of view.groups.values()) node._drawn = null;
+      due.list.shown = null;
+    }
+    function drawLate(list, until = Infinity) {
+      lookAtSelection();
+      while (list.late.length && performance.now() < until) draw(list.late.pop());
+      if (!list.late.length) waiting.delete(list);
+    }
+    function drawSoon(list) {
+      if (!list.late.length) return;
+      waiting.add(list);
+      if (list.timer) return;
+      list.timer = requestIdleCallback((time) => {
+        list.timer = 0;
+        drawLate(list, performance.now() + (time.didTimeout ? 6 : Math.min(12, time.timeRemaining())));
+        drawSoon(list);
+      }, { timeout: 400 });
+    }
+    // Find in page, "select all" and copying need every word there is.
+    window.addEventListener("keydown", (event) => {
+      if (waiting.size && (event.ctrlKey || event.metaKey || event.key === "F3")) for (const list of waiting) drawLate(list);
+    }, true);
+
+    /* About how high a message will be inside its padding, for the scrollbar: by its lines, as styles.css draws
+       them in the usual width. A few per cent off, as measured; the real height takes its place once it was seen. */
+    function guess(message) {
+      const rows = (line, width) => Math.max(1, Math.ceil(line.length / width));
+      if (message.role !== "assistant")
+        return Math.round(20 + String(message.text || "").split("\n").reduce((sum, line) => sum + 22.1 * rows(line, 101), 0) +
+          (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0));
+      const blocks = message.blocks || [];
+      const work = blocks.findLastIndex((block) => !["content", "notice", "check"].includes(block.type));
+      let height = 64 + (work >= 0 ? 41 : 0);
+      for (const block of blocks.slice(message.complete ? work + 1 : 0)) {
+        if (block.type !== "content") continue;
+        let code = 0; // the lines of a piece of code so far, its fence counted
+        for (const line of String(block.text || "").split("\n")) {
+          const fence = /^\s*(```|~~~)/.test(line);
+          if (code) {
+            code++;
+            if (fence) {
+              height += 40 + 19.25 * (code - 2);
+              code = 0;
+            }
+          } else if (fence) code = 1;
+          else if (!line.trim()) height += 7; // between two paragraphs, or a paragraph and a list
+          else if (/^#+ /.test(line)) height += 32;
+          else if (/^\s*\|/.test(line)) height += /^[\s|:-]+$/.test(line) ? 8 : 39;
+          else if (/^\s*([-*+]|\d+[.)]) /.test(line)) height += 6 + 23.4 * rows(line, 108);
+          else if (/^(---+|\*\*\*+)\s*$/.test(line)) height += 40;
+          else height += 7 + 23.4 * rows(line, 114);
+        }
+      }
+      return Math.round(height);
+    }
+
+    /* A message about to be brought into view: it and those around it are drawn and have their real
+       heights first, or it would move as they get them. */
+    function whole(article) {
+      const list = article.parentElement, rows = [...list.children], index = rows.indexOf(article);
+      const around = rows.slice(Math.max(0, index - 8), index + 9).filter((one) => one._view && !one.classList.contains("whole"));
+      lookAtSelection();
+      for (const one of around) {
+        draw(one);
+        one._far = false;
+        one.classList.add("whole");
+      }
+      setTimeout(() => {
+        const last = new Set([...list.children].slice(-AT_ONCE));
+        for (const one of around) if (!last.has(one)) one.classList.remove("whole");
+      }, 1500);
+    }
+
+    function update(container, messages, context) {
+      // Asked before anything is changed: afterwards the answer would need the whole chat laid out.
+      lookAtSelection();
       let records = cache.get(container);
       if (!records) {
         records = new Map();
         cache.set(container, records);
       }
-      const nodes = [];
+      const nodes = [], list = listOf(container);
       // The same for every message: worked out once, as a long chat has thousands of them.
       const common = [context.id, context.name, context.editable, context.forkable, context.bookmarks, !!context.speech,
         context.agent || "", !!context.writable, document.documentElement.lang, options.timeKey ? options.timeKey() : ""].join("|");
-      for (const message of messages) {
+      // A piece of an answer changes the last message alone: those before it are as they were drawn.
+      const marks = [common, context.continuation, context.speaking, context.retry].join("|"), shown = list.shown, end = messages.length - 1;
+      if (shown?.marks === marks && shown.messages.length === messages.length && container.childElementCount === messages.length) {
+        const article = records.get(messages[end]?.id);
+        if (article && article._role === messages[end].role && !article._due && messages.every((message, index) => index === end || message === shown.messages[index])) {
+          shown.messages = messages;
+          article._due = { message: messages[end], context, display: article._display, list };
+          draw(article);
+          return;
+        }
+      }
+      list.shown = { marks, messages };
+      for (const [index, message] of messages.entries()) {
         let article = records.get(message.id);
         if (!article || article._role !== message.role) {
           article = build("article", "message " + message.role);
@@ -977,21 +1158,25 @@ window.Transcript = (() => {
         }
         const display = common + (context.continuation === message.id ? "|last" : "") + (context.speaking === message.id ? "|read" : "") +
           (context.retry === message.id ? "|retry" : "");
-        if (!message.complete || article._message !== message || article._display !== display) {
-          article.classList.toggle("bookmarked", !!message.bookmark);
-          article.classList.toggle("pinned", !!message.pinned);
-          putOff = false;
-          updateArticle(article, message, context);
-          article._message = putOff ? null : message; // null: drawn again next time
-          article._display = display;
-        }
+        const last = index > end - AT_ONCE;
+        article.classList.toggle("whole", last);
+        if (article._message !== message || article._display !== display || (message.role === "assistant" && !message.complete)) {
+          const later = !last && (article._far || !article._view.display);
+          if (later && !article._view.display) article.style.setProperty("--guess", guess(message));
+          article._due = { message, context, display, list };
+          // Its words are for find in page too; the buttons around them wait until it comes near.
+          if (later) article._late = article._message !== message;
+          else draw(article);
+        } else article._due = null;
         nodes.push(article);
       }
+      list.late = nodes.filter((article) => article._late);
+      drawSoon(list);
       reconcile(container, nodes);
       const live = new Set(messages.map((message) => message.id));
       for (const key of records.keys()) if (!live.has(key)) records.delete(key);
     }
-    return { update, node: (container, id) => cache.get(container)?.get(id),
+    return { update, whole, node: (container, id) => cache.get(container)?.get(id),
       toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
   }
   return { create, toolIcon, commandPurpose, markup, reconcile, stableBoundary };

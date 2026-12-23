@@ -168,12 +168,25 @@ window.ChatAids = (function chatAids() {
     }
 
     /* The chat's change of that file, if it made one: its path as the changes list has it. */
+    const lower = (path) => String(path).replace(/\\/g, "/").toLowerCase();
     function changed(path) {
-      const want = relative(path).replace(/\\/g, "/").toLowerCase();
-      const files = state.current?.changes?.files || [];
-      const row = files.find((file) => String(file.path).replace(/\\/g, "/").toLowerCase() === want)
-        || files.find((file) => String(file.path).replace(/\\/g, "/").toLowerCase().endsWith("/" + want));
-      return row?.path || null;
+      const files = state.current?.changes?.files, want = lower(relative(path));
+      const rows = files?.length ? changesOf(files).get(want.slice(want.lastIndexOf("/") + 1)) || [] : [];
+      return (rows.find((row) => row.name === want) || rows.find((row) => row.name.endsWith("/" + want)))?.path || null;
+    }
+    /* The changed files by their names without a folder: put together once for a list, as an answer
+       names many files and a chat can change thousands. */
+    const byName = new WeakMap();
+    function changesOf(files) {
+      let names = byName.get(files);
+      if (names) return names;
+      byName.set(files, names = new Map());
+      for (const { path } of files) {
+        const name = lower(path), last = name.slice(name.lastIndexOf("/") + 1), row = { name, path };
+        if (names.has(last)) names.get(last).push(row);
+        else names.set(last, [row]);
+      }
+      return names;
     }
 
     /* -- Keys ------------------------------------------------------------------------------------- */

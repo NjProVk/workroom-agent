@@ -304,6 +304,10 @@ code {
   height: 13px;
   color: var(--muted);
 }
+.session-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(46px * var(--text-scale, 1));
+}
 .sessions {
   flex: 1;
   overflow-y: auto;
@@ -891,7 +895,7 @@ code {
 }
 /* While a card waits for an answer, the card is what is read: in a short window the chat leaves it
    more of the room, so that what is approved shows in more than one line. */
-.conversation:has(> .composer-area > .question:not(.hidden)) > .conversation-scroll {
+.conversation.asking > .conversation-scroll {
   min-height: 40px;
 }
 .composer-area > * {
@@ -919,7 +923,7 @@ code {
    more than a line or two. Its frame, its buttons (one row, scrolled sideways when they do not fit)
    and the message box (one line until the card is answered) take less of the room. */
 @media (max-height: 760px) {
-  .composer-area:has(> .question:not(.hidden)) {
+  .conversation.asking > .composer-area {
     padding-top: 8px;
     padding-bottom: 8px;
   }
@@ -945,7 +949,7 @@ code {
     padding: 5px 10px;
     font-size: calc(11px * var(--text-scale, 1));
   }
-  .composer-area:has(> .question:not(.hidden)) #prompt {
+  .conversation.asking > .composer-area #prompt {
     min-height: calc(44px * var(--text-scale, 1));
     max-height: calc(68px * var(--text-scale, 1));
     padding-top: 11px;
@@ -1743,11 +1747,26 @@ code {
   padding: 22px 36px 50px;
 }
 /* With the changed-files card under it, the chat's end is the card's place, not an empty band. */
-.messages:has(+ .change-card:not(.hidden)) {
+.messages.carded {
   padding-bottom: 8px;
 }
 .message {
   margin-bottom: 28px;
+}
+/* Out of the view a message is neither laid out nor painted (find in page and a selection still reach
+   it); until it was, its height is a guess (transcript.js). The last ones always have their real
+   height: the end is the end from the first frame. Its buttons stand beside it: the margin lets them
+   out of its box. */
+.messages > .message:not(.whole),
+.subagent-messages > .message:not(.whole),
+.split-messages > .message:not(.whole) {
+  content-visibility: auto;
+  overflow-clip-margin: 320px;
+}
+.messages > .message,
+.subagent-messages > .message,
+.split-messages > .message {
+  contain-intrinsic-size: auto calc(var(--guess, 300) * 1px * var(--text-scale, 1));
 }
 .message.user {
   margin-left: auto;
@@ -2006,6 +2025,19 @@ summary::-webkit-details-marker {
 .tool-state.interrupted {
   color: var(--warn, #b7791f);
 }
+/* A subagent's transcript is on its way: said only when that takes more than a moment. */
+.subagent-messages[data-waiting]:not([data-waiting=""])::after,
+.split-messages[data-waiting]:not([data-waiting=""])::after {
+  content: attr(data-waiting);
+  display: block;
+  padding: 14px 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  animation: come-late 0.2s 0.3s both;
+}
+@keyframes come-late {
+  from { opacity: 0; }
+}
 .sequence-failed, .sequence-stopped {
   display: inline-flex;
 }
@@ -2034,6 +2066,12 @@ summary::-webkit-details-marker {
   font-size: calc(9px * var(--text-scale, 1));
   text-transform: uppercase;
   letter-spacing: 0.8px;
+}
+.tool-body .step-waiting,
+.thought-body .step-waiting {
+  font-size: calc(11px * var(--text-scale, 1));
+  text-transform: none;
+  letter-spacing: normal;
 }
 .error-block,
 .notice-block {
@@ -3330,7 +3368,6 @@ body.settings-resizing {
 .sequence-body,
 .tool-block,
 .thought-block {
-  overflow-anchor: none;
   transition: none;
   animation: none;
 }
@@ -5842,7 +5879,7 @@ td.pp-pick {
   background: transparent;
   margin: 8px 0 12px;
 }
-.code-copy-wrap[data-preview="visual"]:has(.code-render) > button {
+.code-copy-wrap[data-preview="visual"].drawn > button {
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -8839,11 +8876,11 @@ button.armed {
 /* A7: with a second chat beside the first, the right panel opens over the chats' right side as soon
    as the three no longer fit side by side, instead of running past the window's edge. */
 @container app (max-width: 1260px) {
-  .workspace-body:has(> .split-pane:not(.hidden)) {
+  .workspace-body.has-split {
     position: relative;
     isolation: isolate;
   }
-  .workspace-body:has(> .split-pane:not(.hidden)) > .details {
+  .workspace-body.has-split > .details {
     position: absolute;
     top: 0;
     right: 0;
@@ -8854,7 +8891,7 @@ button.armed {
     max-width: none;
     box-shadow: -14px 0 32px rgba(15, 23, 42, 0.18);
   }
-  .workspace-body:has(> .split-pane:not(.hidden)) > .resize-handle {
+  .workspace-body.has-split > .resize-handle {
     display: none;
   }
 }
