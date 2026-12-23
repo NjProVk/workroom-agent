@@ -43,6 +43,9 @@ def save(page, **values):  # noqa: F811
     tabs = {"font_size": "accessibility", "permission_mode": "permissions", "model": "model", "ollama_host": "model"}
     for key, value in values.items():
         page.locator(f'[data-action="settings-tab"][data-tab="{tabs[key]}"]').click()
+        if key == "permission_mode":  # cards to choose from, not a field
+            page.locator(f'.mode-card[data-value="{value}"]').click()
+            continue
         field = page.locator(f'#setting-{key}')
         if field.evaluate("node => node.tagName") == "SELECT":
             field.select_option(value)

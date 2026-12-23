@@ -91,8 +91,8 @@ def test_the_page_behind_a_window_is_out_of_reach(page):  # noqa: F811
 def test_a_question_over_a_window_gives_the_focus_back_to_the_window(page):  # noqa: F811
     page.locator('.sidebar [data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="general"]').click()
-    field = page.locator('#settings-main input:not([type="checkbox"])').first
-    field.fill("something else")
+    field = page.locator('#setting-trash_days')
+    field.fill("12")
     page.keyboard.press("Escape")
     expect(page.locator(".settings-confirm")).to_be_visible()
     page.keyboard.press("Escape")
