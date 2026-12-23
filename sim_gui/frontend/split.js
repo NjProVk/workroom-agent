@@ -19,6 +19,7 @@ window.SplitView = (function splitView() {
         state.split = { kind, id, session };
         await rpc("split_watch", { id });
       } else {
+        await host.agentReady(id);
         state.split = { kind, id, chat: state.current?.id };
         await rpc("split_watch", { id: null });
       }
@@ -86,6 +87,8 @@ window.SplitView = (function splitView() {
       }
       // A subagent beside the chat is written to as in its own tab (Settings -> Subagents).
       const write = host.subagentWrite();
+      if (agent && !agent.messages) host.agentTranscript(agent);
+      list.dataset.waiting = agent && !agent.messages ? t("loading") : "";
       transcript.update(list, (session ? session.messages : write.messages(agent)) || [],
         { id: session ? session.id : state.current.id, name: session ? "Workroom Agent" : agent.name, editable: false,
           ...(agent ? { agent: agent.id, writable: write.on(agent) } : {}) });

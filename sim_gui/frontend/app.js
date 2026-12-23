@@ -1274,7 +1274,8 @@
       showSession(session);
       scrollToEnd();
     },
-    openAgent: (id) => {
+    openAgent: async (id) => {
+      await agentReady(id);
       state.closedAgents.delete(id);
       state.surfaceAgent = id;
       renderConversation();
@@ -1331,7 +1332,7 @@
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
-    subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
+    agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
@@ -1870,6 +1871,29 @@
       toast(t("steeringTaken"));
     },
   };
+  /* A subagent's transcript comes when it is first shown (sim_gui/page_view.py), and is kept up to
+     date with the chat from then on. */
+  const transcriptsAsked = new Map();
+  function agentTranscript(agent) {
+    const chat = state.current?.id, key = chat + " " + agent.id;
+    if (!transcriptsAsked.has(key))
+      transcriptsAsked.set(key, rpc("subagent_messages", { id: chat, subagent_id: agent.id }).then((messages) => {
+        const { current } = state, own = current?.id === chat && current.subagents?.[agent.id];
+        transcriptsAsked.delete(key);
+        if (!own || own.messages) return;
+        state.current = { ...current, subagents: { ...current.subagents, [agent.id]: { ...own, messages } } };
+        queueRender();
+      }).catch((error) => {
+        toast(error.message, true);
+        setTimeout(() => transcriptsAsked.delete(key), 5000); // not again with every piece of an answer
+      }));
+    return transcriptsAsked.get(key);
+  }
+  /* Before a subagent is shown: its transcript, so it opens with it; not longer than a moment. */
+  async function agentReady(id) {
+    const agent = state.current?.subagents?.[id];
+    if (agent && !agent.messages) await Promise.race([agentTranscript(agent), new Promise((done) => setTimeout(done, 200))]);
+  }
   function renderSubagents(container = $("#details-content"), surface = false) {
     const agents = Object.values(state.current?.subagents || {});
     const selected = surface ? state.surfaceAgent : state.selectedSubagent;
@@ -1913,6 +1937,8 @@
       header.children[2].scrollTop = 0;
       tail.on = true; // another subagent's transcript is read from its end
     }
+    if (!agent.messages) agentTranscript(agent);
+    container.querySelector(".subagent-messages").dataset.waiting = agent.messages ? "" : t("loading");
     transcript.update(
       container.querySelector(".subagent-messages"),
       subagentWrite.messages(agent),
@@ -3510,11 +3536,13 @@
   }
 
   /* What one turn changed with the file tools; it can be put back (with every later turn). */
-  function turnFilesDialog(messageId) {
+  async function turnFilesDialog(messageId) {
     const messages = state.current?.messages || [];
     const message = messages.find((row) => row.id === messageId);
     if (!message) return;
-    const files = [...new Map((message.turn_files || []).map((row) => [row.path, row])).values()];
+    // Of an earlier turn the page knows only how many there were (sim_gui/page_view.py).
+    const written = Array.isArray(message.turn_files) ? message.turn_files : await rpc("turn_files", { id: state.current.id, message_id: messageId });
+    const files = [...new Map(written.map((row) => [row.path, row])).values()];
     const later = messages.slice(messages.indexOf(message) + 1)
       .filter((row) => row.role === "assistant" && row.turn_files?.length && !row.reverted).length;
     const id = escape(message.id);
@@ -5346,6 +5374,7 @@
             ? { ...row, side: row.side === "left" ? "right" : "left" } : row));
           break;
         case "agent-tab":
+          await agentReady(button.dataset.id);
           state.closedAgents.delete(button.dataset.id);
           state.surfaceAgent = button.dataset.id;
           state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
@@ -5641,7 +5670,7 @@
           break;
         }
         case "turn-files":
-          turnFilesDialog(button.dataset.id);
+          await turnFilesDialog(button.dataset.id);
           break;
         case "turn-diff": {
           const target = $("#turn-diff");
@@ -6024,10 +6053,13 @@
         case "open-session-diff":
           await openFile(button.dataset.path, true, true);
           break;
-        case "select-subagent":
+        case "select-subagent": {
+          const panel = button.closest(".pinned-panel")?.lastElementChild;
+          await agentReady(button.dataset.id);
           state.selectedSubagent = button.dataset.id;
-          renderSubagents(button.closest(".pinned-panel")?.lastElementChild);
+          renderSubagents(panel);
           break;
+        }
         case "cancel-subagent":
           await rpc("subagent_cancel", {
             id: state.current.id,
@@ -6676,8 +6708,9 @@
     let agentsInSync = true;
     for (const [id, change] of Object.entries(agents || {})) {
       const { message_count: count, tail: last, block_count: size, blocks: rows, ...rest } = change;
-      const agent = subagents[id] = { messages: [], ...subagents[id], ...rest };
-      agent.messages = [...agent.messages];
+      const agent = subagents[id] = { ...subagents[id], ...rest };
+      if (count === undefined) continue; // its transcript was not asked for (agentTranscript)
+      agent.messages = [...(agent.messages || [])];
       agentsInSync = applyTail(agent, { message_count: count, tail: last, block_count: size, blocks: rows }) && agentsInSync;
     }
     if (!inSync || !agentsInSync) {

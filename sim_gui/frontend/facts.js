@@ -97,7 +97,8 @@ window.TurnFacts = (function turnFacts() {
       const node = find();
       if (!node) return;
       for (let up = node; up && up !== article; up = up.parentElement) if (up.tagName === "DETAILS") up.open = true;
-      await new Promise((done) => setTimeout(done, 15)); // the call's body is built when it opens
+      // The call's body is built when it opens, once its words are there.
+      for (let turn = 0; turn < 20 && (!turn || !node.lastElementChild.firstChild); turn++) await new Promise((done) => setTimeout(done, 15));
       unfollow();
       node.scrollIntoView({ block: node.offsetHeight > innerHeight / 2 ? "start" : "center" });
       node.classList.add("facts-lit");

@@ -48,6 +48,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   about ten times faster, and an answer streams in it as in a new one. The same for a subagent's tab
   and a chat beside. Find in page, copying the whole chat, bookmarks and the marks beside the
   scrollbar work as before.
+- A chat of thousands of steps opens with what can be seen of it: what a step was given and brought
+  back, the thoughts and the subagents' transcripts come when they are opened. An emoji in a chat no
+  longer makes the whole of it slow to hand to the window.
 - The window opens while the app is still loading, and the page starts with its own language and
   English instead of all fifteen.
 - An engine starts without the console's and SSH libraries, which are loaded when they are used. A

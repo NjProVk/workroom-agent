@@ -23,6 +23,7 @@ from .engine.process import AgentProcess
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
+from .page_view import PageView, to_json
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
@@ -426,6 +427,7 @@ class Bridge(QObject):
         self.published_summaries = {}
         self.published_catalogs = {}
         self.published_parts = {}  # chat id -> what the page has of RARELY_CHANGED
+        self.page_view = PageView()
         self.published_timelines = {}  # chat id -> the timeline version the page has
         self.split = None  # the chat shown beside the open one (split view)
         # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
@@ -1354,11 +1356,11 @@ class Bridge(QObject):
 
     def notify(self, kind, payload):
         self.tell_words()
-        self.changed.emit(json.dumps({"type": kind, "payload": payload}, ensure_ascii=False))
+        self.changed.emit(to_json({"type": kind, "payload": self.page_view.chat(payload) if kind == "session" else payload}))
 
     def reply(self, identifier, result=None, error=None):
         self.tell_words()
-        self.response.emit(json.dumps({"id": identifier, "result": result, "error": error}, ensure_ascii=False))
+        self.response.emit(to_json({"id": identifier, "result": self.page_view.shown(result, self.sessions), "error": error}))
 
     def background(self, identifier, function, on_success=None):
         task = Task(function)
@@ -1448,6 +1450,9 @@ class Bridge(QObject):
             agent = agents.get(key)
             if agent is None:
                 continue
+            if not self.page_view.watches(session, key):
+                known[key], result[key] = None, {name: value for name, value in agent.items() if name != "messages"}
+                continue
             delta, state = self.tail_delta(agent, known.get(key))
             known[key] = state
             result[key] = {**{name: value for name, value in agent.items() if name != "messages"}, **delta}
@@ -1532,6 +1537,7 @@ class Bridge(QObject):
                 args.setdefault("background", "ask")
             if method == "bootstrap":
                 self.incremental = args.get("incremental") is True
+                self.page_view.opens()
                 own = args.get("own_language") is True
                 self.page_languages = {"en", self.settings.values.get("language") or "en"} if own else None
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
@@ -1556,6 +1562,8 @@ class Bridge(QObject):
             elif method == "get_session":
                 session = self.session(args["id"])
                 if not args.get("beside"):  # shown beside the open chat, which stays the one in front
+                    if self.visible != session["id"]:
+                        self.page_view.opens(session["id"])
                     self.visible = session["id"]
                 if session.pop("unread", None):
                     self.dirty.add(session["id"])  # opened: the new answer has been seen
@@ -1566,6 +1574,15 @@ class Bridge(QObject):
                 self.published_catalogs[session["id"]] = session.get("tool_catalog")
                 self.dirty_agents.pop(session["id"], None)
                 self.reply(identifier, session)
+            elif method == "chat_step":  # a step's words, once it is opened (sim_gui/page_view.py)
+                self.reply(identifier, self.page_view.step(self.session(args["id"]), args["message_id"], int(args["index"]), args.get("subagent_id")))
+            elif method == "subagent_messages":
+                session, agent = self.session(args["id"]), args["subagent_id"]
+                rows = self.page_view.agent(session, agent)
+                self.published_agents.setdefault(session["id"], {})[agent] = self.tail_delta(session["subagents"][agent], None)[1]
+                self.reply(identifier, rows)
+            elif method == "turn_files":
+                self.reply(identifier, turns.files_of(self.page_view.find(self.session(args["id"]), args["message_id"])))
             elif method == "show_session":
                 self.visible = args.get("id")
                 self.reply(identifier, True)

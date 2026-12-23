@@ -2025,6 +2025,19 @@ summary::-webkit-details-marker {
 .tool-state.interrupted {
   color: var(--warn, #b7791f);
 }
+/* A subagent's transcript is on its way: said only when that takes more than a moment. */
+.subagent-messages[data-waiting]:not([data-waiting=""])::after,
+.split-messages[data-waiting]:not([data-waiting=""])::after {
+  content: attr(data-waiting);
+  display: block;
+  padding: 14px 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  animation: come-late 0.2s 0.3s both;
+}
+@keyframes come-late {
+  from { opacity: 0; }
+}
 .sequence-failed, .sequence-stopped {
   display: inline-flex;
 }
@@ -2053,6 +2066,12 @@ summary::-webkit-details-marker {
   font-size: calc(9px * var(--text-scale, 1));
   text-transform: uppercase;
   letter-spacing: 0.8px;
+}
+.tool-body .step-waiting,
+.thought-body .step-waiting {
+  font-size: calc(11px * var(--text-scale, 1));
+  text-transform: none;
+  letter-spacing: normal;
 }
 .error-block,
 .notice-block {

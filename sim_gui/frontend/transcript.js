@@ -260,7 +260,15 @@ window.Transcript = (() => {
        the list goes by (styles.css), and once folded it is in view, not somewhere above. */
     function foldable(node) {
       node.firstElementChild.addEventListener("click", (event) => {
-        if (!node.open || event.target.closest("button, a")) return;
+        if (event.target.closest("button, a")) return;
+        const step = node._view;
+        if (!node.open) {
+          if (step && !words(step)) {
+            event.preventDefault();
+            openStep(step);
+          }
+          return;
+        }
         event.preventDefault();
         node.open = false;
         node.scrollIntoView({ block: "nearest" });
@@ -268,7 +276,55 @@ window.Transcript = (() => {
       return node;
     }
 
-    function blockNode(block, key, context) {
+    /* A step comes without its words, what it was given and brought back, a thought's text: "held"
+       stands for them (sim_gui/page_view.py). They are asked for when it is opened, and kept with
+       its row; words that changed since have another "held". */
+    const words = (view) => (view.block.held === undefined ? view.block : view.got?.held === view.block.held ? view.got.block : null);
+    function askWords(view) {
+      const { held } = view.block;
+      if (view.asking?.held !== held) {
+        const asking = view.asking = { held, done: rpc("chat_step", view.place)
+          .then((block) => { view.got = { held, block }; })
+          .finally(() => { if (view.asking === asking) view.asking = null; }) };
+      }
+      return view.asking.done;
+    }
+    function fillStep(view) {
+      const block = words(view);
+      if (block) (block.type === "tool" ? toolBody : thoughtBody)(view, block);
+      else askWords(view).then(() => { if (view.node.open && words(view)) fillStep(view); }, error);
+    }
+    /* It opens with its words in it, so nothing under it moves twice. Should they be long in coming (a
+       computer at work), it opens without them and says that they are on their way. */
+    function openStep(view) {
+      if (view.opening) return;
+      const open = () => {
+        clearTimeout(view.opening);
+        view.opening = 0;
+        view.node.open = true;
+      };
+      view.opening = setTimeout(() => {
+        if (!view.body.firstChild) view.body.append(build("small", "step-waiting", escape(t("loading"))));
+        open();
+      }, 200);
+      askWords(view).then(() => {
+        if (words(view)) fillStep(view);
+        if (view.opening) open();
+      }, (exc) => {
+        if (view.opening) clearTimeout(view.opening);
+        else view.node.open = false;
+        view.opening = 0;
+        view.body.querySelector(".step-waiting")?.remove();
+        error(exc);
+      });
+    }
+    function thoughtBody(view, block) {
+      if (view.body.textContent !== block.text) view.body.textContent = block.text;
+    }
+
+    function blockNode(block, message, index, context) {
+      const key = message.id + "-" + index;
+      const place = { id: context.id, message_id: message.id, index, ...(context.agent ? { subagent_id: context.agent } : {}) };
       if (block.type === "tool") {
         const node = build("details", "tool-block");
         node.dataset.block = key;
@@ -280,8 +336,9 @@ window.Transcript = (() => {
           summary,
           body,
           block,
-          context,
+          context: context.id,
           key,
+          place,
           loaded: 0,
           text: "",
           resultKey: null,
@@ -289,7 +346,7 @@ window.Transcript = (() => {
         };
         node._view = view;
         node.addEventListener("toggle", () => {
-          if (node.open) toolBody(view);
+          if (node.open) fillStep(view);
         });
         return foldable(node);
       }
@@ -300,9 +357,9 @@ window.Transcript = (() => {
           `<summary>${icon("activity")}<span></span>${icon("chevron-down")}</summary><div class="thought-body"></div>`,
         );
         node.dataset.block = key;
-        node._view = { block, key };
+        const view = node._view = { node, body: node.lastElementChild, block, key, place };
         node.addEventListener("toggle", () => {
-          if (node.open) node.lastElementChild.textContent = node._view.block.text;
+          if (node.open) fillStep(view);
         });
         return foldable(node);
       }
@@ -321,8 +378,8 @@ window.Transcript = (() => {
       return node;
     }
 
-    function toolBody(view) {
-      const block = view.block;
+    function toolBody(view, block) {
+      view.whole = block;
       const fingerprint = JSON.stringify([
         block.args,
         block.result,
@@ -406,7 +463,7 @@ window.Transcript = (() => {
     }
     function updateMore(view, remaining) {
       const total =
-        view.block.output?.chars ?? codepoints(view.block.result).length;
+        view.whole.output?.chars ?? codepoints(view.whole.result).length;
       const count =
         remaining?.remaining_chars ?? Math.max(0, total - view.loaded);
       view.more.hidden = count <= 0;
@@ -414,9 +471,9 @@ window.Transcript = (() => {
         remaining?.remaining_bytes ??
         Math.max(
           0,
-          (view.block.output?.bytes ||
-            view.block.result_bytes ||
-            new TextEncoder().encode(view.block.result || "").length) -
+          (view.whole.output?.bytes ||
+            view.whole.result_bytes ||
+            new TextEncoder().encode(view.whole.result || "").length) -
             new TextEncoder().encode(view.text).length,
         );
       view.more.textContent = `${t("showMore")} · ${number(count)} ${t("characters")} · ${size(bytes)}`;
@@ -426,14 +483,14 @@ window.Transcript = (() => {
       view.more.disabled = true;
       try {
         let page;
-        if (view.block.output)
+        if (view.whole.output)
           page = await rpc("tool_output", {
             id: view.context,
-            output_id: view.block.output.id,
+            output_id: view.whole.output.id,
             offset: view.loaded,
           });
         else {
-          const all = codepoints(view.block.result);
+          const all = codepoints(view.whole.result);
           page = {
             text: all.slice(view.loaded, view.loaded + 24000).join(""),
             next_offset: Math.min(all.length, view.loaded + 24000),
@@ -489,15 +546,12 @@ window.Transcript = (() => {
           `${icon(toolIcon(block.name))}${name}<span class="tool-description">${escape(typeof description === "string" ? description : JSON.stringify(description))}</span>${timeMarkup(block.started, block.state === "running" ? 0 : block.ended)}<span class="tool-state ${escape(block.state)}">${block.state === "running" && document.documentElement.hasAttribute("data-anim-tool") ? '<span class="spinner" data-anim="tool"></span>' : ""}${escape(t(status))}</span>`,
         );
         options.tick?.(view.summary);
-        if (node.open) toolBody(view);
+        if (node.open) fillStep(view);
       } else if (block.type === "thinking") {
         const title = node.querySelector("summary span");
         if (title.textContent !== t("thinking"))
           title.textContent = t("thinking");
-        if (node.open) {
-          const body = node.lastElementChild;
-          if (body.textContent !== block.text) body.textContent = block.text;
-        }
+        if (node.open) fillStep(view);
       } else if (block.type === "content") {
         if (
           view.text !== block.text ||
@@ -666,7 +720,7 @@ window.Transcript = (() => {
       for (const { block, index } of group.blocks) {
         let child = node._items.get(index);
         if (!child || child._view.block.type !== block.type) {
-          child = blockNode(block, message.id + "-" + index, context.id);
+          child = blockNode(block, message, index, context);
           node._items.set(index, child);
         }
         updateBlock(child, block, context.id);
@@ -725,11 +779,7 @@ window.Transcript = (() => {
         fillSequence(node);
       } else {
         if (!node || node._view.block.type !== group.block.type) {
-          node = blockNode(
-            group.block,
-            message.id + "-" + group.index,
-            context.id,
-          );
+          node = blockNode(group.block, message, group.index, context);
           view.groups.set(group.key, node);
         }
         updateBlock(node, group.block, context.id, !message.complete, noticeAct(message, group.block, context));
