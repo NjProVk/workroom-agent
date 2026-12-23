@@ -156,11 +156,9 @@
             <div class="profile-avatar">WA</div>
             <div>
               <strong data-i18n="localWorkspace">Local workspace</strong
-              ><span
+              ><span data-model-place class="hidden"
                 ><i class="status-dot"></i>
-                <span data-i18n="onYourComputer"
-                  >On your computer</span
-                ></span
+                <span data-model-words></span></span
               >
             </div>
             <span class="version" id="app-version">v0.3</span>
@@ -178,7 +176,7 @@
           <div class="surface-tabs" role="tablist" data-i18n-label="tabsTitle">
             <button class="surface-tab active" data-action="code-tab" id="code-tab"
               ><span data-icon="code"></span> <span data-i18n="codeTab">Code</span></button
-            ><span class="local-badge" data-i18n="local">Local</span>
+            ><span class="local-badge hidden" data-model-place></span>
             <div id="tabs-left" class="fixed-tabs"></div>
             <div id="agent-tabs"></div>
             <div id="tabs-right" class="fixed-tabs"></div>
@@ -256,9 +254,9 @@
                 <p class="welcome-description" data-i18n="welcomeDescription">
                   From the first idea to the final commit.<br>Your agent, in a workspace that feels like home.
                 </p>
-                <div class="welcome-project">
+                <div class="welcome-project hidden" data-model-place>
                   <span class="tiny-dot"></span
-                  ><span data-i18n="runsLocally">Runs locally with</span
+                  ><span data-model-words></span
                   ><code id="welcome-model"></code>
                 </div>
                 <button class="program-badge" id="welcome-program" data-action="program-badge" aria-haspopup="dialog" hidden></button>
@@ -396,7 +394,7 @@
                 data-i18n-title="subagents"
               >
                 <span data-icon="agents"></span
-                ><span data-i18n="agentsTab">Agents</span
+                ><span data-i18n="subagents">Subagents</span
                 ><span id="agents-count" class="count-badge">0</span></button
               ><button
                 data-action="details-tab"

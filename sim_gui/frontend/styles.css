@@ -24,7 +24,7 @@
   --code: #f1f5f9;
   --shadow: 0 10px 45px #2b241916;
   --font-size: 15px;
-  --details-width: 366px;
+
   --danger: #af4942;
   --on-accent: #ffffff;
   --focus-ring: var(--accent);
@@ -542,6 +542,10 @@ code {
   border-radius: 50%;
   background: var(--green);
   display: inline-block;
+}
+.cloud > .status-dot,
+.cloud > .tiny-dot {
+  background: var(--subtle);
 }
 .version {
   margin-left: auto;
@@ -1619,10 +1623,12 @@ code {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.composer-project > span:last-child svg,
-.model-button > span:last-child svg {
+.composer-project > svg:last-child,
+.permission-button > svg:last-child,
+.model-button > svg:last-child {
   height: 10px;
   width: 10px;
+  flex: none;
 }
 .permission-button {
   /* Room for the longer names ("Um Erlaubnis fragen"); it still gives way in a crowded row. */
@@ -2278,14 +2284,20 @@ summary::-webkit-details-marker {
   outline: none;
   background: var(--accent);
 }
+/* --details-width is there once its edge was dragged; on a large screen the tabs have room for their words. */
 .details {
-  width: var(--details-width);
+  width: var(--details-width, 366px);
   min-width: 290px;
   max-width: calc(60vw / var(--ui-zoom, 1));
   display: flex;
   flex-direction: column;
   background: var(--panel);
   border-inline-start: 1px solid var(--panel-divider, var(--line));
+}
+@container app (min-width: 1900px) {
+  .details {
+    width: var(--details-width, 480px);
+  }
 }
 .details-tabs {
   display: flex;
@@ -2390,6 +2402,9 @@ summary::-webkit-details-marker {
 .panel-empty p {
   font-size: calc(11px * var(--text-scale, 1));
   line-height: calc(1.7 * var(--line-scale, 1));
+}
+.panel-empty .btn {
+  margin: 4px auto 0;
 }
 .file-row {
   padding: 9px 17px;
@@ -3139,8 +3154,13 @@ body.settings-resizing {
 }
 .search-modal {
   height: auto;
-  max-height: 550px;
+  max-height: min(550px, calc(85vh / var(--ui-zoom, 1) - 35px));
   width: 620px;
+}
+/* Its top stays where it is while the list under the field grows and shrinks. */
+.modal-overlay:has(> .search-modal) {
+  align-items: flex-start;
+  padding-top: calc(15vh / var(--ui-zoom, 1));
 }
 .search-header {
   display: flex;
@@ -4586,6 +4606,9 @@ button.stat-changes:hover {
   color: var(--muted);
   font-size: calc(9.5px * var(--text-scale, 1));
 }
+.menu-item small.menu-help {
+  white-space: normal;
+}
 
 /* Dialogs ------------------------------------------------------------------ */
 .modal.compact-modal {
@@ -5993,10 +6016,7 @@ td.pp-pick {
 
 /* Mode, beside the permission mode: planning, deep research and the system prompt in one menu.
    The badge counts what differs from the usual. */
-.mode-button > svg:last-child {
-  width: 10px;
-  height: 10px;
-}
+
 .mode-count {
   font-style: normal;
   font-weight: 600;
@@ -6979,11 +6999,12 @@ body.dropping .composer {
   letter-spacing: .04em;
   color: var(--subtle);
 }
-.search-hit strong em {
+.search-hit strong em,
+.bookmarks-modal strong em {
   font-style: normal;
   font-weight: 400;
   color: var(--muted);
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 .search-snippet {
   white-space: normal;
@@ -7833,6 +7854,24 @@ mark,
 .message.bookmarked.pinned {
   box-shadow: -3px 0 0 var(--accent), 3px 0 0 var(--accent);
 }
+/* An answer has no frame of its own: its marks keep away from the text. */
+.message.assistant:is(.bookmarked, .pinned) {
+  position: relative;
+  box-shadow: none;
+}
+.message.assistant.bookmarked::before,
+.message.assistant.pinned::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -12px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.message.assistant.pinned::after {
+  inset-inline: auto -12px;
+}
 .message-actions .icon-button.on {
   color: var(--accent);
 }
@@ -8002,13 +8041,33 @@ mark,
   background: var(--accent-soft);
   color: var(--ink);
 }
-.search-filters select {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--card);
-  color: var(--ink);
+.search-filters .inline-select {
+  width: auto;
+  max-width: 180px;
+}
+.search-filters .inline-select-trigger {
+  min-height: 28px;
+  padding-block: 4px;
   font-size: calc(11px * var(--text-scale, 1));
+}
+/* One line, cut short before its arrow. */
+.search-filters .inline-select-trigger,
+.schemes-head .inline-select-trigger,
+.queue-form-row .inline-select-trigger {
+  display: block;
+  position: relative;
+  padding-inline-end: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-filters .inline-select-trigger i,
+.schemes-head .inline-select-trigger i,
+.queue-form-row .inline-select-trigger i {
+  position: absolute;
+  inset-block-start: calc(50% - 5px);
+  inset-inline-end: 11px;
+  margin: 0;
 }
 
 /* "Deny always" and its choices. */
@@ -10159,8 +10218,32 @@ a.path-link:hover {
   gap: 8px;
   margin: 0 8px 0 0;
 }
-.schemes-head select {
-  max-width: 220px;
+.schemes-head .inline-select {
+  width: 220px;
+}
+.schemes-head .scheme-add {
+  margin-inline-start: 12px;
+}
+.scheme-intro {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--accent-soft);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
+}
+.scheme-intro > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.scheme-intro > p {
+  flex: 1;
+  margin: 0;
 }
 .scheme-spacer {
   flex: 1;
@@ -10549,8 +10632,6 @@ body.scheme-linking * {
 }
 .scheme-inspector textarea,
 .scheme-inspector input:not([type="checkbox"]),
-.scheme-inspector select,
-.schemes-head select,
 .scheme-task {
   box-sizing: border-box;
   border: 1px solid var(--line);
@@ -10561,8 +10642,7 @@ body.scheme-linking * {
   font-size: calc(13px * var(--text-scale, 1));
 }
 .scheme-inspector textarea,
-.scheme-inspector input:not([type="checkbox"]),
-.scheme-inspector select {
+.scheme-inspector input:not([type="checkbox"]) {
   width: 100%;
   padding: 7px 10px;
 }
@@ -10570,7 +10650,10 @@ body.scheme-linking * {
   resize: vertical;
   line-height: calc(1.45 * var(--line-scale, 1));
 }
-.schemes-head select,
+.schemes-head .inline-select-trigger {
+  min-height: 34px;
+  padding-block: 4px;
+}
 .scheme-task {
   height: 34px;
   padding: 0 10px;
@@ -10725,6 +10808,9 @@ body.scheme-linking * {
 /* The panel's switches and hints the size of its fields and their help, as in Settings. */
 .scheme-inspector .channel-check {
   font-size: calc(12px * var(--text-scale, 1));
+}
+.scheme-inspector > .channel-check + .setting-field {
+  margin-top: 10px;
 }
 .scheme-hint {
   display: block;
@@ -10961,6 +11047,9 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   min-height: 28px;
   margin: 20px 0 10px;
   font-size: calc(14px * var(--text-scale, 1));
+}
+#setup-title:focus {
+  outline: none;
 }
 .setup-lead {
   margin: 0 0 8px;
@@ -12886,14 +12975,14 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   flex: none;
   color: var(--green);
 }
-.library-row select {
+.library-row .inline-select {
   flex: none;
+  width: auto;
   max-width: 170px;
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--card);
-  color: var(--ink);
+}
+.library-row .inline-select-trigger {
+  min-height: 28px;
+  padding-block: 4px;
   font-size: calc(10.5px * var(--text-scale, 1));
 }
 .library-drop {
@@ -12919,6 +13008,32 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .library-drop > svg {
   width: 18px;
   height: 18px;
+}
+/* No documents yet: the place to drop them stands where their list will be. */
+.library-docs.empty .library-rows {
+  display: none;
+}
+.library-docs.empty #library-add {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.library-docs.empty .library-drop {
+  flex: 1;
+  flex-direction: column;
+  min-height: 150px;
+}
+.library-try.idle input {
+  opacity: 0.55;
+}
+.library-url {
+  flex-wrap: wrap;
+}
+.library-url-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: calc(11px * var(--text-scale, 1));
 }
 .library-buttons {
   display: inline-flex;

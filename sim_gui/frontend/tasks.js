@@ -6,7 +6,7 @@
 window.TasksPage = (function tasksPage() {
   "use strict";
   const MODES = ["", "default", "acceptEdits", "plan", "bypassPermissions"];
-  const MODE_LABELS = { default: "askPermission", acceptEdits: "acceptEdits", plan: "plan", bypassPermissions: "bypass" };
+  const MODE_LABELS = { default: "askPermission", acceptEdits: "acceptEdits", plan: "lookOnly", bypassPermissions: "bypass" };
   const POLL = 2000;
 
   return { create(host) {

@@ -606,6 +606,8 @@ class Bridge(QObject):
                        "maximized": bool(value.get("maximized"))}
         if key == "schemes":
             layout[key]["inspector"] = max(0, min(3000, panel))
+            if value.get("intro_read"):
+                layout[key]["intro_read"] = True  # the line that says what a scheme is was closed
         else:
             # The width the user dragged the list of pages to; 0: as wide as the text size asks.
             layout[key]["nav"] = max(0, min(3000, pages))
@@ -1785,6 +1787,8 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "warm":
                 self.reply(identifier, self.ready.warm(args))
+            elif method == "model_place":
+                self.reply(identifier, self.model_place(args))
             elif method == "cancel":
                 session = self.session(args["id"])
                 process = self.processes.get(args["id"])
@@ -2502,6 +2506,13 @@ class Bridge(QObject):
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
         return self.lock_desk.place(self.program_hub.place(current, session), session)
+
+    def model_place(self, args) -> dict:
+        """Whether the model the next message goes to is the user's own, by the locks' rule: for the page to say it."""
+        session = self.session(args["id"]) if args.get("id") else None
+        profile = self.fallback_profile() if session and session["id"] in self.fallback_chats else None
+        options = external_models.as_chat_model(profile) if profile else self.chosen_options(session, {"model": args.get("model")})
+        return {"own": self.lock_desk.own(options)}
 
     def engine_options(self, session, args):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
