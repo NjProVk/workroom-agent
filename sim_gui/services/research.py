@@ -6,6 +6,7 @@ them like every other key. Nothing here needs a package beyond httpx."""
 from __future__ import annotations
 
 import contextlib
+import functools
 from datetime import datetime, timezone
 import html
 from html.parser import HTMLParser
@@ -678,6 +679,13 @@ async def public_host(host):
     return bool(addresses) and all(address.is_global for address in addresses)
 
 
+@functools.lru_cache(maxsize=1)
+def trust():
+    """The certificates sites are checked against: reading them takes a fifth of a second of work, once for all clients."""
+    import httpx
+    return httpx.create_ssl_context()
+
+
 def web_client(proxy="", timeout=25.0, everything=False):
     """The client the app itself reads the web with (search, pages, pictures): through the proxy
     chosen for HTTP tools (Settings -> Proxies), except what is on this computer or the local network
@@ -686,11 +694,11 @@ def web_client(proxy="", timeout=25.0, everything=False):
     import httpx
     limits = httpx.Timeout(timeout, connect=10)
     if not proxy:
-        return httpx.AsyncClient(timeout=limits, follow_redirects=False)
+        return httpx.AsyncClient(timeout=limits, follow_redirects=False, verify=trust())
 
     class Routed(httpx.AsyncBaseTransport):
         def __init__(self):
-            self.direct, self.through = httpx.AsyncHTTPTransport(), httpx.AsyncHTTPTransport(proxy=proxy)
+            self.direct, self.through = httpx.AsyncHTTPTransport(verify=trust()), httpx.AsyncHTTPTransport(verify=trust(), proxy=proxy)
 
         async def handle_async_request(self, request):
             if near(request.url.host) and not everything:
