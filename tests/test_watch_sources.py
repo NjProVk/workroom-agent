@@ -255,3 +255,17 @@ def test_a_page_with_a_million_open_tags_costs_no_time():
     began = time.monotonic()
     root = place.tree("<div><p><b>" * 60_000 + "Price: 5")
     assert place.beside(root, "price") == "5" and time.monotonic() - began < 10
+
+
+def test_a_page_drawn_by_scripts_in_the_real_chrome(site):
+    from sim_gui.services import mcp
+    from sim_gui.services.watch_sources.render import drawn
+    server = mcp.bundled_servers().get("network")
+    if server is None:
+        pytest.skip("the network server's own packages are not installed (setup installs them)")
+    site.pages["/live"] = (200, "text/html", '<html><body><div id="app"></div><script>app.innerHTML = "<p>Price: <b>" + 184 / 2 + "</b></p>"</script></body></html>', {})
+    chrome = Context(render=lambda address, local: drawn(address, local, {"web_render": True, "proxies": []}))
+    assert look(site, "page", "/live", chrome, place={"near": "Price"}).number == 92
+    with pytest.raises(Trouble) as caught:  # the page's way into the local network is as closed as the watcher's own
+        drawn(site.url + "/live", False, {"web_render": True, "proxies": []})
+    assert "local network" in caught.value.detail
