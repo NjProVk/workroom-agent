@@ -11,6 +11,7 @@ from typing import Literal
 
 from sim_gui.services import machine_pilot
 from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
+from sim_gui.services.mcp_rename import without_permits
 from sim_gui.services.notebook import Notebook, project_notebook
 from sim_gui.services.settings import atomic_json
 
@@ -347,6 +348,11 @@ class DesktopTools:
                 return "Error: specify either a local Python script or a local HTTP URL."
             entry = {"script": script, "url": url, "enabled": True}
             config = self.owned_config(entry)
+            # What the user allowed a server of this name before was allowed to another program.
+            self.rules[:] = without_permits({"mcp_approvals": self.rules}, name)["mcp_approvals"]
+            context = get_permission_context()
+            context.allow_rules[:] = without_permits({"permission_allow": context.allow_rules}, name)["permission_allow"]
+            self.worker.event("mcp_forget", {"server": name})
         else:
             entry = {**self.owned[name], "enabled": action == "restart"}
             config = self.owned_config(entry) if action == "restart" else None
@@ -550,8 +556,9 @@ class DesktopTools:
             if len(task.strip()) < 40:
                 return ("Error: task is too short. The session sees nothing of this chat: write the goal, "
                         "the context it needs and what done looks like.")
-            reply = self.worker.request("spawn_session", {"task": task.strip()[:60000], "title": title.strip()[:75],
-                                                          "folder": folder.strip()})
+            context = get_permission_context()
+            reply = self.worker.request("spawn_session", {"task": task.strip()[:60000], "title": title.strip()[:75], "folder": folder.strip(),
+                                                          "rules": {"deny": list(context.deny_rules), "ask": list(context.ask_rules)}})
             if not isinstance(reply, dict) or reply.get("error"):
                 return "Error: " + str((reply or {}).get("error") or "the desktop app did not answer")
             return (f'Started session "{reply["title"]}" (id: {reply["session_id"]}) in {reply["folder"]}. '

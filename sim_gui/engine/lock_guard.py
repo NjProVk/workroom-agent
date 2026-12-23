@@ -25,7 +25,7 @@ from sim_gui.engine.model_gate import host_key
 from sim_gui.engine.program_gate import own_name
 from sim_gui.engine.turn_support import call_command
 from sim_gui.services.lock_prints import ProjectPrints
-from sim_gui.services.locks import OTHERS, OWN_FILE, Lock, LockList, real
+from sim_gui.services.locks import OTHERS, OWN_FILE, ChatLocks, Lock, real
 
 COMMANDS = {"run_command", "terminal_run"}
 LISTS = {"list_directory", "find_files"}
@@ -33,6 +33,7 @@ WRITES = {"write_file", "edit_file", "multi_edit", "apply_patch"}
 READS = {"read_file", "file_diff", "get_file_stats", "view_image", "delete_file", "create_directory", "grep_search"}
 OUTSIDE = {"web_search", "read_pages", "send_notification", "ssh_run_command", "ssh_upload_file"}
 HANDBOOKS = {"agents.md", "claude.md", "gemini.md", ".cursorrules", "copilot-instructions.md", "skill.md"}
+TAKES = {"ssh_upload_file": "local_path", "finding_save": "evidence_file"}  # a file, by an argument of their own
 OTHER_MODELS = {"call_model", "continue_model"}
 NOTES = {"notebook_save", "notebook_edit"}
 KINDS = ("lock", "lock_again", "lock_rules", "lock_net", "lock_script")  # cards only the user may answer, whatever the mode
@@ -53,11 +54,13 @@ class LockGuard:
         options = options or {}
         data = worker.runtime.parent.parent
         self.worker, self.project, self.chat = worker, Path(project), worker.runtime.name
-        self.locks = LockList(data, home, [project, *folders])
+        self.locks = ChatLocks(data, home, [project, *folders])
         self.exit = lock_exit.EXIT
         self.prints = ProjectPrints(self.locks)
         self.notes_path = data / "locks" / "private-notes.json"  # one for all projects: they share a notebook
         self.exit.open(worker.runtime, [self.prints])
+        self.exit.more = self.prints_beside
+        self.beside = {}  # the prints of other projects' closed files, once this chat came to one of theirs
         self.exit.relays = dict(options.get("locks_servers") or {})
         self.exit.model_hosts = {host_key(host) for host in (options.get("ollama_host"), *(row.get("host") for row in options.get("external_agents") or [])) if host}
         self.exit.report = self.reported
@@ -175,6 +178,18 @@ class LockGuard:
         name = f"'{lock.shown}'" if lock.shown else "This place"
         return f"{name} is closed by the user" + ("" if own else " to models that do not run on their own computer") + ". " + FINAL
 
+    def prints_beside(self) -> list:
+        """What another project closed is kept from the model as well, wherever a command printed it from."""
+        for one in self.locks.near():
+            key = one.folder.name
+            if key not in self.beside:
+                self.beside[key] = ProjectPrints(one, "shared-beside.json")
+        return [self.beside[key] for key in self.beside if key in self.locks.lists]
+
+    def blobs(self) -> dict:
+        """Git's names of the closed files' versions, of every project at hand."""
+        return {blob: name for book in reversed(self.exit.books) for blob, name in book.blobs.items()}
+
     # Before a call --------------------------------------------------------------------------------
     def pre_tool_use(self, payload):
         if not self.locks.active():
@@ -228,7 +243,7 @@ class LockGuard:
             carried = [] if name in OTHER_MODELS and self.other_own(args) else lock_exit.outgoing(strings(args))
             if carried:
                 return self.refuse(carried[0], name, self.described(name, args), own)
-        if self.strict is not None and (name == "terminal_run" or get_tool_meta(name).is_mcp):
+        if self.strict is not None and (name in ("terminal_run", "session_mcp", "mcp_restart") or get_tool_meta(name).is_mcp):
             return self.hold(name)
         return None
 
@@ -258,10 +273,16 @@ class LockGuard:
         if command:
             cwd = real(args.get("cwd") or ".", self.project)
             cwd = cwd if cwd.is_dir() else self.project
-            reader = CommandReader(self.locks, cwd, blobs=self.prints.blobs)
+            reader = CommandReader(self.locks, cwd, blobs=self.blobs())
             for touch in reader.touches(command):
                 found.append((touch.lock, touch.how, command))
             return found or self.by_script(reader, command, cwd)
+        script = self.server_script(name, args)
+        if script is not None:
+            lock = self.locks.of(script, own_chat=self.chat)
+            if lock is not None and script.exists():
+                return [(lock, "names", str(script))]
+            return self.by_script(CommandReader(self.locks, self.project, blobs=self.blobs()), str(script), self.project, [script])
         meta = get_tool_meta(name)
         if own_name(name) == "machine_copy" and str(args.get("source") or "").strip().casefold() == "local":
             found += [(lock, "leaves", str(args.get("path") or ".")) for lock in self.taken(args.get("path") or ".")]
@@ -273,11 +294,11 @@ class LockGuard:
                 if target is not None and target.path is not None and (target.path.exists() or target.source == "app"):
                     found.append((target, "names", value))
                 elif len(value) < 20000:  # a server with a console of its own, a page on this computer
-                    found += [(touch.lock, touch.how, value) for touch in CommandReader(self.locks, self.project, blobs=self.prints.blobs).touches(value)
+                    found += [(touch.lock, touch.how, value) for touch in CommandReader(self.locks, self.project, blobs=self.blobs()).touches(value)
                               if touch.how != "given"] if re.search(r"[\s/\\]", value) else []
             return found
-        if name in WRITES | READS or name in LISTS or name == "ssh_upload_file":
-            paths = [args["local_path"]] if name == "ssh_upload_file" and args.get("local_path") else call_paths(name, args)
+        if name in WRITES | READS or name in LISTS or name in TAKES:
+            paths = [args[TAKES[name]]] if name in TAKES and args.get(TAKES[name]) else call_paths(name, args)
             for path in paths:
                 target = real(path, self.project)
                 lock = self.locks.of(target, own_chat=self.chat)
@@ -293,18 +314,34 @@ class LockGuard:
         found = [lock] if lock is not None else []
         if target.is_dir():
             found += self.locks.under(target, 0.0)
-        for root in self.locks.roots:
-            objects = root / ".git" / "objects"
-            if objects.is_relative_to(target) or target.is_relative_to(objects):
-                found += [self.locks.of(name) or Lock(name, "", "nobody") for name in self.prints.blobs.values()]
+        for book in self.exit.books:
+            for root in book.locks.roots:
+                objects = root / ".git" / "objects"
+                if objects.is_relative_to(target) or target.is_relative_to(objects):
+                    found += [book.locks.of(name) or Lock(name, "", "nobody") for name in book.blobs.values()]
         return found
 
-    def by_script(self, reader, command, cwd):
+    def server_script(self, name, args) -> Path | None:
+        """The agent's own program that a call starts as a server of tools (session_mcp), or starts again."""
+        if name == "session_mcp":
+            if args.get("action") in ("disable", "remove"):
+                return None
+            script = args.get("script") if args.get("action") == "add" else None
+            called = "session-" + str(args.get("name") or "").removeprefix("session-")
+        elif name == "mcp_restart":
+            script, called = None, str(args.get("server_name") or "")
+        else:
+            return None
+        owned = getattr(getattr(self.worker, "desktop_tools", None), "owned", None) or {}
+        script = script or (owned.get(called) or {}).get("script")
+        return real(str(script), self.project) if script else None
+
+    def by_script(self, reader, command, cwd, started=()):
         """A program the agent wrote in this chat that opens a closed file, run by a command: the project's
         own programs may read it, but this one can also turn the content into something nobody recognises.
         The files it wrote that such a program names (an import) are looked at with it."""
         texts = {}
-        for path in self.exit.written:
+        for path in [*map(str, started), *self.exit.written]:
             place = Path(path)
             try:
                 if place.is_file() and place.stat().st_size <= 500_000:
@@ -312,7 +349,7 @@ class LockGuard:
             except OSError:
                 continue
         words = {word for word in re.split(r"[\s\"'`;|&<>()=,]+", command) if 1 < len(word) < 500}
-        run = [place for place in texts if any(real(word, cwd) == place for word in words) or place.stem in words]
+        run = [place for place in texts if place in started or any(real(word, cwd) == place for word in words) or place.stem in words]
         for place in run:  # grows as it goes
             run += [other for other in texts if other not in run and re.search(rf"\b{re.escape(other.stem)}\b", texts[place])]
         found = {}

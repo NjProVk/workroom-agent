@@ -290,8 +290,11 @@ class LockList:
         self.folder.mkdir(parents=True, exist_ok=True)
         atomic_json(self.path, {"version": 1, "project": str(self.home), "rules": self.rules, "seen": self.seen,
                                 "others": self.others, "closed_chats": self.closed_chats, "file_rules": self.file_rules,
-                                "home_lock": self.home_lock, "left": self.left})
+                                "home_lock": self.own_home_lock(), "left": self.left})
         self.stamp = self.stamp_now()
+
+    def own_home_lock(self) -> dict:
+        return self.home_lock
 
     def fresh(self):
         """The app changed the list while a chat's engine holds it."""
@@ -405,10 +408,13 @@ class LockList:
             return None
         if inside == "locks" or inside.startswith(("locks/", "secrets/", "settings.json")) or inside == "secrets" or inside.startswith("sessions.sqlite3"):
             return Lock(target.name, "", "nobody", False, False, "app", target)
-        for chat in self.closed_chats:
+        for chat in self.chats_that_read():
             if inside == "runtime/" + chat.casefold() or inside.startswith("runtime/" + chat.casefold() + "/"):
                 return Lock(target.name, "", "nobody", False, False, "app", target)
         return None
+
+    def chats_that_read(self):
+        return self.closed_chats
 
     def of(self, path, base=None, own_chat="") -> Lock | None:
         """The lock on a file or a folder, whatever way it is named; None when it is open."""
@@ -426,9 +432,18 @@ class LockList:
         own = self.built_in(target)
         if own is not None:
             return None if own_chat and target.is_relative_to(Path(os.path.realpath(self.data)) / "runtime" / own_chat) else own
+        return self.by_list(target)
+
+    def told(self, relative: str, target: Path) -> str:
+        """The name a lock goes by: the path in the project."""
+        return relative
+
+    def by_list(self, target: Path) -> Lock | None:
+        """The lock this list puts on a file or a folder."""
         relative, inside = self.relative(target)
+        name = self.told(relative, target)
         if self.broken and inside:
-            return Lock(relative, "", "nobody", False, False, "app", target)
+            return Lock(name, "", "nobody", False, False, "app", target)
         is_dir = target.is_dir()
         found = []
         for row in self.rules:
@@ -440,9 +455,9 @@ class LockList:
             else:
                 hit = bool(covered([rule], relative, is_dir))
             if hit:
-                found.append(Lock(relative, rule, row["who"], row["programs"], row["hide"], "user", target))
+                found.append(Lock(name, rule, row["who"], row["programs"], row["hide"], "user", target))
         if inside:
-            for name, folder, texts in self.known_files():
+            for file, folder, texts in self.known_files():
                 if folder and not fold(relative).startswith(fold(folder) + "/"):
                     continue
                 below = relative[len(folder) + 1:] if folder else relative
@@ -450,8 +465,8 @@ class LockList:
                     line = covered(tuple(text.splitlines()), below, is_dir)
                     if line:
                         chosen = self.file_rules.get(line.strip()) or {}
-                        found.append(Lock(relative, line, chosen.get("who", "ask"), chosen.get("programs", True), chosen.get("hide", False),
-                                          name, target))
+                        found.append(Lock(name, line, chosen.get("who", "ask"), chosen.get("programs", True), chosen.get("hide", False),
+                                          file, target))
                         break
         return strictest(found)
 
@@ -610,6 +625,205 @@ class LockList:
             if chat not in self.closed_chats:
                 self.closed_chats.append(chat)
                 self.save()
+
+
+class Beside(LockList):
+    """The list of another project, as a chat meets it: its files go by their whole path there, since both projects may
+    have a .env. saved: False for a folder that has an ignore file and never was a project here."""
+
+    def __init__(self, data, home, saved=True):
+        self.saved = saved
+        super().__init__(data, home)
+
+    def told(self, relative, target):
+        return target.as_posix()
+
+    def save(self):
+        if self.saved:
+            super().save()
+        else:
+            self.stamp = self.stamp_now()
+
+
+class ChatLocks(LockList):
+    """What is closed to one chat. A file the user closed is closed from wherever a chat reaches it: one in a folder of
+    the project, a chat of another project, the second folder of a workspace. So each file is asked about by itself: by
+    the list of the chat's project, by that of every known project the file lies in (a branch's folder counts as its
+    project), and by the ignore files in the folders above it."""
+
+    def __init__(self, data, home, roots=()):
+        self._home_lock = {"on": False, "hosts": []}
+        self.lists, self.listed_at, self.above, self.trees, self.says, self.met = {}, 0.0, {}, {}, {}, set()
+        super().__init__(data, home, roots)
+
+    # The other lists -------------------------------------------------------------------------
+    def beside(self) -> list[LockList]:
+        """The lists of the other projects, those with something closed first."""
+        now = time.monotonic()
+        if now - self.listed_at > 1.0 or not self.listed_at:
+            self.listed_at, seen = now, set()
+            for path in (self.data / "locks").glob("*/locks.json"):
+                key = path.parent.name
+                seen.add(key)
+                if key == self.folder.name or key in self.lists:
+                    continue
+                try:
+                    project = json.loads(path.read_text(encoding="utf-8")).get("project") or ""
+                except (OSError, ValueError, AttributeError):
+                    project = ""  # what it closes cannot be read, nor whose it is: the app says so on its page
+                if project and Path(project).is_dir():
+                    one = self.lists[key] = Beside(self.data, project)
+                    self.says.clear()
+                    if any(root.is_relative_to(one.home) or one.home.is_relative_to(root) for root in self.roots):
+                        self.met.add(key)
+            for key in set(self.lists) - seen:
+                del self.lists[key]
+                self.says.clear()
+        return list(self.lists.values())
+
+    def about(self, target: Path) -> list[tuple[LockList, Path]]:
+        """(a list that has a say about a file, the file as that list knows it)."""
+        lists, folder, now = self.beside(), target.parent, time.monotonic()
+        held = self.says.get(folder)
+        if held is None or held[0] < now:  # a search asks about every file of a folder
+            if len(self.says) > 20_000:
+                self.says.clear()
+            held = self.says[folder] = now + 1.0, self.about_folder(folder, lists)
+        # A lock by a whole path may be on a file outside its project.
+        return [(one, place / target.name) for one, place in held[1]] + [
+            (one, target) for one in lists if any(absolute(row["rule"]) for row in one.rules) and all(one is not other for other, _place in held[1])]
+
+    def about_folder(self, folder: Path, lists) -> list[tuple[LockList, Path]]:
+        """(a list that has a say about the files in a folder, the folder as that list knows it)."""
+        found, places = [], [folder, *(place.parent for place in self.in_the_project(folder / "x"))]
+        for one in lists:
+            place = next((place for place in places if place.is_relative_to(one.home)), None)
+            if place is not None:
+                self.met.add(one.folder.name)
+                found.append((one, place))
+        inside = next((root for root in self.roots if folder.is_relative_to(root)), None)
+        known = [one.home for one, _place in found]
+        for above in inside.parents if inside else (folder, *folder.parents):
+            if above not in known and above not in self.roots:
+                one = self.by_folder(above)
+                if one is not None:
+                    found.append((one, folder))
+        return found
+
+    def by_folder(self, folder: Path) -> LockList | None:
+        """The ignore files in a folder that is no project known here."""
+        now, held = time.monotonic(), self.above.get(folder)
+        if held is None or held[0] < now:
+            there = held[1] if held else None
+            if not any((folder / name).is_file() for name in (OWN_FILE, *OTHERS)):
+                there = None
+            elif there is None:
+                there = Beside(self.data, folder, saved=False)
+            if len(self.above) > 5000:
+                self.above.clear()
+            held = self.above[folder] = now + 2.0, there
+        return held[1]
+
+    def in_the_project(self, target: Path) -> list[Path]:
+        """The same file in the project itself, when it lies in the folder of one of its branches (a git worktree)."""
+        now, held = time.monotonic(), self.trees.get(target.parent)
+        if held is None or held[0] < now:
+            if len(self.trees) > 20_000:
+                self.trees.clear()
+            held = self.trees[target.parent] = (now + 5.0, *self.tree_of(target.parent))
+        return [held[2] / target.relative_to(held[1])] if held[2] is not None else []
+
+    @staticmethod
+    def tree_of(folder: Path):
+        """(the top folder of a branch's own copy, the project it is of), or two times None."""
+        for top in (folder, *folder.parents):
+            mark = top / ".git"
+            try:
+                if not mark.exists():
+                    continue
+                place = None if mark.is_dir() else re.match(r"gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$",
+                                                            mark.read_text(encoding="utf-8", errors="replace")[:4000])
+                return (top, Path(os.path.realpath(place.group(1)))) if place else (None, None)
+            except (OSError, ValueError):
+                break
+        return None, None
+
+    # Asking ----------------------------------------------------------------------------------
+    def chats_that_read(self):
+        return [*self.closed_chats, *(chat for one in self.beside() for chat in one.closed_chats)]
+
+    def of_real(self, target, own_chat=""):
+        own = super().of_real(target, own_chat)
+        if own is not None and own.source == "app":
+            return own
+        return self.joined(own, target)
+
+    def of(self, path, base=None, own_chat=""):
+        found = super().of(path, base, own_chat)
+        if found is None:
+            target = real(path, base or self.home)
+            for one in self.near():
+                same = one.ids.get(identity(target)) if one.ids else None
+                if same is not None and same != target:
+                    return one.by_list(same)
+        return found
+
+    def joined(self, own, target):
+        found = [own]
+        for one, place in self.about(target):
+            one.fresh()
+            lock = one.by_list(place)
+            if lock is None and one.home_lock["on"] and target.is_file():
+                # All of that project is closed: only models of the user's own work there.
+                lock = Lock(target.as_posix(), "", "own", True, False, "home", target)
+            found.append(lock)
+        lock = strictest(found)
+        if lock is None:
+            return None
+        return Lock(own.name if own is not None else target.as_posix(), lock.rule, lock.who, lock.programs, lock.hide, lock.source, target)
+
+    def near(self) -> list[LockList]:
+        """The other projects this chat works in or has come to: only these are walked through."""
+        return [one for one in self.beside() if one.folder.name in self.met]
+
+    def active(self) -> bool:
+        return super().active() or any(one.active() for one in self.beside()) or \
+            any(self.by_folder(folder) is not None for root in self.roots for folder in root.parents)
+
+    def files(self, age=0.0):
+        found = super().files(age)
+        for one in self.near():
+            for path, lock in one.files(max(age, 30.0)).items():
+                if path not in found:
+                    found[path] = self.of_real(path) or lock
+        return found
+
+    def under(self, folder, age=2.0):
+        for one in self.beside():
+            if one.home.is_relative_to(folder) or folder.is_relative_to(one.home):
+                self.met.add(one.folder.name)
+        found = super().under(folder, age)
+        return found + [Lock(one.home.as_posix(), "", "own", True, False, "home", one.home) for one in self.near()
+                        if one.home_lock["on"] and (one.home.is_relative_to(folder) or folder.is_relative_to(one.home))]
+
+    # The whole project closed ------------------------------------------------------------------
+    @property
+    def home_lock(self):
+        """Also when the chat's folder is one inside a closed project."""
+        if not self._home_lock["on"]:
+            for one in self.beside():
+                if self.home.is_relative_to(one.home):
+                    one.fresh()
+                    if one.home_lock["on"]:
+                        return one.home_lock
+        return self._home_lock
+
+    @home_lock.setter
+    def home_lock(self, value):
+        self._home_lock = value
+
+    def own_home_lock(self):
+        return self._home_lock
 
 
 def adds(old: str, new: str) -> bool:

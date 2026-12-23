@@ -104,6 +104,14 @@ def test_an_approval_can_be_denied_for_good(page):  # noqa: F811
     call = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'deny_always').at(-1).args")
     assert call == {"id": "fixture-session", "question_id": "q-deny", "rule": "run_command(git push*)"}
     expect(page.locator('.toast').last).to_contain_text('Добавлено правило запрета')
+    # The engine says plainly what the line runs, each command of it apart; in the chat's console too.
+    for tool, key in (("run_command", "cmd_command"), ("terminal_run", "command")):
+        page.evaluate("""([tool, key]) => { const s = window.__fixture.session;
+          s.question = { ...s.question, id: 'q-' + tool, call: { name: tool, args: { [key]: 'npm test && git  push' }, deny: ['npm test', 'git push'] } };
+          window.__fixture.emit(); }""", [tool, key])
+        page.locator('#question [data-action="deny-always-menu"]').click()
+        assert choices.evaluate_all("(rows) => rows.map((row) => row.dataset.rule)") == ["run_command(npm test*)", "run_command(git push*)", tool]
+        page.keyboard.press('Escape')
 
 
 def test_the_tray_page_keeps_its_own_items(page):  # noqa: F811
