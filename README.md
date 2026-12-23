@@ -179,10 +179,11 @@ one, hunk by hunk, or for the whole session.
 ### Where did the time go?
 
 The turn timeline says it in words first: what the turn waited for the longest, and which step took the
-most. Then it shows the turn over time, a strip for the agent and one for each subagent, down to a single
-step when you zoom in, with the share of the prompts the server took from its cache.
+most. Then it lists the turn's steps, each with its length and its place in time; short steps and subagents
+open with a click. The detailed view, picked in the settings, has more figures: a strip for the agent and
+for each subagent, zoom down to a single step, and the server's cache for each of them.
 
-![The turn timeline: the longest wait in words, the shares of the time, and the agent's and subagents' strips](docs/media/timeline.png)
+![The turn timeline: the longest wait in words, the shares of the time, and the turn's steps, each at its place in time](docs/media/timeline.png)
 
 ### Make it look like yours
 

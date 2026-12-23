@@ -50,6 +50,31 @@ def test_an_extension_may_take_several_places(tmp_path):
     assert rows["empty"]["places"] == ["activity"]  # no place given: the default one
 
 
+def test_an_extension_may_have_several_views_and_only_the_picked_one_is_loaded(tmp_path):
+    folder = extensions.folder_of(tmp_path) / "clock"
+    write(folder, {"name": "Clock", "views": ["round", "digits"]}, code="const shared = 1;", css=".shared{}")
+    listed = lambda **views: {row["id"]: row for row in extensions.list_extensions(tmp_path, ["clock"], views=views)}["clock"]
+    assert "round.js is missing" in listed()["error"]
+    for name in ("round", "digits"):
+        (folder / f"{name}.js").write_text(f"draw('{name}');", encoding="utf-8")
+    (folder / "digits.css").write_text(".digits{}", encoding="utf-8")
+    usual = listed()
+    assert usual["views"] == ["round", "digits"] and usual["view"] == "round"
+    assert usual["code"].split("\n") == ["const shared = 1;", "draw('round');"] and usual["css"] == ".shared{}"
+    picked = listed(clock="digits")
+    assert picked["view"] == "digits" and "round" not in picked["code"] and picked["css"].split("\n") == [".shared{}", ".digits{}"]
+    assert listed(clock="gone")["view"] == "round"  # a view the extension no longer has
+    for name, views in (("one", ["round"]), ("twice", ["round", "round"]), ("path", ["round", "../x"]), ("own", ["block", "round"]), ("word", "round")):
+        write(extensions.folder_of(tmp_path) / name, {"name": name, "views": views})
+        assert "views must be" in {row["id"]: row for row in extensions.list_extensions(tmp_path, [])}[name]["error"]
+    settings = Settings(tmp_path / "data")
+    assert settings.values["extension_views"] == {}
+    assert settings.save({"extension_views": {"clock": "digits"}})["extension_views"] == {"clock": "digits"}
+    for bad in ({"../x": "digits"}, {"clock": "../x"}, ["clock"], {"clock": 1.5}):
+        with pytest.raises(ValueError):
+            settings.save({"extension_views": bad})
+
+
 def test_examples_install_once_and_are_valid(tmp_path):
     assert {"context-bars", "tool-usage", "context-line"} <= set(extensions.examples())
     for name in extensions.examples():

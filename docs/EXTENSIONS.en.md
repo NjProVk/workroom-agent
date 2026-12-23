@@ -4,19 +4,20 @@ This document can be handed to another AI as it is: with it, that AI can write a
 
 ## What an extension is
 
-A folder with two or three files. The app shows it as a block: in the **Statistics** panel, in a tab of the side panel, in its own tab beside **Code**, or as a line under the composer (see "Places"). The block gets data about the current session and draws whatever it likes: charts, tables, counters.
+A folder with a few files. The app shows it as a block: in the **Statistics** panel, in a tab of the side panel, in its own tab beside **Code**, or as a line under the composer (see "Places"). The block gets data about the current session and draws whatever it likes: charts, tables, counters.
 
 ```
 <data folder>/extensions/<id>/
 ├── extension.json   what it is: name, where it shows, which data it needs
 ├── block.js         the block itself (plain JavaScript, no build step, no imports)
 ├── block.css        styles (optional)
+├── <view>.js, .css  one more pair for each view, when the block has several (optional, see `views`)
 └── locales/         the block's words, one file per language (optional): en.json, de.json…
 ```
 
 - `<id>` is the folder name: 2–60 characters, lowercase latin letters, digits and dashes, such as `my-context-chart`.
 - **Settings → Extensions → Open the folder** opens the data folder. On Windows it is usually `%LOCALAPPDATA%\AgentSim\Agent Sim\extensions`.
-- A new extension is off. Switch it on with its checkbox in **Settings → Extensions** and press Save. After editing its files: Reload the list, then Save (or switch it off and on).
+- A new extension is off. Switch it on with its checkbox in **Settings → Extensions** and press Save. After editing its files press Reload the list: the block starts anew with the new code.
 
 ## extension.json
 
@@ -40,6 +41,7 @@ A folder with two or three files. The app shows it as a block: in the **Statisti
 | `data` | no | Which data the block needs, from the table below. The block gets **only** what is listed. Without the field it gets no data. |
 | `height` | no | Starting height in pixels (40–1200, default 160) in the `activity` and `panel` places. After that the height follows the content. |
 | `actions` | no | What the block may ask the app to do for the open chat — a list from the "Actions" table below. Without it, nothing. |
+| `views` | no | Names of several views of the same thing, for the user to pick one on the extension's card in Settings: `["list", "map"]`, two to eight names in lowercase latin letters, digits and dashes. Each view has a script `<view>.js` and, if it needs them, styles `<view>.css`. They run after `block.js` and `block.css`, which hold what the views share. Only the picked view is loaded, the first one until the user picks. Its name and a line about it are texts of the block: `"view_list"` and `"view_list_note"` in `locales/<language>.json`. |
 | `names`, `descriptions` | no | The name and description per interface language: `{"de": "…", "en": "…"}`. A language not listed gets `name` and `description`. `"name"` and `"description"` in `locales/<language>.json` do the same. |
 
 Unknown `place`, `data` or `actions` values are an error: Settings shows it for that extension, and the block is not loaded.
@@ -190,7 +192,7 @@ The block runs in an isolated frame with no access to the app. This is on purpos
 - **No access** to the app's window, its DOM, files, settings or tokens. `parent` is only for the sandbox's own messages.
 - `localStorage`, `sessionStorage` and cookies are unavailable (they throw). Keep state between updates in variables: the block lives while it is shown.
 - No windows, forms or navigation.
-- `block.js` up to 512 KB, `block.css` up to 256 KB, `extension.json` up to 32 KB.
+- Each script up to 512 KB, each file of styles up to 256 KB, `extension.json` up to 32 KB.
 - An error in the code is shown in red under the block: "Extension error: …".
 
 ## Tips
@@ -205,6 +207,7 @@ The block runs in an isolated frame with no access to the app. This is on purpos
 Parts of the interface are extensions in this same format, so they can be read as samples. They live in the app's `sim_gui/builtin_extensions` folder, are on from the start, are switched off with their tick in **Settings → Extensions** ("Built-in") and cannot be removed. A folder of your own with the same name is an error.
 
 - `context-breakdown`: "Context breakdown" in Statistics: a bar and a row per part, folding lists of tools and memory files, the llama.cpp slot; "Count again", "Count exactly" and "Compact now" buttons (data `context`, `session`, `stats`; actions `context_refresh`, `context_exact`, `compact`).
+- `turn-timeline`: "Turn timeline", a tab of its own with two views: `block.js` holds what they share, `steps.js` is the simple one, `lanes.js` the detailed one (data `timeline`, `session`).
 
 ## Ready examples
 

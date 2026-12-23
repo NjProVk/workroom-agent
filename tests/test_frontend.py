@@ -1886,12 +1886,10 @@ def open_statistics(page, breakdown=BREAKDOWN):
     page.locator('[data-action="details-tab"][data-tab="activity"]').click()
 
 
-def builtin(name):
-    """One of the app's own extensions as the bridge hands it to the page."""
-    from sim_gui.services.extensions import BUILTIN, read_manifest
-    folder = BUILTIN / name
-    return {"id": name, "builtin": True, "enabled": True, **read_manifest(folder),
-            "code": (folder / "block.js").read_text(encoding="utf-8"), "css": (folder / "block.css").read_text(encoding="utf-8")}
+def builtin(name, view=""):
+    """One of the app's own extensions as the bridge hands it to the page, in the view picked for it."""
+    from sim_gui.services.extensions import list_extensions
+    return next(row for row in list_extensions(Path("nowhere"), [], views={name: view}) if row["id"] == name)
 
 
 def click_until_called(page, button, called, attempts=3):

@@ -169,11 +169,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The variables and headers of an MCP server are lines of a name and a value, the values hidden. A line
   `NAME=value`, several of them or JSON can be pasted, and a saved value never comes to the page. A server that
   did not start says what to check, and one that cannot be brought back is removed only after a question.
-- The turn timeline is new. It says in words what the turn waited for the longest, counts every second once, so
-  that the shares make 100%, and shows the agent and each subagent on a strip of their own. Short steps are drawn
-  together as waves instead of a bar code, and a click zooms in until each has its name. A long wait for the user
-  is shortened, the longest steps and the losses of the server's cache are listed, and the turns of the chat are
-  chosen by their question. The pause after a server's refusal is named.
+- The turn timeline is new, in two views picked in Settings → Extensions. Both say in words what the turn waited
+  for the longest, count every second once, so that the shares make 100%, name the pause after a server's refusal,
+  tell when the server lost its cache and why, and list the turns of the chat by their question. The simple view
+  is a list of the turn's steps, each with its length and its place in time; short steps and subagents open with
+  a click. The detailed view draws the agent and each subagent on a strip of its own, short steps together as
+  waves instead of a bar code, and a click zooms in until each has its name.
+- An extension may offer several views (`views` in its manifest), and the user picks one on its card. “Reload the
+  list” starts a block anew with its edited code; it used to go on with the old one.
 - The permission mode “Plan” is called “View only” and the switch in the Mode menu “Plan first”, so they are not
   taken for one another. The subagents' panel has the same name everywhere.
 - New skills go to the main folder. Where to install is under “Advanced”, and a choice made before stays.
@@ -192,6 +195,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   after the app is started again. The browser's tab used to be gone after another chat was looked at.
 - A window for choosing a file may stay open as long as it takes, and long work (skills from GitHub, trying a hook) is
   waited for. What was chosen after half a minute used to be thrown away.
+- A folder, a file or a link opened from the app comes in front of its window on Windows. It used to open behind,
+  and the window had to be moved away.
 - A hook past its time is stopped together with what it started; the program went on and held the agent's turn. A
   script chosen for a hook is written with its whole path, so another project's file of that name is never run.
 - Rules and hooks for a tool of an MCP server name it by the server (`mcp__server__tool`) and hold whatever other

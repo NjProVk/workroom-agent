@@ -2106,6 +2106,7 @@
   "extensionFailed": "Ошибка расширения",
   "extensionsPanelEmpty": "Здесь нет блоков",
   "extensionsPanelEmptyDesc": "Сюда попадают включённые расширения с местом panel (Настройки → Расширения).",
+  "extensionView": "Вид",
   "extensionWhere": "Где",
   "extensionPlace_activity": "панель «Статистика»",
   "extensionPlace_panel": "вкладка «Расширения» в боковой панели",

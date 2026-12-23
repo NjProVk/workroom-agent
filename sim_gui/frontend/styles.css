@@ -7630,6 +7630,34 @@ mark,
   align-items: center;
   gap: 4px 8px;
 }
+.ext-views {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 14px;
+  padding-block: 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.ext-views > span {
+  grid-row: span 8;
+}
+.ext-views label {
+  grid-column: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  cursor: pointer;
+}
+.ext-views input {
+  flex: none;
+  margin: 0;
+  transform: translateY(1.5px);
+}
+.ext-views b {
+  margin-inline-end: 4px;
+  font-weight: 550;
+  color: var(--ink);
+}
 .ext-toggle strong {
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 550;

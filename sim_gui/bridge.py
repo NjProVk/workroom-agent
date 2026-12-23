@@ -289,7 +289,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     # The app's own business: the trash, copies, question timer and the Telegram details.
     "trash_days", "backup_keep", "ask_user_timeout", "unattended_approval_timeout", "notifications_enabled", "telegram_chat_id",
     "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
-    "extensions_enabled", "builtin_extensions_off", "telegram_approvals", "desktop_notifications", "desktop_notify_finished",
+    "extensions_enabled", "builtin_extensions_off", "extension_views", "telegram_approvals", "desktop_notifications", "desktop_notify_finished",
     "desktop_notify_waiting", "desktop_notification_sound", "show_message_time", "composer_history",
     # Slots ride on each message, so switching them needs no new engine.
     "llama_slots", "mark_unread", "show_message_tokens", "schedules_enabled", "schedules", *GUARD_KEYS,
@@ -454,6 +454,7 @@ class Bridge(QObject):
         self.tasks = set()
         self.configuration_revision = 0
         self.dialog_owner = None
+        self.make_way = lambda: None  # the page in a window of another program: see web_host.DialogOwner
         # Shows a notification as the app's own (the tray's notify); None: the page shows it.
         self.notifier = None
         self.incremental = False
@@ -623,7 +624,8 @@ class Bridge(QObject):
 
     def extensions_view(self):
         return {"extensions": extensions.list_extensions(self.settings.directory, self.settings.values.get("extensions_enabled", []),
-                                                         self.settings.values.get("builtin_extensions_off", [])),
+                                                         self.settings.values.get("builtin_extensions_off", []),
+                                                         self.settings.values.get("extension_views", {})),
                 "examples": extensions.examples(), "folder": str(extensions.folder_of(self.settings.directory))}
 
     def trash_view(self):
@@ -669,6 +671,17 @@ class Bridge(QObject):
         """The window a dialog of the system's belongs to. Whoever asks is about to open one."""
         self.under_way(self.asked)
         return self.dialog_owner() if self.dialog_owner else self.parent()
+
+    def open_outside(self, target):
+        """A folder or a link in the system's own program, in front of the app's window."""
+        self.make_way()
+        QDesktopServices.openUrl(target if isinstance(target, QUrl) else QUrl.fromLocalFile(str(target)))
+
+    def reveal(self, path):
+        """A file shown selected in the system's file manager; where that cannot be, its folder."""
+        self.make_way()
+        if not workspace.reveal(path):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
     def under_way(self, identifier):
         """The page gives a request half a minute. This one waits for the user, or for long work: its answer will come."""
@@ -1140,7 +1153,7 @@ class Bridge(QObject):
         asset = app_updates.installer_for(release) if release else None
         if asset is None:
             if release and release.get("page", "").startswith("https://github.com/"):
-                QDesktopServices.openUrl(QUrl(release["page"]))
+                self.open_outside(QUrl(release["page"]))
             self.reply(identifier, {"opened": True})
             return
         folder = self.settings.directory / "updates"
@@ -1256,7 +1269,7 @@ class Bridge(QObject):
             if args.get("path") not in known:
                 raise ValueError("That skill is not installed in a known folder")
             if method == "skill_open":
-                QDesktopServices.openUrl(QUrl.fromLocalFile(args["path"]))
+                self.open_outside(args["path"])
                 self.reply(identifier, True)
             else:
                 self.reply(identifier, (Path(args["path"]) / "SKILL.md").read_text(encoding="utf-8", errors="replace")[:200000])
@@ -1888,7 +1901,7 @@ class Bridge(QObject):
             elif method == "extensions_folder":
                 folder = extensions.folder_of(self.settings.directory)
                 folder.mkdir(parents=True, exist_ok=True)
-                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+                self.open_outside(folder)
                 self.reply(identifier, True)
             elif method == "extension_example":
                 extensions.install_example(self.settings.directory, str(args.get("name", "")))
@@ -2316,7 +2329,7 @@ class Bridge(QObject):
                 self.reply(identifier, {"session": self.summary(session), "sessions": self.summaries()})
             elif method == "open_backups":
                 self.backup_directory.mkdir(parents=True, exist_ok=True)
-                QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.backup_directory)))
+                self.open_outside(self.backup_directory)
                 self.reply(identifier, True)
             elif method == "search":
                 query, sessions = str(args.get("query", ""))[:200], list(self.sessions.values())
@@ -2371,7 +2384,7 @@ class Bridge(QObject):
             elif method == "channel_folder":
                 folder = self.channels.folder()
                 folder.mkdir(parents=True, exist_ok=True)
-                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+                self.open_outside(folder)
                 self.reply(identifier, True)
             elif method == "channel_docs":
                 self.reply(identifier, channel_docs())
@@ -2395,7 +2408,7 @@ class Bridge(QObject):
             elif method == "reveal_project":
                 project = self.session(args["id"])["project"] if args.get("id") else self.settings.values["default_project"]
                 if project:
-                    QDesktopServices.openUrl(QUrl.fromLocalFile(project))
+                    self.open_outside(project)
                 self.reply(identifier, True)
             elif method == "reveal_path":
                 # A file an answer names, shown selected in the system's file manager: one of the
@@ -2403,11 +2416,10 @@ class Bridge(QObject):
                 target = workspace.inside(self.session(args["id"])["project"], str(args.get("path") or ""))
                 if not target.is_file():
                     raise ValueError("No such file in the project")
-                if not workspace.reveal(target):
-                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.parent)))
+                self.reveal(target)
                 self.reply(identifier, True)
             elif method == "open_data":
-                QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.settings.directory)))
+                self.open_outside(self.settings.directory)
                 self.reply(identifier, True)
             elif method == "copy":
                 QGuiApplication.clipboard().setText(str(args.get("text", "")))
@@ -2449,7 +2461,7 @@ class Bridge(QObject):
                 url = QUrl(str(args.get("url", "")))
                 if url.scheme() not in {"http", "https"}:
                     raise ValueError("Only web links can be opened")
-                QDesktopServices.openUrl(url)
+                self.open_outside(url)
                 self.reply(identifier, True)
             elif method in self.program_page.METHODS:
                 self.program_page.request(identifier, method, args)

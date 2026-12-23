@@ -461,7 +461,7 @@ def test_extensions_are_listed_installed_and_documented_through_the_bridge(tmp_p
         bridge.request(json.dumps({"id": "x", "method": "layout", "args": {"key": "anything", "value": {}}}))
         assert responses[-1]["error"] == "Unknown layout"
         bridge.settings.save({"pinned_panels": [{"tab": "extensions", "side": "left"}]})  # the Extensions tab can be pinned
-        assert "extensions_enabled" not in bridge.worker_options() and "builtin_extensions_off" not in bridge.worker_options()
+        assert not {"extensions_enabled", "builtin_extensions_off", "extension_views"} & set(bridge.worker_options())
         # The breakdown is asked of the chat's engine; without one, the user is told.
         bridge.request(json.dumps({"id": "c", "method": "context_breakdown", "args": {"id": session["id"]}}))
         assert "not running" in responses[-1]["error"]

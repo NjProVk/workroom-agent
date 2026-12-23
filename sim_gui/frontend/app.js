@@ -3186,6 +3186,13 @@
     }
   }
 
+  /* The blocks were read anew: what shows them is drawn again. A file open in the side panel stays open. */
+  function showBlocks() {
+    renderConversation();
+    renderPinned();
+    if (state.details && !state.openFile && ["activity", "extensions"].includes(state.tab)) refreshDetails();
+  }
+
   /* The side panel's Extensions tab: the blocks whose manifest has "panel", kept loaded. */
   function renderExtensionPanel(target) {
     if (!extensionBlocks.inPlace("panel").length) {
@@ -4287,6 +4294,13 @@
       state.settingsDraft.extensions_enabled = $$("[data-extension-toggle]:not([data-builtin]):checked").map((input) => input.dataset.extensionToggle);
       // The app's own extensions are on unless switched off.
       state.settingsDraft.builtin_extensions_off = $$("[data-extension-toggle][data-builtin]:not(:checked)").map((input) => input.dataset.extensionToggle);
+      // Kept only where it is not the first view, the one shown when nothing was picked.
+      const views = { ...(state.settingsDraft.extension_views || {}) };
+      $$("[data-extension-view]:checked").forEach(({ value, dataset }) => {
+        if (extensionBlocks.list().find((row) => row.id === dataset.extensionView)?.views?.[0] === value) delete views[dataset.extensionView];
+        else views[dataset.extensionView] = value;
+      });
+      state.settingsDraft.extension_views = views;
     }
     if ($("[data-sampling]")) state.settingsDraft.sampling = samplingValues();
     $$("[data-setting]").forEach((input) => {
@@ -5354,10 +5368,9 @@
       relabel();
       translateStatic();
       state.extensionsView = null;
-      // Blocks switched on or off appear or go at once.
+      // Blocks switched on or off, and another view picked for one, are seen at once.
       await extensionBlocks.load();
-      renderConversation();
-      if (state.details && state.tab === "activity" && !state.openFile) renderActivity();
+      showBlocks();
       toast(t("saved"));
       if (close) closeModal();
       return true;
@@ -6081,6 +6094,7 @@
           captureSettings();
           state.extensionsView = await extensionBlocks.load();
           renderSettings();
+          showBlocks();
           break;
         case "extension-example":
           captureSettings();

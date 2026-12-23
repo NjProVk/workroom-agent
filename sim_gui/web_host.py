@@ -300,6 +300,8 @@ class DialogOwner:
         browser = user32.GetForegroundWindow()
         self.widget.show()
         handle = int(self.widget.winId())
+        if browser == handle:
+            return self.widget  # asked for again before anything else came in front
         user32.SetWindowLongPtrW(handle, -8, browser)  # GWLP_HWNDPARENT
         # Windows refuses focus to a background process unless its input is attached.
         ours = ctypes.windll.kernel32.GetCurrentThreadId()
@@ -308,6 +310,16 @@ class DialogOwner:
         user32.SetForegroundWindow(handle)
         user32.AttachThreadInput(ours, theirs, False)
         return self.widget
+
+    def make_way(self):
+        """Lets the window opened next, the file manager's or a browser's, come in front of the app's.
+        Windows allows that to what the program in front starts, and that program is the page's browser,
+        not this one; so for a moment this one is in front."""
+        if self() is None:
+            return
+        ctypes.windll.user32.AllowSetForegroundWindow(0xFFFFFFFF)  # whoever it is: the file manager runs already
+        # Gone again, so that the keyboard goes back to the page when that window is closed.
+        QTimer.singleShot(3000, self.widget.hide)
 
 
 class WebHost(QObject):
@@ -346,6 +358,7 @@ class WebHost(QObject):
         bridge.response.connect(lambda raw: self.send("r", raw))
         bridge.changed.connect(lambda raw: self.send("c", raw))
         bridge.dialog_owner = DialogOwner()
+        bridge.make_way = DialogOwner().make_way  # a window of its own: this one is hidden again
         # Commands from the tray reach the page when a window is open, else they wait for it.
         bridge.page_connected = lambda: self.client is not None
 

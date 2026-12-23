@@ -394,7 +394,7 @@ def test_every_letter_grows_with_the_text_size():
     import re
     root = Path(__file__).resolve().parents[1] / "sim_gui"
     fixed = []
-    for sheet in (*(root / "frontend").glob("*.css"), *(root / "builtin_extensions").glob("*/block.css")):
+    for sheet in (*(root / "frontend").glob("*.css"), *(root / "builtin_extensions").glob("*/*.css")):
         for rule in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet.read_text(encoding="utf-8")):
             name = " ".join(rule.group(1).split("*/")[-1].split())
             for line in re.findall(r"(?:^|;|\n)\s*(font(?:-size)?:[^;]*?\d(?:\.\d+)?px[^;]*)", rule.group(2)):

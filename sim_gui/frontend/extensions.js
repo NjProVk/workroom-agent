@@ -36,11 +36,13 @@ window.Extensions = (function extensions() {
         const view = await rpc("extensions");
         list = view.extensions || [];
         loaded = true;
-        for (const [key, entry] of frames)
-          if (!list.some((row) => usable(row) && row.id === entry.row.id && (row.places || []).includes(entry.place))) {
-            entry.wrap.remove();
-            frames.delete(key);
-          }
+        for (const [key, entry] of frames) {
+          const row = list.find((one) => usable(one) && one.id === entry.row.id && (one.places || []).includes(entry.place));
+          // Gone, or its code is another now (its files were edited, another view was picked): that one needs a frame of its own.
+          if (row && row.code === entry.row.code && row.css === entry.row.css) continue;
+          entry.wrap.remove();
+          frames.delete(key);
+        }
         return view;
       } catch (_error) {
         list = [];
@@ -53,6 +55,7 @@ window.Extensions = (function extensions() {
     // A name in the interface language when the manifest has one.
     const nameOf = (row) => row.names?.[state.settings.language] || row.name || row.id;
     const descriptionOf = (row) => row.descriptions?.[state.settings.language] || row.description || "";
+    const wordOf = (row, key) => row.texts?.[state.settings.language]?.[key] || row.texts?.en?.[key] || "";
 
     function theme() {
       const style = getComputedStyle(document.documentElement);
@@ -195,11 +198,18 @@ window.Extensions = (function extensions() {
       const scopes = (row) => (row.data || []).map((scope) => t("extensionData_" + scope)).join(", ") || t("extensionDataNone");
       const places = (row) => (row.places || []).map((place) => t("extensionPlace_" + place)).join(", ");
       const can = (row) => (row.actions || []).map((action) => t("extensionAction_" + action)).join(", ");
+      const views = (row) => {
+        if ((row.views || []).length < 2) return "";
+        const picked = state.settingsDraft?.extension_views?.[row.id], shown = row.views.includes(picked) ? picked : row.views[0];
+        return `<div class="ext-views" role="radiogroup" aria-label="${escape(t("extensionView"))}: ${escape(nameOf(row))}"><span>${escape(t("extensionView"))}</span>` +
+          row.views.map((view) => `<label><input type="radio" name="ext-view-${escape(row.id)}" value="${escape(view)}" data-extension-view="${escape(row.id)}"${view === shown ? " checked" : ""}>` +
+            `<span><b>${escape(wordOf(row, "view_" + view) || view)}</b> ${escape(wordOf(row, `view_${view}_note`))}</span></label>`).join("") + `</div>`;
+      };
       const card = (row) => {
         const on = row.builtin ? !off.has(row.id) : enabled.has(row.id);
         return `<div class="ext-row${row.error ? " broken" : ""}${row.builtin ? " builtin" : ""}"><div class="ext-toggle"><input type="checkbox" data-extension-toggle="${escape(row.id)}"${row.builtin ? ' data-builtin="1"' : ""} ${on ? "checked" : ""} ${row.error ? "disabled" : ""} aria-label="${escape(nameOf(row))}"><span><strong>${escape(nameOf(row))}</strong>${row.version ? ` <small>${escape(row.version)}</small>` : ""}${row.builtin ? ` <em class="ext-badge">${escape(t("extensionBuiltin"))}</em>` : ""}</span></div>` +
           (row.error ? `<p class="ext-error">${escape(row.error)}</p>`
-            : `<p>${escape(descriptionOf(row))}</p><small>${icon("layers")} ${escape(t("extensionWhere"))}: ${escape(places(row))}</small>` +
+            : `<p>${escape(descriptionOf(row))}</p>${views(row)}<small>${icon("layers")} ${escape(t("extensionWhere"))}: ${escape(places(row))}</small>` +
               `<small>${icon("eye")} ${escape(t("extensionSees"))}: ${escape(scopes(row))}${(row.data || []).includes("messages") ? ` · <b>${escape(t("extensionSeesMessages"))}</b>` : ""}</small>` +
               ((row.actions || []).length ? `<small>${icon("zap")} ${escape(t("extensionCan"))}: ${escape(can(row))}</small>` : "")) +
           `<code>${escape(row.id)}</code></div>`;

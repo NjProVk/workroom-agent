@@ -204,15 +204,10 @@ class OwnModelHub(QObject):
 
     def do_show(self, args):
         """A downloaded model in the system's file manager."""
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-
-        from .services import workspace
         target = Path(str(args.get("path") or "")).resolve()
         if not self.own.owns(str(args.get("path") or "")):
             raise Trouble("gone", target.name)
-        if not workspace.reveal(target):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.parent)))
+        self.bridge.reveal(target)
         return True
 
     def do_move(self, args):

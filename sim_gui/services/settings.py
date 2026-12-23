@@ -156,6 +156,7 @@ DEFAULTS = {
     "extensions_enabled": [],
     # The app's own extensions (sim_gui/builtin_extensions) are on; these were switched off.
     "builtin_extensions_off": [],
+    "extension_views": {},
     # Approvals (run a command, write a file...) can be given from Telegram with two buttons.
     "telegram_approvals": True,
     # Windows (system) notifications while the window is not in front: a finished turn, a
@@ -840,6 +841,11 @@ class Settings:
                 isinstance(row, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", row) for row in off):
             raise ValueError("Invalid extension list")
         candidate["builtin_extensions_off"] = list(dict.fromkeys(off))
+        views = candidate["extension_views"]
+        if not isinstance(views, dict) or len(views) > 100 or not all(
+                re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", str(name)) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,29}", str(view))
+                for name, view in views.items()):
+            raise ValueError("Invalid extension views")
         for key in ("permission_allow", "permission_ask", "permission_deny", "collapsed_workspaces"):
             if not isinstance(candidate[key], list) or not all(isinstance(row, str) and len(row) <= 400 for row in candidate[key]):
                 raise ValueError(f"Invalid {key}")

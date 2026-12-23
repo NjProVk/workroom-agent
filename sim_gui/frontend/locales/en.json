@@ -2013,6 +2013,7 @@
   "extensionFailed": "Extension error",
   "extensionsPanelEmpty": "No blocks here",
   "extensionsPanelEmptyDesc": "Switched-on extensions with the panel place show here (Settings → Extensions).",
+  "extensionView": "View",
   "extensionWhere": "Where",
   "extensionPlace_activity": "the Statistics panel",
   "extensionPlace_panel": "the side panel's Extensions tab",

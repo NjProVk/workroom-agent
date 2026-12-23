@@ -310,8 +310,7 @@ class DeviceHost(QObject):
         return self.view()
 
     def do_reveal(self, _args):
-        from .services import workspace
-        workspace.reveal(machine_pilot.PROGRAM)
+        self.bridge.reveal(machine_pilot.PROGRAM)
 
     def do_open(self, _args):
         self.places = self.following.ask("pair/open")["addresses"]

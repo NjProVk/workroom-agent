@@ -5,6 +5,10 @@
     <data folder>/extensions/<id>/block.css        optional
     <data folder>/extensions/<id>/locales/en.json  optional: the block's texts, one file per language
 
+An extension may offer several views of the same thing, named in its manifest ("views"): each has a
+script and styles of its own (<view>.js, <view>.css) that run after what they share, block.js and
+block.css. The user picks one in Settings -> Extensions, and only that one is loaded.
+
 A block runs in a sandboxed frame (extension.html) with no way to reach the app, the local
 socket or the network; it gets only the data its manifest asks for, and only once the user
 has switched it on in Settings -> Extensions. No Python of an extension ever runs.
@@ -29,6 +33,7 @@ SCOPES = {"session", "stats", "context", "tools", "changes", "messages", "server
 # What a block may ask the app to do for the open chat, when its manifest names it:
 # count the context again (estimate or with the server's tokenizer), or compact it now.
 ACTIONS = {"context_refresh", "context_exact", "compact"}
+VIEW = re.compile(r"[a-z0-9][a-z0-9-]{0,29}")
 LANGUAGE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 CODE_LIMIT, STYLE_LIMIT, MANIFEST_LIMIT = 512 * 1024, 256 * 1024, 32 * 1024
 TEXTS_LIMIT, TEXTS_FILES = 64 * 1024, 60
@@ -90,15 +95,20 @@ def read_manifest(path: Path) -> dict:
         height = int(data.get("height") or 160)
     except (TypeError, ValueError):
         raise ValueError("height must be a number of pixels") from None
-    if not (path / "block.js").is_file():
-        raise ValueError("block.js is missing")
-    if (path / "block.js").stat().st_size > CODE_LIMIT:
-        raise ValueError("block.js is larger than 512 KB")
-    style = path / "block.css"
-    if style.is_file() and style.stat().st_size > STYLE_LIMIT:
-        raise ValueError("block.css is larger than 256 KB")
+    views = data.get("views") or []
+    if not isinstance(views, list) or not all(isinstance(view, str) and VIEW.fullmatch(view) and view != "block" for view in views) \
+            or len(set(views)) != len(views) or len(views) == 1 or len(views) > 8:
+        raise ValueError("views must be a list of two to eight names in lowercase letters, digits and dashes")
+    for part in ["block", *views]:
+        script, style = path / f"{part}.js", path / f"{part}.css"
+        if not script.is_file():
+            raise ValueError(f"{script.name} is missing")
+        if script.stat().st_size > CODE_LIMIT:
+            raise ValueError(f"{script.name} is larger than 512 KB")
+        if style.is_file() and style.stat().st_size > STYLE_LIMIT:
+            raise ValueError(f"{style.name} is larger than 256 KB")
     return {"name": name[:80], "version": str(data.get("version") or "")[:20],
-            "description": str(data.get("description") or "")[:300], "places": places,
+            "description": str(data.get("description") or "")[:300], "places": places, "views": views,
             "data": sorted(set(scopes)), "actions": sorted(set(actions)), "height": max(40, min(1200, height)),
             "names": {key: str(value).strip()[:80] for key, value in names.items() if LANGUAGE.fullmatch(str(key)) and str(value).strip()},
             "descriptions": {key: str(value).strip()[:300] for key, value in descriptions.items()
@@ -131,19 +141,24 @@ def builtin_ids() -> list[str]:
     return sorted(path.name for path in BUILTIN.iterdir() if path.is_dir() and ID.fullmatch(path.name)) if BUILTIN.is_dir() else []
 
 
-def with_code(row: dict, path: Path) -> dict:
+def with_code(row: dict, path: Path, picked: str = "") -> dict:
+    """The block's script and styles; of several views the one the user picked, the first until then."""
+    names = ["block"]
+    if row["views"]:
+        row["view"] = picked if picked in row["views"] else row["views"][0]
+        names.append(row["view"])
     if row["enabled"]:
-        row["code"] = (path / "block.js").read_text(encoding="utf-8-sig", errors="replace")
-        style = path / "block.css"
-        row["css"] = style.read_text(encoding="utf-8-sig", errors="replace") if style.is_file() else ""
+        styles = [path / f"{name}.css" for name in names]
+        row["code"] = "\n".join((path / f"{name}.js").read_text(encoding="utf-8-sig", errors="replace") for name in names)
+        row["css"] = "\n".join(style.read_text(encoding="utf-8-sig", errors="replace") for style in styles if style.is_file())
     return row
 
 
-def list_extensions(directory: Path, enabled, builtin_off=()) -> list[dict]:
+def list_extensions(directory: Path, enabled, builtin_off=(), views=None) -> list[dict]:
     """The app's own extensions first (on unless switched off), then every folder in
     extensions/: valid ones with their manifest (and code, when switched on), broken ones with
-    what is wrong, so the settings page can say it."""
-    rows, builtins = [], builtin_ids()
+    what is wrong, so the settings page can say it. views: the view picked for each id."""
+    rows, builtins, views = [], builtin_ids(), views or {}
     for name in builtins:
         row = {"id": name, "builtin": True, "enabled": name not in set(builtin_off or [])}
         try:
@@ -152,7 +167,7 @@ def list_extensions(directory: Path, enabled, builtin_off=()) -> list[dict]:
             row["error"] = str(exc)
             rows.append(row)
             continue
-        rows.append(with_code(row, BUILTIN / name))
+        rows.append(with_code(row, BUILTIN / name, views.get(name, "")))
     root = folder_of(directory)
     if not root.is_dir():
         return rows
@@ -174,7 +189,7 @@ def list_extensions(directory: Path, enabled, builtin_off=()) -> list[dict]:
             row["error"] = str(exc)
             rows.append(row)
             continue
-        rows.append(with_code(row, path))
+        rows.append(with_code(row, path, views.get(path.name, "")))
     return rows
 
 
