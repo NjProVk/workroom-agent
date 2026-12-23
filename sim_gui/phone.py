@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlparse
 
 from PySide6.QtCore import QObject, Signal
 
-from . import task_queue
+from . import i18n, task_queue
 from .engine.subagent_questions import at_computer
 
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
@@ -322,7 +322,7 @@ class PhoneServer(QObject):
         language = self.values.get("language") or "en"
         if name == "state" and not post:
             return 200, {"paired": device is not None, "view_only": bool(self.values.get("phone_view_only")), "language": language,
-                         "rtl": language in {"ar", "ur"}, "texts": self.texts(), "device": (device or {}).get("name") or ""}, ""
+                         "rtl": i18n.direction(language) == "rtl", "texts": self.texts(), "device": (device or {}).get("name") or ""}, ""
         if name == "pair" and post:
             return self.pair(payload)
         if device is None:

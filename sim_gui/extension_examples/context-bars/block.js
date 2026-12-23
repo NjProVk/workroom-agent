@@ -39,7 +39,8 @@ Workroom.onData((data) => {
   const limit = context.limit || context.used || 1;
   const head = document.createElement("div");
   head.className = "head";
-  head.textContent = `${Math.round((100 * context.used) / limit)}% · ${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(limit)}`;
+  head.textContent = `${Math.round((100 * context.used) / limit)}% · ` +
+    Workroom.ltr(`${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(limit)}`);
   root.append(head);
   for (const part of context.parts) root.append(line(part.key, part.tokens, limit));
   if (context.buffer) root.append(line("buffer", context.buffer, limit));

@@ -97,10 +97,116 @@ textarea,
 select {
   font: inherit;
 }
-/* What an empty field asks for: the page's own grey, which reads by day and by night; a browser's is one for both. */
+/* What is typed reads by its own first letters, in a page of either direction; an empty field waits
+   where the page's lines begin. `:where`: any screen may say otherwise for a field of its own. */
+:where(input, textarea) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+:is(input, textarea)[dir="auto"]:placeholder-shown {
+  direction: inherit;
+}
+/* A number has no letters to go by: it stands across from its arrows, as the page has it. */
+:where(input[type="number"]) {
+  text-align: -webkit-match-parent;
+}
+/* Read from left to right in any language: a block of code, what a terminal says, changes in files. */
+pre,
+.code-copy-wrap,
+.term-out,
+.term-input {
+  direction: ltr;
+  text-align: start;
+  --way: 1;
+}
+/* A command, a key, a number with a sign in a line of the page: in its own order, at the place the
+   page gives it. No `direction` here: an element's margins and insets would change sides with it. */
+code,
+kbd,
+samp,
+.added,
+.removed,
+.diff-count {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
+/* A name, or words that are not the interface's own (a chat's title, a file, a model, what the agent
+   wrote): in its own order, at the place the page gives it, and a long one is cut at its end, not at
+   its beginning. A line of several parts ("atlas · today") goes as the page does and is not here. */
+.brand > span,
+.session-row strong,
+.session-row small,
+.session-topline h1,
+.surface-tab span,
+#header-project,
+#details-caption,
+.composer-project > span:nth-child(2),
+.model-button > span:first-child,
+.menu-item > span,
+.menu-item small,
+.command-picker button > :is(span, small),
+.inline-select-trigger,
+.inline-select-menu button,
+.search-result strong,
+.search-snippet,
+.theme-name strong,
+.tool-name,
+.tool-description,
+.file-row .filename,
+.changes-page-file .filename b,
+.agent-chip > span,
+.image-chip > span,
+.media-viewer-name,
+.workspace-name :is(strong, small),
+.folder-row :is(strong, small),
+.import-row strong,
+.trash-title strong,
+.queue-main strong,
+.board-card strong,
+.library-main strong,
+.library-error,
+.split-title strong,
+.prompt-card-body strong,
+.mode-menu .mode-prompts small,
+.mcp-tool-row small,
+.rule-row small,
+.background-what strong,
+.goal-text strong,
+.todo-now,
+.todo-item > span,
+.stats-name,
+.stats-turn-title,
+.scheme-block-head strong,
+.scheme-helper-name,
+.scheme-run > span,
+.scheme-live .open > span,
+.program-badge .name,
+.server-program-use,
+td.pp-company,
+.wi-other span,
+.facts-what,
+.question-facts dd,
+.question-body > p,
+.question-option span,
+.locks-table td:not(:last-child),
+.secret-found small {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
+/* The icons that point along the line (icons.js) turn with it. */
+[dir="rtl"] .along {
+  scale: var(--way) 1;
+}
+.icon-preview .along {
+  scale: none;
+}
+/* What an empty field asks for: the page's own grey, which reads by day and by night; a browser's is one for both.
+   By its own letters too: an address stands where it will be typed. */
 ::placeholder {
   color: var(--subtle);
   opacity: 1;
+  unicode-bidi: plaintext;
+  text-align: start;
 }
 /* Check boxes and radio buttons wear the app's colour wherever they are (a switch draws its own). */
 input[type="checkbox"],
@@ -2670,7 +2776,7 @@ summary::-webkit-details-marker {
   padding: 8px 12px;
   /* The same size of type as the fields beside it. */
   font-size: calc(12px * var(--text-scale, 1));
-  text-align: start;
+  text-align: -webkit-match-parent;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--card);
@@ -2684,7 +2790,7 @@ summary::-webkit-details-marker {
   margin-inline: 10px 3px;
   border-inline-end: 1px solid currentColor;
   border-bottom: 1px solid currentColor;
-  transform: rotate(45deg);
+  transform: rotate(calc(45deg * var(--way)));
 }
 .inline-select-menu {
   position: fixed;
@@ -2700,7 +2806,7 @@ summary::-webkit-details-marker {
   display: block;
   width: 100%;
   padding: 8px 10px;
-  text-align: start;
+  text-align: -webkit-match-parent;
   border-radius: 4px;
   /* The size of the field it opens from, not the page's larger text. */
   font-size: calc(12px * var(--text-scale, 1));
@@ -4981,11 +5087,11 @@ textarea.tall.prose {
   margin-inline-start: auto;
   border-inline-end: 1.5px solid var(--muted);
   border-bottom: 1.5px solid var(--muted);
-  transform: rotate(-45deg);
+  transform: rotate(calc(-45deg * var(--way)));
   transition: transform 0.15s;
 }
 .settings-disclosure[open] > summary::after {
-  transform: rotate(45deg);
+  transform: rotate(calc(45deg * var(--way)));
 }
 .settings-disclosure > summary {
   list-style: none;
@@ -7803,11 +7909,11 @@ mark,
   height: 6px;
   border-inline-end: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
+  transform: rotate(calc(-45deg * var(--way)));
   transition: transform 0.12s;
 }
 .server-more[open] > summary::before {
-  transform: rotate(45deg);
+  transform: rotate(calc(45deg * var(--way)));
 }
 .server-more > summary:hover {
   color: var(--ink);
@@ -9609,20 +9715,36 @@ a.path-link:hover {
 #terminal-open[hidden] {
   display: none;
 }
-/* Text written right to left (Arabic, Urdu, Hebrew) reads that way in any interface language:
-   each paragraph takes its direction from its own first letters. */
+/* Text written right to left (Arabic, Urdu, Hebrew) reads that way in any interface language, and
+   other text from left to right in an Arabic one: a paragraph goes by its own letters (Way.of in
+   way.js gives it its `dir`; without one, by the first of them). */
 .message-text,
-.markdown p,
-.markdown li,
-.markdown blockquote,
-.markdown h1,
-.markdown h2,
-.markdown h3,
-.markdown h4,
-.markdown td,
-.markdown th {
+.question-body,
+.markdown :is(p, h1, h2, h3, h4, h5, h6):not([dir]) {
   unicode-bidi: plaintext;
   text-align: start;
+}
+/* A whole with a direction of its own begins at its own side, whatever it lies in. */
+.markdown [dir] {
+  text-align: start;
+}
+.message-text {
+  display: block;
+}
+/* The app's own mark on it ("Goal") says nothing of which way its words go. */
+.message-text > .automatic-label {
+  unicode-bidi: isolate;
+}
+/* In a list or a table each line reads by its own letters too, and stands by its bullet or in its
+   column, on the side the whole begins. */
+.markdown :is(li, td, th):not([dir]) {
+  unicode-bidi: plaintext;
+}
+.markdown :is(li, td, th),
+.markdown :is(td, th)[dir],
+.markdown :is(li, blockquote) > p,
+.markdown :is(li, blockquote) > p[dir] {
+  text-align: -webkit-match-parent;
 }
 /* A Markdown table's own alignment (|---:|) wins over the start of the line. */
 .markdown td[align="right"],
@@ -10037,6 +10159,7 @@ body.scheme-resizing iframe {
 /* A link's words, over every line, with the canvas's colour around the letters: in the colour of
    text, not of the line (grey words on a grey line were hard to read), and as large as the text. */
 .scheme-link-label text {
+  unicode-bidi: plaintext;
   fill: var(--ink);
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 500;
@@ -10181,11 +10304,12 @@ body.scheme-linking * {
   border-radius: 50%;
   background: var(--card);
 }
+/* The lines go from the right side of a block to the left one of the next in any language: the canvas is not turned. */
 .scheme-port.in {
-  inset-inline-start: -8px;
+  left: -8px;
 }
 .scheme-port.out {
-  inset-inline-end: -8px;
+  right: -8px;
   cursor: pointer;
   border-color: var(--accent);
   transition: transform 0.12s ease, background 0.12s ease;

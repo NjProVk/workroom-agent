@@ -113,7 +113,7 @@ window.SchemeProgram = (function schemeProgram() {
     function chips(block) {
       if (!on()) return "";
       const part = partOf(block), rules = view.rules, wrong = wrongLines(block);
-      const short = (rows) => rows[0] + (rows.length > 1 ? ` +${rows.length - 1}` : "");
+      const short = (rows) => rows[0] + (rows.length > 1 ? ` ${Way.ltr("+" + (rows.length - 1))}` : "");
       const targets = part.targets === null ? t("bountyChipAll") : part.targets.length ? short(part.targets) : t("bountyChipNone");
       const places = [...(part.here && rules.here ? [t("bountyHereShort")] : []), ...(part.machines ? part.machines.map(nameOf) : rules.machines)];
       const chip = (glyph, text, all, bad) => `<span class="scheme-part${bad ? " wrong" : ""}" title="${escape(bad ? all + ": " + t("bountyPartGone") : all)}">${icon(bad ? "alert" : glyph)}<bdi>${escape(text)}</bdi></span>`;
@@ -200,7 +200,7 @@ window.SchemeProgram = (function schemeProgram() {
       const count = going ? (rounds ? words("bountyRoundOf", { number: run.loop.round, rounds }) : words("schemeLoopRound", { number: run.loop.round }))
         : rounds ? words("schemeLoopLimit", { rounds: plural("schemeRoundsCount", rounds) }) : t("schemeLoopTitle");
       const ends = [...(loop.repeated ? [t("schemeLoopEnd_repeated")] : []), ...(loop.quiet ? [words("schemeLoopEnd_quiet", { limit: loop.quiet })] : []),
-        ...(loop.minutes ? [words("schemeLoopEnd_minutes", { limit: loop.minutes })] : []), ...(loop.cost ? ["$" + loop.cost] : [])];
+        ...(loop.minutes ? [words("schemeLoopEnd_minutes", { limit: loop.minutes })] : []), ...(loop.cost ? [Way.ltr("$" + loop.cost)] : [])];
       return { count, going: !!going, ends: ends.length ? words("schemeLoopEnds", { ends: listed(ends) }) : "" };
     }
     // The round the run is at and what it brought, at the head of the loop's form.

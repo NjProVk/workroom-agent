@@ -177,12 +177,12 @@ window.OwnModel = (function ownModel() {
       if (trial?.state === "done") return works(job, trial, name, engine);
       if (trial?.state === "failed") return failed(job, name, engine, trial.result, trial);
       if (job.state === "failed") return failed(job, name, engine, job.error, null);
-      const where = [engine, parent(job.folders.models)].join(" · ");
+      const where = Way.dots(engine, parent(job.folders.models));
       if (job.state === "ready" && !trial && job.only !== "engine") {
         // Finished before the app was closed: its server started with the app, or its files wait.
         if (["starting", "ready"].includes(job.server)) {
           const on = job.server === "ready";
-          return `<div class="own-card" data-own>${head(escape(on ? put("ownWorks", { name }) : name), `${engine} · ${job.url}`, "zap")}<div class="own-foot"><span>${on ? "" : spinner} ${escape(t("launchState_" + job.server))}</span>` +
+          return `<div class="own-card" data-own>${head(escape(on ? put("ownWorks", { name }) : name), Way.dots(engine, job.url), "zap")}<div class="own-foot"><span>${on ? "" : spinner} ${escape(t("launchState_" + job.server))}</span>` +
             `${button("own-forget", t("ownChooseOther"))}</div></div>`;
         }
         return `<div class="own-card" data-own>${head(escape(name), where)}<div class="own-foot"><span><strong>${escape(t("ownFilesHere"))}</strong></span>` +
@@ -212,7 +212,7 @@ window.OwnModel = (function ownModel() {
     }
     function works(job, trial, name, engine) {
       const result = trial.result;
-      return `<div class="own-card" data-own>${head(escape(put("ownWorks", { name })) + tag(t("ownReady"), "check"), `${engine} · ${job.url}`, "zap")}<ul class="own-steps">` +
+      return `<div class="own-card" data-own>${head(escape(put("ownWorks", { name })) + tag(t("ownReady"), "check"), Way.dots(engine, job.url), "zap")}<ul class="own-steps">` +
         step("done", t("ownAnswers")) +
         (result.tool ? step("done", t("ownCallsTools")) : `<li class="bad">${icon("alert")}<span>${escape(t("ownErr_no_tool"))}</span><span></span></li>`) +
         (result.speed ? step("done", t("ownSpeed"), put("ownTokensSecond", { count: number(result.speed < 10 ? result.speed : Math.round(result.speed)) })) : "") +
@@ -246,7 +246,7 @@ window.OwnModel = (function ownModel() {
       if (error.key === "crowded") acts.push(button("own-launch-force", t("ownAnyway")));
       acts.push(button(trial ? "own-forget" : "own-aside", t("ownChooseOther")));
       const said = error.line || (trial ? "" : error.detail);
-      return `<div class="own-card" data-own>${head(escape(put(job.engine.program ? "ownFailedModel" : "ownFailedEngine", { name })), [engine, parent(job.folders.models)].join(" · "))}` +
+      return `<div class="own-card" data-own>${head(escape(put(job.engine.program ? "ownFailedModel" : "ownFailedEngine", { name })), Way.dots(engine, parent(job.folders.models)))}` +
         `<div class="own-note" role="alert">${icon("alert")}<div><strong>${escape(t("ownFailTitle_" + (broken ? "build" : trial ? (["memory", "crowded"].includes(error.key) ? "memory" : "start") : "load")))}</strong><p>${escape(text)}</p></div></div>` +
         `<div class="own-buttons">${acts.join("")}</div>` +
         (said ? `<details class="own-said"${view.words ? " open" : ""}><summary>${escape(t("ownEngineSaid"))}</summary><pre>${escape(said)}</pre></details>` : "") + `</div>`;
@@ -502,7 +502,7 @@ window.OwnModel = (function ownModel() {
           : button("own-use", t("ownGoBack"), "", "", `data-key="${escape(item.folder)}"`);
         return line(escape(name) + (item.used ? running : ""), `${buildName(item.build)} · ${size(item.size)}`, acts + (item.used ? "" : bin("own-remove-engine", item.folder, name, item.servers)));
       }).join("");
-      const modelRows = models.map((item) => line(escape(item.label) + (item.used ? running : ""), [item.vision && t("ownSees"), size(item.size), item.where].filter(Boolean).join(" · "),
+      const modelRows = models.map((item) => line(escape(item.label) + (item.used ? running : ""), Way.dots(item.vision && t("ownSees"), size(item.size), item.where),
         shelf.going === item.value + (item.ollama || "") ? spinner :
         // Ollama's models lie in files without names, and start by their own server in the list above.
         (item.used || item.ollama ? "" : button("own-run", t("launchStart"), "zap", "", `data-key="${escape(item.value)}" data-vision="${escape(item.vision || "")}" data-table="${escape(item.table || "")}"`)) +

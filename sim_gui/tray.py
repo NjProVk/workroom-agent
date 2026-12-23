@@ -16,6 +16,8 @@ from PySide6.QtCore import QByteArray, QObject, QRectF, QTimer, QUrl, Qt
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QMessageBox, QSystemTrayIcon
 
+from . import i18n
+
 
 def logo_icon(svg: str, fallback: QIcon) -> QIcon:
     """The user's logo (Settings -> Icons) as the window, taskbar and tray icon."""
@@ -64,6 +66,7 @@ class Tray(QObject):
         return logo_icon(self.settings.values.get("app_logo") or "", self.base_icon)
 
     def apply(self):
+        i18n.turn_windows(self.settings.values.get("language"))
         logo = self.settings.values.get("app_logo") or ""
         if logo != self.logo:
             self.logo = logo

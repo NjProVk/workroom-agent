@@ -267,7 +267,7 @@ window.ChatAids = (function chatAids() {
           const over = event.target.closest?.(".surface-tab");
           if (!over || over === dragged) return;
           const rect = over.getBoundingClientRect();
-          const after = event.clientX > rect.left + rect.width / 2;
+          const after = (event.clientX > rect.left + rect.width / 2) !== Way.rtl();
           zone.insertBefore(dragged, after ? over.nextSibling : over);
         });
         zone.addEventListener("drop", (event) => {

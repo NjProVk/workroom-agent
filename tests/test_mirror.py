@@ -17,7 +17,7 @@ KEPT = [
     (r"\.frame-handle\..*", ".*", "the edges of a window by the compass: the pointer drags that very edge"),
     (r'\.markdown t[dh]\[align="(left|right)"\].*', "text-align", "the side the author of the table asked for"),
     (r"\.changes-page-file \.file-dir|\.term-cwd", "direction", "a path cut at its start: its end is what tells two apart"),
-    (r"\.(bounty|bounty-notice|program-card|devices|fd-\w+)\b.*(code|textarea|pre).*", "direction", "code and addresses are read from left to right"),
+    (r"\.scheme-port\.(in|out)", "left|right", "a scheme's canvas is not turned: where its blocks lie is the person's own"),
     (r"\.setup-swatch\.\w+", "background", "a slanted sample of two colours, with no side of its own"),
     (r"\.tl-span\.stopped::after", "background", "slanted stripes, with no side of their own"),
 ]
@@ -68,7 +68,7 @@ def one_sided(name, value):
         return bool(turned or re.search(r"gradient\(\s*to [^,]*(left|right)", value) or re.search(r"(^|\s)(left|right)(\s|$|/)", re.sub(r"\(.*\)", "", value)))
     if name in {"object-position", "transform-origin"}:
         return bool(re.search(r"left|right", value))
-    return name == "direction"
+    return name == "direction" and value == "rtl"  # what is read from left to right in any language may say so
 
 
 def test_a_side_is_said_as_the_start_or_the_end_of_the_line():
@@ -105,3 +105,63 @@ def test_the_check_of_sides_sees_a_side():
             ("box-shadow", "0 14px 32px rgba(15, 23, 42, 0.18)"), ("box-shadow", "inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, black 12%), 0 1px 2px red"), ("background", "linear-gradient(var(--line), red)"),
             ("background", "linear-gradient(180deg, red, blue)"), ("background", "linear-gradient(calc(90deg * var(--way)), red, blue)")]
     assert not [row for row in fine if one_sided(*row)]
+
+
+def test_arabic_and_urdu_are_the_languages_read_from_right_to_left():
+    from sim_gui import i18n
+    assert {code for code in i18n.names() if i18n.direction(code) == "rtl"} == {"ar", "ur"}
+    assert i18n.direction(None) == i18n.direction("he-nowhere") == "ltr"
+
+
+def test_the_first_paint_has_the_language_and_its_direction():
+    """Else an Arabic reader would see the window drawn from left to right and turned round a moment later."""
+    import threading
+    import urllib.request
+    from sim_gui.web_host import PageServer, static_handler
+    for language, said in (("ar", b'<html lang="ar" dir="rtl" data-theme="dark"'), ("de", b'<html lang="de" dir="ltr" data-theme="dark"')):
+        server = PageServer(("127.0.0.1", 0), static_handler(GUI / "frontend", "dark", b"", language=language))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/index.html", timeout=5) as answer:
+                assert said in answer.read()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_an_arrow_between_arabic_words_points_where_they_go():
+    """"Settings → Agent" is read from right to left there: the arrow turns too (between names in Latin letters it does not)."""
+    import json
+    letter, found = "[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]", []
+
+    def texts(node, path=""):
+        if isinstance(node, str):
+            yield path, node
+        for key, value in node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ():
+            yield from texts(value, f"{path}.{key}")
+    for code in ("ar", "ur"):
+        for path, text in texts(json.loads((GUI / "frontend" / "locales" / f"{code}.json").read_text(encoding="utf-8"))):
+            if re.search(rf"{letter}[\W\d_]*→|→[\W\d_]*{letter}", text):
+                found.append(f"{code}{path}: {text[max(0, text.index('→') - 30):text.index('→') + 30]}")
+    assert not found, "\n".join(found)
+
+
+def test_the_trays_menu_and_the_apps_own_questions_turn_with_the_language(tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from sim_gui.app import app_icon
+    from sim_gui.tray import Tray
+    from test_qt_bridge import bridge_with_chat
+    right, left = Qt.LayoutDirection.RightToLeft, Qt.LayoutDirection.LeftToRight
+    _app, bridge, _session = bridge_with_chat(tmp_path, {"language": "ar"})
+    try:
+        tray = Tray(bridge, lambda: None, lambda: None, lambda: False, app_icon())
+        tray.build()
+        assert (tray.menu.layoutDirection(), QApplication.layoutDirection()) == (right, right)
+        for language, way in (("de", left), ("ur", right), ("en", left)):
+            bridge.settings.save({"language": language})
+            tray.changed('{"type": "settings"}')
+            assert (tray.menu.layoutDirection(), QApplication.layoutDirection()) == (way, way), language
+    finally:
+        QApplication.setLayoutDirection(left)
+        bridge.close()

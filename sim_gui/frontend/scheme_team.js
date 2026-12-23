@@ -11,7 +11,7 @@ window.SchemeTeam = (function schemeTeam() {
     const { t, escape, icon, field, select, check, modes, uid } = host;
 
     function fresh(count) {
-      return { id: uid(), name: `${t("schemeHelper")} ${count + 1}`, kind: "subagent", when: "", prompt: "", tools: "all",
+      return { id: uid(), name: `${t.plain("schemeHelper")} ${count + 1}`, kind: "subagent", when: "", prompt: "", tools: "all",
         tool_list: [], mcp: false, mcp_servers: [], permission_mode: "", max_parallel: 1, profile: "", model: "",
         reasoning: "", subagents: false };
     }
@@ -78,7 +78,7 @@ window.SchemeTeam = (function schemeTeam() {
         const chosen = selected === `${block.id}/${helper.id}`;
         return `<div class="scheme-helper${chosen ? " selected" : ""}" data-helper="${escape(block.id + "/" + helper.id)}">` +
           `<span class="scheme-kind ${escape(helper.kind)}">${escape(t("schemeHelperKind_" + helper.kind))}</span>` +
-          `<span class="scheme-helper-name">${escape(helper.name)}${helper.max_parallel > 1 ? ` ×${helper.max_parallel}` : ""}</span>` +
+          `<span class="scheme-helper-name">${escape(helper.name)}${helper.max_parallel > 1 ? ` ${Way.ltr("×" + helper.max_parallel)}` : ""}</span>` +
           `<span class="scheme-instances">${instances(block, helper, run)}</span></div>`;
       }).join("");
       return runPart(block, run) + `<div class="scheme-helpers">${rows}` +
@@ -105,7 +105,7 @@ window.SchemeTeam = (function schemeTeam() {
         ? field(t("schemeHelperModelName"), `<input data-scheme-field="helper.model" value="${escape(helper.model)}" spellcheck="false" placeholder="${escape(t("schemeHelperModelSame"))}">`)
         : field(t("schemeHelperProfile"), select("helper.profile", [["", t("schemeHelperAsBlock")], ...(data.profiles || []).map((row) => [row.id, row.name])], helper.profile)) +
           field(t("schemeHelperModelName"), `<input data-scheme-field="helper.model" value="${escape(helper.model)}" spellcheck="false">`);
-      return `<h3>${escape(t("schemeHelper"))}</h3><p class="scheme-link-title">${escape(block.name)} → ${escape(helper.name)}</p>` +
+      return `<h3>${escape(t("schemeHelper"))}</h3><p class="scheme-link-title">${escape(Way.along(block.name, helper.name))}</p>` +
         field(t("channelName"), `<input data-scheme-field="helper.name" value="${escape(helper.name)}" maxlength="40">`) +
         field(t("schemeHelperKind"), select("helper.kind", KINDS.map((kind) => [kind, t("schemeHelperKind_" + kind)]), helper.kind), t("schemeHelperKindHelp_" + helper.kind)) +
         field(t("schemeHelperWhen"), `<input data-scheme-field="helper.when" value="${escape(helper.when)}" maxlength="300" placeholder="${escape(t("schemeHelperWhenPlaceholder"))}">`, t("schemeHelperWhenHelp")) +

@@ -45,7 +45,7 @@ window.ProgramImport = { create(host) {
     const watch = found.watch.length ? `<div class="bounty-watch"><strong>${icon("alert")}${escape(t("bountyTakeWatch"))}</strong><small>${escape(t("bountyTakeWatchHelp"))}</small>` +
       `<ul class="bounty-found" tabindex="0">${found.watch.map((row) => `<li><bdi>${escape(row.text)}</bdi><small>${escape(t("bountyTakeWhy_" + row.why))}</small></li>`).join("")}</ul></div>` : "";
     return `<h4 id="bounty-take-found" tabindex="-1">${escape(fresh ? (found.name ? `${t("bountyTakeNew")} · ${found.name}` : t("bountyTakeNew")) : t("bountyTakeNothing"))}</h4>` + (found.doubt ? `<p class="notice-block" role="status">${escape(t("bountyTakeDoubt"))}</p>` : "") + watch + lines("bountyTargetsCount", found.targets) + lines("bountyExclusionsCount", found.exclusions) +
-      (closed ? `<div class="bounty-closed">${closed}${found.closed.length > SHOWN ? `<p>… +${found.closed.length - SHOWN}</p>` : ""}</div>` : "") + said + left +
+      (closed ? `<div class="bounty-closed">${closed}${found.closed.length > SHOWN ? `<p>… ${Way.ltr("+" + (found.closed.length - SHOWN))}</p>` : ""}</div>` : "") + said + left +
       `<div class="channel-actions"><button class="btn primary" data-action="bounty-take-add"${fresh || found.words.length ? "" : " disabled"}>${escape(t("bountyTakeAdd"))}</button><button class="btn" data-action="bounty-take-back">${escape(t("bountyTakeBack"))}</button></div>`;
   }
   function add(draft) {

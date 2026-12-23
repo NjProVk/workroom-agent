@@ -123,7 +123,7 @@ window.Transcript = (() => {
       "const fill=(root)=>root.querySelectorAll('[data-icon]').forEach((node)=>{const svg=icons[node.dataset.icon];if(svg&&!node.firstElementChild)node.innerHTML=svg;});" +
       "fill(document);new MutationObserver(()=>fill(document)).observe(document.body,{childList:true,subtree:true});})()<\/script>";
     return `<!doctype html><html><head><meta charset='utf-8'><style>:root{${theme};color-scheme:${root.colorScheme || "normal"}}` +
-      `${VISUAL_STYLE}${document.documentElement.dataset.motion ? "*,*::before,*::after{animation:none!important;transition:none!important}" : ""}</style>${VISUAL_HEAD}</head><body>${code}${hydrate}${after}</body></html>`;
+      `${VISUAL_STYLE}${document.documentElement.dataset.motion ? "*,*::before,*::after{animation:none!important;transition:none!important}" : ""}</style>${VISUAL_HEAD}</head><body dir="auto">${code}${hydrate}${after}</body></html>`;
   }
 
   function previewKind(code) {
@@ -152,7 +152,7 @@ window.Transcript = (() => {
     const { icon, escape, t, markdown, rpc, error } = options;
     // Numbers and sizes as the interface's language writes them (31 000, 60,5 KB in Russian).
     const number = (value, digits = 0) => Number(value).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: digits });
-    const size = (bytes) => bytes < 1024 ? `${number(bytes)} ${t("unitB")}` : `${number(bytes / 1024, 1)} ${t("unitKB")}`;
+    const size = (bytes) => Way.ltr(bytes < 1024 ? `${number(bytes)} ${t("unitB")}` : `${number(bytes / 1024, 1)} ${t("unitKB")}`);
     if (options.fillPrompt) fillPrompt = options.fillPrompt;
 
     function frameSource(kind, text) {
@@ -254,8 +254,8 @@ window.Transcript = (() => {
     function timeMarkup(started, ended) {
       const time = options.callTime ? options.callTime(started, ended) : null;
       if (!time) return "";
-      return `<span class="tool-time" dir="ltr" title="${escape(time.title)}"><span>${escape(time.from)}</span>` +
-        (ended ? `<span class="tool-to"> → ${escape(time.to)}</span><span> · ${escape(time.took)}</span>`
+      return `<span class="tool-time" title="${escape(time.title)}"><span>${escape(time.from)}</span>` +
+        (ended ? `<span class="tool-to"> ${Way.arrow()} ${escape(time.to)}</span><span> · ${escape(time.took)}</span>`
           : `<span class="since" data-since="${Number(started)}"></span>`) + `</span>`;
     }
 
@@ -596,11 +596,11 @@ window.Transcript = (() => {
         // What a security program did not let through, with what the user may do about it.
         markup(node, options.refusals(block, context) ?? escape(block.text || ""));
       } else {
-        let label = block.key ? t(block.key) : block.text || "";
+        let label = block.key ? t(block.key) : Way.text(block.text || "");
         // Numbers the words take: how long a waiting request waits, which try it is.
         if (block.params?.until_at && options.moment) label = label.replaceAll("{until}", options.moment(block.params.until_at));
         if (block.key) for (const [name, value] of Object.entries(block.params || {})) label = label.replaceAll(`{${name}}`, typeof value === "number" && value >= 10000 && options.number ? options.number(value) : String(value));
-        const text = label + (block.key && block.detail ? " — " + block.detail : "");
+        const text = label + (block.key && block.detail ? " — " + Way.apart(block.detail) : "");
         if (/^lock[A-Z]|^secrets[A-Z]/.test(block.key || "")) {
           // About a closed file or a hidden secret (Settings -> Locks): the same sign as in the panels.
           node.classList.add("lock-notice");
@@ -637,23 +637,21 @@ window.Transcript = (() => {
     function compactDescription(args) {
       const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "en");
       const how = t(args.trigger === "manual" ? "compactManual" : "compactAuto");
-      return args.before ? `${how} · ${number(args.before)}${args.limit ? " / " + number(args.limit) : ""}` : how;
+      return args.before ? `${how} · ${Way.ltr(number(args.before) + (args.limit ? " / " + number(args.limit) : ""))}` : how;
     }
     /* What a subagent was given: its model, tools, whether it knows the skills, and its limits. */
     function setupDescription(args) {
       const number = (value) => Number(value || 0).toLocaleString(document.documentElement.lang || "en");
-      return [
-        args.model,
+      return Way.dots(args.model,
         options.plural("toolsAvailable", Number(args.tools || 0)),
         t(args.skills ? "setupSkillsYes" : "setupSkillsNo"),
         `${t("setupTurns")}: ${Number(args.turns) ? number(args.turns) : "∞"}`,
-        args.context ? `${t("setupContext")}: ${number(args.context)}` : "",
-      ].filter(Boolean).join(" · ");
+        args.context ? `${t("setupContext")}: ${number(args.context)}` : "");
     }
     /* A subagent's question or approval and who settled it. */
     function questionDescription(args) {
       const kind = t(args.kind === "approval" ? "parentApproval" : "parentQuestion");
-      return [args.agent, kind, t("parentOutcome_" + (args.outcome || "answered"))].filter(Boolean).join(" · ");
+      return Way.dots(args.agent, kind, t("parentOutcome_" + (args.outcome || "answered")));
     }
 
     function toolCount(count) {

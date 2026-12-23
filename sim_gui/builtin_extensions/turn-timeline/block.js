@@ -15,7 +15,9 @@
   const view = { turns: [], selected: null, zoom: 1, status: "", tip: null };
   // The texts are in locales/<language>.json; the app hands the block the reader's language.
   const text = (key) => Workroom.t(key);
-  const fill = (key, values) => Object.entries(values).reduce((line, [name, value]) => line.replace("{" + name + "}", value), text(key));
+  const fill = (key, values) => Workroom.t(key, values);
+  // Time goes the way the page is read: from right to left in Arabic and Urdu.
+  const rtl = () => Workroom.direction === "rtl";
   const number = (value, digits = 0) => {
     try {
       return new Intl.NumberFormat(Workroom.language, { maximumFractionDigits: digits }).format(value);
@@ -258,7 +260,7 @@
     const axis = node("div", "tl-axis");
     for (let at = 0; at <= whole + 0.0001; at += step) {
       const tick = node("span", "tl-tick", offset(at));
-      tick.style.left = at * scale + "px";
+      tick.style.insetInlineStart = at * scale + "px";
       axis.append(tick);
     }
     plot.append(axis);
@@ -276,14 +278,14 @@
       track.style.height = height + "px";
       for (let at = step; at < whole; at += step) {
         const line = node("i", "tl-grid");
-        line.style.left = at * scale + "px";
+        line.style.insetInlineStart = at * scale + "px";
         track.append(line);
       }
       for (const [span, row] of placed) {
-        const left = (span.start - start) * scale;
+        const from = (span.start - start) * scale;
         const size = Math.max(3, (spanEnd(span, turn) - span.start) * scale);
         const bar = node("div", "tl-span k-" + span.kind + (span.end ? "" : " open") + (span.stopped ? " stopped" : "") + (span.failed ? " failed" : ""));
-        bar.style.left = left + "px";
+        bar.style.insetInlineStart = from + "px";
         bar.style.width = size + "px";
         bar.style.top = 6 + row * (ROW + ROW_GAP) + "px";
         const caption = span.label || text(span.kind);
@@ -297,7 +299,7 @@
     }
     if (!turn.ended) {
       const line = node("i", "tl-now");
-      line.style.left = (now() - start) * scale + "px";
+      line.style.insetInlineStart = (now() - start) * scale + "px";
       plot.append(line);
     }
     scroller.append(plot);
@@ -305,12 +307,14 @@
     scroller.addEventListener("wheel", (event) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
-      const rect = scroller.getBoundingClientRect();
-      const at = (scroller.scrollLeft + event.clientX - rect.left) / (width || 1);
+      const rect = scroller.getBoundingClientRect(), way = rtl() ? -1 : 1;
+      // How far the pointer is from where the time begins; from right to left scrollLeft is below zero.
+      const from = way > 0 ? event.clientX - rect.left : rect.right - event.clientX;
+      const at = (way * scroller.scrollLeft + from) / (width || 1);
       view.zoom = Math.min(64, Math.max(1, view.zoom * (event.deltaY < 0 ? 1.25 : 0.8)));
       render();
       const next = root.querySelector(".tl-scroll");
-      if (next) next.scrollLeft = at * available * view.zoom - (event.clientX - rect.left);
+      if (next) next.scrollLeft = way * (at * available * view.zoom - from);
     }, { passive: false });
     if (view.scroll !== undefined && view.scrollTurn === turn.id) requestAnimationFrame(() => { scroller.scrollLeft = view.scroll; });
     scroller.addEventListener("scroll", () => { view.scroll = scroller.scrollLeft; view.scrollTurn = turn.id; });
@@ -343,7 +347,7 @@
     const box = view.tip;
     if (box.hidden) return;
     const width = box.offsetWidth, height = box.offsetHeight;
-    const x = Math.min(window.innerWidth - width - 8, event.clientX + 14);
+    const x = rtl() ? event.clientX - width - 14 : Math.min(window.innerWidth - width - 8, event.clientX + 14);
     const y = event.clientY + 16 + height > window.innerHeight ? event.clientY - height - 10 : event.clientY + 16;
     box.style.left = Math.max(8, x) + "px";
     box.style.top = Math.max(8, y) + "px";

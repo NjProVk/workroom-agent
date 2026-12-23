@@ -25,7 +25,6 @@
 .devices-back { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 2px 0; margin-block-end: 8px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
 .devices-back svg { width: 14px; height: 14px; }
 .devices-back:hover { color: var(--ink); }
-:is([dir="rtl"], :dir(rtl)) .devices-back svg { transform: scaleX(-1); }
 .devices-title { margin: 0 0 14px; min-width: 0; font-size: calc(16px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .devices-title:focus { outline: none; }
 .devices-title-row { display: flex; align-items: center; gap: 12px; margin-block-end: 18px; }

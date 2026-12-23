@@ -123,7 +123,7 @@ def test_markdown_export_says_who_speaks_and_keeps_tool_output_inside_its_fence(
 
 def test_html_export_escapes_everything_and_renders_markdown_offline():
     page = export.to_html(sample(), LABELS, "en")
-    assert page.startswith("<!doctype html>") and '<html lang="en">' in page
+    assert page.startswith("<!doctype html>") and '<html lang="en" dir="ltr">' in page
     assert "<title>Fix &lt;parser&gt;</title>" in page and "&lt;script&gt;" in page
     assert '<section class="msg user">' in page and '<section class="msg steering">' in page and '<section class="msg automatic">' in page
     assert '<div class="md text">**Fixed** the `parser`.</div>' in page  # raw until the bundled renderer runs

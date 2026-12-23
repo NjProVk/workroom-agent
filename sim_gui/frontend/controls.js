@@ -70,12 +70,12 @@ window.DesktopControls = (function desktopControls() {
     async function trashDialog(view = null) {
       trashView = view || await rpc("trash");
       const chats = trashView.chats.map(row =>
-        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(basename(row.project))} · ${escape(t("trashDeleted"))} ${escape(inlineDate(row.deleted))} · ${escape(plural("messagesCount", row.messages))}</small></span>` +
+        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(Way.dots(basename(row.project), `${t("trashDeleted")} ${inlineDate(row.deleted)}`, plural("messagesCount", row.messages)))}</small></span>` +
         `${button("trash-restore", "trashRestore", attr("id", row.id))}${button("trash-purge", "trashDeleteForever", attr("id", row.id), "danger")}</div>`).join("");
       const backups = trashView.backups.map(row => {
         const found = backupFound.get(row.name);
         const list = !found ? "" : found.length
-          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(basename(chat.project))} · ${escape(dateLabel(chat.updated))} · ${escape(plural("messagesCount", chat.messages))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
+          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(Way.dots(basename(chat.project), dateLabel(chat.updated), plural("messagesCount", chat.messages)))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
           : `<p class="settings-description">${escape(t("backupsNothing"))}</p>`;
         return `<div class="backup-row"><div class="backup-head">${icon("archive")}<strong>${escape(row.date)}</strong><small>${escape(fileSize(row.size))}</small>${button("backup-show", "backupsShow", attr("name", row.name))}</div>${list}</div>`;
       }).join("");
@@ -110,7 +110,7 @@ window.DesktopControls = (function desktopControls() {
       const needle = query.trim().toLowerCase();
       const rows = cliSessions.filter(row => !needle || (row.title + " " + row.project).toLowerCase().includes(needle)).slice(0, 80);
       $("#import-list").innerHTML = rows.map(row =>
-        `<button class="import-row" data-action="import-cli" ${attr("id", row.id)} ${attr("imported", row.imported)}>${icon("terminal")}<span><strong>${escape(row.title)}</strong><small>${escape(basename(row.project))} · ${escape(dateLabel(row.modified * 1000))} · ${escape(plural("turns", row.turns))} · ${escape(plural("toolCalls", row.tools))}</small></span>${row.imported ? `<em>${escape(t("imported"))}</em>` : icon("arrow-up-right")}</button>`).join("") ||
+        `<button class="import-row" data-action="import-cli" ${attr("id", row.id)} ${attr("imported", row.imported)}>${icon("terminal")}<span><strong>${escape(row.title)}</strong><small>${escape(Way.dots(basename(row.project), dateLabel(row.modified * 1000), plural("turns", row.turns), plural("toolCalls", row.tools)))}</small></span>${row.imported ? `<em>${escape(t("imported"))}</em>` : icon("arrow-up-right")}</button>`).join("") ||
         `<div class="sidebar-empty">${escape(t(cliSessions.length ? "noResults" : "importNone"))}</div>`;
     }
     async function importDialog() {
@@ -263,7 +263,7 @@ window.DesktopControls = (function desktopControls() {
         return head + `<div class="panel-empty">${state.catalog.probing ? '<span class="spinner"></span>' : icon("terminal")}<strong>${escape(t(state.catalog.probing ? "toolsLoading" : "toolsEmpty"))}</strong><p>${escape(t("toolsEmptyHelp"))}</p></div>`;
       const groups = [["toolGroupRead", tools.filter(tool => tool.read_only)], ["toolGroupWrite", tools.filter(tool => tool.destructive)],
         ["toolGroupOther", tools.filter(tool => !tool.read_only && !tool.destructive)]];
-      return head + `<div class="inline-status">${escape(t("toolsEnabled"))} ${formatNumber(tools.length - off)} / ${formatNumber(tools.length)}</div>` +
+      return head + `<div class="inline-status">${escape(t("toolsEnabled"))} ${Way.ltr(`${formatNumber(tools.length - off)} / ${formatNumber(tools.length)}`)}</div>` +
         groups.filter(([, rows]) => rows.length).map(([label, rows]) =>
           `<h4>${escape(t(label))}</h4><div class="catalog-list">${rows.map(toolRow).join("")}</div>`).join("");
     }
@@ -634,7 +634,7 @@ window.DesktopControls = (function desktopControls() {
         }
         case "instructions-draft":
           closeModal();
-          setPrompt(t("instructionsPrompt"));
+          setPrompt(t.plain("instructionsPrompt"));
           return true;
         case "instructions-save":
           await rpc("instructions", { ...sessionArgs(), text: value("instructions-text") });

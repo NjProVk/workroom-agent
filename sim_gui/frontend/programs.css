@@ -49,7 +49,6 @@
 .bounty-back { display: inline-flex; align-items: center; gap: 7px; padding: 4px 0; margin-block-end: 10px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
 .bounty-back svg { width: 14px; height: 14px; }
 .bounty-back:hover { color: var(--ink); }
-:is([dir="rtl"], :dir(rtl)) .bounty-back svg { transform: scaleX(-1); }
 .bounty-title { display: flex; align-items: center; gap: 12px; margin-block-end: 18px; }
 .bounty-title h3 { margin: 0; min-width: 0; font-size: calc(16px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .bounty-title h3:focus { outline: none; }
@@ -117,7 +116,6 @@
 .bounty-flow { flex-basis: 100%; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); }
 .bounty-flow span { padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 .bounty-flow svg { width: 11px; height: 11px; }
-:is([dir="rtl"], :dir(rtl)) .bounty-flow > svg { transform: scaleX(-1); }
 .bounty-flow b { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px; border: 1px dashed var(--accent); border-radius: 8px; font-weight: 400; }
 .bounty-flow b svg { width: 12px; height: 12px; color: var(--accent); }
 
@@ -316,7 +314,6 @@
 .bounty-match strong { font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; }
 .bounty-match small { grid-column: 1; color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); overflow-wrap: anywhere; }
 .bounty-match svg { grid-area: 1 / 2 / span 2; width: 14px; height: 14px; color: var(--muted); }
-[dir="rtl"] .bounty-match svg { transform: scaleX(-1); }
 
 /* The findings, in the side panel */
 .findings { font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.6 * var(--line-scale, 1)); }

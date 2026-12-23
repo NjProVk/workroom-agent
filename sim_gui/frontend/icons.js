@@ -121,8 +121,12 @@ window.Icons = (() => {
     const still = !animated || !!document.documentElement.dataset.motion || matchMedia("(prefers-reduced-motion: reduce)").matches;
     return `<img class="${cls} brand-logo" src="brand/${still ? "mark" : "mark-animated"}.svg" alt="" draggable="false">`;
   }
+  /* The icons that point along the line: turned round in a page read from right to left (.along in
+     styles.css). A clock, a tick, a logo are the same in any language. */
+  const ALONG = new Set(["arrow-left", "arrow-right", "arrow-up-right", "chevron-right", "import", "export", "list", "command"]);
+  const pointing = (name, cls) => (ALONG.has(name) ? `${cls} along`.trim() : cls);
   function builtin(name, cls = "") {
-    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(Object.hasOwn(paths, name) && paths[name]) || paths.files}</svg>`;
+    return `<svg class="${pointing(name, cls)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(Object.hasOwn(paths, name) && paths[name]) || paths.files}</svg>`;
   }
   function own(svg, cls = "") {
     return svg.replace(/^<svg\b/, `<svg class="${cls} custom-icon" aria-hidden="true" focusable="false"`);
@@ -130,7 +134,7 @@ window.Icons = (() => {
   function icon(name, cls = "") {
     // Own names only: "constructor" or "__proto__" from an answer's markup must not reach Object's own.
     const svg = Object.hasOwn(custom, name) ? custom[name] : "";
-    return svg && svg.startsWith("<svg") ? own(svg, cls) : builtin(name, cls);
+    return svg && svg.startsWith("<svg") ? own(svg, pointing(name, cls)) : builtin(name, cls);
   }
   function hydrate(root = document) {
     root.querySelectorAll("[data-icon]").forEach((el) => {

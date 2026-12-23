@@ -263,6 +263,7 @@ window.Themes = (() => {
     const width = Math.ceil(node.offsetWidth), height = Math.ceil(node.offsetHeight);
     const clone = node.cloneNode(true);
     clone.style.margin = "0";
+    clone.dir = root.dir;  // on its own here, without the page around it
     const markup = new XMLSerializer().serializeToString(clone);
     const style = new XMLSerializer().serializeToString(Object.assign(document.createElement("style"), { textContent: rules.join("\n") }));
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" data-theme="${attribute(root.dataset.theme || "light")}" lang="${attribute(root.lang)}" xml:lang="${attribute(root.lang)}" class="${attribute(root.className)}" style="${attribute((root.getAttribute("style") || "").replace(/(^|;)\s*zoom\s*:[^;]*/g, "$1"))}"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px">${style}${markup}</div></foreignObject></svg>`;

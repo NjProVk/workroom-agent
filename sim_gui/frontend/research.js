@@ -210,7 +210,7 @@ window.ResearchSettings = (function researchSettings() {
       const name = profile.builtin ? t("researchProfile_" + profile.id) : profile.name || "";
       const part = (label, html) => `<section class="brief-part"><h4>${escape(t(label))}</h4>${html}</section>`;
       const sites = (data.sites || []).length ? `${t("researchBriefSites")}: ${data.sites.join(", ")}` : "";
-      const where = [(data.services || []).join(", "), sites].filter(Boolean).join(" · ");
+      const where = Way.dots((data.services || []).join(", "), sites);
       const depth = ["quick", "normal", "deep"].includes(data.depth) ? data.depth : "normal";
       target.innerHTML =
         `<div class="question-header">${icon("search")}${escape(t("researchBrief"))}${name ? `<span class="question-agent">${icon("layers")}${escape(name)}</span>` : ""}</div>` +
@@ -348,8 +348,8 @@ window.ResearchSettings = (function researchSettings() {
         case "research-profile-add": {
           const id = "p-" + Math.random().toString(36).slice(2, 12);
           const base = active();
-          let name = t("researchProfileNew"), number = 2;
-          while (list().some((row) => title(row).toLowerCase() === name.toLowerCase())) name = `${t("researchProfileNew")} ${number++}`;
+          let name = t.plain("researchProfileNew"), number = 2;
+          while (list().some((row) => title(row).toLowerCase() === name.toLowerCase())) name = `${t.plain("researchProfileNew")} ${number++}`;
           (draft.research_profiles ||= []).push({ ...Object.fromEntries(PROFILE_KEYS.map((key) => [key, base[key] ?? ""])), id, name });
           draft.research_profile = id;
           break;

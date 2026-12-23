@@ -13,7 +13,7 @@ window.StrongHelp = (function strongHelp() {
     function why(sign) {
       const times = escape(plural("helpTimes", Number(sign.count) || 0));
       if (sign.sign === "user") return sign.question ? escape(sign.question) : "";
-      if (sign.sign === "asked") return escape(t("helpWhy_asked")) + (sign.question ? " " + escape(sign.question) : "");
+      if (sign.sign === "asked") return escape(t("helpWhy_asked")) + (sign.question ? " " + Way.apart(escape(sign.question)) : "");
       return fill("helpWhy_" + sign.sign, { check: code(sign.check || ""), name: code(sign.name || ""), count: escape(formatNumber(sign.count || 0)), times });
     }
     function price(offer) {
@@ -73,7 +73,7 @@ window.StrongHelp = (function strongHelp() {
         if (node) node.textContent = month();
       }).catch(() => {});
       return `<div class="field-pair">` +
-        field("strong_help_model", "helpModel", "helpModelHelp", [["", t("helpModelNone")], ...rows.map((row) => [row.id, [row.name || row.model, host(row)].filter(Boolean).join(" · ")])]) +
+        field("strong_help_model", "helpModel", "helpModelHelp", [["", t("helpModelNone")], ...rows.map((row) => [row.id, Way.dots(row.name || row.model, host(row))])]) +
         field("strong_help_mode", "helpMode", "helpModeHelp", ["ask", "auto", "button"].map((mode) => [mode, t("helpMode_" + mode)])) + `</div>` +
         `<div class="help-limits">` + field("strong_help_chat_limit", "helpChatLimit", "", null, "number") + field("strong_help_day_limit", "helpDayLimit", "", null, "number") +
         field("strong_help_month_limit", "helpMonthLimit", "", null, "number") + field("strong_help_calls", "helpCallsLimit", "", null, "number") + `</div>` +

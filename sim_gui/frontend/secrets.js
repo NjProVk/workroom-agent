@@ -235,7 +235,7 @@ window.SecretsPage = (function secretsPage() {
           await change("secrets_unexcuse", { secret: data.secret, index: Number(data.index) });
           return true;
         case "secret-move":
-          await change("secrets_move", { name: t("secretUnnamed") });
+          await change("secrets_move", { name: t.plain("secretUnnamed") });
           return true;
         case "secret-find":
           view.busy = "find";

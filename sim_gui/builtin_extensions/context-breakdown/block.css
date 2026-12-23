@@ -119,6 +119,10 @@ svg {
   color: var(--muted);
   text-align: start;
 }
+/* It points where the line goes. */
+.along {
+  scale: var(--way) 1;
+}
 .ctx-toggle span {
   flex: 1;
 }

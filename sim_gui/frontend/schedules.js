@@ -108,7 +108,7 @@ window.Schedules = (function schedules() {
       switch (action) {
         case "schedule-add": {
           const time = new Date(Date.now() + 3600000);
-          rows.push({ id: "task-" + Math.random().toString(36).slice(2, 10), name: t("scheduleNewName"), prompt: "", repeat: "daily",
+          rows.push({ id: "task-" + Math.random().toString(36).slice(2, 10), name: t.plain("scheduleNewName"), prompt: "", repeat: "daily",
             time: `${String(time.getHours()).padStart(2, "0")}:00`, date: "", days: [0, 1, 2, 3, 4], every: 60,
             target: "new", session_id: state.current?.id || "", folder: state.settings.default_project || "", enabled: true });
           break;

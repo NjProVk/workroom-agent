@@ -43,7 +43,7 @@ window.ProxiesPage = (function proxiesPage() {
         : check.ok ? `<small class="proxy-ok">${escape(t("proxyWorks").replace("{ip}", check.ip || "?").replace("{country}", check.country || "?"))}</small>`
           : `<small class="proxy-failed">${escape(t(check.error || "proxyFailed"))}${check.detail ? " — " + escape(check.detail) : ""}</small>`;
       return `<div class="channel-row${on ? "" : " off"}" data-proxy-row="${escape(entry.id)}"><div class="channel-main"><strong>${escape(entry.name)}</strong>` +
-        `<span class="channel-kind">${escape(entry.kind.toUpperCase())} · ${escape(entry.host)}:${entry.port}${entry.has_login ? " · " + escape(t("proxyWithLogin")) : ""}</span>` +
+        `<span class="channel-kind">${escape(Way.dots(entry.kind.toUpperCase(), `${entry.host}:${entry.port}`, entry.has_login && t("proxyWithLogin")))}</span>` +
         uses + (entry.note ? `<small>${escape(entry.note)}</small>` : "") +
         (!on ? `<small>${escape(t("proxyIsOff"))}</small>`
           : entry.url ? `<small>${escape(t("proxyLocal"))} <code>${escape(entry.url)}</code></small>` : `<small class="proxy-failed">${escape(t("proxyNotRunning"))}</small>`) +

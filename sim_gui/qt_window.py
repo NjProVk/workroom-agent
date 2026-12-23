@@ -16,6 +16,7 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
+from . import i18n
 from .app import FRONTEND, app_icon
 from .bridge import Bridge
 
@@ -148,6 +149,7 @@ class Window(QMainWindow):
             question = self.settings.text("closeActive").format(count=active) if active else ""
             if background:
                 question = (question + "\n\n" if question else "") + self.settings.text("closeBackground").format(count=background)
+            i18n.turn_windows(self.settings.values.get("language"))  # it may have changed since the start
             result = QMessageBox.question(self, "Workroom Agent", question,
                                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
             if result != QMessageBox.StandardButton.Yes:

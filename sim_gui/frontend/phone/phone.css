@@ -330,6 +330,31 @@ code {
   font-family: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
   font-size: 13px;
 }
+/* In a page read from right to left too: code goes from left to right, words and names by their own
+   letters, and a name stands where the page's lines begin. */
+pre:not(.plan),
+.diff {
+  direction: ltr;
+}
+.answer p,
+.asked p,
+.ask p,
+.plan,
+textarea,
+input {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+code,
+.row strong,
+.ask strong,
+.step span,
+.step small,
+.file-name strong,
+.file-name small {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
 .fact code {
   display: block;
   padding: 6px 8px;

@@ -176,7 +176,7 @@ window.LocksPage = (function locksPage() {
     function suggested(data) {
       const names = data.suggestions || [];
       if (!names.length) return "";
-      const shown = names.slice(0, 8).map((name) => `<code>${escape(name)}</code>`).join(", ") + (names.length > 8 ? ` … +${names.length - 8}` : "");
+      const shown = names.slice(0, 8).map((name) => `<code>${escape(name)}</code>`).join(", ") + (names.length > 8 ? ` … ${Way.ltr("+" + (names.length - 8))}` : "");
       return `<div class="locks-box">${icon("key")}<div><strong>${escape(t("lockSuggest").replace("{count}", names.length))}</strong><span>${shown}</span>` +
         `<div class="channel-actions"><button class="btn" data-action="lock-suggested">${escape(t("lockSuggestAll"))}</button><button class="btn" data-action="lock-leave">${escape(t("lockSuggestLeave"))}</button></div></div></div>`;
     }
@@ -203,7 +203,7 @@ window.LocksPage = (function locksPage() {
     function servers(data) {
       if (!data.servers?.length) return "";
       return heading("lockServersTitle") + `<p class="locks-note">${escape(t("lockServersHelp"))}</p>` + data.servers.map((entry) =>
-        `<div class="locks-server"><span><code>${escape(entry.host)}</code><small>${escape(entry.model)} · ${escape(t(entry.own ? "lockServerIsOwn" : "lockServerIsCloud"))}</small></span>` +
+        `<div class="locks-server"><span><code>${escape(entry.host)}</code><small>${escape(Way.dots(entry.model, t(entry.own ? "lockServerIsOwn" : "lockServerIsCloud")))}</small></span>` +
         `<select data-locks-server="${escape(entry.host)}" aria-label="${escape(entry.host)}">${["", "own", "cloud"].map((word) =>
           `<option value="${word}"${entry.word === word ? " selected" : ""}>${escape(t("lockServer_" + (word || "auto")))}</option>`).join("")}</select></div>`).join("");
     }

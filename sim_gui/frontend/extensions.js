@@ -96,7 +96,7 @@ window.Extensions = (function extensions() {
       // The block's own translations: its English texts with the reader's language over them.
       const texts = { ...(entry.row.texts?.en || {}), ...(entry.row.texts?.[language] || {}) };
       const payload = { data: dataFor(entry.row.data || [], entry.extras || {}), language, texts,
-        theme: theme(), place: entry.place };
+        theme: theme(), place: entry.place, direction: document.documentElement.dir };
       const key = JSON.stringify(payload);
       if (key === entry.sent) return;
       entry.sent = key;
@@ -160,7 +160,7 @@ window.Extensions = (function extensions() {
         entry.ready = true;
         entry.sent = "";
         entry.frame.contentWindow.postMessage({ extensionCode: entry.row.code || "", extensionStyle: entry.row.css || "",
-          theme: theme(), place: entry.place }, "*");
+          theme: theme(), place: entry.place, direction: document.documentElement.dir }, "*");
         send(entry);
       } else if (typeof message.extensionHeight === "number" && entry.place !== "tab") {
         const [low, high] = LIMITS[entry.place] || LIMITS.activity;

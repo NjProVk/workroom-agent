@@ -302,7 +302,7 @@
 .tl-tick {
   position: absolute;
   top: 7px;
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% * var(--way)));
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
   white-space: nowrap;
@@ -340,6 +340,14 @@
   filter: brightness(1.08) saturate(1.1);
   transform: translateY(-1px);
   z-index: 2;
+}
+/* What the agent wrote: in its own order, cut at its end. */
+.tl-sub,
+.tl-name,
+.tl-span span,
+.tl-tip-title strong {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
 }
 .tl-span span {
   display: block;
