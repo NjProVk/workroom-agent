@@ -19,6 +19,7 @@ import json
 import re
 from types import SimpleNamespace
 
+from agent_sim import embed
 from agent_sim.core.i18n import t
 from sim_gui.engine.program_calls import SHELLS, inline, leading, words_of
 from sim_gui.engine.program_gate import COMMANDS, ProgramFiles, ProgramGate, aside, own_name
@@ -105,9 +106,7 @@ class DeviceGate:
     def __init__(self, worker):
         self.worker = worker
         self.rows = {}         # id -> the machine as the app last told of it
-        self.calls = {}        # a call's id -> its tool and arguments, with the machines themselves
-        self.agreed = set()    # calls the user said yes to, on whichever card
-        self.allowed = set()   # what they allowed to the end of the chat
+        self.allowed = set()   # what the user allowed to the end of the chat
         self.jobs = set()      # the numbers of what this chat has begun
 
     # The app and the machines ---------------------------------------------------------------------------------
@@ -139,12 +138,10 @@ class DeviceGate:
 
     # Before every other gate --------------------------------------------------------------------------------------
     def exact(self, payload):
-        name, args, call = own_name(str(payload.get("name") or "")), dict(payload.get("args") or {}), str(payload.get("tool_call_id") or "")
-        if name not in WORKS:
-            return None
-        return aside(lambda: self.resolve(name, call, args))
+        name, args = own_name(str(payload.get("name") or "")), dict(payload.get("args") or {})
+        return aside(lambda: self.resolve(name, args)) if name in WORKS else None
 
-    def resolve(self, name, call, args):
+    def resolve(self, name, args):
         told = self.look()
         if told.get("error"):
             return no(told["error"])
@@ -156,47 +153,58 @@ class DeviceGate:
                 args[key] = found[0] if key == "source" else found
         except ValueError as exc:
             return no(str(exc))
-        self.agreed.discard(call)  # some servers number the calls of every reply anew
-        self.calls[call] = name, args
+        call = embed.current_tool_call()
+        if call is not None:
+            call.on_machines = SimpleNamespace(name=name, args=args, agreed=False)
         return {"updated_input": args}
 
     # The card of any gate about such a call ---------------------------------------------------------------------------
-    def named(self, kind, call, message) -> tuple[str, dict]:
+    @staticmethod
+    def this():
+        """What is known of the call that runs here, if it is one to the machines. It is kept on the call itself: some servers
+        number the calls of every reply anew, a refused call never comes to its end, and subagents work side by side."""
+        return getattr(embed.current_tool_call(), "on_machines", None)
+
+    def knows(self) -> bool:
+        return self.this() is not None
+
+    def named(self, kind, message) -> tuple[str, dict]:
         """Another gate's card, with all that the call does under its title: a yes there is the only one."""
-        if kind in (KIND, ADD, "text") or call not in self.calls:
+        call = self.this()
+        if call is None or kind in (KIND, ADD, "text"):
             return message, {}
-        name, args = self.calls[call]
-        _title, lines, more = self.card(name, args, self.machines(name, args))
+        _title, lines, more = self.card(call.name, call.args, self.machines(call.name, call.args))
         title, _, rest = message.partition("\n")
         return "\n".join([title, *lines, rest]), more
 
-    def agree(self, call):
-        if call in self.calls:
-            self.agreed.add(call)
+    def agree(self):
+        call = self.this()
+        if call is not None:
+            call.agreed = True
 
     # After every other gate -----------------------------------------------------------------------------------------------
     def ask(self, payload):
         tool, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
-        name, call = own_name(tool), str(payload.get("tool_call_id") or "")
+        name = own_name(tool)
         if name == "machine_list" or name == "machine_job" and str(args.get("action") or "read") != "stop":
             return yes("It only looks at what the app has.")
         if name == "machine_add":
             return aside(lambda: self.open_up(args))
         if name in WORKS or name == "machine_job":
-            return aside(lambda: self.unheld(tool, name, call, args))
+            return aside(lambda: self.unheld(tool, name, args))
         return None
 
-    def unheld(self, tool, name, call, args):
+    def unheld(self, tool, name, args):
         """The strict mode of the locks keeps closed files open while a call runs: not while the user reads its card."""
         locks = self.worker.locks
         held = locks is not None and getattr(locks, "kept", None) is not None
         if held:
             locks.let_go()
-        told = self.decide(tool, name, call, args)
+        told = self.decide(tool, name, args)
         return locks.hold(tool) or told if held and (told or {}).get("behavior") == "allow" else told
 
-    def decide(self, tool, name, call, args):
-        if call in self.agreed:
+    def decide(self, tool, name, args):
+        if getattr(self.this(), "agreed", False):
             return yes("The user allowed it on a card.")
         if ProgramGate.refused_anyway(tool, args):
             return None
@@ -325,10 +333,7 @@ class DeviceGate:
 
     def after(self, payload):
         """post_tool_use."""
-        result = payload.get("result")
-        name, call = own_name(str(payload.get("name") or "")), str(getattr(result, "tool_call_id", "") or "")
-        self.calls.pop(call, None)
-        self.agreed.discard(call)
+        name, result = own_name(str(payload.get("name") or "")), payload.get("result")
         if name not in {"machine_run", "machine_copy", "machine_add"}:
             return None
         text = result_text(getattr(result, "content", "")) or ""

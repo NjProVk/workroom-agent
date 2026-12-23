@@ -880,7 +880,9 @@ class Worker:
         from agent_sim import embed
         current, more = embed.current_tool_call(), {}
         if self.device_gate is not None and current is not None:
-            message, more = self.device_gate.named(kind, str(current.call_id), str(message))
+            message, more = self.device_gate.named(kind, str(message))
+            if kind != "text" and self.device_gate.knows():
+                more = {**more, "at_computer": True}  # its yes lets the call go: subagent_questions.at_computer
         if self.secrets is not None:
             message = self.secrets.screen(str(message))  # a card also goes to the user's channels
         from sim_gui.engine.subagents import CURRENT_SUBAGENT
@@ -942,8 +944,8 @@ class Worker:
                 # Switching to full access while a card is open answers it.
                 if self.full_access(kind):
                     return "y"
-            if self.device_gate is not None and current is not None and str(item["value"]).lower() in {"y", "a", "true"}:
-                self.device_gate.agree(str(current.call_id))
+            if kind != "text" and self.device_gate is not None and str(item["value"]).lower() in {"y", "a", "true"}:
+                self.device_gate.agree()
             return item["value"]
         finally:
             with self.lock:
