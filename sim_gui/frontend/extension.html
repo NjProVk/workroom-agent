@@ -11,6 +11,10 @@
     />
     <style>
       html, body { margin: 0; }
+      /* Which way a line goes: 1 from left to right, -1 from right to left (as in the app's own styles). */
+      :root { --way: 1; }
+      [dir="rtl"] { --way: -1; }
+      [dir="ltr"] { --way: 1; }
       /* The app's own slim scrollbars: a frame has its own document, which would get the browser's
          wide light ones, drawn over a list's numbers. */
       ::-webkit-scrollbar { width: 6px; height: 6px; }

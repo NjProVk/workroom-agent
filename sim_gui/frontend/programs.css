@@ -71,7 +71,7 @@
 .bounty-lines:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .bounty-numbers { min-width: 34px; padding: 9px 8px; overflow: hidden; background: var(--code); border-inline-end: 1px solid var(--line); color: var(--muted); text-align: end; white-space: pre; user-select: none; }
 .bounty-numbers, .bounty .bounty-lines textarea { font-family: var(--font-code); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.6 * var(--line-scale, 1)); }
-.bounty .bounty-lines textarea { border: 0; border-radius: 0; box-shadow: none; resize: none; overflow: auto; direction: ltr; text-align: left; }
+.bounty .bounty-lines textarea { border: 0; border-radius: 0; box-shadow: none; resize: none; overflow: auto; direction: ltr; text-align: start; }
 .bounty-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .bounty-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 30px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: calc(11.5px * var(--text-scale, 1)); }
 .bounty-chip.on { border-color: var(--accent); background: var(--accent-soft); }
@@ -375,7 +375,7 @@
 .fd-proof small { display: block; color: var(--muted); font-size: calc(10.5px * var(--text-scale, 1)); }
 .fd-proof code { font-family: var(--font-code); font-size: 0.95em; white-space: nowrap; }
 .fd-shown { margin: 0 0 9px; }
-.fd-shown pre { max-height: 320px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--code); font-family: var(--font-code); font-size: calc(10.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; }
+.fd-shown pre { max-height: 320px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--code); font-family: var(--font-code); font-size: calc(10.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: start; }
 .fd-shown img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 .fd-add { display: grid; gap: 7px; margin-block-start: 8px; }
 .fd-add :is(input, textarea) { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font-size: calc(11.5px * var(--text-scale, 1)); }

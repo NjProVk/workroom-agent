@@ -33,10 +33,10 @@
 :root[data-sidebar="end"] .workspace-body > .resize-handle { order: -3; margin-inline: -2px 0; }
 :root[data-sidebar="end"] .resize-handle::after { inset-inline: -8px 0; }
 @container app (max-width: 900px) {
-  :root[data-sidebar="end"] .workspace-body > .details { inset-inline: 0 auto; box-shadow: 14px 0 32px rgba(15, 23, 42, 0.18); }
+  :root[data-sidebar="end"] .workspace-body > .details { inset-inline: 0 auto; box-shadow: calc(14px * var(--way)) 0 32px rgba(15, 23, 42, 0.18); }
 }
 @container app (max-width: 1260px) {
-  :root[data-sidebar="end"] .split-pane:not(.hidden) ~ .details { inset-inline: 0 auto; box-shadow: 14px 0 32px rgba(15, 23, 42, 0.18); }
+  :root[data-sidebar="end"] .split-pane:not(.hidden) ~ .details { inset-inline: 0 auto; box-shadow: calc(14px * var(--way)) 0 32px rgba(15, 23, 42, 0.18); }
 }
 :root[data-split="start"] .workspace-body > .split-pane { order: -1; border-inline-start: 0; border-inline-end: 1px solid var(--line); }
 :root[data-tab-close="start"] .tab-close { order: -1; margin-inline: 0 -3px; }
@@ -120,7 +120,7 @@
   :is(.mcp-dot.failed, .background-row:is(.error, .timeout) .background-dot) { border: 2px solid CanvasText; background: Canvas; }
   .resize-handle:is(:hover, :focus-visible), .settings-splitter:is(:hover, :focus-visible) { forced-color-adjust: none; background: Highlight; }
   .sidebar-grip::after { forced-color-adjust: none; background: ButtonText; }
-  .param-range::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(to right, Highlight var(--fill, 50%), ButtonText var(--fill, 50%)); }
+  .param-range::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(calc(90deg * var(--way)), Highlight var(--fill, 50%), ButtonText var(--fill, 50%)); }
   .send-button { border: 1px solid ButtonText; }
   .icon-button:hover, .menu-item:hover { outline: 1px solid ButtonText; outline-offset: -1px; }
 }

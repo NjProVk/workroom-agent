@@ -449,8 +449,8 @@ code {
 }
 .toast {
   position: fixed;
-  left: 12px;
-  right: 12px;
+  inset-inline-start: 12px;
+  inset-inline-end: 12px;
   bottom: calc(96px + env(safe-area-inset-bottom));
   padding: 10px 14px;
   border-radius: 10px;

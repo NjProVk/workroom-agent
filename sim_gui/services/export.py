@@ -174,9 +174,9 @@ h1 { font-size: 26px; margin: 0 0 6px; }
 .meta { color: var(--muted); font-size: 13px; margin: 0 0 28px; display: grid; gap: 2px; }
 .meta b { color: var(--ink); font-weight: 600; }
 .msg { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 14px 0; background: var(--agent); }
-.msg.user { background: var(--user); border-color: var(--user-line); margin-left: 12%; }
-.msg.steering { background: var(--user); border-color: var(--user-line); border-style: dashed; margin-left: 12%; }
-.msg.automatic { background: var(--auto); border-style: dashed; margin-left: 12%; }
+.msg.user { background: var(--user); border-color: var(--user-line); margin-inline-start: 12%; }
+.msg.steering { background: var(--user); border-color: var(--user-line); border-style: dashed; margin-inline-start: 12%; }
+.msg.automatic { background: var(--auto); border-style: dashed; margin-inline-start: 12%; }
 .who { font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display:flex; gap:8px; }
 .msg.user .who, .msg.steering .who { color: var(--accent); }
 .text { white-space: pre-wrap; word-wrap: break-word; }
@@ -192,7 +192,7 @@ details[open] > summary { margin-bottom: 6px; }
 .notice { color: var(--muted); font-size: 13px; font-style: italic; margin: 6px 0; }
 .error { color: var(--warn); font-size: 13px; margin: 6px 0; }
 .files { color: var(--muted); font-size: 12px; margin-top: 6px; }
-.thumbs img { max-height: 120px; border-radius: 6px; margin: 6px 6px 0 0; border: 1px solid var(--line); }
+.thumbs img { max-height: 120px; border-radius: 6px; margin-block: 6px 0; margin-inline: 0 6px; border: 1px solid var(--line); }
 h2.sub { margin-top: 40px; font-size: 18px; } h3.sub { font-size: 16px; margin: 26px 0 4px; }
 table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 4px 8px; }
 a { color: var(--accent); }

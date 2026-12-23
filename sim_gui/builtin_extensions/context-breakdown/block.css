@@ -16,7 +16,7 @@
 }
 .ctx-amount {
   flex: 1;
-  text-align: right;
+  text-align: end;
 }
 .ctx-empty {
   flex: 1;
@@ -74,12 +74,12 @@ svg {
 }
 .ctx-row b {
   font-weight: 500;
-  text-align: right;
+  text-align: end;
 }
 .ctx-row em {
   font-style: normal;
   color: var(--muted);
-  text-align: right;
+  text-align: end;
 }
 .ctx-row small,
 .ctx-row.muted {
@@ -102,7 +102,8 @@ svg {
 .ctx-deferred_system,
 .ctx-dropped { background: transparent; border: 1px dashed var(--muted); box-sizing: border-box; }
 .ctx-note {
-  margin: 2px 0 4px 21px;
+  margin-block: 2px 4px;
+  margin-inline: 21px 0;
   color: var(--muted);
   font-size: 0.92em;
   line-height: 1.45;
@@ -116,7 +117,7 @@ svg {
   border: 0;
   background: transparent;
   color: var(--muted);
-  text-align: left;
+  text-align: start;
 }
 .ctx-toggle span {
   flex: 1;
@@ -129,7 +130,8 @@ svg {
   overflow: auto;
   /* Room for the scrollbar, so it never lies over the numbers. */
   scrollbar-gutter: stable;
-  padding: 0 6px 6px 18px;
+  padding-block: 0 6px;
+  padding-inline: 18px 6px;
 }
 .ctx-list div {
   display: flex;

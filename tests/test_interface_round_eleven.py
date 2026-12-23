@@ -138,7 +138,7 @@ def test_a_frames_scrollbar_is_the_apps_slim_one_and_leaves_the_numbers_free():
     assert "::-webkit-scrollbar { width: 6px; height: 6px; }" in page_source
     css = (ROOT / "sim_gui" / "builtin_extensions" / "context-breakdown" / "block.css").read_text(encoding="utf-8")
     block = css[css.index(".ctx-list {"):css.index("}", css.index(".ctx-list {"))]
-    assert "scrollbar-gutter: stable" in block and "padding: 0 6px 6px 18px" in block
+    assert "scrollbar-gutter: stable" in block and "padding-inline: 18px 6px" in block
 
 
 def test_the_context_list_keeps_its_numbers_clear_of_the_scrollbar(page):  # noqa: F811
@@ -295,7 +295,7 @@ def test_scrollbars_have_the_apps_style_and_the_outline_leaves_the_scrollbar_fre
     assert page.locator('.settings-nav').first.evaluate("node => getComputedStyle(node).scrollbarWidth") == "auto"
     css = (ROOT / "sim_gui" / "frontend" / "styles.css").read_text(encoding="utf-8")
     outline = css[css.index(".chat-outline {"):css.index("}", css.index(".chat-outline {"))]
-    assert "right: 9px" in outline
+    assert "inset-inline-end: 9px" in outline
 
 
 def test_a_chat_beside_says_it_waits_and_a_subagent_beside_has_its_buttons(page):  # noqa: F811

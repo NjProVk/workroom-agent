@@ -109,7 +109,7 @@
   background: var(--tl-card);
   color: var(--ink);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
@@ -248,7 +248,7 @@
   cursor: pointer;
 }
 .tl-zoom button + button {
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
 }
 .tl-zoom button:hover {
   background: var(--hover);
@@ -259,7 +259,7 @@
 .tl-names {
   flex: none;
   width: 132px;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 .tl-axis-gap {
   height: 26px;
@@ -309,7 +309,7 @@
 }
 .tl-tick:first-child {
   transform: none;
-  padding-left: 4px;
+  padding-inline-start: 4px;
 }
 .tl-lane {
   position: relative;
@@ -362,16 +362,16 @@
 /* Still going: a soft moving edge. */
 .tl-span.open {
   background-size: 200% 100%;
-  background-image: linear-gradient(90deg, var(--c) 0%, color-mix(in srgb, var(--c) 70%, white) 50%, var(--c) 100%);
+  background-image: linear-gradient(calc(90deg * var(--way)), var(--c) 0%, color-mix(in srgb, var(--c) 70%, white) 50%, var(--c) 100%);
   animation: tl-flow 1.6s linear infinite;
 }
 @keyframes tl-flow {
-  to { background-position: -200% 0; }
+  to { background-position: calc(-200% * var(--way)) 0; }
 }
 .tl-span.stopped::after {
   content: "";
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: 0;
   bottom: 0;
   width: 4px;
