@@ -95,6 +95,7 @@ window.Transcript = (() => {
   // A visual (```visual) is drawn unless its code was asked for.
   const codeShown = new Set();
   const frameSources = new WeakMap();
+  const answered = new WeakSet();
   let fillPrompt = null;
 
   /* A visual from the agent (a mockup, a diagram, a small chart): an HTML fragment drawn in the
@@ -138,7 +139,18 @@ window.Transcript = (() => {
   window.addEventListener("message", (event) => {
     const frame = [...document.querySelectorAll("iframe.code-render")].find((node) => node.contentWindow === event.source);
     if (!frame) return;
-    if (event.data?.previewReady) frame.contentWindow.postMessage({ preview: frameSources.get(frame) || "" }, "*");
+    if (event.data?.previewReady) {
+      // Each frame is answered once: its first page is the one it was made with, a second may be any it went to. One the
+      // browser loaded again by itself (its message was moved) gets a new frame, and that one its drawing.
+      if (!answered.has(frame)) {
+        answered.add(frame);
+        frame.contentWindow.postMessage({ preview: frameSources.get(frame) || "" }, "*");
+      } else {
+        const fresh = frame.cloneNode();
+        frameSources.set(fresh, frameSources.get(frame));
+        frame.replaceWith(fresh);
+      }
+    }
     else if (typeof event.data?.previewHeight === "number")
       frame.style.height = Math.min(900, Math.max(40, Math.round(event.data.previewHeight))) + "px";
     // Only a visual, and only right after a click in it (the frame then holds the focus): a

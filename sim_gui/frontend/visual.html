@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <!-- The agent's visuals (```visual), loaded only into a sandboxed frame with an opaque origin.
          Unlike preview.html, nothing may be loaded or sent from here: a drawing has its own
-         scripts and styles, pictures as data, and no network at all. -->
+         scripts and styles, pictures as data, and no network at all. The app's server seals it
+         further (web_host.py, SEALED): a policy in a page does not hold every way out. -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'"

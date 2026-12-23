@@ -190,6 +190,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- Drawings in answers and extension blocks can no longer reach the network by any way the browser has (another
+  page, a call, a link's early connection), and the page's own server never turns a request into a path on the disk.
 - The button that tests the connection answers again; it did nothing.
 - A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
   a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page
