@@ -1790,7 +1790,7 @@ class Worker:
             await asyncio.to_thread(self.program_gate.begin_turn)
         self.history_mark = self.last_checkpoint()
         self.refresh_instructions()
-        self.desktop_tools.begin_turn()
+        self.desktop_tools.begin_turn(text)
         if self.desktop_tools.research is not None:
             self.desktop_tools.research.user_text(text, self.brief_texts)
         text = self.attachments(text)
@@ -1951,6 +1951,11 @@ class Worker:
             if failed and partial and memory and memory[-1].type == "human":
                 self.model.memory.add_assistant("".join(partial))
             self.previous_tools = calls
+            if self.desktop_tools.memory:
+                try:
+                    emit("memory_used", self.desktop_tools.memory.used("".join(partial), calls))
+                except Exception as exc:  # the notebook is held by another process: the answer stands without the line
+                    print(f"Notes used: {exc}", file=sys.stderr)
             self.sync_mode()
             if plan["open"]:
                 close_plan()

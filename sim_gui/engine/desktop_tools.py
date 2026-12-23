@@ -9,9 +9,10 @@ import sys
 import time
 from typing import Literal
 
+from sim_gui.engine.memory_use import TEMPORARY, UNTIL_DOC, Memory
 from sim_gui.services import machine_pilot
 from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
-from sim_gui.services.notebook import Notebook, project_notebook
+from sim_gui.services.notebook import Notebook, project_mark, project_notebook
 from sim_gui.services.settings import atomic_json
 
 # Lets the confirmation card offer "always allow" for exactly the call being asked about.
@@ -164,13 +165,17 @@ class DesktopTools:
         if self.pilot:
             self.servers[self.pilot] = machine_pilot.server(project)
         self.runtime = runtime
-        self.notebook = Notebook(runtime.parent.parent)
+        home = getattr(worker, "home_project", None) or project
+        self.notebook = Notebook(runtime.parent.parent, runtime.name, project_mark(home))
         # The notebooks the agent has: the one shared by all projects, and this project's own.
         self.books = {}
         if options.get("project_notebook", True):
-            self.books["project"] = project_notebook(runtime.parent.parent, getattr(worker, "home_project", None) or project)
+            self.books["project"] = project_notebook(runtime.parent.parent, home, runtime.name)
         if options.get("global_notebook", True):
             self.books["global"] = self.notebook
+        # Settings -> Experimental: terms, origins and a past for the notes, and which of them an answer drew on.
+        self.memory = Memory(self.books, runtime.name, TEMPORARY if options.get("temporary_project") else Path(home).name) \
+            if options.get("memory_page") else None
         self.research = None
         self.last_catalog = None
         self.rules = list(options.get("mcp_approvals", []))
@@ -410,12 +415,20 @@ class DesktopTools:
                 self.pausing = False
                 self.worker.event("pause", None)
 
-        def remember(title, text, scope):
+        memory = self.memory
+
+        def remember(title, text, scope, until=""):
             book = books[scope]
             existed = book.get(title) is not None
-            book.save(title, text)
+            try:
+                book.save(title, text, **(memory.extras(until) if memory else {}))
+            except ValueError as exc:
+                return "Error: " + str(exc)
             where = f" in the {scope} notebook" if both else ""
-            return f"{'Replaced' if existed else 'Created'} note {title.strip()!r}{where} ({len(text.strip())} characters)."
+            if memory:
+                memory.changed.add((scope, title.strip()))
+            return (f"{'Replaced' if existed else 'Created'} note {title.strip()!r}{where} ({len(text.strip())} characters)."
+                    + (memory.saved(scope, title, text) if memory and not existed else ""))
 
         def recall(query, scope):
             results = []
@@ -424,7 +437,7 @@ class DesktopTools:
                     continue
                 for note in book.search(query)[:15]:
                     body = note["body"]
-                    row = {"title": note["title"], "updated": note["updated"], "chars": len(body),
+                    row = {"title": note["title"], "updated": note["updated"], **(memory.about(note) if memory else {}), "chars": len(body),
                            "preview": body[:PREVIEW] + ("…" if len(body) > PREVIEW else ""),
                            "complete": len(body) <= PREVIEW}
                     results.append({"scope": name, **row} if both else row)
@@ -448,7 +461,9 @@ class DesktopTools:
             body = note["body"]
             start = max(0, min(int(offset or 0), len(body)))
             end = min(len(body), start + PAGE)
-            row = {"title": note["title"], "updated": note["updated"], "chars": len(body), "offset": start,
+            if memory:
+                memory.was_read(name, note, start, end)
+            row = {"title": note["title"], "updated": note["updated"], **(memory.about(note) if memory else {}), "chars": len(body), "offset": start,
                    "text": body[start:end], "next_offset": end if end < len(body) else None}
             return json.dumps({"scope": name, **row} if both else row, ensure_ascii=False)
 
@@ -460,16 +475,21 @@ class DesktopTools:
                 note = books[found[0]].edit(title, old_text, new_text, new_title)
             except ValueError as exc:
                 return "Error: " + str(exc)
+            if memory:
+                memory.changed |= {(found[0], found[1]["title"]), (found[0], note["title"])}
             return f"Updated note {note['title']!r}; it now has {len(note['body'])} characters."
 
         def forget(title, scope):
             found, error = find(title, scope)
             if found is None:
                 return "No note has that title." if not error.startswith("Error") else error
-            return "Deleted." if books[found[0]].delete(found[1]["title"]) else "No note has that title."
+            book, name = books[found[0]], found[1]["title"]
+            return "Deleted." if (book.retire(name, "agent") if memory else book.delete(name)) else "No note has that title."
 
         books = self.books
         both = len(books) == 2
+        # A chat keeps the tools it began with: another description in it would cost the server its cache.
+        terms = bool(memory and self.options.get("memory_terms"))
 
         def notebook_tools():
             """One notebook: the tools as they always were. Two: each call says which one it means."""
@@ -478,6 +498,8 @@ class DesktopTools:
             if both:
                 def save(title: str, text: str, scope: Literal["project", "global"]) -> str:
                     return remember(title, text, scope)
+                def save_for(title: str, text: str, scope: Literal["project", "global"], until: str = "") -> str:
+                    return remember(title, text, scope, until)
                 def search(query: str = "", scope: Literal["", "project", "global"] = "") -> str:
                     return recall(query, scope)
                 def read_note(title: str, offset: int = 0, scope: Literal["", "project", "global"] = "") -> str:
@@ -488,12 +510,15 @@ class DesktopTools:
                 def delete(title: str, scope: Literal["", "project", "global"] = "") -> str:
                     return forget(title, scope)
                 return [make(search, "notebook_search", DOC_SEARCH + DOC_SCOPE_SEARCH), make(read_note, "notebook_read", DOC_READ + DOC_SCOPE_TITLE),
-                        make(save, "notebook_save", DOC_SAVE + DOC_SCOPE_SAVE), make(edit_note, "notebook_edit", DOC_EDIT + DOC_SCOPE_TITLE),
+                        make(save_for, "notebook_save", DOC_SAVE + DOC_SCOPE_SAVE + UNTIL_DOC) if terms else make(save, "notebook_save", DOC_SAVE + DOC_SCOPE_SAVE),
+                        make(edit_note, "notebook_edit", DOC_EDIT + DOC_SCOPE_TITLE),
                         make(delete, "notebook_delete", DOC_DELETE + DOC_SCOPE_TITLE)]
             only = next(iter(books))
 
             def save(title: str, text: str) -> str:
                 return remember(title, text, only)
+            def save_for(title: str, text: str, until: str = "") -> str:
+                return remember(title, text, only, until)
             def search(query: str = "") -> str:
                 return recall(query, only)
             def read_note(title: str, offset: int = 0) -> str:
@@ -503,7 +528,7 @@ class DesktopTools:
             def delete(title: str) -> str:
                 return forget(title, only)
             return [make(search, "notebook_search", DOC_SEARCH), make(read_note, "notebook_read", DOC_READ),
-                    make(save, "notebook_save", DOC_SAVE), make(edit_note, "notebook_edit", DOC_EDIT),
+                    make(save_for, "notebook_save", DOC_SAVE + UNTIL_DOC) if terms else make(save, "notebook_save", DOC_SAVE), make(edit_note, "notebook_edit", DOC_EDIT),
                     make(delete, "notebook_delete", DOC_DELETE)]
 
         self.model = model
@@ -876,8 +901,10 @@ class DesktopTools:
     def end_pause(self):
         self.pause_stop = True
 
-    def begin_turn(self):
+    def begin_turn(self, text=""):
         self.pause_used = 0
+        if self.memory:
+            self.memory.begin(text)
 
     def notebook_hint(self):
         if not self.notebook_ready:
@@ -956,11 +983,13 @@ class DesktopTools:
                 if len(body) > ATTACH_NOTE:
                     body = body[:ATTACH_NOTE] + f"\n… ({len(note['body']) - ATTACH_NOTE} more characters: notebook_read)"
                 where = f"{name} notebook, " if len(self.books) == 2 else ""
-                block = f"### {note['title']} ({where}updated {note['updated'][:10]})\n{body}"
+                block = f"### {note['title']} ({where}updated {note['updated'][:10]}{self.memory.line(note) if self.memory else ''})\n{body}"
                 if len(block) > budget:
                     continue
                 shown.add(key)
                 blocks.append(block)
+                if self.memory:
+                    self.memory.attached.append((name, note["title"]))
                 budget -= len(block)
                 if len(blocks) >= 5:
                     return "\n\n".join(blocks)
