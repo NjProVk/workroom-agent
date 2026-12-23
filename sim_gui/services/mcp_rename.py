@@ -22,6 +22,21 @@ def rule_fits(head, name):
     return fnmatchcase(name, head) or (head.startswith("mcp__") and name.startswith(head + "__"))
 
 
+def without_permits(values, server, but=""):
+    """The settings among values with no permission left that was given to a server of this name: a server that is new
+    under it is another program, and what the user let the old one do says nothing of this one. What refuses or asks
+    stays. but: a server whose own rules are not these, however alike the names."""
+    def its(rule, name):
+        head, plain = re.split(r"\(", rule, maxsplit=1)[0].strip(), published(name)
+        return head == f"mcp__{name}" or head.startswith(f"mcp__{name}__") or plain != "mcp" and head.startswith(plain + "__")
+    new = {}
+    if "mcp_approvals" in values:
+        new["mcp_approvals"] = [row for row in values["mcp_approvals"] if row["server"] != server or row.get("ask")]
+    if "permission_allow" in values:
+        new["permission_allow"] = [rule for rule in values["permission_allow"] if not its(rule, server) or but and its(rule, but)]
+    return new
+
+
 def glob_ends(head):
     """Every way a rule's name can end once a server's name is read off its start: whatever tool of a server it
     fits, it fits one of these."""
@@ -121,7 +136,7 @@ class Rename:
 
     def settings(self, values):
         """(the settings among values that speak of the server, written anew; the rules and hooks to look at)"""
-        new, look = {}, []
+        new, look, values = {}, [], {**values, **without_permits(values, self.name, self.was)}
         for key in RULE_LISTS:
             if key in values:
                 new[key] = []

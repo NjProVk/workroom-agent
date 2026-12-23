@@ -38,6 +38,7 @@ class LockedContent(PermissionError):
 class LockExit:
     def __init__(self):
         self.books = []            # ProjectPrints of the projects this process works for
+        self.more = None           # () -> those of the other projects a chat has come to since
         self.kept = None           # the chat's file of what was cut: places only, never the content
         self.cuts = {}             # a text's digest -> [[from, to, name]]
         self.cache, self.version = {}, None
@@ -102,6 +103,8 @@ class LockExit:
 
     # Looking -----------------------------------------------------------------------------------
     def refresh(self, age=LOOK_AGAIN):
+        if self.more is not None:
+            self.books += [book for book in self.more() if book not in self.books]
         version = tuple(book.refresh(age) for book in self.books)
         if version != self.version:
             self.version = version

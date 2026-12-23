@@ -148,5 +148,6 @@
   "notHeld": "Correu ao lado de outra etapa e não atrasou o turno.",
   "cacheKeptRecorded": "O cache não foi perdido na parte registrada",
   "reads": "Lido de novo em cada solicitação, no máximo {most}",
-  "shortSteps": "Etapas curtas: {count}"
+  "shortSteps": "Etapas curtas: {count}",
+  "after": "Ainda trabalhando depois da resposta: {names}."
 }

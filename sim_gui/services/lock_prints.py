@@ -779,12 +779,13 @@ def mapped(text: str, hits, bare: bool) -> list[tuple[int, int, int]]:
 class ProjectPrints:
     """The prints of one project's closed files (a LockList), and which of them open files share."""
 
-    def __init__(self, locks):
+    def __init__(self, locks, shared="shared.json"):
+        """shared: the file of what open files share, one of its own where the closed files go by other names."""
         self.locks, self.prints = locks, Prints()
         self.stamps = {}
         self.blobs = {}  # git's own name of each version of a closed file -> the file
         self.settling, self.again = None, None  # the thread that looks for what open files share
-        self.shared_path = locks.folder / "shared.json"
+        self.shared_path = locks.folder / shared
 
     def refresh(self, age=0.0) -> int:
         """Reads what changed; the version of the prints. A closed file that cannot be read now is

@@ -44,7 +44,7 @@ from . import answer_checks, i18n
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
-from .services.mcp_rename import RULE_LISTS, Rename
+from .services.mcp_rename import RULE_LISTS, Rename, without_permits
 from .services.instructions import read_instructions, write_instructions
 from .services.wrong import Wrong, said
 
@@ -1200,11 +1200,10 @@ class Bridge(QObject):
     def push_permissions(self):
         values = self.settings.values
         for identifier, process in self.processes.items():
-            process.write({"type": "permission_rules", "allow": values["permission_allow"], "ask": values["permission_ask"],
-                           "deny": values["permission_deny"], "web_allow_hosts": values["web_allow_hosts"]})
-            for key in PUSHED_RULES:
-                if identifier in self.process_options:
-                    self.process_options[identifier][key] = values[key]
+            rules = {**self.chat_rules(self.sessions.get(identifier) or {}), "web_allow_hosts": values["web_allow_hosts"]}
+            process.write({"type": "permission_rules", **{key.removeprefix("permission_"): rows for key, rows in rules.items()}})
+            if identifier in self.process_options:
+                self.process_options[identifier].update(rules)
 
     def push_approvals(self):
         rules = self.settings.values["mcp_approvals"]
@@ -1351,6 +1350,15 @@ class Bridge(QObject):
             raise ValueError("Use this chat's folder, one of its workspace folders, or a folder inside them")
         options = parent.get("options", {})
         child = self.store.create(str(target), self.settings.public())
+        rules, known = payload.get("rules") or {}, self.settings.values
+        before = parent.get("inherited") or {}
+        switched_off = set(known.get("disabled_tools") or [])
+        # What was refused to the chat that starts it is refused to this one, by the paths as they are from there. The
+        # rules of Settings come to every chat by themselves; those of that chat alone go along.
+        child["inherited"] = {"roots": self.rule_roots(parent) + [str(roots[0])], **{
+            kind: list(dict.fromkeys([*(before.get(kind) or []), *(str(rule)[:400] for rule in rules.get(kind) or []
+                                                                 if rule not in known["permission_" + kind] and rule not in switched_off)]))[:500]
+            for kind in ("deny", "ask")}}
         child.update(title=(str(payload.get("title") or "").strip() or task.splitlines()[0])[:75], parent_id=parent["id"],
                      workspace_id=parent.get("workspace_id", ""), description=("\u21b3 " + (parent.get("title") or ""))[:120])
         self.sessions[child["id"]] = child
@@ -1362,6 +1370,37 @@ class Bridge(QObject):
             # The chat the user is looking at keeps streaming in full.
             self.visible = visible
         return {"session_id": child["id"], "title": child["title"], "folder": str(target)}
+
+    def permits_without(self, names, args) -> tuple[dict, dict]:
+        """(the settings, what the page holds and did not save yet) with no permission left that was given to servers
+        of these names before; empty where nothing changes."""
+        out = []
+        for values in (self.settings.values, args.get("draft") if isinstance(args.get("draft"), dict) else {}):
+            held = {key: values[key] for key in ("mcp_approvals", "permission_allow") if key in values}
+            new = dict(held)
+            for name in names:
+                new.update(without_permits(new, name))
+            out.append({key: rows for key, rows in new.items() if rows != held[key]})
+        return out[0], out[1]
+
+    def rule_roots(self, session) -> list[str]:
+        """The folders of the chats this one was started from by an agent: the user's rules are read from there too."""
+        if session.get("inherited"):
+            return list(session["inherited"].get("roots") or [])
+        roots, seen = [], {session["id"]}
+        while session is not None and session.get("parent_id") and session["parent_id"] not in seen:  # started by an earlier version
+            seen.add(session["parent_id"])
+            session = self.sessions.get(session["parent_id"])
+            if session is not None:
+                roots.append(session["project"])
+        return roots
+
+    def chat_rules(self, session) -> dict:
+        """The permission rules of one chat: those of Settings, or a scheme's block's own, and what it inherited."""
+        own, inherited = session.get("overrides") or {}, session.get("inherited") or {}
+        return {key: list(dict.fromkeys([*(own.get(key, self.settings.values[key]) if key in OVERRIDABLE else self.settings.values[key]),
+                                         *(inherited.get(key.removeprefix("permission_")) or [])]))
+                for key in ("permission_allow", "permission_ask", "permission_deny")}
 
     def child_status(self, parent, payload):
         child = self.sessions.get(str(payload.get("session_id", "")).strip())
@@ -1740,10 +1779,12 @@ class Bridge(QObject):
                 self.background(identifier, lambda: research.try_service(service, query, key, proxy=self.http_proxy()))
             elif method == "mcp_import":
                 servers = import_servers(args.get("text", ""))
+                there = configured_servers(self.settings.values["engine_path"], self.settings.values["mcp_overrides"])
                 overrides = {**self.settings.values["mcp_overrides"], **servers}
                 enabled = list(dict.fromkeys([*self.settings.values["mcp_enabled"], *servers]))
-                self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled})
-                self.background(identifier, self.catalog)
+                permits, draft = self.permits_without([name for name in servers if name not in there], args)
+                self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled, **permits})
+                self.background(identifier, lambda: {**self.catalog(), "permits": draft})
             elif method == "mcp_config":
                 name = str(args["name"])
                 if not NAME.fullmatch(name):
@@ -1784,7 +1825,10 @@ class Bridge(QObject):
                                 else:
                                     config[part][key] = kept
                     overrides[name] = config
-                enabled, more, rename, page = self.settings.values["mcp_enabled"], {}, None, {}
+                enabled, rename, page = self.settings.values["mcp_enabled"], None, {}
+                # A name that is given anew, or goes for good, takes no permission along from who had it.
+                gone = action == "remove" and name not in configured_servers(self.settings.values["engine_path"], {})
+                more, permits = self.permits_without([name] if gone or action == "save" and was == name and name not in servers else [], args)
                 if action == "remove":
                     enabled = [server for server in enabled if server != name]
                 elif action == "save" and was != name:
@@ -1807,7 +1851,7 @@ class Bridge(QObject):
                 self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled, **more})
                 if rename:
                     self.server_renamed(rename)
-                self.background(identifier, lambda: {**self.catalog(), **({"renamed": page} if rename else {})})
+                self.background(identifier, lambda: {**self.catalog(), **({"renamed": page} if rename else {"permits": permits})})
             elif method == "mcp_live":
                 self.reply(identifier, self.live_tools(args))
             elif method in {"skills", "skill_install", "skill_remove", "skill_text", "skill_open", "skill_choose"}:
@@ -2545,6 +2589,10 @@ class Bridge(QObject):
 
     def place_options(self, current, session):
         current["workspace_folders"] = self.extra_folders(session)
+        roots = [folder for folder in self.rule_roots(session) if folder != session["project"]]
+        if roots:
+            current["rule_roots"] = roots
+        current.update(self.chat_rules(session))
         # Settings -> Experimental: the project's library, by its documents' names (None: no library).
         current["library"] = self.library.brief(session)
         # Settings -> Experimental: the agent's tools for the user's own model, as they were when the
@@ -4716,6 +4764,11 @@ class Bridge(QObject):
             self.sent[identifier]["events"].append(event)  # an answer done before its message is settled
             return
         if self.terminal_host.request(identifier, event) or self.devices.engine(identifier, event):
+            return
+        if event["type"] == "mcp_forget":  # the agent made a server of its own: one of that name was another program
+            permits, _draft = self.permits_without([str((event.get("payload") or {}).get("server") or "")], {})
+            if permits:
+                self.update_configuration(permits)
             return
         if event["type"] in {"spawn_session", "session_status", "proxy_list", *PROGRAM_TOOLS}:
             self.agent_request(session, event)

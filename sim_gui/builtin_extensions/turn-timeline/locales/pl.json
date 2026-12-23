@@ -148,5 +148,6 @@
   "notHeld": "Trwało obok innego kroku i nie wstrzymało tury.",
   "cacheKeptRecorded": "W zapisanej części pamięć podręczna nie przepadła",
   "reads": "Przeczytano od nowa w każdym zapytaniu, najwyżej {most}",
-  "shortSteps": "Krótkie kroki: {count}"
+  "shortSteps": "Krótkie kroki: {count}",
+  "after": "Po odpowiedzi nadal pracowali: {names}."
 }

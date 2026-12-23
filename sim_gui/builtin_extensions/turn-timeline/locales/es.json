@@ -148,5 +148,6 @@
   "notHeld": "Fue a la par de otro paso y no retrasó el turno.",
   "cacheKeptRecorded": "La caché no se perdió en la parte registrada",
   "reads": "Leído de nuevo en cada solicitud, {most} como máximo",
-  "shortSteps": "Pasos cortos: {count}"
+  "shortSteps": "Pasos cortos: {count}",
+  "after": "Seguían trabajando tras la respuesta: {names}."
 }

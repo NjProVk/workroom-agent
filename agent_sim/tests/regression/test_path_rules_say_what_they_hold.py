@@ -378,6 +378,7 @@ def test_an_agents_own_server_and_session_do_not_start_from_a_closed_folder(fill
     assert judged("session_mcp", {"action": "add", "name": "x", "script": "private/deep/run.py"}, **read).behavior == "deny"
     assert judged("start_session", {"task": "t", "folder": "private/deep"}, **read).behavior == "deny"
     assert judged("start_session", {"task": "t", "folder": "docs"}, **read).behavior == "allow"
+    assert judged("finding_save", {"title": "t", "evidence_file": "private/deep/a.txt"}, **read).behavior == "deny"
     assert judged("start_session", {"task": "t", "folder": ""}, deny_rules=["read_file(*)", f"read_file({filled.as_posix()}/*)"]).behavior == "allow"
 
 

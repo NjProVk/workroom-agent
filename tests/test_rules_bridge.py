@@ -225,3 +225,98 @@ def test_a_chosen_folder_is_told_from_the_project_also_in_a_branch_of_its_own(ap
     # The chat works in a copy of the project: a folder of either is the same folder of its files.
     app.chat.update(project=str(branch), worktree={"project": str(tmp_path), "branch": "b"})
     assert told(tmp_path / "src")["inside"] == "src" and told(branch / "lib")["inside"] == "lib"
+
+
+# A name used before ---------------------------------------------------------------------------------------------------
+STALE = {"mcp_approvals": [{"server": "files", "tool": "*", "args": None}, {"server": "files", "tool": "delete", "ask": True}, {"server": "other", "tool": "*", "args": None}],
+         "permission_allow": ["mcp__files", "mcp__files__read(x)", "files__read", "mcp__files2__a", "mcp__other__a", "run_command(ls*)"],
+         "permission_deny": ["mcp__files__write"], "permission_ask": ["mcp__files__move"]}
+LEFT = {"mcp_approvals": STALE["mcp_approvals"][1:], "permission_allow": STALE["permission_allow"][3:], "permission_deny": STALE["permission_deny"], "permission_ask": STALE["permission_ask"]}
+
+
+def test_a_server_takes_no_permission_of_an_earlier_one_of_its_name(app):
+    config = {"transport": "stdio", "command": "npx", "args": [], "env": {}}
+
+    def kept():
+        return {key: [{name: value for name, value in row.items()} if isinstance(row, dict) else row for row in app.settings.values[key]] for key in STALE}
+    app.ask("mcp_config", action="save", name="mail", config=config)
+    # Renamed to it, with what the page holds and did not save yet.
+    app.settings.save(STALE)
+    app.ask("mcp_config", action="save", name="files", was="mail", config=config, draft={**STALE, "hooks": []})
+    assert kept() == LEFT
+    # Its own permissions stay as it is edited.
+    app.settings.save(STALE)
+    app.ask("mcp_config", action="save", name="files", config={**config, "args": ["-y"]})
+    assert kept() == STALE
+    # Gone for good, they go with it; and one added or brought in under the name starts with none.
+    app.ask("mcp_config", action="remove", name="files")
+    assert kept() == LEFT
+    app.settings.save(STALE)
+    app.ask("mcp_config", action="save", name="files", config=config)
+    assert kept() == LEFT
+    app.ask("mcp_config", action="remove", name="files")
+    app.settings.save(STALE)
+    app.ask("mcp_import", text=json.dumps({"mcpServers": {"files": config, "fresh": config}}))
+    assert kept() == LEFT
+    app.settings.save(STALE)
+    app.ask("mcp_import", text=json.dumps({"mcpServers": {"files": config}}))  # there already: the same server
+    assert kept() == STALE
+
+
+def test_one_that_is_only_hidden_keeps_what_it_was_allowed(app, monkeypatch):
+    from sim_gui import bridge
+    plain, name = bridge.configured_servers, "came-with-the-app"
+    monkeypatch.setattr(bridge, "configured_servers", lambda engine, overrides: plain(engine, overrides, {name: {"transport": "stdio", "command": "x"}}))
+    app.settings.save({"mcp_approvals": [{"server": name, "tool": "*", "args": None}]})
+    app.ask("mcp_config", action="remove", name=name)
+    app.ask("mcp_config", action="restore", name=name)
+    assert app.settings.values["mcp_approvals"] == [{"server": name, "tool": "*", "args": None}]
+
+
+def test_the_page_hears_what_of_its_own_is_no_longer_there(app):
+    config = {"transport": "stdio", "command": "npx", "args": [], "env": {}}
+    permits, draft = app.permits_without(["files"], {"draft": STALE})
+    assert permits == {} and draft == {"mcp_approvals": LEFT["mcp_approvals"], "permission_allow": LEFT["permission_allow"]}
+    new, look = Rename("mail", "files", ["mail"], {"mail": ["send"]}).settings({**STALE, "permission_allow": [*STALE["permission_allow"], "mcp__mail__send"]})
+    assert new["permission_allow"] == [*LEFT["permission_allow"], "mcp__files__send"] and new["mcp_approvals"] == LEFT["mcp_approvals"]
+    # What refuses or asks and stood under the name holds for the new one now: said, not touched.
+    assert [row["text"] for row in look] == ["mcp__files__move", "mcp__files__write"]
+    # A name that only begins alike is another server's.
+    new, _look = Rename("files__old", "files", ["files__old"], {"files__old": ["read"]}).settings({"permission_allow": ["mcp__files__old__read"]})
+    assert new["permission_allow"] == ["mcp__files__read"]
+    assert config
+
+
+def test_a_server_the_agent_makes_starts_without_an_earlier_ones_permissions(app):
+    rows = [{"server": "session-x", "tool": "*", "args": None}, {"server": "other", "tool": "*", "args": None}]
+    app.settings.save({"mcp_approvals": rows, "permission_allow": ["mcp__session-x"]})
+    app.receive(app.chat["id"], {"type": "mcp_forget", "payload": {"server": "session-x"}})
+    assert app.settings.values["mcp_approvals"] == rows[1:] and app.settings.values["permission_allow"] == []
+
+
+# A session the agent started --------------------------------------------------------------------------------------------
+def test_a_started_session_keeps_to_the_rules_of_the_chat_that_started_it(app, monkeypatch):
+    from pathlib import Path
+    project = Path(app.chat["project"])
+    (project / "config" / "deep").mkdir(parents=True)
+    monkeypatch.setattr(app, "send_message", lambda args: None)
+    app.settings.save({"permission_deny": ["read_file(config/keys.json)"], "permission_ask": ["edit_file(src/*)"], "disabled_tools": ["web_search"]})
+    rules = {"deny": ["read_file(config/keys.json)", "write_file(only/this/chat)", "web_search"], "ask": ["edit_file(src/*)", "run_command(make*)"]}
+    told = app.spawn_session(app.chat, {"task": "Look at it", "folder": "config", "rules": rules})
+    child = app.sessions[told["session_id"]]
+    options = app.engine_options(child, {})
+    assert options["rule_roots"] == [str(project.resolve())]
+    assert options["permission_deny"] == ["read_file(config/keys.json)", "write_file(only/this/chat)"] and options["permission_ask"] == ["edit_file(src/*)", "run_command(make*)"]
+    # And the one that this one starts, after a change of the rules, and after the app was closed and opened.
+    told = app.spawn_session(child, {"task": "Look deeper", "folder": "deep", "rules": {"deny": options["permission_deny"], "ask": []}})
+    grandchild = json.loads(json.dumps(app.sessions[told["session_id"]]))
+    options = app.engine_options(grandchild, {})
+    assert options["rule_roots"] == [str(project.resolve()), str((project / "config").resolve())]
+    assert "write_file(only/this/chat)" in options["permission_deny"] and "run_command(make*)" in options["permission_ask"]
+    # What changes in Settings reaches it with its own beside it.
+    written = []
+    app.processes[child["id"]] = type("P", (), {"write": lambda self, row: written.append(row), "shutdown": lambda self: None})()
+    app.update_configuration({"permission_deny": ["run_command(rm*)"]})
+    assert written[-1]["type"] == "permission_rules" and written[-1]["deny"] == ["run_command(rm*)", "write_file(only/this/chat)"]
+    # A chat the user opened has none of this.
+    assert "rule_roots" not in app.engine_options(app.chat, {}) and app.engine_options(app.chat, {})["permission_deny"] == ["run_command(rm*)"]

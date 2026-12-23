@@ -148,5 +148,6 @@
   "notHeld": "En parallèle d’une autre étape, n’a pas retardé le tour.",
   "cacheKeptRecorded": "Le cache n’a pas été perdu dans la partie enregistrée",
   "reads": "Relu à chaque requête, {most} au plus",
-  "shortSteps": "Étapes courtes : {count}"
+  "shortSteps": "Étapes courtes : {count}",
+  "after": "Encore au travail après la réponse : {names}."
 }

@@ -16,10 +16,14 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import socket
+import sys
 import threading
 import time
 from typing import Any
+import unicodedata
 from urllib.parse import unquote
+
+from agent_sim.core.command_split import program_name, simple_commands
 
 MODES = frozenset({"default", "plan", "acceptEdits", "bypassPermissions"})
 _ALIASES = {"Bash": "run_command", "PowerShell": "run_command", "Edit": "edit_file",
@@ -55,6 +59,10 @@ class PermissionContext:
     denial_count: int = 0
     read_roots: list[Path] = field(default_factory=list)
     write_roots: list[Path] = field(default_factory=list)
+    # Folders whose rules hold here as well: a session the agent started in a folder of its project keeps to what
+    # is closed there, by the paths as they are written from there.
+    rule_roots: list[Path] = field(default_factory=list)
+    above: "PermissionContext | None" = field(default=None, repr=False, compare=False)  # whose subagent this is
 
     def __post_init__(self):
         if self.mode not in MODES:
@@ -64,14 +72,32 @@ class PermissionContext:
         chosen = mode or self.mode
         # Definitions may only narrow inherited permissions. In particular,
         # acceptEdits is an elevation from default just like bypassPermissions.
-        order = {"plan": 0, "default": 1, "acceptEdits": 2, "bypassPermissions": 3}
-        if chosen not in order:
+        if chosen not in _ORDER:
             raise ValueError(f"Unknown permission mode: {chosen}")
-        if order[chosen] > order[self.mode]:
+        if _ORDER[chosen] > _ORDER[self.mode]:
             chosen = self.mode
-        return PermissionContext(chosen, list(self.allow_rules), list(self.deny_rules),
-                                 list(self.ask_rules), list(self.additional_working_directories), True,
-                                 read_roots=list(self.read_roots), write_roots=list(self.write_roots))
+        # The rules are the very lists of the agent above: a rule the user adds or takes back while the subagent
+        # works holds from its next call on.
+        return PermissionContext(chosen, self.allow_rules, self.deny_rules, self.ask_rules,
+                                 list(self.additional_working_directories), True, read_roots=list(self.read_roots),
+                                 write_roots=list(self.write_roots), rule_roots=self.rule_roots, above=self)
+
+
+_ORDER = {"plan": 0, "default": 1, "acceptEdits": 2, "bypassPermissions": 3}
+
+
+def _mode_now(context) -> str:
+    """A subagent's mode is its own, or the stricter one its agent was put into since."""
+    own, above = context.__dict__.get("_mode", "default"), context.__dict__.get("above")
+    return own if above is None else min(own, above.mode, key=lambda mode: _ORDER.get(mode, 0))
+
+
+PermissionContext.mode = property(_mode_now, lambda context, mode: context.__dict__.__setitem__("_mode", mode))
+
+
+class UsersWord(str):
+    """Why a card is shown when it is the user who asked for it, by a rule or a hook of theirs: no mode answers such
+    a card, and no other agent."""
 
 
 @dataclass(frozen=True)
@@ -254,8 +280,16 @@ def _under(name: str, folder: str) -> bool:
     return name == folder or name.startswith(folder.rstrip("/") + "/")
 
 
+# Names that differ in case only are one file on Windows, and on a Mac as its disks come. There one may be made that
+# tells them apart, so an allow keeps to the case it is written in.
+ANY_CASE, ALLOW_ANY_CASE = os.name == "nt" or sys.platform == "darwin", os.name == "nt"
+
+
 def _cased(text: str) -> str:
-    return text.casefold() if os.name == "nt" else text
+    if not ANY_CASE:
+        return text
+    # A Mac also takes a letter with its mark for the same whether it is one sign or two.
+    return text.casefold() if ALLOW_ANY_CASE else unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold())
 
 
 @dataclass(frozen=True)
@@ -265,11 +299,12 @@ class _Names:
     either end)."""
     near: tuple = ()
     whole: tuple = ()
-    root: str = ""
+    leads: str = ""  # where it leads, in its own letters
 
 
-def _path_names(path, root) -> _Names:
-    text = str(path)
+def _path_names(path, roots) -> _Names:
+    """roots: the project's folder, then the others the rules are read from (PermissionContext.rule_roots)."""
+    text, root = str(path), roots[0] if roots else None
     near, whole = [], []
     for written in dict.fromkeys((text, _said_plainly(text))):
         near.append(written.replace("\\", "/"))
@@ -280,17 +315,15 @@ def _path_names(path, root) -> _Names:
             for lead in (os.path.normpath, Path.resolve):
                 one = Path(_whole_path(lead(target)))
                 whole.append(one.as_posix())
-                if one.is_relative_to(root):
-                    near.append(one.relative_to(root).as_posix())
+                near += [one.relative_to(folder).as_posix() for folder in roots if one.is_relative_to(folder)]
         except (OSError, ValueError, RuntimeError):
             pass
-    return _Names(tuple(dict.fromkeys(map(_cased, near))), tuple(dict.fromkeys(map(_cased, whole))),
-                  _cased(root.as_posix()) if root else "")
+    return _Names(tuple(dict.fromkeys(map(_cased, near))), tuple(dict.fromkeys(map(_cased, whole))), whole[-1] if whole else "")
 
 
 @lru_cache(maxsize=1024)
 def _glob(text: str):
-    return re.compile(translate(_cased(text)))
+    return re.compile(translate(text))
 
 
 def _both_ways(text: str) -> list[str]:
@@ -341,12 +374,11 @@ class _Pattern:
             return True
         if not self.loose or not names.whole:
             return False
-        folder = names.whole[-1]  # where it really is
-        found, all_seen = look.files_in(folder)
-        near = _under(folder, names.root) if names.root else False
+        found, all_seen = look.files_in(names.leads)
+        roots = [one for one in (_cased(root.as_posix()) for root in look.roots) if _under(_cased(names.leads), one)]
         for path in found:
             path = _cased(path)
-            if self.fits(_Names((path[len(names.root):].lstrip("/") if near else path,), (path,))):
+            if self.fits(_Names(tuple(path[len(root):].lstrip("/") for root in roots) or (path,), (path,))):
                 return True
         if not all_seen:
             look.unsure = look.unsure or (rule, names.near[0])
@@ -360,7 +392,7 @@ def _moment() -> int:
 # Links and folders change while the agent works, so what the disk said is kept for a moment only: a search asks
 # about the same few rules for every file it comes to.
 @lru_cache(maxsize=256)
-def _pattern(pattern: str, root: str, _now: int) -> _Pattern:
+def _pattern(pattern: str, roots: tuple, _now: int) -> _Pattern:
     text = pattern.replace("\\", "/")
     if text.startswith("~"):
         texts = [text, os.path.expanduser(text).replace("\\", "/")]
@@ -379,15 +411,17 @@ def _pattern(pattern: str, root: str, _now: int) -> _Pattern:
         for head, rest in heads:
             every = not rest.strip("*/")  # private/*, private/**, or private alone
             loose = loose or not every
-            if remote_path(head) or not root:
+            if remote_path(head):
                 continue
-            target = Path(root) / head
-            leads = [Path(os.path.normpath(target))]
-            try:
-                leads.append(target.resolve())
-            except (OSError, ValueError, RuntimeError):
-                pass
-            for folder in dict.fromkeys(map(_whole_path, leads)):
+            found = []
+            for root in roots:
+                target = Path(root) / head
+                found.append((root, Path(os.path.normpath(target))))
+                try:
+                    found.append((root, target.resolve()))
+                except (OSError, ValueError, RuntimeError):
+                    pass
+            for root, folder in dict.fromkeys((root, _whole_path(lead)) for root, lead in found):
                 named = folder.replace("[", "[[]")
                 inside = _under(_cased(folder), _cased(root))
                 short = folder[len(root):].lstrip("/") or "."
@@ -404,7 +438,7 @@ def _pattern(pattern: str, root: str, _now: int) -> _Pattern:
                     folders[0].append(_cased(short))
                 if every:
                     places.append(_cased(folder))
-    return _Pattern(tuple(map(_glob, dict.fromkeys(near))), tuple(map(_glob, dict.fromkeys(whole))),
+    return _Pattern(tuple(map(_glob, dict.fromkeys(map(_cased, near)))), tuple(map(_glob, dict.fromkeys(map(_cased, whole)))),
                     tuple(map(frozenset, folders)), tuple(dict.fromkeys(places)), loose)
 
 
@@ -434,21 +468,27 @@ class _Look:
     """One check: what it asks the disk is asked once for all the rules, and nothing is kept for the next one."""
 
     def __init__(self):
-        self.names, self.files, self.unsure = {}, {}, None
+        self.names, self.files, self.commands, self.unsure = {}, {}, {}, None
         try:
             from agent_sim.core.config import get_files_base_path
             self.root = get_files_base_path().resolve()
+            self.roots = tuple(dict.fromkeys([self.root, *(Path(folder).resolve() for folder in get_permission_context().rule_roots)]))
         except (OSError, ValueError, RuntimeError):
-            self.root = None
+            self.root, self.roots = None, ()
 
     def names_of(self, path) -> _Names:
         path = str(path)
         if path not in self.names:
-            self.names[path] = _path_names(path, self.root)
+            self.names[path] = _path_names(path, self.roots)
         return self.names[path]
 
     def pattern(self, pattern: str) -> _Pattern:
-        return _pattern(pattern, self.root.as_posix() if self.root else "", _moment())
+        return _pattern(pattern, tuple(root.as_posix() for root in self.roots), _moment())
+
+    def commands_of(self, command: str) -> list:
+        if command not in self.commands:
+            self.commands[command] = simple_commands(command)
+        return self.commands[command]
 
     def files_in(self, folder: str) -> tuple[list, bool]:
         if folder not in self.files:
@@ -473,8 +513,11 @@ def _path_allowed(path, pattern: str) -> bool:
         def called(one):
             return one.relative_to(root).as_posix() if one.is_relative_to(root) else ""
 
+        def said(text):
+            return text.casefold() if ALLOW_ANY_CASE else text
+
         def fits(names, whole, among):
-            return any(_glob(way).match(_cased(name)) for text in among for way in _both_ways(text)
+            return any(_glob(said(way)).match(said(name)) for text in among for way in _both_ways(text)
                        for name in ([*names, whole] if _is_whole(text) else names) if name)
         if not fits([*([] if ".." in value.split("/") else [value]), called(words)], words.as_posix(), texts):
             return False
@@ -523,11 +566,16 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
         segments = [s.strip() for s in re.split(r"[;|&\r\n]+", command) if s.strip()]
         if not segments:
             return False
-        if os.name == "nt":
-            matches = [fnmatchcase(segment.casefold(), pattern.casefold()) for segment in segments]
-        else:
-            matches = [fnmatchcase(segment, pattern) for segment in segments]
-        return all(matches) if for_allow else any(matches)
+        any_case = ALLOW_ANY_CASE if for_allow else ANY_CASE
+
+        def fits(text, rule):
+            return fnmatchcase(text.casefold(), rule.casefold()) if any_case else fnmatchcase(text, rule)
+        if for_allow:
+            return all(fits(segment, pattern) for segment in segments)
+        # A deny or an ask is about what is run, however it is written: "git  push", git.exe push, cmd /c "git push".
+        look = look or _Look()
+        return any(fits(segment, pattern) for segment in segments) or any(
+            fits(said, rule) for rule in _plain_rule(pattern) for said in look.commands_of(command))
     paths = call_paths(name, arguments)
     if paths:
         if for_allow:
@@ -539,6 +587,18 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
         if look.pattern(pattern).fits(look.names_of(arguments[_SENT[name]])):
             return True
     return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
+
+
+@lru_cache(maxsize=512)
+def _plain_rule(pattern: str) -> tuple:
+    """A rule's pattern as it is, and with its program said plainly too: git.exe  push* as git push*."""
+    words = pattern.replace('"', "").replace("'", "").split()
+    words = words[1:] if words[:1] == ["&"] else words
+    if not words:
+        return (pattern,)
+    # "git.exe*" keeps its star: only what is before it is the program.
+    name, star = (words[0][:-1], "*") if words[0].endswith("*") and len(words) == 1 else (words[0], "")
+    return tuple(dict.fromkeys((pattern, " ".join([program_name(name) + star, *words[1:]]))))
 
 
 def _command_words(command: str) -> list[str]:
@@ -601,7 +661,7 @@ def _read_as_command(command: str, cwd) -> tuple[list[str], list[str]]:
 # Servers whose tools work on the user's other machines: a path there is no file of this computer. The host names them.
 ELSEWHERE: set[str] = set()
 # Tools of the app that take a folder or a script by one argument.
-_GIVEN = {"session_mcp": "script", "start_session": "folder"}
+_GIVEN = {"session_mcp": "script", "start_session": "folder", "finding_save": "evidence_file"}
 _PATH_KEY = re.compile(r"path|file|dir|folder|source|dest|cwd|root", re.I)
 _COMMAND_KEYS = {"command", "commands", "cmd", "script", "shell", "code", "exec", "input", "args", "argv", "arguments"}
 
@@ -793,16 +853,16 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
     for rule in context.ask_rules:
         if rule_matches(rule, name, arguments, look=look):
             return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
-                                      f"Confirmation required by rule: {rule}", explicit=True)
+                                      UsersWord(f"Confirmation required by rule: {rule}"), explicit=True)
     if guarded:
         # Asked even where commands are allowed (a rule, the session, full access): the rule is the user's.
         return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
-                                  f"Confirmation required by rule: {guarded[1]} (the {said} names {guarded[2]})",
+                                  UsersWord(f"Confirmation required by rule: {guarded[1]} (the {said} names {guarded[2]})"),
                                   explicit=True)
     if look is not None and look.unsure:
         return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
-                                  f"Confirmation required by rule: {look.unsure[0]} (the folder {look.unsure[1]} is too large to look "
-                                  "through, and files the rule closes may be in it)", explicit=True)
+                                  UsersWord(f"Confirmation required by rule: {look.unsure[0]} (the folder {look.unsure[1]} is too large to look "
+                                            "through, and files the rule closes may be in it)"), explicit=True)
     for rule in context.allow_rules:
         if rule_matches(rule, name, arguments, for_allow=True):
             return PermissionDecision("allow", f"Allowed by rule: {rule}", explicit=True)

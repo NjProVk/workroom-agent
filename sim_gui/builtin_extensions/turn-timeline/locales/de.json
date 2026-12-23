@@ -148,5 +148,6 @@
   "notHeld": "Lief neben einem anderen Schritt und hielt den Durchlauf nicht auf.",
   "cacheKeptRecorded": "Im aufgezeichneten Teil ging der Cache nicht verloren",
   "reads": "Neu gelesen in jeder Anfrage, höchstens {most}",
-  "shortSteps": "Kurze Schritte: {count}"
+  "shortSteps": "Kurze Schritte: {count}",
+  "after": "Nach der Antwort noch bei der Arbeit: {names}."
 }
