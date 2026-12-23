@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import time
 
 import pytest
 from playwright.sync_api import expect
 
+from sim_gui.services import machine_pilot
 import test_locks_page
 import test_secrets_page
 from test_accessibility import PALE_HINTS
+from test_devices_page import machine
+from test_devices_page import tab as devices  # noqa: F401 (fixture)
 from test_finding_page import ORDER
 from test_findings_panel import FindingPage
 from test_frontend import page, preload  # noqa: F401 (fixture)
@@ -290,6 +294,44 @@ def test_the_first_run_and_ones_own_model(desk, theme, seen):  # noqa: F811
     seen.setdefault("own", set()).update(walk.settle(theme))
 
 
+@pytest.mark.skipif(not machine_pilot.available(), reason="machine-pilot's own packages are not installed (setup installs them)")
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_devices(devices, theme, seen):  # noqa: F811
+    dress(devices, theme)
+    walk = Walk(devices)
+    devices.show(False)
+    walk.look("devices: off")
+    devices.keyboard.press("Escape")
+    now = time.time()
+    asks = {"id": "r1", "how": "digits", "address": "192.168.1.40", "via": "network", "until": now + 300, "digits": "483 920", "labels": [], "by": "",
+            "name": "", "machine": {"name": "nas", "system": "Debian 13", "user": "maria"}}
+    log = [{"at": now - 60, "action": "end", "job": "j1", "machine": "web1", "reason": "exit", "exit_code": 0, "state": "ended"},
+           {"at": now - 62, "action": "run", "job": "j1", "machine": "web1", "command": "systemctl status nginx", "client": "Workroom Agent"},
+           {"at": now - 90, "action": "write", "machine": "desk", "path": "C:/x.txt", "result": "created", "client": "Workroom Agent"}]
+    root = devices.show(machines=[machine("web1", labels=["web", "prod"]), machine("desk", "device", info={"system": "Windows 11"}),
+                              machine("old", "device", online=False), machine("db", problem="ssh was not let in", reason="not_let_in", words="Permission denied")],
+                    requests=[asks], journal=log)
+    walk.look("devices: the list, and one that asks")
+    devices.hub.requests.clear()
+    devices.heard()
+    for name in ("journal", "connection"):
+        root.locator(f"#devices-tab-{name}").click()
+        walk.look(f"devices: {name}")
+    root.locator("#devices-tab-list").click()
+    root.locator('[data-action="devices-edit"][data-id="m-web1"]').click()
+    walk.look("devices: one of them")
+    root.locator("#devices-back").click()
+    root.locator("#devices-new").click()
+    walk.look("devices: ways to add one")
+    for name in ("server", "near", "phone", "far"):
+        root.locator(f"#devices-way-{name}").click()
+        walk.look(f"devices: {name}")
+        if name in ("near", "phone"):
+            root.locator("#devices-open" if name == "near" else "#devices-line").click()
+            walk.look(f"devices: {name}, waiting")
+    seen.setdefault("devices", set()).update(walk.settle(theme))
+
+
 def test_the_check_sees_a_fault(page):  # noqa: F811
     walk = Walk(page)
     page.evaluate("""() => document.querySelector('.topbar').insertAdjacentHTML('beforeend', '<button class="planted"></button><p class="pale" style="color: #c0c4cc">Too pale</p><input class="bare" aria-label="x" style="border: 1px solid #e2e8f0">')""")
@@ -298,6 +340,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) != {"chat", "settings", "program", "locks", "help", "own"}:
+    if set(seen) - {"devices"} != {"chat", "settings", "program", "locks", "help", "own"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"
