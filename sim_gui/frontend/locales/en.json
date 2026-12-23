@@ -4441,7 +4441,7 @@
   "readingFontRough": "{font} can write this language, but its letters are uneven: some are thinner and smaller than others. See whether it suits you.",
   "point": "Point",
   "pointTitle": "Point and fix",
-  "pointAbout": "The agent's browser gets a \"Point\" button. Click what you do not like on a page and write what to change. There can be many places, on different pages: they all go to the agent as one message. After the turn, the answer shows how each place was and how it is now.",
+  "pointAbout": "The \"Point\" button in the browser panel. Click what you do not like on a page and write what to change. There can be many places, on different pages: they all go to the agent as one message. After the turn, the answer shows how each place was and how it is now.",
   "pointHelp": "Show the agent the places on the page to change",
   "pointLayer": "A picture of the page. Arrow up takes the block around, down goes inside, left and right go to the neighbours. Enter puts a mark, Esc leaves the mode.",
   "pointHint": "Click what to change. With Shift you add one more place to the same mark, with Ctrl you click on the site itself.",

@@ -8,7 +8,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
-- Point and fix (Settings → Experimental, off as it comes): mark places of a page in the browser panel, on
+- Point and fix (“Point” in the browser panel): mark places of a page in the browser panel, on
   one page or several, say what to change at each, and send them all as one message. After the turn the
   answer shows each place before and after.
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,

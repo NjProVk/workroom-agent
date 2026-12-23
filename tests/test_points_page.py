@@ -51,7 +51,9 @@ def sent(page):  # noqa: F811
     return wait_call(page, "send", lambda args: args.get("points"))
 
 
-def test_the_button_is_there_once_it_is_switched_on(page):  # noqa: F811
+def test_the_button_is_there_from_the_start_and_can_be_put_away(page):  # noqa: F811
+    from sim_gui.services.settings import DEFAULTS
+    assert DEFAULTS["point_edit"] is True
     side(page)
     toggle = page.locator(".point-toggle")
     expect(toggle).to_be_visible()
@@ -59,11 +61,15 @@ def test_the_button_is_there_once_it_is_switched_on(page):  # noqa: F811
     setting(page, point_edit=False)
     expect(toggle).to_be_hidden()
     page.locator('.sidebar [data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    expect(page.locator('[data-experiment="point_edit"]')).to_contain_text("Ткни и поправь")
-    page.locator("#toggle-point_edit").check()
+    page.locator('[data-action="settings-tab"][data-tab="browser"]').click()
+    expect(page.locator("#settings-main")).to_contain_text("Ткни и поправь")
+    page.locator('[data-setting="point_edit"]').check()
     page.locator('[data-action="save-settings"]').click()
     assert wait_call(page, "save_settings", lambda args: "point_edit" in args)["point_edit"] is True
+    page.locator('.sidebar [data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    expect(page.locator('[data-experiment="script_guard"]')).to_be_visible()
+    expect(page.locator('[data-experiment="point_edit"]')).to_have_count(0)  # it lives where it is looked for
 
 
 def test_a_place_is_named_marked_and_told_about(page):  # noqa: F811

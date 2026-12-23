@@ -1346,7 +1346,7 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Experimental).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
-    // The marks on a page in a message, and the places before and after the turn (Settings -> Experimental).
+    // The marks on a page in a message, and the places before and after the turn (points.js).
     points: { inMessage: (message) => points.inMessage(message), after: (message) => points.after(message) },
     // What a stronger model advised (Settings -> Experimental).
     advice: (...args) => help.advice(...args),
@@ -5223,7 +5223,8 @@
           `<div class="setting-toggle"><span><strong data-label>${escape(t("browserForAgent"))}</strong><small data-help>${escape(t("browserForAgentHelp"))}</small></span>` +
           `<input class="switch" type="checkbox" id="browser-for-agent" ${draft.use_mcp && (draft.mcp_enabled || []).includes("browser") ? "checked" : ""} aria-label="${escape(t("browserForAgent"))}"></div>` +
           toggle("embedded_browser", "embeddedBrowser", "embeddedBrowserHelp") +
-          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp");
+          toggle("browser_privacy", "browserPrivacy", "browserPrivacyHelp") +
+          toggle("point_edit", "pointTitle", "pointAbout");
         break;
       case "permissions":
         html +=

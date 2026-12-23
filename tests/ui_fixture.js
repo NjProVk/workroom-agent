@@ -51,7 +51,7 @@
     script_guard_words: "",
     script_guard_way: "auto",
     compact_through_cache: false,
-    point_edit: false,
+    point_edit: true,
     custom_commands: [],
     secret_mask: "off",
     secret_mask_words: "",

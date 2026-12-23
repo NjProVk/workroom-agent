@@ -1,5 +1,5 @@
 """Places of a page the user marked in the app's browser, each with their words ("point and fix", Settings ->
-Experimental): one message carries all the marks, and the answer shows how the places look after it.
+Browser): one message carries all the marks, and the answer shows how the places look after it.
 
 A mark is {note, url, title, items}; an item is an element as sim_gui/engine/point_probe.js described it. What
 comes from the page's side is data of a stranger: it is cut to size here, and the model is told what it is. The

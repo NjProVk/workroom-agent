@@ -315,9 +315,9 @@ DEFAULTS = {
     # Settings -> Experimental: the agent may say which models suit this computer and, asked on a card,
     # download one (sim_gui/own_model_hub.py).
     "own_model_tools": False,
-    # Settings -> Experimental: "Point" in the browser panel marks places of a page to be changed, all of
+    # Settings -> Browser: "Point" in the browser panel marks places of a page to be changed, all of
     # them sent as one message (sim_gui/services/points.py).
-    "point_edit": False,
+    "point_edit": True,
     # "Answer again" keeps the earlier answers to page through and pick from.
     "answer_variants": True,
     # A second chat, or a subagent, beside the open one.

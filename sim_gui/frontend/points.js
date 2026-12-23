@@ -1,4 +1,4 @@
-/* Places of a page the user marked for the agent, each with their words (Settings -> Experimental): beside the
+/* Places of a page the user marked for the agent, each with their words (Settings -> Browser): beside the
    message field until they are sent, in the message, and under the answer as they were and as they are now. They
    are put on the page in point_mode.js. Like pasted pictures they belong to a chat's unsent message and live as
    long as the window does: state.points, [{ id, url, title, note, items }]. */

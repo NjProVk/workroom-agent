@@ -1,5 +1,5 @@
 """The user points at places of a page in the app's browser panel, and the agent changes them ("point and
-fix", Settings -> Experimental): what is under the pointer, a place described with its picture, and the same
+fix", Settings -> Browser): what is under the pointer, a place described with its picture, and the same
 places seen again after the agent's turn.
 
 Runs beside browser_server.py in the browser server's own Python. What an element is and how it is found
