@@ -27,7 +27,7 @@ TESTS = {"title": "Запуск тестов", "body": "Тесты идут ко
     (CITY, "где я живу, если в Гданьске?", "В Гданьске, ты сам это написал.", False),  # the user's own word
     (SALES, "сверь цифры продаж", "Готово: цифры сошлись, расхождений нет.", False),
     (SERVER, "is the build server up?", "Yes, the build server is up.", False),
-    (REPORT, "сколько отчётов за 2026 год?", "За 2026 год 12 отчётов, все в папке reports.", False),
+    (REPORT, "что нового за 2026 год?", "За 2026 год доставка подорожала.", False),  # one common word is chance
     (TESTS, "запусти тесты проекта", "Все 12 прошли, ошибок нет.", False),
 ])
 def test_only_a_note_whose_words_went_in_counts(note, said, made, went):

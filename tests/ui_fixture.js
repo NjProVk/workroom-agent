@@ -147,6 +147,8 @@
     command_snapshots: true,
     command_snapshot_max_files: 20000,
     notebook_titles_in_prompt: false,
+    memory_page: false,
+    memory_line: true,
     planning_shared_prefix: true,
     mode_in_system_prompt: false,
     stable_tool_list: true,

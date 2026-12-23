@@ -168,6 +168,30 @@ def test_many_write_at_once(tmp_path):
     assert not wrong and len(book.all()) == 1 + 6 * 7 and len(book.past()) == 6 and book.get("Город")["used"] == 48
 
 
+def test_two_processes_meet_an_old_notebook_together(tmp_path, monkeypatch):
+    """Both see that it lacks the new columns before either has added them."""
+    old_notebook(tmp_path)
+    missing, both, wrong = Notebook.missing, threading.Barrier(2), []
+
+    def look(db):
+        found = missing(db)
+        if not db.in_transaction:
+            both.wait(10)
+        return found
+    monkeypatch.setattr(Notebook, "missing", staticmethod(look))
+
+    def work():
+        try:
+            Notebook(tmp_path).connect().close()
+        except Exception as exc:
+            wrong.append(exc)
+    threads = [threading.Thread(target=work) for _ in range(2)]
+    [thread.start() for thread in threads]
+    [thread.join() for thread in threads]
+    monkeypatch.undo()
+    assert not wrong and Notebook(tmp_path).get("Город")["until"] == ""
+
+
 @pytest.mark.parametrize("one, two, same", [
     (("Город", "Пользователь живёт в Гданьске"), ("Где живёт", "Пользователь живёт в Кракове"), True),
     (("Запуск тестов", "Тесты идут командой pytest -q"), ("Тесты atlas", "Запуск тестов: make test"), True),
