@@ -463,7 +463,6 @@
     // The sidebar's links to what Settings -> Experimental switches on.
     tasksPage.link();
     projectLibrary.link();
-    memoryPage.link();
     sidebarMenu.fit();
     $("#prompt").placeholder = t(
       isRunning() ? "steerPlaceholder" : "placeholder",
@@ -1346,6 +1345,7 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Experimental).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
+    // The notes an answer drew on.
     memory: { on: () => memoryPage.line.on(), draw: (...args) => memoryPage.line.draw(...args) },
     // What a stronger model advised (Settings -> Experimental).
     advice: (...args) => help.advice(...args),
@@ -1397,6 +1397,8 @@
   const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, offNote: (key) => offNote(key), picker: providerPicker, whatIf, modelField });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
+  const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, popover: (...of) => popover(...of), closePopover: () => closePopover(),
+    closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
@@ -1405,8 +1407,6 @@
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
-  const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, popover: (...of) => popover(...of), closePopover: () => closePopover(),
-    closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
@@ -3894,7 +3894,7 @@
       chat && !busy && ["refresh", t("paletteCompact"), "", () => extensionActions.compact()],
       busy && ["stop", t("shortcutStop"), key("stop"), () => stopRun()],
       ["trash", t("trash"), "", () => clickAction("trash")],
-      ["book", t(state.settings.memory_page ? "memoryPage" : "notebook"), "", () => clickAction("notebook")],
+      ["book", t("memoryPage"), "", () => clickAction("notebook")],
       (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
       state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
       ["files", t("projectInstructions"), "", () => clickAction("instructions")],
@@ -5052,6 +5052,7 @@
           toggle("global_notebook", "notebookUse", "notebookUseHelp") +
           toggle("project_notebook", "projectNotebookUse", "projectNotebookHelp") +
           toggle("notebook_auto", "notebookAuto", "notebookAutoHelp") +
+          toggle("memory_line", "memoryLineSwitch", "memoryLineHelp") +
           toggle("notebook_confirm", "notebookConfirm", "notebookConfirmHelp") +
           `<button class="btn" data-action="notebook-from-settings">${icon("book")}${escape(t("notebookOpen"))}</button>` +
           toggle("project_notes", "projectNotes", "projectNotesHelp") +

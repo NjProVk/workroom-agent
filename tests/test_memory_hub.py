@@ -23,7 +23,7 @@ def title_of(rows):
 def desk(tmp_path):
     folder = tmp_path / "atlas"
     folder.mkdir()
-    app, bridge, session = bridge_with_chat(tmp_path, {"memory_page": True, "ollama_host": "http://127.0.0.1:9", "model": "m"})
+    app, bridge, session = bridge_with_chat(tmp_path, {"ollama_host": "http://127.0.0.1:9", "model": "m"})
     session["project"] = str(folder)
 
     class Desk:

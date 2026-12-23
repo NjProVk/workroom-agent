@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone, help } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "memory_page", "strong_help", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame", "locks_strict", "own_model_tools"];
+    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "strong_help", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame", "locks_strict", "own_model_tools"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -70,11 +70,6 @@ window.ExperimentalSettings = (function experimentalSettings() {
     function turnFacts(draft) {
       return experiment("turn_facts", "check-circle", "honestTitle", "honestHelp", !!draft.turn_facts, () =>
         toggle("turn_facts_return", "honestReturn", "honestReturnHelp") + textArea("turn_facts_checks", "honestPatterns", "honestPatternsHelp", 3));
-    }
-
-    /* The notebook as a page with terms, origins and a past; under an answer, the notes it drew on. */
-    function memory(draft) {
-      return experiment("memory_page", "book", "memoryExperiment", "memoryExperimentHelp", !!draft.memory_page, () => toggle("memory_line", "memoryLineSwitch", "memoryLineHelp"));
     }
 
     /* A stronger model asked for advice when the chat's own is stuck, within ceilings. */
@@ -163,7 +158,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
       const draft = state.settingsDraft;
       const part = (glyph, label) => `<h4 class="settings-subheading">${icon(glyph)}${escape(t(label))}</h4>`;
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` +
-        part("chat", "expAnswers") + answerExtras(draft) + turnFacts(draft) + memory(draft) + answerCheck(draft) + scriptGuard(draft) +
+        part("chat", "expAnswers") + answerExtras(draft) + turnFacts(draft) + answerCheck(draft) + scriptGuard(draft) +
         part("shield", "expSafety") + secretMask(draft) + ruleOfTwo(draft) +
         part("list", "expTasks") + tasks(draft) + schemeTeam(draft) + phonePage(draft, indexing) +
         part("cpu", "expModels") + strongHelp(draft) + ownTools(draft) + cacheSummary(draft) + library(draft) + webRender(draft);

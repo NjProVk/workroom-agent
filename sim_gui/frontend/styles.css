@@ -4911,8 +4911,7 @@ textarea.tall.prose {
   font-size: calc(9.5px * var(--text-scale, 1));
   color: var(--accent);
 }
-.import-list,
-.note-list {
+.import-list {
   display: grid;
   gap: 3px;
   max-height: calc(52vh / var(--ui-zoom, 1));
@@ -4955,46 +4954,6 @@ textarea.tall.prose {
   margin-top: 2px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-}
-.note-row {
-  display: grid;
-  gap: 2px;
-  padding: 8px 12px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-}
-/* The title with the note's buttons beside it; the text below has the row's whole width. */
-.note-row header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.note-row strong {
-  flex: 1;
-  min-width: 0;
-  font-size: calc(12.5px * var(--text-scale, 1));
-  font-weight: 550;
-  overflow-wrap: anywhere;
-}
-.note-row .inline-actions {
-  flex: none;
-}
-.note-row p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: calc(11.5px * var(--text-scale, 1));
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  /* A long note shows its first lines; "Show more" opens it whole. */
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.note-row.open p {
-  display: block;
 }
 .note-more {
   justify-self: start;
@@ -12619,70 +12578,6 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.note-scopes {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-/* The notebook: its list, or one note being written in the list's place, with room for a long text. */
-.note-browse,
-.note-editor {
-  display: grid;
-  gap: 12px;
-  min-height: 0;
-}
-.note-browse[hidden],
-.note-editor[hidden] {
-  display: none;
-}
-.note-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.note-toolbar .note-scopes {
-  margin-bottom: 0;
-}
-.note-editor h3 {
-  margin: 0;
-  font-size: calc(14px * var(--text-scale, 1));
-}
-/* Writing a note: the window at its full height, the text taking all that is left, the buttons in sight. */
-.notebook-modal:has(#note-editor:not([hidden])) {
-  height: calc(85vh / var(--ui-zoom, 1));
-}
-.notebook-modal .compact-modal-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.note-editor {
-  flex: 1;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-}
-.note-editor .setting-field {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 6px;
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 550;
-}
-.note-editor .setting-field :is(input, textarea) {
-  font-weight: 400;
-}
-.note-editor #note-body {
-  height: 100%;
-  min-height: 120px;
-  resize: none;
-}
-.note-editor-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 /* The research brief: the agent's understanding of the question and its plan, before it searches. */
 .question-body.brief {
   white-space: normal;

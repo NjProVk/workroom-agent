@@ -173,9 +173,7 @@ class DesktopTools:
             self.books["project"] = project_notebook(runtime.parent.parent, home, runtime.name)
         if options.get("global_notebook", True):
             self.books["global"] = self.notebook
-        # Settings -> Experimental: terms, origins and a past for the notes, and which of them an answer drew on.
-        self.memory = Memory(self.books, runtime.name, TEMPORARY if options.get("temporary_project") else Path(home).name) \
-            if options.get("memory_page") else None
+        self.memory = Memory(self.books, runtime.name, TEMPORARY if options.get("temporary_project") else Path(home).name)
         self.research = None
         self.last_catalog = None
         self.rules = list(options.get("mcp_approvals", []))
@@ -421,14 +419,13 @@ class DesktopTools:
             book = books[scope]
             existed = book.get(title) is not None
             try:
-                book.save(title, text, **(memory.extras(until) if memory else {}))
+                book.save(title, text, **memory.extras(until))
             except ValueError as exc:
                 return "Error: " + str(exc)
             where = f" in the {scope} notebook" if both else ""
-            if memory:
-                memory.changed.add((scope, title.strip()))
+            memory.changed.add((scope, title.strip()))
             return (f"{'Replaced' if existed else 'Created'} note {title.strip()!r}{where} ({len(text.strip())} characters)."
-                    + (memory.saved(scope, title, text) if memory and not existed else ""))
+                    + ("" if existed else memory.saved(scope, title, text)))
 
         def recall(query, scope):
             results = []
@@ -437,7 +434,7 @@ class DesktopTools:
                     continue
                 for note in book.search(query)[:15]:
                     body = note["body"]
-                    row = {"title": note["title"], "updated": note["updated"], **(memory.about(note) if memory else {}), "chars": len(body),
+                    row = {"title": note["title"], "updated": note["updated"], **memory.about(note), "chars": len(body),
                            "preview": body[:PREVIEW] + ("…" if len(body) > PREVIEW else ""),
                            "complete": len(body) <= PREVIEW}
                     results.append({"scope": name, **row} if both else row)
@@ -461,9 +458,8 @@ class DesktopTools:
             body = note["body"]
             start = max(0, min(int(offset or 0), len(body)))
             end = min(len(body), start + PAGE)
-            if memory:
-                memory.was_read(name, note, start, end)
-            row = {"title": note["title"], "updated": note["updated"], **(memory.about(note) if memory else {}), "chars": len(body), "offset": start,
+            memory.was_read(name, note, start, end)
+            row = {"title": note["title"], "updated": note["updated"], **memory.about(note), "chars": len(body), "offset": start,
                    "text": body[start:end], "next_offset": end if end < len(body) else None}
             return json.dumps({"scope": name, **row} if both else row, ensure_ascii=False)
 
@@ -475,21 +471,19 @@ class DesktopTools:
                 note = books[found[0]].edit(title, old_text, new_text, new_title)
             except ValueError as exc:
                 return "Error: " + str(exc)
-            if memory:
-                memory.changed |= {(found[0], found[1]["title"]), (found[0], note["title"])}
+            memory.changed |= {(found[0], found[1]["title"]), (found[0], note["title"])}
             return f"Updated note {note['title']!r}; it now has {len(note['body'])} characters."
 
         def forget(title, scope):
             found, error = find(title, scope)
             if found is None:
                 return "No note has that title." if not error.startswith("Error") else error
-            book, name = books[found[0]], found[1]["title"]
-            return "Deleted." if (book.retire(name, "agent") if memory else book.delete(name)) else "No note has that title."
+            return "Deleted." if books[found[0]].retire(found[1]["title"], "agent") else "No note has that title."
 
         books = self.books
         both = len(books) == 2
         # A chat keeps the tools it began with: another description in it would cost the server its cache.
-        terms = bool(memory and self.options.get("memory_terms"))
+        terms = bool(self.options.get("memory_terms"))
 
         def notebook_tools():
             """One notebook: the tools as they always were. Two: each call says which one it means."""
@@ -903,8 +897,7 @@ class DesktopTools:
 
     def begin_turn(self, text=""):
         self.pause_used = 0
-        if self.memory:
-            self.memory.begin(text)
+        self.memory.begin(text)
 
     def notebook_hint(self):
         if not self.notebook_ready:
@@ -983,13 +976,12 @@ class DesktopTools:
                 if len(body) > ATTACH_NOTE:
                     body = body[:ATTACH_NOTE] + f"\n… ({len(note['body']) - ATTACH_NOTE} more characters: notebook_read)"
                 where = f"{name} notebook, " if len(self.books) == 2 else ""
-                block = f"### {note['title']} ({where}updated {note['updated'][:10]}{self.memory.line(note) if self.memory else ''})\n{body}"
+                block = f"### {note['title']} ({where}updated {note['updated'][:10]}{self.memory.line(note)})\n{body}"
                 if len(block) > budget:
                     continue
                 shown.add(key)
                 blocks.append(block)
-                if self.memory:
-                    self.memory.attached.append((name, note["title"]))
+                self.memory.attached.append((name, note["title"]))
                 budget -= len(block)
                 if len(blocks) >= 5:
                     return "\n\n".join(blocks)

@@ -1,5 +1,5 @@
 """The page: the Research tab of the settings (profiles and search services), the profile list of the
-Mode menu, and the notebook dialog with its two notebooks."""
+Mode menu."""
 import json
 import re
 
@@ -159,37 +159,6 @@ def test_the_mode_menu_picks_the_research_profile(page):  # noqa: F811
     page.locator('#popover [data-action="research-manage"]').click()
     expect(page.locator('[data-research-page]')).to_be_visible()
     expect(page.locator('[data-action="research-profile"].active')).to_have_attribute('data-id', 'general')
-
-
-def test_the_notebook_dialog_shows_both_notebooks(page):  # noqa: F811
-    page.locator('[data-action="session"][data-id="fixture-session"]').click()
-    expect(page.locator('#session-topline')).to_be_visible()
-    page.locator('[data-action="notebook"]').click()
-    scopes = page.locator('#note-scopes [data-action="note-scope"]')
-    expect(scopes).to_have_count(2)
-    expect(page.locator('#note-scopes .active')).to_have_attribute('data-scope', 'global')
-    expect(page.locator('.note-row')).to_contain_text('Отвечать кратко')
-    before = page.locator('#note-help').inner_text()
-    page.locator('[data-action="note-scope"][data-scope="project"]').click()
-    expect(page.locator('#note-scopes .active')).to_have_attribute('data-scope', 'project')
-    expect(page.locator('.note-row')).to_have_count(1)
-    expect(page.locator('.note-row')).to_contain_text('Тесты запускаются из .venv')
-    assert page.locator('#note-help').inner_text() != before
-    assert wait_call(page, "notes", lambda args: args.get("scope") == "project") == {"query": "", "scope": "project", "id": "fixture-session"}
-    # A note added here goes to the project's notebook, not to the shared one.
-    page.locator('[data-action="note-new"]').click()
-    page.locator('#note-title').fill('Ветки')
-    page.locator('#note-body').fill('Релизы идут из main')
-    page.locator('[data-action="note-save"]').click()
-    expect(page.locator('.note-row')).to_have_count(2)
-    # (the list is read again right after, so the save is not the page's latest call)
-    saved = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'notes' && c.args.action === 'save').at(-1).args")
-    assert saved["scope"] == "project" and saved["id"] == "fixture-session" and saved["title"] == "Ветки"
-    page.locator('[data-action="note-scope"][data-scope="global"]').click()
-    expect(page.locator('.note-row')).to_have_count(1)
-    expect(page.locator('.note-row')).not_to_contain_text('Ветки')
-    assert re.search(r"\S", page.locator('#note-help').inner_text()) and page.locator('#note-help').inner_text() == before
-    assert page.evaluate("window.uiErrors") == []
 
 
 def show_brief(page, identifier, **changes):  # noqa: F811

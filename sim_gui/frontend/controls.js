@@ -41,10 +41,6 @@ window.DesktopControls = (function desktopControls() {
     const sessionArgs = () => ({ id: state.current?.id });
     let workspaceDraft;
     let cliSessions = [];
-    let noteEditing = "";
-    // Which notebook the window shows: the one shared by all projects, or the open chat's project's.
-    let noteScope = "global";
-    const noteArgs = () => ({ scope: noteScope, ...(noteScope === "project" ? sessionArgs() : {}) });
     let probeRequested = false;
 
     function dialog(title, body, footer = "", className = "") {
@@ -123,57 +119,6 @@ window.DesktopControls = (function desktopControls() {
       updateSummary(session);
       closeModal();
       await selectSession(session.id);
-    }
-
-    /* Notebook ------------------------------------------------------------------ */
-    async function notes(query = "") {
-      const rows = await rpc("notes", { query, ...noteArgs() });
-      const list = rows.map(note =>
-        `<article class="note-row"><header><strong>${escape(note.title)}</strong><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "trash", "deleteNote", attr("title", note.title))}</span></header><p>${escape(note.body)}</p></article>`).join("") ||
-        `<div class="sidebar-empty">${escape(t(query ? "noResults" : "notebookEmpty"))}</div>`;
-      const scopes = [["global", "notebookScopeGlobal"], ["project", "notebookScopeProject"]].map(([scope, label]) =>
-        `<button class="preset-chip small ${scope === noteScope ? "active" : ""}" aria-pressed="${scope === noteScope}" data-action="note-scope" data-scope="${scope}">${escape(t(label))}</button>`).join("");
-      if ($("#note-list")) {
-        $("#note-list").innerHTML = list;
-        $("#note-scopes").innerHTML = scopes;
-        $("#note-help").textContent = t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp");
-        noteMore();
-        return rows;
-      }
-      noteEditing = "";
-      // The list, or one note being written in its place: the editor has the window's whole body.
-      dialog("notebook", `<div class="note-browse" id="note-browse"><div class="note-toolbar"><div class="note-scopes" id="note-scopes">${scopes}</div>` +
-        `<button class="btn" data-action="note-new">${icon("plus")}${escape(t("noteAdd"))}</button></div>` +
-        `<p class="settings-description" id="note-help">${escape(t(noteScope === "project" ? "projectNotebookHelp" : "notebookHelp"))}</p><input class="search-input" id="note-search" placeholder="${escape(t("notebookSearch"))}" autocomplete="off"><div class="note-list" id="note-list">${list}</div></div>` +
-        `<div class="note-editor" id="note-editor" hidden><h3 id="note-editor-title"></h3>${field("note-title", "noteTitle")}${field("note-body", "noteBody", "", true)}` +
-        `<div class="note-editor-actions">${button("note-cancel", "cancel")}${button("note-save", "save", "", "primary")}</div></div>`, "", "wide-modal notebook-modal");
-      noteMore();
-      return rows;
-    }
-    // A note longer than its few lines gets a button that shows it whole.
-    function noteMore() {
-      for (const text of document.querySelectorAll("#note-list .note-row p")) {
-        if (text.scrollHeight > text.clientHeight + 1)
-          text.insertAdjacentHTML("afterend", `<button class="note-more" data-action="note-more">${escape(t("showMore"))}</button>`);
-      }
-    }
-    // A note to write: a new one, or the one given, to change.
-    function noteEditor(note = null) {
-      noteEditing = note ? note.title : "";
-      $("#note-editor-title").textContent = t(note ? "noteEdit" : "noteAdd");
-      $("#note-title").value = note ? note.title : "";
-      $("#note-body").value = note ? note.body : "";
-      $("#note-browse").hidden = true;
-      $("#note-editor").hidden = false;
-      $(note ? "#note-body" : "#note-title").focus();
-      // Esc while writing asks before the text is thrown away.
-      const before = [$("#note-title").value, $("#note-body").value];
-      $("#modal-root .modal").unsaved = () => !$("#note-editor")?.hidden && ($("#note-title").value !== before[0] || $("#note-body").value !== before[1]);
-    }
-    function noteBrowse() {
-      noteEditing = "";
-      $("#note-editor").hidden = true;
-      $("#note-browse").hidden = false;
     }
 
     /* Shortcuts ----------------------------------------------------------------- */
@@ -642,49 +587,6 @@ window.DesktopControls = (function desktopControls() {
           closeModal();
           toast(t(state.settings.project_instructions ? "saved" : "instructionsSavedOff"));
           return true;
-        case "notebook":
-          if (state.settings.memory_page) return false;  // memory.js has a page of its own
-          await notes();
-          return true;
-        case "note-scope": {
-          const before = noteScope;
-          noteScope = data.scope === "project" ? "project" : "global";
-          try {
-            await notes(value("note-search"));
-          } catch (error) {
-            // No project folder yet: there is no project notebook to show.
-            noteScope = before;
-            toast(error.message, true);
-          }
-          return true;
-        }
-        case "note-new":
-          noteEditor();
-          return true;
-        case "note-more": {
-          const row = node.closest(".note-row");
-          row.classList.add("open");
-          node.remove();
-          return true;
-        }
-        case "note-edit": {
-          const row = (await rpc("notes", { query: data.title, ...noteArgs() })).find(note => note.title === data.title);
-          if (row) noteEditor(row);
-          return true;
-        }
-        case "note-cancel":
-          noteBrowse();
-          return true;
-        case "note-save":
-          await rpc("notes", { action: "save", title: value("note-title"), body: value("note-body"), previous: noteEditing, ...noteArgs() });
-          noteBrowse();
-          await notes(value("note-search"));
-          return true;
-        case "note-delete":
-          if (!await ask({ title: t("deleteNote"), text: t("deleteNoteConfirm").replace("{title}", data.title), yes: t("deleteNote") })) return true;
-          await rpc("notes", { action: "delete", title: data.title, ...noteArgs() });
-          await notes(value("note-search"));
-          return true;
         case "shortcut-default":
           setShortcut(data.key, keys[data.key][0]);
           return true;
@@ -775,7 +677,6 @@ window.DesktopControls = (function desktopControls() {
     function input(event) {
       userRules.typed(event.target);
       if (event.target.id === "import-search") importRows(event.target.value);
-      if (event.target.id === "note-search") notes(event.target.value).catch(error => toast(error.message, true));
       if (event.target.id === "tool-search") {
         const query = event.target.value.trim().toLowerCase();
         for (const row of document.querySelectorAll(".tool-row")) row.hidden = !row.dataset.name.includes(query);

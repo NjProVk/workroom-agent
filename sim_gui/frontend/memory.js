@@ -1,5 +1,4 @@
-/* What the agent remembers (Settings -> Experimental): the page in place of the notebook's window, and the line under an
-   answer with the notes it drew on. The notes and all that is done with them are the app's (sim_gui/memory_hub.py): a
+/* What the agent remembers: the page of its notes, and the line under an answer with the notes it drew on. The notes and all that is done with them are the app's (sim_gui/memory_hub.py): a
    change sends one request and draws what comes back. Nothing here asks the user by itself, in the chat least of all. */
 window.MemoryPage = (function memoryPage() {
   "use strict";
@@ -13,7 +12,6 @@ window.MemoryPage = (function memoryPage() {
     const $ = (selector) => document.querySelector(selector);
     const view = { data: null, tab: "all", from: "", query: "", cards: [], total: 0, tidying: false, open: new Set(), editing: null, file: null, menu: null };
     const isOpen = () => !!$(".memory-modal");
-    const on = () => !!state.settings.memory_page;
 
     /* Words ------------------------------------------------------------------------------------------- */
     const formats = new Map();
@@ -266,7 +264,7 @@ window.MemoryPage = (function memoryPage() {
 
     /* The line under an answer --------------------------------------------------------------------------- */
     const line = {
-      on: () => on() && state.settings.memory_line !== false,
+      on: () => state.settings.memory_line !== false,
       draw(node, message, chat) {
         Object.assign(node, { _message: message, _chat: chat, className: "answer-memory" });
         const notes = message.memory;
@@ -295,7 +293,7 @@ window.MemoryPage = (function memoryPage() {
 
     /* What is pressed ------------------------------------------------------------------------------------ */
     async function handle(action, given, node) {
-      if (action === "notebook" && on()) {
+      if (action === "notebook") {
         await open();
         return true;
       }
@@ -406,12 +404,6 @@ window.MemoryPage = (function memoryPage() {
       await act("term", args).catch((error) => toast(error.message, true));
     });
 
-    /* The way in: the notebook's own button, by its new name while this is on. */
-    function link() {
-      const way = $('.sidebar [data-action="notebook"]');
-      if (!way) return;
-      way.title = way.querySelector("[data-i18n]").textContent = t(on() ? "memoryPage" : "notebook");
-    }
-    return { open, handle, link, line };
+    return { handle, line };
   } };
 })();

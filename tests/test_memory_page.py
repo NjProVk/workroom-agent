@@ -46,7 +46,7 @@ class Desk:
     def __init__(self, folder):
         project = folder / "atlas"
         project.mkdir(parents=True)
-        self.app, self.bridge, session = bridge_with_chat(folder, {"memory_page": True, "ollama_host": "http://127.0.0.1:9", "model": "m"})
+        self.app, self.bridge, session = bridge_with_chat(folder, {"ollama_host": "http://127.0.0.1:9", "model": "m"})
         self.bridge.sessions[CHAT] = self.session = {**session, "id": CHAT, "project": str(project), "title": "Отчёт за ноябрь"}
         self.shared, self.own = Notebook(self.bridge.settings.directory), project_notebook(self.bridge.settings.directory, project)
         self.answers = []
@@ -61,7 +61,7 @@ class Desk:
     def show(self, page):
         self.page = page
         page.expose_function("memoryBackend", self.backend)
-        setting(page, memory_page=True, language="ru")
+        setting(page, language="ru")
         page.locator(f'[data-action="session"][data-id="{CHAT}"]').first.click()
 
     def open(self):
@@ -100,6 +100,11 @@ def test_the_tabs_the_search_and_where_a_note_comes_from(desk):
     expect(desk.card("Компьютер")).to_contain_text("пригодилась 31 раз")
     expect(desk.card("Отпуск")).to_contain_text("временный чат")
     expect(desk.card("Пишет по-русски, код по-английски")).to_contain_text("твоя заметка")
+    # A long text shows its first lines, and all of it when asked.
+    expect(card.locator(".memory-text")).not_to_have_class(re.compile("whole"))
+    height = card.locator(".memory-text").bounding_box()["height"]
+    card.locator('[data-action="memory-whole"]').click()
+    assert card.locator(".memory-text").bounding_box()["height"] > height * 1.5
     # The arrows go along the tabs and the focus stays there.
     page.locator("#memory-tab-all").focus()
     page.keyboard.press("ArrowRight")
@@ -331,16 +336,6 @@ def test_the_line_is_quiet_until_it_is_opened(desk):
     page.keyboard.press("Escape")
     setting(page, memory_line=False)
     expect(page.locator(".answer-memory")).to_have_count(0)
-
-
-def test_switched_off_the_notebook_is_as_it_was(desk):
-    page = desk.page
-    answered(desk, ("global", "Компьютер"))
-    setting(page, memory_page=False)
-    expect(page.locator(".answer-memory")).to_have_count(0)
-    expect(page.locator('.sidebar [data-action="notebook"]')).to_have_text("Записная книжка")
-    page.locator('.sidebar [data-action="notebook"]').click()
-    expect(page.locator(".notebook-modal")).to_be_visible()
 
 
 # How it reads for everyone ------------------------------------------------------------------------------------

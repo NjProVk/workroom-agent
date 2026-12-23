@@ -761,14 +761,13 @@ def test_the_bridge_tries_a_service_and_keeps_two_notebooks(tmp_path):
         bridge.receive(session["id"], {"type": "research_sources", "payload": {"pages": 1, "notes": 1, "queries": 1}})
         bridge.receive(session["id"], {"type": "research_sources", "payload": {"pages": 2, "notes": 1, "queries": 1}})
         assert session["research"] == {"pages": 2, "notes": 1, "queries": 1, "version": 2}
-        # The notebook window: the shared notebook, and the one of the open chat's project.
-        call(app, bridge, "notes", action="save", title="Build", body="pytest runs from .venv", scope="project", id=session["id"])
-        assert [note["title"] for note in call(app, bridge, "notes", scope="project", id=session["id"])] == ["Build"]
-        assert call(app, bridge, "notes") == []
+        # The memory's page: the shared notebook, and the one of the open chat's project.
+        shown = call(app, bridge, "memory", action="save", title="Build", body="pytest runs from .venv", scope="project", id=session["id"])
+        assert [(note["title"], note["scope"]) for note in shown["notes"]] == [("Build", "project")]
         assert project_notebook(tmp_path / "data", tmp_path).get("Build")["body"] == "pytest runs from .venv"
         # A chat on a branch of its own works in another folder and keeps its project's notebook.
         session.update(project=str(tmp_path / "branch"), worktree={"project": str(tmp_path), "path": str(tmp_path / "branch"), "branch": "x"})
-        assert [note["title"] for note in call(app, bridge, "notes", scope="project", id=session["id"])] == ["Build"]
+        assert [note["title"] for note in call(app, bridge, "memory", id=session["id"])["notes"]] == ["Build"]
     finally:
         bridge.close()
         site.shutdown()

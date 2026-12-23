@@ -45,7 +45,6 @@ from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
 from .services.mcp_rename import RULE_LISTS, Rename
-from .services.notebook import Notebook, project_notebook
 from .services.instructions import read_instructions, write_instructions
 from .services.wrong import Wrong, said
 
@@ -484,7 +483,6 @@ class Bridge(QObject):
                     self.servers.start(profile)
                 except ValueError:
                     pass  # its card on the settings page says what is wrong when started by hand
-        self.notebook = Notebook(settings.directory)
         self.tool_cache = self.load_tool_cache()
         self.probe = None
         self.probe_queue = []
@@ -1725,21 +1723,6 @@ class Bridge(QObject):
                 if "text" in args:
                     write_instructions(project, str(args["text"]))
                 self.reply(identifier, read_instructions(project))
-            elif method == "notes":
-                book = self.notebook
-                if args.get("scope") == "project":
-                    # The notebook of the open chat's project (of the project itself for a chat on a branch).
-                    session = self.session(args["id"]) if args.get("id") else {}
-                    home = (session.get("worktree") or {}).get("project") or session.get("project") \
-                        or self.settings.values["default_project"]
-                    if not home:
-                        raise ValueError("Choose a project folder first")
-                    book = project_notebook(self.settings.directory, home)
-                if args.get("action") == "save":
-                    book.save(args["title"], args["body"], args.get("previous", ""))
-                elif args.get("action") == "delete":
-                    book.delete(args["title"])
-                self.reply(identifier, book.search(args.get("query", "")))
             elif method == "research_test":
                 # Settings -> Research -> Test: one query to a service, as the agent would send it.
                 row = dict(args.get("service") or {})
@@ -2564,10 +2547,9 @@ class Bridge(QObject):
             session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
                 sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["chat_model_tools"] = session["own_model_tools"]
-        # The same with the terms of its notes (engine/memory_use.py).
+        # The same with the terms of its notes (engine/memory_use.py), which chats from before have no tool for.
         if "memory_terms" not in session:
-            session["memory_terms"] = bool(self.settings.values.get("memory_page")) and \
-                sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+            session["memory_terms"] = sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["memory_terms"] = session["memory_terms"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None

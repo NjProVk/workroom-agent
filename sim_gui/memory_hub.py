@@ -1,4 +1,4 @@
-"""The memory's page and the line under an answer (Settings -> Experimental): the app's side of the agent's notes.
+"""The memory's page and the line under an answer: the app's side of the agent's notes.
 
 The notes are the notebooks' (services/notebook.py), written by each chat's engine as well. Here is what the user does
 with them, what ends by itself, and what goes to a model or a file when the user asks for it.

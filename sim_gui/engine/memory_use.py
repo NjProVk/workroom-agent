@@ -1,4 +1,4 @@
-"""A chat's memory (Settings -> Experimental): what its notes are saved with, what the agent is told of them, and which
+"""A chat's memory: what its notes are saved with, what the agent is told of them, and which
 of them an answer drew on.
 
 The agent sees a note's term, its date and the name of the project it comes from. Neither a path nor another chat is

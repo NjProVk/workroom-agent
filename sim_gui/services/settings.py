@@ -58,6 +58,8 @@ DEFAULTS = {
     "research_profile": "general", "research_profiles": [], "research_services": [],
     # A notebook of the agent's own for each project, beside the one shared by all projects.
     "project_notebook": True,
+    # Under an answer, a line with the notes it drew on.
+    "memory_line": True,
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
     "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",
@@ -270,9 +272,6 @@ DEFAULTS = {
     # Experimental: a line under an answer with what the app itself recorded of its turn (turn_facts.py);
     # the agent told once that its edits were not checked; the user's own check commands, one per line.
     "turn_facts": False, "turn_facts_return": False, "turn_facts_checks": "",
-    # Experimental: the notebook as a page with terms, origins and a past (sim_gui/memory_hub.py); under an
-    # answer, a line with the notes it drew on.
-    "memory_page": False, "memory_line": True,
     # Experimental: a stronger model of Other models (its id) asked when the chat's own is stuck
     # (sim_gui/strong_help.py). mode: "ask" the user each time, "auto" within the ceilings, "button" only.
     # The ceilings are in dollars, 0 is none; calls: a day, for a model whose price is not known.

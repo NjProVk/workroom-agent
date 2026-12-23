@@ -1,4 +1,4 @@
-"""What a chat does with its notes while Settings -> Experimental -> Memory is on (engine/memory_use.py)."""
+"""What a chat does with its notes (engine/memory_use.py)."""
 import json
 from types import SimpleNamespace
 
@@ -74,12 +74,12 @@ def test_the_agent_is_told_the_term_the_day_and_the_projects_name_alone(memory):
 
 # The engine itself ----------------------------------------------------------------------------------------
 class Chat:
-    """A chat's engine on a scripted server, with the memory on."""
+    """A chat's engine on a scripted server."""
 
     def __init__(self, folder, api, name="chat7f3a", **options):  # noqa: F811
         self.api, self.data = api, folder / "data"
         self.client = Client(folder / "atlas", api, mode="agent", permission="bypassPermissions", runtime=self.data / "runtime" / name,
-                             extra_options={"memory_page": True, "memory_terms": True, **options})
+                             extra_options={"memory_terms": True, **options})
 
     def ask(self, said, tool=None, /, **args):
         self.api.tool_override = (tool or "notebook_search", args or {"query": "zzz"})
@@ -121,7 +121,7 @@ def test_the_agent_gives_a_note_its_term_and_settles_what_it_says_twice(tmp_path
     other = Chat(tmp_path, api, "two")
     try:
         said, used = other.ask("Что ты помнишь?", "notebook_search", query="")
-        assert [row["title"] for row in json.loads(said)] == ["Где живёт"] and used == []
+        assert [row["title"] for row in json.loads(said)] == ["Где живёт"] and used is None
         assert "Черновик" not in str(api.requests[-1]["messages"]) and "Город" not in str(api.requests[-1]["messages"])
     finally:
         other.client.close()
@@ -147,16 +147,15 @@ def test_the_start_of_the_request_stays_as_it_was(tmp_path, api):  # noqa: F811
 
 
 @ENGINE
-@pytest.mark.parametrize("options", [{"memory_page": False, "memory_terms": False}, {"memory_terms": False}])
-def test_switched_off_or_begun_before_it_a_chat_has_the_tools_it_had(tmp_path, api, options):  # noqa: F811
-    chat = Chat(tmp_path, api, **options)
+def test_a_chat_begun_before_it_has_the_tools_it_had(tmp_path, api):  # noqa: F811
+    chat = Chat(tmp_path, api, memory_terms=False)
     try:
         assert chat.ask("Запомни", "notebook_save", title="Город", text="Гданьск", scope="global")[0] == "Created note 'Город' in the global notebook (7 characters)."
         assert set(chat.schema()["parameters"]["properties"]) == {"title", "text", "scope"} and "until" not in chat.schema()["description"]
         _, used = chat.ask("Где я живу?", "notebook_read", title="Город")
-        assert (used is None) is (not options.get("memory_page", True))
+        assert [row["title"] for row in used] == ["Город"]
         chat.ask("Забудь", "notebook_delete", title="Город")
-        assert len(Notebook(chat.data).past()) == (1 if options.get("memory_page", True) else 0)
+        assert len(Notebook(chat.data).past()) == 1
     finally:
         chat.client.close()
 

@@ -1951,11 +1951,12 @@ class Worker:
             if failed and partial and memory and memory[-1].type == "human":
                 self.model.memory.add_assistant("".join(partial))
             self.previous_tools = calls
-            if self.desktop_tools.memory:
-                try:
-                    emit("memory_used", self.desktop_tools.memory.used("".join(partial), calls))
-                except Exception as exc:  # the notebook is held by another process: the answer stands without the line
-                    print(f"Notes used: {exc}", file=sys.stderr)
+            try:
+                used = self.desktop_tools.memory.used("".join(partial), calls)
+                if used:
+                    emit("memory_used", used)
+            except Exception as exc:  # the notebook is held by another process: the answer stands without the line
+                print(f"Notes used: {exc}", file=sys.stderr)
             self.sync_mode()
             if plan["open"]:
                 close_plan()

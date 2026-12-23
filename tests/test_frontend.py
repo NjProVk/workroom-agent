@@ -660,42 +660,7 @@ def test_python_errors_are_translated(page):
     page.evaluate("window.uiErrors.length = 0")
 
 
-def test_notebook_and_instructions_dialogs(page):
-    page.locator('[data-action="notebook"]').click()
-    expect(page.locator('.note-row')).to_contain_text('Отвечать кратко')
-    # A new note: the editor takes the window in place of the list, and its heading says what it does.
-    page.locator('[data-action="note-new"]').click()
-    expect(page.locator('#note-editor-title')).to_have_text('Добавить заметку')
-    expect(page.locator('#note-list')).to_be_hidden()
-    expect(page.locator('#note-title')).to_be_focused()
-    page.locator('#note-title').fill('Сборка')
-    page.locator('#note-body').fill('Использовать pnpm')
-    page.locator('[data-action="note-save"]').click()
-    expect(page.locator('.note-row')).to_have_count(2)
-    page.locator('#note-search').fill('pnpm')
-    expect(page.locator('.note-row')).to_have_count(1)
-    # Editing a note says so, and its text has room: most of the window's height.
-    page.locator('[data-action="note-edit"]').click()
-    expect(page.locator('#note-editor-title')).to_have_text('Редактировать заметку')
-    expect(page.locator('#note-title')).to_have_value('Сборка')
-    expect(page.locator('#note-body')).to_be_focused()
-    assert page.locator('#note-body').bounding_box()["height"] >= page.viewport_size["height"] * 0.4
-    page.locator('#note-body').fill('Использовать npm')
-    page.locator('[data-action="note-save"]').click()
-    expect(page.locator('#note-list')).to_be_visible()
-    page.locator('#note-search').fill('')
-    expect(page.locator('.note-row').first).to_contain_text('Использовать npm')
-    # Cancel goes back to the list and leaves the note as it was; a new note after it starts empty.
-    page.locator('[data-action="note-edit"]').first.click()
-    page.locator('#note-body').fill('Не сохранять')
-    page.locator('[data-action="note-cancel"]').click()
-    expect(page.locator('#note-list')).to_be_visible()
-    expect(page.locator('.note-row').first).to_contain_text('Использовать npm')
-    page.locator('[data-action="note-new"]').click()
-    expect(page.locator('#note-editor-title')).to_have_text('Добавить заметку')
-    expect(page.locator('#note-title')).to_have_value('')
-    expect(page.locator('#note-body')).to_have_value('')
-    page.locator('.modal-header [data-action="close-modal"]').click()
+def test_the_instructions_dialog(page):
     page.locator('[data-action="instructions"]').click()
     expect(page.locator('.instructions-file')).to_contain_text('будет создан')
     page.locator('#instructions-enabled').check()
