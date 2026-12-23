@@ -290,7 +290,7 @@ Les **Instructions du projet** sont les règles de `AGENTS.md` (ou `Agent.md` ou
 
 ## Langues, raccourcis et fréquence d’affichage
 
-L’interface est traduite en 15 langues : anglais, russe, ukrainien, polonais, allemand, français, espagnol, portugais, chinois, coréen, vietnamien, hindi, bengali, arabe et ourdou. Les traductions sont dans [sim_gui/frontend/locales](../sim_gui/frontend/locales), avec `en.json` comme source. Pour ajouter une langue, copiez `en.json`, nommez le fichier par son code, par exemple `pt-BR.json`, traduisez les valeurs et renseignez le nom dans `languageName`. Après le lancement, la langue apparaît dans les paramètres. Une clé absente provient du dictionnaire anglais. Les pluriels sont des objets dont les clés représentent les formes de la langue (`one`, `few`, `many`, `other`, plus `zero` et `two` en arabe). `errors` traduit les messages Python.
+L’interface est traduite en 15 langues : anglais, russe, ukrainien, polonais, allemand, français, espagnol, portugais, chinois, coréen, vietnamien, hindi, bengali, arabe et ourdou. En arabe et en ourdou, toute la fenêtre se lit de droite à gauche ; le code, la console, les diffs, les chemins et les blocs d’un schéma restent de gauche à droite, et chaque message suit sa propre langue. Les traductions sont dans [sim_gui/frontend/locales](../sim_gui/frontend/locales), avec `en.json` comme source. Pour ajouter une langue, copiez `en.json`, nommez le fichier par son code, par exemple `pt-BR.json`, traduisez les valeurs et renseignez le nom dans `languageName`. Après le lancement, la langue apparaît dans les paramètres. Une clé absente provient du dictionnaire anglais. Les pluriels sont des objets dont les clés représentent les formes de la langue (`one`, `few`, `many`, `other`, plus `zero` et `two` en arabe). `errors` traduit les messages Python.
 
 Outil de traduction [scripts/locales.py](../scripts/locales.py) :
 
@@ -531,7 +531,7 @@ Vérifications propres à la fenêtre Qt réelle :
 
 ## Limites de la version actuelle
 
-Les vues de fichiers et les diffs sont en lecture seule. L’agent effectue les modifications. L’exécution cloud et la création de PR ne sont pas implémentées. L’interface n’est pas encore inversée de droite à gauche pour l’arabe et l’ourdou, mais le texte des messages est lisible.
+Les vues de fichiers et les diffs sont en lecture seule. L’agent effectue les modifications. L’exécution cloud et la création de PR ne sont pas implémentées.
 
 La prise en charge d’un modèle, d’une base RAG et des serveurs MCP dépend des réglages du moteur et de la disponibilité des services concernés.
 

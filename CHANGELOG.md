@@ -49,6 +49,13 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Menus, rows of tabs and lists work by the arrow keys, `Home`, `End` and `Esc`, as the ARIA patterns have
   them: a menu can be opened, gone through and left from the keyboard, a row of tabs is one stop for `Tab`,
   and `Delete` closes a tab above the chat. ([docs/ACCESSIBILITY.en.md](docs/ACCESSIBILITY.en.md))
+- Arabic and Urdu are read from right to left: the whole window turns round, with its dialogs, the first-run setup,
+  extension blocks, an exported chat and the tray's menu. Choosing the language is enough, and the left-handed mode
+  works with it. Code, the console, diffs, paths, commands, keys and the canvas of a scheme stay as they are.
+- A message goes by its own letters in any language of the interface: its paragraphs, lists, tables and quotes. An
+  Arabic line that begins with a product's name is still an Arabic line, and a long name is cut at its end.
+- Extension blocks are told the direction (`Workroom.direction`, `dir` on the frame) and can keep figures in order
+  with `Workroom.ltr()`. ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md))
 - Locks (Settings → Locks, off as they come): files, folders and patterns closed to AI models. Every request
   is compared with them right before it leaves, and their content is cut out, however it got into the chat;
   tools and commands that name such a file are refused, and a second try asks the user. A model of the user's

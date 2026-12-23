@@ -129,6 +129,12 @@ const Timeline = (() => {
     const [r, g, b] = color.startsWith("rgb") ? parts.map((part) => part / 255) : parts;
     page.dataset.ground = 0.3 * r + 0.59 * g + 0.11 * b < 0.5 ? "dark" : "light";
   }
+  // Time goes the way the page is read: in Arabic and Urdu from right to left. The styles say start and end.
+  const turned = () => document.documentElement.dir === "rtl";
+  /* How far a point of the screen is from where the time begins in this box. */
+  const along = (x, box) => (turned() ? box.right - x : x - box.left);
+  /* The arrow key that goes on in time is the right one, or there the left one: told as if it were always the right one. */
+  const arrow = (key) => (turned() ? { ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" }[key] || key : key);
   /* Hands a view its turns whenever they change, and has it draw then and each second while one of
      them runs. Drawing waits for the screen's next frame: behind another tab there are none, so
      nothing is drawn until the tab is shown. Returns the way to ask for a drawing. */
@@ -151,5 +157,5 @@ const Timeline = (() => {
     return soon;
   }
 
-  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, unnamed, follow };
+  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, unnamed, along, arrow, follow };
 })();

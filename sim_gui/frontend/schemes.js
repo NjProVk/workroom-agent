@@ -43,17 +43,17 @@ window.SchemesPage = (function schemesPage() {
     function template(kind) {
       const project = view.data?.default_project || "";
       if (kind === "empty")
-        return { id: "", name: t("schemeNew"), project, done_when: "", max_steps: 20, permission_mode: "acceptEdits", close_engines: true,
+        return { id: "", name: t.plain("schemeNew"), project, done_when: "", max_steps: 20, permission_mode: "acceptEdits", close_engines: true,
           checks: { commands: [], on_fail: "stop" }, finish: { x: 0, y: 0 },
-          after: { notify: true, git: "none", commands: [] }, blocks: [{ id: uid(), name: t("schemeBlock") + " 1", prompt: "", x: 40, y: 60, start: true, main: false, tools: "all", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" }], links: [] };
+          after: { notify: true, git: "none", commands: [] }, blocks: [{ id: uid(), name: t.plain("schemeBlock") + " 1", prompt: "", x: 40, y: 60, start: true, main: false, tools: "all", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" }], links: [] };
       const plan = uid(), code = uid(), review = uid();
-      return { id: "", name: t("schemeTemplateName"), project, done_when: t("schemeTemplateDone"), max_steps: 20, permission_mode: "acceptEdits",
+      return { id: "", name: t.plain("schemeTemplateName"), project, done_when: t.plain("schemeTemplateDone"), max_steps: 20, permission_mode: "acceptEdits",
         close_engines: true, after: { notify: true, git: "none", commands: [] }, finish: { x: 0, y: 0 },
         checks: { commands: [], on_fail: code },
         blocks: [
-          { id: plan, name: t("schemeTemplatePlanner"), prompt: t("schemeTemplatePlannerPrompt"), x: 40, y: 80, start: true, main: false, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
-          { id: code, name: t("schemeTemplateCoder"), prompt: t("schemeTemplateCoderPrompt"), x: 420, y: 80, start: false, main: false, tools: "all", tool_list: [], mcp: false, subagents: true, model: "", permission_mode: "" },
-          { id: review, name: t("schemeTemplateReviewer"), prompt: t("schemeTemplateReviewerPrompt"), x: 800, y: 80, start: false, main: true, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
+          { id: plan, name: t.plain("schemeTemplatePlanner"), prompt: t.plain("schemeTemplatePlannerPrompt"), x: 40, y: 80, start: true, main: false, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
+          { id: code, name: t.plain("schemeTemplateCoder"), prompt: t.plain("schemeTemplateCoderPrompt"), x: 420, y: 80, start: false, main: false, tools: "all", tool_list: [], mcp: false, subagents: true, model: "", permission_mode: "" },
+          { id: review, name: t.plain("schemeTemplateReviewer"), prompt: t.plain("schemeTemplateReviewerPrompt"), x: 800, y: 80, start: false, main: true, tools: "read", tool_list: [], mcp: false, subagents: false, model: "", permission_mode: "" },
         ],
         links: [{ id: uid(), from: plan, to: code, kind: "confident", text: "", context: "keep" },
                 { id: uid(), from: code, to: review, kind: "always", text: "", context: "keep" }] };
@@ -94,7 +94,7 @@ window.SchemesPage = (function schemesPage() {
         // What a scheme is, until it is closed or a scheme has run.
         (layout.intro_read || view.data.runs?.length ? "" : `<div class="scheme-intro" id="scheme-intro">${icon("info")}<p>${escape(t("schemeIntro"))}</p>` +
           `<button class="icon-button small" data-action="scheme-intro-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button></div>`) +
-        `<div id="scheme-band" class="scheme-strips"></div><div id="scheme-why" class="scheme-strips"></div><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" id="scheme-canvas">` +
+        `<div id="scheme-band" class="scheme-strips"></div><div id="scheme-why" class="scheme-strips"></div><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" dir="ltr" id="scheme-canvas">` +
         `<div class="scheme-stage" id="scheme-stage"><svg class="scheme-links" id="scheme-links"></svg><div id="scheme-blocks"></div><svg class="scheme-words" id="scheme-words"></svg></div>` +
         `<div class="scheme-zoom" role="group" aria-label="${escape(t("schemeZoomHint"))}" title="${escape(t("schemeZoomHint"))}">` +
         `<button class="icon-button" data-action="scheme-zoom-out" aria-label="${escape(t("schemeZoomOut"))}" title="${escape(t("schemeZoomOut"))}">${icon("minus")}</button>` +
@@ -308,7 +308,7 @@ window.SchemesPage = (function schemesPage() {
         const main = block.main && !isTeam();  // a team has its leader instead
         const start = !block.start ? "" : isTeam() ? `<span class="scheme-tag leader">${escape(t("schemeTeamLeader"))}</span>`
           : `<span class="scheme-tag start">${escape(t("schemeStart"))}</span>`;
-        return `<div class="scheme-block${selected ? " selected" : ""}${state ? " " + state : ""}${main ? " main" : ""}${isTeam() ? " team" : ""}" data-block="${escape(block.id)}" style="left:${block.x}px;top:${block.y}px">` +
+        return `<div dir="${Way.rtl() ? "rtl" : "ltr"}" class="scheme-block${selected ? " selected" : ""}${state ? " " + state : ""}${main ? " main" : ""}${isTeam() ? " team" : ""}" data-block="${escape(block.id)}" style="left:${block.x}px;top:${block.y}px">` +
           `<div class="scheme-block-head" data-drag="${escape(block.id)}">${start}` +
           `${main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong>${signOf(told)}</div>` +
           `<p>${escape(block.prompt.split("\n")[0] || t("schemeNoPrompt"))}</p>` +
@@ -326,7 +326,7 @@ window.SchemesPage = (function schemesPage() {
       const checks = scheme.checks.commands.length, then = [scheme.after.notify && t("schemeChipNotify"),
         scheme.after.git !== "none" && "git " + scheme.after.git, scheme.after.commands.length && `${scheme.after.commands.length} ⌘`].filter(Boolean);
       const finished = run && run.scheme_id === scheme.id ? run.status : "";
-      const finish = `<div class="scheme-block scheme-finish${view.selected.kind === "finish" ? " selected" : ""}${finished === "done" ? " sure" : finished === "checking" ? " running" : ""}" data-block="__finish" style="left:${place.x}px;top:${place.y}px">` +
+      const finish = `<div dir="${Way.rtl() ? "rtl" : "ltr"}" class="scheme-block scheme-finish${view.selected.kind === "finish" ? " selected" : ""}${finished === "done" ? " sure" : finished === "checking" ? " running" : ""}" data-block="__finish" style="left:${place.x}px;top:${place.y}px">` +
         `<div class="scheme-block-head" data-drag="__finish">${icon("check")}<strong>${escape(t("schemeFinish"))}</strong></div>` +
         `<p>${scheme.done_when ? escape(scheme.done_when) : `<em>${escape(t("schemeFinishHint"))}</em>`}</p>` +
         (isTeam() || scheme.blocks.some((row) => row.main) ? "" : `<p class="scheme-finish-note">${escape(t("schemeNoMain"))}</p>`) +
@@ -713,7 +713,7 @@ window.SchemesPage = (function schemesPage() {
         field(t("webhookPermission"), select("block.permission_mode", [["", t("schemeInherit")], ...modes()], block.permission_mode)) +
         (isTeam() ? `<h4 class="settings-subheading">${icon("agents")}${escape(t("schemeHelpers"))}</h4>` +
           `<p class="settings-description">${escape(t("schemeHelpersHelp"))}</p><div class="scheme-helper-list">` +
-          block.helpers.map((row) => `<button class="btn" data-action="scheme-helper-select" data-helper="${escape(block.id + "/" + row.id)}">${escape(row.name)} · ${escape(t("schemeHelperKind_" + row.kind))}</button>`).join("") +
+          block.helpers.map((row) => `<button class="btn" data-action="scheme-helper-select" data-helper="${escape(block.id + "/" + row.id)}">${escape(Way.dots(row.name, t("schemeHelperKind_" + row.kind)))}</button>`).join("") +
           `<button class="btn" data-action="scheme-helper-add" data-helper-block="${escape(block.id)}">${icon("plus")}${escape(t("schemeHelperAdd"))}</button></div>`
           : field(t("schemeAsks"), select("block.asks", [["sender", t("schemeAsks_sender")], ["user", t("schemeAsks_user")]], block.asks || "sender"),
             t("schemeAsksHelp"))) +
@@ -763,7 +763,7 @@ window.SchemesPage = (function schemesPage() {
         return field(t(label), select("adv." + key, [["", `${t("inherit")} (${t(inherited[option] ? "schemeOn" : "schemeOff")})`],
           ["on", t("schemeOn")], ["off", t("schemeOff")]], adv[key]));
       };
-      const choices = [["", t("schemeProfileMain")], ...profiles.map((row) => [row.id, `${row.name} · ${row.model}`])];
+      const choices = [["", t("schemeProfileMain")], ...profiles.map((row) => [row.id, Way.dots(row.name, row.model)])];
       if (adv.profile && !profile) choices.push([adv.profile, "? " + adv.profile]);  // removed from Settings since
       const reasoning = inherited.reasoning === "off" ? t("reasoningOff") : effort()[inherited.reasoning] || "";
       const model = heading("cpu", t("schemeSectionModel")) +
@@ -817,7 +817,7 @@ window.SchemesPage = (function schemesPage() {
         : field(t("schemeDecideText"), `<textarea data-scheme-field="link.words" rows="3" placeholder="${escape(t("schemeDecidePlaceholder"))}">${escape(words(link))}</textarea>`,
           t(link.kind === "decide" ? "schemeWordsOwn" : "schemeWordsTemplate"));
       const loop = SchemeProgram.loops(view.scheme).has(link.id);
-      return `<h3>${escape(t(loop ? "schemeLoopTitle" : "schemeLink"))}</h3><p class="scheme-link-title">${escape(name(link.from))} → ${escape(name(link.to))}</p>` + (loop ? `<div id="scheme-now" role="status">${program.now(runOf())}</div>` : "") +
+      return `<h3>${escape(t(loop ? "schemeLoopTitle" : "schemeLink"))}</h3><p class="scheme-link-title">${escape(Way.along(name(link.from), name(link.to)))}</p>` + (loop ? `<div id="scheme-now" role="status">${program.now(runOf())}</div>` : "") +
         field(t(loop ? "schemeLoopWhen" : "schemeConditionLabel"), select("link.kind", ["always", "confident", "unsure", "contains", "decide"].map((kind) => [kind, t("schemeCondition_" + kind)]), link.kind),
           link.kind === "contains" ? t("schemeConditionHelp_contains") : "") + text +
         field(t("schemeContext"), select("link.context", [["keep", t("schemeContext_keep")], ["fresh", t("schemeContext_fresh")]], link.context), t("schemeContextHelp")) +
@@ -845,8 +845,8 @@ window.SchemesPage = (function schemesPage() {
       const parts = [];
       if (!live(run) && run.reason) parts.push(run.reason);
       parts.push(t("schemeTeamTurns").replace("{count}", run.team.turns).replace("{max}", run.team.max_turns));
-      if (typeof run.team.cost === "number") parts.push("$" + run.team.cost.toFixed(run.team.cost < 0.1 ? 4 : 2));
-      return parts.join(" · ");
+      if (typeof run.team.cost === "number") parts.push(Way.ltr("$" + run.team.cost.toFixed(run.team.cost < 0.1 ? 4 : 2)));
+      return Way.dots(...parts);
     }
 
     /* Editing ---------------------------------------------------------------------------------- */
@@ -1114,7 +1114,7 @@ window.SchemesPage = (function schemesPage() {
       draw();
     }
     function addBlock(x, y) {
-      const block = { id: uid(), name: `${t("schemeBlock")} ${view.scheme.blocks.length + 1}`, prompt: "", tools: "all", tool_list: [],
+      const block = { id: uid(), name: `${t.plain("schemeBlock")} ${view.scheme.blocks.length + 1}`, prompt: "", tools: "all", tool_list: [],
         x: Math.round(x), y: Math.round(y), start: !view.scheme.blocks.length, main: false, mcp: false, subagents: false,
         model: "", permission_mode: "" };
       view.scheme.blocks.push(block);
@@ -1263,8 +1263,8 @@ window.SchemesPage = (function schemesPage() {
           const block = view.scheme.blocks.find((row) => row.id === view.selected.id);
           if (!block) return true;
           const names = new Set(view.scheme.blocks.map((row) => row.name));
-          let name = t("schemeCopyName").replace("{name}", block.name).slice(0, 40), index = 2;
-          while (names.has(name)) name = `${t("schemeCopyName").replace("{name}", block.name)} ${index++}`.slice(0, 40);
+          let name = t.plain("schemeCopyName").replace("{name}", block.name).slice(0, 40), index = 2;
+          while (names.has(name)) name = `${t.plain("schemeCopyName").replace("{name}", block.name)} ${index++}`.slice(0, 40);
           const copy = { ...JSON.parse(JSON.stringify(block)), id: uid(), name, x: block.x + 30, y: block.y + H + 40, start: false, main: false };
           view.scheme.blocks.push(copy);
           view.selected = { kind: "block", id: copy.id };

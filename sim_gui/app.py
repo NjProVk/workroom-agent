@@ -10,6 +10,7 @@ from PySide6 import __version_info__
 from PySide6.QtCore import Qt, QStandardPaths, QLockFile
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from . import i18n
 from .services.settings import Settings
 
 FRONTEND = Path(__file__).parent / "frontend"
@@ -155,6 +156,8 @@ def main():
     lock = QLockFile(str(directory / "desktop.lock"))
     try:
         settings = Settings(directory, args.engine_path)
+        if not args.server:
+            i18n.turn_windows(settings.values.get("language"))
         if not lock.tryLock(100):
             if args.server:
                 print(f"Workroom Agent already runs on {directory}", file=sys.stderr)

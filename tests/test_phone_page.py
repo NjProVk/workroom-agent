@@ -2,6 +2,7 @@
 pairing by the code, the chats, an approval answered, a message written, the changes."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import socket
 
@@ -233,3 +234,27 @@ def test_a_phones_typed_answer_stays_until_the_computer_has_it(served):
     page.locator(".ask button.primary").click()
     expect(page.locator("#toast")).to_be_visible()
     expect(page.locator(".ask input")).to_have_value("port 8080, please")
+
+
+def test_a_question_in_a_language_read_from_right_to_left(served):
+    """The engine's words on a phone, as in the window: a phrase that begins with a file's name is read the way of its
+    language, and a name inside it keeps its dot in front."""
+    from test_mirror_page import seen
+    bridge, session, page, address, problems = served
+    said = json.loads((Path(__file__).parents[1] / "agent_sim/locales/ur.json").read_text(encoding="utf-8"))
+    title = said["lock.scriptTitle"].format(file="peek.py", name=".env")
+    bridge.update_configuration({"language": "ur"})
+    bridge.processes[session["id"]] = FakeProcess()
+    session["status"] = "running"
+    bridge.receive(session["id"], {"type": "question", "payload": {"id": "q1", "kind": "confirm", "message": title, "view": {
+        "title": title, "rows": [["$", "python peek.py (1)"]], "notes": [said["lock.readTitle"].format(name=".env")], "options": {}}}})
+    page.goto(address)
+    page.locator("input.code").fill(bridge.phone.action({"action": "code"})["code"])
+    page.locator(".pair button").click()
+    page.locator(".row").click()
+    expect(page.locator(".ask")).to_be_visible()
+    shown = lambda where: "".join(one for one in seen(page.locator(where)) if one not in "\u200f\u2066\u2067\u2068\u2069")  # noqa: E731
+    assert shown(".ask strong").endswith("peek.py") and " .env " in shown(".ask strong")
+    assert " .env " in shown(".ask p")
+    assert shown(".ask .fact code") == "python peek.py (1)"
+    page.screenshot(path=str(ARTIFACTS / "phone-urdu.png"))

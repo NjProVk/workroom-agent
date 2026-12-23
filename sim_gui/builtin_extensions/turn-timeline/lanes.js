@@ -19,7 +19,7 @@
     more: false, open: false };
   let parts = null, model = null, drawn = null, pointer = null;
 
-  const { text, format, number, short, length, moment, clock, day, shares, causeOf, unnamed } = Timeline;
+  const { text, format, number, short, length, moment, clock, day, shares, causeOf, unnamed, along, arrow } = Timeline;
   const percent = (value) => (value < 1 ? "<" : "") + format("NumberFormat", { style: "percent" }, Math.max(1, value) / 100);
 
   function h(tag, attributes, ...children) {
@@ -287,7 +287,7 @@
       cache: h("section", { class: "panel" }),
       tip: h("div", { class: "tip", role: "tooltip", hidden: true }),
     };
-    parts.lay = h("div", { class: "lay" }, h("div", { class: "lay-in", dir: "ltr" }, parts.over, parts.line, parts.brush));
+    parts.lay = h("div", { class: "lay" }, h("div", { class: "lay-in" }, parts.over, parts.line, parts.brush));
     parts.plot = h("div", { class: "plot", tabindex: "0", role: "application", "aria-roledescription": text("chart"), "aria-describedby": "tl-keys", "data-key": "plot" }, parts.axis, parts.lanes, parts.lay);
     parts.chart = h("section", { class: "chart" }, parts.tools, parts.plot, parts.slider, parts.step, h("p", { id: "tl-keys", class: "unseen" }, text("keys")));
     parts.low = h("div", { class: "low" }, parts.long, parts.cache);
@@ -452,7 +452,7 @@
     const near = scale.to - scale.from <= 0.55;
     put(parts.tools, [Workroom.language, zoomed, near, view.fold, model.folds.length, zoomed && moment(scale.t(0)), zoomed && moment(scale.t(scale.width))], () => [
       h("h2", {}, text("chart")),
-      zoomed ? h("span", { class: "shown" }, h("bdi", { dir: "ltr" }, moment(scale.t(0)) + " – " + moment(scale.t(scale.width)))) : null,
+      zoomed ? h("span", { class: "shown" }, h("bdi", {}, moment(scale.t(0)) + " – " + moment(scale.t(scale.width)))) : null,
       h("span", { class: "space" }),
       model.folds.length ? button("fold", [h("i", { class: "check" }), text("fold")], () => { view.fold = !view.fold; render(); }, { class: "fold", "aria-pressed": String(view.fold), title: text("foldHint") }) : null,
       h("span", { class: "zoom", role: "group", "aria-label": text("zoom") },
@@ -479,27 +479,27 @@
         if (x - last < gap * 0.7 || x > edge) continue;
         last = x;
         drawn.ticks.push(x);
-        ticks.push(h("span", { class: x < 14 ? "tick first" : x > scale.width - 22 ? "tick last" : "tick", style: `left:${x.toFixed(1)}px` }, Timeline.mark(i * step, step, model.whole)));
+        ticks.push(h("span", { class: x < 14 ? "tick first" : x > scale.width - 22 ? "tick last" : "tick", style: `inset-inline-start:${x.toFixed(1)}px` }, Timeline.mark(i * step, step, model.whole)));
       }
     }
-    parts.axis.replaceChildren(h("span", { class: "name" }), h("div", { class: "track", dir: "ltr" }, ticks));
+    parts.axis.replaceChildren(h("span", { class: "name" }), h("div", { class: "track" }, ticks));
   }
   const textScale = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-scale")) || 1;
 
   function strip(lane, scale) {
     const units = layout(lane, scale).filter((unit) => unit.to > -4 && unit.x < scale.width + 4);
-    const track = h("div", { class: "track" + (lane.agent ? " small" : model.lanes.length < 2 ? " alone" : ""), dir: "ltr" });
-    for (const x of drawn.ticks) track.append(h("i", { class: "grid", style: `left:${x.toFixed(1)}px` }));
+    const track = h("div", { class: "track" + (lane.agent ? " small" : model.lanes.length < 2 ? " alone" : "") });
+    for (const x of drawn.ticks) track.append(h("i", { class: "grid", style: `inset-inline-start:${x.toFixed(1)}px` }));
     for (const [a, b] of lane.runs) {
       const x = Math.max(-6, scale.x(a)), to = Math.min(scale.width + 6, scale.x(b));
-      if (to > x) track.append(h("i", { class: "run", style: `left:${x.toFixed(1)}px;width:${Math.max(4, to - x).toFixed(1)}px` }));
+      if (to > x) track.append(h("i", { class: "run", style: `inset-inline-start:${x.toFixed(1)}px;width:${Math.max(4, to - x).toFixed(1)}px` }));
     }
     for (const unit of units) track.append(unit.big || unit.wait ? barOf(unit, scale, lane) : heapOf(unit, scale, lane));
     const marks = marksOf(lane, scale);
     const chosen = view.step && lane.spans.find((span) => keyOf(span) === view.step);
     if (chosen) {
       const x = scale.x(chosen.start), wide = Math.max(8, scale.x(chosen.end) - x);
-      if (x + wide > 0 && x < scale.width) track.append(h("i", { class: "chosen", style: `left:${(x - 2).toFixed(1)}px;width:${(wide + 4).toFixed(1)}px` }));
+      if (x + wide > 0 && x < scale.width) track.append(h("i", { class: "chosen", style: `inset-inline-start:${(x - 2).toFixed(1)}px;width:${(wide + 4).toFixed(1)}px` }));
     }
     const facts = [length(lane.long), lane.agent && lane.calls ? text("callsShort", { count: number(lane.calls) }) : null].filter(Boolean).join(" · ");
     const row = h("div", { class: "lane" + (lane.agent ? " agent" : "") + (marks.length ? " marked" : ""), "data-lane": lane.id },
@@ -518,8 +518,8 @@
     let caption = unit.wait ? waited(unit) : nameOf(span);
     const thin = unit.rows > 2;
     return h("div", { class: `bar r-${role}${span.failed && !unit.wait ? " failed" : ""}${span.open ? " open" : ""}${unit.rows > 1 ? " part" : ""}`, "data-unit": remember({ ...unit, lane }), "data-role": role,
-      style: `left:${x.toFixed(1)}px;width:${Math.max(3, wide - 1).toFixed(1)}px;${place(unit)}` },
-      wide >= 48 * textScale() && !thin ? h("span", { dir: "auto", style: unit.x < 0 ? "padding-left:14px" : null }, caption, wide > 150 * textScale() ? h("small", {}, length(unit.end - unit.start)) : null) : null);
+      style: `inset-inline-start:${x.toFixed(1)}px;width:${Math.max(3, wide - 1).toFixed(1)}px;${place(unit)}` },
+      wide >= 48 * textScale() && !thin ? h("span", { dir: "auto", style: unit.x < 0 ? "padding-inline-start:14px" : null }, caption, wide > 150 * textScale() ? h("small", {}, length(unit.end - unit.start)) : null) : null);
   }
   function waited(unit) {
     const names = model.lanes.slice(1).filter((lane) => lane.runs.some(([a, b]) => overlap(a, b, unit.start, unit.end) > 0.05)).map((lane) => lane.name);
@@ -553,7 +553,7 @@
   const NS = "http://www.w3.org/2000/svg";
   function heapOf(unit, scale, lane) {
     const { wide, list } = columns(unit, scale);
-    const box = h("div", { class: "heap" + (unit.rows > 1 ? " part" : ""), "data-unit": remember({ ...unit, lane, heap: true, columns: list }), style: `left:${unit.x.toFixed(1)}px;width:${wide.toFixed(1)}px;${place(unit)}` });
+    const box = h("div", { class: "heap" + (unit.rows > 1 ? " part" : ""), "data-unit": remember({ ...unit, lane, heap: true, columns: list }), style: `inset-inline-start:${unit.x.toFixed(1)}px;width:${wide.toFixed(1)}px;${place(unit)}` });
     box.append(stack(list, wide));
     return box;
   }
@@ -597,7 +597,7 @@
     return result.filter(({ x }) => x > -4 && x < scale.width + 2).map(({ x, spans }) => {
       const bad = spans.some((span) => span.failed), amount = spans.reduce((sum, span) => sum + (typeof span.failed === "number" ? span.failed : 1), 0);
       return h("i", { class: "mark " + (bad ? "bad" : spans.some((span) => span.again) ? "cold" : "cut"), "data-unit": remember({ mark: true, spans, lane, start: spans[0].start, end: spans[spans.length - 1].end }),
-        style: `left:${Math.min(scale.width - 14, Math.max(0, x)).toFixed(1)}px` }, amount > 1 ? number(amount) : bad ? "!" : spans[0].again ? "↻" : "■");
+        style: `inset-inline-start:${Math.min(scale.width - 14, Math.max(0, x)).toFixed(1)}px` }, amount > 1 ? number(amount) : bad ? "!" : spans[0].again ? "↻" : "■");
     });
   }
   function drawOver(scale) {
@@ -607,12 +607,12 @@
       const x = Math.max(-2, (piece.from - scale.from) * scale.ratio), to = Math.min(scale.width + 2, (piece.to - scale.from) * scale.ratio);
       if (to <= x) continue;
       const role = piece.fold.role;
-      result.push(h("div", { class: "folded " + role, style: `left:${x.toFixed(1)}px;width:${(to - x).toFixed(1)}px` },
+      result.push(h("div", { class: "folded " + role, style: `inset-inline-start:${x.toFixed(1)}px;width:${(to - x).toFixed(1)}px` },
         h("span", {}, length(piece.b - piece.a)), role === "lost" ? h("em", {}, text("role_lost")) : null));
     }
     if (!model.turn.ended) {
       const x = scale.x(model.whole);
-      if (x <= scale.width + 1) result.push(h("i", { class: "now", style: `left:${(x - 2).toFixed(1)}px` }));
+      if (x <= scale.width + 1) result.push(h("i", { class: "now", style: `inset-inline-start:${(x - 2).toFixed(1)}px` }));
     }
     parts.over.replaceChildren(...result);
   }
@@ -627,7 +627,7 @@
       parts.pane = h("div", { class: "pane", "data-grip": "move" });
       parts.grips = [grip("windowFrom"), grip("windowTo")];
       parts.back = h("div", { class: "back" });
-      parts.rail = h("div", { class: "track", dir: "ltr" }, parts.back, parts.pane, ...parts.grips);
+      parts.rail = h("div", { class: "track" }, parts.back, parts.pane, ...parts.grips);
       parts.slider.append(h("span", { class: "name" }, text("wholeTurn")), parts.rail);
     }
     put(parts.back, [model.key, model.turn.ended || Math.round(model.whole), Math.round(wide), view.fold], () => {
@@ -639,9 +639,9 @@
       }
       return stack(list, wide);
     });
-    parts.pane.style.cssText = `left:${a}px;width:${Math.max(6, b - a)}px`;
+    parts.pane.style.cssText = `inset-inline-start:${a}px;width:${Math.max(6, b - a)}px`;
     parts.grips.forEach((grip, i) => {
-      grip.style.left = (i ? b : a) + "px";
+      grip.style.insetInlineStart = (i ? b : a) + "px";
       grip.setAttribute("aria-valuemax", String(Math.round(model.whole)));
       grip.setAttribute("aria-valuenow", String(Math.round(scale.t(i ? wide : 0))));
       grip.setAttribute("aria-valuetext", moment(scale.t(i ? wide : 0)));
@@ -800,7 +800,7 @@
 
   function listen() {
     const { plot, tip } = parts;
-    const inside = (event) => event.clientX - parts.lay.getBoundingClientRect().left;
+    const inside = (event) => along(event.clientX, parts.lay.getBoundingClientRect());
     let from = null, shut = 0;
     plot.addEventListener("pointermove", (event) => {
       pointer = { x: event.clientX, y: event.clientY };
@@ -810,7 +810,7 @@
         if (from.wide) {
           tip.hidden = true;
           parts.brush.hidden = false;
-          parts.brush.style.cssText = `left:${Math.min(x, from.x)}px;width:${Math.abs(x - from.x)}px`;
+          parts.brush.style.cssText = `inset-inline-start:${Math.min(x, from.x)}px;width:${Math.abs(x - from.x)}px`;
           from.to = x;
         }
       }
@@ -862,7 +862,7 @@
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const does = { ArrowRight: () => (event.shiftKey ? pan(0.2) : walk(1)), ArrowLeft: () => (event.shiftKey ? pan(-0.2) : walk(-1)), ArrowDown: () => changeLane(1), ArrowUp: () => changeLane(-1),
         "+": () => zoom(2), "=": () => zoom(2), "-": () => zoom(0.5), 0: fit, Enter: () => { const found = chosenStep(); if (found) near(found.span); },
-        Escape: () => { if (view.step) view.step = null; else view.from = view.to = null; render(); } }[event.key];
+        Escape: () => { if (view.step) view.step = null; else view.from = view.to = null; render(); } }[arrow(event.key)];
       if (!does) return;
       event.preventDefault();
       tip.hidden = true;
@@ -875,7 +875,7 @@
     let grip = null;
     const { slider } = parts;
     slider.addEventListener("pointerdown", (event) => {
-      const rail = parts.rail.getBoundingClientRect(), { scale } = drawn, x = event.clientX - rail.left;
+      const rail = parts.rail.getBoundingClientRect(), { scale } = drawn, x = along(event.clientX, rail);
       if (event.button || x < -8 || x > rail.width + 8) return;
       const kind = event.target.dataset?.grip || "jump";
       grip = { kind, x, from: scale.from, to: scale.to, start: (x / rail.width) * scale.all };
@@ -885,7 +885,7 @@
     });
     slider.addEventListener("pointermove", (event) => {
       if (!grip) return;
-      const rail = parts.rail.getBoundingClientRect(), { scale } = drawn, x = Math.min(rail.width, Math.max(0, event.clientX - rail.left)), at = (x / rail.width) * scale.all, by = ((x - grip.x) / rail.width) * scale.all;
+      const rail = parts.rail.getBoundingClientRect(), { scale } = drawn, x = Math.min(rail.width, Math.max(0, along(event.clientX, rail))), at = (x / rail.width) * scale.all, by = ((x - grip.x) / rail.width) * scale.all;
       if (grip.kind === "move") setWindow(grip.from + by, grip.to + by);
       else if (grip.kind === "windowFrom") setWindow(Math.min(at, grip.to - 0.5), grip.to);
       else if (grip.kind === "windowTo") setWindow(grip.from, Math.max(at, grip.from + 0.5));
@@ -895,7 +895,7 @@
     slider.addEventListener("pointerup", drop);
     slider.addEventListener("pointercancel", drop);
     slider.addEventListener("keydown", (event) => {
-      const which = event.target.dataset?.grip, by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -5, PageUp: 5 }[event.key];
+      const which = event.target.dataset?.grip, by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -5, PageUp: 5 }[arrow(event.key)];
       if (!which || !by) return;
       event.preventDefault();
       const { from: a, to: b, all } = drawn.scale, step = (all / 100) * by;
@@ -932,9 +932,9 @@
       if (tip.dataset.from === "plot") tip.hidden = true;
       return;
     }
-    const x = pointer.x - parts.lay.getBoundingClientRect().left, { scale } = drawn;
+    const x = along(pointer.x, parts.lay.getBoundingClientRect()), { scale } = drawn;
     line.hidden = x < 0 || x > scale.width;
-    line.style.left = x + "px";
+    line.style.insetInlineStart = x + "px";
     line.firstChild.textContent = Timeline.mark(scale.t(x), scale.ratio > 40 ? 0.1 : 1, model.whole);
     line.classList.toggle("back", x > scale.width - 60);
     if (!parts.brush.hidden) return;
@@ -968,7 +968,7 @@
     for (const span of spans) if (span.kind === "tool") tools[span.label] = (tools[span.label] || 0) + 1;
     const amount = spans.reduce((sum, span) => sum + (span.kind === "steps" ? span.steps || 0 : 1), 0), rough = spans.some((span) => span.kind === "steps");
     const named = Object.entries(tools).sort((p, q) => q[1] - p[1]);
-    return [h("div", { class: "tip-title" }, h("b", { dir: "ltr" }, moment(a, b - a < 2 ? 0.1 : 1) + " – " + moment(b, b - a < 2 ? 0.1 : 1)), h("strong", {}, (rough ? "≈ " : "") + text("steps", { count: number(amount) }))),
+    return [h("div", { class: "tip-title" }, h("b", {}, moment(a, b - a < 2 ? 0.1 : 1) + " – " + moment(b, b - a < 2 ? 0.1 : 1)), h("strong", {}, (rough ? "≈ " : "") + text("steps", { count: number(amount) }))),
       ...ROLES.filter((role) => column.sums[role] > 0.01).map((role) => h("div", { class: "tip-row" }, dot(role), h("span", {}, text("role_" + role)), h("strong", {}, length(column.sums[role] * (b - a))))),
       named.length ? h("p", { class: "soft" }, named.slice(0, 4).map(([name, times]) => name + (times > 1 ? " ×" + number(times) : "")).join(", ") + (named.length > 4 ? " …" : "")) : null,
       h("p", { class: "soft" }, text(rough ? "rolledTip" : "dive"))].filter(Boolean);

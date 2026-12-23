@@ -32,6 +32,7 @@ from PySide6.QtNetwork import QHostAddress
 from PySide6.QtWebSockets import QWebSocketServer
 from PySide6.QtWidgets import QApplication, QWidget
 
+from . import i18n
 from .services.browsers import BROWSERS, UNIX_BROWSERS, find_browser  # noqa: F401
 
 # Windows reads file types from the registry, where .svg may be missing or wrong: the logo must come
@@ -195,10 +196,11 @@ class PageServer(ThreadingHTTPServer):
 
 def first_paint(page: bytes, theme: str, language: str = "en", still: bool = False) -> bytes:
     """The page as it is seen until the app behind it is there: in the saved theme, or a dark user sees a white flash,
-    and with the few words of that moment in the user's language. still: the user wants nothing to move."""
-    from . import i18n
+    and with the few words of that moment in the user's language, read the way it is (Arabic from right to left, or the
+    window would turn round a moment later). still: the user wants nothing to move."""
     look = f'data-theme="{theme}"' + (' data-motion="less"' if still else "")
     page = page.replace(b'data-theme="light"', look.encode(), 1).replace(b'lang="en"', f'lang="{escape(language)}"'.encode(), 1)
+    page = page.replace(b'dir="ltr"', f'dir="{i18n.direction(language)}"'.encode(), 1)
     return re.sub(rb'(data-first="(\w+)">)[^<]*', lambda found: found[1] + escape(i18n.text(language, found[2].decode())).encode(), page)
 
 

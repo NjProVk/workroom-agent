@@ -153,7 +153,7 @@ window.ModelServers = (function modelServers() {
       const fields = row.fields || {};
       const size = Number(fields.context) ? Math.round(Number(fields.context) / 1024) + "K" : "";
       const sees = fields.vision || ["on", "gpu", "cpu"].includes(fields.images);
-      return [row.url, !row.manual && base(fields.model), !row.manual && size, !row.manual && sees && t("launchSees")].filter(Boolean).join(" · ");
+      return Way.dots(row.url, !row.manual && base(fields.model), !row.manual && size, !row.manual && sees && t("launchSees"));
     }
 
     function card(row) {
@@ -202,8 +202,8 @@ window.ModelServers = (function modelServers() {
       const data = found.key === catalogKey(row) ? found.data : null;
       const models = data?.models || [];
       const size = (bytes) => (bytes ? (bytes / 2 ** 30).toFixed(1) + " GB" : "");
-      const label = (item) => [item.label, size(item.size), item.where, item.cloud && t("launchCatalogCloud"),
-        (item.vision || item.sees) && t("launchSees")].filter(Boolean).join(" · ");
+      const label = (item) => Way.dots(item.label, size(item.size), item.where, item.cloud && t("launchCatalogCloud"),
+        (item.vision || item.sees) && t("launchSees"));
       const chosen = row.engine === "strata" ? row.fields.catalog : row.fields.model;
       const name = kindOf(row).name;
       const note = found.loading || !data ? t("launchCatalogLooking")
@@ -414,7 +414,7 @@ window.ModelServers = (function modelServers() {
         view.loaded = true;
         load();
       }
-      const memory = view.gpu.map((card) => `${card.name}: ${(card.used / 1024).toFixed(1)} / ${(card.total / 1024).toFixed(1)} GB`).join(" · ");
+      const memory = view.gpu.map((card) => `${card.name}: ` + Way.ltr(`${(card.used / 1024).toFixed(1)} / ${(card.total / 1024).toFixed(1)} GB`)).join(" · ");
       return `<p class="settings-description">${escape(t("serversDescription"))}</p>` + own.settingsCard() +
         `<div class="prompt-section-head server-head"><div><small data-server-gpu>${memory ? escape(t("serverVram") + ": " + memory) : ""}</small></div>` +
         `<span class="inline-actions"><button class="icon-button small" data-action="server-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button>` +

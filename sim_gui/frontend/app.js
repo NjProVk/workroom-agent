@@ -83,7 +83,10 @@
     window.uiErrors.push(String(event.reason));
     toast(String(event.reason?.message || event.reason), true);
   });
-  const t = (key) =>
+  const t = (key) => Way.text(t.plain(key));
+  /* The same text for what is kept or sent (a ready scheme, a prompt put into the message box), not
+     only shown: without the marks that keep names in order among Arabic words (way.js). */
+  t.plain = (key) =>
     translations[state.settings.language]?.[key] ?? translations.en?.[key] ?? translations.ru?.[key] ?? key;
   const pluralRules = new Map();
   function plural(key, count) {
@@ -92,12 +95,10 @@
     const forms = t(key);
     return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
   }
-  // A name, an address or a time inside a sentence read from right to left keeps its own order, and so does what
-  // stands around it: set apart by marks that do not show.
-  const apart = (part) => (["ar", "ur"].includes(state.settings.language) ? `\u2068${part}\u2069` : part);
+  const { apart } = Way;
   // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
   const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
-  const dotted = (parts) => parts.filter(Boolean).map(apart).join(" · ");
+  const dotted = (parts) => Way.dots(...parts);
   // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
   const roles = Roles.create({ t, close: () => closePopover(), pending: () => !!(state.pendingSend || state.undo) });
   const access = Access.create({ t, icon: Icons.icon, roles });
@@ -158,7 +159,7 @@
   function toast(message, error = false, key = "") {
     const stack = $("#toasts");
     // Python reports errors in English; known ones have a translation.
-    const text = t("errors")?.[message] ?? String(message);
+    const text = Way.text(t("errors")?.[message] ?? String(message));
     const life = error ? 7500 : 3000;
     let element = [...stack.children].find((row) => (key && row._key === key) || row._text === text);
     if (!element) {
@@ -245,6 +246,10 @@
     root.style.setProperty("--anim-size", (Number(settings.anim_size) || 18) + "px");
   }
   function applyTheme(settings = state.settings) {
+    document.documentElement.lang = settings.language || "en";
+    // Arabic and Urdu are read from right to left (i18n.py has the same two): the whole page turns round.
+    const way = ["ar", "ur"].includes(settings.language) ? "rtl" : "ltr";
+    if (document.documentElement.dir !== way) document.documentElement.dir = way;
     accessPage.look(settings);
     applyAnimations(settings);
     // Markdown colours in the prompt box while typing (Settings → Appearance).
@@ -254,7 +259,6 @@
     const name = themeInUse(settings);
     const own = Themes.apply({ ...settings, theme: name }, document.documentElement.dataset.contrast === "high");
     document.documentElement.dataset.theme = own ? own.base : name === "dark" ? "dark" : "light";
-    document.documentElement.lang = settings.language || "en";
     // Settings → Accessibility decides the text size; a theme's own size only fills that field when
     // the theme is chosen (themeChosen), so the user's choice is never overruled by a theme.
     const size = Number(settings.font_size) || 15;
@@ -501,7 +505,7 @@
           : { day: "numeric", month: "short", ...yearOf(date), hour: "2-digit", minute: "2-digit" }));
       const shown = timeFormats.get(key).format(date), ended = answer ? endTime(message) : "";
       // From when to when an answer was written, within a minute only once.
-      parts.push(ended && ended !== clock(date, false) ? `${shown} → ${ended}` : shown);
+      parts.push(ended && ended !== clock(date, false) ? Way.along(shown, ended) : shown);
       if (answer && message.elapsed) parts.push(duration(message.elapsed));
     }
     // What the turn read (its last request to the model) and wrote, in tokens (Settings -> Appearance).
@@ -511,7 +515,7 @@
         .replace("{written}", shortNumber(usage.written)));
     // What the answer cost on OpenRouter (worked out from its tokens for one from before prices were kept).
     const cost = usage && state.settings.show_message_tokens !== false ? costs.answerCost(message) : null;
-    if (cost) parts.push(cost.exact && cost.usd === 0 ? t("costFree") : (cost.exact ? "" : "≈") + costs.money(cost.usd));
+    if (cost) parts.push(cost.exact && cost.usd === 0 ? t("costFree") : Way.ltr((cost.exact ? "" : "≈") + costs.money(cost.usd)));
     return parts.join(" · ");
   }
   const clocks = new Map();
@@ -600,12 +604,12 @@
     // OpenRouter gave a request to another company than the one before it: the chat's cache stayed there.
     const switches = usage.switches || [];
     const names = switches.length ? [switches[0].from, ...switches.map((row) => row.to)] : [];
-    for (const row of switches) lines.push(`${row.from} → ${row.to}${row.status ? ` (${row.status})` : ""}: ` + t("providerSwitchLost").replace("{tokens}", formatNumber(row.lost)));
+    for (const row of switches) lines.push(`${Way.along(row.from, row.to)}${row.status ? ` (${row.status})` : ""}: ` + t("providerSwitchLost").replace("{tokens}", formatNumber(row.lost)));
     if (switches.length) lines.push(t("providerSwitchHint"));
     if (precision) lines.push(t("precisionTitle").replace("{precision}", precision));
     if (cost && !cost.exact) lines.push(t("costEstimatedTitle"));
-    const served = names.length > 3 ? `${names[0]} → … → ${names.at(-1)}` : names.join(" → ") || usage.provider;
-    return `<small class="provider-chip${switches.length ? " switched" : ""}" title="${escape(lines.join("\n"))}">${escape([served, precision].filter(Boolean).join(" · "))}</small>`;
+    const served = names.length > 3 ? Way.along(names[0], "…", names.at(-1)) : names.length ? Way.along(...names) : usage.provider;
+    return `<small class="provider-chip${switches.length ? " switched" : ""}" title="${escape(lines.join("\n"))}">${escape(Way.dots(served, precision))}</small>`;
   }
   function answerExtras(message, context) {
     return toolsChip(message) + providerChip(message) + cacheChip(message) + (context?.variants ? variantSwitch(message, context) : "");
@@ -715,7 +719,7 @@
     // Without a folder the chat works in one the app makes in Temp.
     const name = !project || state.current?.temporary ? t("temporaryFolder") : basename(project);
     const space = currentWorkspace();
-    $("#header-project").textContent = (space ? space.name + " · " : "") + (name || t("projectFolder"));
+    $("#header-project").textContent = Way.dots(space?.name, name || t("projectFolder"));
     $("#header-project").parentElement.title = project;
     setMarkup(
       $("#composer-project"),
@@ -818,11 +822,9 @@
     const changed = Number(mode.agent && mode.researching) + Number(!!mode.role);
     const modeButton = $("#mode-button");
     modeButton.classList.toggle("changed", changed > 0);
-    modeButton.title = [
-      mode.agent && t(mode.plans ? "planningOn" : "planningOff"),
+    modeButton.title = Way.dots(mode.agent && t(mode.plans ? "planningOn" : "planningOff"),
       mode.agent && mode.researching && t("researchShort"),
-      mode.role ? `${t("systemPrompt")}: ${mode.role.name}` : t("noSystemPrompt"),
-    ].filter(Boolean).join(" · ");
+      mode.role ? `${t("systemPrompt")}: ${mode.role.name}` : t("noSystemPrompt"));
     setMarkup(modeButton, `${icon("sliders")}<span>${escape(t("modeMenu"))}</span>` +
       (changed ? `<em class="mode-count">${changed}</em>` : "") + icon("chevron-down"));
     setMarkup(
@@ -969,7 +971,7 @@
     if (!live?.state || live.state === "idle") return "";
     const key = serverPhases[live.phase] || serverPhases[live.state];
     let text = key ? t(key) : live.phase || live.state;
-    if (live.prompt_total && live.prompt_read != null) text += ` ${Math.floor((100 * live.prompt_read) / live.prompt_total)}%`;
+    if (live.prompt_total && live.prompt_read != null) text += ` ${Way.ltr(Math.floor((100 * live.prompt_read) / live.prompt_total) + "%")}`;
     else if (live.tok_s) text += ` · ${formatNumber(live.tok_s)} ${t("tokenSecond")}`;
     return text;
   }
@@ -1045,6 +1047,21 @@
     const renderer = new marked.Renderer();
     renderer.image = (token) => `\uE000${images.push(token) - 1}\uE001`;
     // A task list's boxes (- [ ] / - [x]): the sanitizer lets no <input> through, so they are signs.
+    // Which way each piece is read, by its own words (way.js). A list, a quote or a table is one whole.
+    for (const kind of ["list", "blockquote", "table"])
+      renderer[kind] = function (token) {
+        return marked.Renderer.prototype[kind].call(this, token).replace(/^<\w+/, (tag) => `${tag} dir="${Way.of(token.raw)}"`);
+      };
+    for (const kind of ["paragraph", "heading", "tablecell"])
+      renderer[kind] = function (token) {
+        const html = marked.Renderer.prototype[kind].call(this, token);
+        return Way.of(token.raw ?? token.text) === "rtl" ? html.replace(/^<\w+/, (tag) => `${tag} dir="rtl"`) : html;
+      };
+    // The words of a list's line, not the line itself: its bullet stays on the list's side.
+    renderer.text = function (token) {
+      const html = marked.Renderer.prototype.text.call(this, token);
+      return token.tokens && Way.of(token.raw) === "rtl" ? `<span dir="rtl">${html}</span>` : html;
+    };
     renderer.checkbox = ({ checked }) => `<span class="task-box${checked ? " done" : ""}">${checked ? "\u2611" : "\u2610"}</span>`;
     // The marks are the app's own: a model that writes these characters itself gets them taken out.
     let html = DOMPurify.sanitize(
@@ -1185,9 +1202,9 @@
         indicator.firstElementChild.style.setProperty("--fill", percent + "%");
         indicator.classList.toggle("warn", percent >= 80);
       }
-      const text = (exact || !used ? "" : "≈") + formatNumber(used) + " / " + formatNumber(limit);
+      const text = Way.ltr((exact || !used ? "" : "≈") + formatNumber(used) + " / " + formatNumber(limit));
       // No figure when there is none (nothing written yet, or an answer too short to time): not "0".
-      const speed = stats?.tps ? `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps)} ${t("tokenSecond")}` : "";
+      const speed = stats?.tps ? `${Way.ltr((stats.tps_estimated ? "≈" : "") + formatNumber(stats.tps))} ${t("tokenSecond")}` : "";
       if (indicator.children[1].textContent !== text) indicator.children[1].textContent = text;
       if (indicator.children[2].textContent !== speed) indicator.children[2].textContent = speed;
       indicator.setAttribute("aria-label", `${text} ${speed}`.trim() + ". " + label);  // what is read on it, and what it means
@@ -1664,9 +1681,9 @@
       ? panelEmpty("diff", t("changesPickFile"), t("changesPickFileHelp"))
       : !shown ? `<div class="sidebar-empty">${escape(t("loading"))}</div>`
         : `<header class="changes-page-path"><strong title="${escape(shown.path)}">${escape(shown.path)}</strong>` +
-          (page.scope === "session" ? `<span class="added">+${shown.added || 0} ${escape(t("lines"))} · +${shown.chars_added || 0} ${escape(t("chars"))}</span><span class="removed">−${shown.removed || 0} ${escape(t("lines"))} · −${shown.chars_removed || 0} ${escape(t("chars"))}</span>` : "") +
+          (page.scope === "session" ? changedWords(shown) : "") +
           `</header>` + (shown.error ? panelEmpty("info", t("error"), shown.error)
-            : shown.binary ? panelEmpty("files", t("binaryFile"), `${fileSize(shown.old_bytes || 0)} → ${fileSize(shown.new_bytes || 0)}`)
+            : shown.binary ? panelEmpty("files", t("binaryFile"), Way.along(fileSize(shown.old_bytes || 0), fileSize(shown.new_bytes || 0)))
               : (shown.html ||= diffMarkup(shown.content || "", "changes-page-pre"))));
   }
   async function loadChangesDiff(path) {
@@ -1927,7 +1944,7 @@
     const used = Number(stats.context_used || 0);
     const percent = limit ? Math.min(100, Math.round(100 * used / limit)) : 0;
     const turns = stats.turn_limit == null ? "" : " / " + (Number(stats.turn_limit) ? formatNumber(stats.turn_limit) : "∞");
-    const context = (stats.context_exact || !used ? "" : "≈") + formatNumber(used) + (limit ? ` / ${formatNumber(limit)} · ${percent}%` : "");
+    const context = Way.ltr((stats.context_exact || !used ? "" : "≈") + formatNumber(used) + (limit ? ` / ${formatNumber(limit)}` : "")) + (limit ? ` · ${Way.ltr(percent + "%")}` : "");
     return `<div class="subagent-stats"><span class="subagent-stat context-indicator${percent >= 80 ? " warn" : ""}" title="${escape(t(stats.context_exact ? "contextFromServer" : "contextEstimated"))}"><span class="context-ring" style="--fill:${percent}%"></span>${escape(t("subagentContext"))}: ${escape(context)}</span><span class="subagent-stat">${escape(t("subagentCalls"))}: ${formatNumber(stats.model_calls || 0)}${escape(turns)}</span><span class="subagent-stat">${escape(t("subagentToolCalls"))}: ${formatNumber(stats.tool_calls || 0)}</span>${stats.total_tok ? `<span class="subagent-stat">${escape(t("subagentTokens"))}: ${formatNumber(stats.total_tok)}</span>` : ""}` +
       // What OpenRouter charged for this subagent's calls (other servers name no price).
       (Number(stats.cost_usd) > 0 ? `<span class="subagent-stat" title="${escape(t("subagentCostHelp"))}">${escape(t("statsMetric_cost"))}: ${escape(costs.money(Number(stats.cost_usd)))}</span>` : "") +
@@ -2085,7 +2102,7 @@
   }
 
   function changeRows(changes) {
-    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${file.old_bytes || 0} B → ${escape(t("newSize"))}: ${file.new_bytes || 0} B${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
+    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${Way.ltr(`${file.old_bytes || 0} B`)} ${Way.arrow()} ${escape(t("newSize"))}: ${Way.ltr(`${file.new_bytes || 0} B`)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
   }
 
   function renderConversation() {
@@ -2104,8 +2121,8 @@
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-title").title = session.title || "";
       $("#session-subtitle").textContent =
-        [basename(session.project), session.worktree ? "⎇ " + session.worktree.branch : "", dateLabel(session.created),
-          session.description].filter(Boolean).join(" · ");
+        Way.dots(basename(session.project), session.worktree ? "⎇ " + session.worktree.branch : "", dateLabel(session.created),
+          session.description);
       transcript.update($("#messages"), session.messages, {
         id: session.id,
         name: "Workroom Agent",
@@ -2210,10 +2227,10 @@
     const argsFrom = view ? view.rows.length - (view.args || 0) : 0;
     const body = view
       ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value], index) =>
-          `<div${index >= argsFrom ? ' class="question-arg"' : ""}><dt>${escape(key)}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+          `<div${index >= argsFrom ? ' class="question-arg"' : ""}><dt>${escape(Way.text(key))}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
         // A plan to approve is shown as it is written: its lists, its code, every line in its place.
         (question.plan ? `<div class="question-plan markdown">${safeMarkdown(question.plan)}</div>` : "") +
-        view.notes.map((note) => `<p>${escape(note)}</p>`).join("") +
+        view.notes.map((note) => `<p>${escape(Way.text(note))}</p>`).join("") +
         // What an MCP server changed in a tool since it was allowed: was (−) and is now (+).
         (question.change_lines?.length ? `<pre class="question-diff">${question.change_lines.map((line) =>
           `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("")}</pre>` : "")
@@ -2237,7 +2254,7 @@
     // when the agent tries again.
     const locked = isText ? null : locksPage.card(question);
     target.classList.toggle("question-warn", locked?.tone === "warn");
-    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
@@ -2605,11 +2622,16 @@
      own folder. A text file goes into the message; a large or binary one is a path the agent
      opens with its tools. */
   const MAX_FILES = 8, MAX_FILE_SIZE = 20 * 2 ** 20;
+  /* "+42 lines · +820 characters", "−6 lines · −112 characters": what changed in one file. */
+  function changedWords(file) {
+    const part = (cls, sign, lines, chars) => `<span class="${cls}">${Way.ltr(sign + (lines || 0))} ${escape(t("lines"))} · ${Way.ltr(sign + (chars || 0))} ${escape(t("chars"))}</span>`;
+    return part("added", "+", file.added, file.chars_added) + part("removed", "−", file.removed, file.chars_removed);
+  }
   function fileSize(bytes) {
     const units = [t("unitB"), t("unitKB"), t("unitMB")];
     let value = Number(bytes) || 0, unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-    return `${value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+    return Way.ltr(`${value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`);
   }
   async function addFiles(files) {
     let added = 0;
@@ -3332,7 +3354,7 @@
       return;
     }
     if (state.tab === "findings") {
-      $("#details-caption").textContent = `${t("findings")} · ${programChat.told().name}`;
+      $("#details-caption").textContent = Way.dots(t("findings"), programChat.told().name);
       if (!$("#details-content").querySelector(":scope > .findings")) freshDetails();
       await findings.mount($("#details-content"), true);
       return;
@@ -3444,7 +3466,7 @@
     const lines = file.content.split("\n");
     const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "";
     freshDetails().innerHTML =
-      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline"><span class="added">+${file.added || 0} ${escape(t("lines"))} · +${file.chars_added || 0} ${escape(t("chars"))}</span><span class="removed">−${file.removed || 0} ${escape(t("lines"))} · −${file.chars_removed || 0} ${escape(t("chars"))}</span></div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), `${file.old_bytes || 0} → ${file.new_bytes || 0} B`) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(file.old_bytes || 0, `${file.new_bytes || 0} B`)) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
   }
 
   function duration(value) {
@@ -3480,7 +3502,7 @@
     if (!values?.length) return "";
     const top = Math.max(1, ...values);
     const points = values.map((value, index) => `${((100 * index) / Math.max(1, values.length - 1)).toFixed(1)},${(29 - (value / top) * 27).toFixed(1)}`).join(" ");
-    return `<svg class="server-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
+    return `<svg class="server-spark along" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
   }
 
   function serverSection() {
@@ -3492,16 +3514,16 @@
     const reading = live.prompt_total && live.prompt_read != null;
     const tile = (label, value, note = "") =>
       `<div class="stat-tile"><span>${escape(t(label))}</span><strong>${escape(value)}</strong>${note ? `<small>${escape(note)}</small>` : ""}</div>`;
-    return `<section class="server-panel"><header>${icon("cpu")}<div><strong>${escape(t("serverTitle"))}</strong><small>${escape(["Strata " + (engine.version || ""), engine.kv && "KV " + engine.kv, engine.drafting].filter(Boolean).join(" · "))}</small></div></header>` +
-      `<div class="server-phase-line"><span>${escape(serverPhase(live) || t("serverIdle"))}</span>${reading ? `<small>${formatNumber(live.prompt_read)} / ${formatNumber(live.prompt_total)}</small>` : live.generated ? `<small>${formatNumber(live.generated)} ${escape(t("serverTokens"))}</small>` : ""}</div>` +
+    return `<section class="server-panel"><header>${icon("cpu")}<div><strong>${escape(t("serverTitle"))}</strong><small>${escape(Way.dots("Strata " + (engine.version || ""), engine.kv && "KV " + engine.kv, engine.drafting))}</small></div></header>` +
+      `<div class="server-phase-line"><span>${escape(serverPhase(live) || t("serverIdle"))}</span>${reading ? `<small>${Way.ltr(`${formatNumber(live.prompt_read)} / ${formatNumber(live.prompt_total)}`)}</small>` : live.generated ? `<small>${formatNumber(live.generated)} ${escape(t("serverTokens"))}</small>` : ""}</div>` +
       (reading ? `<div class="server-progress"><i style="width:${Math.floor((100 * live.prompt_read) / live.prompt_total)}%"></i></div>` : "") +
       `<div class="stat-grid">` +
-      tile("serverDecode", speed(live.tok_s_mean || last?.decode_tok_s), totals.draft_acceptance != null ? `${t("serverDrafts")} ${Math.round(totals.draft_acceptance * 100)}%` : "") +
-      tile("serverPrefill", speed(live.prefill_tok_s), last?.hit_rate != null ? `${t("serverCacheHit")} ${Math.round(last.hit_rate * 100)}%` : "") +
-      tile("serverGpu", gpu.util != null ? `${gpu.util}%` : "—", [gpu.temp != null && `${gpu.temp} °C`, gpu.power != null && `${Math.round(gpu.power)} W`].filter(Boolean).join(" · ")) +
-      tile("serverVram", `${gib(gpu.mem_used)} / ${gib(gpu.mem_total)} GiB`, gpu.name || "") +
+      tile("serverDecode", speed(live.tok_s_mean || last?.decode_tok_s), totals.draft_acceptance != null ? `${t("serverDrafts")} ${Way.ltr(Math.round(totals.draft_acceptance * 100) + "%")}` : "") +
+      tile("serverPrefill", speed(live.prefill_tok_s), last?.hit_rate != null ? `${t("serverCacheHit")} ${Way.ltr(Math.round(last.hit_rate * 100) + "%")}` : "") +
+      tile("serverGpu", gpu.util != null ? `${gpu.util}%` : "—", Way.dots(gpu.temp != null && Way.ltr(`${gpu.temp} °C`), gpu.power != null && Way.ltr(`${Math.round(gpu.power)} W`))) +
+      tile("serverVram", Way.ltr(`${gib(gpu.mem_used)} / ${gib(gpu.mem_total)} GiB`), gpu.name || "") +
       tile("serverCpu", cpu.util != null ? `${formatNumber(cpu.util)}%` : "—", cpu.name || "") +
-      tile("serverRam", `${gib(ram.used)} / ${gib(ram.total)} GiB`) +
+      tile("serverRam", Way.ltr(`${gib(ram.used)} / ${gib(ram.total)} GiB`)) +
       `</div>${sparkline(metrics.history.tok_s)}</section>`;
   }
 
@@ -3528,7 +3550,7 @@
     // While a turn runs its calls are priced as they end; the answer keeps the sum when it is done.
     const live = running && typeof stats.cost_turn === "number" ? stats.cost_turn : null;
     const turn = live != null ? t("costTurnNote").replace("{cost}", costs.money(live)) : "";
-    const total = chat || live != null ? (chat?.estimated ? "≈" : "") + costs.money((chat?.usd || 0) + (live || 0)) : "—";
+    const total = chat || live != null ? Way.ltr((chat?.estimated ? "≈" : "") + costs.money((chat?.usd || 0) + (live || 0))) : "—";
     const next = costs.nextRequest(context);
     let nextValue = "—", nextNote = t("costNoPrices");
     if (next?.free) {
@@ -3537,16 +3559,16 @@
     } else if (next) {
       const cold = costs.span(next.cold);
       if (next.cached && next.warm) {
-        nextValue = "≈" + costs.span(next.cached);
+        nextValue = Way.ltr("≈" + costs.span(next.cached));
         nextNote = t("costNextWarm").replace("{cold}", cold);
       } else {
-        nextValue = "≈" + cold;
+        nextValue = Way.ltr("≈" + cold);
         nextNote = next.cached ? t("costNextCold").replace("{cached}", costs.span(next.cached)) : t("costNextNoCache");
       }
     }
     // A stronger model's advice and the models the agent called have prices of their own.
     const others = chat?.others ? `${t("statsOthers")}: ${costs.money(chat.others)}` : "";
-    return tile("costChat", total, [turn || (chat?.estimated ? t("costEstimatedNote") : ""), others].filter(Boolean).join(" · "), chat?.estimated ? t("costEstimatedTitle") : "") +
+    return tile("costChat", total, Way.dots(turn || (chat?.estimated ? t("costEstimatedNote") : ""), others), chat?.estimated ? t("costEstimatedTitle") : "") +
       (costs.openRouterChat() || chat?.answers
         ? tile("costNext", nextValue, nextNote, t("costNextHelp") + (next?.provider ? "\n" + t("providerChipTitle").replace("{provider}", next.provider) : "")) : "");
   }
@@ -3562,8 +3584,8 @@
     const live = running && stats.turn_started ? (stats.in_tok || 0) + (stats.out_tok || 0) : 0;
     const source = stats.ctx_source ? t(stats.ctx_source === "api" ? "contextFromApi" : "contextManual") : "";
     const providers = { strata: "Strata", llamacpp: "llama.cpp", ollama: "Ollama", openrouter: "OpenRouter", anthropic: "Anthropic (Claude)" };
-    const engine = [providers[stats.provider] || stats.provider,
-      stats.reasoning ? `${t("reasoningLabel")}: ${stats.reasoning === "off" ? t("reasoningOff") : stats.reasoning}` : ""].filter(Boolean).join(" · ");
+    const engine = Way.dots(providers[stats.provider] || stats.provider,
+      stats.reasoning ? `${t("reasoningLabel")}: ${stats.reasoning === "off" ? t("reasoningOff") : stats.reasoning}` : "");
     // The panel's own markup is redrawn often; the blocks beside it (the app's built-in ones under
     // the figures, the user's at the end) are kept, so their frames are not reloaded every time.
     let main = target.querySelector(":scope > .activity-main");
@@ -3583,13 +3605,13 @@
     extensionBlocks.mount(builtins, "activity", { server: () => server.metrics }, null, "builtin");
     extensionBlocks.mount(blocks, "activity", { server: () => server.metrics }, null, "user");
     setMarkup(main,
-      `<div class="stat-context"><span class="context-ring large ${percent >= 80 ? "warn" : ""}" style="--fill:${percent}%"><b>${percent}%</b></span><div><strong>${escape(t("contextUsed"))}</strong><span>${exact || !used ? "" : "≈"}${escape(formatNumber(used))} / ${escape(formatNumber(limit))}</span><small>${escape([stats.model || state.model || "—", source, used ? t(exact ? "contextFromServer" : "contextEstimated") : ""].filter(Boolean).join(" · "))}</small>${engine ? `<small>${escape(engine)}</small>` : ""}</div></div>` +
+      `<div class="stat-context"><span class="context-ring large ${percent >= 80 ? "warn" : ""}" style="--fill:${percent}%"><b>${percent}%</b></span><div><strong>${escape(t("contextUsed"))}</strong><span>${escape(Way.ltr(`${exact || !used ? "" : "≈"}${formatNumber(used)} / ${formatNumber(limit)}`))}</span><small>${escape(Way.dots(stats.model || state.model || "—", source, used ? t(exact ? "contextFromServer" : "contextEstimated") : ""))}</small>${engine ? `<small>${escape(engine)}</small>` : ""}</div></div>` +
       `<div class="stat-grid">` +
       metric("elapsedTotal", duration(workSeconds(stats)), running ? escape(t("running")) : "") +
-      metric("speed", stats.tps ? `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps)} ${t("tokenSecond")}` : "—", escape(t("speedHint"))) +
+      metric("speed", stats.tps ? `${Way.ltr((stats.tps_estimated ? "≈" : "") + formatNumber(stats.tps))} ${t("tokenSecond")}` : "—", escape(t("speedHint"))) +
       metric("tokensIn", formatNumber(stats.in_tok || 0)) +
-      metric("tokensOut", (running ? "≈" : "") + formatNumber(stats.out_tok || 0)) +
-      metric("tokensTotal", (stats.total_estimated || live ? "≈" : "") + formatNumber((stats.total_tok || 0) + live)) +
+      metric("tokensOut", Way.ltr((running ? "≈" : "") + formatNumber(stats.out_tok || 0))) +
+      metric("tokensTotal", Way.ltr((stats.total_estimated || live ? "≈" : "") + formatNumber((stats.total_tok || 0) + live))) +
       metric("toolCallsTotal", formatNumber(toolCallCount())) +
       costTiles(used, running, stats) +
       `</div>`);
@@ -3849,7 +3871,7 @@
       ["keyboard", t("shortcutsSheet"), key("help"), () => shortcutSheet()],
       ["bookmark", t("bookmarksAll"), "", () => bookmarksDialog("all")],
       chat && ["bookmark", t("bookmarksChat"), "", () => bookmarksDialog("chat")],
-      ["panel-left", t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
+      ["panel-" + access.side("sidebar_side"), t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
       ["panel-" + access.side("details"), t("shortcutDetails"), key("details"), () => toggleDetails()],
       chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
       chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
@@ -3877,7 +3899,7 @@
       if (temporary) state.settingsDraft = null;
     }
     for (const row of settingsIndex)
-      rows.push({ icon: "settings", label: row.label, hint: [t(row.tab), row.section].filter(Boolean).join(" · "), group: t("settings"),
+      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"),
         run: async () => {
           await settingsModal(row.tab);
           if (row.key || row.label !== t(row.tab)) showSetting(row.tab, row.key, row.label);
@@ -3906,7 +3928,7 @@
     $("#palette-results").innerHTML = paletteShown.length
       ? paletteShown.map((row, position) =>
         `<button class="search-result palette-row${position === 0 ? " active" : ""}" data-action="palette-run" data-index="${row.index}">${icon(row.icon)}` +
-        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group ? `<small>${escape([row.group, row.hint].filter(Boolean).join(" · "))}</small>` : ""}</span>` +
+        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group ? `<small>${escape(Way.dots(row.group, row.hint))}</small>` : ""}</span>` +
         `${row.hint && !row.group ? `<kbd>${escape(row.hint)}</kbd>` : ""}</button>`).join("")
       : `<div class="sidebar-empty">${escape(t("noResults"))}</div>`;
   }
@@ -3993,7 +4015,7 @@
       ? matches
           .map(
             (session) =>
-              `<button class="search-result" data-action="search-select" data-id="${escape(session.id)}">${icon("chat")}<span><strong>${escape(session.title || t("untitled"))}</strong><small>${escape(basename(session.project))} · ${escape(dateLabel(session.updated))}${session.archived ? " · " + escape(t("archiveLabel")) : ""}</small></span>${icon("arrow-up-right")}</button>`,
+              `<button class="search-result" data-action="search-select" data-id="${escape(session.id)}">${icon("chat")}<span><strong>${escape(session.title || t("untitled"))}</strong><small>${escape(Way.dots(basename(session.project), dateLabel(session.updated), session.archived && t("archiveLabel")))}</small></span>${icon("arrow-up-right")}</button>`,
           )
           .join("")
       : "";
@@ -4033,7 +4055,7 @@
     const rows = found.results || [];
     target.innerHTML = rows.length
       ? rows.map((hit) => {
-          const kind = t("searchKind_" + hit.kind) + (hit.tool ? ": " + hit.tool : "") + (hit.agent_name ? " · " + hit.agent_name : "");
+          const kind = Way.dots(t("searchKind_" + hit.kind) + (hit.tool ? ": " + hit.tool : ""), hit.agent_name);
           return `<button class="search-result search-hit" data-action="search-hit" data-id="${escape(hit.session_id)}" data-message="${escape(hit.message_id)}" data-agent="${escape(hit.agent_id || "")}" data-kind="${escape(hit.kind)}">${icon(hit.kind === "tool" ? "terminal" : hit.kind === "assistant" ? "spark" : "chat")}<span><strong>${escape(hit.title || t("untitled"))}<em>${escape(kind)}${hit.at && messageTime(hit) ? " · " + escape(messageTime(hit)) : ""}</em></strong><small class="search-snippet">${highlighted(hit.snippet, words)}</small></span>${icon("arrow-up-right")}</button>`;
         }).join("") + (found.more ? `<div class="sidebar-empty">${escape(t("searchMore"))}</div>` : "")
       : `<div class="sidebar-empty">${escape(found.error || t(searchFiltered() ? "searchNothing" : "noResults"))}</div>`;
@@ -4792,7 +4814,7 @@
     $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
     InlineSelect.close();
     $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
-      ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape([t(row.tab), row.section].filter(Boolean).join(" · "))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
+      ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape(Way.dots(t(row.tab), row.section))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
       : `<div class="sidebar-empty">${escape(t("settingsSearchNothing"))}</div>`);
   }
   function showSetting(tab, key, label) {
@@ -5318,7 +5340,7 @@
             `<button class="btn" data-action="use-skill" data-name="${escape(skill.name)}">${escape(t("useModel"))}</button>${skill.path && skill.source !== "engine" ? action("skill-remove", "close", "skillRemove", skill) : ""}</span></div>`,
         )
         .join("") +
-      `<div class="inline-status">${Math.min(150, matches.length)} / ${matches.length}</div>`;
+      `<div class="inline-status">${Way.ltr(`${Math.min(150, matches.length)} / ${matches.length}`)}</div>`;
   }
 
   /* Installing works with the folder chosen on the page, saved or not. */
@@ -5355,7 +5377,7 @@
       }
       state.catalog.skills = report.skills;
       renderSkills();
-      skillReport(`${escape(t("skillInstalled"))}: <b>${escape(report.installed.join(", "))}</b> → <code>${escape(report.folder || "")}</code>` +
+      skillReport(`${escape(t("skillInstalled"))}: <b>${escape(report.installed.join(", "))}</b> ${Way.arrow()} <code>${escape(report.folder || "")}</code>` +
         `<button class="btn" data-action="skill-open" data-folder="1" data-path="${escape(report.folder || "")}">${icon("folder")}${escape(t("skillOpenFolder"))}</button>` +
         `<br>${escape(t("skillNextMessage"))}` +
         (report.skipped?.length ? `<br>${escape(t("skillSkipped"))}: ${escape(report.skipped.join("; "))}` : ""));
@@ -5571,7 +5593,8 @@
     const strip = event.currentTarget;
     if (event.ctrlKey || strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
-    strip.scrollLeft += event.deltaMode === 1 ? event.deltaY * 32 : event.deltaY;
+    // Read from right to left, the far tabs are on the left, where scrollLeft is below zero.
+    strip.scrollLeft += (event.deltaMode === 1 ? event.deltaY * 32 : event.deltaY) * (Way.rtl() ? -1 : 1);
   }, { passive: false });
 
   document.addEventListener("contextmenu", function contextMenu(event) {

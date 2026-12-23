@@ -15,7 +15,7 @@
   const REASON = { model: "model", prompt: "read", think: "think", write: "write", queue: "server", slot: "server", retry: "server", tool: "tool", run: "agents", you: "you" };
 
   const view = { turns: [], picked: null, scopes: [], order: "time", list: false, hot: null, tip: null, drag: null };
-  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, unnamed } = Timeline;
+  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, unnamed, along, arrow } = Timeline;
   const label = (kind) => t(LABEL[kind] || kind);
   const cached = new Map();
   let root = null, tipBox = null, screen = null;
@@ -381,11 +381,11 @@
           h("button", { type: "button", "data-do": "zoom", "data-by": "0.5", title: t("zoomIn"), "aria-label": t("zoomIn"), disabled: size < 1 }, "+"))),
       h("div", { class: "tl-table" },
         h("div", { class: "tl-row tl-axis", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }),
-          h("span", { class: "tl-plot", dir: "ltr" }, ticks.map((at) => h("i", { class: "tl-tick" + (at + zero - a > size * 0.96 ? " last" : at + zero - a < size * 0.02 ? " first" : ""), style: "left:" + place(at + zero) }, mark(at, step, a - zero + size))))),
+          h("span", { class: "tl-plot" }, ticks.map((at) => h("i", { class: "tl-tick" + (at + zero - a > size * 0.96 ? " last" : at + zero - a < size * 0.02 ? " first" : ""), style: "inset-inline-start:" + place(at + zero) }, mark(at, step, a - zero + size))))),
         h("div", { class: "tl-lines" },
-          h("div", { class: "tl-row tl-grid", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot", dir: "ltr" }, ticks.map((at) => h("i", { style: "left:" + place(at + zero) })))),
+          h("div", { class: "tl-row tl-grid", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot" }, ticks.map((at) => h("i", { style: "inset-inline-start:" + place(at + zero) })))),
           h("ol", { class: "tl-list" }, rows.map((row, index) => line(row, index, place))),
-          h("div", { class: "tl-row tl-grid tl-over", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot", dir: "ltr" }, h("i", { class: "tl-mark", hidden: true }))))));
+          h("div", { class: "tl-row tl-grid tl-over", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot" }, h("i", { class: "tl-mark", hidden: true }))))));
   }
   function plotWidth() {
     const plot = root.querySelector(".tl-axis .tl-plot");
@@ -397,7 +397,7 @@
   function line(row, index, place) {
     const { told } = screen, { name, note, warn, kind, code } = named(row);
     const size = told.size, width = (from, to) => ((100 * (to - from)) / size).toFixed(3) + "%";
-    const whole = "left:" + place(row.a) + ";width:" + width(row.a, row.b);
+    const whole = "inset-inline-start:" + place(row.a) + ";width:" + width(row.a, row.b);
     let bars;
     if (!row.one || row.one.kind === "pack") {
       // Many steps on one line: their shares, not their order, so the bar is thinner and in one piece.
@@ -408,8 +408,8 @@
       const flat = row.one.kind === "call" ? row.one.parts : [{ kind: row.one.kind === "part" ? row.one.parts[0].kind : row.one.kind, a: row.a, b: row.b }];
       const clip = (part) => [Math.max(told.a, part.a), Math.min(told.b, part.b)];
       bars = [
-        ...flat.map((part) => { const [from, to] = clip(part); return to > from && h("i", { class: "tl-bar tl-under k-" + part.kind + (row.outer ? " full" : ""), style: "left:" + place(from) + ";width:" + width(from, to) }); }),
-        ...row.own.map((piece) => { const [from, to] = clip({ a: Math.max(piece.a, row.a), b: Math.min(piece.b, row.b) }); return to > from && h("i", { class: "tl-bar tl-solid k-" + piece.kind, style: "left:" + place(from) + ";width:" + width(from, to) }); }),
+        ...flat.map((part) => { const [from, to] = clip(part); return to > from && h("i", { class: "tl-bar tl-under k-" + part.kind + (row.outer ? " full" : ""), style: "inset-inline-start:" + place(from) + ";width:" + width(from, to) }); }),
+        ...row.own.map((piece) => { const [from, to] = clip({ a: Math.max(piece.a, row.a), b: Math.min(piece.b, row.b) }); return to > from && h("i", { class: "tl-bar tl-solid k-" + piece.kind, style: "inset-inline-start:" + place(from) + ";width:" + width(from, to) }); }),
       ];
     }
     const said = [name, note, length(row.to - row.from), t("start", { at: moment(row.from - screen.record.from) })].filter(Boolean).join(", ");
@@ -417,7 +417,7 @@
       role: row.opens ? null : "group", "data-row": index, tabindex: index === Math.min(view.row || 0, screen.rows.length - 1) ? "0" : "-1", "aria-label": said + (row.opens ? ". " + t("open") : "") },
       h("span", { class: "tl-name" }, h("i", { class: "tl-dot k-" + kind }), h("b", { class: code ? "code" : null, dir: "auto" }, name), note && h("small", { class: warn ? "warn" : null }, note), row.opens && h("i", { class: "tl-into" })),
       h("span", { class: "tl-time" }, length(row.to - row.from)),
-      h("span", { class: "tl-plot", dir: "ltr" }, bars)));
+      h("span", { class: "tl-plot" }, bars)));
   }
 
   function cachePanel() {
@@ -434,7 +434,7 @@
       h("p", { class: info.lost.length ? "warn" : "" }, info.lost.length ? t("cacheLost", { count: number(info.lost.length) }) : t(kept)),
       info.lost.length > 0 && h("ul", {}, info.lost.slice(0, 5).map((span) => h("li", { class: "tl-facts" }, h("b", {}, moment(span.a - turn.started)), h("span", {}, causeOf(span)), h("span", {}, t("tokens", { count: short(span.again) }) + ", " + length(span.b - span.a))))),
       info.calls.length > 3 && most > 2000 && h("div", { class: "tl-reads" }, h("span", {}, t("reads", { most: short(most) })),
-        h("div", { class: "tl-columns", role: "img", dir: "ltr", "aria-label": t("reads", { most: short(most) }) }, info.calls.slice(-160).map((span, index, list) =>
+        h("div", { class: "tl-columns", role: "img", "aria-label": t("reads", { most: short(most) }) }, info.calls.slice(-160).map((span, index, list) =>
           h("i", { class: span.again ? "lost" : "", "data-read": info.calls.length - list.length + index }, h("i", { style: "height:" + Math.max(3, (100 * (span.fresh || 0)) / most).toFixed(1) + "%" }))))));
   }
 
@@ -579,12 +579,12 @@
         return;
       }
       if (event.target.dataset.row === undefined) return;
-      const at = Number(event.target.dataset.row), page = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: screen.rows.length - 1 }[event.key];
+      const at = Number(event.target.dataset.row), page = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: screen.rows.length - 1 }[event.key], side = arrow(event.key);
       if (page !== undefined) focusRow(page);
       else if (event.key === "+" || event.key === "=") { zoom(0.5); focusRow(0); }
       else if (event.key === "-") { zoom(2); focusRow(0); }
-      else if (event.key === "ArrowLeft") { pan(-0.25); focusRow(0); }
-      else if (event.key === "ArrowRight") { pan(0.25); focusRow(0); }
+      else if (side === "ArrowLeft") { pan(-0.25); focusRow(0); }
+      else if (side === "ArrowRight") { pan(0.25); focusRow(0); }
       else return;
       event.preventDefault();
     });
@@ -619,8 +619,8 @@
       if (Math.abs(event.clientX - held.from) < 6) return;
       view.dragged = true;
       setTimeout(() => { view.dragged = false; });
-      const { told } = screen, at = (x) => told.a + told.size * Math.max(0, Math.min(1, (x - held.box.left) / held.box.width));
-      const a = at(Math.min(held.from, event.clientX)), b = at(Math.max(held.from, event.clientX));
+      const { told } = screen, at = (x) => told.a + told.size * Math.max(0, Math.min(1, along(x, held.box) / held.box.width));
+      const [a, b] = [at(held.from), at(event.clientX)].sort((x, y) => x - y);
       if (b - a > 0.05) enter({ lane: told.lane, a, b, zoomed: true, name: stretch(a, b) });
     });
   }
@@ -630,7 +630,7 @@
     hideHint();
     const left = Math.max(box.left, Math.min(from, event.clientX)), right = Math.min(box.right, Math.max(from, event.clientX));
     mark.hidden = false;
-    mark.style.left = left - box.left + "px";
+    mark.style.insetInlineStart = Math.min(along(left, box), along(right, box)) + "px";
     mark.style.width = right - left + "px";
   }
 

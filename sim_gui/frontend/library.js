@@ -9,8 +9,8 @@ window.ProjectLibrary = (function projectLibrary() {
   const CITED = /\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\]/g;
   const MAX_DROP = 40 * 1024 * 1024;
 
-  const place = (source, t) => [source.name, source.page && source.kind !== "url" && source.pages ? t("libraryPage").replace("{n}", source.page) : "",
-    source.heading].filter(Boolean).join(" · ");
+  const place = (source, t) => Way.dots(source.name, source.page && source.kind !== "url" && source.pages ? t("libraryPage").replace("{n}", source.page) : "",
+    source.heading);
 
   /* The numbers of an answer's own text that are passages it was given. */
   function cited(message) {
@@ -119,8 +119,8 @@ window.ProjectLibrary = (function projectLibrary() {
 
     function status(doc) {
       const pages = doc.pages ? t("libraryPages").replace("{n}", doc.pages) : "";
-      if (doc.status === "ready") return [pages, t("libraryReady")].filter(Boolean).join(" · ");
-      if (doc.status === "parsing") return `${t("libraryReading")} ${Math.round((doc.progress || 0) * 100)}%`;
+      if (doc.status === "ready") return Way.dots(pages, t("libraryReady"));
+      if (doc.status === "parsing") return `${t("libraryReading")} ${Way.ltr(Math.round((doc.progress || 0) * 100) + "%")}`;
       if (doc.status === "failed") return `${t("libraryFailed")}: ${why(doc.error)}`;
       return t("libraryQueued");
     }

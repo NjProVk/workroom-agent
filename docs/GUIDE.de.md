@@ -290,7 +290,7 @@ Unter „Installationsort“ wählen Sie den **Testordner** (`skills-test` im Ap
 
 ## Sprachen, Tastenkürzel und Bildrate
 
-Die Oberfläche ist in 15 Sprachen verfügbar: Englisch, Russisch, Ukrainisch, Polnisch, Deutsch, Französisch, Spanisch, Portugiesisch, Chinesisch, Koreanisch, Vietnamesisch, Hindi, Bengalisch, Arabisch und Urdu. Übersetzungen stehen in [sim_gui/frontend/locales](../sim_gui/frontend/locales), die Quelle ist `en.json`. Für eine neue Sprache kopieren Sie `en.json`, benennen die Datei nach dem Sprachcode wie `pt-BR.json`, übersetzen die Werte und tragen den Sprachnamen in `languageName` ein. Nach dem Start erscheint die Sprache in den Einstellungen. Fehlende Schlüssel kommen aus dem englischen Wörterbuch. Pluralformen sind Objekte mit Schlüsseln für die Formen der Sprache (`one`, `few`, `many`, `other`, im Arabischen außerdem `zero` und `two`). `errors` übersetzt Python-Meldungen.
+Die Oberfläche ist in 15 Sprachen verfügbar: Englisch, Russisch, Ukrainisch, Polnisch, Deutsch, Französisch, Spanisch, Portugiesisch, Chinesisch, Koreanisch, Vietnamesisch, Hindi, Bengalisch, Arabisch und Urdu. Bei Arabisch und Urdu ist das ganze Fenster von rechts nach links gespiegelt; Code, Konsole, Diffs, Pfade und die Blöcke eines Ablaufs bleiben von links nach rechts, und jede Nachricht richtet sich nach ihrer eigenen Sprache. Übersetzungen stehen in [sim_gui/frontend/locales](../sim_gui/frontend/locales), die Quelle ist `en.json`. Für eine neue Sprache kopieren Sie `en.json`, benennen die Datei nach dem Sprachcode wie `pt-BR.json`, übersetzen die Werte und tragen den Sprachnamen in `languageName` ein. Nach dem Start erscheint die Sprache in den Einstellungen. Fehlende Schlüssel kommen aus dem englischen Wörterbuch. Pluralformen sind Objekte mit Schlüsseln für die Formen der Sprache (`one`, `few`, `many`, `other`, im Arabischen außerdem `zero` und `two`). `errors` übersetzt Python-Meldungen.
 
 Übersetzungswerkzeug [scripts/locales.py](../scripts/locales.py):
 
@@ -531,7 +531,7 @@ Eigene Prüfungen am echten Qt-Fenster:
 
 ## Einschränkungen der aktuellen Version
 
-Dateiansichten und Diffs sind schreibgeschützt. Bearbeiten übernimmt der Agent. Cloud-Ausführung und PR-Erstellung fehlen. Das Layout ist für Arabisch und Urdu noch nicht gespiegelt, der Nachrichtentext wird korrekt gelesen.
+Dateiansichten und Diffs sind schreibgeschützt. Bearbeiten übernimmt der Agent. Cloud-Ausführung und PR-Erstellung fehlen.
 
 Die Unterstützung von Modellen, RAG-Datenbanken und MCP-Servern hängt von der Engine-Konfiguration und der Verfügbarkeit der Dienste ab.
 

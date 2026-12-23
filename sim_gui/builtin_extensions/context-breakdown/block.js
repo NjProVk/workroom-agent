@@ -9,7 +9,7 @@
   const SVG = {
     refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>',
     open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
-    closed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+    closed: '<svg class="along" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   };
   const open = new Set();
   let latest = null, error = "";
@@ -81,7 +81,7 @@
     const limit = data.limit || 0;
     const share = (tokens) => (limit ? number(Math.round((1000 * tokens) / limit) / 10, 1) + "%" : "");
     const percent = limit ? Math.round((100 * data.used) / limit) : 0;
-    const totals = node("span", "ctx-amount", `${short(data.used)} / ${short(limit)}`);
+    const totals = node("span", "ctx-amount", Workroom.ltr(`${short(data.used)} / ${short(limit)}`));
     head.append(node("span", "ctx-percent", `${percent}% ${text("used")}`), totals, refresh);
 
     const parts = data.parts.filter((part) => PARTS.includes(part.key));

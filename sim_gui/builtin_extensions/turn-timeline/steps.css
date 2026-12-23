@@ -70,7 +70,7 @@ html[data-ground="dark"] .tl, html[data-ground="dark"] .tl-tip {
 .tl-verdict p span { display: block; overflow-wrap: anywhere; }
 
 /* The words are the reader's own, in any script; their place follows the page. */
-[dir="rtl"] :is(.tl-title, .tl-turn-title) { text-align: right; }
+.tl-title, .tl-turn-title { text-align: -webkit-match-parent; }
 
 /* Where the time went: every second once. */
 .tl-strip { display: flex; gap: 2px; height: 12px; }
@@ -85,7 +85,7 @@ html[data-ground="dark"] .tl, html[data-ground="dark"] .tl-tip {
 .tl-kind em { font-style: normal; color: var(--muted); }
 .tl-dot { flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
 .tl-dot.k-group { background: none; box-shadow: inset 0 0 0 2px var(--k-calm); }
-.tl-dot.k-model { background: linear-gradient(90deg, var(--k-prompt) 0 34%, var(--k-think) 34% 67%, var(--k-write) 67%); }
+.tl-dot.k-model { background: linear-gradient(calc(90deg * var(--way)), var(--k-prompt) 0 34%, var(--k-think) 34% 67%, var(--k-write) 67%); }
 .k-lost { background: repeating-linear-gradient(135deg, var(--k-calm) 0 1.5px, transparent 1.5px 5px) !important; }
 i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-mix(in srgb, var(--c) 45%, transparent) 4px 8px); }
 
@@ -125,8 +125,8 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
 .tl-list div.tl-row { cursor: default; }
 .tl .tl-axis { min-height: calc(26px * var(--text-scale, 1)); border-bottom: 1px solid var(--line); }
 .tl-axis .tl-plot { cursor: crosshair; }
-.tl-tick { position: absolute; top: 50%; transform: translate(-50%, -50%); font-style: normal; font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tl-tick.last { transform: translate(-100%, -50%); }
+.tl-tick { position: absolute; top: 50%; transform: translate(calc(-50% * var(--way)), -50%); font-style: normal; font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-tick.last { transform: translate(calc(-100% * var(--way)), -50%); }
 .tl .tl-grid { position: absolute; inset: 0; pointer-events: none; }
 .tl-grid .tl-plot { height: 100%; }
 .tl-grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--line) 70%, transparent); }
@@ -137,8 +137,7 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
 .tl-name b.code { font-family: var(--font-code); font-size: 0.96em; line-height: 1.6; }
 .tl-name small { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .warn, .tl-name small.warn { color: var(--warn); }
-.tl-into { flex: none; align-self: center; width: 6px; height: 6px; margin-inline-start: auto; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
-[dir="rtl"] .tl-into { transform: rotate(-135deg); }
+.tl-into { flex: none; align-self: center; width: 6px; height: 6px; margin-inline-start: auto; border: 0 solid var(--muted); border-block-start-width: 1.5px; border-inline-end-width: 1.5px; transform: rotate(calc(45deg * var(--way))); }
 .tl-time { text-align: end; padding-inline-end: 16px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .big .tl-time { color: var(--ink); font-weight: 600; }
 .big .tl-name b { font-weight: 650; }
@@ -211,7 +210,7 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
   .tl { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .tl-turns { order: -1; position: static; max-height: none; overflow: visible; border: 0; padding: 0; }
   .tl .tl-turns-toggle { display: inline-flex; gap: 8px; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; }
-  .tl-turns-toggle::after { content: ""; width: 5px; height: 5px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); }
+  .tl-turns-toggle::after { content: ""; width: 5px; height: 5px; border: 0 solid var(--muted); border-block-end-width: 1.5px; border-inline-end-width: 1.5px; transform: translateY(-1px) rotate(calc(45deg * var(--way))); }
   .tl-turns h2 { display: none; }
   .tl-turns ol { display: none; }
   .tl-turns.shown ol { display: block; max-height: 60vh; overflow: auto; padding-inline: 8px 4px; }
@@ -222,6 +221,6 @@ i.k-retry { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-
   .tl .tl-row .tl-plot { grid-column: 1 / -1; min-height: 14px; }
   .tl .tl-axis .tl-name, .tl .tl-axis .tl-time, .tl .tl-grid .tl-name, .tl .tl-grid .tl-time { display: none; }
   .tl .tl-grid { padding-block: 0; }
-  .tl-tick.first { transform: translate(-8px, -50%); }
+  .tl-tick.first { transform: translate(calc(-8px * var(--way)), -50%); }
   .tl-time { padding-inline-end: 0; }
 }

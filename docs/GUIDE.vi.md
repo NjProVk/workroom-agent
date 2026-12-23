@@ -290,7 +290,7 @@ Mục “Nơi cài đặt”: **thư mục thử nghiệm** (`skills-test` trong
 
 ## Ngôn ngữ, phím tắt và tốc độ khung hình
 
-Giao diện đã được dịch sang 15 ngôn ngữ: tiếng Anh, tiếng Nga, tiếng Ukraina, tiếng Ba Lan, tiếng Đức, tiếng Pháp, tiếng Tây Ban Nha, tiếng Bồ Đào Nha, tiếng Trung, tiếng Hàn, tiếng Việt, tiếng Hindi, tiếng Bengal, tiếng Ả Rập và tiếng Urdu. Các bản dịch nằm trong [sim_gui/frontend/locales](../sim_gui/frontend/locales); `en.json` là bản nguồn. Để thêm ngôn ngữ mới, hãy sao chép `en.json`, đặt tên theo mã ngôn ngữ (ví dụ `pt-BR.json`), dịch các giá trị và ghi tên ngôn ngữ vào trường `languageName`. Sau khi khởi động lại, ngôn ngữ sẽ xuất hiện trong phần cài đặt. Khóa còn thiếu sẽ lấy từ từ điển tiếng Anh. Dạng số nhiều là đối tượng chứa các khóa của ngôn ngữ (`one`, `few`, `many`, `other`, riêng tiếng Ả Rập có thêm `zero` và `two`). Mục `errors` dịch các thông báo của Python.
+Giao diện đã được dịch sang 15 ngôn ngữ: tiếng Anh, tiếng Nga, tiếng Ukraina, tiếng Ba Lan, tiếng Đức, tiếng Pháp, tiếng Tây Ban Nha, tiếng Bồ Đào Nha, tiếng Trung, tiếng Hàn, tiếng Việt, tiếng Hindi, tiếng Bengal, tiếng Ả Rập và tiếng Urdu. Với tiếng Ả Rập và tiếng Urdu, cả cửa sổ được bố trí từ phải sang trái; mã nguồn, bảng điều khiển, phần khác biệt, đường dẫn và các khối của sơ đồ vẫn từ trái sang phải, còn mỗi tin nhắn theo hướng của ngôn ngữ của nó. Các bản dịch nằm trong [sim_gui/frontend/locales](../sim_gui/frontend/locales); `en.json` là bản nguồn. Để thêm ngôn ngữ mới, hãy sao chép `en.json`, đặt tên theo mã ngôn ngữ (ví dụ `pt-BR.json`), dịch các giá trị và ghi tên ngôn ngữ vào trường `languageName`. Sau khi khởi động lại, ngôn ngữ sẽ xuất hiện trong phần cài đặt. Khóa còn thiếu sẽ lấy từ từ điển tiếng Anh. Dạng số nhiều là đối tượng chứa các khóa của ngôn ngữ (`one`, `few`, `many`, `other`, riêng tiếng Ả Rập có thêm `zero` và `two`). Mục `errors` dịch các thông báo của Python.
 
 Công cụ hỗ trợ dịch [scripts/locales.py](../scripts/locales.py):
 
@@ -531,7 +531,7 @@ Các kiểm tra riêng cho cửa sổ Qt thật:
 
 ## Giới hạn hiện tại
 
-Phần xem tệp và phần khác biệt chỉ để đọc; tác nhân là người chỉnh sửa. Chạy trên đám mây và tạo PR chưa được triển khai. Giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược từ phải sang trái (văn bản tin nhắn vẫn đọc bình thường).
+Phần xem tệp và phần khác biệt chỉ để đọc; tác nhân là người chỉnh sửa. Chạy trên đám mây và tạo PR chưa được triển khai.
 
 Việc hỗ trợ từng mô hình cụ thể, cơ sở dữ liệu RAG và các máy chủ MCP riêng lẻ phụ thuộc vào bộ máy đã cấu hình và tính sẵn sàng của các dịch vụ tương ứng.
 

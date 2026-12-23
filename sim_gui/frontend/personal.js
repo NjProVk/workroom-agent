@@ -79,7 +79,7 @@ window.Personal = (function personal() {
       const index = Number(data.index);
       switch (action) {
         case "tray-add":
-          items().push({ id: "item-" + Math.random().toString(36).slice(2, 10), label: t("trayNewItem"), action: "prompt", value: "" });
+          items().push({ id: "item-" + Math.random().toString(36).slice(2, 10), label: t.plain("trayNewItem"), action: "prompt", value: "" });
           break;
         case "tray-remove":
           items().splice(index, 1);

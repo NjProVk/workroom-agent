@@ -25,7 +25,6 @@
 .devices-back { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 2px 0; margin-block-end: 8px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
 .devices-back svg { width: 14px; height: 14px; }
 .devices-back:hover { color: var(--ink); }
-:is([dir="rtl"], :dir(rtl)) .devices-back svg { transform: scaleX(-1); }
 .devices-title { margin: 0 0 14px; min-width: 0; font-size: calc(16px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .devices-title:focus { outline: none; }
 .devices-title-row { display: flex; align-items: center; gap: 12px; margin-block-end: 18px; }
@@ -55,7 +54,7 @@
 .device-label button svg { width: 10px; height: 10px; }
 .device-label button:hover { color: var(--danger); }
 .device-trouble { flex-basis: 100%; margin-block-start: 6px; padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 7%, var(--card)); font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.6; }
-.devices-words { display: block; margin-block-start: 6px; color: var(--muted); font-family: var(--font-code); font-size: calc(10.5px * var(--text-scale, 1)); overflow-wrap: anywhere; text-align: left; }
+.devices-words { display: block; margin-block-start: 6px; color: var(--muted); font-family: var(--font-code); font-size: calc(10.5px * var(--text-scale, 1)); overflow-wrap: anywhere; text-align: start; }
 .devices-command { display: flex; align-items: center; gap: 8px; margin-block: 6px; }
 .devices-command code { flex: 0 1 auto; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--code); font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.5; user-select: text; }
 .devices-command .icon-button { flex: none; }

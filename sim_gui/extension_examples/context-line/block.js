@@ -26,15 +26,15 @@ Workroom.onData((data) => {
     return;
   }
   const limit = context.limit || context.used || 1;
-  const percent = `${Math.round((100 * context.used) / limit)}%`;
+  const percent = Workroom.ltr(`${Math.round((100 * context.used) / limit)}%`);
+  const used = Workroom.ltr(`${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(limit)}`);
   if (Workroom.place === "composer") {
-    root.textContent = [percent, `${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(limit)}`, speed]
-      .filter(Boolean).join(" · ");
+    root.textContent = [percent, used, speed].filter(Boolean).join(" · ");
     return;
   }
   root.className = "page";
   root.append(cell("h2", Workroom.t("context") + ` · ${percent}`),
-    cell("p", `${Workroom.shortNumber(context.used)} / ${Workroom.shortNumber(limit)}` + (speed ? ` · ${speed}` : ""), "muted"));
+    cell("p", used + (speed ? ` · ${speed}` : ""), "muted"));
   const table = document.createElement("table");
   for (const part of context.parts) {
     const row = document.createElement("tr");

@@ -93,8 +93,8 @@ window.TasksPage = (function tasksPage() {
     }
 
     // The queue ---------------------------------------------------------------------------------
-    const meta = (task) => [task.project || t("queueNoProject"), task.model || t("queueSameModel"),
-      task.permission_mode ? t(MODE_LABELS[task.permission_mode]) : ""].filter(Boolean).join(" · ");
+    const meta = (task) => Way.dots(task.project || t("queueNoProject"), task.model || t("queueSameModel"),
+      task.permission_mode ? t(MODE_LABELS[task.permission_mode]) : "");
 
     function badge(task) {
       if (task.status === "running") return `<span class="queue-badge running">${escape(t("queueRunning"))}${task.steps ? " · " + escape(t("queueStep").replace("{n}", task.steps)) : ""}</span>`;
@@ -105,9 +105,9 @@ window.TasksPage = (function tasksPage() {
     function note(task) {
       const detail = (task.note && task.note.detail) || "";
       if (task.status === "asking") return (task.question && task.question.title) || detail || t("queueAsking");
-      if (task.status === "done") return [task.files ? plural("filesChanged", task.files) : "", lasted(task)].filter(Boolean).join(" · ") || t("done");
+      if (task.status === "done") return Way.dots(task.files ? plural("filesChanged", task.files) : "", lasted(task)) || t("done");
       const said = task.note ? t(task.note.key) + (detail ? ": " + detail : "") : t(task.status === "stopped" ? "queueStopped" : "queueFailed");
-      return [said, lasted(task)].filter(Boolean).join(" · ");
+      return Way.dots(said, lasted(task));
     }
     const lasted = (task) => (task.started && task.finished && duration ? duration(Math.max(1, Math.round(task.finished - task.started))) : "");
 
@@ -240,10 +240,10 @@ window.TasksPage = (function tasksPage() {
 
     // The board ---------------------------------------------------------------------------------
     function where(card) {
-      return [card.project || t("queueNoProject"), card.branch].filter(Boolean).join(" · ");
+      return Way.dots(card.project || t("queueNoProject"), card.branch);
     }
     function doing(card) {
-      if (card.phase === "tool") return [toolTitle(card.tool), card.target].filter(Boolean).join(" · ");
+      if (card.phase === "tool") return Way.dots(toolTitle(card.tool), card.target);
       return t("boardPhase_" + (card.phase || "starting"));
     }
     function card(row, column) {
@@ -253,7 +253,7 @@ window.TasksPage = (function tasksPage() {
       }
       if (column === "working") {
         const share = row.todo_total ? Math.round(100 * row.todo_done / row.todo_total) : 0;
-        const extra = [row.subagents ? `${t("subagents")}: ${row.subagents}` : "", row.todo_total ? `${row.todo_done} / ${row.todo_total}` : ""].filter(Boolean).join(" · ");
+        const extra = Way.dots(row.subagents ? `${t("subagents")}: ${row.subagents}` : "", row.todo_total ? Way.ltr(`${row.todo_done} / ${row.todo_total}`) : "");
         body = `<small class="board-doing">${escape(doing(row))}</small>${extra ? `<small>${escape(extra)}</small>` : ""}` +
           `<div class="board-bar${row.todo_total ? "" : " busy"}"><i style="width:${row.todo_total ? share : 35}%"></i></div>`;
       } else if (column === "waiting") {

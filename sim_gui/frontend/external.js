@@ -122,7 +122,7 @@ window.ExternalModels = (function externalModels() {
         case "ext-add": {
           const id = Math.random().toString(36).slice(2, 12);
           const base = data.preset === "main"
-            ? { name: t("externalMainCopy"), host: state.settings.ollama_host || "", model: state.settings.model || "", api_provider: state.settings.api_provider || "auto", access: "tools" }
+            ? { name: t.plain("externalMainCopy"), host: state.settings.ollama_host || "", model: state.settings.model || "", api_provider: state.settings.api_provider || "auto", access: "tools" }
             : { ...PRESETS[data.preset] };
           if (base.name === "Local") base.name = t("externalLocal");
           let name = base.name, number = 2;

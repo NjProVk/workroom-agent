@@ -252,7 +252,7 @@ def test_the_pages_of_settings(chat):
     assert [name for name, on, _stop in tabs_of(chat, "#settings-nav-tabs") if on == "true"] == []
 
 
-@pytest.mark.parametrize("language, forward", [("ru", "ArrowRight"), ("ar", "ArrowRight")])
+@pytest.mark.parametrize("language, forward", [("ru", "ArrowRight"), ("ar", "ArrowLeft")])
 def test_the_tabs_of_a_page_of_settings(chat, language, forward):
     """The locks, whose tabs are drawn anew at each press; one written later has the same for nothing."""
     chat.evaluate("(language) => { window.__fixture.settings.language = language; window.__fixture.send('settings', window.__fixture.settings); }", language)

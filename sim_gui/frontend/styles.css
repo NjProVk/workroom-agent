@@ -35,6 +35,15 @@
   --font-serif: SimSerif, Georgia, serif;
   --font-code: "Cascadia Code", Consolas, monospace;
   color-scheme: light;
+  /* Which way a line goes: 1 from left to right, -1 from right to left. For what has no start and end of its own in CSS:
+     a shift, a shadow, a gradient. Sides are said as start and end everywhere else (tests/test_mirror.py). */
+  --way: 1;
+}
+[dir="rtl"] {
+  --way: -1;
+}
+[dir="ltr"] {
+  --way: 1;
 }
 :root[data-theme="dark"] {
   --bg: #0f1521;
@@ -88,10 +97,115 @@ textarea,
 select {
   font: inherit;
 }
-/* What an empty field asks for: the page's own grey, which reads by day and by night; a browser's is one for both. */
+/* What is typed reads by its own first letters, in a page of either direction; an empty field waits
+   where the page's lines begin. `:where`: any screen may say otherwise for a field of its own. */
+:where(input, textarea) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+:is(input, textarea)[dir="auto"]:placeholder-shown {
+  direction: inherit;
+}
+/* A number has no letters to go by: it stands across from its arrows, as the page has it. */
+:where(input[type="number"]) {
+  text-align: -webkit-match-parent;
+}
+/* Read from left to right in any language: a block of code, what a terminal says, changes in files. */
+pre,
+.code-copy-wrap,
+.term-out,
+.term-input {
+  direction: ltr;
+  text-align: start;
+  --way: 1;
+}
+/* A command, a key, a number with a sign in a line of the page: in its own order, at the place the
+   page gives it. No `direction` here: an element's margins and insets would change sides with it. */
+code,
+kbd,
+samp,
+.added,
+.removed,
+.diff-count {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
+/* A name, or words that are not the interface's own (a chat's title, a file, a model, what the agent
+   wrote): in its own order, at the place the page gives it, and a long one is cut at its end, not at
+   its beginning. A line of several parts ("atlas · today") goes as the page does and is not here. */
+.brand > span,
+.session-row strong,
+.session-row small,
+.session-topline h1,
+.surface-tab span,
+#header-project,
+#details-caption,
+.composer-project > span:nth-child(2),
+.model-button > span:first-child,
+.menu-item > span,
+.menu-item small,
+.command-picker button > :is(span, small),
+.inline-select-trigger,
+.inline-select-menu button,
+.search-result strong,
+.search-snippet,
+.theme-name strong,
+.tool-name,
+.tool-description,
+.file-row .filename,
+.changes-page-file .filename b,
+.agent-chip > span,
+.image-chip > span,
+.media-viewer-name,
+.workspace-name :is(strong, small),
+.folder-row :is(strong, small),
+.import-row strong,
+.trash-title strong,
+.queue-main strong,
+.board-card strong,
+.library-main strong,
+.library-error,
+.split-title strong,
+.prompt-card-body strong,
+.mode-menu .mode-prompts small,
+.mcp-tool-row small,
+.rule-row small,
+.background-what strong,
+.goal-text strong,
+.todo-now,
+.todo-item > span,
+.stats-name,
+.stats-turn-title,
+.scheme-block-head strong,
+.scheme-helper-name,
+.scheme-run > span,
+.scheme-live .open > span,
+.program-badge .name,
+.server-program-use,
+td.pp-company,
+.wi-other span,
+.facts-what,
+.question-facts dd,
+.question-body > p,
+.question-option span,
+.locks-table td:not(:last-child),
+.secret-found small {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
+/* The icons that point along the line (icons.js) turn with it. */
+[dir="rtl"] .along {
+  scale: var(--way) 1;
+}
+.icon-preview .along {
+  scale: none;
+}
+/* What an empty field asks for: the page's own grey, which reads by day and by night; a browser's is one for both.
+   By its own letters too: an address stands where it will be typed. No `text-align`: that is the field's to say. */
 ::placeholder {
   color: var(--subtle);
   opacity: 1;
+  unicode-bidi: plaintext;
 }
 /* Check boxes and radio buttons wear the app's colour wherever they are (a switch draws its own). */
 input[type="checkbox"],
@@ -264,7 +378,8 @@ code {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 2px 28px 6px;
+  padding-block: 0 28px;
+  padding-inline: 6px 2px;
   font-size: calc(18px * var(--text-scale, 1));
   font-family: var(--font-serif);
   font-weight: 600;
@@ -295,7 +410,7 @@ code {
   stroke-width: 2.8;
 }
 .collapse-button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .new-session,
 .sidebar-search,
@@ -320,7 +435,7 @@ code {
   border-color: var(--subtle);
 }
 .new-session kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sidebar-search {
   display: flex;
@@ -341,7 +456,7 @@ code {
   height: 16px;
 }
 .sidebar-search kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sidebar-section-title {
   font-size: calc(9px * var(--text-scale, 1));
@@ -386,7 +501,7 @@ code {
   border-radius: 7px;
   margin-bottom: 2px;
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 .session-row:hover {
   background: var(--sidebar-item-hover-bg, var(--hover));
@@ -440,8 +555,8 @@ code {
 .sidebar-grip {
   position: absolute;
   top: -7px;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 13px;
   cursor: ns-resize;
   touch-action: none;
@@ -450,11 +565,11 @@ code {
 .sidebar-grip::after {
   content: "";
   position: absolute;
-  left: 50%;
+  inset-inline-start: 50%;
   top: 4px;
   width: 34px;
   height: 4px;
-  margin-left: -17px;
+  margin-inline-start: -17px;
   border-radius: 2px;
   background: var(--line);
 }
@@ -470,7 +585,7 @@ code {
   display: none;
 }
 .sidebar-more .sidebar-more-count {
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 0 7px;
   border-radius: 6px;
   background: var(--hover);
@@ -501,7 +616,7 @@ code {
   height: 16px;
 }
 .sidebar-link kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .profile {
   display: flex;
@@ -548,7 +663,7 @@ code {
   background: var(--subtle);
 }
 .version {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--subtle);
   font-size: calc(9px * var(--text-scale, 1));
 }
@@ -589,8 +704,8 @@ code {
   height: 2px;
   position: absolute;
   bottom: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   background: var(--accent);
 }
 
@@ -886,7 +1001,7 @@ code {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  text-align: left;
+  text-align: start;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 11px;
@@ -917,7 +1032,7 @@ code {
 .suggestion .suggestion-arrow {
   position: absolute;
   top: 16px;
-  right: 13px;
+  inset-inline-end: 13px;
   color: var(--subtle);
 }
 .suggestion-arrow svg {
@@ -1081,7 +1196,7 @@ code {
 .theme-preview-actions .btn svg {
   width: 13px;
   height: 13px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 .theme-keys-toggle {
   display: inline-flex;
@@ -1145,7 +1260,8 @@ code {
   max-width: 85%;
   padding: 6px 9px;
   border: 1px solid var(--chat-user-message-border, var(--line));
-  border-radius: 10px 10px 3px 10px;
+  border-radius: 10px;
+  border-end-end-radius: 3px;
   background: var(--chat-user-message-bg, var(--sidebar));
   color: var(--chat-user-message-text, inherit);
 }
@@ -1171,8 +1287,8 @@ code {
 .tp-quote {
   position: relative;
   margin: 5px 0;
-  padding-left: 8px;
-  border-left: 3px solid var(--chat-quote-border, var(--line));
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--chat-quote-border, var(--line));
   color: var(--muted);
 }
 .tp-pre {
@@ -1266,7 +1382,7 @@ code {
 }
 .tp-panel {
   padding-bottom: 8px;
-  border-left: 1px solid var(--panel-divider, var(--line));
+  border-inline-start: 1px solid var(--panel-divider, var(--line));
   background: var(--panel);
 }
 .tp-tabs {
@@ -1320,7 +1436,7 @@ code {
   display: inline-block;
   position: absolute;
   top: -7px;
-  right: 3px;
+  inset-inline-end: 3px;
   z-index: 2;
   padding: 1px 4px;
   border-radius: 4px;
@@ -1339,8 +1455,8 @@ code {
 .theme-preview.keys .tp-key {
   top: auto;
   bottom: calc(100% + 2px);
-  left: 0;
-  right: auto;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1368,7 +1484,7 @@ code {
 .theme-preview.keys > * > .tp-key:first-child {
   top: 6px;
   bottom: auto;
-  left: 6px;
+  inset-inline-start: 6px;
 }
 .theme-preview.keys .tp-output {
   margin-bottom: 14px;
@@ -1414,7 +1530,7 @@ code {
 .theme-actions .btn svg {
   width: 13px;
   height: 13px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 .theme-paste {
   width: 100%;
@@ -1455,14 +1571,14 @@ code {
   height: 16px;
   border-radius: 50%;
   border: 1px solid var(--line);
-  margin-right: -4px;
+  margin-inline-end: -4px;
 }
 .theme-name {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 .theme-name strong {
   overflow: hidden;
@@ -1581,7 +1697,7 @@ code {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-left: auto;
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 .attach-button {
@@ -1592,7 +1708,7 @@ code {
   width: 1px;
   height: 14px;
   background: var(--line);
-  margin-right: 3px;
+  margin-inline-end: 3px;
 }
 .composer-project,
 .permission-button,
@@ -1660,7 +1776,7 @@ code {
   color: var(--on-accent);
   display: grid;
   place-items: center;
-  margin-left: 5px;
+  margin-inline-start: 5px;
 }
 .send-button:hover {
   background: var(--accent-hover);
@@ -1723,24 +1839,26 @@ code {
    under them. The block's look moves to its wrap, the code scrolls inside. */
 .markdown .code-copy-wrap {
   margin: 16px 0;
-  padding-right: 40px;
+  padding-inline-end: 40px;
   background: var(--code-block-bg, var(--code));
   border: 1px solid var(--code-block-border, var(--line));
   border-radius: 9px;
 }
 .markdown .code-copy-wrap:has(.code-preview) {
-  padding-right: 76px;
+  padding-inline-end: 76px;
 }
 .markdown .code-copy-wrap pre {
   margin: 0;
   border: 0;
-  border-radius: 9px 0 0 9px;
-  padding-right: 12px;
+  border-radius: 0;
+  border-start-start-radius: 9px;
+  border-end-start-radius: 9px;
+  padding-inline-end: 12px;
 }
 .code-copy-wrap .code-copy {
   position: absolute;
   top: 6px;
-  right: 6px;
+  inset-inline-end: 6px;
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -1824,13 +1942,14 @@ code {
   contain-intrinsic-size: auto calc(var(--guess, 300) * 1px * var(--text-scale, 1));
 }
 .message.user {
-  margin-left: auto;
+  margin-inline-start: auto;
   max-width: 86%;
   border: 1px solid var(--chat-user-message-border, var(--line));
   background: var(--chat-user-message-bg, var(--sidebar));
   color: var(--chat-user-message-text, inherit);
   padding: 14px 18px;
-  border-radius: 14px 14px 3px 14px;
+  border-radius: 14px;
+  border-end-end-radius: 3px;
   font-size: calc(13px * var(--text-scale, 1));
   line-height: calc(1.7 * var(--line-scale, 1));
   white-space: pre-wrap;
@@ -1860,7 +1979,7 @@ code {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--accent);
   padding: 10px 13px;
-  border-left: 2px solid var(--accent);
+  border-inline-start: 2px solid var(--accent);
   background: var(--accent-soft);
 }
 .assistant-label {
@@ -1882,7 +2001,7 @@ code {
   font-size: calc(9px * var(--text-scale, 1));
   font-weight: 400;
   color: var(--muted);
-  margin-left: 4px;
+  margin-inline-start: 4px;
 }
 .markdown {
   line-height: calc(1.8 * var(--line-scale, 1));
@@ -1914,16 +2033,16 @@ code {
 }
 .markdown ul,
 .markdown ol {
-  padding-left: 24px;
+  padding-inline-start: 24px;
   margin: 8px 0 18px;
 }
 .markdown li {
-  padding-left: 3px;
+  padding-inline-start: 3px;
   margin: 4px 0;
 }
 .markdown blockquote {
-  border-left: 3px solid var(--chat-quote-border, var(--line));
-  padding-left: 14px;
+  border-inline-start: 3px solid var(--chat-quote-border, var(--line));
+  padding-inline-start: 14px;
   color: var(--muted);
   margin: 15px 0;
 }
@@ -1966,7 +2085,7 @@ code {
   list-style: none;
 }
 .markdown .task-box {
-  margin-left: -1.25em;
+  margin-inline-start: -1.25em;
   display: inline-block;
   width: 1.25em;
   color: var(--muted);
@@ -2060,7 +2179,7 @@ summary::-webkit-details-marker {
   flex: 0 1 auto;
 }
 .tool-state {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: calc(9px * var(--text-scale, 1));
   white-space: nowrap;
   color: var(--tool-call-done, var(--green));
@@ -2181,7 +2300,7 @@ summary::-webkit-details-marker {
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
   text-decoration: underline;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .spinner {
   width: 12px;
@@ -2330,8 +2449,8 @@ summary::-webkit-details-marker {
   background: var(--panel-tab-indicator, var(--accent));
   position: absolute;
   bottom: 0;
-  left: 6px;
-  right: 6px;
+  inset-inline-start: 6px;
+  inset-inline-end: 6px;
 }
 .count-badge {
   font-size: calc(9px * var(--text-scale, 1));
@@ -2347,7 +2466,7 @@ summary::-webkit-details-marker {
   min-height: 51px;
 }
 .details-toolbar #pin-panel {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .details-toolbar > span {
   font-size: calc(10px * var(--text-scale, 1));
@@ -2375,7 +2494,7 @@ summary::-webkit-details-marker {
   width: 13px;
 }
 .read-only-label {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: calc(9px * var(--text-scale, 1));
 }
 .panel-empty {
@@ -2413,7 +2532,7 @@ summary::-webkit-details-marker {
   align-items: center;
   width: 100%;
   font-size: calc(11px * var(--text-scale, 1));
-  text-align: left;
+  text-align: start;
 }
 .file-row:hover {
   background: var(--hover);
@@ -2481,15 +2600,16 @@ summary::-webkit-details-marker {
 }
 .code-line {
   display: flex;
-  padding: 0 15px 0 0;
+  padding-block: 0;
+  padding-inline: 0 15px;
   min-height: 19px;
 }
 .line-number {
   color: var(--subtle);
   width: 43px;
   min-width: 43px;
-  text-align: right;
-  padding-right: 13px;
+  text-align: end;
+  padding-inline-end: 13px;
   user-select: none;
 }
 .line-text {
@@ -2557,7 +2677,7 @@ summary::-webkit-details-marker {
   padding: 9px 10px;
   border-radius: 6px;
   font-size: calc(11px * var(--text-scale, 1));
-  text-align: left;
+  text-align: start;
 }
 .menu-item:hover {
   background: var(--hover);
@@ -2613,8 +2733,8 @@ summary::-webkit-details-marker {
 .command-picker {
   position: absolute;
   bottom: 100%;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   max-height: 280px;
   overflow: auto;
   border: 1px solid var(--line);
@@ -2632,7 +2752,7 @@ summary::-webkit-details-marker {
   width: 100%;
   font-size: calc(11px * var(--text-scale, 1));
   border-radius: 5px;
-  text-align: left;
+  text-align: start;
 }
 .command-picker button:hover,
 .command-picker button.active {
@@ -2703,7 +2823,7 @@ summary::-webkit-details-marker {
   padding: 8px 12px;
   /* As tall as the fields beside it, and the same size of type. */
   font-size: calc(12px * var(--text-scale, 1));
-  text-align: left;
+  text-align: -webkit-match-parent;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--card);
@@ -2713,10 +2833,11 @@ summary::-webkit-details-marker {
   flex: 0 0 auto;
   width: 7px;
   height: 7px;
-  margin: 0 3px 4px 10px;
-  border-right: 1px solid currentColor;
+  margin-block: 0 4px;
+  margin-inline: 10px 3px;
+  border-inline-end: 1px solid currentColor;
   border-bottom: 1px solid currentColor;
-  transform: rotate(45deg);
+  transform: rotate(calc(45deg * var(--way)));
 }
 .inline-select-menu {
   position: fixed;
@@ -2732,7 +2853,7 @@ summary::-webkit-details-marker {
   display: block;
   width: 100%;
   padding: 8px 10px;
-  text-align: left;
+  text-align: -webkit-match-parent;
   border-radius: 4px;
   /* The size of the field it opens from, not the page's larger text. */
   font-size: calc(12px * var(--text-scale, 1));
@@ -2852,7 +2973,7 @@ summary::-webkit-details-marker {
   padding: 14px 10px;
   overflow-x: hidden;
   overflow-y: auto;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   background: var(--sidebar);
   /* The app's slim scrollbar (scrollbar-width gave a wide one with arrows, which narrowed the list
      so far that a long name broke in two). */
@@ -2866,7 +2987,7 @@ summary::-webkit-details-marker {
   padding: 8px 12px;
   border-radius: 7px;
   font-size: calc(12px * var(--text-scale, 1));
-  text-align: left;
+  text-align: start;
   color: var(--muted);
 }
 .settings-nav button[data-tab="about"] {
@@ -2889,7 +3010,8 @@ summary::-webkit-details-marker {
   z-index: 2;
   flex: none;
   width: 7px;
-  margin: 0 -3px 0 -4px;
+  margin-block: 0;
+  margin-inline: -4px -3px;
   cursor: col-resize;
   touch-action: none;
 }
@@ -3112,7 +3234,7 @@ body.settings-resizing {
   background: #fff;
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   box-shadow: 0 1px 2px #0002;
   transition: left 0.16s;
 }
@@ -3120,7 +3242,7 @@ body.settings-resizing {
   background: var(--accent);
 }
 .switch:checked:before {
-  left: 16px;
+  inset-inline-start: 16px;
 }
 .settings-footer {
   border-top: 1px solid var(--line);
@@ -3275,7 +3397,7 @@ body.settings-resizing {
   padding: 13px 15px;
   width: 100%;
   border-radius: 7px;
-  text-align: left;
+  text-align: start;
 }
 .search-result:hover {
   background: var(--hover);
@@ -3322,7 +3444,8 @@ body.settings-resizing {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 10px 10px 18px;
+  padding-block: 10px;
+  padding-inline: 18px 10px;
   font-size: calc(12px * var(--text-scale, 1));
   background: var(--ink);
   color: var(--bg);
@@ -3358,7 +3481,7 @@ body.settings-resizing {
   color: #fff;
 }
 .toast button {
-  margin-left: 12px;
+  margin-inline-start: 12px;
   text-decoration: underline;
 }
 .inline-status {
@@ -3382,8 +3505,8 @@ body.settings-resizing {
     min-width: 225px;
   }
   .composer-area {
-    padding-left: 23px;
-    padding-right: 23px;
+    padding-inline-start: 23px;
+    padding-inline-end: 23px;
   }
   .permission-button > span {
     max-width: 82px;
@@ -3400,8 +3523,8 @@ body.settings-resizing {
     font-size: calc(9px * var(--text-scale, 1));
   }
   .suggestions {
-    margin-left: 18px;
-    margin-right: 18px;
+    margin-inline-start: 18px;
+    margin-inline-end: 18px;
   }
   .welcome h1 {
     font-size: calc(35px * var(--text-scale, 1));
@@ -3418,8 +3541,8 @@ body.settings-resizing {
     display: block;
   }
   .details-open .suggestion-icon {
-    float: left;
-    margin-right: 12px;
+    float: inline-start;
+    margin-inline-end: 12px;
     margin-top: 4px;
   }
   .details-open .suggestion small {
@@ -3451,7 +3574,7 @@ body.settings-resizing {
     width: min(340px, 92%);
     min-width: 0;
     max-width: none;
-    box-shadow: -14px 0 32px rgba(15, 23, 42, 0.18);
+    box-shadow: calc(-14px * var(--way)) 0 32px rgba(15, 23, 42, 0.18);
   }
   .resize-handle {
     display: none;
@@ -3589,7 +3712,7 @@ body.scrollbar-drag iframe {
   white-space: nowrap;
 }
 .sequence-status {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--green);
   display: flex;
 }
@@ -3770,7 +3893,7 @@ body.scrollbar-drag iframe {
 .change-file {
   display: block;
   width: 100%;
-  text-align: left;
+  text-align: start;
   padding: 13px 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -4004,8 +4127,8 @@ body.scrollbar-drag iframe {
   display: none;
 }
 .subagent-messages .sequence-body {
-  padding-left: 1px;
-  padding-right: 1px;
+  padding-inline-start: 1px;
+  padding-inline-end: 1px;
 }
 .details-tabs {
   height: auto;
@@ -4151,7 +4274,7 @@ body.scrollbar-drag iframe {
     flex-wrap: wrap;
   }
   .change-card > .btn {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .change-card-text strong {
     font-size: calc(12px * var(--text-scale, 1));
@@ -4242,7 +4365,7 @@ body.scrollbar-drag iframe {
 /* Written to a subagent whose run ended before it could read the message: not the accent of a
    message that was read, so it is told apart at a glance. */
 .message.steering.undelivered {
-  border-left-color: var(--warn);
+  border-inline-start-color: var(--warn);
   background: color-mix(in srgb, var(--warn) 12%, transparent);
   color: var(--ink);
 }
@@ -4253,7 +4376,7 @@ body.scrollbar-drag iframe {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: calc(10px * var(--text-scale, 1));
 }
 .question-agent svg {
@@ -4281,7 +4404,7 @@ body.scrollbar-drag iframe {
   display: flex;
   align-items: center;
   gap: 1px;
-  padding-right: 4px;
+  padding-inline-end: 4px;
   border-radius: 7px;
 }
 .workspace-row:hover,
@@ -4308,8 +4431,9 @@ body.scrollbar-drag iframe {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 4px 7px 6px;
-  text-align: left;
+  padding-block: 7px;
+  padding-inline: 6px 4px;
+  text-align: start;
 }
 .workspace-toggle svg {
   flex: none;
@@ -4336,9 +4460,10 @@ body.scrollbar-drag iframe {
   color: var(--muted);
 }
 .workspace-chats {
-  margin: 2px 0 6px 13px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
+  margin-block: 2px 6px;
+  margin-inline: 13px 0;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--line);
 }
 .workspace-chats .session-row {
   padding: 6px 8px;
@@ -4347,7 +4472,7 @@ body.scrollbar-drag iframe {
   width: 100%;
   padding: 6px 8px;
   border-radius: 7px;
-  text-align: left;
+  text-align: start;
   color: var(--subtle);
   font-size: calc(11px * var(--text-scale, 1));
 }
@@ -4364,7 +4489,7 @@ body.scrollbar-drag iframe {
   margin-bottom: 4px;
   border: 1px dashed var(--line);
   border-radius: 9px;
-  text-align: left;
+  text-align: start;
 }
 .workspace-hint:hover {
   background: var(--hover);
@@ -4416,10 +4541,10 @@ body.scrollbar-drag iframe {
   background: var(--panel);
 }
 #pinned-left {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 #pinned-right {
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
 }
 .pinned-panel {
   flex: 1 1 0;
@@ -4531,7 +4656,7 @@ body.has-pinned .conversation {
   gap: 8px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   font-size: calc(11px * var(--text-scale, 1));
 }
 button.stat-changes:hover {
@@ -4603,8 +4728,9 @@ button.stat-changes:hover {
 .user-actions {
   position: absolute;
   top: 2px;
-  right: 100%;
-  margin: 0 6px 0 0;
+  inset-inline-end: 100%;
+  margin-block: 0;
+  margin-inline: 0 6px;
   opacity: 0;
 }
 /* Little room beside the message: its buttons go under it (in the gap before the next one). */
@@ -4627,7 +4753,7 @@ button.stat-changes:hover {
 }
 .message.steering .user-actions {
   top: 5px;
-  right: 6px;
+  inset-inline-end: 6px;
   margin: 0;
   border-radius: 8px;
   background: var(--card);
@@ -4657,7 +4783,7 @@ button.stat-changes:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   color: var(--accent);
 }
 .continue-button svg {
@@ -4799,7 +4925,7 @@ textarea.tall.prose {
   gap: 10px;
   padding: 9px 10px;
   border-radius: 8px;
-  text-align: left;
+  text-align: start;
 }
 .import-row:hover {
   background: var(--hover);
@@ -5225,7 +5351,7 @@ textarea.mono {
   display: none;
 }
 .tool-tag {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--hover);
@@ -5407,14 +5533,14 @@ textarea.mono {
   content: "";
   width: 6px;
   height: 6px;
-  margin-left: auto;
-  border-right: 1.5px solid var(--muted);
+  margin-inline-start: auto;
+  border-inline-end: 1.5px solid var(--muted);
   border-bottom: 1.5px solid var(--muted);
-  transform: rotate(-45deg);
+  transform: rotate(calc(-45deg * var(--way)));
   transition: transform 0.15s;
 }
 .settings-disclosure[open] > summary::after {
-  transform: rotate(45deg);
+  transform: rotate(calc(45deg * var(--way)));
 }
 .settings-disclosure > summary {
   list-style: none;
@@ -5500,7 +5626,8 @@ textarea.mono {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 5px 4px 4px;
+  padding-block: 4px;
+  padding-inline: 4px 5px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 9%, var(--card));
@@ -5960,7 +6087,7 @@ td.pp-pick {
 }
 /* A row with a name and its button (a server taken out of the configuration): the button at the end. */
 .rule-row > .btn {
-  margin-left: auto;
+  margin-inline-start: auto;
   flex: none;
 }
 .rule-list {
@@ -6000,7 +6127,7 @@ td.pp-pick {
   color: var(--muted);
 }
 .rule-row .icon-button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .shortcut-field {
   display: grid;
@@ -6152,7 +6279,7 @@ td.pp-pick {
 }
 /* When a call was made and ended, beside how it went. */
 .tool-time {
-  margin-left: auto;
+  margin-inline-start: auto;
   flex: none;
   font-size: calc(9.5px * var(--text-scale, 1));
   color: var(--subtle);
@@ -6161,14 +6288,14 @@ td.pp-pick {
 }
 .tool-time + .tool-state,
 .tool-time + .sequence-status {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 .subagent-messages .tool-to,
 .split-messages .tool-to {
   display: none;
 }
 .answer-ended {
-  margin-left: 4px;
+  margin-inline-start: 4px;
   font-size: calc(10px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
 }
@@ -6181,7 +6308,8 @@ td.pp-pick {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 9px 5px 7px;
+  padding-block: 5px;
+  padding-inline: 7px 9px;
   border-radius: 7px;
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
@@ -6204,9 +6332,10 @@ td.pp-pick {
   transform: rotate(180deg);
 }
 .work-body {
-  margin: 6px 0 4px 6px;
-  padding-left: 12px;
-  border-left: 2px solid var(--line);
+  margin-block: 6px 4px;
+  margin-inline: 6px 0;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--line);
 }
 
 /* Approval card: facts as rows instead of console text. */
@@ -6342,7 +6471,8 @@ td.pp-pick {
   }
 }
 .change-reopen {
-  margin: 0 6px 0 auto;
+  margin-block: 0;
+  margin-inline: auto 6px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -6397,7 +6527,7 @@ td.pp-pick {
 .code-copy-wrap .code-preview {
   position: absolute;
   top: 6px;
-  right: 40px;
+  inset-inline-end: 40px;
   background: var(--panel);
   border: 1px solid var(--line);
   z-index: 1;
@@ -6413,7 +6543,7 @@ td.pp-pick {
   display: none;
 }
 .markdown .code-copy-wrap[data-preview] pre {
-  padding-right: 76px;
+  padding-inline-end: 76px;
 }
 .code-render {
   display: block;
@@ -6508,7 +6638,7 @@ td.pp-pick {
   content: "";
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -6519,7 +6649,7 @@ td.pp-pick {
   background: var(--accent);
 }
 .mode-switch.on::before {
-  transform: translateX(12px);
+  transform: translateX(calc(12px * var(--way)));
 }
 .mode-menu .mode-prompts small {
   overflow: hidden;
@@ -6609,7 +6739,8 @@ td.pp-pick {
 .message-image {
   max-width: 220px;
   max-height: 180px;
-  margin: 8px 8px 0 0;
+  margin-block: 8px 0;
+  margin-inline: 0 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
   vertical-align: top;
@@ -6621,7 +6752,7 @@ body.dropping .composer {
 
 /* Sessions started by the agent. */
 .row-child {
-  margin-right: 5px;
+  margin-inline-end: 5px;
   color: var(--accent);
 }
 .tool-open-session {
@@ -6629,7 +6760,7 @@ body.dropping .composer {
 }
 /* Two actions side by side: only the first is pushed to the right. */
 .run-status button + button {
-  margin-left: 12px;
+  margin-inline-start: 12px;
 }
 .run-status [data-action="stop-thinking"] {
   color: var(--accent);
@@ -6669,7 +6800,7 @@ body.dropping .composer {
 }
 .skill-source,
 .skill-flag {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 1px 6px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -6697,11 +6828,11 @@ body.dropping .composer {
   border-color: var(--danger);
 }
 .skill-report .btn {
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 .skill-report .spinner {
   display: inline-block;
-  margin-right: 8px;
+  margin-inline-end: 8px;
   vertical-align: -2px;
 }
 
@@ -6750,7 +6881,7 @@ body.dropping .composer {
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .preset-chip strong {
@@ -6800,7 +6931,8 @@ body.dropping .composer {
   font-size: calc(10.5px * var(--text-scale, 1));
 }
 .param-summary .link-button {
-  margin: 0 0 0 auto;
+  margin-block: 0;
+  margin-inline: auto 0;
 }
 .param-card {
   margin-top: 14px;
@@ -6825,7 +6957,7 @@ body.dropping .composer {
   color: var(--accent);
 }
 .param-card > header em {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--muted);
   font-style: normal;
   font-weight: 400;
@@ -6877,7 +7009,7 @@ body.dropping .composer {
 .param-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--line) var(--fill, 50%));
+  background: linear-gradient(calc(90deg * var(--way)), var(--accent) var(--fill, 50%), var(--line) var(--fill, 50%));
 }
 .param-range::-webkit-slider-thumb {
   width: 16px;
@@ -6894,7 +7026,7 @@ body.dropping .composer {
   cursor: default;
 }
 .param-range:disabled::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--subtle) var(--fill, 50%), var(--line) var(--fill, 50%));
+  background: linear-gradient(calc(90deg * var(--way)), var(--subtle) var(--fill, 50%), var(--line) var(--fill, 50%));
 }
 .param-range:disabled::-webkit-slider-thumb {
   border-color: var(--subtle);
@@ -6910,7 +7042,7 @@ body.dropping .composer {
   font: inherit;
   font-size: calc(12px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
   -moz-appearance: textfield;
 }
 .param-value::-webkit-inner-spin-button,
@@ -6939,7 +7071,7 @@ body.dropping .composer {
 .param-advanced > summary svg:last-child {
   width: 13px;
   height: 13px;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--muted);
 }
 .param-advanced[open] > summary svg:last-child {
@@ -6985,13 +7117,14 @@ body.dropping .composer {
 .browser-lock {
   position: absolute;
   top: 8px;
-  left: 8px;
-  right: 8px;
+  inset-inline-start: 8px;
+  inset-inline-end: 8px;
   z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px 7px 11px;
+  padding-block: 7px;
+  padding-inline: 11px 8px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: color-mix(in srgb, var(--card) 92%, transparent);
@@ -7327,7 +7460,7 @@ body.dropping .composer {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 2px 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -7527,7 +7660,8 @@ mark,
   border-bottom: 1px solid var(--line);
 }
 .backup-row .trash-row {
-  margin: 6px 0 0 25px;
+  margin-block: 6px 0;
+  margin-inline: 25px 0;
 }
 .trash-heading {
   margin: 22px 0 4px;
@@ -7705,7 +7839,7 @@ mark,
   gap: 8px;
   flex: 0 1 280px;
   min-width: 0;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .ext-composer-line:empty {
   display: none;
@@ -7859,7 +7993,7 @@ mark,
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  text-align: left;
+  text-align: start;
   background: var(--card);
 }
 .settings-hit:hover {
@@ -7884,7 +8018,7 @@ mark,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-weight: 400;
   vertical-align: middle;
 }
@@ -7948,7 +8082,8 @@ mark,
   align-items: center;
   gap: 2px;
   margin: 0 8px 6px;
-  padding: 5px 6px 5px 10px;
+  padding-block: 5px;
+  padding-inline: 10px 6px;
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: var(--accent-soft);
@@ -7960,7 +8095,7 @@ mark,
   font-weight: inherit;
 }
 .bulk-count {
-  margin-right: 4px;
+  margin-inline-end: 4px;
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 550;
   white-space: nowrap;
@@ -7972,7 +8107,7 @@ mark,
 @container sidebar (max-width: 250px) {
   .bulk-bar {
     flex-wrap: nowrap;
-    padding-left: 8px;
+    padding-inline-start: 8px;
   }
   .bulk-bar .icon-button.small {
     width: 24px;
@@ -8028,7 +8163,7 @@ mark,
 .message.user .message-time {
   display: block;
   margin-top: 4px;
-  text-align: right;
+  text-align: end;
   font-size: calc(9.5px * var(--text-scale, 1));
   color: var(--subtle);
   white-space: nowrap;
@@ -8037,7 +8172,7 @@ mark,
   display: none;
 }
 .assistant-label small.message-time {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   color: var(--subtle);
   font-variant-numeric: tabular-nums;
 }
@@ -8056,7 +8191,7 @@ mark,
   gap: 8px;
   max-width: 100%;
   padding: 8px 12px;
-  text-align: left;
+  text-align: start;
 }
 .question-option span {
   white-space: normal;
@@ -8078,7 +8213,7 @@ mark,
 
 /* Built-in extensions: marked as the app's own in Settings and in the Statistics panel. */
 .ext-badge {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 1px 6px;
   border-radius: 9px;
   font-style: normal;
@@ -8113,7 +8248,7 @@ mark,
 
 /* Bookmarked messages: a mark at their edge, and the button lit. */
 .message.bookmarked {
-  box-shadow: -3px 0 0 var(--accent);
+  box-shadow: calc(-3px * var(--way)) 0 0 var(--accent);
 }
 /* Settings -> Model servers: a profile's card with its output under it, and the editor's fields. */
 .server-card + .server-card {
@@ -8332,23 +8467,23 @@ mark,
   content: "";
   width: 6px;
   height: 6px;
-  border-right: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
+  transform: rotate(calc(-45deg * var(--way)));
   transition: transform 0.12s;
 }
 .server-more[open] > summary::before {
-  transform: rotate(45deg);
+  transform: rotate(calc(45deg * var(--way)));
 }
 .server-more > summary:hover {
   color: var(--ink);
 }
 /* Messages every compaction keeps word for word: a mark at their other edge. */
 .message.pinned {
-  box-shadow: 3px 0 0 var(--accent);
+  box-shadow: calc(3px * var(--way)) 0 0 var(--accent);
 }
 .message.bookmarked.pinned {
-  box-shadow: -3px 0 0 var(--accent), 3px 0 0 var(--accent);
+  box-shadow: calc(-3px * var(--way)) 0 0 var(--accent), calc(3px * var(--way)) 0 0 var(--accent);
 }
 /* An answer has no frame of its own: its marks keep away from the text. */
 .message.assistant:is(.bookmarked, .pinned) {
@@ -8377,7 +8512,7 @@ mark,
 .bookmark-tabs {
   display: flex;
   gap: 4px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .tab-button {
   padding: 4px 10px;
@@ -8399,7 +8534,7 @@ mark,
   background: var(--hover);
 }
 .palette-row kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 
@@ -8624,7 +8759,8 @@ mark,
 }
 .tray-item {
   position: relative;
-  padding: 10px 40px 4px 14px;
+  padding-block: 10px 4px;
+  padding-inline: 14px 40px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -8642,7 +8778,7 @@ mark,
 .tray-remove {
   position: absolute;
   top: 10px;
-  right: 8px;
+  inset-inline-end: 8px;
 }
 
 /* Settings -> Icons. */
@@ -8745,13 +8881,13 @@ svg.custom-icon {
   white-space: nowrap;
 }
 #tabs-right:not(:empty) {
-  margin-left: auto;
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
+  margin-inline-start: auto;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--line);
 }
 #tabs-left:not(:empty) {
-  padding-right: 12px;
-  border-right: 1px solid var(--line);
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid var(--line);
 }
 #tabs-left:not(:empty) + #agent-tabs:empty {
   display: none;
@@ -8798,7 +8934,7 @@ svg.custom-icon {
   grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
 }
 .changes-page-list {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   overflow: auto;
   min-height: 0;
 }
@@ -8807,7 +8943,8 @@ svg.custom-icon {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 10px 0 0;
+  padding-block: 12px 0;
+  padding-inline: 0 10px;
   border-bottom: 1px solid var(--line);
 }
 .changes-page-head .change-scope {
@@ -8833,16 +8970,16 @@ svg.custom-icon {
   gap: 7px;
   width: 100%;
   padding: 9px 14px;
-  text-align: left;
+  text-align: start;
   font-size: calc(11px * var(--text-scale, 1));
-  border-left: 2px solid transparent;
+  border-inline-start: 2px solid transparent;
 }
 .changes-page-file:hover {
   background: var(--hover);
 }
 .changes-page-file.active {
   background: var(--accent-soft);
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
 }
 .changes-page-file svg {
   flex: none;
@@ -8866,7 +9003,7 @@ svg.custom-icon {
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
   direction: rtl;
-  text-align: left;
+  text-align: end;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -8888,7 +9025,7 @@ svg.custom-icon {
 .changes-page-path {
   position: sticky;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -8911,7 +9048,7 @@ svg.custom-icon {
   margin-top: 60px;
 }
 .changes-tab-open {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .file-back-row {
   display: flex;
@@ -8924,7 +9061,7 @@ svg.custom-icon {
   flex: 1;
 }
 .file-back-row .changes-tab-open {
-  margin-right: 10px;
+  margin-inline-end: 10px;
 }
 
 /* Settings -> Appearance: the pinned tabs. */
@@ -8960,9 +9097,10 @@ svg.custom-icon {
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
-  padding: 7px 8px 7px 12px;
+  padding-block: 7px;
+  padding-inline: 12px 8px;
   border: 1px solid var(--accent-soft);
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   border-radius: 9px;
   background: var(--panel, var(--bg));
 }
@@ -8970,7 +9108,7 @@ svg.custom-icon {
   display: none;
 }
 .goal-bar.paused {
-  border-left-color: var(--muted);
+  border-inline-start-color: var(--muted);
 }
 .goal-main {
   flex: 1;
@@ -8978,7 +9116,7 @@ svg.custom-icon {
   display: flex;
   align-items: center;
   gap: 9px;
-  text-align: left;
+  text-align: start;
 }
 .goal-mark {
   color: var(--accent);
@@ -9050,7 +9188,7 @@ svg.custom-icon {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   padding: 0 6px;
   border-radius: 9px;
   font-size: calc(10.5px * var(--text-scale, 1));
@@ -9082,7 +9220,7 @@ svg.custom-icon {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -9129,7 +9267,7 @@ svg.custom-icon {
   background: color-mix(in srgb, var(--green) 14%, transparent);
 }
 .hunk-file small {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--muted);
 }
 .hunk-list {
@@ -9164,7 +9302,7 @@ svg.custom-icon {
   color: var(--muted);
 }
 .hunk-head span {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .hunk-diff {
   max-height: 280px;
@@ -9202,7 +9340,7 @@ svg.custom-icon {
   gap: 9px;
   width: 100%;
   padding: 8px 12px;
-  text-align: left;
+  text-align: start;
   font-size: calc(12px * var(--text-scale, 1));
 }
 .todo-head svg {
@@ -9228,7 +9366,8 @@ svg.custom-icon {
 }
 .todo-list {
   margin: 0;
-  padding: 0 12px 9px 34px;
+  padding-block: 0 9px;
+  padding-inline: 34px 12px;
   display: grid;
   gap: 4px;
   font-size: calc(12px * var(--text-scale, 1));
@@ -9244,7 +9383,7 @@ svg.custom-icon {
 .todo-item > .todo-spin,
 .todo-item > .todo-open {
   position: absolute;
-  left: -20px;
+  inset-inline-start: -20px;
   top: 3px;
   width: 12px;
   height: 12px;
@@ -9279,7 +9418,7 @@ svg.custom-icon {
 .chat-outline {
   position: absolute;
   /* Beside the chat's scrollbar (6px), not on it: a mark there took the click that should grab it. */
-  right: 9px;
+  inset-inline-end: 9px;
   width: 12px;
   z-index: 3;
   pointer-events: none;
@@ -9289,7 +9428,7 @@ svg.custom-icon {
 }
 .outline-mark {
   position: absolute;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 8px;
   height: 4px;
   border-radius: 2px;
@@ -9344,7 +9483,7 @@ svg.custom-icon {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-right: 8px;
+  margin-inline-end: 8px;
   padding: 1px 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -9804,7 +9943,7 @@ button.armed {
     width: min(340px, 92%);
     min-width: 0;
     max-width: none;
-    box-shadow: -14px 0 32px rgba(15, 23, 42, 0.18);
+    box-shadow: calc(-14px * var(--way)) 0 32px rgba(15, 23, 42, 0.18);
   }
   .workspace-body.has-split > .resize-handle {
     display: none;
@@ -9853,7 +9992,8 @@ button.armed {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px 8px 14px;
+  padding-block: 8px;
+  padding-inline: 14px 10px;
   border-bottom: 1px solid var(--term-line);
   background: color-mix(in srgb, var(--term-bg) 88%, #fff);
   font-size: calc(12.5px * var(--text-scale, 1));
@@ -9880,7 +10020,7 @@ button.armed {
   text-overflow: ellipsis;
   white-space: nowrap;
   direction: rtl;
-  text-align: left;
+  text-align: end;
   color: var(--term-dim);
   font-family: var(--font-code);
   font-size: calc(12px * var(--text-scale, 1));
@@ -9928,13 +10068,14 @@ button.armed {
   padding: 18px 2px;
 }
 .term-entry {
-  padding: 4px 0 6px 8px;
-  margin-left: -10px;
-  border-left: 2px solid transparent;
+  padding-block: 4px 6px;
+  padding-inline: 8px 0;
+  margin-inline-start: -10px;
+  border-inline-start: 2px solid transparent;
 }
 .term-entry.agent {
-  border-left-color: color-mix(in srgb, var(--term-agent) 70%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--term-agent) 7%, transparent), transparent 60%);
+  border-inline-start-color: color-mix(in srgb, var(--term-agent) 70%, transparent);
+  background: linear-gradient(calc(90deg * var(--way)), color-mix(in srgb, var(--term-agent) 7%, transparent), transparent 60%);
 }
 .term-cmd {
   display: flex;
@@ -10004,7 +10145,8 @@ button.armed {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 9px 10px 9px 14px;
+  padding-block: 9px;
+  padding-inline: 14px 10px;
   border-top: 1px solid var(--term-line);
   background: color-mix(in srgb, var(--term-bg) 92%, #fff);
   font-family: var(--font-code);
@@ -10166,7 +10308,6 @@ button.armed {
 }
 .stats-chart {
   display: block;
-  direction: ltr;
   width: calc(100% - 46px * var(--text-scale, 1));
   height: 190px;
   margin-inline: calc(42px * var(--text-scale, 1)) 4px;
@@ -10305,7 +10446,7 @@ button.armed {
 }
 .stats-table th,
 .stats-table td {
-  text-align: right;
+  text-align: end;
   padding: 6px 8px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
@@ -10316,7 +10457,7 @@ button.armed {
 }
 .stats-table th:first-child,
 .stats-table td:first-child {
-  text-align: left;
+  text-align: start;
 }
 .stats-table tr:last-child td {
   border-bottom: 0;
@@ -10338,7 +10479,7 @@ button.armed {
   align-items: center;
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: start;
   font: inherit;
   /* The rows' type, as in the other lists of Settings (inherited, it was the page's 15px). */
   font-size: calc(12px * var(--text-scale, 1));
@@ -10353,7 +10494,7 @@ button.armed {
 }
 .stats-turn-bar {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   bottom: 0;
   height: 2px;
   width: var(--fill);
@@ -10412,7 +10553,8 @@ button.armed {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px 5px 9px;
+  padding-block: 5px;
+  padding-inline: 9px 11px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
@@ -10454,20 +10596,36 @@ a.path-link:hover {
 #terminal-open[hidden] {
   display: none;
 }
-/* Text written right to left (Arabic, Urdu, Hebrew) reads that way in any interface language:
-   each paragraph takes its direction from its own first letters. */
+/* Text written right to left (Arabic, Urdu, Hebrew) reads that way in any interface language, and
+   other text from left to right in an Arabic one: a paragraph goes by its own letters (Way.of in
+   way.js gives it its `dir`; without one, by the first of them). */
 .message-text,
-.markdown p,
-.markdown li,
-.markdown blockquote,
-.markdown h1,
-.markdown h2,
-.markdown h3,
-.markdown h4,
-.markdown td,
-.markdown th {
+.question-body,
+.markdown :is(p, h1, h2, h3, h4, h5, h6):not([dir]) {
   unicode-bidi: plaintext;
   text-align: start;
+}
+/* A whole with a direction of its own begins at its own side, whatever it lies in. */
+.markdown [dir] {
+  text-align: start;
+}
+.message-text {
+  display: block;
+}
+/* The app's own mark on it ("Goal") says nothing of which way its words go. */
+.message-text > .automatic-label {
+  unicode-bidi: isolate;
+}
+/* In a list or a table each line reads by its own letters too, and stands by its bullet or in its
+   column, on the side the whole begins. */
+.markdown :is(li, td, th):not([dir]) {
+  unicode-bidi: plaintext;
+}
+.markdown :is(li, td, th),
+.markdown :is(td, th)[dir],
+.markdown :is(li, blockquote) > p,
+.markdown :is(li, blockquote) > p[dir] {
+  text-align: -webkit-match-parent;
 }
 /* A Markdown table's own alignment (|---:|) wins over the start of the line. */
 .markdown td[align="right"],
@@ -10522,7 +10680,7 @@ a.path-link:hover {
   background-image: var(--anim-tool);
 }
 .tool-state .spinner[data-anim="tool"] {
-  margin-right: 5px;
+  margin-inline-end: 5px;
 }
 .anim-row {
   display: flex;
@@ -10743,7 +10901,8 @@ a.path-link:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 8px 0 0;
+  margin-block: 0;
+  margin-inline: 0 8px;
 }
 .schemes-head .inline-select {
   width: 220px;
@@ -10797,7 +10956,7 @@ a.path-link:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .schemes-body {
   flex: 1;
@@ -10879,7 +11038,7 @@ body.scheme-resizing iframe {
 }
 .scheme-links {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   width: 4000px;
   height: 3000px;
@@ -10907,7 +11066,7 @@ body.scheme-resizing iframe {
 /* The links' words, over the blocks too: what a line says is never hidden under a block. */
 .scheme-words {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   width: 4000px;
   height: 3000px;
@@ -10917,6 +11076,7 @@ body.scheme-resizing iframe {
 /* A link's words, over every line, with the canvas's colour around the letters: in the colour of
    text, not of the line (grey words on a grey line were hard to read), and as large as the text. */
 .scheme-link-label text {
+  unicode-bidi: plaintext;
   fill: var(--ink);
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 500;
@@ -11061,6 +11221,7 @@ body.scheme-linking * {
   border-radius: 50%;
   background: var(--card);
 }
+/* The lines go from the right side of a block to the left one of the next in any language: the canvas is not turned. */
 .scheme-port.in {
   left: -8px;
 }
@@ -11119,7 +11280,7 @@ body.scheme-linking * {
   border-radius: 8px;
   background: var(--card);
   color: var(--ink);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .scheme-run.running {
@@ -11223,7 +11384,7 @@ body.scheme-linking * {
   font-weight: 600;
 }
 .scheme-optional > summary small {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--muted);
   font-weight: 400;
 }
@@ -11294,7 +11455,7 @@ body.scheme-linking * {
   font-size: calc(11px * var(--text-scale, 1));
 }
 .scheme-hook .icon-button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .scheme-hook.off {
   opacity: 0.55;
@@ -11321,7 +11482,7 @@ body.scheme-linking * {
 }
 .scheme-summary span {
   color: var(--muted);
-  margin-right: 6px;
+  margin-inline-end: 6px;
 }
 .scheme-summary span::after {
   content: ":";
@@ -11366,7 +11527,7 @@ body.scheme-linking * {
   background: none;
   color: var(--ink);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .scheme-menu button:hover,
@@ -11450,7 +11611,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .size-control output {
   min-width: 48px;
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
   font-size: calc(12px * var(--text-scale, 1));
 }
@@ -12631,7 +12792,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .chat-media-zoom {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   display: grid;
   place-items: center;
   width: 30px;
@@ -12657,7 +12818,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .chat-media-badge {
   position: absolute;
-  left: 8px;
+  inset-inline-start: 8px;
   bottom: 8px;
   padding: 2px 6px;
   border-radius: 5px;
@@ -12891,8 +13052,8 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .source-note blockquote {
   margin: 0;
-  padding-left: 9px;
-  border-left: 2px solid var(--line);
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--line);
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
   line-height: calc(1.5 * var(--line-scale, 1));
@@ -13424,10 +13585,10 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 @keyframes board-busy {
   from {
-    transform: translateX(-110%);
+    transform: translateX(calc(-110% * var(--way)));
   }
   to {
-    transform: translateX(300%);
+    transform: translateX(calc(300% * var(--way)));
   }
 }
 .board-column .queue-add {
@@ -14096,7 +14257,8 @@ button.facts-head:hover {
 }
 .check-output {
   max-height: 220px;
-  margin: 8px 0 0 24px;
+  margin-block: 8px 0;
+  margin-inline: 24px 0;
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--code);
@@ -14111,7 +14273,8 @@ button.facts-head:hover {
 }
 .check-after {
   display: block;
-  margin: 6px 0 0 24px;
+  margin-block: 6px 0;
+  margin-inline: 24px 0;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
 }
@@ -14119,7 +14282,8 @@ button.facts-head:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 9px 0 0 24px;
+  margin-block: 9px 0;
+  margin-inline: 24px 0;
   padding: 2px 10px;
   border-radius: 99px;
   background: color-mix(in srgb, var(--green) 14%, transparent);
@@ -14368,7 +14532,7 @@ button.facts-head:hover {
 .choices-buttons .btn {
   max-width: 100%;
   white-space: normal;
-  text-align: left;
+  text-align: start;
 }
 /* The agent's suggestion for the next message, greyed out in the empty box until Tab puts it in. */
 #prompt.suggested::placeholder {
@@ -14381,7 +14545,7 @@ button.facts-head:hover {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   font-size: calc(10.5px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
   /* Amber, not the red of a failed group: most of its calls went through. */
@@ -14427,7 +14591,7 @@ button.facts-head:hover {
 .scheme-team-buttons {
   display: inline-flex;
   gap: 3px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .scheme-mini {
   display: inline-flex;

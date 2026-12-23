@@ -378,3 +378,24 @@ def test_a_device_that_asks_while_another_page_is_open_is_told(tab):
                          "digits": "111 222", "name": "", "labels": [], "by": ""}]
     tab.heard()
     expect(tab.locator("#toasts")).to_contain_text("laptop просится в список: Настройки → Устройства")
+
+
+@pytest.mark.parametrize("language, forward", [("ru", "ArrowRight"), ("ar", "ArrowLeft")])
+def test_the_arrows_go_along_the_tabs_and_the_ways_as_they_are_seen(tab, language, forward):
+    """The keys come from roles.js, as in every other row of tabs and choice of one."""
+    tab.evaluate("(language) => { const f = window.__fixture; f.settings.language = language; f.send('settings', f.settings); }", language)
+    root = tab.show(machines=[machine("web1")])
+    root.locator("#devices-tab-list").focus()
+    tab.keyboard.press(forward)
+    expect(root.locator("#devices-tab-journal")).to_be_focused()
+    expect(root.locator("#devices-tab-journal")).to_have_attribute("aria-selected", "true")
+    tab.keyboard.press("End")
+    expect(root.locator("#devices-tab-connection")).to_have_attribute("aria-selected", "true")
+    tab.keyboard.press("Home")
+    expect(root.locator("#devices-tab-list")).to_be_focused()
+    root.locator("#devices-new").click()
+    root.locator("#devices-way-server").click()
+    root.locator("#devices-way-server").focus()
+    tab.keyboard.press(forward)
+    expect(root.locator("#devices-way-near")).to_be_focused()
+    expect(root.locator("#devices-way-near")).to_have_attribute("aria-checked", "true")

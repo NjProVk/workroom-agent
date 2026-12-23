@@ -9,6 +9,20 @@ from pathlib import Path
 import re
 
 FOLDER = Path(__file__).resolve().parent / "frontend" / "locales"
+# Languages read from right to left: the page (applyTheme in app.js has the same two), the tray's
+# menu and an exported chat turn round with them.
+RIGHT_TO_LEFT = frozenset({"ar", "ur"})
+
+
+def direction(language: str | None) -> str:
+    return "rtl" if language in RIGHT_TO_LEFT else "ltr"
+
+
+def turn_windows(language: str | None) -> None:
+    """The app's native windows (the tray's menu, a question before it closes) are read as its interface is."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if direction(language) == "rtl" else Qt.LayoutDirection.LeftToRight)
 
 
 @lru_cache(maxsize=1)
