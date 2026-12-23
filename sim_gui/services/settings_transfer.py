@@ -1,7 +1,7 @@
 """Settings in one file, to carry to another computer (Settings -> Profiles: export, import).
 
 The file holds what you chose — the connection, the agent's settings, the look, prompts, themes,
-profiles, schemes — and never a secret: no API keys (the encrypted copies are tied to this
+profiles, schemes, watchers — and never a secret: no API keys (the encrypted copies are tied to this
 computer anyway), no bot tokens, no notification channels or webhooks (they live on their secrets),
 no MCP servers (their environment and headers carry tokens). Nor what belongs to this computer only:
 the engine's and Python's paths, folders and workspaces. And nothing that would run a program or
@@ -10,6 +10,8 @@ lift an approval here: a file from someone else must not be able to do either.
 from __future__ import annotations
 
 import time
+
+from . import watchers
 
 FORMAT = "workroom-agent-settings"
 VERSION = 1
@@ -47,10 +49,12 @@ def scrub(value):
     return value
 
 
-def export(values: dict, defaults: dict, version: str) -> dict:
+def export(values: dict, defaults: dict, version: str, watched: list | None = None) -> dict:
+    """watched: the watchers, which are kept beside the settings (services/watchers.py)."""
     settings = {key: scrub(value) for key, value in values.items()
                 if key in defaults and key not in LOCAL and not key.startswith("protected_")}
-    return {"format": FORMAT, "version": VERSION, "app": version, "exported": int(time.time()), "settings": settings}
+    return {"format": FORMAT, "version": VERSION, "app": version, "exported": int(time.time()), "settings": settings,
+            **({"watchers": watchers.carried(watched)} if watched else {})}
 
 
 def read(data, defaults: dict, current: dict | None = None) -> tuple[dict, list]:

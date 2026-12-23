@@ -18,7 +18,7 @@ from dataclasses import dataclass, field as dataclass_field
 from typing import Callable
 
 # What a channel can be told about; each channel picks the ones it wants in Settings.
-EVENTS = ("finished", "failed", "approval", "question", "agent", "webhook", "workflow")
+EVENTS = ("finished", "failed", "approval", "question", "agent", "webhook", "workflow", "watch")
 
 
 class ChannelError(Exception):

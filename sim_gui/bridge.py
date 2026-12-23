@@ -306,7 +306,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "device_trust",
+    "own_model_tools", "watchers", "device_trust",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -399,6 +399,8 @@ class Bridge(QObject):
         self.help = StrongHelp(self)
         from .library_hub import LibraryHub
         self.library = LibraryHub(self)
+        from .watch_hub import WatchHub
+        self.watchers = WatchHub(self)
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
@@ -508,9 +510,10 @@ class Bridge(QObject):
         self.fallback_timer.timeout.connect(self.check_main_server)
 
     def slow_tick(self):
-        """Every few seconds: a queue set to start at a time, a library page due to be fetched again."""
+        """Every few seconds: a queue set to start at a time, a library page due to be fetched again, the watchers."""
         self.queue.tick()
         self.library.tick()
+        self.watchers.tick()
 
     @property
     def trash_directory(self):
@@ -1080,7 +1083,7 @@ class Bridge(QObject):
                                               str(Path.home() / "workroom-agent-settings.json"), "JSON (*.json)")
         if not path:
             return None
-        data = settings_transfer.export(self.settings.values, DEFAULTS, VERSION)
+        data = settings_transfer.export(self.settings.values, DEFAULTS, VERSION, self.watchers.rows)
         atomic_json(Path(path), data)
         return {"path": path, "count": len(data["settings"])}
 
@@ -1109,7 +1112,7 @@ class Bridge(QObject):
                 taken += 1
             except ValueError:
                 continue
-        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken}
+        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken, "watchers": self.watchers.arrive(data.get("watchers"))}
 
     # Updates from GitHub Releases --------------------------------------------------------------
     def start_update_checks(self):
@@ -2215,6 +2218,8 @@ class Bridge(QObject):
                     self.background(identifier, lambda: {"results": self.library.try_search(args)})
                 else:
                     self.reply(identifier, self.library.action(args))
+            elif method == "watchers":
+                self.watchers.request(identifier, args)
             elif method == "phone":
                 self.reply(identifier, self.phone.action(args))
             elif method == "devices":
@@ -2559,6 +2564,10 @@ class Bridge(QObject):
             session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
                 sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["chat_model_tools"] = session["own_model_tools"]
+        if "watch_tools" not in session:  # the same for the watchers' tool
+            session["watch_tools"] = bool(self.settings.values.get("watchers")) and \
+                sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+        current["chat_watch_tools"] = session["watch_tools"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -3830,7 +3839,8 @@ class Bridge(QObject):
             self.save_schedule_state()
             self.notify("schedules", self.schedules_view())
 
-    def schedule_chat(self, row):
+    def schedule_chat(self, row, **chosen):
+        """A new chat for a task nobody typed just now (a schedule's, a watcher's); chosen: its model and permissions."""
         folder = str(row.get("folder") or "")
         temporary = not folder
         if folder and not Path(folder).is_dir():
@@ -3842,7 +3852,7 @@ class Bridge(QObject):
         if temporary:
             session["temporary"] = True
         self.sessions[session["id"]] = session
-        self.send_message({"id": session["id"], "text": row["prompt"], "scheduled": row["name"]})
+        self.send_message({"id": session["id"], "text": row["prompt"], "scheduled": row["name"], **chosen})
         return session["id"]
 
     def flush_schedules(self, sid):
@@ -4546,7 +4556,7 @@ class Bridge(QObject):
             message = self.telegram_buttons.pop(key)["message_id"]
             if message and token and chat:
                 self.telegram_task(lambda message=message: notifications.clear_buttons(token, chat, message))
-        if not self.telegram_questions:
+        if not self.telegram_questions and not self.watchers.steps.waits_for_telegram():
             self.replies.pause()
 
     def telegram_reply(self, text, reply_to=None):
@@ -4574,6 +4584,9 @@ class Bridge(QObject):
         """A button under one of the app's messages: an answer the agent offered, or approve/deny."""
         text = self.settings.text
         kind, _, rest = str(event.get("button") or "").partition(":")
+        if kind == "w":
+            self.watchers.steps.telegram_button(rest, event)
+            return
         key, _, choice = rest.partition(":")
         entry = self.telegram_buttons.get(key)
         token, callback = self.settings.telegram_token(), event.get("callback_id")
@@ -4632,7 +4645,7 @@ class Bridge(QObject):
             key = ("telegramWhichQuestion" if len(set(self.telegram_questions.values())) > 1
                    else "telegramAnswerClosed" if event.get("reply_to") else "telegramNoQuestion")
             self.telegram_reply(self.settings.text(key), event.get("message_id"))
-            if not self.telegram_questions:
+            if not self.telegram_questions and not self.watchers.steps.waits_for_telegram():
                 self.replies.pause()
             return
         sid, qid = target
@@ -4724,6 +4737,9 @@ class Bridge(QObject):
             return
         if event["type"] in {"library_search", "library_read", "library_list"}:
             self.library.request(session, event)
+            return
+        if event["type"] == "watch":
+            self.watchers.agent(session, event)
             return
         if event["type"] in lock_desk.EVENTS:
             self.lock_desk.event(session, event)
@@ -5058,6 +5074,7 @@ class Bridge(QObject):
         if identifier not in {self.visible, self.split} and self.settings.values.get("mark_unread", True):
             session["unread"] = True
         self.queue.chat_finished(identifier)
+        self.watchers.steps.chat_finished(identifier)
         self.mark(session)
 
     def trim_idle_processes(self):
@@ -5240,6 +5257,7 @@ class Bridge(QObject):
         self.servers.close()
         self.phone.close()
         self.library.close()
+        self.watchers.close()
         for sid in list(self.checks.running):
             self.checks.forget(sid)
         self.probe_queue.clear()
