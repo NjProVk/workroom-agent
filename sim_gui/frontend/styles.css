@@ -3134,6 +3134,16 @@ body.settings-resizing {
   overflow-wrap: anywhere;
 }
 /* A switch on the About page reads as one, not as muted text that looks switched off. */
+.about-detail .btn {
+  color: var(--ink);
+}
+.about-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .about-detail .setting-toggle strong {
   color: var(--ink);
 }
@@ -4815,6 +4825,62 @@ textarea.tall.prose {
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
   line-height: calc(1.6 * var(--line-scale, 1));
+}
+/* An example goes under its words. */
+.settings-empty > .btn {
+  display: flex;
+  margin-block-start: 10px;
+  color: var(--ink);
+}
+/* What to do about a field, right under it. */
+.setting-field .field-error {
+  color: var(--danger);
+}
+.setting-field .field-error:empty {
+  display: none;
+}
+.setting-field .field-label {
+  display: block;
+  margin-block-end: 7px;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.settings-description .link-button,
+.locks-note .link-button {
+  margin: 0;
+  font-size: inherit;
+}
+/* The longer story under a page's one line. */
+.settings-more {
+  margin: -14px 0 20px;
+}
+.settings-more > summary {
+  width: fit-content;
+  padding-block: 4px;
+  color: var(--accent);
+  font-size: calc(11px * var(--text-scale, 1));
+  cursor: pointer;
+}
+.settings-more > p {
+  margin: 6px 0 0;
+}
+.settings-disclosure.settings-fold {
+  margin-block-start: 28px;
+}
+.settings-fold > :last-child {
+  margin-block-end: 4px;
+}
+.command-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block-end: 8px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.command-places .btn {
+  padding: 5px 10px;
 }
 /* A field with its button: the button as tall as the field. */
 .settings-toolbar:has(> .search-input) > .btn {
@@ -6799,6 +6865,9 @@ body.dropping .composer {
   gap: 10px;
   flex-wrap: wrap;
 }
+.research-url-help + .ext-test {
+  margin-block-end: 18px;
+}
 .ext-result {
   display: inline-flex;
   align-items: center;
@@ -7153,6 +7222,19 @@ mark,
   align-items: center;
   gap: 8px;
 }
+.ext-toggle > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.ext-toggle strong {
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.ext-row small {
+  font-size: calc(10px * var(--text-scale, 1));
+}
 
 /* Extension places: its own tab beside Code, the side panel tab and the line under the composer. */
 #extension-tab-content {
@@ -7377,6 +7459,10 @@ mark,
 }
 .setting-changed[hidden] {
   display: none;
+}
+/* The mark is taller than the label's own line: it must not push the field below its neighbour's. */
+.setting-field .setting-changed {
+  margin-block: -3px;
 }
 .setting-toggle .setting-changed {
   margin: 0 0 4px;
@@ -7917,6 +8003,11 @@ mark,
 }
 .schedule-card header strong {
   flex: 1;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+/* The clock and the calendar in a field make it taller than the list beside it. */
+.schedule-card input:is([type="time"], [type="date"]) {
+  height: calc(20px + 18px * var(--text-scale, 1));
 }
 .schedule-card textarea {
   width: 100%;
@@ -7927,6 +8018,7 @@ mark,
   background: var(--card);
   color: var(--ink);
   font: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
   resize: vertical;
 }
 .schedule-days {
@@ -7939,6 +8031,8 @@ mark,
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
+  font-size: calc(12px * var(--text-scale, 1));
 }
 .schedule-day input {
   cursor: pointer;
@@ -12165,8 +12259,14 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--accent);
 }
 .experiment-body {
-  padding: 16px 0 6px;
+  padding: 16px 0;
   border-top: 1px solid var(--line);
+}
+.experiment-body > :last-child {
+  margin-block-end: 0;
+}
+.check-add {
+  margin-block-start: 12px;
 }
 .experiment-body > .setting-toggle:first-child {
   padding-top: 0;
@@ -13512,8 +13612,13 @@ button.facts-head:hover {
 .check-form textarea {
   font-family: var(--font-code);
 }
-.check-off,
 .phone-save {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: calc(1.55 * var(--line-scale, 1));
+}
+.check-off {
   margin: 0 0 16px;
   padding: 9px 12px;
   border-radius: 8px;
@@ -14103,8 +14208,12 @@ button.facts-head:hover {
 }
 .locks-add {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0;
+}
+.locks-add .btn {
+  min-height: 38px;
 }
 .locks-add input,
 #lock-search {
@@ -14117,6 +14226,9 @@ button.facts-head:hover {
   border-radius: 8px;
   padding: 8px 11px;
   font-size: calc(12px * var(--text-scale, 1));
+}
+.locks-add input {
+  flex-basis: 180px;
 }
 .locks-add input.mono {
   font-family: var(--font-code);
@@ -14172,6 +14284,7 @@ button.facts-head:hover {
 .locks-host,
 .locks-server {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -14202,36 +14315,7 @@ button.facts-head:hover {
   padding: 11px 14px;
   margin: 8px 0;
 }
-/* The page's two halves, and the user's own secrets (secrets.js). */
-.locks-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 2px 0 14px;
-}
-.locks-tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 13px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: calc(12px * var(--text-scale, 1));
-}
-.locks-tabs button:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.locks-tabs button.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 550;
-}
-.locks-tabs svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
+/* The user's own secrets (secrets.js). */
 .secret-list {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -14337,9 +14421,12 @@ button.facts-head:hover {
 }
 .secret-form {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 8px;
-  margin: 10px 0 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin: 12px 0 0;
+}
+.secret-form .setting-field {
+  margin: 0;
 }
 .secret-form input {
   min-height: 38px;
@@ -14355,9 +14442,6 @@ button.facts-head:hover {
 .secret-form input.mono {
   font-family: var(--font-code);
 }
-.secret-form #secret-value {
-  grid-column: 1 / 3;
-}
 /* A long choice breaks inside its button: the arrow stays in it. */
 .secret-form .inline-select-trigger,
 .secret-mode .inline-select-trigger {
@@ -14367,12 +14451,9 @@ button.facts-head:hover {
   container: secret-page / inline-size;
 }
 .secret-send {
+  grid-column: 1 / -1;
   display: flex;
   gap: 6px;
-}
-.secret-send .btn {
-  flex: 1;
-  justify-content: center;
 }
 .secret-advice {
   margin-top: 7px;

@@ -77,6 +77,6 @@ def test_the_guards_have_their_switches(page):  # noqa: F811
     page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
     for name in ("rule_of_two", "outside_frame"):
         expect(page.locator(f'[data-experiment-switch="{name}"]')).not_to_be_checked()
-    expect(page.locator('[data-experiment="rule_of_two"]')).to_contain_text('Правило двух')
-    expect(page.locator('[data-experiment="outside_frame"]')).to_contain_text('Внешний текст в рамке')
+    expect(page.locator('[data-experiment="rule_of_two"]')).to_contain_text('Спрашивать, если данные могут утечь')
+    expect(page.locator('[data-experiment="outside_frame"]')).to_contain_text('Защита от команд, спрятанных в тексте')
     assert page.evaluate("window.uiErrors") == []

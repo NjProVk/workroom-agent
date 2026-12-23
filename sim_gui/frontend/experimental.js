@@ -93,7 +93,8 @@ window.ExperimentalSettings = (function experimentalSettings() {
         `<div class="setting-field"><label for="setting-secret_mask"><span data-label>${escape(t("secretMaskMode"))}</span></label>` +
         `<select id="setting-secret_mask" data-secret-mask-mode>${option("cloud")}${option("all")}</select>` +
         `<small data-help>${escape(t("secretMaskModeHelp"))}</small></div>` +
-        textArea("secret_mask_words", "secretMaskWords", "secretMaskWordsHelp", 3));
+        textArea("secret_mask_words", "secretMaskWords", "secretMaskWordsHelp", 3) +
+        `<p class="settings-description">${escape(t("secretMaskToLocks"))} <button type="button" class="link-button" data-action="locks-secrets">${escape(t("lockTabSecrets"))}</button></p>`);
     }
 
     /* A call that would send something out, from a chat that read outside content and touched private
@@ -104,9 +105,12 @@ window.ExperimentalSettings = (function experimentalSettings() {
         experiment("outside_frame", "quote", "outsideFrameTitle", "outsideFrameHelp", !!draft.outside_frame, () => "") +
         // Closed files (Settings -> Locks) that commands cannot open either: programs that need them stop working.
         experiment("locks_strict", "lock", "lockStrictTitle", "lockStrictHelp", !!draft.locks_strict, () =>
-          state.settings.locks_enabled ? "" : `<p class="settings-description">${escape(t("lockStrictNeeds"))}</p>`) +
-        // The agent says which models suit this computer and downloads one, asked on a card.
-        experiment("own_model_tools", "cpu", "ownToolsTitle", "ownToolsHelp", !!draft.own_model_tools, () => "");
+          state.settings.locks_enabled ? "" : `<p class="settings-description">${escape(t("lockStrictNeeds"))}</p><button class="btn" data-action="settings-tab" data-tab="locks">${icon("lock")}${escape(t("lockStrictOpen"))}</button>`);
+    }
+
+    /* The agent says which models suit this computer and downloads one, asked on a card. */
+    function ownTools(draft) {
+      return experiment("own_model_tools", "cpu", "ownToolsTitle", "ownToolsHelp", !!draft.own_model_tools, () => "");
     }
 
     /* Tasks in the sidebar: the queue of tasks done one after another, and the board of chats. */
@@ -152,10 +156,12 @@ window.ExperimentalSettings = (function experimentalSettings() {
 
     function page(indexing = false) {
       const draft = state.settingsDraft;
-      return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` + scriptGuard(draft) +
-        cacheSummary(draft) + answerExtras(draft) + turnFacts(draft) + strongHelp(draft) + schemeTeam(draft) + secretMask(draft) + ruleOfTwo(draft) + tasks(draft) + answerCheck(draft) +
-        library(draft) + phonePage(draft, indexing) +
-        webRender(draft);
+      const part = (glyph, label) => `<h4 class="settings-subheading">${icon(glyph)}${escape(t(label))}</h4>`;
+      return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` +
+        part("chat", "expAnswers") + answerExtras(draft) + turnFacts(draft) + answerCheck(draft) + scriptGuard(draft) +
+        part("shield", "expSafety") + secretMask(draft) + ruleOfTwo(draft) +
+        part("list", "expTasks") + tasks(draft) + schemeTeam(draft) + phonePage(draft, indexing) +
+        part("cpu", "expModels") + strongHelp(draft) + ownTools(draft) + cacheSummary(draft) + library(draft) + webRender(draft);
     }
 
     /* What the usual fields do not keep: each experiment's switch, and the guard's choices. */

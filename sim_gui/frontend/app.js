@@ -1429,7 +1429,7 @@
   // Settings -> Devices: the user's other machines that the agent works on.
   const devicesPage = DevicesPage.create({ state, rpc, t, escape, icon, toast, ask, dotted, listed, filled, qr: PhonePage.qr });
   // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
-  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
+  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"), openTab: showSettingsTab,
     redraw: () => {
       renderConversation();
       renderComposer();
@@ -3564,7 +3564,7 @@
     "web_render_key", "clear_web_render_key"];
   // Clicks that do not change the draft; anything else in Settings counts as a change.
   const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
-    "proxy-copy", "settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
+    "proxy-copy", "settings-tab", "locks-secrets", "about-copy", "notebook-from-settings", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "model-list", "notify-test", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
@@ -4656,8 +4656,8 @@
         rows.push({ tab, group, key: "", label: t(tab), help: box.content.querySelector(".settings-description")?.textContent.trim() || "" });
         // A setting under a heading of its page ("Loop guard") is found by that heading too.
         let section = "";
-        for (const node of box.content.querySelectorAll(".settings-subheading, .setting-field, .setting-toggle, .param-row")) {
-          if (node.classList.contains("settings-subheading")) {
+        for (const node of box.content.querySelectorAll(".settings-subheading, .settings-fold > summary, .setting-field, .setting-toggle, .param-row")) {
+          if (node.matches(".settings-subheading, summary")) {
             section = node.textContent.trim();
             continue;
           }
@@ -4699,6 +4699,7 @@
     const node = exact || [...main.querySelectorAll("[data-label], .param-info strong")]
       .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row");
     if (!node) return;
+    for (let fold = node.closest("details"); fold; fold = fold.parentElement.closest("details")) fold.open = true;
     node.scrollIntoView({ block: "center" });
     node.classList.remove("setting-flash");
     void node.offsetWidth;
@@ -4870,41 +4871,40 @@
             ...(draft.external_agents || []).map((row) => [row.id, row.name || row.model || row.id])]) +
           `<div style="height:18px"></div><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button><div id="connection-result" class="connection-result">${escape(t("testSaved"))}</div>`;
         break;
-      case "agent":
+      case "agent": {
+        const part = (glyph, label) => `<h4 class="settings-subheading">${icon(glyph)}${escape(t(label))}</h4>`;
         html +=
           `<p class="settings-description">${escape(t("nextTurn"))}</p>` +
+          part("chat", "agentNewChat") +
           // Where a git project's new chats work: its folder, a branch of their own, or one their workspace shares.
           field("worktree_mode", "worktreeMode", "worktreeModeHelp", [
             ["off", t("worktreeOff")], ["chat", t("worktreeChat")], ["shared", t("worktreeShared")]]) +
           // What a new chat starts with; the composer's Mode menu changes it for one chat.
           toggle("planning_enabled", "planningDefault", "planningDefaultHelp") +
-          `<div class="field-pair">` +
-          field("model_context_tokens", "contextLimit", "contextLimitHelp", null, "number") +
-          field("max_tool_concurrency", "concurrency", "", null, "number") +
-          `</div>` +
-          toggle("context_auto", "contextAuto", "contextAutoHelp") +
-          toggle("engine_ready", "engineReady", "engineReadyHelp") +
+          toggle("plan_read", "planRead", "planReadHelp") +
+          toggle("use_think", "think", "thinkHelp") +
           toggle("tool_preamble", "toolPreamble", "toolPreambleHelp") +
-          toggle("keep_turn_tools", "keepTurnTools", "keepTurnToolsHelp") +
-          toggle("carry_tool_results", "carryTools", "carryToolsHelp") +
-          toggle("project_instructions", "instructionsUse", "instructionsHint") +
-          toggle("project_notes", "projectNotes", "projectNotesHelp") +
-          toggle("global_notebook", "notebookUse", "notebookHelp") +
+          toggle("engine_ready", "engineReady", "engineReadyHelp") +
+          part("book", "agentRemembers") +
+          toggle("global_notebook", "notebookUse", "notebookUseHelp") +
           toggle("project_notebook", "projectNotebookUse", "projectNotebookHelp") +
           toggle("notebook_auto", "notebookAuto", "notebookAutoHelp") +
           toggle("notebook_confirm", "notebookConfirm", "notebookConfirmHelp") +
-          toggle("use_think", "think", "thinkHelp") +
-          toggle("plan_read", "planRead", "planReadHelp") +
-          toggle(
-            "context_compression_enabled",
-            "compression",
-            "compressionHelp",
-          ) +
+          `<button class="btn" data-action="notebook-from-settings">${icon("book")}${escape(t("notebookOpen"))}</button>` +
+          toggle("project_notes", "projectNotes", "projectNotesHelp") +
+          toggle("project_instructions", "instructionsUse", "instructionsHint") +
+          toggle("persistent_memory", "persistentMemory", "persistentMemoryHelp") +
+          toggle("tools_memory", "toolsMemory", "toolsMemoryHelp") +
+          part("layers", "agentContext") +
+          field("model_context_tokens", "contextLimit", "contextLimitHelp", null, "number") +
+          toggle("context_auto", "contextAuto", "contextAutoHelp") +
+          toggle("keep_turn_tools", "keepTurnTools", "keepTurnToolsHelp") +
+          toggle("carry_tool_results", "carryTools", "carryToolsHelp") +
+          toggle("context_compression_enabled", "compression", "compressionHelp") +
           field("compact_trigger_percent", "compactTrigger", "compactTriggerHelp", null, "number") +
           textArea("compact_instructions", "compactInstructions", "compactInstructionsHelp", 3) +
           toggle("compact_archive", "compactArchive", "compactArchiveHelp") +
-          toggle("background_auto_continue", "backgroundAutoContinue", "backgroundAutoContinueHelp") +
-          toggle("steering_wait", "steeringWait", "steeringWaitHelp") +
+          part("question", "agentWaits") +
           field("ask_user_timeout", "askUserTimeout", "askUserTimeoutHelp", [
             [0, t("askUserWait")],
             ...[1, 2, 5, 10, 15, 30, 60, 120].map((minutes) => [minutes * 60, t("askUserAfter").replace("{minutes}", minutes)]),
@@ -4919,6 +4919,8 @@
             ...((current) => current > 0 && ![300, 600, 900, 1800, 3600, 7200, 14400].includes(current)
               ? [[current, t("approvalDenyAfter").replace("{minutes}", Math.round(current / 60))]] : [])(Number(draft.unattended_approval_timeout) || 0),
           ]) +
+          toggle("steering_wait", "steeringWait", "steeringWaitHelp") +
+          toggle("background_auto_continue", "backgroundAutoContinue", "backgroundAutoContinueHelp") +
           // How long one turn may go before the user is asked, and the guard against loops.
           `<h4 class="settings-subheading">${icon("clock")}${escape(t("turnLimitTitle"))}</h4>` +
           toggle("turn_limit_enabled", "turnLimitEnabled", "turnLimitEnabledHelp") +
@@ -4943,13 +4945,6 @@
           toggle("hunk_review_full_access", "hunkReviewFullAccess", "hunkReviewFullAccessHelp") +
           toggle("command_snapshots", "commandSnapshots", "commandSnapshotsHelp") +
           field("command_snapshot_max_files", "commandSnapshotMaxFiles", "commandSnapshotMaxFilesHelp", null, "number") +
-          // What keeps the server's prompt cache: each switch has the way before as its other side.
-          `<h4 class="settings-subheading">${icon("zap")}${escape(t("promptCacheTitle"))}</h4>` +
-          `<p class="settings-description">${escape(t("promptCacheHelp"))}</p>` +
-          toggle("planning_shared_prefix", "planningSharedPrefix", "planningSharedPrefixHelp") +
-          toggle("stable_tool_list", "stableToolList", "stableToolListHelp") +
-          toggle("mode_in_system_prompt", "modeInSystemPrompt", "modeInSystemPromptHelp") +
-          toggle("notebook_titles_in_prompt", "notebookTitlesInPrompt", "notebookTitlesInPromptHelp") +
           // /goal: who checks after each turn, and when the goal waits for the user.
           `<h4 class="settings-subheading">${icon("target")}${escape(t("goalSettingsTitle"))}</h4>` +
           `<p class="settings-description">${escape(t("goalSettingsHelp"))}</p>` +
@@ -4959,26 +4954,31 @@
           field("goal_max_turns", "goalMaxTurns", "goalMaxTurnsHelp", null, "number") +
           field("goal_stall_turns", "goalStallTurns", "goalStallTurnsHelp", null, "number") +
           `</div>` +
+          part("image", "agentGivenTitle") +
+          toggle("visuals", "visualsUse", "visualsHelp") +
+          toggle("vision_enabled", "vision", "visionHelp") +
+          toggle("use_rag", "rag", "ragHelp") +
+          // What hardly anyone changes, folded; a page drawn anew leaves it as open as it was.
+          `<details class="settings-disclosure settings-fold" id="agent-expert"${$("#agent-expert")?.open ? " open" : ""}><summary>${icon("sliders")}${escape(t("agentExpert"))}</summary>` +
+          `<p class="settings-description">${escape(t("agentExpertHelp"))}</p>` +
+          toggle("full_tools_and_skills", "fullTools", "fullToolsHelp") +
+          field("max_tool_concurrency", "concurrency", "", null, "number") +
+          // What keeps the server's prompt cache: each switch has the way before as its other side.
+          `<h4 class="settings-subheading">${icon("zap")}${escape(t("promptCacheTitle"))}</h4>` +
+          `<p class="settings-description">${escape(t("promptCacheHelp"))}</p>` +
+          toggle("planning_shared_prefix", "planningSharedPrefix", "planningSharedPrefixHelp") +
+          toggle("stable_tool_list", "stableToolList", "stableToolListHelp") +
+          toggle("mode_in_system_prompt", "modeInSystemPrompt", "modeInSystemPromptHelp") +
+          toggle("notebook_titles_in_prompt", "notebookTitlesInPrompt", "notebookTitlesInPromptHelp") +
           // "Stop thinking", for the main agent and in a subagent's tab.
           `<h4 class="settings-subheading">${icon("zap")}${escape(t("thinkingStopTitle"))}</h4>` +
           field("thinking_stop_mode", "thinkingStopMode", "thinkingStopModeHelp", [
             ["auto", t("thinkingStop_auto")], ["prefill", t("thinkingStop_prefill")],
             ["message", t("thinkingStop_message")], ["disable", t("thinkingStop_disable")]]) +
           textArea("thinking_stop_note", "thinkingStopNote", "thinkingStopNoteHelp", 5) +
-          textArea("thinking_stop_close", "thinkingStopClose", "thinkingStopCloseHelp", 2) +
-          // What the agent is given besides its tools' names: under a heading of their own.
-          `<h4 class="settings-subheading">${icon("layers")}${escape(t("agentGivenTitle"))}</h4>` +
-          toggle("full_tools_and_skills", "fullTools", "fullToolsHelp") +
-          toggle("tools_memory", "toolsMemory", "toolsMemoryHelp") +
-          toggle(
-            "persistent_memory",
-            "persistentMemory",
-            "persistentMemoryHelp",
-          ) +
-          toggle("use_rag", "rag", "ragHelp") +
-          toggle("visuals", "visualsUse", "visualsHelp") +
-          toggle("vision_enabled", "vision", "visionHelp");
+          textArea("thinking_stop_close", "thinkingStopClose", "thinkingStopCloseHelp", 2) + `</details>`;
         break;
+      }
       case "subagents":
         html +=
           `<p class="settings-description">${escape(t("subagentsDescription"))}</p>` +
@@ -5073,6 +5073,7 @@
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
+          `<details class="settings-more"><summary>${escape(t("consoleMoreTitle"))}</summary><p class="settings-description">${escape(t("consoleMore"))}</p></details>` +
           toggle("terminal_enabled", "terminalEnabled", "terminalEnabledHelp") +
           field("terminal_shell", "terminalShell", "terminalShellHelp", [
             ["auto", t("terminalShell_auto")], ["powershell", "Windows PowerShell"], ["pwsh", "PowerShell 7 (pwsh)"], ["bash", "bash"]]) +
@@ -5152,20 +5153,21 @@
         html +=
           `<p class="settings-description">${escape(t("skillsDescription"))}</p>` +
           toggle("skills_enabled", "enableSkills", "enableSkillsHelp") +
-          field("skills_install_target", "skillsTarget", "skillsTargetHelp", [
-            ["test", t("skillsTargetTest")],
-            ["user", t("skillsTargetUser")],
-            ["engine", t("skillsTargetEngine")],
-            ["custom", t("skillsTargetCustom")],
-          ]) +
-          `<div class="skill-custom" id="skill-custom" ${draft.skills_install_target === "custom" ? "" : "hidden"}><code id="skill-custom-path">${escape(draft.skills_custom_path || t("skillsNoFolder"))}</code>` +
-          `<button class="btn" data-action="skill-choose-folder">${icon("folder")}${escape(t("skillsChooseFolder"))}</button></div>` +
           `<h4 class="skill-heading">${escape(t("skillsInstallFrom"))}</h4>` +
           `<div class="skill-install"><button class="btn" data-action="skill-install" data-kind="folder">${icon("folder")}${escape(t("skillFromFolder"))}</button>` +
           `<button class="btn" data-action="skill-install" data-kind="zip">${icon("import")}${escape(t("skillFromZip"))}</button></div>` +
           `<div class="skill-github"><input id="skill-url" placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
           `<button class="btn" data-action="skill-install" data-kind="github">${icon("globe")}${escape(t("skillFromGithub"))}</button></div>` +
           `<div id="skill-report" class="skill-report" hidden></div>` +
+          `<details class="settings-disclosure settings-fold" id="skill-place"${$("#skill-place")?.open || draft.skills_install_target === "custom" ? " open" : ""}><summary>${icon("folder")}${escape(t("skillsMore"))}</summary>` +
+          field("skills_install_target", "skillsTarget", "skillsTargetHelp", [
+            ["user", t("skillsTargetUser")],
+            ["test", t("skillsTargetTest")],
+            ["engine", t("skillsTargetEngine")],
+            ["custom", t("skillsTargetCustom")],
+          ]) +
+          `<div class="skill-custom" id="skill-custom" ${draft.skills_install_target === "custom" ? "" : "hidden"}><code id="skill-custom-path">${escape(draft.skills_custom_path || t("skillsNoFolder"))}</code>` +
+          `<button class="btn" data-action="skill-choose-folder">${icon("folder")}${escape(t("skillsChooseFolder"))}</button></div></details>` +
           // What is installed, under its own heading: the search is not mistaken for the address above.
           `<h4 class="skill-heading">${escape(t("skillsInstalled"))}</h4>` +
           `<input class="search-input skill-search" id="skill-search" placeholder="${escape(t("searchSkills"))}"><div id="skills-list" class="catalog-list"></div>`;
@@ -5175,7 +5177,7 @@
         html += experimental.page(indexing);
         break;
       case "about":
-        html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail">Desktop ${escape(state.version || "")} · Python 3 · PySide6 / Qt</div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
+        html += `<div class="about-brand">${icon("spark")}Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail about-version"><span>${escape(t("aboutVersion").replace("{version}", state.version || ""))}</span><button class="btn" data-action="about-copy">${icon("copy")}${escape(t("aboutCopy"))}</button></div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
           `<div class="about-detail"><strong>${escape(t("updatesTitle"))}</strong>${toggle("update_check", "updateCheck", "updateCheckHelp")}` +
           `<button class="btn" data-action="update-check-now">${icon("refresh")}${escape(t("updateCheckNow"))}</button><div id="update-result" class="connection-result" role="status"></div></div>` +
           // Windows: a shortcut that opens the window with no console beside it.
@@ -5205,14 +5207,14 @@
             `${skill.invocable === false ? `<em class="skill-flag">${escape(t("skillManual"))}</em>` : ""}</strong>` +
             `<small>${escape(skill.description)}</small><pre class="skill-text" hidden></pre></div>` +
             `<span class="inline-actions">${skill.path ? action("skill-view", "eye", "skillView", skill) + action("skill-open", "folder", "skillOpenFolder", skill) : ""}` +
-            `${action("use-skill", "plus", "useModel", skill)}${skill.path && skill.source !== "engine" ? action("skill-remove", "close", "skillRemove", skill) : ""}</span></div>`,
+            `<button class="btn" data-action="use-skill" data-name="${escape(skill.name)}">${escape(t("useModel"))}</button>${skill.path && skill.source !== "engine" ? action("skill-remove", "close", "skillRemove", skill) : ""}</span></div>`,
         )
         .join("") +
       `<div class="inline-status">${Math.min(150, matches.length)} / ${matches.length}</div>`;
   }
 
   /* Installing works with the folder chosen on the page, saved or not. */
-  const skillTarget = () => $('[data-setting="skills_install_target"]')?.value || state.settingsDraft?.skills_install_target || "test";
+  const skillTarget = () => $('[data-setting="skills_install_target"]')?.value || state.settingsDraft?.skills_install_target || "user";
   const skillPlace = () => ({ target: skillTarget(), custom: state.settingsDraft?.skills_custom_path || "" });
   function skillReport(html, error = false) {
     const box = $("#skill-report");
@@ -6450,6 +6452,15 @@
         }
         case "open-data":
           await rpc("open_data");
+          break;
+        case "about-copy":
+          await rpc("copy", { text: [`Workroom Agent ${state.version || ""}`, state.settings.about_system, navigator.userAgent].filter(Boolean).join("\n") });
+          toast(t("copied"));
+          break;
+        case "notebook-from-settings":
+          if (settingsChanged() && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) break;
+          closeModal();
+          clickAction("notebook");
           break;
         case "command-select":
           pickCommand(button.dataset.value);

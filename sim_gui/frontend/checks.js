@@ -117,8 +117,8 @@ window.AnswerChecks = (function answerChecks() {
         `<em class="prompt-badge${row.enabled !== false ? " on" : ""}">${escape(t(row.enabled !== false ? "checkWhen_" + row.when : "checkDisabled"))}</em></strong>` +
         `<small title="${escape(row.folder)}">${escape(row.commands.join("  ·  "))}</small></div><span class="inline-actions">` +
         `<button class="icon-button small" data-action="check-edit" data-folder="${escape(row.folder)}" title="${escape(t("promptEdit"))}" aria-label="${escape(t("promptEdit"))}">${icon("edit")}</button></span></div>`).join("");
-      return `<div class="prompt-list" data-check-list>${cards || `<div class="tasks-empty">${escape(t("checkNone"))}</div>`}</div>` +
-        `<div class="prompt-editor-actions"><button class="btn" data-action="check-add">${icon("plus")}${escape(t("checkAdd"))}</button></div>`;
+      return `<div class="prompt-list" data-check-list>${cards || `<div class="settings-empty">${escape(t("checkNone"))}</div>`}</div>` +
+        `<div class="check-add"><button class="btn" data-action="check-add">${icon("plus")}${escape(t("checkAdd"))}</button></div>`;
     }
 
     /* The line under the chat while its check runs. */
