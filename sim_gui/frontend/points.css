@@ -54,7 +54,7 @@
 /* Under the picture: how many, where the others are, and in the browser's own tab the message itself */
 .point-line { padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
 .point-line[hidden], .point-all[hidden] { display: none; }
-.point-told { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.point-told { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .point-count { color: var(--ink); }
 .point-others { display: contents; }
 .point-line .link-button { min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; text-align: start; }

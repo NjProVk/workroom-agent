@@ -110,6 +110,20 @@ def test_a_place_is_named_marked_and_told_about(page):  # noqa: F811
     assert not [row for row in page.evaluate("window.pointSite.asked") if row[0] in {"click", "press"}]  # the site was not touched
 
 
+def test_what_is_typed_before_the_field_is_there_is_not_lost(page):  # noqa: F811
+    side(page)
+    page.locator(".point-toggle").click()
+    page.evaluate("""() => { const answer = window.__fixtureReply;
+      window.__fixtureReply = (method, args) => ({ ...answer(method, args), ...(args.action === 'point_look' ? { delay: 700 } : {}) }); }""")
+    point(page, ".cta")
+    page.keyboard.type("Make")
+    expect(page.locator(".point-editor")).to_have_count(0)
+    expect(page.locator(".point-editor textarea")).to_have_value("Make")
+    page.keyboard.type(" it green")
+    page.keyboard.press("Enter")
+    expect(page.locator("#attachments .point-chip")).to_contain_text("Make it green")
+
+
 def test_the_keyboard_alone_is_enough(page):  # noqa: F811
     side(page)
     page.locator(".point-toggle").focus()

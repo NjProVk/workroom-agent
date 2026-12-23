@@ -48,6 +48,7 @@ window.PointMode = { create(host) {
     const boxes = new WeakMap(); // an element -> where the last picture has it: shares of the picture, or null
     let button = null, layer = null, line = null, question = null, editor = null, watch = null;
     let hover = null, trail = [], pointer = null, looking = false, over = false, asked = [];
+    let early = null; // letters typed after a click, before its field is there
     const find = (selector) => panel.root()?.querySelector(selector);
     const boxOf = (item) => (boxes.has(item) ? boxes.get(item) : item.box);
     const page = () => panel.frame()?.url || "";
@@ -209,8 +210,10 @@ window.PointMode = { create(host) {
       });
       find(".browser-viewport").append(editor);
       placeEditor();
-      grow(field);
       field.focus({ preventScroll: true });
+      if (early) field.setRangeText(early, field.value.length, field.value.length, "end");
+      early = null;
+      field.dispatchEvent(new Event("input"));
     }
     const title = (mark) => `<b class="point-number">${points.number(mark)}</b><bdi>${escape(points.names(mark))}</bdi>`;
     function finish(kept) {
@@ -346,11 +349,14 @@ window.PointMode = { create(host) {
         }
         const at = spot(event), add = event.shiftKey;
         if (!add) close();
+        early = "";
         try {
           const found = await panel.call("point_look", at);
           if (found && layer) choose(found, add);
         } catch (error) {
           panel.status(error.message);
+        } finally {
+          early = null;
         }
       });
       layer.addEventListener("wheel", (event) => {
@@ -360,6 +366,11 @@ window.PointMode = { create(host) {
       }, { passive: false });
       layer.addEventListener("keydown", (event) => {
         if (event.target !== layer || event.ctrlKey || event.altKey || event.metaKey) return;
+        if (early !== null && event.key.length === 1) {
+          early += event.key;
+          event.preventDefault();
+          return void event.stopPropagation();
+        }
         const page = { PageDown: 0.8, PageUp: -0.8 }[event.key];
         if (WAYS[event.key]) step(WAYS[event.key]);
         else if (event.key === "Enter") { if (hover) choose(hover, event.shiftKey); }
