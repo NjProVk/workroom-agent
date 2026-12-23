@@ -1,0 +1,272 @@
+"""The Watchers window over the app's own code: the list with what each saw, the form in three steps that looks before it
+starts one, the journal, and the card under the answer of the agent that set one up. Only the looking is played here."""
+import json
+import time
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from sim_gui.services import watch_sources, watchers  # noqa: E402
+from sim_gui.services.watch_sources import Reading, Trouble  # noqa: E402
+from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
+
+HOUR, DAY = 3600, 86400
+FLAT, COIN, NEWS = "https://homes.example.com/flat/12", "https://api.example.com/price?ids=bitcoin", "https://models.example.com/blog"
+
+
+def entries(*titles):
+    return [{"id": title, "title": title, "link": f"{NEWS}/{index}", "text": ""} for index, title in enumerate(titles)]
+
+
+class World:
+    """The page, the app behind it, and what stands at each address."""
+
+    def __init__(self, page, app, bridge, monkeypatch):  # noqa: F811
+        self.page, self.app, self.bridge, self.hub = page, app, bridge, bridge.watchers
+        self.there = {FLAT: Reading(text="92 000", number=92000, title="Двухкомнатная на Лесной"), NEWS: Reading(items=entries("Muse 5 вышла", "Обзор моделей"), title="Блог о моделях"),
+                      COIN: Reading(text='{"bitcoin": …}', title="api.example.com", choices=[{"path": "bitcoin.usd", "value": "92000.5"}, {"path": "bitcoin.name", "value": "BTC"}])}
+        self.told, self.answers = [], {}
+        monkeypatch.setattr(watch_sources, "read", self.read)
+        bridge.changed.connect(lambda raw: self.told.append(json.loads(raw)))
+        bridge.response.connect(lambda raw: self.answers.update({json.loads(raw)["id"]: json.loads(raw)}))
+        page.expose_function("fixtureAnswer", self.answer)
+
+    def read(self, source, address, _context):
+        found = self.there.get(address or source.get("folder") or source.get("command"))
+        if isinstance(found, Trouble) or found is None:
+            raise found or Trouble("missing", "404")
+        if source.get("path") and found.choices:
+            value = next((row["value"] for row in found.choices if row["path"] == source["path"]), None)
+            return Reading(text=value, number=watchers.number(value), title=source["path"], choices=found.choices)
+        return found
+
+    def answer(self, method, args):
+        self.answers.pop("p", None)
+        self.bridge.request(json.dumps({"id": "p", "method": method, "args": json.loads(args)}))
+        spin_until(self.app, lambda: "p" in self.answers)
+        answer = self.answers["p"]
+        return json.dumps({"error": answer.get("error"), "result": answer.get("result"), "wrong": answer.get("wrong")})
+
+    def settle(self):
+        spin_until(self.app, lambda: not self.hub.busy and not self.hub.asked and not self.bridge.tasks)
+
+    def heard(self):
+        """What the app told the page meanwhile."""
+        self.settle()
+        self.page.evaluate("(view) => window.__fixture.send('watchers', view)", self.hub.view())
+
+    def save(self, **row):
+        saved = self.hub.save({"when": [{"is": "change"}], "do": [{"do": "app"}], **row}, "", {"by": "user"})
+        self.settle()
+        return saved
+
+    def write(self, row, *rows, **state):
+        """The journal as days of work would have left it: (kind, seconds ago, the rest of the line)."""
+        own, now = self.hub.state(row["id"]), time.time()
+        own["journal"] = [{"kind": kind, "at": now - ago, **{key: now - value if key in {"until", "next"} else value for key, value in more.items()}} for kind, ago, more in rows]
+        own.update(started=True, at=now - rows[-1][1], next=now + HOUR, **state)
+
+    def show(self, **settings):
+        self.page.evaluate("(more) => { window.fixtureAnswers = ['watchers']; const f = window.__fixture; Object.assign(f.settings, { watchers: true, ...more }); f.send('settings', f.settings); }", settings)
+        return self.page.locator("#watchers-link")
+
+
+@pytest.fixture
+def world(page, tmp_path, monkeypatch):  # noqa: F811
+    app, bridge, _session = bridge_with_chat(tmp_path, {"language": "ru"})
+    bridge.settings.values["watchers"] = True
+    bridge.schedule_timer.stop()
+    made = World(page, app, bridge, monkeypatch)
+    yield made
+    bridge.close()
+
+
+def sample(world):
+    """A week of a person's life with four watchers."""
+    flat = world.save(name="Квартира на Лесной", source={"kind": "page", "address": FLAT, "place": {"near": "Цена"}, "local": True}, every=30, when=[{"is": "below", "value": 90000}],
+                      do=[{"do": "app"}, {"do": "channel", "to": "telegram", "after": 15}, {"do": "agent", "task": "Подготовь письмо продавцу, ничего не отправляй"}], quiet={"on": True})
+    news = world.save(name="Новые модели", source={"kind": "feed", "address": NEWS, "local": True}, every=60, when=[{"is": "new"}], judge={"on": True, "ask": "только новые модели, без обзоров"})
+    server = world.save(name="Домашний сервер", source={"kind": "alive", "address": "nas.home.example:443", "local": True}, every=5, when=[{"is": "down", "times": 2}, {"is": "up"}])
+    bills = world.save(name="Счета из «Загрузок»", source={"kind": "folder", "folder": "C:/Users/me/Downloads", "mask": "*.pdf"}, when=[{"is": "new"}], paused=True)
+    world.write(flat, ("start", 8 * DAY, {"to": "96 000"}), ("same", 7 * DAY, {"to": "96 000", "until": 2 * DAY, "count": 240}),
+                ("event", 1.4 * DAY, {"why": ["change"], "from": "96 000", "to": "92 000", "did": [{"do": "app"}, {"do": "channel", "to": "Telegram"}]}),
+                ("same", 1.3 * DAY, {"to": "92 000", "until": 12 * HOUR, "count": 41}), ("gap", 11 * HOUR, {"until": 5 * HOUR, "why": "asleep"}),
+                ("event", 4 * HOUR, {"why": ["below"], "from": "92 000", "to": "89 500", "tokens": 4120, "did": [{"do": "app"}, {"do": "channel", "note": "later"}, {"do": "agent", "chat": "fixture-session"}]}),
+                ("notSeen", 3.75 * HOUR, {"to": "Telegram"}), ("same", 3 * HOUR, {"to": "89 500", "until": 600, "count": 6}), last="89500", unseen=1)
+    world.write(news, ("start", 5 * DAY, {"to": "Обзор моделей"}), ("event", 9 * HOUR, {"why": ["new"], "items": [{"title": "Обзор пяти моделей", "link": NEWS + "/r"}], "tokens": 640, "did": [{"do": "judge", "note": "no", "text": "это обзор"}]}),
+                ("event", 2 * HOUR, {"why": ["new"], "items": [{"title": "Muse 5 вышла", "link": NEWS + "/5"}], "tokens": 655, "did": [{"do": "judge", "note": "yes", "text": "новая модель"}, {"do": "app"}]}), last="Muse 5 вышла")
+    world.write(server, ("start", 3 * DAY, {"to": "12 ms"}), ("same", 3 * DAY, {"to": "12 ms", "until": 8 * HOUR, "count": 700}), ("trouble", 7 * HOUR, {"why": "local", "text": "nas.home.example:443", "until": 300, "count": 80}), last="12 ms",
+                trouble={"code": "local", "detail": "nas.home.example:443", "since": time.time() - 7 * HOUR}, unseen=0)
+    world.hub.bridge.notify("watchers", world.hub.view())
+    return flat, news, server, bills
+
+
+def test_the_link_is_there_only_while_switched_on_and_counts_what_waits(world, page):  # noqa: F811
+    expect(page.locator("#watchers-link")).to_be_hidden()
+    sample(world)
+    link = world.show()
+    expect(link).to_be_visible()
+    expect(link.locator(".watch-mark")).to_contain_text("2")  # one with news, one that cannot look
+    world.show(watchers=False)
+    expect(link).to_be_hidden()
+
+
+def test_the_list_and_one_watcher_with_its_journal(world, page):  # noqa: F811
+    flat, news, server, _bills = sample(world)
+    world.show().click()
+    window = page.locator(".watchers-modal")
+    rows = window.locator(".watch-row")
+    expect(rows).to_have_count(4)
+    expect(rows.nth(0)).to_contain_text("Квартира на Лесной")
+    expect(rows.nth(0)).to_contain_text("Страница · каждые 30 мин")
+    expect(rows.nth(0)).to_contain_text("Сейчас: 89 500")
+    expect(rows.nth(2).locator(".watch-badge")).to_have_text("посмотри")
+    expect(rows.nth(3).locator(".watch-badge")).to_have_text("на паузе")
+    expect(window.locator("#watch-gap")).to_contain_text("никто не смотрел: компьютер спал")
+    detail = window.locator("#watch-detail")
+    expect(detail.locator(".watch-seen strong")).to_have_text("89 500")
+    expect(detail).to_contain_text("Станет ниже 90 000")
+    expect(detail).to_contain_text("если не увидишь за 15 мин, написать в Telegram")
+    lines = detail.locator(".watch-journal li")
+    expect(lines).to_have_count(8)
+    expect(lines.nth(0)).to_contain_text("89 500, без изменений")
+    expect(lines.nth(2)).to_contain_text("92 000 → 89 500")
+    expect(lines.nth(2)).to_contain_text("4 120 токенов")
+    expect(lines.nth(3)).to_contain_text("компьютер спал")
+    expect(lines.nth(5)).to_contain_text("модель не нужна")
+    # Opened is seen: its mark goes, here and in the app.
+    assert world.hub.state(flat["id"])["unseen"] == 0
+    rows.nth(1).click()
+    expect(detail.locator(".watch-journal li").nth(0)).to_contain_text("модель: важно. новая модель")
+    expect(detail.locator(".watch-journal a").first).to_have_text("Muse 5 вышла")
+    # From the keyboard, and paused from here.
+    rows.nth(0).focus()
+    page.keyboard.press("Enter")
+    expect(rows.nth(0)).to_have_attribute("aria-pressed", "true")
+    detail.locator("#watch-pause").click()
+    expect(rows.nth(0).locator(".watch-badge")).to_have_text("на паузе")
+    assert world.hub.find(flat["id"])["paused"]
+    expect(detail.locator("#watch-pause")).to_have_text("Продолжить")
+    detail.locator('[data-action="watch-remove"]').click()
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
+    expect(rows).to_have_count(3)
+
+
+def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa: F811
+    world.show().click()
+    window = page.locator(".watchers-modal")
+    expect(window.locator(".watch-empty")).to_contain_text("Дозорных пока нет")
+    window.locator('#watch-new').click()
+    form = window.locator("#watch-form")
+    expect(form.locator("#watch-name")).to_be_focused()
+    form.locator("#watch-kind-json").click()
+    expect(form.locator("#watch-kind-json")).to_be_focused()
+    # An address that is none is said at its field.
+    form.locator("#watch-address").fill("nowhere")
+    form.locator("#watch-try").click()
+    expect(form.locator("#watch-address")).to_have_attribute("aria-invalid", "true")
+    expect(form).to_contain_text("Адрес начинается с https://")
+    form.locator("#watch-address").fill(COIN)
+    page.keyboard.press("Enter")
+    # Several values: one is chosen from what there is.
+    form.locator(".watch-choices button").first.click()
+    expect(form.locator("#watch-path")).to_have_value("bitcoin.usd")
+    expect(form.locator(".watch-found strong")).to_have_text("92 000,5")
+    form.locator("#watch-name").fill("Биткоин")
+    form.locator("select#watch-when-0").evaluate("node => { node.value = 'below'; node.dispatchEvent(new Event('change', { bubbles: true })); }")
+    form.locator("#watch-save").click()
+    expect(form).to_contain_text("Впиши число")
+    form.locator("#watch-when-0-value").fill("90 000")
+    # The steps change places from the keyboard, and keep what is typed into them.
+    form.locator('[data-do="agent"]').click()
+    form.locator("#watch-do-1").fill("Напиши, почему упала")
+    form.locator("#watch-do-up-1").focus()
+    page.keyboard.press("Enter")
+    expect(form.locator(".watch-do strong").first).to_have_text("Дать задачу агенту")
+    expect(form.locator("#watch-do-0")).to_have_value("Напиши, почему упала")
+    form.locator("#watch-save").click()
+    expect(window.locator("#watch-title")).to_have_text("Биткоин")
+    row, = world.hub.rows
+    assert row["source"]["path"] == "bitcoin.usd" and row["when"] == [{"is": "below", "value": 90000}] and [step["do"] for step in row["do"]] == ["agent", "app"]
+    assert world.hub.state(row["id"])["last"] == "92000.5"
+    expect(window.locator(".watch-journal li")).to_contain_text("Начал следить. Сейчас: 92 000,5")
+    # Changed: the form comes back as it was.
+    window.locator("#watch-edit").click()
+    expect(form.locator("#watch-when-0-value")).to_have_value("90000")
+    form.locator("#watch-name").fill("Bitcoin")
+    # What is typed is still there after the window was closed.
+    page.keyboard.press("Escape")
+    expect(window).to_have_count(0)
+    page.locator("#watchers-link").click()
+    expect(form.locator("#watch-name")).to_have_value("Bitcoin")
+    form.locator("#watch-save").click()
+    expect(window.locator("#watch-title")).to_have_text("Bitcoin")
+    assert world.hub.rows[0]["name"] == "Bitcoin" and len(world.hub.rows) == 1
+
+
+def test_what_cannot_be_read_is_said_before_it_starts(world, page):  # noqa: F811
+    world.there[FLAT] = Trouble("place")
+    world.show().click()
+    form = page.locator("#watch-form")
+    page.locator("#watch-new").click()
+    form.locator("#watch-name").fill("Квартира")
+    form.locator("#watch-address").fill(FLAT)
+    form.locator("#watch-near").fill("Цена")
+    form.locator("#watch-save").click()
+    expect(form.locator("#watch-tried")).to_contain_text("Место на странице не нашлось")
+    assert world.hub.rows == []
+    form.locator('[data-action="watch-anyway"]').click()
+    expect(page.locator("#watch-title")).to_have_text("Квартира")
+    assert len(world.hub.rows) == 1
+
+
+def test_the_agents_watcher_is_a_card_under_its_answer(world, page):  # noqa: F811
+    flat, news, *_rest = sample(world)
+    world.show()
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.evaluate("""(ids) => { const s = window.__fixture.session; s.messages.push({ id: 'u9', role: 'user', text: 'Смотри новости про модели', attachments: [] },
+      { id: 'a9', role: 'assistant', complete: true, watchers: ids, blocks: [{ type: 'content', text: 'Готово, слежу.' }] }); window.__fixture.emit(); }""", [news["id"], "gone"])
+    card = page.locator('[data-message="a9"] .watch-card')
+    expect(card.first).to_contain_text("Новые модели")
+    expect(card.first).to_contain_text("Появится новое, если модель сочтёт важным")
+    expect(card.nth(1)).to_have_text("Этого дозорного уже нет")
+    card.first.locator('[data-action="watch-pause"]').click()
+    expect(card.first.locator(".watch-badge")).to_have_text("на паузе")
+    assert world.hub.find(news["id"])["paused"]
+    # What the app says later is drawn in the card without a new answer.
+    world.hub.pause(news["id"], False)
+    world.heard()
+    expect(card.first.locator(".watch-badge")).to_have_text("смотрит")
+    card.first.locator('[data-action="watch-change"]').click()
+    expect(page.locator("#watch-form #watch-name")).to_have_value("Новые модели")
+
+
+def test_a_notification_opens_its_watcher(world, page):  # noqa: F811
+    flat, news, *_rest = sample(world)
+    world.show()
+    page.evaluate("(id) => window.__fixture.send('page_command', { action: 'chat', id: 'watch:' + id })", news["id"])
+    expect(page.locator("#watch-title")).to_have_text("Новые модели")
+
+
+@pytest.mark.parametrize("language, width", [("ru", 900), ("ar", 1000), ("ar", 1440)])
+def test_nothing_sticks_out_whichever_way_the_page_is_read(world, page, language, width):  # noqa: F811
+    sample(world)
+    world.bridge.settings.values["language"] = language
+    page.set_viewport_size({"width": width, "height": 800})
+    world.show(language=language).click()
+    out = """() => { const box = document.querySelector('.watchers-modal').getBoundingClientRect(); const told = [];
+      for (const node of document.querySelectorAll('.watchers-modal *')) { const at = node.getBoundingClientRect(); if (!at.width || node.closest('.sr-only')) continue;
+        if (at.left < box.left - 1 || at.right > box.right + 1) told.push(node.className || node.localName);
+        if (node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).overflowX === 'auto') told.push('scrolls: ' + node.className); } return told; }"""
+    expect(page.locator(".watch-journal li").first).to_be_visible()
+    assert page.evaluate(out) == []
+    page.locator("#watch-edit").click()
+    expect(page.locator("#watch-form")).to_be_visible()
+    page.locator('[data-do="post"]').click()
+    assert page.evaluate(out) == []
+    if language == "ar":
+        side, detail = (page.locator(one).bounding_box() for one in (".watch-side", ".watch-detail"))
+        assert side["x"] > detail["x"]
