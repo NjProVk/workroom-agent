@@ -182,6 +182,20 @@ def test_losses_folded_with_their_steps_are_told_and_unknown_ones_not_denied(pag
     expect(frame.locator(panel)).to_contain_text('В записанной части кэш не терялся')
 
 
+@pytest.mark.parametrize("view, panel, line", [("steps", ".tl-cache", ".tl-cache li"), ("lanes", ".panel:has(.verdict)", ".row.lost")])
+def test_a_long_message_is_no_loss_and_a_subagents_loss_is_one(page, view, panel, line):  # noqa: F811
+    turns = START + """ const t = now - 400, s = (lane, kind, a, b, more = {}) => ({ lane, kind, start: t + a, end: t + b, label: '', ...more });
+      const pasted = { id: 'pasted', started: t, ended: t + 60, title: 'A document', spans: [s('model', 'prompt', 0, 30, { cached: 1100, fresh: 30000, cause: '' }), s('model', 'write', 30, 60)] };
+      const helped = { id: 'helped', started: t + 100, ended: t + 200, title: 'With help', spans: [s('model', 'prompt', 100, 110, { cached: 40000, fresh: 300, cause: '', again: 0 }), s('model', 'write', 110, 120), { ...s('agent:w1', 'run', 120, 180), label: 'Reviewer' },
+        s('agent:w1', 'prompt', 120, 140, { cached: 0, fresh: 25000, cause: '', again: 24000 }), s('agent:w1', 'write', 140, 180), s('model', 'prompt', 180, 185, { cached: 40300, fresh: 900, cause: '', again: 0 }), s('model', 'write', 185, 200)] };"""
+    frame = shown(page, turns + " RETURN [pasted]", view=view)
+    expect(frame.locator(panel)).to_contain_text('Кэш не терялся')
+    shown(page, turns + " RETURN [helped]", view=view)
+    expect(frame.locator(panel)).to_contain_text('Потерь кэша: 1')
+    for text in ('Сервер потерял кэш', 'Reviewer', '24K токенов'):
+        expect(frame.locator(line)).to_contain_text(text)
+
+
 def test_a_stretch_where_nothing_ran_can_be_left(page):  # noqa: F811
     frame = shown(page, START + """ const t = now - 100, s = (lane, kind, a, b, label = '') => ({ lane, kind, start: t + a, end: t + b, label });
       const gap = { id: 'gap', started: t, ended: t + 60, title: 'With a gap', spans: [s('model', 'prompt', 0, 5), s('model', 'write', 5, 10), s('tools', 'tool', 45, 55, 'grep'), s('model', 'write', 55, 60)] }; RETURN [gap]""")
