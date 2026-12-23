@@ -187,6 +187,7 @@
     prompt_cache_marks: true,
     claude_prompt_cache: true,
     engine_ready: true,
+    chat_titles: true,
     data_directory: "F:/app-data/AgentSim",
     workspaces: [],
     active_workspace: "",
@@ -940,7 +941,7 @@
           result = true;
           break;
         case "session_action":
-          if (args.action === "rename") session.title = args.title;
+          if (args.action === "rename") session.title = args.title ?? session.title;
           else if (args.action === "move") session.workspace_id = args.workspace;
           else session[args.action] = args.value;
           result = sessions;

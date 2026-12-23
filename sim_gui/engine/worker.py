@@ -510,6 +510,7 @@ class Worker:
         self.publish_breakdown()
 
     writing = None  # the tool whose call is being written, as the app was last told
+    name_chat = False  # the turn's message asks for the chat's title (sim_gui/services/chat_titles.py)
 
     def event(self, kind, payload=None):
         if kind == "tool_args" and isinstance(payload, dict):
@@ -1738,6 +1739,9 @@ class Worker:
                              "returned, so you can build on them without calling them again:\n\n" + digest
                              + "\n</previous_tool_results>")
         self.previous_tools = []
+        if self.name_chat:
+            from sim_gui.services.chat_titles import ASK
+            parts.append("<name_this_chat>\n" + ASK + "\n</name_this_chat>")
         if not parts:
             return text
         return ("Added by the desktop app, not typed by the user:\n\n" + "\n\n".join(parts)
@@ -1770,6 +1774,7 @@ class Worker:
         from agent_sim.core.run_control import set_active_control
         from agent_sim.core.summarize import estimate_tokens, count_tokens
         from sim_gui.engine.turn_support import ContextMeter, Speed, ended_notice, step_notice
+        from sim_gui.services import chat_titles
         from agent_sim import embed
         self.set_planning(planning)
         self.guard.start_turn()
@@ -1814,6 +1819,7 @@ class Worker:
                            "ctx_limit": self.control.ctx_limit, "tps": 0, "elapsed": 0})
         set_active_control(self.control)
         partial, cancelled_event, failed = [], False, False
+        titles, cut_short = chat_titles.TitleCutter(), False
         started = time.monotonic()
         last_telemetry = started
         streamed_chars, received_stats = 0, False
@@ -1826,10 +1832,13 @@ class Worker:
         def close_plan():
             plan["open"] = False
             if plan["id"]:
-                self.event("tool_result", {"name": "planning", "call_id": plan["id"], "content": "".join(plan["text"]).strip()})
+                text, names = chat_titles.split("".join(plan["text"]))
+                for name in names[:1]:
+                    self.event("chat_title", name)
+                self.event("tool_result", {"name": "planning", "call_id": plan["id"], "content": text.strip()})
 
         async def produce():
-            nonlocal cancelled_event, failed, streamed_chars, last_telemetry, received_stats
+            nonlocal cancelled_event, failed, cut_short, streamed_chars, last_telemetry, received_stats
             with prompt_handler(self.question):
                 async for event in tap_stream(self.model.stream(text), self.model):
                     # Held messages go in when nothing is cut off by them: while planning (the
@@ -1892,6 +1901,7 @@ class Worker:
                         # to time here (a word or two) has the server's own figure, or none at all.
                         event.payload["tps"] = speed.rate(reported or None) or self.turn_speed or 0
                     if event.type == "ended":
+                        cut_short = True
                         failed = failed or event.payload.get("reason") == "too_long"
                         self.event("notice", ended_notice(event.payload))
                         continue
@@ -1907,7 +1917,11 @@ class Worker:
                         continue
                     if plan["open"] and event.type == "thinking_done":
                         close_plan()
-                    self.event(event.type, event.payload)
+                    # The page gets the answer without the chat's title; the history and the counts above have it.
+                    for kind, payload in titles.events(event.type, event.payload):
+                        self.event(kind, payload)
+                    if event.type == "done" and titles.alone and not cut_short:
+                        self.event("notice", ended_notice({"reason": "empty"}))
 
         producer = asyncio.create_task(produce())
         cancel_wait = asyncio.create_task(self.control.cancel.wait())
@@ -2074,6 +2088,7 @@ class Worker:
                     if command.get("system_prompt") is not None:
                         self.set_role_prompt(str(command["system_prompt"])[:20000])
                     self.steering_wait = bool(command.get("steering_wait", True))
+                    self.name_chat = bool(command.get("name_chat"))
                     self.before = None
                     if command.get("undo"):
                         self.remember(str(command["undo"]))

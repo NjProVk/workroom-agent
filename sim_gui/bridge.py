@@ -33,7 +33,7 @@ from .schemes import SchemeRunner
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
-from .services import answer_extras, proxies, workspace, worktrees
+from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
@@ -240,7 +240,7 @@ VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help")
 RARELY_CHANGED = ("changes", "context_breakdown", "options")
 # Events of a turn, dropped while the engine ends one whose message was cancelled (Bridge.undo).
 OF_A_TURN = SPOKEN | {"question", "telemetry", "stats", "status", "pause", "turn_usage", "turn_timeline", "turn_finished", "turn_files",
-                      "steering_left", "context_breakdown"}
+                      "steering_left", "context_breakdown", "chat_title"}
 # How much of a chat being answered is written to the disk, in bytes a second (Bridge.flush).
 SAVED_A_SECOND = 150_000
 # After the page's own time to cancel a message (send_delay_ms) its last click is still on its way.
@@ -301,7 +301,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "sidebar_side", "tab_close_side", "split_side", "menu_side",
     "line_spacing", "reading_font", "high_contrast", "safe_colors", "less_motion", "one_hand_keys",
     # Sent with each message, or the app's own: none of them needs a new engine.
-    "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
+    "chat_titles", "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
@@ -917,7 +917,7 @@ class Bridge(QObject):
         return result
 
     # A chat cut for another answer -----------------------------------------------------------------
-    ASIDE_KEYS = ("messages", "title", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
+    ASIDE_KEYS = ("messages", "title", "title_by", "title_asks", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
                   "cut_answers", "facts_sent", "help", "program_told")
 
     @contextmanager
@@ -2052,7 +2052,8 @@ class Bridge(QObject):
                 session = self.session(args["id"])
                 action = args["action"]
                 if action == "rename":
-                    session["title"] = str(args.get("title", "")).strip()[:180]
+                    if "title" in args:
+                        chat_titles.rename(session, str(args["title"]).strip()[:180])
                     if "description" in args:
                         session["description"] = str(args["description"])[:3000]
                 elif action == "delete":
@@ -2774,7 +2775,10 @@ class Bridge(QObject):
             prompt = program_note + "\n\n" + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
-        session["title"] = session["title"] or (goal[1] if goal else text if not args.get("continuation") else "").replace("\n", " ")[:75]
+        if not session["title"]:
+            session["title"] = (goal[1] if goal else text if not args.get("continuation") else "").replace("\n", " ")[:75]
+            if session["title"] and not goal:
+                session["title_by"] = "words"
         if not args.get("continuation"):
             session["messages"].append({"id": uuid.uuid4().hex, "role": "user", "text": text, "attachments": attachments, "images": images,
                                         "at": now(), **({"automatic": True} if args.get("automatic") else {}),
@@ -2785,6 +2789,8 @@ class Bridge(QObject):
                                         **({"skill": skill["name"]} if skill else {}),
                                         **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
+        # The roles of the orchestrator write for each other: none of them begins the answer.
+        name_chat = self.settings.values["chat_titles"] and current.get("mode") != "orchestrator" and chat_titles.wanted(session)
         # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
         session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
         session["status"] = "starting"
@@ -2813,6 +2819,7 @@ class Bridge(QObject):
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
                       "planning": bool(current.get("planning_enabled", True)),
+                      "name_chat": name_chat,
                       # None: a turn the app starts itself keeps the system prompt the chat has.
                       "system_prompt": str(args["system_prompt"] or "")[:20000] if "system_prompt" in args else None,
                       "steering_wait": bool(self.settings.values.get("steering_wait", True)),
@@ -4737,6 +4744,10 @@ class Bridge(QObject):
         if event["type"] == "context_breakdown":
             session["context_breakdown"] = event.get("payload") or {}
             self.mark(session)
+            return
+        if event["type"] == "chat_title":
+            if self.settings.values["chat_titles"] and chat_titles.take(session, event.get("payload")):
+                self.mark(session, True, full=False)
             return
         if event["type"] == "research_sources":
             # What the chat's research has read, noted and asked so far (the Sources tab).

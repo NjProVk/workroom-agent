@@ -51,7 +51,7 @@ def test_qt_rpc_streams_restarts_and_keeps_core_memory(tmp_path, api):
         assert responses[-1]["error"] is None
         assert bridge.sessions[session_id]["status"] == "starting"
         spin_until(app, lambda: bridge.sessions[session_id]["status"] == "idle")
-        assert any(message.get("content") == "Qt first message" for message in api.requests[-1]["messages"])
+        assert any(str(message.get("content")).endswith("Qt first message") for message in api.requests[-1]["messages"])
         assert api.requests[-1]["model"] == "changed-fixture"
         bridge.request(json.dumps({"id": "invalid", "method": "arbitrary_method", "args": {}}))
         assert responses[-1]["error"] == "Unknown Desktop method"

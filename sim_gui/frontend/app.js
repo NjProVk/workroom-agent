@@ -5099,6 +5099,7 @@
           toggle("plan_read", "planRead", "planReadHelp") +
           toggle("use_think", "think", "thinkHelp") +
           toggle("tool_preamble", "toolPreamble", "toolPreambleHelp") +
+          toggle("chat_titles", "chatTitles", "chatTitlesHelp") +
           toggle("engine_ready", "engineReady", "engineReadyHelp") +
           part("book", "agentRemembers") +
           toggle("global_notebook", "notebookUse", "notebookUseHelp") +

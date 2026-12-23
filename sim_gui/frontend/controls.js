@@ -554,7 +554,9 @@ window.DesktopControls = (function desktopControls() {
           return true;
         }
         case "session-save":
-          state.sessions = await rpc("session_action", { id: data.id, action: "rename", title: value("session-name"), description: value("session-description") });
+          // A title left as it was is not the user's own: the model may still name the chat.
+          state.sessions = await rpc("session_action", { id: data.id, action: "rename", description: value("session-description"),
+            ...($("#session-name").value !== $("#session-name").defaultValue && { title: value("session-name") }) });
           closeModal();
           return true;
         case "session-delete":
