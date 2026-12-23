@@ -37,6 +37,22 @@ All notable changes to Workroom Agent are listed here. The format follows
   focus stays on a button that is drawn anew and is seen on whatever has it, and a hidden line says when the
   agent works, waits for an answer, is done or failed (each once, never word by word).
 - The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
+- Locks (Settings → Locks, off as they come): files, folders and patterns closed to AI models. Every request
+  is compared with them right before it leaves, and their content is cut out, however it got into the chat;
+  tools and commands that name such a file are refused, and a second try asks the user. A model of the user's
+  own may read what they allow. `.aiignore` and the ignore files of other tools are read too, and only ever
+  add to the list. Settings → Experimental has a strict mode, in which the system itself refuses the files to
+  every program while a command runs. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+- A whole project can be closed: only models of the user's own work there, its network is shut but for the
+  addresses they list, a command that needs it asks each time, and a journal shows what was sent and refused.
+- Secrets by name (Settings → Locks → Secrets): a login, a password or a token is written down once, and a model
+  sees `[[SECRET:name]]` in its place, in files, output, pages and databases alike. The value goes back only when
+  a tool runs: silently into a file that already holds it, anywhere else after a question that names the secret
+  and where it goes, full access or not. A page shows how a file looks to the model, and corrects it.
+- Your own model in one press (the first-run setup, Settings → Model servers): the app picks an engine and a model
+  for this computer, tries the engine before the download, goes on with a download after a break, checks every
+  file by its SHA-256, asks the model for an answer and a tool call, and chooses it for new chats. What was brought
+  can be updated, taken back to the version before, moved or deleted there.
 - The links under the chats fold like a shade: dragged down by the bar on the line above them, they
   go one by one from the top into one “Menu” button that lists them (Settings goes last). A double
   click on the bar folds or unfolds them all, the arrow keys move it a row, and where it was left is
@@ -96,6 +112,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - At rest the window draws nothing: the logo on the first screen stops after a few rounds. Changes in
   a long list of chats draw one row, a large chat is written to the disk less often while it is
   answered, and the model server's figures are asked without reading the certificates every time.
+- “Hide secrets from the model” (Settings → Experimental) no longer writes the real value into the answer: the chat
+  keeps the placeholder, and the value goes in when a tool runs, by the same rules as a secret by name.
 - Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
   (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues
   are kept, some of them a little darker or lighter. The smallest buttons have at least 24 by 24 pixels to hit.
