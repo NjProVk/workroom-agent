@@ -148,9 +148,16 @@ window.PromptLibrary = (function promptLibrary() {
     /* Settings Save keeps an editor that is still open; false when something is typed in it and it is not complete. */
     function flush() {
       if (apply()) return true;
-      if (editing.name || editing.text) return false;
+      if (!editing.isNew || typed()) return false;
       editing = null;
       return true;
+    }
+    const typed = () => !!(editing.name || editing.text || editing.description);
+    /* Whether closing Settings would lose what is in the open editor. */
+    function unsaved() {
+      if (!editing) return false;
+      const row = editing.isNew ? null : find(editing.id, state.settingsDraft);
+      return row ? ["name", "description", "text", "icon"].some((key) => (editing[key] || "") !== (row[key] || "").trim()) || !!editing.home !== !!row.home : typed();
     }
 
     function upsert(row, changes) {
@@ -235,6 +242,6 @@ window.PromptLibrary = (function promptLibrary() {
       return true;
     }
 
-    return { library, active, home, menu, page, handle, flush, capture: readEditor, reset: () => { editing = null; } };
+    return { library, active, home, menu, page, handle, flush, unsaved, capture: readEditor, reset: () => { editing = null; } };
   } };
 })();

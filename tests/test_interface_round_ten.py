@@ -267,7 +267,7 @@ def test_settings_say_which_pages_act_at_once_and_their_search_fits(page):  # no
     page.locator('[data-action="settings"]').click()
     footer = page.locator('.settings-modal .settings-footer > span')
     expect(footer).to_have_text('')  # nothing on General waits for a message
-    page.locator('[data-action="settings-tab"][data-tab="webhooks"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="mcp"]').click()
     expect(footer).to_contain_text('сохраняется сразу. Поля и переключатели')
     page.locator('[data-action="settings-tab"][data-tab="locks"]').click()
     expect(footer).to_have_text('Здесь всё сохраняется сразу.')

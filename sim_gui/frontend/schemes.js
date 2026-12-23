@@ -36,7 +36,7 @@ window.SchemesPage = (function schemesPage() {
         zoomTo(event.key === "0" ? 1 : view.zoom * (["-", "_"].includes(event.key) ? 1 / 1.2 : 1.2));
         return;
       }
-      if (!["Delete", "Backspace"].includes(event.key) || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (!["Delete", "Backspace"].includes(event.key) || event.target.closest?.("input, textarea, select, .inline-select, .inline-select-menu, [contenteditable]")) return;
       if (["block", "link"].includes(view.selected.kind)) { event.preventDefault(); remove(); }
     }, true);
 

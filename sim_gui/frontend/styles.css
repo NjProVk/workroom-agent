@@ -3020,16 +3020,9 @@ body.settings-resizing {
 .model-menu small {
   padding: 4px 10px 6px;
 }
-/* A mistake under the field it is about. */
-.setting-field small.field-wrong {
+.setting-field small.refused {
   color: var(--danger);
   font-size: calc(11px * var(--text-scale, 1));
-}
-.setting-field:has(> .field-wrong) > small:not(.field-wrong) {
-  display: none;
-}
-.setting-field input[aria-invalid="true"] {
-  border-color: var(--danger);
 }
 .connection-check {
   display: flex;
@@ -4950,6 +4943,7 @@ textarea.tall.prose {
   line-height: calc(1.45 * var(--line-scale, 1));
 }
 [data-field-wrong],
+.setting-field input[aria-invalid="true"],
 :is(input, select, textarea)[data-field-wrong]:focus,
 .inline-select:has([data-field-wrong]) .inline-select-trigger {
   border-color: var(--danger) !important;

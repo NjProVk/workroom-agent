@@ -6,11 +6,9 @@ window.ChannelsPage = (function channelsPage() {
   "use strict";
   return { create(host) {
     const { rpc, t, escape, icon, toast, ask } = host;
-    const view = { data: null, loading: false, error: "", editing: null, result: {} };
+    const view = { data: null, loading: false, error: "", editing: null, before: "", result: {} };
 
     function section(indexing) {
-      // Drawn anew (Settings opened again, another page before): no half-made form from before.
-      if (!indexing && !document.getElementById("channels-root")) view.editing = null;
       if (!indexing && !view.data && !view.loading) setTimeout(load, 0);
       return `<h4 class="settings-subheading">${icon("bell")}${escape(t("channelsTitle"))}</h4>` +
         `<p class="settings-description">${escape(t("channelsDescription"))}</p><div id="channels-root" class="channels">${body()}</div>`;
@@ -107,9 +105,9 @@ window.ChannelsPage = (function channelsPage() {
       if (field.kind === "secret" || field.kind === "secret_textarea") {
         const placeholder = saved ? "•••••• " + t("channelSecretSaved") : field.placeholder;
         const input = field.kind === "secret"
-          ? `<input id="${id}" type="password" data-channel-secret="${escape(field.name)}" autocomplete="new-password" spellcheck="false" placeholder="${escape(placeholder)}">`
-          : `<textarea id="${id}" rows="3" data-channel-secret="${escape(field.name)}" spellcheck="false" placeholder="${escape(placeholder)}"></textarea>`;
-        const clear = saved ? `<label class="channel-check small"><input type="checkbox" data-channel-clear="${escape(field.name)}">${escape(t("channelSecretClear"))}</label>` : "";
+          ? `<input id="${id}" type="password" data-channel-secret="${escape(field.name)}" autocomplete="new-password" spellcheck="false" value="${escape(draft.typed?.[field.name] || "")}" placeholder="${escape(placeholder)}">`
+          : `<textarea id="${id}" rows="3" data-channel-secret="${escape(field.name)}" spellcheck="false" placeholder="${escape(placeholder)}">${escape(draft.typed?.[field.name] || "")}</textarea>`;
+        const clear = saved ? `<label class="channel-check small"><input type="checkbox" data-channel-clear="${escape(field.name)}"${draft.cleared?.includes(field.name) ? " checked" : ""}>${escape(t("channelSecretClear"))}</label>` : "";
         return `<div class="setting-field">${label}${input}${help}${clear}</div>`;
       }
       if (field.kind === "textarea")
@@ -140,6 +138,39 @@ window.ChannelsPage = (function channelsPage() {
       };
     }
 
+    /* The form's fields into what is edited: it is drawn anew when another page was looked at meanwhile. */
+    function capture() {
+      if (!view.editing || !document.querySelector("#channels-root [data-channel-name]")) return;
+      const { secrets, clear_secrets, ...row } = collect();
+      Object.assign(view.editing, row, { typed: secrets, cleared: clear_secrets });
+    }
+    const unsaved = () => !!view.editing && JSON.stringify(view.editing) !== view.before;
+    function edit(channel) {
+      view.editing = channel;
+      draw();
+      capture();
+      view.before = JSON.stringify(view.editing);
+    }
+    /* Keeps the open form; false when it cannot be kept yet, and why is said in it. */
+    async function save() {
+      capture();
+      const { id, kind, name, enabled, background_only, events, config, typed, cleared } = view.editing;
+      try {
+        view.data = await rpc("channel_save", { id, kind, name, enabled, background_only, events, config, secrets: typed || {}, clear_secrets: cleared || [] });
+        view.editing = null;
+      } catch (error) {
+        const result = document.getElementById("channel-form-result");
+        if (result) {
+          result.className = "connection-result error";
+          result.textContent = error.message;
+          result.scrollIntoView({ block: "nearest" });
+        }
+        return false;
+      }
+      draw();
+      return true;
+    }
+
     /* The service chosen for a new channel: its own fields, the name and events kept. */
     function changed(target) {
       if (!target.matches("[data-channel-kind]") || !view.editing) return false;
@@ -155,27 +186,19 @@ window.ChannelsPage = (function channelsPage() {
       if (!action.startsWith("channel")) return false;
       switch (action) {
         case "channel-add":
-          view.editing = fresh(view.data.kinds[0].kind);
-          break;
+          edit(fresh(view.data.kinds[0].kind));
+          return true;
         case "channel-edit": {
           const row = view.data.channels.find((item) => item.id === data.id);
-          if (row) view.editing = JSON.parse(JSON.stringify(row));
-          break;
+          if (row) edit(JSON.parse(JSON.stringify(row)));
+          return true;
         }
         case "channel-cancel":
           view.editing = null;
           break;
-        case "channel-save": {
-          const result = document.getElementById("channel-form-result");
-          try {
-            view.data = await rpc("channel_save", collect());
-            view.editing = null;
-          } catch (error) {
-            if (result) { result.className = "connection-result error"; result.textContent = error.message; }
-            return true;
-          }
-          break;
-        }
+        case "channel-save":
+          await save();
+          return true;
         case "channel-delete": {
           const row = view.data.channels.find((item) => item.id === data.id);
           if (!row || !await ask({ title: t("channelDeleteConfirm").replace("{name}", row.name), yes: t("channelDelete") })) return true;
@@ -208,6 +231,6 @@ window.ChannelsPage = (function channelsPage() {
       return true;
     }
 
-    return { section, handle, changed, reload: load };
+    return { section, handle, changed, reload: load, capture, unsaved, flush: async () => !unsaved() || save(), reset: () => { view.editing = null; } };
   } };
 })();

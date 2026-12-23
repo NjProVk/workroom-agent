@@ -67,7 +67,8 @@ window.OwnCommands = (function ownCommands() {
       const field = $("#command-name"), note = $("#command-name-error");
       if (!field || !note) return;
       note.textContent = problem ? t(problem) : "";
-      field.toggleAttribute("aria-invalid", !!problem);
+      if (problem) field.setAttribute("aria-invalid", "true");
+      else field.removeAttribute("aria-invalid");
     }
     document.addEventListener("input", (event) => {
       if (event.target.id !== "command-name" || !editing || !state.settingsDraft) return;
@@ -105,9 +106,16 @@ window.OwnCommands = (function ownCommands() {
     /* Settings Save keeps an editor that is still open; false when something is typed in it and it is not complete. */
     function flush() {
       if (apply()) return true;
-      if (editing.name || editing.text) return false;
+      if (editing.index >= 0 || typed()) return false;
       editing = null;
       return true;
+    }
+    const typed = () => !!(editing.name || editing.text || editing.description);
+    /* Whether closing Settings would lose what is in the open editor. */
+    function unsaved() {
+      if (!editing) return false;
+      const row = list(state.settingsDraft)[editing.index];
+      return row ? ["name", "action", "description", "text"].some((key) => (editing[key] || "") !== (row[key] || "")) : typed();
     }
 
     function handle(action, data) {
@@ -150,6 +158,6 @@ window.OwnCommands = (function ownCommands() {
       return true;
     }
 
-    return { find, picker, page, handle, flush, capture: read, reset: () => { editing = null; } };
+    return { find, picker, page, handle, flush, unsaved, capture: read, reset: () => { editing = null; } };
   } };
 })();

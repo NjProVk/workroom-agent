@@ -118,6 +118,7 @@ window.ModelServers = (function modelServers() {
     const $ = (selector) => document.querySelector(selector);
     const view = { servers: [], gpu: [], loaded: false };
     let editing = null; // the profile in the editor: a copy, kept with Done
+    let touched = false; // something in it was changed by the user
     let shown = null; // { id, text }: a server's output under its card
     let looked = ""; // the model beside which no vision file was found
     const open = () => state.settingsDraft && state.settingsTab === "servers";
@@ -471,6 +472,7 @@ window.ModelServers = (function modelServers() {
     /* Another engine chosen in the editor: its fields and its first preset, and its usual address. */
     document.addEventListener("change", (event) => {
       if (!editing || !$("#server-editor")) return;
+      if (event.target.closest("#server-editor")) touched = true;
       if (event.target.id === "server-engine") {
         const before = editing.engine;
         read();
@@ -500,6 +502,7 @@ window.ModelServers = (function modelServers() {
     });
     /* A field typed in: the command under the fields follows, without the page being drawn anew. */
     document.addEventListener("input", (event) => {
+      if (editing && event.target.closest?.("#server-editor")) touched = true;
       if (!editing || !event.target.dataset?.serverField || byHand(editing)) return;
       read();
       const box = $("#server-preview");
@@ -526,9 +529,50 @@ window.ModelServers = (function modelServers() {
       }
     }
 
+    const act = async (method, args) => update(await rpc(method, args));
+    /* Keeps the profile in the editor; false when it cannot be kept yet, and what is wrong is said there. */
+    async function keep() {
+      read();
+      const problem = !editing.command ? "launchNeedsCommand" : !/^https?:\/\/\S+/.test(editing.url) ? "launchNeedsUrl" : "";
+      if (problem) {
+        const note = $("#server-error");
+        if (note) {
+          note.textContent = t(problem);
+          note.scrollIntoView({ block: "nearest" });
+        }
+        return false;
+      }
+      // Said once: a server that needs no model (one that picks it by itself) is kept at the second press.
+      const model = editing.fields.model || editing.fields.catalog || (editing.fields.family && editing.fields.build);
+      if (!byHand(editing) && kindOf(editing).model === "file" && !model && !editing.warned) {
+        const field = $("#server-field-model");
+        if (field) {
+          editing.warned = true;
+          FieldWrong.show(field, t("launchNeedsModel").replace("{done}", t("promptDone")));
+        }
+        return false;
+      }
+      const { state: _state, since: _since, code: _code, pid: _pid, engine_name: _name, warning: _warning, more: _more, warned: _warned, ...profile } = editing;
+      const kept = await rpc("server_save", { profile });
+      editing = null;
+      touched = false;
+      update(kept);
+      return true;
+    }
+    async function flush() {
+      if (!editing || !touched) return true;
+      try {
+        return await keep();
+      } catch (error) {
+        toast(error.message, true);
+        return false;
+      }
+    }
+
     async function handle(action, data) {
       if (!action.startsWith("server-") || !open()) return false;
-      const act = async (method, args) => update(await rpc(method, args));
+      if (["server-new", "server-edit", "server-cancel"].includes(action)) touched = false;
+      else if (["server-preset", "server-context", "server-browse", "server-folder", "server-program", "server-vision"].includes(action)) touched = true;
       try {
         switch (action) {
           case "server-new":
@@ -607,25 +651,9 @@ window.ModelServers = (function modelServers() {
             await findVision();
             rebuild();
             break;
-          case "server-done": {
-            read();
-            const problem = !editing.command ? "launchNeedsCommand" : !/^https?:\/\/\S+/.test(editing.url) ? "launchNeedsUrl" : "";
-            if (problem) {
-              $("#server-error").textContent = t(problem);
-              return true;
-            }
-            // Said once: a server that needs no model (one that picks it by itself) is kept at the second press.
-            const model = editing.fields.model || editing.fields.catalog || (editing.fields.family && editing.fields.build);
-            if (!byHand(editing) && kindOf(editing).model === "file" && !model && !editing.warned) {
-              editing.warned = true;
-              FieldNote.wrong($("#server-field-model"), t("launchNeedsModel").replace("{done}", t("promptDone")));
-              return true;
-            }
-            const { state: _state, since: _since, code: _code, pid: _pid, engine_name: _name, warning: _warning, more: _more, warned: _warned, ...profile } = editing;
-            await act("server_save", { profile });
-            editing = null;
+          case "server-done":
+            if (!await keep()) return true;
             break;
-          }
           case "server-delete":
             if (!await ask({ title: t("serverDeleteConfirm").replace("{name}", data.name || ""), yes: t("promptDelete") })) break;
             if (shown && shown.id === data.id) shown = null;
@@ -661,8 +689,8 @@ window.ModelServers = (function modelServers() {
       return true;
     }
 
-    return { page, handle, update, capture: read, reset: () => {
-      editing = null; shown = null; looked = ""; view.loaded = false;
+    return { page, handle, update, capture: read, flush, unsaved: () => !!editing && touched, reset: () => {
+      editing = null; touched = false; shown = null; looked = ""; view.loaded = false;
       own.reset();
       Object.assign(found, { key: "", data: null, picked: "", strata: null, loading: false });
     } };

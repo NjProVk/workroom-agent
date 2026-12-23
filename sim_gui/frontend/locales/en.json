@@ -75,6 +75,7 @@
   "modelFieldHelp": "Press the field and the app shows this server's models. You can type a name too.",
   "modelsShow": "Show models",
   "modelsAsking": "Asking the server…",
+  "modelsKeyElsewhere": "The key was typed for another address. If it fits this one too, press “Show models”.",
   "modelsNone": "The server named no models. Type the name.",
   "modelsMore": "{shown} of {count} shown. Start typing a name.",
   "modelSearch": "Find or enter a model…",
