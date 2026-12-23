@@ -107,7 +107,7 @@ def test_from_the_form_to_the_first_message(world, site):
     settled(world)
     assert lines(world, row) == ["start", "event"] and state["unseen"] == 1
     said = next(event for event in world.told if event["type"] == "watch_told")["payload"]
-    assert said["name"] == "Coin" and said["text"] == "92000 → 89000"
+    assert said["name"] == "Coin" and said["text"] == "92,000 → 89,000"
     detail = ask(world, action="open", id=row["id"])
     assert detail["watchers"][0]["state"]["unseen"] == 0 and detail["journal"][-1]["to"] == "89000"
     # All of it is there after a restart.
@@ -255,7 +255,7 @@ def test_if_it_was_not_seen_another_channel_hears_of_it(world, site, channel):
     state["next"] = time.time() + 9999
     world.hub.tick(time.time() + 16 * 60)
     settled(world)
-    assert len(messages(site)) == 1 and "92000 → 80000" in messages(site)[0]
+    assert len(messages(site)) == 1 and "92,000 → 80,000" in messages(site)[0]
     # Seen in time: nobody else is told.
     see(world, row, price(99000))
     see(world, row, price(70000))
@@ -277,7 +277,7 @@ def test_quiet_hours_keep_the_messages_for_the_morning(world, site, channel):
     state["next"] = time.time() + 99999
     world.hub.tick(time.time() + 32 * 60)
     settled(world)
-    assert len(messages(site)) == 1 and "92000 → 80000" in messages(site)[0] and "99000 → 70000" in messages(site)[0]
+    assert len(messages(site)) == 1 and "92,000 → 80,000" in messages(site)[0] and "99,000 → 70,000" in messages(site)[0]
     assert lines(world, row)[-1] == "morning" and not state["held"]
 
 

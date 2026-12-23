@@ -43,8 +43,10 @@ def watch_tool(tools, StructuredTool):
 
     def allowed(arguments, words) -> str:
         """"" once the call may go on: the rules and the mode of the chat, and the user's yes where they ask for one."""
-        from agent_sim.core.permissions import check_tool_permission
-        decision = check_tool_permission("watch", arguments, read_only=False)
+        from agent_sim.core.permissions import check_tool_permission, get_permission_context, isolated_permissions
+        # The runtime has let this call in as one that only reads: that is no yes to setting anything up.
+        with isolated_permissions(get_permission_context()):
+            decision = check_tool_permission("watch", arguments, read_only=False)
         if decision.behavior == "deny":
             return f"Error: {decision.reason}"
         if decision.behavior == "ask":
