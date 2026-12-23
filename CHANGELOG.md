@@ -183,6 +183,14 @@ All notable changes to Workroom Agent are listed here. The format follows
   of the project's settings files, and says when no project is open instead of finding nothing.
 - A hook whose rule cannot be read says so, and a hook's command no longer gets the app's own keys in its environment.
 - A bookmark is listed in plain words, without the marks of Markdown. A low window keeps several chats in sight.
+- The tabs of the browser, the changes and the console above the chat stay until they are closed: in every chat and
+  after the app is started again. The browser's tab used to be gone after another chat was looked at.
+- A window for choosing a file may stay open as long as it takes, and long work (skills from GitHub, trying a hook) is
+  waited for. What was chosen after half a minute used to be thrown away.
+- A hook past its time is stopped together with what it started; the program went on and held the agent's turn. A
+  script chosen for a hook is written with its whole path, so another project's file of that name is never run.
+- Rules and hooks for a tool of an MCP server name it by the server (`mcp__server__tool`) and hold whatever other
+  servers call theirs.
 - The turn's timeline showed the reading of the prompt too short with OpenRouter: the server's signs of life were taken for
   the beginning of the answer.
 - The card of the changed files kept its words in a narrow column, with the button over them, beside a second

@@ -1,7 +1,8 @@
 """The user's own scripts around the agent's tool calls (Settings -> Hooks, off by default).
 
 A hook is a command the app runs before ("pre_tool_use") or after ("post_tool_use") each tool
-call whose name matches its pattern. It gets the call as JSON on its standard input:
+call whose name matches its pattern; a tool of an MCP server is also known as mcp__<server>__<tool>.
+It gets the call as JSON on its standard input:
 
     {"event": "pre_tool_use", "tool": "write_file", "args": {...}, "result": "...", "project": "...", "agent": "main"}
 
@@ -29,6 +30,8 @@ import subprocess
 import time
 
 from agent_sim.core.child_env import without_secrets
+from agent_sim.core.tool_control import stop_process_tree
+from agent_sim.core.tool_meta import names_of
 
 LIMIT = 20000  # characters of a tool's result a hook gets
 
@@ -49,7 +52,8 @@ class UserHooks:
             self.rows.append({**row, "pattern": pattern})
 
     def matching(self, event, name):
-        return [row for row in self.rows if row.get("event") == event and (not row["pattern"].pattern or row["pattern"].fullmatch(name))]
+        names = names_of(name)
+        return [row for row in self.rows if row.get("event") == event and (not row["pattern"].pattern or any(map(row["pattern"].fullmatch, names)))]
 
     @staticmethod
     def later(work):
@@ -64,16 +68,29 @@ class UserHooks:
         """(exit code, stdout, stderr); None for the code when it could not run or took too long."""
         environment = {**without_secrets(os.environ), "AGENT_SIM_EVENT": payload["event"], "AGENT_SIM_TOOL": payload["tool"],
                        "AGENT_SIM_PROJECT": self.project}
+        limit = int(row.get("timeout") or 30)
         try:
-            done = subprocess.run(row["command"], shell=True, cwd=self.project if os.path.isdir(self.project) else None,
-                                  input=json.dumps(payload, ensure_ascii=False, default=str), capture_output=True,
-                                  text=True, encoding="utf-8", errors="replace", timeout=int(row.get("timeout") or 30),
-                                  env=environment, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-        except subprocess.TimeoutExpired:
-            return None, "", f"ran longer than {row.get('timeout')} s"
+            process = subprocess.Popen(row["command"], shell=True, cwd=self.project if os.path.isdir(self.project) else None,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                       errors="replace", env=environment, start_new_session=os.name != "nt",
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except OSError as exc:
             return None, "", str(exc)
-        return done.returncode, done.stdout.strip(), done.stderr.strip()
+        try:
+            out, err = process.communicate(json.dumps(payload, ensure_ascii=False, default=str), timeout=limit)
+        except subprocess.TimeoutExpired:
+            # The shell and what it started: a program left running would hold the call, and the turn with it, to its end.
+            try:
+                stop_process_tree(process)
+            except (RuntimeError, OSError, subprocess.SubprocessError):
+                pass
+            for pipe in (process.stdin, process.stdout, process.stderr):
+                try:
+                    pipe.close()
+                except (OSError, ValueError):
+                    pass
+            return None, "", f"ran longer than {limit} s"
+        return process.returncode, out.strip(), err.strip()
 
     def tell(self, row, problem):
         self.worker.event("notice", {"key": "hookFailed", "detail": f"{row['command'][:120]}: {problem[:300]}"})

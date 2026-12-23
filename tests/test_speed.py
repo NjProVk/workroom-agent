@@ -190,6 +190,36 @@ def test_the_page_joins_the_running_turn_to_the_others(page):  # noqa: F811
     assert json.loads(body.inner_text())[1] == times + 1
 
 
+def test_a_window_of_the_systems_may_stay_open_as_long_as_it_takes(tmp_path, monkeypatch):
+    """The page gives a request thirty seconds, and a file chosen after them was thrown away."""
+    from PySide6.QtWidgets import QFileDialog
+    _app, bridge, session = bridge_with_chat(tmp_path)
+    told = []
+    bridge.changed.connect(lambda raw: told.append(json.loads(raw)))
+    bridge.response.connect(lambda raw: told.append(json.loads(raw)))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(tmp_path / "check.py"), ""))
+    try:
+        bridge.request(json.dumps({"id": "77", "method": "project_file", "args": {"id": session["id"], "title": "A script"}}))
+        kinds = [row.get("type") or row.get("id") for row in told if row.get("type") == "under_way" or row.get("id") == "77"]
+        assert kinds == ["under_way", "77"] and told[-1]["result"]["path"].endswith("check.py")
+        assert next(row for row in told if row.get("type") == "under_way")["payload"] == {"id": "77"}
+    finally:
+        bridge.close()
+
+
+def test_the_page_waits_for_a_request_that_is_under_way(page):  # noqa: F811
+    page.clock.install()
+    page.evaluate("""() => { window.__fixtureReply = (method) => (method === 'project_file' || method === 'hook_try' ? { delay: 90000 } : null);
+      const f = window.__fixture; f.settings.hooks = [{ id: 'h1', event: 'pre_tool_use', match: '', command: 'x', timeout: 30, enabled: true }]; f.send('settings', f.settings); }""")
+    page.locator('[data-action="settings"]').first.click()
+    page.clock.run_for(500)
+    page.locator('[data-action="settings-tab"][data-tab="hooks"]').click()
+    page.locator('[data-action="hook-file"]').click()
+    page.evaluate("window.__fixture.send('under_way', { id: window.__fixture.lastId })")
+    page.clock.run_for(91_000)
+    expect(page.locator('#hook-0-command')).to_have_value(re.compile("check.py"))
+
+
 def test_the_list_of_changed_files_goes_once_not_with_every_piece(tmp_path):
     _app, bridge, session = bridge_with_chat(tmp_path)
     sent = counted(bridge)

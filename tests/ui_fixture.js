@@ -318,6 +318,7 @@
     request(raw) {
       const { id, method, args } = JSON.parse(raw);
       window.__fixture.calls.push({ method, args });
+      window.__fixture.lastId = id;
       // Requests a test has the app's own code answer (tests/test_programs_page.py).
       if ((window.fixtureAnswers || []).includes(method)) {
         window.fixtureAnswer(method, JSON.stringify(args || {})).then((told) =>
@@ -1233,6 +1234,10 @@
         }
         case "secrets_files":
           result = [".env", "deploy/config.yml"];
+          break;
+        case "layout":
+          result = { ...JSON.parse(sessionStorage.getItem("fixtureLayout") || "{}"), [args.key]: args.value };
+          sessionStorage.setItem("fixtureLayout", JSON.stringify(result));
           break;
         case "project_file":
           result = window.__fixture.projectFile === undefined ? { path: "F:/work/atlas/tools/check.py", inside: "tools/check.py" } : window.__fixture.projectFile;

@@ -149,16 +149,11 @@ def _split_rule(rule: str) -> tuple[str, str | None]:
 
 
 def _name_matches(pattern: str, name: str) -> bool:
-    from agent_sim.core.tool_meta import get_tool_meta
+    from agent_sim.core.tool_meta import names_of
 
-    meta = get_tool_meta(name)
-    names = [name]
-    if meta.is_mcp and meta.server:
-        original = name.removeprefix(meta.server + "__")
-        names.append(f"mcp__{meta.server}__{original}")
     return any(fnmatchcase(candidate, pattern) or
                (pattern.startswith("mcp__") and candidate.startswith(pattern + "__"))
-               for candidate in names)
+               for candidate in names_of(name))
 
 
 def _patch_paths(patch: str) -> list[str]:

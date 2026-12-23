@@ -54,6 +54,40 @@ def test_the_browser_tab_keeps_to_the_side_chosen(page):  # noqa: F811
     expect(page.locator('#tabs-left [data-action="browser-tab"]')).to_be_visible()
 
 
+def test_the_browser_tab_stays_until_it_is_closed(page):  # noqa: F811
+    """The agent closed its browser, or another chat was looked at meanwhile, and the tab had to be brought back by hand."""
+    open_chat(page)
+    open_browser_tab(page)
+    tab = page.locator('[data-action="browser-tab"]')
+    # The agent ends its turn and closes the browser: an empty tab, but a tab.
+    page.evaluate("() => { window.__fixture.browserStarted = false; window.__fixture.session.status = 'completed'; window.__fixture.emit(); }")
+    expect(page.locator('#browser-tab-content .browser-empty')).to_be_visible()
+    expect(tab).to_have_count(1)
+    # Another chat, a new one and back: it opens on the conversation, and the tab is at its place.
+    page.evaluate("""() => { const f = window.__fixture; f.sessions.push({ ...f.sessions[0], id: 'other', title: 'Another chat' }); f.send('session_summary', f.sessions.at(-1)); }""")
+    page.locator('[data-action="session"][data-id="other"]').click()
+    expect(page.locator('#session-title')).to_contain_text('Another')
+    expect(tab).to_have_count(1)
+    expect(page.locator('#browser-tab-content')).to_be_hidden()
+    page.locator('[data-action="new"]').first.click()
+    open_chat(page)
+    expect(tab).to_have_count(1)
+    tab.click()
+    expect(page.locator('#browser-tab-content')).to_be_visible()
+    # After a restart too.
+    page.reload()
+    page.wait_for_function("window.agentSimReady === true")
+    open_chat(page)
+    expect(tab).to_have_count(1)
+    # Closed by the user, it is gone for good.
+    page.locator('[data-action="browser-tab-close"]').click()
+    expect(tab).to_have_count(0)
+    page.reload()
+    page.wait_for_function("window.agentSimReady === true")
+    open_chat(page)
+    expect(tab).to_have_count(0)
+
+
 def test_a_subagent_tab_is_pinned_with_a_right_click(page):  # noqa: F811
     open_chat(page)
     add_subagents(page, "reviewer", "tests", "docs")

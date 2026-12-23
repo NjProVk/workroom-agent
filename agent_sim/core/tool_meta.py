@@ -21,6 +21,7 @@ class ToolMeta:
     enabled: bool = True
     is_mcp: bool = False
     server: str = ""
+    original: str = ""  # an MCP tool's own name: the published one may have the server's before it
     # An MCP tool's openWorldHint: whether it reaches anything outside (true unless the server says not).
     open_world: bool = True
     requires_user_interaction: bool = False
@@ -62,6 +63,15 @@ for _name in ("enter_plan_mode", "exit_plan_mode"):
 BUILTIN_TOOL_META = dict(TOOL_META)
 
 
+def names_of(name: str) -> list[str]:
+    """What a rule may call this tool: its published name and, for an MCP tool, mcp__<server>__<tool>, which stays the
+    same whether or not another server has a tool of that name."""
+    meta = get_tool_meta(name)
+    if not (meta.is_mcp and meta.server):
+        return [name]
+    return [name, f"mcp__{meta.server}__{meta.original or name.removeprefix(meta.server + '__')}"]
+
+
 def get_tool_meta(name: str) -> ToolMeta:
     if name in TOOL_META:
         return TOOL_META[name]
@@ -93,7 +103,7 @@ def register_tool(tool: Any, *, is_mcp: bool = False, server: str = "",
         destructive = hints.get("destructiveHint") is True
         # Contradictory server annotations must never grant read-only privileges.
         readonly = hints.get("readOnlyHint") is True and not destructive
-        define(name, is_mcp=True, server=server, read_only=readonly, destructive=destructive,
+        define(name, is_mcp=True, server=server, original=str(metadata.get("mcp_tool") or ""), read_only=readonly, destructive=destructive,
                open_world=hints.get("openWorldHint") is not False,
                concurrency_safe=readonly and not destructive,
                always_load=name == "ask_user", requires_user_interaction=name == "ask_user",

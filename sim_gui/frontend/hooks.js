@@ -3,7 +3,9 @@
    as the engine reads it (sim_gui/engine/user_hooks.py), so a pattern of one's own stays possible. */
 window.HooksPage = (function hooksPage() {
   "use strict";
-  const PLAIN = /^[\w-]+(\|[\w-]+)*$/;
+  // Names alone, one or several: what stands in a name and means something in a pattern has a backslash.
+  const PLAIN = /^(?:[\w-]|\\[^\w\s])+(?:\|(?:[\w-]|\\[^\w\s])+)*$/;
+  const literal = (name) => name.replace(/[^\w-]/g, "\\$&");
   // Ready ones, all of them after a file was changed.
   const READY = [["hookReadyFormat", "ruff format ."], ["hookReadyLint", "ruff check . 1>&2 || exit 2"], ["hookReadyTests", "python -m pytest -q 1>&2 || exit 2"]];
   const STARTS = { py: "python", js: "node", mjs: "node", ps1: "powershell -NoProfile -ExecutionPolicy Bypass -File", sh: "bash" };
@@ -12,7 +14,7 @@ window.HooksPage = (function hooksPage() {
     const { state, rpc, t, escape, icon, toast, toggle, offNote, redraw, projectArgs } = host;
     const looks = new Map(); // what is open on the page, by the hook's id
     const rows = () => (state.settingsDraft.hooks ||= []);
-    const chosen = (row) => (row.match && PLAIN.test(row.match) ? row.match.split("|") : []);
+    const chosen = (row) => (row.match && PLAIN.test(row.match) ? row.match.split("|").map((name) => name.replace(/\\(.)/g, "$1")) : []);
     function look(row) {
       if (!looks.has(row.id)) looks.set(row.id, { open: false, rule: !!row.match && !PLAIN.test(row.match), tried: null, busy: false });
       return looks.get(row.id);
@@ -21,6 +23,11 @@ window.HooksPage = (function hooksPage() {
     // The tools there are ----------------------------------------------------------------------------
     const groups = () => ToolList.groups(state, t);
     const known = () => groups().flatMap((group) => group.tools.map((tool) => tool.name));
+    // A server's tool by its own name, the server beside it.
+    function named(name) {
+      const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(name) || [];
+      return tool ? `<code>${escape(tool)}</code><small>${escape(server)}</small>` : `<code>${escape(name)}</code>`;
+    }
     /* The known tools a pattern fits, or null when it cannot be read. */
     function fits(pattern) {
       try {
@@ -65,7 +72,7 @@ window.HooksPage = (function hooksPage() {
     }
     function chips(row, index) {
       const mine = chosen(row), names = new Set(known()), at = `data-index="${index}"`;
-      return (mine.length ? mine.map((name) => `<span class="hook-chip${names.size && !names.has(name) ? " gone" : ""}"${names.size && !names.has(name) ? ` title="${escape(t("hookToolGone"))}"` : ""}><code>${escape(name)}</code>` +
+      return (mine.length ? mine.map((name) => `<span class="hook-chip${names.size && !names.has(name) ? " gone" : ""}"${names.size && !names.has(name) ? ` title="${escape(t("hookToolGone"))}"` : ""}>${named(name)}` +
         `<button type="button" data-action="hook-drop" ${at} data-name="${escape(name)}" title="${escape(t("hookToolDrop"))}" aria-label="${escape(`${t("hookToolDrop")}: ${name}`)}">${icon("close")}</button></span>`).join("")
         : `<span class="hook-any">${escape(t("hookAnyTool"))}</span>`) +
         `<button class="btn" data-action="hook-pick" ${at} aria-expanded="${look(row).open}">${icon(look(row).open ? "check" : "plus")}${escape(t(look(row).open ? "hookPickDone" : "hookPick"))}</button>`;
@@ -75,7 +82,7 @@ window.HooksPage = (function hooksPage() {
       if (!all.length)
         return `<div class="hook-picker"><p class="settings-description">${escape(t("toolsEmptyHelp"))}</p><button class="btn" data-action="tools-refresh"${state.catalog.probing ? " disabled" : ""}>${state.catalog.probing ? '<span class="spinner"></span>' : icon("refresh")}${escape(t("toolsRefresh"))}</button></div>`;
       const line = (tool) => `<label data-name="${escape(`${tool.name} ${tool.description || ""}`.toLowerCase())}" title="${escape(tool.description || "")}"><input type="checkbox" data-tool-hook="tool" ${at} data-name-of="${escape(tool.name)}"${mine.has(tool.name) ? " checked" : ""}>` +
-        `<span><code>${escape(tool.name)}</code><small>${escape((tool.description || "").split(/\n|(?<=\.)\s/)[0])}</small></span></label>`;
+        `<span><code>${escape(tool.plain || tool.name)}</code><small>${escape((tool.description || "").split(/\n|(?<=\.)\s/)[0])}</small></span></label>`;
       return `<div class="hook-picker"><div class="hook-find"><input class="search-input" data-tool-hook="find" ${at} placeholder="${escape(t("toolSearch"))}" aria-label="${escape(t("toolSearch"))}" autocomplete="off">` +
         `<button class="link-button" data-action="hook-rule" ${at}>${escape(t("hookByRule"))}</button></div><div class="hook-tools">` +
         all.map((group) => `<fieldset><legend>${group.server ? icon("plug") : ""}${escape(group.title)}</legend><div>${group.tools.map(line).join("")}</div></fieldset>`).join("") + `</div></div>`;
@@ -111,7 +118,7 @@ window.HooksPage = (function hooksPage() {
     }
     function choose(row, index, name, on) {
       const mine = chosen(row).filter((one) => one !== name);
-      row.match = (on ? [...mine, name] : mine).join("|");
+      row.match = (on ? [...mine, name] : mine).map(literal).join("|");
       const box = root().querySelector(`[data-hook-row="${index}"]`);
       box.querySelector(".hook-chips").innerHTML = chips(row, index);
       const tick = [...box.querySelectorAll("[data-name-of]")].find((one) => one.dataset.nameOf === name);
@@ -165,20 +172,30 @@ window.HooksPage = (function hooksPage() {
         case "hook-drop":
           choose(row, index, data.name, false);
           return true;
-        case "hook-rule":
+        case "hook-rule": {
+          capture();
+          // Back to the list: the tools the pattern fits stay chosen. One that fits none of them stays as it is:
+          // an empty choice would mean every tool.
+          const pattern = look(row).rule && row.match && !PLAIN.test(row.match), found = pattern ? fits(row.match) : null;
+          if (pattern && !found?.length) {
+            toast(t(found ? "hookRuleNone" : "hookRuleBad"), true);
+            return true;
+          }
           again(() => {
             const mine = look(row);
+            if (found) row.match = found.map(literal).join("|");
             mine.rule = !mine.rule;
-            // Back to the list: the tools the pattern fitted stay chosen.
-            if (!mine.rule && row.match && !PLAIN.test(row.match)) row.match = (fits(row.match) || []).join("|");
             mine.open = !mine.rule;
           });
           return true;
+        }
         case "hook-file": {
           const picked = await rpc("project_file", { ...projectArgs(), title: t("hookFileTitle") });
           if (!picked) return true;
-          const path = picked.inside || picked.path, start = STARTS[path.split(".").pop().toLowerCase()];
-          again(() => { row.command = `${start ? start + " " : ""}${/\s/.test(path) ? `"${path}"` : path}`; });
+          // The whole path: a hook is for every project, and another one may have a file of its own there.
+          const windows = /^(?:[a-z]:|\\\\|\/\/)/i.test(picked.path), start = STARTS[picked.path.split(".").pop().toLowerCase()];
+          const path = windows ? `"${picked.path.replaceAll("/", "\\")}"` : `'${picked.path.replaceAll("'", "'\\''")}'`;
+          again(() => { row.command = `${start ? start + " " : ""}${path}`; });
           return true;
         }
         case "hook-try": {
@@ -190,7 +207,7 @@ window.HooksPage = (function hooksPage() {
           }
           again(() => Object.assign(mine, { busy: true, tried: null }));
           try {
-            mine.tried = await rpc("hook_try", { ...projectArgs(), row: { event: row.event, command: row.command, timeout: row.timeout }, tool: chosen(row)[0] || fits(row.match || ".*")?.[0] || "" });
+            mine.tried = await rpc("hook_try", { ...projectArgs(), row: { event: row.event, command: row.command, timeout: row.timeout }, tool: (chosen(row)[0] || fits(row.match || ".*")?.[0] || "").replace(/^mcp__.+?__/, "") });
           } catch (error) {
             toast(error.message, true);
           }
@@ -205,6 +222,6 @@ window.HooksPage = (function hooksPage() {
       }
       return false;
     }
-    return { page, capture, typed, changed, handle };
+    return { page, capture, typed, changed, handle, reset: () => looks.clear() };
   } };
 })();

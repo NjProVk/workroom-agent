@@ -144,7 +144,7 @@
           "finding_evidence_add",
         ].includes(method)
           ? 900000
-          : method === "external_test" ? 120000 : 30000,
+          : method === "external_test" ? 120000 : 30000, // more when the app says that it is under way
       );
       pending.set(id, { resolve, reject, timeout });
       desktop.request(JSON.stringify({ id, method, args }));
@@ -1485,7 +1485,8 @@
     state.surfaceBrowser = false;
     state.surfaceChanges = false;
     state.surfaceExtension = null;
-    state.terminalTab = state.surfaceTerminal = true;
+    keepTab("terminal", true);
+    state.surfaceTerminal = true;
     renderConversation();
   }
   /* The console's key (Ctrl+`): open it, or back to the chat when it is in front. */
@@ -1553,11 +1554,19 @@
     error: (exc) => toast(exc.message || String(exc), true),
     shared: browserDriver,
   };
+  /* A tab of the browser, the changes or the console stays where it was opened until the user closes it: in every chat,
+     whatever the agent does with its browser meanwhile, and after the app is started again. */
+  function keepTab(name, open) {
+    state[name + "Tab"] = open;
+    if (!!state.layout?.tabs?.[name] === open) return;
+    state.layout = { ...state.layout, tabs: { ...state.layout?.tabs, [name]: open } };
+    rpc("layout", { key: "tabs", value: state.layout.tabs }).catch(() => {});
+  }
   const browserPanel = BrowserPanel.create({ ...browserOptions, openPage: () => openBrowserTab() });
   // The same browser at the size of the conversation, in a tab beside Code and the subagents.
   const browserPage = BrowserPanel.create({ ...browserOptions, page: true });
   function openBrowserTab() {
-    state.browserTab = true;
+    keepTab("browser", true);
     state.surfaceAgent = null;
     state.surfaceBrowser = true;
     state.surfaceChanges = state.surfaceTerminal = false;
@@ -1570,7 +1579,8 @@
   function openChangesTab(path = null, scope = null) {
     if (!state.current) return;
     if (scope && scope !== state.changesPage.scope) state.changesPage = { scope: scope === "git" ? "git" : "session", path: null };
-    state.changesTab = state.surfaceChanges = true;
+    keepTab("changes", true);
+    state.surfaceChanges = true;
     state.surfaceAgent = null;
     state.surfaceBrowser = state.surfaceTerminal = false;
     state.surfaceExtension = null;
@@ -2366,10 +2376,8 @@
     const listed = state.sessions.find((row) => row.id === identifier);
     if (listed) listed.unread = false; // seen now
     state.surfaceAgent = null;
-    // Each chat has its own browser: its tab belongs to the chat that opened it.
-    state.browserTab = state.surfaceBrowser = false;
-    // The changes tab stays for the next chat, which opens on its conversation; so does the console's.
-    state.surfaceChanges = state.surfaceTerminal = false;
+    // The tabs of the browser, the changes and the console stay for the next chat, which opens on its conversation.
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
     terminalPage.unmount();
     state.closedAgents = new Set();
     state.current = session;
@@ -2473,8 +2481,7 @@
     if (state.current || loading) rpc("show_session", { id: null }).catch(() => {});
     state.current = null;
     state.surfaceAgent = null;
-    state.browserTab = state.surfaceBrowser = false;
-    state.surfaceChanges = state.surfaceTerminal = false;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
     state.closedAgents = new Set();
     state.archive = false;
     state.model = state.settings.model || "";
@@ -4387,6 +4394,7 @@
     programsPage.reset();
     devicesPage.reset();
     controls.resetForms();
+    hooksPage.reset();
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
@@ -5658,7 +5666,8 @@
           openBrowserTab();
           break;
         case "browser-tab-close":
-          state.browserTab = state.surfaceBrowser = false;
+          keepTab("browser", false);
+          state.surfaceBrowser = false;
           closePopover();
           renderConversation();
           break;
@@ -5671,7 +5680,8 @@
           break;
         case "terminal-tab-close":
           terminalPage.unmount();
-          state.terminalTab = state.surfaceTerminal = false;
+          keepTab("terminal", false);
+          state.surfaceTerminal = false;
           closePopover();
           renderConversation();
           break;
@@ -5707,7 +5717,8 @@
           openChangesTab(button.dataset.path || null, button.dataset.scope || null);
           break;
         case "changes-tab-close":
-          state.changesTab = state.surfaceChanges = false;
+          keepTab("changes", false);
+          state.surfaceChanges = false;
           closePopover();
           renderConversation();
           break;
@@ -6997,6 +7008,10 @@
 
   function receiveChanged(raw) {
     const event = JSON.parse(raw);
+    if (event.type === "under_way") {
+      clearTimeout(pending.get(String(event.payload.id))?.timeout);
+      return;
+    }
     if (event.type === "session_summary") {
       updateSummary(event.payload);
       return;
@@ -7185,6 +7200,7 @@
     translateStatic();
     document.documentElement.dataset.ready = "";  // the page takes the place of the starting screen (.first-look)
     state.layout = initial.layout || {};
+    for (const name of ["browser", "changes", "terminal"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
     state.defaults = initial.defaults || {};
     restoreDraft();
     renderConversation();

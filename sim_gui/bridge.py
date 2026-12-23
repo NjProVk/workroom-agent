@@ -231,6 +231,7 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                # A team block's role, links and helpers (sim_gui/scheme_team.py), and its turns unlimited.
                "scheme_team", "turn_limit_enabled"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
+LONG_WORK = 15_000  # ms of work after which the page is told that its request is alive (it gives one 30 s)
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
 VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help")
 # Large values that are replaced whole when they change, never written to: they go to the page then
@@ -465,6 +466,7 @@ class Bridge(QObject):
         self.published_parts = {}  # chat id -> what the page has of RARELY_CHANGED
         self.page_view = PageView()
         self.published_timelines = {}  # chat id -> the turns of its timeline the page has
+        self.asked = None  # the request being answered
         self.split = None  # the chat shown beside the open one (split view)
         # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
         self.terminal_host = TerminalHost(self)
@@ -592,10 +594,14 @@ class Bridge(QObject):
             return {}
 
     def save_layout(self, key, value):
-        # The settings window (with the width of its list of pages) and the schemes window (with
-        # the width of its block panel).
-        if key not in {"settings", "schemes"} or not isinstance(value, dict):
+        # The settings window (with the width of its list of pages), the schemes window (with the
+        # width of its block panel) and the tabs above the chat that the user opened.
+        if key not in {"settings", "schemes", "tabs"} or not isinstance(value, dict):
             raise ValueError("Unknown layout")
+        if key == "tabs":
+            layout = {**self.layout(), "tabs": {name: value.get(name) is True for name in ("browser", "changes", "terminal")}}
+            atomic_json(self.settings.directory / "ui-layout.json", layout)
+            return layout
         try:
             width, height = int(value.get("width") or 0), int(value.get("height") or 0)
             panel = int(value.get("inspector") or 0)
@@ -660,7 +666,14 @@ class Bridge(QObject):
         return session
 
     def dialog_parent(self):
+        """The window a dialog of the system's belongs to. Whoever asks is about to open one."""
+        self.under_way(self.asked)
         return self.dialog_owner() if self.dialog_owner else self.parent()
+
+    def under_way(self, identifier):
+        """The page gives a request half a minute. This one waits for the user, or for long work: its answer will come."""
+        if identifier is not None:
+            self.notify("under_way", {"id": identifier})
 
     def render_interval(self):
         return round(1000 / max(5, min(60, int(self.settings.values["render_fps"]))))
@@ -1435,6 +1448,7 @@ class Bridge(QObject):
 
         task.signals.done.connect(completed)
         self.pool.start(task)
+        QTimer.singleShot(LONG_WORK, lambda: self.under_way(identifier) if task in self.tasks else None)
 
     @staticmethod
     def summary(session):
@@ -1597,6 +1611,7 @@ class Bridge(QObject):
         try:
             message = json.loads(raw)
             identifier, method, args = message["id"], message["method"], message.get("args", {})
+            self.asked = identifier
             if method in ENGINE_ENDS:
                 args.setdefault("background", "ask")
             if method == "bootstrap":
