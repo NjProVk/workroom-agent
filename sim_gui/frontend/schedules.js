@@ -17,7 +17,7 @@ window.Schedules = (function schedules() {
       if (!value) return "—";
       const date = new Date(value);
       if (Number.isNaN(date.getTime())) return value;
-      return new Intl.DateTimeFormat(state.settings.language || "en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(date);
+      return Way.time(new Intl.DateTimeFormat(state.settings.language || "en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(date));
     };
     // The folders a new chat may work in: none (a temporary one), the current one, the workspaces'.
     function folders(current) {

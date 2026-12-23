@@ -10472,7 +10472,7 @@ button.armed {
 }
 .stats-table th:first-child,
 .stats-table td:first-child {
-  text-align: start;
+  text-align: -webkit-match-parent; /* not "start": a model's name in Latin letters would go to its own */
 }
 .stats-table tr:last-child td {
   border-bottom: 0;

@@ -70,5 +70,8 @@ window.Way = (() => {
     },
     /* What is read from left to right whatever is around it. */
     ltr: (text) => apart(text, "\u2066"),
+    /* A time, with its day or without: read as the page is, and Urdu's "08:32 PM" whole inside it,
+       or its PM would go to the other side of the hour, or to the time after it. */
+    time: (said) => (rtl() ? apart(said.replace(/\d[\d:]*\s[AP]M/g, "\u2066$&\u2069"), "\u2067") : said),
   };
 })();

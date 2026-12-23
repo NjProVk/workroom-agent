@@ -16,7 +16,7 @@ window.TasksPage = (function tasksPage() {
     const isOpen = () => !!$(".tasks-modal");
     const on = () => ({ queue: !!state.settings.task_queue, board: !!state.settings.task_board });
     const basename = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
-    const clock = (seconds) => (seconds ? Way.apart(new Date(seconds * 1000).toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" })) : "");
+    const clock = (seconds) => (seconds ? Way.time(new Date(seconds * 1000).toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" })) : "");
     const toolTitle = (name) => (t("tool_" + name) === "tool_" + name ? name : t("tool_" + name));
 
     /* The sidebar's link is there while either half is switched on. */
@@ -132,7 +132,7 @@ window.TasksPage = (function tasksPage() {
         (run.state === "running"
           ? `<button class="btn" data-action="queue-stop">${icon("stop")}${escape(t("queueStop"))}</button><span class="queue-state">${escape(t("queueGoing").replace("{time}", clock(run.started)))}</span>`
           : scheduled
-            ? `<span class="queue-state">${icon("clock")}${escape(t("queueScheduled").replace("{time}", scheduled.toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" })))}</span>` +
+            ? `<span class="queue-state">${icon("clock")}${escape(t("queueScheduled").replace("{time}", Way.time(scheduled.toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" }))))}</span>` +
               `<button class="btn" data-action="queue-stop">${escape(t("cancel"))}</button><button class="btn primary" data-action="queue-start" ${waiting ? "" : "disabled"}>${icon("zap")}${escape(t("queueStartNow"))}</button>`
             : `<button class="btn primary" data-action="queue-start" ${waiting ? "" : "disabled"}>${icon("zap")}${escape(t("queueStart"))}</button>` +
               `<label class="queue-at">${icon("clock")}<input type="time" id="queue-time" value="${escape(view.time || "01:00")}" aria-label="${escape(t("queueAt"))}"></label>` +

@@ -21,6 +21,8 @@
   }
   for (const [block, texts] of blocks) {
     const whole = texts.map((one) => one.data).join(""), style = getComputedStyle(block);
+    // A name that goes by its own letters stands where the page begins all the same, not at the side they begin from.
+    if (style.unicodeBidi === "plaintext" && style.textAlign === "start" && !block.closest(".markdown, .message-text, .question-body, pre, [dir=ltr]") && !RTL.test(whole) && LETTER.test(whole)) tell("side", block, whole);
     // Words in Latin letters alone, a tool's description or a server's answer: the full stop stands after them.
     if (LETTER.test(whole) && !RTL.test(whole) && /[\p{L}\d)][.!?)]\s*$/u.test(whole)) {
       const last = texts.findLast((one) => one.data.trim()), end = last.data.trimEnd().length, [before, stop] = letters(last, Math.max(0, end - 2), end);

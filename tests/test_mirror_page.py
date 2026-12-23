@@ -464,6 +464,10 @@ def test_the_days_of_the_statistics_run_the_way_the_page_is_read(page):  # noqa:
         page.locator('#settings-nav-tabs [data-tab="statistics"]').click()
         expect(page.locator(".stats-chart .stats-bar")).to_have_count(30)
         found[language] = page.evaluate(places)
+        # A model's name stands under the head of its column, at the side the page begins.
+        gaps = page.locator(".stats-table").first.evaluate("""(table, right) => [...table.querySelectorAll('th:first-child, td:first-child')].map((cell) => { const range = document.createRange(); range.selectNodeContents(cell);
+          const box = cell.getBoundingClientRect(), text = range.getBoundingClientRect(); return right ? box.right - text.right : text.left - box.left; })""", language == "ar")
+        assert len(gaps) > 1 and all(gap < 12 for gap in gaps), (language, gaps)
         page.keyboard.press("Escape")
         expect(page.locator(".modal")).to_have_count(0)
     english, arabic = found["en"], found["ar"]
@@ -683,6 +687,10 @@ def test_a_time_with_a_latin_pm_stays_whole(page):  # noqa: F811
     from test_console_stats_page import change, open_chat
     from test_frontend import builtin, preload
     clean = lambda place: "".join(one for one in seen(place) if one not in "\u200f\u2066\u2067\u2068\u2069")  # noqa: E731
+    page.evaluate("() => { document.documentElement.dir = 'rtl'; document.body.insertAdjacentHTML('beforeend', '<p id=\"tried\" style=\"white-space: nowrap\"></p>'); }")
+    for said, shown in (("08:32 PM", "08:32 PM"), ("23/12/26، 10:04 PM", "10:04 PM ،23/12/26"), ("08:47 م", "م 08:47")):
+        page.evaluate("(said) => { document.getElementById('tried').textContent = Way.time(said); }", said)
+        assert clean(page.locator("#tried")) == shown
     preload(page, [builtin("turn-timeline", "steps")], settings={"language": "ur", "show_message_time": True})
     page.evaluate("""() => { const s = window.__fixture.session; s.messages.push({ id: 'timed', role: 'assistant', complete: true, at: new Date(Date.now() - 86400000 * 3).toISOString(), ended: new Date(Date.now() - 86400000 * 3 + 600000).toISOString(), elapsed: 600, blocks: [{ type: 'content', text: 'ok' }] }); }""")
     open_chat(page)

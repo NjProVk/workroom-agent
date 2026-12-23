@@ -301,7 +301,7 @@ window.ProgramsPage = (function programsPage() {
     }
     const clock = (at) => {
       const time = new Date(at), today = new Date().toDateString() === time.toDateString(), language = state.settings.language || "en";
-      return time.toLocaleString(language, { ...(today ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      return Way.time(time.toLocaleString(language, { ...(today ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     };
     // "scheme: Check, subagent: Scout" as the reader says it.
     function who(text) {

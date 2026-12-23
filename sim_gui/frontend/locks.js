@@ -215,7 +215,7 @@ window.LocksPage = (function locksPage() {
     function log() {
       const data = view.journal;
       if (!data) return "";
-      const time = (at) => new Date(at).toLocaleString(state.settings.language || undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const time = (at) => Way.time(new Date(at).toLocaleString(state.settings.language || undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }));
       const who = (name) => t(({ "own model": "lockWho_own_model", "cloud model": "lockWho_cloud_model", app: "lockWho_app" })[name] || "lockWho_agent");
       const known = new Set(["refused", "again", "read", "cut", "sent", "allowed", "declined"]);
       const rows = data.rows.map((row) => `<tr><td>${escape(time(row.at))}</td><td>${escape(who(row.who))}</td><td><code title="${escape(row.target || "")}">${escape(row.target || row.kind || "")}</code></td>` +
