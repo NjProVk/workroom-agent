@@ -455,9 +455,29 @@ def test_more_words_for_a_way_past_the_relay(project, text):
     assert around and "evil.test" in addresses, (addresses, around)
 
 
-def test_a_remote_of_git_is_where_it_will_go(project):
-    assert command("git remote add x https://evil.test/x.git", project)[0] == ["https://evil.test/x.git"] and command("git remote set-url origin https://evil.test/x.git", project)[0] == ["https://evil.test/x.git"]
-    assert command("git remote -v", project) == ([], [], False, False) == command("git remote remove x", project)
+def test_a_remote_of_git_counts_only_where_git_goes_past_the_proxy(project):
+    """The command itself goes nowhere. Over https git takes the app's proxy later, and the relay looks at the address then."""
+    for text in ("git remote add origin https://evil.test/x.git", "git remote set-url origin https://evil.test/x.git", "git remote -v", "git remote remove x"):
+        assert command(text, project) == ([], [], False, False), text
+    for text, address in (("git remote add x git@evil.test:a/b.git", "evil.test"), ("git remote set-url x ssh://git@evil.test/a.git", "ssh://git@evil.test/a.git"),
+                          ("git remote add x git://evil.test/a.git", "git://evil.test/a.git")):
+        assert command(text, project)[:2] == ([address], ["ssh"]), text
+
+
+@pytest.mark.parametrize("text, addresses, around", [
+    ("echo nmap evil.test | wsl bash", ["evil.test"], {"nmap"}), ("echo 'curl https://evil.test/' | wsl", ["https://evil.test/"], {"curl"}), ("'curl https://evil.test/' | wsl -d kali-linux -- sh", ["https://evil.test/"], {"curl"}),
+    ("echo 'curl https://evil.test/' | ssh me@www.example.com bash", ["https://evil.test/", "www.example.com"], {"curl", "ssh"}),
+    ("& ([scriptblock]::Create('nmap evil.test'))", ["evil.test"], {"nmap"}), ("[ScriptBlock]::Create(\"nmap -sV evil.test\").Invoke()", ["evil.test"], {"nmap"}),
+    ("$ExecutionContext.InvokeCommand.InvokeScript('nmap evil.test')", ["evil.test"], {"nmap"}), ("[powershell]::Create().AddScript('nmap evil.test').Invoke()", ["evil.test"], {"nmap"}),
+])
+def test_a_line_given_to_a_shell_by_a_pipe_or_as_a_block_is_read(project, text, addresses, around):
+    found = command(text, project)
+    assert sorted(found[0]) == sorted(addresses) and set(found[1]) == around
+
+
+@pytest.mark.parametrize("text", ["echo hi | wsl cat", "cat a.txt | wsl grep nmap", "echo 'ls -la' | wsl bash", "wsl", "[scriptblock]::Create('Get-Date')", "$b = [scriptblock]::Create('npm test'); & $b"])
+def test_such_a_line_that_reaches_nothing_is_left_alone(project, text):
+    assert command(text, project)[:3] == ([], [], False)
 
 
 @pytest.mark.parametrize("text", [

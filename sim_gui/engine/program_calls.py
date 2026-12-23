@@ -114,7 +114,9 @@ NET_CALL = re.compile(r"""(?i)(?:\.|::)(Connect|ConnectAsync|BeginConnect|GetHos
                       r"""\s*(,\s*(?:(\d{1,5})\b|\$\w+))?""")
 NET_KIND = re.compile(r"(?i)\b(TcpClient|UdpClient|SmtpClient|Sockets\.Socket|Net\.Dns|NetworkInformation\.Ping)\b")
 COMPUTER = re.compile(r"""(?i)\s-(?:ComputerName|CN)(?:\s+|:)\s*@?\(?\s*(?:(['"])([^'"]+)\1|([^\s'",;|)]+))""")  # Get-CimInstance … -ComputerName shop
+GIT_PAST = re.compile(r"(?i)(?:ssh|git|svn\+ssh)://")
 GIT_RUNS = re.compile(r"""(?i)\b(?:core\.(?:sshCommand|gitProxy)|GIT_SSH(?:_COMMAND)?|GIT_PROXY_COMMAND)\s*=\s*(?:(['"])(.*?)\1|(\S+))""")
+BLOCK = re.compile(r"(?i)(?:\bscriptblock\]::Create|\.InvokeScript|\.AddScript)\s*(?=\()")  # a text made into a command
 PROCESS = re.compile(r"(?i)\bDiagnostics\.Process\]::Start\s*(?=\()")
 DEV_TCP = re.compile(r"/dev/(?:tcp|udp)/([^/\s'\"]+)/(\d{1,5})")
 # n=/usr/bin/nmap, $n = '…', export N=…, set N=…: what a variable is given in the line itself; and one that stands where a program would.
@@ -292,7 +294,15 @@ def address(word: str, project=None, port=None):
 # Commands --------------------------------------------------------------------------------------------------
 def runs_input(line: str) -> bool:
     """Whether a pipeline hands what it is given to a program that runs it."""
-    return any(leading(words_of(stage))[0] in RUNS_ITS_INPUT for stage in _split_top_level(line)[1:])
+    return any(map(takes_lines, _split_top_level(line)[1:]))
+
+
+def takes_lines(stage: str) -> bool:
+    program, rest, _started = leading(words_of(stage))
+    if program == "wsl":  # its own shell, or the one it is told to start
+        inner = remote_parts(program, rest)[1]
+        return not inner or leading(words_of(inner))[0] in RUNS_ITS_INPUT
+    return program in RUNS_ITS_INPUT
 
 
 def without_texts(text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -525,7 +535,7 @@ def folders_in(line, project=None) -> list[str]:
     return list(dict.fromkeys("" if VARIABLE.search(host_of(folder)) else host_of(folder) for folder in foreign(line, str(project or "")) if folder in named))
 
 
-def of_net(found: Named, text: str, project, depth):
+def of_net(found: Named, text: str, project, depth, values):
     """What PowerShell connects to by .NET's own classes, and what it starts by them."""
     kind = NET_KIND.search(text)
     for host, port in TCP_CLIENT.findall(text):
@@ -538,6 +548,12 @@ def of_net(found: Named, text: str, project, depth):
         found.goes(kind[1].rpartition(".")[2].lower() if kind else "socket")
         found.blind |= bool(variable or VARIABLE.search(host))
         found.add("" if VARIABLE.search(host) else host, int(port) if port else None)
+    for match in list(BLOCK.finditer(text))[:50] if depth < 2 else ():
+        given = program_code.inside(text, match.end()).strip()
+        whole, name = program_code.LITERAL.fullmatch(given), CALLED.fullmatch(given)
+        lines = [whole["text"]] if whole else [line for line, _whole in values.get((name[2] or name[3]).casefold(), [])[:5]] if name else []
+        for line in lines:
+            found.take(of_command(line, project, depth=depth + 1, values=values))
     for match in PROCESS.finditer(text):
         words = [word["text"] for word in program_code.LITERAL.finditer(program_code.inside(text, match.end()))]
         if words and URL.match(words[0]):
@@ -564,7 +580,7 @@ def of_command(text, project=None, env=None, remote=False, depth=0, values=None)
         if not suffix and takers & {"ssh", "wsl", *LATER} and depth < 3:
             found.take(of_command(piece, project, remote=True, depth=depth + 1))
     values = {**(values or {}), **assigned(text)}
-    of_net(found, text, project, depth)
+    of_net(found, text, project, depth, values)
     for host, port in DEV_TCP.findall(text):
         found.blind |= bool(VARIABLE.search(host))
         found.add("" if VARIABLE.search(host) else host, int(port))
@@ -572,16 +588,17 @@ def of_command(text, project=None, env=None, remote=False, depth=0, values=None)
     for statement in _split_top_level(text, split_pipes=False):
         stages = _split_top_level(statement)
         run = runs_input(statement)
-        away = remote or any(leading(words_of(stage))[0] in LATER for stage in stages[1:])
+        # The lines a pipe hands to a shell elsewhere are run there; what makes them is run here.
+        away = remote or any(leading(words_of(stage))[0] in LATER | {"ssh", "wsl"} for stage in stages[1:])
         for stage in stages:
-            of_stage(found, spelled(stage, values), project, away, run, depth, values)
+            of_stage(found, spelled(stage, values), project, remote, run, away, depth, values)
     if found.proxy and not found.around:
         found.goes(next((name for name in (leading(words_of(stage))[0] for stage in _split_top_level(text)) if name), "") or "shell")
     return found
 
 
-def of_stage(found: Named, stage: str, project, remote, run, depth, values):
-    """One command of a line, added to found."""
+def of_stage(found: Named, stage: str, project, remote, run, away, depth, values):
+    """One command of a line, added to found. run: a later one runs the text this one prints; away: on another computer."""
     words = words_of(stage)
     program, rest, started = leading(words)
     if program in LATER:
@@ -630,7 +647,7 @@ def of_stage(found: Named, stage: str, project, remote, run, depth, values):
     if program in TEXT_ONLY or value or (program == "git" and not set(rest) & GIT_REACHES and not named_remote):
         if run:
             line = " ".join(words if value else rest)
-            found.take(of_command(line, project, remote=remote, depth=depth + 1, values=values) if depth < 3 else of_code(stage))
+            found.take(of_command(line, project, remote=away, depth=depth + 1, values=values) if depth < 3 else of_code(stage))
         return
     if "-" in program and program not in AROUND:  # Get-CimInstance and its kin ask another computer, past any proxy
         for _quote, whole, bare in COMPUTER.findall(stage):
@@ -654,12 +671,14 @@ def of_stage(found: Named, stage: str, project, remote, run, depth, values):
     else:
         named = [url for url in urls_in(stage) if address(url) is not BLIND]
         named += [word for word in rest if IPV4_WORD.fullmatch(word)]
+        if named_remote:  # over https git takes the app's proxy when it goes there, and the relay looks at the address then
+            named = [url for url in named if GIT_PAST.match(url)]
     for url in named:
         found.add(url)
     secure = [match.group(1) for match in map(SCP.match, rest) if match] if program == "git" else []
     for host in secure:
         found.add(host, 22)
-    if secure or any(re.match(r"(?i)(?:ssh|git|svn\+ssh)://", url) for url in named):
+    if secure or any(map(GIT_PAST.match, named)):
         found.goes("ssh")
     elif named and (own or program in OPENS):  # start opens the page in the user's own browser
         found.goes(program or "shell")
