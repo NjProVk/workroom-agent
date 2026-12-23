@@ -794,7 +794,11 @@ def test_the_canvas_has_a_right_click_menu_and_asks_before_deleting():
             question.locator('[data-confirm="yes"]').click()
             expect(blocks).to_have_count(3)
             expect(canvas.locator(".scheme-link[data-link]")).to_have_count(0)  # its two links went with it
-            # Delete on the keyboard asks too.
+            # Delete on the keyboard asks too, but not from a list of the block's form.
+            blocks.nth(0).locator(".scheme-block-head").click()
+            page.locator(".schemes-modal .inline-select-trigger").first.focus()
+            page.keyboard.press("Delete")
+            expect(question).to_have_count(0)
             blocks.nth(0).locator(".scheme-block-head").click()
             page.keyboard.press("Delete")
             question.locator('[data-confirm="yes"]').click()

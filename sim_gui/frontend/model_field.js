@@ -18,16 +18,20 @@ window.ModelField = (function modelField() {
 
   return { says, create(host) {
     const { rpc, t, escape, icon } = host;
-    const places = new Map(); // key -> { source, help, fill }
+    const places = new Map(); // key -> { source, help, fill, keyField }
+    const given = new Map();  // key -> the address its API key was typed for
     const lists = new Map();  // address and key asked with -> the models
     let open = null;          // { key, at }: whose list is shown, and the row the arrows are on
+    const originOf = (url) => { try { return new URL(url).origin; } catch { return url; } };
+    /* A key typed for one server is not sent to another by a click into the field: only by a button that says so. */
+    const foreign = (key) => { const { url, key: typed } = places.get(key).source(); return !!typed && given.get(key) !== originOf(url); };
     const boxOf = (key) => document.querySelector(`[data-model-field="${CSS.escape(key)}"]`);
     const keyOf = (node) => node?.closest?.("[data-model-field]")?.dataset.modelField;
     const known = (key) => lists.get(JSON.stringify(places.get(key).source()));
 
-    /* source(): what to ask with; fill: the only model of a server is put into an empty field. */
-    function markup(key, { id, label, value, attributes, help = "", placeholder = "", source, fill = true }) {
-      places.set(key, { source, help, fill });
+    /* source(): what to ask with; keyField: where its API key is typed; fill: the only model of a server is put into an empty field. */
+    function markup(key, { id, label, value, attributes, help = "", placeholder = "", source, fill = true, keyField = "" }) {
+      places.set(key, { source, help, fill, keyField });
       return `<div class="setting-field model-field" data-model-field="${escape(key)}"><label for="${id}">${label}</label><div class="field-with-button">` +
         `<input id="${id}" ${attributes} value="${escape(value || "")}" placeholder="${escape(placeholder)}" role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false">` +
         `<button type="button" class="btn" data-model-show>${icon("chevron-down")}${escape(t("modelsShow"))}</button></div>` +
@@ -38,7 +42,7 @@ window.ModelField = (function modelField() {
       if (!node) return;
       node.textContent = text || places.get(key).help;
       node.hidden = !node.textContent;
-      node.classList.toggle("field-wrong", wrong);
+      node.classList.toggle("refused", wrong);
     }
     function close() {
       if (!open) return;
@@ -83,7 +87,9 @@ window.ModelField = (function modelField() {
     }
     /* pressed: by the button, which asks anew; a click into the field asks once. */
     async function ask(key, pressed) {
+      if (!pressed && foreign(key)) return note(key, t("modelsKeyElsewhere"));
       const place = places.get(key), args = place.source(), asked = JSON.stringify(args);
+      if (args.key) given.set(key, originOf(args.url));
       const button = boxOf(key).querySelector("[data-model-show]");
       button.disabled = true;
       note(key, t("modelsAsking"));
@@ -121,6 +127,7 @@ window.ModelField = (function modelField() {
       else if (event.target.matches("input")) known(key) ? open || show(key) : ask(key, false);
     });
     document.addEventListener("input", (event) => {
+      for (const [key, { source, keyField }] of places) if (keyField && event.target.id === keyField) given.set(key, originOf(source().url));
       const key = event.target.matches?.("[data-model-field] input") && keyOf(event.target);
       if (key && places.has(key)) show(key, false);
     });
@@ -145,33 +152,6 @@ window.ModelField = (function modelField() {
       event.stopPropagation(); // Esc closes the list, not the window
     }, true);
 
-    return { markup, learn };
+    return { markup, learn, foreign };
   } };
-})();
-
-/* A mistake said under its field, which gets the cursor; gone once the field is changed. */
-window.FieldNote = (function fieldNote() {
-  "use strict";
-  function clear(input) {
-    const said = document.getElementById(input.id + "-wrong");
-    if (!said?.matches("[data-field-wrong]")) return;
-    said.remove();
-    input.removeAttribute("aria-invalid");
-    input.removeAttribute("aria-describedby");
-  }
-  function wrong(input, text) {
-    clear(input);
-    const said = document.createElement("small");
-    said.className = "field-wrong";
-    said.id = input.id + "-wrong";
-    said.dataset.fieldWrong = "";
-    said.setAttribute("role", "alert");
-    said.textContent = text;
-    (input.closest(".field-with-button, .inline-select") || input).after(said);
-    input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", said.id);
-    input.focus();
-  }
-  for (const name of ["input", "change"]) document.addEventListener(name, (event) => { if (event.target.matches?.('[aria-invalid="true"]')) clear(event.target); });
-  return { wrong };
 })();

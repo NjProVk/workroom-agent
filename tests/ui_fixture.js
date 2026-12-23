@@ -327,7 +327,7 @@
       let result = null;
       switch (method) {
         case "model_place":
-          result = { own: /^https?:\/\/(localhost|127\.)/.test(settings.ollama_host) };
+          result = { own: window.__fixtureOwn ?? /^https?:\/\/(localhost|127\.)/.test(settings.ollama_host) };
           break;
         case "bootstrap":
           // A fresh install: no model server, no chats, the first-run setup not done.
@@ -1278,6 +1278,7 @@
           const pasted = (args.paste || "").match(/^(\w+):\/\/(?:([^:@]+):([^@]+)@)?([^:]+):(\d+)$/);
           if (pasted) Object.assign(entry, { kind: pasted[1].replace("socks5h", "socks5"), host: pasted[4], port: Number(pasted[5]) });
           if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(entry.name || "")) throw new Error("proxyBadName");
+          if (!Number(entry.port)) throw new Error("proxyBadPort");
           const old = rows.find((row) => row.id === entry.id);
           const kept = { ...old, ...entry, id: entry.id || "p" + (rows.length + 1), port: Number(entry.port),
             url: old?.url || `http://127.0.0.1:${47920 + rows.length}`,

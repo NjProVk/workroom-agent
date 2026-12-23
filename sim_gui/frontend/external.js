@@ -43,7 +43,7 @@ window.ExternalModels = (function externalModels() {
       const at = () => profiles().findIndex((item) => item.id === row.id);
       const binding = { id: "ext:" + row.id, row: own, capture,
         model: () => String(document.querySelector(`[data-ext="model"][data-index="${at()}"]`)?.value ?? own()?.model ?? "").trim(),
-        request: () => ({ profile: { ...own() } }) };
+        request: () => ({ profile: { ...own(), ...(modelField.foreign("ext:" + row.id) ? { api_key: "" } : {}) } }) };
       const list = picker.markup({ ...binding, model: () => String(row.model || "").trim() }, indexing);
       if (!indexing) picker.bind(binding);
       return `<div class="ext-routing"><strong>${escape(t("orTitle"))}</strong>${list}</div>` + cost(row, index, indexing) +
@@ -65,7 +65,7 @@ window.ExternalModels = (function externalModels() {
     function modelOf(row, index) {
       const own = () => profiles().find((item) => item.id === row.id) || {};
       const typed = (name) => String(document.querySelector(`[data-ext="${name}"][data-index="${profiles().indexOf(own())}"]`)?.value ?? own()[name] ?? "").trim();
-      return modelField.markup("ext:" + row.id, { id: "ext-model-" + index, attributes: `data-ext="model" data-index="${index}"`, value: row.model, label: escape(t("model")),
+      return modelField.markup("ext:" + row.id, { id: "ext-model-" + index, attributes: `data-ext="model" data-index="${index}"`, value: row.model, label: escape(t("model")), keyField: "ext-api_key-" + index,
         source: () => ({ url: typed("host"), key: typed("api_key"), saved_key: !own().clear_key, profile: row.id }) });
     }
 
@@ -135,13 +135,11 @@ window.ExternalModels = (function externalModels() {
           break;
         case "ext-test": {
           const row = rows[index];
-          results[row.id] = { pending: true };
+          const asked = results[row.id] = { pending: true };
           renderSettings();
-          try {
-            results[row.id] = await rpc("external_test", { profile: { ...row } });
-          } catch (error) {
-            results[row.id] = { ok: false, error: error.message };
-          }
+          const answer = await rpc("external_test", { profile: { ...row } }).catch((error) => ({ ok: false, error: error.message }));
+          if (results[row.id] !== asked) return true; // its address, key or model was changed meanwhile
+          results[row.id] = answer;
           if (state.settingsTab === "external" && state.settingsDraft) {
             capture();
             renderSettings();
@@ -157,8 +155,11 @@ window.ExternalModels = (function externalModels() {
 
     /* An other model's ID typed in: its companies follow. */
     function typed(target) {
-      const card = target.dataset?.ext === "model" && target.closest("[data-ext-card]");
-      if (card) picker.modelTyped("ext:" + card.dataset.extCard);
+      const field = target.dataset?.ext, card = ["model", "host", "api_key"].includes(field) && target.closest("[data-ext-card]");
+      if (!card) return;
+      delete results[card.dataset.extCard]; // what the last check said was of the server before
+      card.querySelector(".ext-result").textContent = "";
+      if (field === "model") picker.modelTyped("ext:" + card.dataset.extCard);
     }
 
     return { page, capture, handle, typed, cloudHost };

@@ -59,6 +59,7 @@ window.VoiceInput = (function voiceInput() {
   return { wav, resample, create(host) {
     const { state, rpc, t, toast, send } = host;
     const $ = (selector) => document.querySelector(selector);
+    let starting = null; // { check }: the browser is asked for the microphone and has not given it yet
     let take = null; // {stream, context, source, node, chunks, started, timer, check}
 
     const ready = () => !!state.settings.voice_enabled;
@@ -77,7 +78,7 @@ window.VoiceInput = (function voiceInput() {
 
     /* check: the settings page trying the microphone with what is typed there, { values, show }. */
     async function start(check = null) {
-      if (!check && !ready()) return;
+      if (starting || (!check && !ready())) return;
       const wrong = (text) => (check ? check.show(text, "error") : toast(text, true));
       if (!(check ? check.values : state.settings).voice_url) {
         wrong(t("voiceNoServer"));
@@ -87,13 +88,17 @@ window.VoiceInput = (function voiceInput() {
         wrong(t("voiceNoMicrophone"));
         return;
       }
+      const mine = starting = { check };
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
       } catch (error) {
-        wrong(t("voiceNoMicrophone") + (error?.name ? ` (${error.name})` : ""));
+        if (starting === mine) wrong(t("voiceNoMicrophone") + (error?.name ? ` (${error.name})` : ""));
+        if (starting === mine) starting = null;
         return;
       }
+      if (starting !== mine) return stream.getTracks().forEach((track) => track.stop()); // called off meanwhile
+      starting = null;
       const context = new (window.AudioContext || window.webkitAudioContext)();
       const source = context.createMediaStreamSource(stream);
       // ScriptProcessor needs no module file: the page's own policy allows nothing else to load.
@@ -120,8 +125,10 @@ window.VoiceInput = (function voiceInput() {
       take.stream.getTracks().forEach((track) => track.stop());
       take.context.close().catch(() => {});
     }
-    function cancel() {
-      if (!take || take.busy) return false;
+    /* checkOnly: a recording for the message field goes on. */
+    function cancel(checkOnly = false) {
+      if (starting && (starting.check || !checkOnly)) starting = null;
+      if (!take || take.busy || (checkOnly && !take.check)) return false;
       const { check } = take;
       release();
       take = null;

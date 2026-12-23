@@ -767,18 +767,26 @@
 
   /* Whose the model is that the next message goes to, by the locks' own rule (bridge.py model_place):
      true, the user's own; false, a cloud one; undefined, not answered yet, and nothing is claimed. */
-  const modelPlaces = new Map();
+  const modelPlaces = new Map(); // what was asked about -> { own, asked }: asked anew once a turn or the settings may have changed it
   function modelIsOwn() {
     const { settings, current } = state;
     const key = JSON.stringify([current?.id, state.model, current?.options?.fallback_profile, settings.ollama_host, settings.locks_servers]);
-    if (!modelPlaces.has(key)) {
-      modelPlaces.set(key, undefined);
-      rpc("model_place", { id: current?.id, model: state.model }).then((place) => {
-        modelPlaces.set(key, place?.own);
+    if (!modelPlaces.has(key)) modelPlaces.set(key, {});
+    const place = modelPlaces.get(key);
+    if (!place.asked) {
+      place.asked = true;
+      rpc("model_place", { id: current?.id, model: state.model }).then((answer) => {
+        place.own = answer?.own;
         renderModelPlace();
-      }).catch(() => {});
+      }).catch(() => modelPlaces.delete(key));
     }
-    return modelPlaces.get(key);
+    return place.own;
+  }
+  /* A chat goes to its fallback model and back by itself, and the settings name the servers: the last answer stands
+     until the new one comes. */
+  function askModelPlace() {
+    for (const place of modelPlaces.values()) place.asked = false;
+    renderModelPlace();
   }
   function renderModelPlace() {
     const model = String(state.model || "").split(/[\\/]/).pop();
@@ -3607,8 +3615,10 @@
   });
 
   function settingsChanged() {
-    if (!state.settingsDraft || !state.settingsTouched || !$(".settings-modal")) return false;
+    if (!state.settingsDraft || !$(".settings-modal")) return false;
     captureSettings();
+    if ([prompts, ownCommands, ...KEPT_FORMS.map(([, forms]) => forms)].some((forms) => forms.unsaved())) return true;
+    if (!state.settingsTouched) return false;
     const draft = state.settingsDraft, saved = state.settings;
     if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
     const same = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
@@ -3695,6 +3705,7 @@
     InlineSelect.close();
     closePopover();
     if (state.settingsDraft) {
+      voicePage.leave();
       state.settingsDraft = null;
       applyTheme();
     }
@@ -4275,6 +4286,9 @@
     ownCommands.capture();
     modelServers.capture();
     schedulePage.capture();
+    proxiesPage.capture();
+    webhooksPage.capture();
+    channelsPage.capture();
     personalPages.capture();
     if ($("[data-extension-toggle]")) {
       state.settingsDraft.extensions_enabled = $$("[data-extension-toggle]:not([data-builtin]):checked").map((input) => input.dataset.extensionToggle);
@@ -4391,6 +4405,9 @@
     state.settingsTouched = false;
     settingsIndex = null;
     foldedOpen.clear();
+    proxiesPage.reset();
+    webhooksPage.reset();
+    channelsPage.reset();
     const layout = state.layout?.settings || {};
     const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
     $("#modal-root").innerHTML =
@@ -4637,6 +4654,7 @@
   // Another page of the open window; what was typed on the one before stays.
   function showSettingsTab(tab) {
     captureSettings();
+    if (tab !== "voice") voicePage.leave();
     if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
     state.settingsTab = tab;
     renderSettings();
@@ -4651,8 +4669,8 @@
   /* What the line at the bottom says of a page: what is added there is kept at once, or all of it is, or it is for the
      next message. A page it has nothing to say of has none. */
   const SETTINGS_NOTES = Object.fromEntries([
-    ["settingsAtOnce", ["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "proxies"]],
-    ["settingsAllAtOnce", ["locks", "bounty", "devices"]],
+    ["settingsAtOnce", ["notifications", "profiles", "mcp", "skills", "extensions"]],
+    ["settingsAllAtOnce", ["locks", "bounty", "devices", "webhooks", "servers", "proxies"]],
     ["nextTurn", ["provider", "generation", "agent", "research", "prompts", "commands", "subagents", "external", "permissions", "builtins", "hooks", "browser"]],
   ].flatMap(([key, tabs]) => tabs.map((tab) => [tab, key])));
   function renderSettings() {
@@ -4788,6 +4806,12 @@
       return (input?.type === "checkbox" ? input.checked : input?.value) ?? state.settingsDraft?.[key]; };
     const url = String(typed("ollama_host") || "").trim();
     return { url: claudeHost(url) ? CLAUDE_URL : url, key: typed("api_key") || "", saved_key: !typed("clear_api_key") };
+  }
+
+  /* The address or the key is another now: what the last check said was not about it. */
+  function forgetCheck() {
+    const target = $("#connection-result");
+    if (target) Object.assign(target, { className: "connection-result", textContent: t("testTyped") });
   }
 
   /* One page of Settings as markup; indexing (for the search) skips anything that loads. */
@@ -4932,7 +4956,7 @@
           `</div>` +
           // The models of the server typed above, to pick from instead of typing a name.
           modelField.markup("main", { id: "setting-model", attributes: 'data-setting="model"', value: draft.model, help: t("modelFieldHelp"),
-            label: `<span data-label>${escape(t("model"))}</span>${changedMark("model", draft.model ?? "")}`, source: connectionTyped }) +
+            label: `<span data-label>${escape(t("model"))}</span>${changedMark("model", draft.model ?? "")}`, source: connectionTyped, keyField: "setting-api_key" }) +
           `<div class="connection-check"><button class="btn" data-action="test-connection">${icon("refresh")}${escape(t("testConnection"))}</button>` +
           `<div id="connection-result" class="connection-result" role="status">${escape(t("testTyped"))}</div></div>` +
           (claudeHost(draft.ollama_host) ? toggle("claude_prompt_cache", "claudeCache", "claudeCacheHelp") : "") +
@@ -5317,6 +5341,26 @@
     }
   }
 
+  // Pages whose forms are kept by requests of their own, not with the settings.
+  const KEPT_FORMS = [["proxies", proxiesPage], ["webhooks", webhooksPage], ["servers", modelServers], ["notifications", channelsPage]];
+  /* Save keeps what is typed in them too; false when something cannot be kept yet: its page is opened, and says why. */
+  async function keepForms() {
+    saving = true; // a second press while a form is being kept would keep it twice
+    try {
+      for (const [tab, forms] of KEPT_FORMS) {
+        if (await forms.flush()) continue;
+        if (tab !== state.settingsTab || settingsQuery()) {
+          showSettingsTab(tab);
+          await forms.flush();
+        }
+        return false;
+      }
+      return !!state.settingsDraft; // closed meanwhile
+    } finally {
+      saving = false;
+    }
+  }
+
   async function saveSettings(close = true) {
     if (saving) return false;
     captureSettings();
@@ -5331,6 +5375,7 @@
       forms.flush();
       return false;
     }
+    if (!await keepForms()) return false;
     saving = true;
     const button = $("#save-settings");
     if (button) button.disabled = true;
@@ -5351,7 +5396,8 @@
       renderConversation();
       if (state.details && state.tab === "activity" && !state.openFile) renderActivity();
       toast(t("saved"));
-      if (close) closeModal();
+      if (webhooksPage.holds()) showSettingsTab("webhooks"); // its token is shown this once
+      else if (close) closeModal();
       return true;
     } catch (error) {
       toast(showWrong(error) ? t("settingsNotSaved") : error.message, true);
@@ -6447,9 +6493,13 @@
           $("#connection-result").textContent = t("setupChecking");
           button.disabled = true;
           try {
-            const answer = await rpc("setup_check", args);
+            const answer = await rpc("setup_check", args).catch((error) => ({ ok: false, error: error.message }));
             const target = $("#connection-result");
             if (!target) break;
+            if (JSON.stringify(connectionTyped()) !== JSON.stringify(args)) {
+              forgetCheck();
+              break;
+            }
             if (answer.ok) modelField.learn("main", args, answer.models);
             target.className = "connection-result " + (answer.ok ? "ok" : "error");
             target.textContent = answer.ok ? `${t("connected")} ${answer.models.length}` : ModelField.says(t, answer);
@@ -6590,6 +6640,7 @@
   document.addEventListener("input", (event) => {
     const target = event.target;
     if (target.dataset?.setting === "model") openRouter.typed();
+    if (["ollama_host", "api_key", "clear_api_key"].includes(target.dataset?.setting)) forgetCheck();
     externals.typed(target);
     locksPage.typed(target);
     hooksPage.typed(target);
@@ -6696,11 +6747,7 @@
       }
       renderSettings();
     }
-    // A research profile's depth and answer format show their own help and fields.
-    if (["depth", "format"].includes(event.target.dataset?.rp)) {
-      research.capture();
-      renderSettings();
-    }
+    research.changed(event.target);
     if (event.target.id === "mcp-transport") controls.transportChanged();
     if (event.target.dataset?.paramToggle) {
       const key = event.target.dataset.paramToggle;
@@ -7036,6 +7083,7 @@
         if (modeChanged) state.permission = mode;
         state.current = event.payload;
         if (modeChanged) renderComposer();
+        if (event.payload.status === "idle") askModelPlace();
         queueRender();
         if (catalogChanged) controls.refreshToolPages();
         if (
@@ -7053,6 +7101,7 @@
       const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
       takeSettings(event.payload);
       renderComposer();
+      askModelPlace();
       applyTheme();
       relabel();
       translateStatic();

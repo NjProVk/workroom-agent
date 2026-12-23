@@ -562,10 +562,10 @@ def test_proxies_have_a_page_of_their_own_and_the_login_never_comes_back(page): 
     page.locator('[data-action="proxy-add"]').click()
     page.locator('#proxy-name').fill('bad name')
     page.locator('[data-action="proxy-save"]').click()
-    expect(page.locator('#proxy-name-wrong')).to_contain_text('латинские буквы')
+    expect(page.locator('.field-wrong')).to_contain_text('латинские буквы')
     expect(page.locator('#proxy-name')).to_be_focused()
     page.locator('#proxy-name').fill('good-name')
-    expect(page.locator('#proxy-name-wrong')).to_have_count(0)
+    expect(page.locator('.field-wrong')).to_have_count(0)
     assert page.evaluate("window.uiErrors") == []
 
 

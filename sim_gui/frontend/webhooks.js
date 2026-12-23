@@ -6,17 +6,15 @@
 window.WebhooksPage = (function webhooksPage() {
   "use strict";
   const HERE = "127.0.0.1", EVERYWHERE = "0.0.0.0";
+  const FIELDS = ["id", "name", "scheme", "project", "instructions", "permission_mode", "model", "git", "after_command", "notify", "close_engine",
+    "enabled", "new_token", "worktree"];
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, modelField } = host;
-    const view = { data: null, loading: false, error: "", editing: null, token: null };
+    // server: the address, the port and the public address typed and not applied yet; held: a token made by the
+    // window's own Save, which then stays open for it to be copied.
+    const view = { data: null, loading: false, error: "", editing: null, before: "", token: null, server: null, held: false };
 
     function page(indexing) {
-      // The page drawn anew (Settings opened again, another page before): no half-made form is left
-      // open from before; "Close without saving" means it.
-      if (!indexing && !document.getElementById("webhooks-root")) {
-        view.editing = null;
-        view.token = null;
-      }
       if (!indexing && !view.data && !view.loading) setTimeout(load, 0);
       return `<p class="settings-description">${escape(t("webhooksDescription"))}</p><div id="webhooks-root" class="channels">${body()}</div>`;
     }
@@ -52,7 +50,7 @@ window.WebhooksPage = (function webhooksPage() {
         `<p class="settings-description">${escape(t("webhooksServerMode"))}</p>`;
     }
     function server() {
-      const data = view.data;
+      const data = { ...view.data, ...view.server };
       const status = data.running
         ? `<div class="connection-result ok">${escape(t("webhooksListening").replace("{url}", data.base_url))}</div>`
         : data.error ? `<div class="connection-result error">${escape(data.error)}</div>` : "";
@@ -100,9 +98,67 @@ window.WebhooksPage = (function webhooksPage() {
 
     /* Whether calls are taken, at once; the address and the port as they stand in the fields. */
     async function configure(enabled) {
-      const field = (name) => document.querySelector(`#webhooks-root [data-hook-server="${name}"]`);
-      view.data = await rpc("webhooks_configure", { enabled, host: field("host").value.trim(), port: Number(field("port").value), public_url: field("public_url").value });
+      capture();
+      const { host: address, port, public_url } = { ...view.data, ...view.server };
+      try {
+        view.data = await rpc("webhooks_configure", { enabled, host: address, port: Number(port), public_url });
+      } catch (error) {
+        return wrong(error, "data-hook-server");
+      }
+      view.server = null;
       draw();
+      return true;
+    }
+    /* What was refused, under its field. */
+    function wrong(error, kind) {
+      const field = error.wrong?.field && document.querySelector(`#webhooks-root [${kind}="${error.wrong.field}"]`);
+      if (field && !field.hidden) FieldWrong.show(field, error.message);
+      else toast(error.message, true);
+      return false;
+    }
+    /* The page's fields into what is edited: it is drawn anew when another page was looked at meanwhile. */
+    function capture() {
+      const root = document.getElementById("webhooks-root");
+      if (!root || !view.data) return;
+      const field = (name) => root.querySelector(`[data-hook-server="${name}"]`);
+      if (field("host")) {
+        const typed = { host: field("host").value.trim(), port: field("port").value, public_url: field("public_url").value.trim() };
+        const same = typed.host === (view.data.host || HERE) && typed.port === String(view.data.port || 8787) && typed.public_url === (view.data.public_url || "");
+        view.server = same ? null : typed;
+      }
+      if (view.editing && root.querySelector("[data-hook]")) Object.assign(view.editing, collect());
+    }
+    const changedHook = () => !!view.editing && JSON.stringify(view.editing) !== view.before;
+    const unsaved = () => !!view.server || changedHook();
+    function edit(hook) {
+      view.editing = { new_token: false, ...hook };
+      view.token = null;
+      draw();
+      // As the form gives it back: only what the user changes there counts.
+      Object.assign(view.editing, collect());
+      view.before = JSON.stringify(view.editing);
+    }
+    async function save() {
+      capture();
+      try {
+        const result = await rpc("webhook_save", Object.fromEntries(FIELDS.map((name) => [name, view.editing[name]])));
+        view.data = result;
+        view.token = result.token ? { id: result.id, value: result.token } : null;
+        view.editing = null;
+      } catch (error) {
+        return wrong(error, "data-hook");
+      }
+      draw();
+      return true;
+    }
+    /* Keeps what is typed on the page; false when it cannot be kept yet. */
+    async function flush() {
+      if (view.server && !await configure(!!view.data.enabled)) return false;
+      if (changedHook()) {
+        if (!await save()) return false;
+        view.held = !!view.token;
+      }
+      return true;
     }
     async function changed(target) {
       if (target?.matches?.("[data-hook-place]")) {
@@ -112,12 +168,7 @@ window.WebhooksPage = (function webhooksPage() {
         if (!target.value) input.focus();
       } else if (target?.dataset?.hookServer === "enabled") {
         target.disabled = true;
-        try {
-          await configure(target.checked);
-        } catch (error) {
-          Object.assign(target, { disabled: false, checked: !target.checked });
-          toast(error.message, true);
-        }
+        if (!await configure(target.checked)) Object.assign(target, { disabled: false, checked: !target.checked });
       }
     }
 
@@ -147,9 +198,9 @@ window.WebhooksPage = (function webhooksPage() {
         flag('data-hook="close_engine"', t("webhookCloseEngine"), draft.close_engine) +
         flag('data-hook="worktree"', t("webhookWorktree"), draft.worktree) + `</div>` +
         flag('data-hook="enabled"', t("channelEnabled"), draft.enabled) +
-        (draft.id ? flag('data-hook="new_token"', t("webhookNewToken"), false) : "") +
+        (draft.id ? flag('data-hook="new_token"', t("webhookNewToken"), draft.new_token) : "") +
         `<div class="channel-actions"><button class="btn primary" data-action="webhook-save">${escape(t("webhookSave"))}</button>` +
-        `<button class="btn" data-action="webhook-cancel">${escape(t("cancel"))}</button></div><div id="webhook-form-result" class="connection-result"></div></div>`;
+        `<button class="btn" data-action="webhook-cancel">${escape(t("cancel"))}</button></div></div>`;
     }
     function fresh() {
       return { id: "", name: "", scheme: "", project: "", instructions: "", permission_mode: "acceptEdits", model: "", git: "none",
@@ -169,21 +220,17 @@ window.WebhooksPage = (function webhooksPage() {
       const root = document.getElementById("webhooks-root");
       switch (action) {
         case "webhooks-apply": {
-          try {
-            await configure(root.querySelector('[data-hook-server="enabled"]').checked);
-          } catch (error) {
-            toast(error.message, true);
-          }
+          await configure(root.querySelector('[data-hook-server="enabled"]').checked);
           return true;
         }
         case "webhook-add":
-          view.editing = fresh();
-          view.token = null;
-          break;
+          capture();
+          edit(fresh());
+          return true;
         case "webhook-edit":
-          view.editing = { ...fresh(), ...view.data.hooks.find((row) => row.id === data.id) };
-          view.token = null;
-          break;
+          capture();
+          edit({ ...fresh(), ...view.data.hooks.find((row) => row.id === data.id) });
+          return true;
         case "webhook-cancel":
           view.editing = null;
           break;
@@ -193,17 +240,8 @@ window.WebhooksPage = (function webhooksPage() {
           return true;
         }
         case "webhook-save":
-          try {
-            const result = await rpc("webhook_save", collect());
-            view.data = result;
-            view.token = result.token ? { id: result.id, value: result.token } : null;
-            view.editing = null;
-          } catch (error) {
-            const target = document.getElementById("webhook-form-result");
-            if (target) { target.className = "connection-result error"; target.textContent = error.message; }
-            return true;
-          }
-          break;
+          await save();
+          return true;
         case "webhook-delete": {
           const row = view.data.hooks.find((item) => item.id === data.id);
           if (!row || !await ask({ title: t("webhookDeleteConfirm").replace("{name}", row.name), yes: t("promptDelete") })) return true;
@@ -234,6 +272,9 @@ window.WebhooksPage = (function webhooksPage() {
       return true;
     }
 
-    return { page, handle, changed, reload: load };
+    return { page, handle, changed, reload: load, capture, unsaved, flush,
+      /* Whether the window has to stay for the token just made; asked once. */
+      holds: () => { const { held } = view; view.held = false; return held; },
+      reset: () => Object.assign(view, { editing: null, token: null, server: null, held: false }) };
   } };
 })();

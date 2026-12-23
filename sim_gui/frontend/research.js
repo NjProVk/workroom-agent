@@ -202,7 +202,7 @@ window.ResearchSettings = (function researchSettings() {
     /* A choice that shows or hides other fields. A body makes a request a POST (services/research.py),
        so a GET has none; what was written there is back with POST. */
     const bodies = {};
-    document.addEventListener("change", ({ target }) => {
+    function changed(target) {
       const { rs, rp, index } = target.dataset || {};
       if (!state.settingsDraft || !(rs === "method" || rp === "format" || rp === "depth")) return;
       capture();
@@ -210,7 +210,7 @@ window.ResearchSettings = (function researchSettings() {
       if (row && row.method === "GET") [bodies[row.id], row.body] = [row.body, ""];
       else if (row) row.body ||= bodies[row.id] || "";
       renderSettings();
-    });
+    }
 
     /* The Mode menu's list of profiles: chosen there, a profile applies from the next message. */
     function menu(anchor = $("#mode-button")) {
@@ -415,6 +415,6 @@ window.ResearchSettings = (function researchSettings() {
       return true;
     }
 
-    return { page, capture, handle, menu, active, title, brief, sources, hasSources, sourcesStale, sourceCount: () => counts().pages || 0 };
+    return { page, capture, changed, handle, menu, active, title, brief, sources, hasSources, sourcesStale, sourceCount: () => counts().pages || 0 };
   } };
 })();

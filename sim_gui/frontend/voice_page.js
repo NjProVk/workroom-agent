@@ -67,7 +67,10 @@ window.VoicePage = (function voicePage() {
       // The page is read before it is drawn: the fields get what was put into the draft.
       for (const name of ["voice_url", "speech_url", "speech_voice"]) {
         const input = document.getElementById("setting-" + name);
-        if (input) input.value = draft[name] || "";
+        const value = draft[name] || "";
+        if (!input) continue;
+        if (input.matches("select") && ![...input.options].some((option) => option.value === value)) input.add(new Option(value, value));
+        input.value = value;
       }
       redraw();
     }
@@ -100,6 +103,12 @@ window.VoicePage = (function voicePage() {
     // The system tells its voices a moment after it is asked for them.
     window.speechSynthesis?.addEventListener?.("voiceschanged", () => { if (state.settingsDraft && state.settingsTab === "voice" && document.getElementById("voice-check")) redraw(); });
 
-    return { page, changed, handle };
+    /* The page is left: nothing goes on listening or speaking for it. */
+    function leave() {
+      voice.cancel(true);
+      if (speech.active() === "settings-check") speech.stop();
+    }
+
+    return { page, changed, handle, leave };
   } };
 })();
