@@ -8,6 +8,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Memory you can see (Settings → Experimental, off as it comes): a Memory page in place of the notebook's
+  window. Each note says where it comes from, how long it holds (always, up to a day, for one chat's task)
+  and how often it was of use. What is outdated goes to Past, is no longer given to the agent and is erased
+  with the trash. Under an answer, one folded line names the notes it really drew on. The chat's model can
+  look for repeats and disagreements when asked; the whole memory goes to a Markdown file and back.
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,
