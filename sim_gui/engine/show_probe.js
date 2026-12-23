@@ -126,7 +126,93 @@
     return true;
   }
 
-  return { list, choose, pressed, focused, holds, when, falls,
+  /* Found again, with a figure for how sure it is ------------------------------------------------------------------------- */
+  const bare = (text) => tidy(text).toLowerCase().replace(/[«»"“”…]/g, "");
+  function alike(one, other) { // by the pairs of letters they share
+    const [a, b] = [bare(one), bare(other)], pairs = (text) => new Set([...text].slice(1).map((letter, at) => text[at] + letter));
+    if (a === b) return a ? 1 : 0;
+    const [mine, theirs] = [pairs(a), pairs(b)], both = [...mine].filter((pair) => theirs.has(pair)).length;
+    return mine.size + theirs.size ? (2 * both) / (mine.size + theirs.size) : 0;
+  }
+  const tail = (one, other) => { // the end of the way to it that is the same
+    const [a, b] = [one, other].map((path) => String(path).split(" > ").reverse());
+    const until = a.findIndex((part, at) => part !== b[at]);
+    return (until < 0 ? a.length : until) / Math.max(a.length, b.length);
+  };
+  function score(el, step, wanted) {
+    const { place } = step, now = reference(el), marks = hints(el), had = place.hints || {};
+    let got = 0, most = 0;
+    const count = (weight, share) => { most += weight; got += weight * share; };
+    const named = wanted ? falls(now.name, wanted) : bare(now.name) === bare(place.name);
+    if (place.name) count(36, named ? 1 : alike(now.name, place.name) * 0.6);
+    count(10, now.role === place.role ? 1 : 0);
+    count(4, now.tag === place.tag ? 1 : 0);
+    count(14, now.path === place.path ? 1 : tail(now.path, place.path) * 0.7);
+    for (const [key, weight] of [["id", 18], ["called", 12], ["link", 12], ["type", 4], ["placeholder", 8]]) if (had[key]) count(weight, marks[key] === had[key] ? 1 : 0);
+    for (const [key, weight] of [["heading", 6], ["row", 6]]) if (had[key]) count(weight, alike(marks[key], had[key]));
+    if (had.classes?.length) count(8, had.classes.filter((one) => marks.classes.includes(one)).length / had.classes.length);
+    return { el, now, figure: got / most, named: named || !place.name, there: now.path === place.path };
+  }
+  /* What a step is about on this page. sure: the same thing under the same name, and no other as good. Anything else is a
+     question for the person. avoid: words no guess may stand on ("Delete"), unless the step was about them. */
+  function seek(step, wanted, avoid) {
+    const { place } = step, what = place.kind || "", danger = new RegExp(avoid || "(?!)", "i"), meant = danger.test(place.name);
+    const found = new Set([...roots()].flatMap((root) => [...root.querySelectorAll(`${what ? FIELDS : PRESSED},${CSS.escape(place.tag)}`)]).slice(0, 4000));
+    const rows = [...found].filter((el) => seen(el) && el.checkVisibility({ checkVisibilityCSS: true }) && kind(el) === what).map((el) => score(el, step, wanted))
+      .filter((row) => (!!place.name || row.figure > 0.6) && (meant || row.named || !danger.test(row.now.name))).sort((a, b) => b.figure - a.figure);
+    // Of several under one name the first invoice is still the first one.
+    const [best, next] = [rows.find((row) => row.named && row.there && row.figure > rows[0].figure - 0.12) || rows[0], rows[1]];
+    if (!best || best.figure < 0.42) return { state: robot() ? "robot" : "none" };
+    const lone = best.there || !next || best.figure - (best === rows[0] ? next : rows[0]).figure > 0.06;
+    const sure = best.named && best.now.role === place.role && best.figure >= 0.66 && lone;
+    if (!sure && robot()) return { state: "robot" };
+    reveal(best.el);
+    return { state: sure ? "sure" : "unsure", figure: Math.round(best.figure * 100) / 100, place: { ...kept(best.el), kind: what }, risky: danger.test(best.now.name), area: clip(best.el, 60) };
+  }
+  /* A check that is for a person to pass. */
+  function robot() {
+    if (/^(just a moment|attention required|один момент|verifying)/i.test(document.title)) return true;
+    return [...document.querySelectorAll("iframe")].some((el) => /captcha|turnstile|challenges\.cloudflare/i.test(el.src + " " + el.title) && rect(el).w > 60 && rect(el).h > 40);
+  }
+  /* Where to press it, or why it cannot be pressed: something lies over it, or it went away. */
+  function spot(place) {
+    const el = point.find(place);
+    if (!el || !seen(el)) return { why: "gone" };
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") return { why: "disabled" };
+    reveal(el);
+    const { x, y, w, h } = rect(el), left = Math.max(0, x), top = Math.max(0, y);
+    const at = [(left + Math.min(innerWidth, x + w)) / 2, (top + Math.min(innerHeight, y + h)) / 2];
+    for (let over = under(at[0] / innerWidth, at[1] / innerHeight); over; over = above(over)) if (over === el || over.control === el) return { x: at[0], y: at[1] };
+    return el.contains(under(at[0] / innerWidth, at[1] / innerHeight)) ? { x: at[0], y: at[1] } : { why: "covered" };
+  }
+  /* A field made ready for new words: all of the old ones are marked, and the next letter takes their place. */
+  function ready(place) {
+    const el = point.find(place);
+    if (!el || !seen(el)) return "gone";
+    if (el.disabled || el.readOnly) return "disabled";
+    reveal(el);
+    el.focus();
+    if (editable(el)) getSelection().selectAllChildren(el);
+    else try { el.select(); } catch { /* a date, a colour: set as a whole */ }
+    return /^(date|month|week|time|datetime-local|color|range|number)$/.test(el.type) ? "set" : "type";
+  }
+  function put(place, value) {
+    const el = point.find(place);
+    const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value"); // past what a framework put over it
+    own.set.call(el, value);
+    heard(el);
+  }
+  /* The choice of a list by its words, or by the date they name. */
+  function option(place, words, wanted) {
+    const el = point.find(place), text = (one) => tidy(one.label || one.textContent);
+    const found = [...(el?.options || [])].find((one) => (wanted ? falls(text(one), wanted) || falls(one.value, wanted) : bare(text(one)) === bare(words)));
+    return found ? found.value : null;
+  }
+
+  /* The window as it is, for a question about no place in particular. */
+  const window_ = () => ({ x: scrollX, y: scrollY, width: innerWidth, height: innerHeight });
+
+  return { window: window_, list, choose, seek, spot, ready, put, option, robot, pressed, focused, holds, when, falls,
     marks: (place) => { const el = point.find(place); return el && kept(el); },
     // For the print of a password alone; never told further than the browser's own process.
     raw: (place) => { const el = point.find(place); return el ? String(el.value ?? "") : ""; } };

@@ -2,6 +2,7 @@
 (sim_gui/engine/page_record.py, page_replay.py): a real hidden browser, asked through the same relay as the panel asks."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -165,3 +166,135 @@ def test_a_password_is_nowhere_on_the_disk(office):
     found = [path for path in folder.rglob("*") if path.is_file() and PASSWORD.encode() in path.read_bytes()]
     # The browser's own profile may hold what was typed into it for as long as it runs; nothing of ours does.
     assert not [path for path in found if "browser-data" not in path.parts], found
+
+
+# Done again ---------------------------------------------------------------------------------------------------
+
+RISKY = "удал|delete|оплат"
+
+
+class Player:
+    """One run, step by step, as the app asks for it (sim_gui/shown_hub.py)."""
+
+    def __init__(self, site):
+        self.site, self.id = site, "run1"
+        ask(site, "replay_open", id=self.id)
+
+    def seek(self, step, **more):
+        return ask(self.site, "replay_seek", id=self.id, step=step, wait=4, risky=RISKY, **more)
+
+    def act(self, step, value=None, **more):
+        done = ask(self.site, "replay_act", id=self.id, step=step, value=value, **more)
+        return done if not done["ok"] else self.check(step)
+
+    def check(self, step, after=None):
+        found = {}
+
+        def done():
+            found.update(ask(self.site, "replay_check", id=self.id, step=step, next=after))
+            return found["done"]
+        try:
+            until(done, 6)
+        except AssertionError:
+            return {**found, "ok": False}
+        return {**found, "ok": True}
+
+    def go(self, steps, **values):
+        for step in steps:
+            if step["do"] not in {"open", "back"}:
+                found = self.seek(step, date=values.get("date") if step["do"] == "choose" else None)
+                assert found["state"] == "sure", (step, found)
+            value = values.get(step["do"], {}).get(step["n"]) if isinstance(values.get(step["do"]), dict) else None
+            done = self.act(step, value)
+            assert done["ok"], (step, done)
+        return done
+
+
+def inside(site, code):
+    """JavaScript in the run's own tab."""
+    return asyncio.run(site.panel.ask("show:run1", "browser_execute_js", js_code=code))["result"]
+
+
+def useful(steps):
+    return [step for step in steps if step["do"] != "back" and not str((step.get("place") or {}).get("name")).startswith("Скидка")]
+
+
+@pytest.fixture
+def recorded(office):
+    steps = record(office)
+    ask(office, "navigate", url="about:blank")
+    yield steps
+    ask(office, "replay_close", id="run1")
+
+
+def words(steps, month="2026-11"):
+    mail, password = steps[1]["n"], steps[2]["n"]
+    y, m = map(int, month.split("-"))
+    return {"type": {mail: {"text": "maria@example.com"}, password: {"text": PASSWORD}}, "choose": {steps[4]["n"]: {"date": {"y": y, "m": m}}}}
+
+
+def test_the_visit_is_done_again_in_a_tab_of_its_own(office, recorded):
+    steps = useful(recorded)
+    assert [step["do"] for step in steps] == ["open", "type", "type", "click", "choose", "click"]
+    tabs = ask(office, "frame")
+    player = Player(office)
+    done = player.go(steps, **words(steps, "2026-10"))
+    # Another month was asked for than was shown: the list was gone through by its dates, not by its words.
+    assert done["download"]["name"] == "invoice-1003.pdf" and Path(done["download"]["path"]).read_bytes() == b"%PDF /file/1003"
+    assert office.posts[-1] == ("/login", {"mail": "maria@example.com", "password": PASSWORD})
+    # The page in the panel stayed as it was, and so did the agent's own tabs.
+    now = ask(office, "frame")
+    assert (now["url"], now["active"]) == (tabs["url"], tabs["active"]) and sorted(tab["agent"] for tab in now["tabs"]) == ["", "show:run1"]
+    ask(office, "replay_close", id="run1")
+    assert len(ask(office, "frame")["tabs"]) == 1
+
+
+def test_another_word_in_the_same_place_is_never_taken_for_the_same(office, recorded):
+    steps = useful(recorded)
+    office.version = 2
+    player = Player(office)
+    player.go(steps[:-1], **words(steps))  # the same names in another order are found
+    found = player.seek(steps[-1])
+    # Where "download" stood there is "delete" now: that one is not even offered.
+    assert found["state"] == "unsure" and found["place"]["name"] == "Выгрузить" and found["picture"].startswith("data:image/jpeg")
+    assert "№ 1103" in found["place"]["hints"]["row"]
+    done = player.act({**steps[-1], "place": found["place"]})
+    assert done["ok"] and done["download"]["name"] == "invoice-1103.pdf"
+    assert not [post for post in office.posts if post[0].startswith("/invoice/")]  # nothing was deleted
+    # Once remembered it is found by itself.
+    ask(office, "replay_close", id="run1")
+    again = Player(office)
+    again.go([*steps[:-1], {**steps[-1], "place": found["place"]}], **words(steps))
+
+
+def test_what_is_gone_covered_or_dangerous_is_said(office, recorded):
+    steps = useful(recorded)
+    player = Player(office)
+    player.go(steps[:-1], **words(steps))
+    page = lambda code: inside(office, code)  # noqa: E731
+    remove = {**steps[-1], "place": {**steps[-1]["place"], "role": "button", "tag": "button", "name": "Удалить", "selector": "tr:nth-of-type(1) > td > button", "path": ""}}
+    found = player.seek({**remove, "place": player.seek(remove)["place"]})
+    assert found["state"] == "sure" and found["risky"] is True
+    assert player.seek(steps[-1])["risky"] is False
+    page("document.body.insertAdjacentHTML('beforeend', '<div id=veil style=\"position:fixed;inset:0;background:#0008\"></div>')")
+    assert ask(office, "replay_act", id="run1", step=steps[-1], value=None) == {"ok": False, "why": "covered"}
+    page("document.querySelector('#veil').remove()")
+    page("document.querySelector('table').remove()")
+    assert player.seek(steps[-1])["state"] == "none"
+    page("document.body.insertAdjacentHTML('beforeend', '<iframe title=reCAPTCHA src=\"/ad?recaptcha\" style=\"width:300px;height:80px\"></iframe>')")
+    assert player.seek(steps[-1])["state"] == "robot"
+
+
+def test_a_step_that_brought_something_else_is_noticed(office, recorded):
+    steps = useful(recorded)
+    player = Player(office)
+    player.go(steps[:2], **words(steps))
+    wrong = {"text": "not the password"}
+    assert player.act(steps[2], wrong)["ok"]
+    assert player.seek(steps[3])["state"] == "sure"
+    done = player.act(steps[3])
+    assert done["ok"] is False and done["title"] == "Вход"  # not the page the recording came to
+    # A field that did not take the words says so.
+    player.go(steps[:1])
+    inside(office, "document.querySelector('#mail').addEventListener('input', (e) => { e.target.value = ''; })")
+    assert ask(office, "replay_act", id="run1", step=steps[1], value={"text": "maria"}) == {"ok": False, "why": "value"}

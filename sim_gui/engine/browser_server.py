@@ -24,11 +24,12 @@ from urllib.parse import urlsplit
 
 if __package__:
     from . import browser_points as points
-    from . import page_record
+    from . import page_record, page_replay
     from .browser_tabs import Own, with_proxy, with_tabs
 else:  # run as a script: its own folder is on the path
     import browser_points as points
     import page_record
+    import page_replay
     from browser_tabs import Own, with_proxy, with_tabs
 
 
@@ -133,7 +134,8 @@ def main():
         original.main()
         return
     registry = {"picked": None, "pictures": {}, "hidden": set(),  # tabs of the app's own, open for a moment
-                "recorder": None}  # while the person shows how something is done
+                "recorder": None,  # while the person shows how something is done
+                "runs": {}}  # what was shown, being done again: id -> page_replay.Run
     access_token = secrets.token_urlsafe(32)
     manifest = Path(os.environ["AGENT_SIM_GUI_BROWSER_MANIFEST"])
     embedded = embedded_session(tabbed, registry)
@@ -183,6 +185,23 @@ def main():
         recorder = recorder or registry["recorder"]
         return {"on": registry["recorder"] is not None, "steps": recorder.steps if recorder else []}
 
+    async def replay(kind, arguments):
+        """A step of an action that was shown once (page_replay.py), in its own tab."""
+        session, runs, identifier = registry["session"], registry["runs"], str(arguments.pop("id"))
+        if session.browser is None:
+            raise ValueError("The browser is not running")
+        if kind == "replay_open":
+            runs[identifier] = page_replay.Run(session, identifier, send_input)
+            await runs[identifier].open()
+            return {"tab": runs[identifier].tab}
+        run = runs.pop(identifier, None) if kind == "replay_close" else runs.get(identifier)
+        if run is None:
+            if kind == "replay_close":
+                return {}
+            raise ValueError("This action is not running")
+        work = {"replay_seek": run.seek, "replay_act": run.act, "replay_check": lambda step, next=None: run.check(step, next), "replay_close": run.close}[kind]
+        return await work(**arguments) or {}
+
     async def action(kind, arguments):
         session = registry["session"]
         if kind == "close":
@@ -222,6 +241,8 @@ def main():
             if registry["recorder"] is not None:
                 marked["recording"] = len(registry["recorder"].steps)
             return {"connected": True, "tabs": tabs, **pictures[shown], **marked}
+        if kind.startswith("replay_"):
+            return await replay(kind, arguments)
         if kind in {"record_start", "record_take", "record_stop"}:
             return await record(kind, arguments)
         if kind in QUICK or kind == "point_again":
