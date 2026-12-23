@@ -33,7 +33,7 @@ def drag(page, rows):  # noqa: F811
 def test_the_shade_folds_the_links_into_the_menu_button(page):  # noqa: F811
     more = page.locator('#sidebar-more')
     expect(more).to_be_hidden()
-    assert shown(page) == ['Закладки', 'Записная книжка', 'Схемы', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
+    assert shown(page) == ['Закладки', 'Память', 'Схемы', 'Инструкции проекта', 'Импорт сессии', 'Настройки']
     expect(page.locator('#sidebar-grip')).to_have_attribute('title', 'Потяни вниз, чтобы убрать эти пункты в «Меню». Двойной клик сворачивает или разворачивает все.')
     # Two rows down: the Menu row takes one of them, so three links go into it, from the top.
     drag(page, 2)
@@ -45,7 +45,7 @@ def test_the_shade_folds_the_links_into_the_menu_button(page):  # noqa: F811
     # The menu lists them in their order, Settings' key beside it when it is there.
     more.click()
     items = page.locator('#popover .folded-link')
-    expect(items).to_have_text(['Закладки', 'Записная книжка', 'Схемы'])
+    expect(items).to_have_text(['Закладки', 'Память', 'Схемы'])
     # A link picked there does what it does in the sidebar, and the menu goes.
     items.nth(0).click()
     assert wait_call(page, "bookmarks") == {}

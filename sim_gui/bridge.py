@@ -45,7 +45,6 @@ from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
 from .services.mcp_rename import RULE_LISTS, Rename
-from .services.notebook import Notebook, project_notebook
 from .services.instructions import read_instructions, write_instructions
 from .services.wrong import Wrong, said
 
@@ -306,7 +305,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "device_trust", "point_edit",
+    "own_model_tools", "watchers", "device_trust", "point_edit", "memory_line",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -401,6 +400,8 @@ class Bridge(QObject):
         self.library = LibraryHub(self)
         from .watch_hub import WatchHub
         self.watchers = WatchHub(self)
+        from .memory_hub import MemoryHub
+        self.memory = MemoryHub(self)
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
@@ -484,7 +485,6 @@ class Bridge(QObject):
                     self.servers.start(profile)
                 except ValueError:
                     pass  # its card on the settings page says what is wrong when started by hand
-        self.notebook = Notebook(settings.directory)
         self.tool_cache = self.load_tool_cache()
         self.probe = None
         self.probe_queue = []
@@ -526,6 +526,7 @@ class Bridge(QObject):
     def maintain_storage(self):
         for identifier in self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))):
             self.remove_folder(self.trash_directory / identifier, self.trash_directory)
+        self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
         store, folder = self.store, self.backup_directory
         task = Task(lambda: store.backup(folder, keep))
@@ -1725,21 +1726,6 @@ class Bridge(QObject):
                 if "text" in args:
                     write_instructions(project, str(args["text"]))
                 self.reply(identifier, read_instructions(project))
-            elif method == "notes":
-                book = self.notebook
-                if args.get("scope") == "project":
-                    # The notebook of the open chat's project (of the project itself for a chat on a branch).
-                    session = self.session(args["id"]) if args.get("id") else {}
-                    home = (session.get("worktree") or {}).get("project") or session.get("project") \
-                        or self.settings.values["default_project"]
-                    if not home:
-                        raise ValueError("Choose a project folder first")
-                    book = project_notebook(self.settings.directory, home)
-                if args.get("action") == "save":
-                    book.save(args["title"], args["body"], args.get("previous", ""))
-                elif args.get("action") == "delete":
-                    book.delete(args["title"])
-                self.reply(identifier, book.search(args.get("query", "")))
             elif method == "research_test":
                 # Settings -> Research -> Test: one query to a service, as the agent would send it.
                 row = dict(args.get("service") or {})
@@ -2221,6 +2207,8 @@ class Bridge(QObject):
                     self.reply(identifier, self.library.action(args))
             elif method == "watchers":
                 self.watchers.request(identifier, args)
+            elif method == "memory":
+                self.memory.request(identifier, args)
             elif method == "phone":
                 self.reply(identifier, self.phone.action(args))
             elif method == "devices":
@@ -2569,6 +2557,10 @@ class Bridge(QObject):
             session["watch_tools"] = bool(self.settings.values.get("watchers")) and \
                 sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["chat_watch_tools"] = session["watch_tools"]
+        # The same with the terms of its notes (engine/memory_use.py), which chats from before have no tool for.
+        if "memory_terms" not in session:
+            session["memory_terms"] = sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+        current["memory_terms"] = session["memory_terms"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -4173,7 +4165,7 @@ class Bridge(QObject):
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted", "ended_as", "model", "model_id", "facts", "commands_followed", "points_after")
+                    "reverted", "ended_as", "model", "model_id", "facts", "memory", "commands_followed", "points_after")
 
     @classmethod
     def variant_of(cls, answer):
@@ -4753,6 +4745,9 @@ class Bridge(QObject):
             return
         if event["type"] == "watch":
             self.watchers.agent(session, event)
+            return
+        if event["type"] == "memory_used":
+            self.memory.heard(session, event.get("payload") or [])
             return
         if event["type"] in lock_desk.EVENTS:
             self.lock_desk.event(session, event)

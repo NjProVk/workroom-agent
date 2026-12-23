@@ -1352,7 +1352,7 @@
     labelExtra: answerExtras,
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
-      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool, !!state.settings.turn_facts,
+      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool, !!state.settings.turn_facts, memoryPage.line.on(),
       chatMedia.key(), state.current?.status, costs.version(), chatAids.pathsVersion()].join(),
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" + chatAids.pathsVersion() : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
@@ -1363,6 +1363,8 @@
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
     // The marks on a page in a message, and the places before and after the turn (Settings -> Experimental).
     points: { inMessage: (message) => points.inMessage(message), after: (message) => points.after(message) },
+    // The notes an answer drew on.
+    memory: { on: () => memoryPage.line.on(), draw: (...args) => memoryPage.line.draw(...args) },
     // What a stronger model advised (Settings -> Experimental).
     advice: (...args) => help.advice(...args),
     // What a security program did not let through (Settings -> Bug bounty).
@@ -1414,6 +1416,8 @@
   const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, offNote: (key) => offNote(key), picker: providerPicker, whatIf, modelField });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
+  const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, popover: (...of) => popover(...of), closePopover: () => closePopover(),
+    closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
@@ -3992,7 +3996,7 @@
       chat && !busy && ["refresh", t("paletteCompact"), "", () => extensionActions.compact()],
       busy && ["stop", t("shortcutStop"), key("stop"), () => stopRun()],
       ["trash", t("trash"), "", () => clickAction("trash")],
-      ["book", t("notebook"), "", () => clickAction("notebook")],
+      ["book", t("memoryPage"), "", () => clickAction("notebook")],
       (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
       state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
       state.settings.watchers && ["eye", t("watchers"), "", () => watchersPage.open()],
@@ -5156,6 +5160,7 @@
           toggle("global_notebook", "notebookUse", "notebookUseHelp") +
           toggle("project_notebook", "projectNotebookUse", "projectNotebookHelp") +
           toggle("notebook_auto", "notebookAuto", "notebookAutoHelp") +
+          toggle("memory_line", "memoryLineSwitch", "memoryLineHelp") +
           toggle("notebook_confirm", "notebookConfirm", "notebookConfirmHelp") +
           `<button class="btn" data-action="notebook-from-settings">${icon("book")}${escape(t("notebookOpen"))}</button>` +
           toggle("project_notes", "projectNotes", "projectNotesHelp") +
@@ -5835,7 +5840,7 @@
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) ||
-          await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
+          await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||

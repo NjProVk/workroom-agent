@@ -41,10 +41,10 @@ def test_what_few_change_is_folded_and_the_search_still_finds_it(page):  # noqa:
       const label = pair.querySelector('label'); label.querySelector('.setting-changed')?.remove();
       label.insertAdjacentHTML('beforeend', '<span class="setting-changed"><em>изменено</em><button type="button" class="link-button"><svg></svg>вернуть</button></span>'); return at(); }""")
     assert abs(tops[0] - tops[1]) < 0.6, tops
-    # The notebook opens from here, after a question while something is not saved.
+    # The memory opens from here, after a question while something is not saved.
     page.locator('[data-action="notebook-from-settings"]').click()
     page.locator('[data-confirm="yes"]').click()
-    expect(page.locator('#note-list')).to_be_visible()
+    expect(page.locator('#memory-panel')).to_be_visible()
 
 
 def test_a_command_from_the_example_and_places_put_in_with_a_press(page):  # noqa: F811

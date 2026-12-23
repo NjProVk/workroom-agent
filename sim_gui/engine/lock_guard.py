@@ -26,6 +26,7 @@ from sim_gui.engine.program_gate import own_name
 from sim_gui.engine.turn_support import call_command
 from sim_gui.services.lock_prints import ProjectPrints
 from sim_gui.services.locks import OTHERS, OWN_FILE, Lock, LockList, real
+from sim_gui.services.notebook import Notebook, keep_private
 
 COMMANDS = {"run_command", "terminal_run"}
 LISTS = {"list_directory", "find_files"}
@@ -491,23 +492,22 @@ class LockGuard:
                 self.notes_path.write_text(json.dumps([*titles, title], ensure_ascii=False), encoding="utf-8")
         except (OSError, ValueError):
             pass
+        keep_private(self.notes_path.parent.parent, self.notebooks())
+
+    def notebooks(self):
+        """The chat's notebooks with all that is in them, for this chat or not."""
+        tools = getattr(self.worker, "desktop_tools", None)
+        return [Notebook(folder) for folder in {book.path.parent for book in (tools.notebook, *tools.books.values())}] if tools is not None else []
 
     def private_notes(self):
         """The private notes' texts join the prints: whichever way one is read, a cloud model gets a mark."""
-        try:
-            titles = json.loads(self.notes_path.read_text(encoding="utf-8")) if self.notes_path.exists() else []
-        except (OSError, ValueError):
-            titles = []
-        tools = getattr(self.worker, "desktop_tools", None)
-        if not titles or tools is None:
+        books = self.notebooks()
+        if not books or not keep_private(self.notes_path.parent.parent, books):
             return
-        for title in titles:
-            for book in {id(book): book for book in (tools.notebook, *tools.books.values())}.values():
-                note = book.get(title)
-                if note is not None:
-                    name = f"notebook: {title}"
-                    self.exit.extra[name] = Lock(name, "", "own", False, False, "app")
-                    self.prints.prints.add(name, f"{note['title']}\n{note['body']}".encode("utf-8", "replace"), "note.txt")
+        for note in (note for book in books for note in [*book.all(), *book.past()] if note["private"]):
+            name = f"notebook: {note['title']}" + (f" ({note['id']})" if "id" in note else "")
+            self.exit.extra[name] = Lock(name, "", "own", False, False, "app")
+            self.prints.prints.add(name, f"{note['title']}\n{note['body']}".encode("utf-8", "replace"), "note.txt")
         self.prints.prints.build()
 
 

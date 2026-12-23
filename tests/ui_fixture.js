@@ -149,6 +149,7 @@
     command_snapshots: true,
     command_snapshot_max_files: 20000,
     notebook_titles_in_prompt: false,
+    memory_line: true,
     planning_shared_prefix: true,
     mode_in_system_prompt: false,
     stable_tool_list: true,
@@ -227,8 +228,6 @@
       filesystem: { status: "failed", error: "ImportError: no module", tools: [] },
     },
   };
-  const notes = [{ title: "Предпочтения", body: "Отвечать кратко" }];
-  const projectNotes = [{ title: "Сборка", body: "Тесты запускаются из .venv" }];
   const cliSessions = [
     { id: "a".repeat(32), title: "Задача из консоли", project: "f:\\work\\atlas", modified: 1790000000, turns: 2, tools: 40, imported: "" },
     { id: "b".repeat(32), title: "Уже импортирована", project: "f:\\work\\other", modified: 1790000000, turns: 1, tools: 3, imported: "fixture-session" },
@@ -379,18 +378,6 @@
           session.title = "Импортировано";
           result = session;
           break;
-        case "notes": {
-          // Two notebooks: the one shared by all projects and the open chat's project's.
-          const book = args.scope === "project" ? projectNotes : notes;
-          if (args.action === "save") {
-            const index = book.findIndex((row) => row.title === (args.previous || args.title));
-            if (index >= 0) book.splice(index, 1);
-            book.unshift({ title: args.title, body: args.body });
-          }
-          if (args.action === "delete") book.splice(book.findIndex((row) => row.title === args.title), 1);
-          result = book.filter((row) => (row.title + row.body).toLowerCase().includes(String(args.query || "").toLowerCase()));
-          break;
-        }
         case "research_test":
           window.__fixture.researchTests = [...(window.__fixture.researchTests || []), args];
           result = String(args.service.url || "").includes("down")
@@ -653,6 +640,17 @@
           Object.assign(settings, { ollama_host: row.url, api_provider: row.engine === "llamacpp" ? "llamacpp" : "auto" });
           result = { ...settings };
           break;
+        }
+        case "memory": {
+          // The app's own code behind it (tests/test_memory_page.py), or two notes that stay as they are.
+          if (!window.memoryBackend) {
+            const note = { updated: "2026-12-01 10:00:00", until: "", author: "agent", project: "atlas", used: 2, chat: null, not_here: [], unused: false, doubted: false };
+            result = { notes: [{ ...note, scope: "global", title: "Предпочтения", body: "Отвечать кратко" }, { ...note, scope: "project", title: "Сборка", body: "Тесты запускаются из .venv" }],
+              past: [], rivals: [], project: "atlas", days: 30, chat: null };
+            break;
+          }
+          window.memoryBackend(args).then((answer) => callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...answer }))));
+          return;
         }
         case "own_model": {
           // With the app's own code behind it (tests/test_own_model_page.py), or one fixed offer.

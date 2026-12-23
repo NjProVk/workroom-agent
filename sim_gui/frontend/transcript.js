@@ -1014,6 +1014,12 @@ window.Transcript = (() => {
         markup(view.points, options.points.after(message));
         nodes.push(view.points);
       }
+      // The notes the answer drew on (memory.js).
+      if (message.complete && message.memory?.length && options.memory?.on()) {
+        view.memory ||= build("div", "answer-memory");
+        options.memory.draw(view.memory, message, context.id);
+        nodes.push(view.memory);
+      }
       reconcile(view.content, nodes);
       if (cited && options.cite) options.cite(view.content, message);
       else if (message.complete) linkSources(view.content, message);

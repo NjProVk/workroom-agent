@@ -14,6 +14,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Point and fix (Settings → Experimental, off as it comes): mark places of a page in the browser panel, on
   one page or several, say what to change at each, and send them all as one message. After the turn the
   answer shows each place before and after.
+- Memory in the sidebar, in place of the notebook's window; the notes kept so far open as they are. Each
+  note says where it comes from, how long it holds (always, up to a day, for one chat's task) and how
+  often it was of use. What is outdated goes to Past, is no longer given to the agent and is erased with
+  the trash. Under an answer, one folded line names the notes it really drew on (Settings → Agent hides
+  it). Two notes that disagree are shown side by side for you to choose. The chat's model can look for
+  repeats and disagreements when asked; the whole memory goes to a Markdown file and back.
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,

@@ -58,6 +58,8 @@ DEFAULTS = {
     "research_profile": "general", "research_profiles": [], "research_services": [],
     # A notebook of the agent's own for each project, beside the one shared by all projects.
     "project_notebook": True,
+    # Under an answer, a line with the notes it drew on.
+    "memory_line": True,
     "skills_enabled": True, "plan_read": True, "context_compression_enabled": False,
     "full_tools_and_skills": True, "external_access_mode": "ask", "vision_enabled": True,
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",

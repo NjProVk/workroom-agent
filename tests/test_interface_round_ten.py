@@ -148,26 +148,6 @@ def test_the_chats_menu_closes_once_it_opened_a_chat_beside(page):  # noqa: F811
     expect(page.locator('#popover')).to_be_hidden()
 
 
-def test_a_note_is_deleted_only_after_a_yes(page):  # noqa: F811
-    page.locator('[data-action="notebook"]').click()
-    note = page.locator('.note-row')
-    expect(note).to_have_count(1)
-    # A bin, not a cross that looks like the window's close button.
-    expect(note.locator('[data-action="note-delete"] svg path')).to_have_attribute('d', re.compile(r'^M4 7h16'))
-    note.locator('[data-action="note-delete"]').click()
-    question = page.locator('.settings-confirm')
-    expect(question).to_contain_text('Предпочтения')
-    question.locator('[data-confirm="no"]').click()
-    expect(note).to_have_count(1)
-    note.locator('[data-action="note-delete"]').click()
-    page.keyboard.press('Escape')  # Esc answers the question, the notebook stays open
-    expect(question).to_have_count(0)
-    expect(page.locator('.notebook-modal')).to_be_visible()
-    note.locator('[data-action="note-delete"]').click()
-    question.locator('[data-confirm="yes"]').click()
-    expect(note).to_have_count(0)
-
-
 def test_cancel_in_the_trash_question_keeps_the_trash_open(page):  # noqa: F811
     page.evaluate("""() => { window.__fixture.trash = {days: 30,
       chats: [{id: "gone", title: "Старая задача", project: "F:/work/atlas", deleted: new Date().toISOString(),
@@ -514,19 +494,6 @@ def test_the_schemes_window_maximizes_to_the_whole_window_and_its_panel_starts_a
     inspector.evaluate("node => { node.scrollTop = node.scrollHeight; }")
     page.locator('#scheme-canvas .scheme-block:not(.scheme-finish)').nth(1).locator('.scheme-block-head').click()
     assert inspector.evaluate("node => node.scrollTop") == 0
-
-
-def test_a_long_note_shows_its_first_lines_and_opens_whole(page):  # noqa: F811
-    page.locator('[data-action="notebook"]').click()
-    page.locator('[data-action="note-new"]').click()
-    page.locator('#note-title').fill('Длинная')
-    page.locator('#note-body').fill('\n'.join(f'строка {number}' for number in range(30)))
-    page.locator('[data-action="note-save"]').click()
-    row = page.locator('.note-row').filter(has_text='Длинная')
-    height = row.locator('p').bounding_box()["height"]
-    assert height < 120, height
-    row.locator('[data-action="note-more"]').click()
-    assert row.locator('p').bounding_box()["height"] > height * 2
 
 
 def test_a_dropdown_reads_in_the_size_of_the_fields_beside_it(page):  # noqa: F811
