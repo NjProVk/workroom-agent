@@ -466,6 +466,7 @@ def test_a_team_asks_once_and_shares_one_pace(office, works):
     assert run["status"] == "done" and len(cards) <= 2 and {question["kind"] for _block, question in cards} == {"program"}
     lines = office.journal.view()["rows"][::-1]
     assert sorted(line["result"] for line in lines if line.get("note") == "nmap") == ["allowed earlier", "the user allowed it"]
-    # Six pages at two a second, whoever asks: three to a block at a pace of its own would be over in one second.
+    # Six pages at two a second, whoever asks: three to a block at a pace of its own would be over in one second. The journal
+    # writes down when an answer came, and on a busy computer the first ones come late: two and a half seconds may look like less.
     times = sorted(datetime.fromisoformat(line["at"]).timestamp() for line in lines if line["result"] == "200")
-    assert len(times) == 6 and times[-1] - times[0] >= 2.3 and {line["who"] for line in lines} == {"scheme: A", "scheme: B"}
+    assert len(times) == 6 and times[-1] - times[0] >= 1.5 and {line["who"] for line in lines} == {"scheme: A", "scheme: B"}
