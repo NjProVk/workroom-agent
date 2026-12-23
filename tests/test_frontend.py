@@ -18,7 +18,9 @@ expect.set_options(timeout=15_000)
 
 def launch(pw, **options):
     """Google Chrome where it is installed (as on the developer's machine), else Playwright's own
-    Chromium (`playwright install chromium`), as on a CI runner."""
+    Chromium (`playwright install chromium`), as on a CI runner. Never on the graphics card: hundreds of
+    browsers opened one after another wear on its driver, and on whatever else is drawn with it."""
+    options["args"] = [*options.get("args", []), "--disable-gpu"]
     try:
         return pw.chromium.launch(channel="chrome", headless=True, **options)
     except playwright.Error:
