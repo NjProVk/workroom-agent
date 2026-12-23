@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 import re
 
+from .. import i18n
+
 TOOL_LIMIT = 20000
 ARGS_LIMIT = 6000
 VENDOR = Path(__file__).resolve().parents[1] / "frontend" / "vendor"
@@ -174,9 +176,9 @@ h1 { font-size: 26px; margin: 0 0 6px; }
 .meta { color: var(--muted); font-size: 13px; margin: 0 0 28px; display: grid; gap: 2px; }
 .meta b { color: var(--ink); font-weight: 600; }
 .msg { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 14px 0; background: var(--agent); }
-.msg.user { background: var(--user); border-color: var(--user-line); margin-left: 12%; }
-.msg.steering { background: var(--user); border-color: var(--user-line); border-style: dashed; margin-left: 12%; }
-.msg.automatic { background: var(--auto); border-style: dashed; margin-left: 12%; }
+.msg.user { background: var(--user); border-color: var(--user-line); margin-inline-start: 12%; }
+.msg.steering { background: var(--user); border-color: var(--user-line); border-style: dashed; margin-inline-start: 12%; }
+.msg.automatic { background: var(--auto); border-style: dashed; margin-inline-start: 12%; }
 .who { font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display:flex; gap:8px; }
 .msg.user .who, .msg.steering .who { color: var(--accent); }
 .text { white-space: pre-wrap; word-wrap: break-word; }
@@ -192,10 +194,15 @@ details[open] > summary { margin-bottom: 6px; }
 .notice { color: var(--muted); font-size: 13px; font-style: italic; margin: 6px 0; }
 .error { color: var(--warn); font-size: 13px; margin: 6px 0; }
 .files { color: var(--muted); font-size: 12px; margin-top: 6px; }
-.thumbs img { max-height: 120px; border-radius: 6px; margin: 6px 6px 0 0; border: 1px solid var(--line); }
+.thumbs img { max-height: 120px; border-radius: 6px; margin-block: 6px 0; margin-inline: 0 6px; border: 1px solid var(--line); }
 h2.sub { margin-top: 40px; font-size: 18px; } h3.sub { font-size: 16px; margin: 26px 0 4px; }
 table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 4px 8px; }
 a { color: var(--accent); }
+/* Words read by their own letters, whatever the language of the page (its `dir`); code from left to right. */
+h1, .text, .md :is(p, li, td, th):not([dir]) { unicode-bidi: plaintext; }
+h1, .md :is(li, td, th), .md li > p { text-align: -webkit-match-parent; }
+.md [dir] { text-align: start; } .md td[dir], .md th[dir] { text-align: -webkit-match-parent; }
+pre { direction: ltr; text-align: start; } code { unicode-bidi: plaintext; }
 """
 
 RENDER = """
@@ -204,7 +211,19 @@ RENDER = """
   document.querySelectorAll(".md").forEach(function (node) {
     node.innerHTML = DOMPurify.sanitize(marked.parse(node.textContent, { gfm: true, breaks: true }));
     node.classList.add("rendered");
+    node.querySelectorAll("p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, table, td, th, li").forEach(function (part) {
+      // A bullet stays on its list's side: a line of it is told its way by a mark that nobody sees.
+      if (part.localName === "li") part.prepend(way(part) === "rtl" ? "\\u200f" : "\\u200e");
+      else part.dir = way(part);
+    });
   });
+  // As in the app (frontend/way.js): from right to left when a third of the letters outside code are of such a script.
+  function way(part) {
+    var copy = part.cloneNode(true);
+    copy.querySelectorAll("pre, code").forEach(function (code) { code.remove(); });
+    var theirs = (copy.textContent.match(/[\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufeff]/g) || []).length;
+    return theirs && theirs * 3 >= (copy.textContent.match(/\\p{L}/gu) || []).length ? "rtl" : "ltr";
+  }
 })();
 """
 
@@ -241,7 +260,7 @@ def _html_messages(messages, labels):
         if message.get("cancelled"):
             suffix.append(labels["interrupted"])
         parts = [f'<section class="msg agent"><div class="who">{sign} {e(who)}'
-                 + (f"<span>{e(' · '.join(suffix))}</span>" if suffix else "") + "</div>"]
+                 + (f"<span>{' · '.join(f'<bdi>{e(part)}</bdi>' for part in suffix)}</span>" if suffix else "") + "</div>"]
         for block in message.get("blocks") or []:
             kind = block.get("type")
             if kind == "content" and str(block.get("text") or "").strip():
@@ -271,7 +290,7 @@ def _html_messages(messages, labels):
 def to_html(session: dict, labels: dict, language: str = "ru") -> str:
     e = html.escape
     title = session.get("title") or labels["untitled"]
-    meta = "".join(f"<div><b>{e(key)}:</b> {e(str(value))}</div>" for key, value in _header(session, labels) if value)
+    meta = "".join(f"<div><b>{e(key)}:</b> <bdi>{e(str(value))}</bdi></div>" for key, value in _header(session, labels) if value)
     body = [f"<h1>{e(title)}</h1>"]
     if session.get("description"):
         body.append(f'<p class="text">{e(str(session["description"]).strip())}</p>')
@@ -281,10 +300,10 @@ def to_html(session: dict, labels: dict, language: str = "ru") -> str:
     if agents:
         body.append(f'<h2 class="sub">{e(labels["subagents"])}</h2>')
         for agent in agents:
-            body.append(f'<h3 class="sub">{e(labels["subagent"])}: {e(str(agent.get("name") or agent.get("id")))}'
+            body.append(f'<h3 class="sub">{e(labels["subagent"])}: <bdi>{e(str(agent.get("name") or agent.get("id")))}</bdi>'
                         + (f" ({e(str(agent['status']))})" if agent.get("status") else "") + "</h3>")
             body += _html_messages(agent["messages"], labels)
-    return (f'<!doctype html>\n<html lang="{e(language)}"><head><meta charset="utf-8">'
+    return (f'<!doctype html>\n<html lang="{e(language)}" dir="{i18n.direction(language)}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)}</title>'
             f"<style>{STYLE}</style></head><body><main>{''.join(body)}</main>"
             f"<script>{_script('marked.js')}</script><script>{_script('purify.js')}</script><script>{RENDER}</script>"

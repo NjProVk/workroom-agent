@@ -295,7 +295,7 @@ Umiejętności trafiają do folderu głównego `~/.agent_sim/skills`. W „Zaawa
 
 ## Języki, skróty i liczba klatek
 
-Interfejs obsługuje 15 języków: angielski, rosyjski, ukraiński, polski, niemiecki, francuski, hiszpański, portugalski, chiński, koreański, wietnamski, hindi, bengalski, arabski i urdu. Tłumaczenia są w [sim_gui/frontend/locales](../sim_gui/frontend/locales), a źródłem jest `en.json`. Dla nowego języka skopiuj `en.json`, nazwij plik kodem języka, np. `pt-BR.json`, przetłumacz wartości i wpisz nazwę języka w `languageName`. Po uruchomieniu język pojawi się w ustawieniach. Brakujący klucz jest pobierany z angielskiego słownika. Formy liczby mnogiej to obiekty z kluczami form języka (`one`, `few`, `many`, `other`, a w arabskim także `zero` i `two`). Sekcja `errors` tłumaczy komunikaty Pythona.
+Interfejs obsługuje 15 języków: angielski, rosyjski, ukraiński, polski, niemiecki, francuski, hiszpański, portugalski, chiński, koreański, wietnamski, hindi, bengalski, arabski i urdu. Po arabsku i w urdu całe okno jest odwrócone od prawej do lewej; kod, konsola, różnice, ścieżki i bloki schematu pozostają od lewej do prawej, a każda wiadomość trzyma się swojego języka. Tłumaczenia są w [sim_gui/frontend/locales](../sim_gui/frontend/locales), a źródłem jest `en.json`. Dla nowego języka skopiuj `en.json`, nazwij plik kodem języka, np. `pt-BR.json`, przetłumacz wartości i wpisz nazwę języka w `languageName`. Po uruchomieniu język pojawi się w ustawieniach. Brakujący klucz jest pobierany z angielskiego słownika. Formy liczby mnogiej to obiekty z kluczami form języka (`one`, `few`, `many`, `other`, a w arabskim także `zero` i `two`). Sekcja `errors` tłumaczy komunikaty Pythona.
 
 Narzędzie tłumaczeń [scripts/locales.py](../scripts/locales.py):
 
@@ -536,7 +536,7 @@ Osobne sprawdzenia rzeczywistego okna Qt:
 
 ## Ograniczenia obecnej wersji
 
-Widoki plików i różnic są do odczytu. Edycje wykonuje agent. Nie wdrożono uruchamiania w chmurze ani tworzenia PR. Układ arabski i urdu nie jest odwrócony od prawej do lewej, choć wiadomości czyta się prawidłowo.
+Widoki plików i różnic są do odczytu. Edycje wykonuje agent. Nie wdrożono uruchamiania w chmurze ani tworzenia PR.
 
 Obsługa modelu, bazy RAG i poszczególnych serwerów MCP zależy od konfiguracji silnika i dostępności usług.
 

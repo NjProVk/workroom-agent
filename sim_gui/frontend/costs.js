@@ -155,17 +155,17 @@ window.ChatCosts = (function chatCosts() {
     function money(usd, digits) {
       const language = state.settings.language || "en";
       // Sums under each other in a table: as many decimals in each.
-      if (digits != null) return usd.toLocaleString(language, { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
+      if (digits != null) return Way.ltr(usd.toLocaleString(language, { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }));
       const small = Math.abs(usd) < 1;
       const key = language + (small ? ":s" : ":l");
       if (!formats.has(key))
         formats.set(key, new Intl.NumberFormat(language, small
           ? { style: "currency", currency: "USD", maximumSignificantDigits: 3 }
           : { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-      return formats.get(key).format(usd);
+      return Way.ltr(formats.get(key).format(usd));
     }
     function span({ low, high }) {
-      return Math.abs(high - low) < Math.max(1e-7, low * 0.02) ? money(low) : `${money(low)}–${money(high)}`;
+      return Math.abs(high - low) < Math.max(1e-7, low * 0.02) ? money(low) : Way.ltr(`${money(low)}–${money(high)}`);
     }
 
     return { answerCost, chatCost, nextRequest, money, span, openRouterChat, version: () => version };

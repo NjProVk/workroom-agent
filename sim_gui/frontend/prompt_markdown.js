@@ -79,6 +79,8 @@ window.PromptMarkdown = (() => {
       for (const key of STYLE) mirror.style[key] = style[key];
       // clientWidth leaves out a scrollbar, as the textarea's own text does.
       mirror.style.width = textarea.clientWidth + "px";
+      // Read from right to left, the textarea has its scrollbar on the left, before the text.
+      mirror.style.left = textarea.clientLeft - parseFloat(style.borderLeftWidth) + "px";
       mirror.style.height = textarea.clientHeight + "px";
       mirror.scrollTop = textarea.scrollTop;
       mirror.scrollLeft = textarea.scrollLeft;

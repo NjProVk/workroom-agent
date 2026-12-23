@@ -101,7 +101,7 @@ window.ProgramChat = (function programChat() {
       return words(key, { rule: "`" + row.rule + "`", detail: "`" + row.detail + "`" });
     }
     const short = (row) => t("bountyRefused_" + row.kind);
-    const times = (row) => row.count > 1 ? ` <em>×${row.count}</em>` : "";
+    const times = (row) => row.count > 1 ? ` <em>${Way.ltr("×" + row.count)}</em>` : "";
     const adds = (row, label, chat) => row.added ? `<span class="added">${icon("check")}${escape(t("bountyAdded"))}</span>`
       : ADDED.has(row.kind) ? `<button class="btn" data-action="program-helper" data-chat="${escape(chat)}" data-address="${escape(row.address)}" aria-label="${escape(t("bountyAddHelper") + ": " + row.address)}">${icon("plus")}${escape(t(label))}</button>` : "";
     /* The HTML of a notice of refusals in the chat's answer; null for any other block. */

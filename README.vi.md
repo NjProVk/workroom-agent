@@ -322,7 +322,6 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 
 ## Hạn chế đã biết
 
-- Bố cục chưa được đảo cho tiếng Ả Rập và Urdu. Văn bản tin nhắn hiển thị từ phải sang trái.
 - Muốn lưu bộ nhớ đệm cuộc trò chuyện xuống ổ đĩa, hãy khởi chạy llama.cpp với `--slot-save-path`. Tệp của cuộc trò chuyện dài có thể chiếm hàng trăm MB đến vài GB.
 - Chế độ xem tệp và phần khác biệt chỉ để đọc. Tác nhân thực hiện chỉnh sửa.
 - Mỗi sơ đồ chạy từng khối một. Chưa hỗ trợ nhánh song song.

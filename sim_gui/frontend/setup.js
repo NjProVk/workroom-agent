@@ -171,7 +171,7 @@ window.SetupWizard = (function setupWizard() {
         : view.found.length
           ? `<div class="setup-servers">${view.found.map((row) =>
             `<button class="setup-server${view.pick === row.id ? " chosen" : ""}" aria-pressed="${view.pick === row.id}" data-action="setup-server" data-id="${escape(row.id)}">` +
-            `${icon("cpu")}<span><strong>${escape(row.name)}</strong><small>${escape(row.url)} · ${escape(t("setupModels").replace("{count}", row.models.length))}</small></span></button>`).join("")}</div>`
+            `${icon("cpu")}<span><strong>${escape(row.name)}</strong><small>${escape(Way.dots(row.url, t("setupModels").replace("{count}", row.models.length)))}</small></span></button>`).join("")}</div>`
           : `<p class="setup-empty">${escape(t("setupNothingFound"))}</p>`;
       const clouds = view.presets.filter((row) => !row.local);
       const chosen = preset();
@@ -212,7 +212,7 @@ window.SetupWizard = (function setupWizard() {
       const chosen = preset();
       // What was chosen, one card per step; a card goes back to its step.
       const facts = [["look", "palette", t("setupLanguage"), host.languages().find(([code]) => code === state.settings.language)?.[1] || state.settings.language],
-        ["model", "cpu", t("setupStep_model"), view.url ? `${chosen?.name || (view.own?.url === view.url && view.own.name) || view.url} · ${view.model || t("setupModelLater")}` : t(own.busy() ? "setupOwnComing" : "setupModelLater")],
+        ["model", "cpu", t("setupStep_model"), view.url ? Way.dots(chosen?.name || (view.own?.url === view.url && view.own.name) || view.url, view.model || t("setupModelLater")) : t(own.busy() ? "setupOwnComing" : "setupModelLater")],
         ["folder", "folder", t("setupStep_folder"), view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder")]];
       return `<h2 id="setup-title">${escape(t("setupReadyTitle"))}</h2><p class="setup-lead">${escape(t("setupReadyLead"))}</p>` +
         `<div class="setup-summary">${facts.map(([step, symbol, label, value]) =>

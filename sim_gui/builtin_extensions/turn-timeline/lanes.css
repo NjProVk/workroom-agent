@@ -18,6 +18,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 button:disabled { cursor: default; opacity: 0.4; }
 small { font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); font-weight: 400; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+/* The words are the reader's own, in any script; their place follows the page. */
+[dir="auto"] { text-align: -webkit-match-parent; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .note { color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); }
 .nothing { padding: 24px 4px; color: var(--muted); }
@@ -47,8 +49,7 @@ main { min-width: 0; display: grid; gap: 18px; align-content: start; }
 .turns-title { padding: 2px 10px 8px; color: var(--muted); }
 .turn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; width: 100%; padding: 8px 10px; border-radius: 8px; }
 .turn:hover { background: var(--hover); }
-.turn[aria-current] { background: var(--card); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--accent); }
-[dir="rtl"] .turn[aria-current] { box-shadow: inset 0 0 0 1px var(--line), inset -3px 0 0 var(--accent); }
+.turn[aria-current] { background: var(--card); box-shadow: inset 0 0 0 1px var(--line), inset calc(3px * var(--way)) 0 0 var(--accent); }
 .turn-name { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-when, .turn-long { font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); }
 .turn-long { font-variant-numeric: tabular-nums; }
@@ -103,9 +104,9 @@ h1 { font-size: calc(17px * var(--text-scale, 1)); line-height: 1.35; font-weigh
 .axis, .lane, .slider { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); }
 .track { position: relative; min-width: 0; }
 .axis .track { height: calc(20px * var(--text-scale, 1)); overflow: hidden; }
-.tick { position: absolute; top: 0; transform: translateX(-50%); font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tick.first { transform: none; margin-left: 1px; }
-.tick.last { transform: translateX(-100%); }
+.tick { position: absolute; top: 0; transform: translateX(calc(-50% * var(--way))); font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tick.first { transform: none; margin-inline-start: 1px; }
+.tick.last { transform: translateX(calc(-100% * var(--way))); }
 .name { min-width: 0; padding-inline-end: 14px; }
 .lane > .name { align-self: center; }
 .lane .name b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
@@ -131,7 +132,7 @@ h1 { font-size: calc(17px * var(--text-scale, 1)); line-height: 1.35; font-weigh
 .bar.open { border-start-end-radius: 0; border-end-end-radius: 0; }
 .bar.failed { box-shadow: inset 0 -3px 0 var(--danger); }
 .heap { border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--muted) 14%, var(--card)); }
-.heap svg, .back svg { display: block; width: 100%; height: 100%; }
+.heap svg, .back svg { display: block; width: 100%; height: 100%; transform: scaleX(var(--way)); }
 path { fill: var(--c); stroke: color-mix(in srgb, var(--card) 70%, transparent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 path.r-other { fill: transparent; }
 .bar:hover, .heap:hover { filter: brightness(1.1); }
@@ -157,8 +158,8 @@ path.r-other { fill: transparent; }
 .folded em { position: absolute; inset: 50% 4px auto; font-style: normal; font-size: calc(11px * var(--text-scale, 1)); color: var(--muted); }
 .now { position: absolute; top: calc(18px * var(--text-scale, 1)); bottom: 0; width: 2px; background: var(--accent); }
 .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink); opacity: 0.75; }
-.cross b { position: absolute; top: 0; left: 4px; padding: 0 5px; border-radius: 4px; background: var(--ink); color: var(--card); font-size: calc(11px * var(--text-scale, 1)); font-variant-numeric: tabular-nums; }
-.cross.back b { left: auto; right: 4px; }
+.cross b { position: absolute; top: 0; inset-inline-start: 4px; padding: 0 5px; border-radius: 4px; background: var(--ink); color: var(--card); font-size: calc(11px * var(--text-scale, 1)); font-variant-numeric: tabular-nums; }
+.cross.back b { inset-inline: auto 4px; }
 .brush { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); border-width: 0 1px; }
 
 .slider { margin-top: 10px; user-select: none; }
@@ -167,7 +168,7 @@ path.r-other { fill: transparent; }
 .back { position: absolute; inset: 0; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--muted) 12%, transparent); opacity: 0.6; }
 .pane { position: absolute; top: -2px; bottom: -2px; border: 1px solid var(--field-line); border-radius: 4px; box-shadow: 0 0 0 1px var(--card); cursor: grab; }
 .pane { background: color-mix(in srgb, var(--ink) 12%, transparent); border-color: var(--ink); }
-.grip { position: absolute; top: 1px; bottom: 1px; width: 7px; margin-left: -4px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); cursor: ew-resize; }
+.grip { position: absolute; top: 1px; bottom: 1px; width: 7px; margin-inline-start: -4px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); cursor: ew-resize; }
 .grip::before { content: ""; position: absolute; inset: -4px -7px; }
 
 .step { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: calc(30px * var(--text-scale, 1)); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -189,7 +190,7 @@ path.r-other { fill: transparent; }
 .row-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-name small { flex: 0 20 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-at { color: var(--muted); font-variant-numeric: tabular-nums; }
-.row-bar i { display: block; height: 7px; border-radius: 0 3px 3px 0; }
+.row-bar i { display: block; height: 7px; border-start-end-radius: 3px; border-end-end-radius: 3px; }
 .row strong { font-weight: 600; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row.lost { grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; }
 .row.lost .row-name { flex-direction: column; gap: 0; }

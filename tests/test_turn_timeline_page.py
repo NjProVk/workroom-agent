@@ -95,11 +95,11 @@ def test_a_long_wait_and_a_refusal_are_named(page):  # noqa: F811
     frame = shown(page, START + """ const t = now - 9000, s = (lane, kind, a, b, label = '') => ({ lane, kind, start: t + a, end: t + b, label });
       const waits = { id: 'waits', started: t, ended: t + 6060, title: 'Release it', spans: [s('model', 'prompt', 0, 4), s('model', 'write', 4, 20), s('tools', 'tool', 20, 6030, 'run_command'),
         s('you', 'approval', 20, 6020, 'run_command'), s('model', 'prompt', 6030, 6035), s('model', 'write', 6035, 6060)] };
-      const refused = { id: 'refused', started: t + 7000, ended: t + 7060, title: 'Update it', spans: [s('model', 'retry', 7000, 7000.5, '429'), s('model', 'retry', 7000.6, 7005, '429'), s('model', 'retry', 7005, 7005.4, '429'),
-        s('model', 'retry', 7005.5, 7045, '429'), s('model', 'prompt', 7045, 7050), s('model', 'write', 7050, 7060)] }; RETURN [waits, refused]""")
+      const refused = { id: 'refused', started: t + 7000, ended: t + 7060, title: 'Update it', spans: [s('model', 'retry', 7000, 7000.5, '429'), { ...s('model', 'retry', 7000.6, 7005, '429'), pause: true }, s('model', 'retry', 7005, 7005.4, '429'),
+        { ...s('model', 'retry', 7005.5, 7045, '429'), pause: true }, s('model', 'prompt', 7045, 7050), s('model', 'write', 7050, 7060)] }; RETURN [waits, refused]""")
     expect(frame.locator('.tl-verdict p')).to_contain_text('Дольше всего ждали сервер: 45 с (75%).')
     expect(frame.locator('.tl-list .tl-row').first).to_contain_text('Сервер отказал (429), пауза')
-    expect(frame.locator('.tl-list .tl-row').first).to_contain_text('попыток: 4')
+    expect(frame.locator('.tl-list .tl-row').first).to_contain_text('попыток: 2')  # a refusal and the pause after it are one try
     frame.locator('.tl-turn', has_text='Release it').click()
     expect(frame.locator('.tl-verdict p')).to_contain_text('Дольше всего агент ждал тебя: 1 ч 40 мин (99%).')
     expect(frame.locator('.tl-verdict p')).to_contain_text('Без этого ход занял бы 1 мин.')
@@ -161,6 +161,73 @@ def test_a_lost_cache_is_told_the_same_in_both_views(page, view, panel, line):  
     assert any('Изменился системный промпт' in row and '32,5K токенов' in row for row in told), told
     # Nor does a request that took no time go missing in one of them.
     expect(frame.locator('.tl-facts' if view == "steps" else '.panel tbody tr').first).to_contain_text('Запросов к модели: 7' if view == "steps" else 'Агент7')
+
+
+FOLDED = START + """ const t = now - 4000, s = (lane, kind, a, b, more = {}) => ({ lane, kind, start: t + a, end: t + b, label: '', ...more });
+  const pack = (a, more) => s('model', 'steps', a, a + 900, { sums: { prompt: 300, write: 500 }, steps: 80, calls: 40, cached: 900000, fresh: 50000, failed: 0, ...more });
+  const folded = { id: 'folded', started: t, ended: t + 2000, title: 'A long way', spans: [pack(0, { losses: 2, again: 61000, causes: { '': 40000, system: 21000 } }), pack(900, { losses: 0, again: 0, causes: {} }),
+    s('model', 'prompt', 1800, 1810, { cached: 60000, fresh: 300, cause: '', again: 0 }), s('model', 'write', 1810, 2000)] };
+  const before = { id: 'before', started: t + 2100, ended: t + 4000, title: 'Kept before', spans: [pack(2100, {}), s('model', 'prompt', 3000, 3010, { cached: 900, fresh: 30000, cause: '' }), s('model', 'write', 3010, 4000)] };"""
+
+
+@pytest.mark.parametrize("view, panel, line", [("steps", ".tl-cache", ".tl-cache li"), ("lanes", ".panel:has(.verdict)", ".row.lost")])
+def test_losses_folded_with_their_steps_are_told_and_unknown_ones_not_denied(page, view, panel, line):  # noqa: F811
+    frame = shown(page, FOLDED + " RETURN [folded]", view=view)
+    expect(frame.locator(panel)).to_contain_text('Потерь кэша: 2')
+    expect(frame.locator(line)).to_have_count(1)
+    for text in ('Сервер потерял кэш', 'Изменился системный промпт', '61K токенов'):
+        expect(frame.locator(line)).to_contain_text(text)
+    # Folded by an earlier version, a loss may be among them; and a long first message is not taken for one.
+    shown(page, FOLDED + " RETURN [before]", view=view)
+    expect(frame.locator(panel)).to_contain_text('В записанной части кэш не терялся')
+
+
+@pytest.mark.parametrize("view, panel, line", [("steps", ".tl-cache", ".tl-cache li"), ("lanes", ".panel:has(.verdict)", ".row.lost")])
+def test_a_long_message_is_no_loss_and_a_subagents_loss_is_one(page, view, panel, line):  # noqa: F811
+    turns = START + """ const t = now - 400, s = (lane, kind, a, b, more = {}) => ({ lane, kind, start: t + a, end: t + b, label: '', ...more });
+      const pasted = { id: 'pasted', started: t, ended: t + 60, title: 'A document', spans: [s('model', 'prompt', 0, 30, { cached: 1100, fresh: 30000, cause: '' }), s('model', 'write', 30, 60)] };
+      const helped = { id: 'helped', started: t + 100, ended: t + 200, title: 'With help', spans: [s('model', 'prompt', 100, 110, { cached: 40000, fresh: 300, cause: '', again: 0 }), s('model', 'write', 110, 120), { ...s('agent:w1', 'run', 120, 180), label: 'Reviewer' },
+        s('agent:w1', 'prompt', 120, 140, { cached: 0, fresh: 25000, cause: '', again: 24000 }), s('agent:w1', 'write', 140, 180), s('model', 'prompt', 180, 185, { cached: 40300, fresh: 900, cause: '', again: 0 }), s('model', 'write', 185, 200)] };"""
+    frame = shown(page, turns + " RETURN [pasted]", view=view)
+    expect(frame.locator(panel)).to_contain_text('Кэш не терялся')
+    shown(page, turns + " RETURN [helped]", view=view)
+    expect(frame.locator(panel)).to_contain_text('Потерь кэша: 1')
+    for text in ('Сервер потерял кэш', 'Reviewer', '24K токенов'):
+        expect(frame.locator(line)).to_contain_text(text)
+
+
+def test_a_stretch_where_nothing_ran_can_be_left(page):  # noqa: F811
+    frame = shown(page, START + """ const t = now - 100, s = (lane, kind, a, b, label = '') => ({ lane, kind, start: t + a, end: t + b, label });
+      const gap = { id: 'gap', started: t, ended: t + 60, title: 'With a gap', spans: [s('model', 'prompt', 0, 5), s('model', 'write', 5, 10), s('tools', 'tool', 45, 55, 'grep'), s('model', 'write', 55, 60)] }; RETURN [gap]""")
+    rows = frame.locator('.tl-list .tl-row')
+    expect(rows).to_have_count(4)
+
+    def drag():
+        plot = rows.first.locator('.tl-plot').bounding_box()
+        page.mouse.move(plot["x"] + plot["width"] * .3, plot["y"] + 5)
+        page.mouse.down()
+        page.mouse.move(plot["x"] + plot["width"] * .55, plot["y"] + 5, steps=4)
+        page.mouse.up()
+        expect(frame.locator('.tl-crumbs button')).to_have_count(1)
+        expect(frame.locator('[data-do="zoom"]')).to_have_count(2)
+    drag()
+    page.keyboard.press('Escape')
+    expect(rows).to_have_count(4)
+    drag()
+    frame.locator('.tl-crumbs button').click()
+    expect(rows).to_have_count(4)
+
+
+def test_an_agent_opened_while_it_worked_ends_with_its_own_work(page):  # noqa: F811
+    live = START + """ const t = now - 100, s = (lane, kind, a, b, label = '') => ({ lane, kind, start: t + a, end: b === null ? null : t + b, label });
+      const work = (end) => [s('model', 'prompt', 0, 5), s('model', 'write', 5, 10), s('tools', 'tool', 10, end, 'delegate_task'), s('agent:a', 'run', 10, end, 'Reviewer'), s('agent:a', 'prompt', 10, 20), s('agent:a', 'think', 20, end)];"""
+    frame = shown(page, live + " RETURN [{ id: 'live', started: t, ended: null, title: 'Live', spans: work(null) }]")
+    frame.locator('.tl-row.opens', has_text='Reviewer').click()
+    expect(frame.locator('.tl-crumbs')).to_contain_text('Reviewer')
+    shown(page, live + " RETURN [{ id: 'live', started: t, ended: t + 100, title: 'Live', spans: [...work(40), s('model', 'write', 40, 100)] }]")
+    expect(frame.locator('.tl-crumbs')).to_contain_text('Reviewer')
+    expect(frame.locator('.tl-kind')).to_have_count(2)
+    assert legend(frame) == [['Размышление', '20 с', 67], ['Чтение промпта', '10 с', 33]]
 
 
 def test_another_view_is_picked_in_settings_and_seen_at_once(page):  # noqa: F811

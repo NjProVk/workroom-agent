@@ -326,7 +326,7 @@ window.DevicesPage = (function devicesPage() {
       return `<span class="bad">${icon("close")}${escape(t("devicesOutcome_" + kind))}</span>`;
     }
     function entry(one) {
-      const what = { run: one.command, copy: `${one.source}:${one.path} → ${one.to_path}`, read: one.path, write: one.path, stop: one.job, rename: one.to, label: (one.labels || []).join(", ") }[one.action] || one.address || "";
+      const what = { run: one.command, copy: Way.along(`${one.source}:${one.path}`, one.to_path), read: one.path, write: one.path, stop: one.job, rename: one.to, label: (one.labels || []).join(", ") }[one.action] || one.address || "";
       return `<tr role="row"><td role="cell" class="when"><time datetime="${new Date(one.at * 1000).toISOString()}">${escape(clock(one.at))}</time></td>` +
         `<td role="cell" class="where"><strong>${escape(listed(one.machines))}</strong><small>${escape(one.client || one.by || "")}</small></td>` +
         `<td role="cell" class="what"><small>${escape(ACTS.has(one.action) ? t("devicesAct_" + one.action) : one.action)}</small>${what ? `<code dir="ltr" title="${escape(what)}">${escape(what)}</code>` : ""}</td>` +
@@ -507,14 +507,6 @@ window.DevicesPage = (function devicesPage() {
         else if (key === "Backspace" && data.labelFor && !target.value && labelsOf(data.labelFor).length) { labelsOf(data.labelFor).pop(); draw(target.id); }
         else if (key === "Enter" && ["devices-target", "devices-name"].includes(target.id)) { event.preventDefault(); handle("devices-server", {}); }
         else if (key === "Enter" && target.id === "devices-code") { event.preventDefault(); handle("devices-code", {}); }
-        // One of several, by the arrows.
-        const group = target.closest('[role="tablist"], [role="radiogroup"]');
-        if (group && target.matches("button") && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key)) {
-          event.preventDefault();
-          const rows = [...group.querySelectorAll("button")], mirrored = getComputedStyle(node).direction === "rtl";
-          const ahead = key === "ArrowDown" || key === (mirrored ? "ArrowLeft" : "ArrowRight"), at = rows.indexOf(target);
-          (key === "Home" ? rows[0] : key === "End" ? rows.at(-1) : rows[(at + (ahead ? 1 : -1) + rows.length) % rows.length]).click();
-        }
       });
     }
     async function changed({ target }) {

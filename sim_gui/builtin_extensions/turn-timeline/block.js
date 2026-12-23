@@ -78,7 +78,8 @@ const Timeline = (() => {
   }
   /* The spans in order, inside the turn's own time, what is open going on until now. `again` is how
      many tokens of a prompt the server read once more though it had them, 0 when it read only new
-     text; `lost` how much of the turn's beginning is not in the record. */
+     text: the engine says it (turn_timeline.py, read_again), and for turns kept before it did it is worked
+     out here. `lost` is how much of the turn's beginning is not in the record. */
   function record(turn) {
     const from = turn.started, to = Math.max(from + 0.01, turn.ended || Date.now() / 1000), readings = new Map(), spans = [];
     for (const span of turn.spans || []) {
@@ -87,7 +88,7 @@ const Timeline = (() => {
         // Earlier versions wrote each reading down twice, once as long as the whole call: the shorter is right.
         const key = span.lane + "|" + span.start, twin = readings.get(key);
         if (twin) {
-          if (row.end < twin.end) Object.assign(twin, { cached: undefined, fresh: undefined, cause: undefined }, row);
+          if (row.end < twin.end) Object.assign(twin, { cached: undefined, fresh: undefined, cause: undefined }, row, { twin: true });
           continue;
         }
         readings.set(key, row);
@@ -99,11 +100,13 @@ const Timeline = (() => {
     const held = new Map();
     for (const span of spans) {
       if (span.kind === "steps") held.delete(span.lane); // its calls are told as sums only
-      if (span.kind !== "prompt" || (span.cached === undefined && span.fresh === undefined)) continue;
+      if (span.kind !== "prompt" || span.summary || (span.cached === undefined && span.fresh === undefined)) continue;
+      if (span.cause === undefined && !span.twin) continue; // a summary of the time before they were marked
       const cached = span.cached || 0, fresh = span.fresh || 0, before = held.get(span.lane);
-      const again = span.cause === "first" ? 0 : before !== undefined ? Math.min(fresh, before - cached) : span.cause || cached < fresh ? fresh : 0;
+      // With nothing to compare it with and nothing changed, much read anew may be just a long message.
+      const again = span.cause === "first" ? 0 : before !== undefined ? Math.min(fresh, before - cached) : span.cause ? fresh : 0;
       // A turn's end alone costs a few thousand tokens: that is usual, and nothing to tell about.
-      span.again = again > 2000 && again > 0.1 * (cached + fresh) ? again : 0;
+      if (span.again === undefined) span.again = again > 2000 && again > 0.1 * (cached + fresh) ? again : 0;
       held.set(span.lane, cached + fresh);
     }
     const first = spans.length ? spans[0].start - from : 0;
@@ -111,8 +114,20 @@ const Timeline = (() => {
   }
   /* Why a prompt was read again. The app notes what had changed in it; when nothing had, the server lost its cache itself. */
   function causeOf(span) {
+    if (span.causes) return Object.keys(span.causes).map((cause) => causeOf({ cause })).join(", ");
     const key = "cause_" + (span.cause || (span.cause === "" ? "evicted" : "other")), found = text(key);
     return found === key ? text("cause_other") : found;
+  }
+  /* How many times the server refused: a refusal and the pause after it are two spans of one try. */
+  const refusals = (spans) => spans.filter((span) => !span.pause).length || spans.length;
+  /* How many losses of the cache a span tells of: a step has its own, steps folded together the sum of theirs. */
+  const losses = (span) => (span.kind === "steps" ? span.losses || 0 : span.again ? 1 : 0);
+  /* Whether steps were folded before their losses were counted: then nobody knows of all of them. */
+  const vague = (spans) => spans.some((span) => span.kind === "steps" && span.calls && span.losses === undefined);
+  /* How much of what was asked came from the cache. Nearly all is not all: 99.6 % stays under a hundred while anything was read anew. */
+  function kept(cached, fresh) {
+    const part = (100 * cached) / Math.max(1, cached + fresh);
+    return (fresh && part > 99 ? number(Math.floor(part * 10) / 10, 1) : number(Math.round(part))) + "%";
   }
   const unnamed = (lane) => text("agentUnnamed", { id: lane.replace(/^agent:/, "").slice(0, 6) });
 
@@ -129,6 +144,12 @@ const Timeline = (() => {
     const [r, g, b] = color.startsWith("rgb") ? parts.map((part) => part / 255) : parts;
     page.dataset.ground = 0.3 * r + 0.59 * g + 0.11 * b < 0.5 ? "dark" : "light";
   }
+  // Time goes the way the page is read: in Arabic and Urdu from right to left. The styles say start and end.
+  const turned = () => document.documentElement.dir === "rtl";
+  /* How far a point of the screen is from where the time begins in this box. */
+  const along = (x, box) => (turned() ? box.right - x : x - box.left);
+  /* The arrow key that goes on in time is the right one, or there the left one: told as if it were always the right one. */
+  const arrow = (key) => (turned() ? { ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" }[key] || key : key);
   /* Hands a view its turns whenever they change, and has it draw then and each second while one of
      them runs. Drawing waits for the screen's next frame: behind another tab there are none, so
      nothing is drawn until the tab is shown. Returns the way to ask for a drawing. */
@@ -151,5 +172,5 @@ const Timeline = (() => {
     return soon;
   }
 
-  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, unnamed, follow };
+  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, refusals, losses, vague, kept, unnamed, along, arrow, follow };
 })();

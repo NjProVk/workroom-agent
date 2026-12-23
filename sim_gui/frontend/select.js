@@ -60,7 +60,9 @@ window.InlineSelect = (() => {
     const below = high - rect.bottom - 8;
     const up = below < 180 && rect.top > below;
     menu.style.width = Math.max(100, Math.min(rect.width, wide - 16)) + "px";
-    menu.style.left = Math.max(8, Math.min(rect.left, wide - menu.offsetWidth - 8)) + "px";
+    // Its beginning at the button's own: the left edge, or the right one in a page read from right to left.
+    const from = window.Way.rtl() ? rect.left + rect.width - menu.offsetWidth : rect.left;
+    menu.style.left = Math.max(8, Math.min(from, wide - menu.offsetWidth - 8)) + "px";
     menu.style.maxHeight = Math.min(300, Math.max(65, up ? rect.top - 8 : below)) + "px";
     menu.style.top = (up ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4) + "px";
     trigger.setAttribute("aria-expanded", "true");

@@ -322,7 +322,6 @@ Chaque fonction qui change le comportement de l’agent peut être désactivée 
 
 ## Limites connues
 
-- L’interface n’est pas encore inversée pour l’arabe et l’ourdou. Le texte des messages se lit de droite à gauche.
 - Pour enregistrer le cache d’une discussion sur disque, lancez llama.cpp avec `--slot-save-path`. Les longues discussions donnent des fichiers de plusieurs centaines de Mo à quelques Go.
 - Les vues de fichiers et les diffs sont en lecture seule. L’agent effectue les modifications.
 - Un schéma exécute un bloc à la fois. Il n’y a pas encore de branches parallèles.

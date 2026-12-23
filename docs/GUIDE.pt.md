@@ -295,7 +295,7 @@ As habilidades vão para a pasta principal `~/.agent_sim/skills`. Em “Avançad
 
 ## Idiomas, atalhos e taxa de quadros
 
-A interface está disponível em 15 idiomas: inglês, russo, ucraniano, polonês, alemão, francês, espanhol, português, chinês, coreano, vietnamita, hindi, bengali, árabe e urdu. As traduções ficam em [sim_gui/frontend/locales](../sim_gui/frontend/locales), com `en.json` como fonte. Para adicionar um idioma, copie `en.json`, nomeie o arquivo com o código, como `pt-BR.json`, traduza os valores e informe seu nome em `languageName`. Ao iniciar, o idioma aparece nas configurações. Chaves ausentes vêm do dicionário em inglês. Plurais são objetos com chaves para cada forma (`one`, `few`, `many`, `other`, além de `zero` e `two` em árabe). `errors` traduz as mensagens de Python.
+A interface está disponível em 15 idiomas: inglês, russo, ucraniano, polonês, alemão, francês, espanhol, português, chinês, coreano, vietnamita, hindi, bengali, árabe e urdu. Em árabe e urdu, a janela inteira fica da direita para a esquerda; o código, o console, as diferenças, os caminhos e os blocos de um esquema continuam da esquerda para a direita, e cada mensagem segue o próprio idioma. As traduções ficam em [sim_gui/frontend/locales](../sim_gui/frontend/locales), com `en.json` como fonte. Para adicionar um idioma, copie `en.json`, nomeie o arquivo com o código, como `pt-BR.json`, traduza os valores e informe seu nome em `languageName`. Ao iniciar, o idioma aparece nas configurações. Chaves ausentes vêm do dicionário em inglês. Plurais são objetos com chaves para cada forma (`one`, `few`, `many`, `other`, além de `zero` e `two` em árabe). `errors` traduz as mensagens de Python.
 
 Ferramenta de traduções [scripts/locales.py](../scripts/locales.py):
 
@@ -536,7 +536,7 @@ Verificações da janela Qt real:
 
 ## Limites da versão atual
 
-Visualizações de arquivo e diferenças são de leitura. O agente edita. Execução na nuvem e criação de PR não foram implementadas. O layout para árabe e urdu ainda não é espelhado, mas as mensagens são lidas corretamente.
+Visualizações de arquivo e diferenças são de leitura. O agente edita. Execução na nuvem e criação de PR não foram implementadas.
 
 O suporte a um modelo, base RAG ou servidor MCP depende da configuração do motor e da disponibilidade dos serviços.
 

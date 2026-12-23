@@ -322,7 +322,6 @@ Qualquer recurso que altere o comportamento do agente pode ser desligado em Conf
 
 ## Limitações conhecidas
 
-- O layout ainda não é espelhado para árabe e urdu. O texto das mensagens é lido da direita para a esquerda.
 - Para salvar o cache do chat no disco, inicie llama.cpp com `--slot-save-path`. Os arquivos podem ocupar centenas de MB ou alguns GB em conversas longas.
 - As visualizações de arquivos e diferenças são somente leitura. O agente faz as edições.
 - Um esquema executa um bloco por vez. Ainda não há caminhos paralelos.

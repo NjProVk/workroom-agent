@@ -110,8 +110,8 @@ window.Schedules = (function schedules() {
         case "schedule-add":
         case "schedule-example": {
           const time = new Date(Date.now() + 3600000), example = action === "schedule-example";
-          rows.push({ id: "task-" + Math.random().toString(36).slice(2, 10), name: t(example ? "scheduleExampleName" : "scheduleNewName"),
-            prompt: example ? t("scheduleExamplePrompt") : "", repeat: "daily", time: example ? "09:00" : `${String(time.getHours()).padStart(2, "0")}:00`, date: "", days: [0, 1, 2, 3, 4], every: 60,
+          rows.push({ id: "task-" + Math.random().toString(36).slice(2, 10), name: t.plain(example ? "scheduleExampleName" : "scheduleNewName"),
+            prompt: example ? t.plain("scheduleExamplePrompt") : "", repeat: "daily", time: example ? "09:00" : `${String(time.getHours()).padStart(2, "0")}:00`, date: "", days: [0, 1, 2, 3, 4], every: 60,
             target: "new", session_id: state.current?.id || "", folder: state.settings.default_project || "", enabled: true });
           break;
         }

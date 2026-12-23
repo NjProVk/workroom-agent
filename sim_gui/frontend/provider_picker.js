@@ -68,7 +68,7 @@ window.ProviderPicker = (function providerPicker() {
       const byTag = new Map(endpoints.map((row) => [row.tag, row]));
       return `<div class="pp-order"><span class="pp-order-label">${escape(t("orOrder"))}</span><div class="pp-chips" role="list">` +
         tags.map((tag, index) => {
-          const row = byTag.get(tag), detail = row ? [variant(row), precise(row)].filter(Boolean).join(" · ") : "";
+          const row = byTag.get(tag), detail = row ? Way.dots(variant(row), precise(row)) : "";
           return `<span class="pp-chip" role="listitem" tabindex="0" draggable="true" data-pp-chip="${escape(tag)}" title="${escape(tag)} — ${escape(t("orOrderHelp"))}">` +
             `<b>${index + 1}</b><span>${escape(row?.name || tag)}</span>${detail ? `<small>${escape(detail)}</small>` : ""}` +
             `<button type="button" data-pp-remove="${escape(tag)}" tabindex="-1" title="${escape(t("orRemove"))}" aria-label="${escape(t("orRemove"))}: ${escape(tag)}">${icon("close")}</button></span>`;

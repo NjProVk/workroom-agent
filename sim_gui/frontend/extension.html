@@ -11,6 +11,10 @@
     />
     <style>
       html, body { margin: 0; }
+      /* Which way a line goes: 1 from left to right, -1 from right to left (as in the app's own styles). */
+      :root { --way: 1; }
+      [dir="rtl"] { --way: -1; }
+      [dir="ltr"] { --way: 1; }
       /* The app's own slim scrollbars: a frame has its own document, which would get the browser's
          wide light ones, drawn over a list's numbers. */
       ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -59,6 +63,11 @@
             }
           },
           get language() { return last?.language || "en"; },
+          // "rtl" where the page is read from right to left (Arabic, Urdu), else "ltr". The frame's
+          // own `dir` says it too: styles that name the start and the end of a line turn by themselves.
+          get direction() { return document.documentElement.dir || "ltr"; },
+          // Numbers with a sign or a slash, a path, a command: from left to right among Arabic words too.
+          ltr(value) { return document.documentElement.dir === "rtl" ? "\u2066" + value + "\u2069" : String(value); },
           // Where this frame is: "activity", "panel", "tab" or "composer".
           get place() { return place; },
           text(choices) { return choices[last?.language] ?? choices.en ?? Object.values(choices)[0]; },
@@ -66,7 +75,9 @@
           // lacks it), with {name} placeholders filled from values.
           t(key, values = {}) {
             const found = last?.texts?.[key];
-            return Object.entries(values).reduce((line, [name, value]) => line.split("{" + name + "}").join(String(value)),
+            // From right to left, what is put in keeps its own order: "42%", "npm test" (marks that nobody sees).
+            const apart = (value) => (document.documentElement.dir === "rtl" ? "\u2068" + value + "\u2069" : String(value));
+            return Object.entries(values).reduce((line, [name, value]) => line.split("{" + name + "}").join(apart(value)),
               typeof found === "string" ? found : String(key));
           },
           shortNumber: short,
@@ -84,9 +95,10 @@
         });
         addEventListener("error", (event) => report(event.message));
         addEventListener("unhandledrejection", (event) => report(event.reason));
-        function theme(values) {
+        function theme(values, direction) {
           for (const [key, value] of Object.entries(values || {})) document.documentElement.style.setProperty(key, value);
           document.documentElement.dataset.motion = values?.["--motion"] || "";
+          document.documentElement.dir = direction === "rtl" ? "rtl" : "ltr";
         }
         addEventListener("message", (event) => {
           if (event.source !== parent || !event.data) return;
@@ -95,7 +107,7 @@
             started = true;
             place = String(message.place || "activity");
             document.documentElement.dataset.place = place;
-            theme(message.theme);
+            theme(message.theme, message.direction);
             if (message.extensionStyle) {
               const style = document.createElement("style");
               style.textContent = message.extensionStyle;
@@ -111,7 +123,7 @@
             if (promise) result.ok ? promise.resolve(true) : promise.reject(new Error(String(result.error || "refused")));
           } else if (message.extensionData) {
             last = message.extensionData;
-            theme(last.theme);
+            theme(last.theme, last.direction);
             for (const callback of handlers) {
               try { callback(last.data, last); } catch (error) { report(error); }
             }

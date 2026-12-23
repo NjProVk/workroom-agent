@@ -45,7 +45,7 @@ window.TurnFacts = (function turnFacts() {
     function row(facts, one, level, mark, text, notes) {
       const from = one.agent ? `<span class="facts-agent">${icon("agents")}${escape(one.agent)}</span>` : "";
       const inner = `<span class="facts-mark">${icon(mark)}</span><span class="facts-what">${text}</span>` +
-        `<small dir="auto">${[...notes.filter(Boolean), from].filter(Boolean).join(" · ")}</small>`;
+        `<small dir="auto">${Way.dots(...notes.filter(Boolean), from)}</small>`;
       const leads = one.agent_id || Number.isInteger(one.block);
       return leads ? `<button type="button" class="facts-row ${level}" data-action="facts-row" data-index="${one.agent_id ? "" : one.block}" data-agent="${escape(one.agent_id || "")}">${inner}</button>`
         : `<div class="facts-row ${level}">${inner}</div>`;

@@ -322,7 +322,6 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 
 ## Bekannte Einschränkungen
 
-- Die Oberfläche wird für Arabisch und Urdu noch nicht gespiegelt. Nachrichtentext läuft von rechts nach links.
 - Das Speichern des Chat-Caches erfordert llama.cpp mit `--slot-save-path`. Bei langen Gesprächen belegen die Dateien mehrere hundert MB bis mehrere GB.
 - Dateiansichten und Diffs sind schreibgeschützt. Änderungen nimmt der Agent vor.
 - Ein Ablauf führt jeweils einen Block aus. Parallele Zweige sind noch nicht verfügbar.

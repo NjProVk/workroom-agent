@@ -11,9 +11,9 @@ window.StatsPage = (function statsPage() {
     const METRICS = ["tokens", "seconds", "turns", "cache", "cost"];
     const metrics = (data) => METRICS.filter((metric) => metric !== "cost" || data.total.priced);
     // Dollars: cents and more with two decimals, a fraction of a cent with three significant digits.
-    const money = (usd) => new Intl.NumberFormat(state.settings.language || "en", Math.abs(usd) < 1
+    const money = (usd) => Way.ltr(new Intl.NumberFormat(state.settings.language || "en", Math.abs(usd) < 1
       ? { style: "currency", currency: "USD", maximumSignificantDigits: 3 }
-      : { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(usd) || 0);
+      : { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(usd) || 0));
 
     const short = (value) => {
       const number = Number(value) || 0;
@@ -139,16 +139,17 @@ window.StatsPage = (function statsPage() {
         : view.metric === "turns" ? day.turns : view.metric === "cost" ? day.cost || 0 : share(day.cached, day.fresh) ?? 0;
       const top = view.metric === "cost" ? Math.max(1e-9, ...days.map(value)) : Math.max(1, ...days.map(value));
       // Across in parts of the width there is, up in points: the letters stay letters however wide the page is.
-      const base = 160, bar = 100 / days.length;
+      // A picture has no start and end of its own: read from right to left, its first day is on the right.
+      const base = 160, bar = 100 / days.length, along = (x, wide = 0) => `${Way.rtl() ? 100 - x - wide : x}%`;
       let marks = "";
       days.forEach((day, index) => {
-        const x = `${(index + 0.1) * bar}%`, w = `${bar * 0.8}%`;
+        const x = along((index + 0.1) * bar, bar * 0.8), w = `${bar * 0.8}%`;
         const full = value(day), tall = (full / (view.metric === "cache" ? 100 : top)) * (base - 12);
         const label = `${dayLabel(day.day, true)}: ` + (view.metric === "tokens"
           ? `${t("statsRead")} ${formatNumber(day.read)}, ${t("statsWritten")} ${formatNumber(day.written)}`
           : view.metric === "seconds" ? time(day.seconds) : view.metric === "turns" ? `${t("statsTurns")} ${day.turns}`
           : view.metric === "cost" ? money(day.cost || 0)
-          : (share(day.cached, day.fresh) === null ? t("statsCacheNone") : `${share(day.cached, day.fresh)}%`));
+          : (share(day.cached, day.fresh) === null ? t("statsCacheNone") : Way.ltr(share(day.cached, day.fresh) + "%")));
         let body = "";
         if (view.metric === "tokens" && full) {
           const written = (day.written / full) * tall;
@@ -157,22 +158,20 @@ window.StatsPage = (function statsPage() {
         } else if (full) body = `<rect class="bar-a" x="${x}" y="${base - tall}" width="${w}" height="${tall}" rx="2"/>`;
         const picked = view.day === day.day ? " picked" : view.day ? " dimmed" : "";
         marks += `<g class="stats-bar${picked}" data-index="${index}" data-action="stats-day" data-day="${escape(day.day)}" role="button" tabindex="0" aria-label="${escape(label)}">` +
-          `<rect class="bar-hit" x="${index * bar}%" y="8" width="${bar}%" height="${base - 8}"/>${body}</g>`;
+          `<rect class="bar-hit" x="${along(index * bar, bar)}" y="8" width="${bar}%" height="${base - 8}"/>${body}</g>`;
       });
       const step = Math.ceil(days.length / 8);
       const labels = days.map((day, index) => index % step ? "" :
-        `<text x="${(index + 0.5) * bar}%" y="${base + 18}" text-anchor="middle">${escape(dayLabel(day.day))}</text>`).join("");
+        `<text x="${along((index + 0.5) * bar)}" y="${base + 18}" text-anchor="middle">${escape(dayLabel(day.day))}</text>`).join("");
       const axis = view.metric === "cache" ? ["100%", "50%"] : view.metric === "seconds" ? [time(top), time(top / 2)]
         : view.metric === "cost" ? [money(top), money(top / 2)] : [short(top), short(top / 2)];
       const legend = view.metric === "tokens"
         ? `<div class="stats-legend"><span><i class="bar-a"></i>${escape(t("statsRead"))}</span><span><i class="bar-b"></i>${escape(t("statsWritten"))}</span></div>` : "";
       return `<section class="stats-card"><header><h4>${escape(t("statsByDay"))}</h4><div class="segmented small">${tabs}</div></header>` +
         `<div class="stats-chart-box"><div class="stats-tip" hidden></div><svg class="stats-chart" role="img" aria-label="${escape(t("statsByDay"))}">` +
-        `<line class="grid" x1="0" x2="100%" y1="${base - (base - 12)}" y2="${base - (base - 12)}"/>` +
-        `<line class="grid" x1="0" x2="100%" y1="${base - (base - 12) / 2}" y2="${base - (base - 12) / 2}"/>` +
-        `<line class="axis" x1="0" x2="100%" y1="${base}" y2="${base}"/>` +
-        `<text class="tick" x="-6" y="${base - (base - 12) + 4}" text-anchor="end">${escape(axis[0])}</text>` +
-        `<text class="tick" x="-6" y="${base - (base - 12) / 2 + 4}" text-anchor="end">${escape(axis[1])}</text>` +
+        [["grid", base - 12], ["grid", (base - 12) / 2], ["axis", 0]].map(([cls, high]) => `<line class="${cls}" x1="0" x2="100%" y1="${base - high}" y2="${base - high}"/>`).join("") +
+        // "end" is the end of the line there too: the figures stand outside the axis on either side.
+        [base - 12, (base - 12) / 2].map((high, at) => `<text class="tick" x="${along(0)}" dx="${Way.rtl() ? 6 : -6}" y="${base - high + 4}" text-anchor="end">${escape(axis[at])}</text>`).join("") +
         marks + `<g class="labels">${labels}</g></svg></div>${legend}</section>`;
     }
 
@@ -204,7 +203,7 @@ window.StatsPage = (function statsPage() {
         `<button class="stats-turn" data-action="stats-open" data-chat="${escape(row.chat)}" data-message="${escape(row.message || "")}">` +
         `<span class="stats-turn-bar" style="--fill:${Math.round((100 * row.seconds) / top)}%"></span>` +
         `<span class="stats-turn-title">${escape(row.title || t("untitled"))}</span>` +
-        `<span class="stats-turn-meta">${escape(time(row.seconds))} · ${short(row.read)} / ${short(row.written)} · ${escape(row.model)}</span></button>`).join("");
+        `<span class="stats-turn-meta">${escape(Way.dots(time(row.seconds), Way.ltr(`${short(row.read)} / ${short(row.written)}`), row.model))}</span></button>`).join("");
       return `<section class="stats-card"><header><h4>${escape(t("statsLongest"))}</h4></header><div class="stats-turns">${rows}</div></section>`;
     }
     function chats(data) {
@@ -214,8 +213,7 @@ window.StatsPage = (function statsPage() {
         `<button class="stats-turn" data-action="stats-open" data-chat="${escape(row.id)}" data-message="">` +
         `<span class="stats-turn-bar" style="--fill:${Math.round((100 * (row.read + row.written)) / top)}%"></span>` +
         `<span class="stats-turn-title">${escape(row.title || t("untitled"))}</span>` +
-        `<span class="stats-turn-meta">${short(row.read + row.written)} · ${escape(t("statsTurnsCount").replace("{count}", row.turns))} · ${escape(time(row.seconds))}` +
-        `${row.cost ? " · " + escape(money(row.cost)) : ""}</span></button>`).join("");
+        `<span class="stats-turn-meta">${escape(Way.dots(short(row.read + row.written), t("statsTurnsCount").replace("{count}", row.turns), time(row.seconds), row.cost && money(row.cost)))}</span></button>`).join("");
       return `<section class="stats-card"><header><h4>${escape(t("statsChatsTop"))}</h4></header><div class="stats-turns">${rows}</div></section>`;
     }
 

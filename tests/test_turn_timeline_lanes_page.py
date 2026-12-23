@@ -5,7 +5,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from test_frontend import page  # noqa: F401,E402 (fixture)
-from test_turn_timeline_page import OLD, START, USUAL, shown  # noqa: E402
+from test_turn_timeline_page import LOSSES, OLD, START, USUAL, shown  # noqa: E402
 
 
 def widths(frame):
@@ -111,3 +111,13 @@ def test_it_fits_the_other_way_round_and_a_narrow_window(page, language, width, 
         frame.locator('.turns-now').click()  # in a narrow window the turns open from a button
         frame.locator('.turn', has_text='A long one').click()
         expect(frame.locator('h1')).to_have_text('A long one')
+
+
+def test_what_the_usual_view_says_of_refusals_and_the_cache_it_says_too(page):  # noqa: F811
+    refused = START + """ const t = now - 100, s = (kind, a, b, more = {}) => ({ lane: 'model', kind, start: t + a, end: t + b, label: '429', ...more });
+      const refused = { id: 'refused', started: t, ended: t + 60, title: 'Update it', spans: [s('retry', 0, 1), s('retry', 1, 20, { pause: true }), s('retry', 20, 21), s('retry', 21, 50, { pause: true }), s('prompt', 50, 60, { cached: 0, fresh: 900, cause: 'first' })] };"""
+    frame = shown(page, refused + " RETURN [refused]", view="lanes")
+    expect(frame.locator('.answer p')).to_contain_text('Повторов после отказа: 2.')
+    expect(frame.locator('.cache-line')).to_contain_text('0% из кэша: 0')
+    shown(page, LOSSES + " RETURN [losses]", view="lanes")
+    expect(frame.locator('.panel tbody tr').first).to_contain_text('51%')  # rounded, as in the other view

@@ -154,3 +154,31 @@ def test_one_switch_turns_everything_and_each_side_has_its_own(chat):
     chat.locator('.settings-confirm [data-action="settings-discard"]').click()
     chat.locator("#mode-button").click()
     assert right(chat, "#popover") == pytest.approx(right(chat, "#mode-button"), abs=2)
+
+
+@pytest.mark.parametrize("handed", [USUAL, LEFT], ids=["usual", "left-handed"])
+@pytest.mark.parametrize("language", ["en", "ar"])
+def test_the_hand_and_the_language_turn_the_window_each_by_itself(chat, language, handed):
+    """Start is where a line begins: on the left in English, on the right in Arabic. The left-handed mode turns that once more,
+    so an Arabic window under the left hand stands as an English one does."""
+    chat.locator('.session-row[data-id="other"]').click(button="right")
+    chat.locator('#popover [data-action="split-open"]').click()
+    expect(chat.locator("#split-pane")).to_be_visible()
+    chat.set_viewport_size({"width": 1900, "height": 940})
+    held(chat, language=language, **handed)
+    straight = (language == "en") == (handed is USUAL)  # the sidebar on the left, everything else across from it
+    edges = lambda what: (left(chat, what), right(chat, what))  # noqa: E731
+    order = ["#sidebar", "#conversation", "#split-pane", "#details"]
+    places = [edges(what) for what in (order if straight else order[::-1])]
+    assert places[0][0] == 0 and places[-1][1] == 1900 and all(one[1] <= other[0] + 1 for one, other in zip(places, places[1:])), places
+    cross, name = edges(".agent-tab .tab-close"), edges(".agent-tab > button:not(.tab-close)")
+    assert (cross[0] >= name[1] - 6) if straight else (cross[1] <= name[0] + 6)
+    # The menus: from the button's left edge to the right, or from its right edge to the left.
+    chat.locator("#mode-button").click()
+    assert (left if straight else right)(chat, "#popover") == pytest.approx((left if straight else right)(chat, "#mode-button"), abs=2)
+    chat.keyboard.press("Escape")
+    # The edge of the project panel makes it wider when it is drawn away from it.
+    width = chat.locator("#details").bounding_box()["width"]
+    chat.locator("#resize-handle").focus()
+    chat.keyboard.press("ArrowLeft" if straight else "ArrowRight")
+    assert chat.locator("#details").bounding_box()["width"] == width + 16

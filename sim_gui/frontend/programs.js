@@ -228,7 +228,7 @@ window.ProgramsPage = (function programsPage() {
         return `<button class="bounty-chip${on ? " on" : ""}" id="bounty-group-${name}" data-action="bounty-group" data-group="${name}" aria-pressed="${pressed}">${icon(on ? "check" : "plus")}${escape(t("bountyGroup_" + name))} <em>${on && on < rules.length ? `${on}/${rules.length}` : rules.length}</em></button>`;
       }).join("");
       const whole = view.allHelpers || view.wrong?.where === "helpers";
-      const open = `<button class="bounty-chip" data-action="bounty-helpers-all" id="bounty-helpers-all" aria-expanded="${whole}">${icon(whole ? "chevron-down" : "edit")}${escape(t("bountyHelpersAll"))}${own ? ` <em>+${own}</em>` : ""}</button>`;
+      const open = `<button class="bounty-chip" data-action="bounty-helpers-all" id="bounty-helpers-all" aria-expanded="${whole}">${icon(whole ? "chevron-down" : "edit")}${escape(t("bountyHelpersAll"))}${own ? ` <em>${Way.ltr("+" + own)}</em>` : ""}</button>`;
       const group = `<div class="bounty-chips" role="group" aria-label="${escape(t("bountyHelpers"))}">${chips}${open}</div>`;
       if (!whole) return field("helpers-groups", t("bountyHelpers"), group, t("bountyHelpersHelp"), t("bountyHelpersAside"));
       return lines("helpers", draft, 6, { help: "bountyHelpersHelp", aside: "bountyHelpersAside", before: group });
@@ -605,7 +605,7 @@ window.ProgramsPage = (function programsPage() {
             await openScheme(data.id);
             break;
           case "bounty-ready":
-            await openScheme(SchemeProgram.ready(data.kind, t, program(draft.id).folders[0]));
+            await openScheme(SchemeProgram.ready(data.kind, t.plain, program(draft.id).folders[0]));
             break;
           case "bounty-scheme-stop":
             await stopRun(data.run);

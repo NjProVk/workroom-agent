@@ -15,7 +15,7 @@
   const REASON = { model: "model", prompt: "read", think: "think", write: "write", queue: "server", slot: "server", retry: "server", tool: "tool", run: "agents", you: "you" };
 
   const view = { turns: [], picked: null, scopes: [], order: "time", list: false, hot: null, tip: null, drag: null };
-  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, unnamed } = Timeline;
+  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, refusals, losses, unnamed, along, arrow } = Timeline;
   const label = (kind) => t(LABEL[kind] || kind);
   const cached = new Map();
   let root = null, tipBox = null, screen = null;
@@ -213,7 +213,9 @@
     const calls = own.filter((span) => span.kind === "prompt" && known(span)), packs = own.filter((span) => span.kind === "steps" && (span.calls || 0) > 0);
     const sum = (key) => [...calls, ...packs].reduce((all, span) => all + (span[key] || 0), 0);
     return { calls, packs, asked: own.filter((span) => span.kind === "prompt").length + packs.reduce((all, span) => all + span.calls, 0),
-      told: calls.length + packs.length, cached: sum("cached"), fresh: sum("fresh"), lost: calls.filter((span) => span.again) };
+      told: calls.length + packs.length, cached: sum("cached"), fresh: sum("fresh"), vague: Timeline.vague(packs),
+      // Over the whole turn a subagent's loss is one too, as in the other view.
+      lost: (scope.lane ? own : record.spans.filter((span) => span.b >= scope.a && span.a <= scope.b)).filter(losses) };
   }
 
   // Words -------------------------------------------------------------------------------------------------
@@ -233,7 +235,8 @@
       const uses = new Map();
       for (const step of line) if (step.kind === "tool" && step.name) uses.set(step.name, (uses.get(step.name) || 0) + 1);
       const top = [...uses].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([tool, times]) => tool + (times > 1 ? " ×" + number(times) : ""));
-      return { name: t("shortSteps", { count: number(count(line)) }), note: top.join(", "), kind: "group" };
+      const again = line.reduce((sum, step) => sum + step.parts.reduce((all, part) => all + (part.again || 0), 0), 0);
+      return { name: t("shortSteps", { count: number(count(line)) }), note: again ? t("againNote", { fresh: short(again) }) : top.join(", "), warn: again > 0, kind: "group" };
     }
     const span = one.parts[0];
     if (one.kind === "call") {
@@ -245,8 +248,8 @@
       return { name: label(span.kind), note: row.by || (span.again ? t("againNote", { fresh: short(span.again) }) : span.stopped ? t("stopped") : read ? t("cacheFresh", { count: short(span.fresh) }) : ""), warn: Boolean(span.again), kind: span.kind };
     }
     if (one.kind === "retry") {
-      const codes = [...new Set(one.parts.map((part) => part.label).filter(Boolean))].join(", ");
-      return { name: codes ? t("retryCode", { code: codes }) : t("retry"), note: one.parts.length > 1 ? t("tries", { count: number(one.parts.length) }) : row.by, kind: "retry" };
+      const tries = refusals(one.parts), codes = [...new Set(one.parts.map((part) => part.label).filter(Boolean))].join(", ");
+      return { name: codes ? t("retryCode", { code: codes }) : t("retry"), note: tries > 1 ? t("tries", { count: number(tries) }) : row.by, kind: "retry" };
     }
     if (one.kind === "you") return { name: t(span.kind), note: one.name || "", kind: "you" };
     if (one.kind === "run") return { name: one.name || unnamed(one.lane), note: one.failed ? t("failed") : one.name ? t("runNote") : "", warn: one.failed, kind: "run" };
@@ -306,6 +309,11 @@
   const dot = (kind) => h("i", { class: "tl-dot k-" + kind });
   const parts = (all, kinds = KINDS) => kinds.filter((kind) => (all[kind] || 0) > 0).map((kind) => h("i", { class: "k-" + kind, style: "flex-grow:" + (all[kind]).toFixed(3) }));
 
+  /* An agent opened while it worked goes on until its own end, not the turn's. */
+  function ends(record, scope) {
+    const run = scope?.run && record.runs.find((one) => one.id === scope.run);
+    return run ? { ...scope, a: run.a, b: run.b } : scope;
+  }
   function render() {
     if (!root) {
       root = document.createElement("main");
@@ -320,12 +328,12 @@
       return;
     }
     const turn = turns.find((row) => row.id === view.picked) || turns[0], record = prepare(turn);
-    const scope = view.scopes[view.scopes.length - 1];
-    const told = scope ? tell(record, { ...scope, b: scope.live ? record.to : scope.b }) : record.whole;
+    const scope = ends(record, view.scopes[view.scopes.length - 1]);
+    const told = scope ? tell(record, scope) : record.whole;
     const rows = view.order === "long" ? longest(record, told, told) : told.rows;
     screen = { turns, turn, record, told, rows };
     update(root, h("main", { class: "tl" + (turns.length > 1 ? "" : " single"), "data-hot": view.hot },
-      h("div", { class: "tl-story", "data-key": "story" }, header(), told.steps.length || record.lost ? [summary(), chart(), cachePanel()] : h("p", { class: "tl-empty" }, t(turn.ended ? "reason_none" : "noSpans"))),
+      h("div", { class: "tl-story", "data-key": "story" }, header(), told.steps.length || record.lost || scope ? [summary(), chart(), cachePanel()] : h("p", { class: "tl-empty" }, t(turn.ended ? "reason_none" : "noSpans"))),
       turns.length > 1 && turnList()));
     if (view.tip) hint();
   }
@@ -381,11 +389,11 @@
           h("button", { type: "button", "data-do": "zoom", "data-by": "0.5", title: t("zoomIn"), "aria-label": t("zoomIn"), disabled: size < 1 }, "+"))),
       h("div", { class: "tl-table" },
         h("div", { class: "tl-row tl-axis", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }),
-          h("span", { class: "tl-plot", dir: "ltr" }, ticks.map((at) => h("i", { class: "tl-tick" + (at + zero - a > size * 0.96 ? " last" : at + zero - a < size * 0.02 ? " first" : ""), style: "left:" + place(at + zero) }, mark(at, step, a - zero + size))))),
+          h("span", { class: "tl-plot" }, ticks.map((at) => h("i", { class: "tl-tick" + (at + zero - a > size * 0.96 ? " last" : at + zero - a < size * 0.02 ? " first" : ""), style: "inset-inline-start:" + place(at + zero) }, mark(at, step, a - zero + size))))),
         h("div", { class: "tl-lines" },
-          h("div", { class: "tl-row tl-grid", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot", dir: "ltr" }, ticks.map((at) => h("i", { style: "left:" + place(at + zero) })))),
+          h("div", { class: "tl-row tl-grid", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot" }, ticks.map((at) => h("i", { style: "inset-inline-start:" + place(at + zero) })))),
           h("ol", { class: "tl-list" }, rows.map((row, index) => line(row, index, place))),
-          h("div", { class: "tl-row tl-grid tl-over", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot", dir: "ltr" }, h("i", { class: "tl-mark", hidden: true }))))));
+          h("div", { class: "tl-row tl-grid tl-over", "aria-hidden": "true" }, h("span", { class: "tl-name" }), h("span", { class: "tl-time" }), h("span", { class: "tl-plot" }, h("i", { class: "tl-mark", hidden: true }))))));
   }
   function plotWidth() {
     const plot = root.querySelector(".tl-axis .tl-plot");
@@ -397,7 +405,7 @@
   function line(row, index, place) {
     const { told } = screen, { name, note, warn, kind, code } = named(row);
     const size = told.size, width = (from, to) => ((100 * (to - from)) / size).toFixed(3) + "%";
-    const whole = "left:" + place(row.a) + ";width:" + width(row.a, row.b);
+    const whole = "inset-inline-start:" + place(row.a) + ";width:" + width(row.a, row.b);
     let bars;
     if (!row.one || row.one.kind === "pack") {
       // Many steps on one line: their shares, not their order, so the bar is thinner and in one piece.
@@ -408,8 +416,8 @@
       const flat = row.one.kind === "call" ? row.one.parts : [{ kind: row.one.kind === "part" ? row.one.parts[0].kind : row.one.kind, a: row.a, b: row.b }];
       const clip = (part) => [Math.max(told.a, part.a), Math.min(told.b, part.b)];
       bars = [
-        ...flat.map((part) => { const [from, to] = clip(part); return to > from && h("i", { class: "tl-bar tl-under k-" + part.kind + (row.outer ? " full" : ""), style: "left:" + place(from) + ";width:" + width(from, to) }); }),
-        ...row.own.map((piece) => { const [from, to] = clip({ a: Math.max(piece.a, row.a), b: Math.min(piece.b, row.b) }); return to > from && h("i", { class: "tl-bar tl-solid k-" + piece.kind, style: "left:" + place(from) + ";width:" + width(from, to) }); }),
+        ...flat.map((part) => { const [from, to] = clip(part); return to > from && h("i", { class: "tl-bar tl-under k-" + part.kind + (row.outer ? " full" : ""), style: "inset-inline-start:" + place(from) + ";width:" + width(from, to) }); }),
+        ...row.own.map((piece) => { const [from, to] = clip({ a: Math.max(piece.a, row.a), b: Math.min(piece.b, row.b) }); return to > from && h("i", { class: "tl-bar tl-solid k-" + piece.kind, style: "inset-inline-start:" + place(from) + ";width:" + width(from, to) }); }),
       ];
     }
     const said = [name, note, length(row.to - row.from), t("start", { at: moment(row.from - screen.record.from) })].filter(Boolean).join(", ");
@@ -417,24 +425,22 @@
       role: row.opens ? null : "group", "data-row": index, tabindex: index === Math.min(view.row || 0, screen.rows.length - 1) ? "0" : "-1", "aria-label": said + (row.opens ? ". " + t("open") : "") },
       h("span", { class: "tl-name" }, h("i", { class: "tl-dot k-" + kind }), h("b", { class: code ? "code" : null, dir: "auto" }, name), note && h("small", { class: warn ? "warn" : null }, note), row.opens && h("i", { class: "tl-into" })),
       h("span", { class: "tl-time" }, length(row.to - row.from)),
-      h("span", { class: "tl-plot", dir: "ltr" }, bars)));
+      h("span", { class: "tl-plot" }, bars)));
   }
 
   function cachePanel() {
     const { record, told, turn } = screen, info = cacheOf(record, told);
     if (!info.asked) return null;
     if (!info.told) return h("section", { class: "tl-cache" }, h("h2", {}, t("cacheTitle")), h("p", {}, t("cacheNone")));
-    const part = (100 * info.cached) / Math.max(1, info.cached + info.fresh);
-    // Nearly all is not all: 99.6 % stays under a hundred while anything was read anew.
-    const shown = info.fresh && part > 99 ? number(Math.floor(part * 10) / 10, 1) : number(Math.round(part));
-    const most = Math.max(...info.calls.map((span) => span.fresh || 0), 1), kept = record.lost && !told.lane ? "cacheKeptRecorded" : "cacheKept";
+    const amount = info.lost.reduce((sum, span) => sum + losses(span), 0), worst = info.lost.sort((x, y) => y.again - x.again).slice(0, 5).sort((x, y) => x.a - y.a);
+    const most = Math.max(...info.calls.map((span) => span.fresh || 0), 1), kept = info.vague || (record.lost && !told.lane) ? "cacheKeptRecorded" : "cacheKept";
     return h("section", { class: "tl-cache" },
       h("h2", {}, t("cacheTitle")),
-      h("p", { class: "tl-facts" }, h("b", {}, t("cacheKeptPart", { share: shown + "%", count: short(info.cached) })), h("span", {}, capital(t("cacheFresh", { count: short(info.fresh) }))), h("span", {}, t("calls", { count: number(info.asked) }))),
-      h("p", { class: info.lost.length ? "warn" : "" }, info.lost.length ? t("cacheLost", { count: number(info.lost.length) }) : t(kept)),
-      info.lost.length > 0 && h("ul", {}, info.lost.slice(0, 5).map((span) => h("li", { class: "tl-facts" }, h("b", {}, moment(span.a - turn.started)), h("span", {}, causeOf(span)), h("span", {}, t("tokens", { count: short(span.again) }) + ", " + length(span.b - span.a))))),
+      h("p", { class: "tl-facts" }, h("b", {}, t("cacheKeptPart", { share: Timeline.kept(info.cached, info.fresh), count: short(info.cached) })), h("span", {}, capital(t("cacheFresh", { count: short(info.fresh) }))), h("span", {}, t("calls", { count: number(info.asked) }))),
+      h("p", { class: info.lost.length ? "warn" : "" }, info.lost.length ? t("cacheLost", { count: number(amount) }) : t(kept)),
+      info.lost.length > 0 && h("ul", {}, worst.map((span) => h("li", { class: "tl-facts" }, h("b", {}, moment(span.a - turn.started)), h("span", {}, causeOf(span) + (span.lane !== (told.lane || "model") ? " (" + agentName(record, span) + ")" : "")), h("span", {}, t("tokens", { count: short(span.again) }) + (span.kind === "steps" ? "" : ", " + length(span.b - span.a)))))),
       info.calls.length > 3 && most > 2000 && h("div", { class: "tl-reads" }, h("span", {}, t("reads", { most: short(most) })),
-        h("div", { class: "tl-columns", role: "img", dir: "ltr", "aria-label": t("reads", { most: short(most) }) }, info.calls.slice(-160).map((span, index, list) =>
+        h("div", { class: "tl-columns", role: "img", "aria-label": t("reads", { most: short(most) }) }, info.calls.slice(-160).map((span, index, list) =>
           h("i", { class: span.again ? "lost" : "", "data-read": info.calls.length - list.length + index }, h("i", { style: "height:" + Math.max(3, (100 * (span.fresh || 0)) / most).toFixed(1) + "%" }))))));
   }
 
@@ -518,13 +524,13 @@
   function open(row) {
     if (!row?.opens) return;
     const run = row.one?.kind === "run";
-    enter({ lane: run ? row.one.lane : screen.told.lane, a: run ? row.one.a : row.a, b: run ? row.one.b : row.b, live: run && row.one.open, name: run ? named(row).name : stretch(row.a, row.b) });
+    enter({ lane: run ? row.one.lane : screen.told.lane, a: run ? row.one.a : row.a, b: run ? row.one.b : row.b, run: run ? row.one.id : null, name: run ? named(row).name : stretch(row.a, row.b) });
   }
   /* Closer to, or further from, the line in focus. */
   function zoom(by) {
     const { told, record, rows } = screen, row = rows[view.row || 0], top = view.scopes[view.scopes.length - 1];
     if (by > 1 && !top) return;
-    const outer = top?.zoomed ? view.scopes[view.scopes.length - 2] : top;
+    const outer = ends(record, top?.zoomed ? view.scopes[view.scopes.length - 2] : top);
     const low = outer ? outer.a : record.from, high = outer ? outer.b : record.to;
     const size = Math.min(high - low, told.size * by), middle = row && by < 1 ? (row.a + row.b) / 2 : told.a + told.size / 2;
     if (top?.zoomed) view.scopes.pop();
@@ -534,9 +540,10 @@
   }
   function pan(by) {
     const top = view.scopes[view.scopes.length - 1];
-    if (!top || top.live) return;
-    const { record, told } = screen, a = Math.max(record.from, Math.min(record.to - told.size, told.a + told.size * by));
-    Object.assign(top, { a, b: a + told.size, name: stretch(a, a + told.size), zoomed: true });
+    const { record, told } = screen;
+    if (!top || record.runs.some((run) => run.id === top.run && run.open)) return;
+    const a = Math.max(record.from, Math.min(record.to - told.size, told.a + told.size * by));
+    Object.assign(top, { a, b: a + told.size, name: stretch(a, a + told.size), zoomed: true, run: null });
     render();
   }
   function focusRow(index) {
@@ -568,7 +575,8 @@
       hideHint();
       render();
     });
-    root.addEventListener("keydown", (event) => {
+    // On the page itself: a line in focus may be gone with what was opened, and the key still has to lead back.
+    document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && (view.tip || view.scopes.length)) {
         if (view.tip && !view.scopes.length) hideHint();
         else {
@@ -579,12 +587,12 @@
         return;
       }
       if (event.target.dataset.row === undefined) return;
-      const at = Number(event.target.dataset.row), page = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: screen.rows.length - 1 }[event.key];
+      const at = Number(event.target.dataset.row), page = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: screen.rows.length - 1 }[event.key], side = arrow(event.key);
       if (page !== undefined) focusRow(page);
       else if (event.key === "+" || event.key === "=") { zoom(0.5); focusRow(0); }
       else if (event.key === "-") { zoom(2); focusRow(0); }
-      else if (event.key === "ArrowLeft") { pan(-0.25); focusRow(0); }
-      else if (event.key === "ArrowRight") { pan(0.25); focusRow(0); }
+      else if (side === "ArrowLeft") { pan(-0.25); focusRow(0); }
+      else if (side === "ArrowRight") { pan(0.25); focusRow(0); }
       else return;
       event.preventDefault();
     });
@@ -619,8 +627,8 @@
       if (Math.abs(event.clientX - held.from) < 6) return;
       view.dragged = true;
       setTimeout(() => { view.dragged = false; });
-      const { told } = screen, at = (x) => told.a + told.size * Math.max(0, Math.min(1, (x - held.box.left) / held.box.width));
-      const a = at(Math.min(held.from, event.clientX)), b = at(Math.max(held.from, event.clientX));
+      const { told } = screen, at = (x) => told.a + told.size * Math.max(0, Math.min(1, along(x, held.box) / held.box.width));
+      const [a, b] = [at(held.from), at(event.clientX)].sort((x, y) => x - y);
       if (b - a > 0.05) enter({ lane: told.lane, a, b, zoomed: true, name: stretch(a, b) });
     });
   }
@@ -630,7 +638,7 @@
     hideHint();
     const left = Math.max(box.left, Math.min(from, event.clientX)), right = Math.min(box.right, Math.max(from, event.clientX));
     mark.hidden = false;
-    mark.style.left = left - box.left + "px";
+    mark.style.insetInlineStart = Math.min(along(left, box), along(right, box)) + "px";
     mark.style.width = right - left + "px";
   }
 

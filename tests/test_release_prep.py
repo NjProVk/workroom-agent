@@ -131,7 +131,7 @@ def test_text_written_right_to_left_reads_that_way(page):  # noqa: F811
       blocks: [{ type: 'content', text: 'Hello world' }] }); window.__fixture.emit(); }""")
     paragraph = page.locator('.message[data-message="rtl"] .markdown p')
     expect(paragraph).to_have_count(1)
-    assert paragraph.evaluate("(node) => getComputedStyle(node).unicodeBidi") == "plaintext"
+    assert paragraph.evaluate("(node) => getComputedStyle(node).direction") == "rtl"
     right = page.evaluate("""() => { const p = document.querySelector('.message[data-message="rtl"] .markdown p');
       const range = document.createRange(); range.selectNodeContents(p);
       return [range.getBoundingClientRect().right, p.getBoundingClientRect().right]; }""")
