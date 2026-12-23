@@ -3514,7 +3514,6 @@
   "lockMeetsNothing": "目前没有这样的文件",
   "lockRemove": "移除",
   "lockEmpty": "目前还没有关闭任何内容。请在下方添加文件或匹配模式，或在项目面板中右键点击文件。",
-  "lockAdd": "关闭",
   "lockAddPlaceholder": ".env、config/ 或 *.pem",
   "lockWaitingGone": "{file} 中有些行消失了",
   "lockWaitingExcept": "{file} 设置了例外",

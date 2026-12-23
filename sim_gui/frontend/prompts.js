@@ -83,7 +83,7 @@ window.PromptLibrary = (function promptLibrary() {
         (row.kind === "task" ? action("prompt-home", "pin", row.home ? "promptHomeOff" : "promptHomeOn", row.home ? "on" : "") : "") +
         action("prompt-edit", "edit", "promptEdit") +
         (row.edited ? action("prompt-reset", "refresh", "promptReset") : "") +
-        action("prompt-delete", "trash", row.builtin ? "promptHide" : "promptDelete") +
+        action("prompt-delete", row.builtin ? "eye-off" : "trash", row.builtin ? "promptHide" : "promptDelete") +
         `</span></div>`;
     }
 
@@ -93,8 +93,8 @@ window.PromptLibrary = (function promptLibrary() {
         `<div class="field-pair"><div class="setting-field"><label for="prompt-name">${escape(t("promptName"))}</label><input id="prompt-name" value="${escape(row.name)}" maxlength="120" autocomplete="off"></div>` +
         `<div class="setting-field"><label for="prompt-description">${escape(t("promptDescription"))}</label><input id="prompt-description" value="${escape(row.description || "")}" maxlength="300" autocomplete="off"></div></div>` +
         `<div class="setting-field"><label for="prompt-text">${escape(t(row.kind === "system" ? "promptTextSystem" : "promptTextTask"))}</label><textarea id="prompt-text" rows="12" spellcheck="false">${escape(row.text)}</textarea></div>` +
-        `<div class="prompt-icons" role="radiogroup" aria-label="${escape(t("promptIcon"))}">${ICONS.map((name) =>
-          `<button class="icon-button small ${row.icon === name ? "on" : ""}" data-action="prompt-icon" data-icon="${name}" role="radio" aria-checked="${row.icon === name}" aria-label="${escape(t("promptIcon"))} ${ICONS.indexOf(name) + 1}">${icon(name)}</button>`).join("")}</div>` +
+        `<div class="setting-field prompt-look"><span class="field-label">${escape(t("promptIcon"))}</span><div class="prompt-icons" role="radiogroup" aria-label="${escape(t("promptIcon"))}">${ICONS.map((name) =>
+          `<button class="icon-button small ${row.icon === name ? "on" : ""}" data-action="prompt-icon" data-icon="${name}" role="radio" aria-checked="${row.icon === name}" aria-label="${escape(t("promptIcon"))} ${ICONS.indexOf(name) + 1}">${icon(name)}</button>`).join("")}</div></div>` +
         (row.kind === "task" ? `<div class="setting-toggle"><span><strong>${escape(t("promptHome"))}</strong><small>${escape(t("promptHomeHelp"))}</small></span><input class="switch" type="checkbox" id="prompt-home" ${row.home ? "checked" : ""} aria-label="${escape(t("promptHome"))}"></div>` : "") +
         `<div class="prompt-editor-actions"><span class="prompt-error" id="prompt-error"></span><button class="btn" data-action="prompt-cancel">${escape(t("cancel"))}</button><button class="btn primary" data-action="prompt-done">${escape(t("promptDone"))}</button></div></div>`;
     }

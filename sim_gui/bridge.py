@@ -1653,7 +1653,8 @@ class Bridge(QObject):
             elif method == "workspace":
                 self.reply(identifier, self.workspace_action(args))
             elif method == "workspace_folder":
-                self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Workspace folder")) or None)
+                start = self.lock_project(args) if args.get("near") else ""  # opens in the chat's project
+                self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Workspace folder"), start) or None)
             elif method == "project_file":
                 # One file, picked in the system's own dialog that opens in the project; "inside" is its path from there.
                 project = self.lock_project(args)

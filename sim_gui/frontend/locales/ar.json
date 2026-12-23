@@ -3594,7 +3594,6 @@
   "lockMeetsNothing": "لا توجد ملفات كهذه الآن",
   "lockRemove": "إزالة",
   "lockEmpty": "لا شيء مغلق بعد. أضف ملفًا أو نمطًا أدناه، أو انقر بالزر الأيمن على ملف في لوحة المشروع.",
-  "lockAdd": "إغلاق",
   "lockAddPlaceholder": "‎.env أو config/ أو ‎*.pem",
   "lockWaitingGone": "اختفت أسطر من {file}",
   "lockWaitingExcept": "يضع {file} استثناءً",

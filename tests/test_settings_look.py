@@ -6,7 +6,8 @@ pytest.importorskip("playwright.sync_api")
 
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 
-ADD = {"hooks": "hook-add", "webhooks": "webhook-add", "notifications": "channel-add", "proxies": "proxy-add", "prompts": "prompt-new", "servers": "server-new"}
+ADD = {"hooks": "hook-add", "webhooks": "webhook-add", "notifications": "channel-add", "proxies": "proxy-add", "prompts": "prompt-new", "servers": "server-new",
+       "commands": "command-new", "schedules": "schedule-add", "research": "research-service-add"}
 ROWS = r"""() => { const out = [], root = document.querySelector('#settings-main'), seen = (n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
   const fields = [...root.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], .inline-select *), .inline-select-trigger')].filter(seen);
   for (const a of fields) for (const b of fields) { if (a === b) continue; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();

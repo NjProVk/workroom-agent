@@ -3530,7 +3530,6 @@
   "lockMeetsNothing": "अभी ऐसी कोई फ़ाइल नहीं",
   "lockRemove": "हटाएँ",
   "lockEmpty": "अभी कुछ भी बंद नहीं है। नीचे फ़ाइल या पैटर्न जोड़ें, या प्रोजेक्ट पैनल में फ़ाइल पर राइट-क्लिक करें।",
-  "lockAdd": "बंद करें",
   "lockAddPlaceholder": ".env, config/ या *.pem",
   "lockWaitingGone": "{file} से पंक्तियाँ गायब हैं",
   "lockWaitingExcept": "{file} में अपवाद आया है",

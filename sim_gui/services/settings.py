@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
 from . import external_models, icons, providers, research, sampling, schedules, themes
-from .skills import list_skills
+from .skills import list_skills, test_dir
 from .mcp import approval_rules, bundled_servers, configured_servers
 from sim_gui import i18n
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
@@ -102,7 +102,7 @@ DEFAULTS = {
     "external_agents_enabled": False, "external_agents": [], "external_agents_can_ask": False,
     "external_agents_timeout": 600,
     # Where new skills go; the test folder lets them be checked before they reach a real one.
-    "skills_install_target": "test", "skills_custom_path": "",
+    "skills_install_target": "user", "skills_custom_path": "",
     # Sent with every model request; empty fields leave the server's defaults.
     "sampling": {}, "sampling_extra": "", "single_model_stream": True,
     "disabled_tools": [], "mcp_overrides": {}, "mcp_approvals": [],
@@ -624,6 +624,8 @@ class Settings:
         if seen < 2:
             self.values["prompt_cache_marks"] = True
         self.values["defaults_seen"] = DEFAULTS["defaults_seen"]
+        if "skills_install_target" not in saved and any(test_dir(self.directory).glob("*/SKILL.md")):
+            self.values["skills_install_target"] = "test"  # put there while that folder was the default: the agent sees it only while it is chosen
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
             self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
         self.values["engine_path"] = str(engine.resolve())
@@ -654,6 +656,9 @@ class Settings:
         values["data_directory"] = str(self.directory)
         # Settings -> About: a shortcut without a console (Windows), or an app in ~/Applications (macOS).
         values["can_make_shortcut"] = os.name == "nt" or sys.platform == "darwin"
+        # What a bug report needs besides the app's version.
+        system = "Windows %d.%d.%d" % sys.getwindowsversion()[:3] if os.name == "nt" else " ".join((os.uname().sysname, os.uname().release))
+        values["about_system"] = f"{system}, Python {sys.version.split()[0]}"
         return values
 
     def defaults(self) -> dict:

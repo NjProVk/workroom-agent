@@ -93,6 +93,7 @@ def test_goal_thinking_and_subagent_settings(page):  # noqa: F811
     expect(main).to_contain_text('Цель (/goal)')
     expect(page.locator('#setting-goal_judge option').first).to_have_text('Модель чата (без перечитывания контекста)')
     page.locator('#setting-goal_max_turns').fill('12')
+    page.locator('#agent-expert > summary').click()
     page.locator('#setting-thinking_stop_mode').select_option('message')
     page.locator('#setting-thinking_stop_note').fill('Хватит думать. Вот что было: {reasoning}')
     page.locator('[data-action="settings-tab"][data-tab="subagents"]').click()

@@ -69,11 +69,12 @@ window.SecretsPage = (function secretsPage() {
       const draft = view.form, option = (value, chosen, label) => `<option value="${value}"${value === chosen ? " selected" : ""}>${escape(t(label + value))}</option>`;
       const kept = draft.source === "kept";
       const place = kept ? (draft.secret ? "secretValueKeep" : "secretValue") : draft.source === "env" ? "secretEnvPlaceholder" : "secretCommandPlaceholder";
+      const part = (id, label, input) => `<div class="setting-field"><label for="secret-${id}">${escape(t(label))}</label>${input}</div>`;
       return `<form class="secret-form" data-secrets-form>` +
-        `<input id="secret-name" value="${escape(draft.name)}" maxlength="60" autocomplete="off" placeholder="${escape(t("secretName"))}" aria-label="${escape(t("secretName"))}">` +
-        `<select id="secret-kind" aria-label="${escape(t("secretKind"))}">${KINDS.map((kind) => option(kind, draft.kind, "secretKind_")).join("")}</select>` +
-        `<select id="secret-source" aria-label="${escape(t("secretSource"))}">${SOURCES.map((source) => option(source, draft.source, "secretSource_")).join("")}</select>` +
-        `<input id="secret-value" class="${kept ? "" : "mono"}" type="${kept ? "password" : "text"}" value="${escape(draft.value)}" autocomplete="new-password" spellcheck="false" placeholder="${escape(t(place))}" aria-label="${escape(t(place))}">` +
+        part("name", "devicesName", `<input id="secret-name" value="${escape(draft.name)}" maxlength="60" autocomplete="off" placeholder="${escape(t("secretName"))}">`) +
+        part("kind", "secretKind", `<select id="secret-kind">${KINDS.map((kind) => option(kind, draft.kind, "secretKind_")).join("")}</select>`) +
+        part("source", "secretSource", `<select id="secret-source">${SOURCES.map((source) => option(source, draft.source, "secretSource_")).join("")}</select>`) +
+        part("value", kept ? "secretValue" : "secretSource_" + draft.source, `<input id="secret-value" class="${kept ? "" : "mono"}" type="${kept ? "password" : "text"}" value="${escape(draft.value)}" autocomplete="new-password" spellcheck="false" placeholder="${escape(kept && !draft.secret ? "" : t(place))}">`) +
         `<div class="secret-send"><button class="btn primary" type="submit" data-action="secret-save">${escape(t(draft.secret ? "secretSave" : "secretAddButton"))}</button>` +
         (draft.secret ? `<button class="btn" type="button" data-action="secret-cancel">${escape(t("cancel"))}</button>` : "") + `</div></form>` +
         `<p class="locks-note secret-advice" id="secret-advice" role="status">${advice()}</p>`;
@@ -88,7 +89,8 @@ window.SecretsPage = (function secretsPage() {
     function mode(data) {
       return `<div class="setting-toggle secret-mode"><span><strong>${escape(t("secretMode"))}</strong><small>${escape(t("secretModeHelp"))}</small></span>` +
         `<select id="secret-mode" aria-label="${escape(t("secretMode"))}">${["all", "cloud", "off"].map((name) =>
-          `<option value="${name}"${data.mode === name ? " selected" : ""}>${escape(t("secretMode_" + name))}</option>`).join("")}</select></div>`;
+          `<option value="${name}"${data.mode === name ? " selected" : ""}>${escape(t("secretMode_" + name))}</option>`).join("")}</select></div>` +
+        `<p class="locks-note">${escape(t("secretModeToMask"))} <button type="button" class="link-button" data-action="settings-tab" data-tab="experimental">${escape(t("experimental"))}</button></p>`;
     }
 
     // In the project -----------------------------------------------------------------------------------

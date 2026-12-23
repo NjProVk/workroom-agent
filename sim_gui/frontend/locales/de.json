@@ -3530,7 +3530,6 @@
   "lockMeetsNothing": "derzeit keine solchen Dateien",
   "lockRemove": "Entfernen",
   "lockEmpty": "Noch ist nichts gesperrt. Fügen Sie unten eine Datei oder ein Muster hinzu oder klicken Sie im Projektbereich mit der rechten Maustaste auf eine Datei.",
-  "lockAdd": "Sperren",
   "lockAddPlaceholder": ".env, config/ oder *.pem",
   "lockWaitingGone": "Aus {file} sind Zeilen verschwunden",
   "lockWaitingExcept": "{file} macht eine Ausnahme",

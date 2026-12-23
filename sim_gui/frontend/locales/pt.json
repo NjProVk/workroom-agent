@@ -3541,7 +3541,6 @@
   "lockMeetsNothing": "não há arquivos assim agora",
   "lockRemove": "Remover",
   "lockEmpty": "Nada está fechado ainda. Adicione abaixo um arquivo ou padrão, ou clique com o botão direito em um arquivo do painel do projeto.",
-  "lockAdd": "Fechar",
   "lockAddPlaceholder": ".env, config/ ou *.pem",
   "lockWaitingGone": "Linhas sumiram de {file}",
   "lockWaitingExcept": "{file} abre uma exceção",
