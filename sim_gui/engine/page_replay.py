@@ -77,6 +77,13 @@ class Run:
                         await session.tabs[before].page.send("Page.bringToFront")
         return ""
 
+    async def marks(self, place):
+        """A place the person has just pointed at, with all it can be found by later."""
+        return await ask(self.page, "marks", place)
+
+    async def dialog(self, accept):
+        await self.session.tabs[self.tab].handle(bool(accept))
+
     async def seek(self, step, wait=0, date=None, risky="", picture=True):
         """Looks until the element is surely there or the time is over: a page takes a while to come."""
         end = asyncio.get_running_loop().time() + min(15, float(wait))

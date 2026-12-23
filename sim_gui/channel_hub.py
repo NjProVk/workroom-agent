@@ -263,7 +263,7 @@ class ChannelHub(QObject):
             hint += " " + text("channelReplyKey").replace("{key}", key)
         title = f"{APP} · {session.get('title') or text('untitled')}"
         card = Card(event, title, "\n".join(line for line in lines if line is not None).strip(), chat=session.get("title") or "",
-                    chat_id=session["id"], priority="high", key=key, choices=choices, free_text=asking,
+                    chat_id=session["id"], priority="high", extra={"picture": question["picture"]} if question.get("picture") else {}, key=key, choices=choices, free_text=asking,
                     answer_hint=hint, answer_token=secrets.token_urlsafe(18))
         self.cards[key] = {"sid": session["id"], "qid": question.get("id"), "card": card, "sent": {}, "created": time.time()}
         for row in rows:
@@ -380,10 +380,11 @@ class ChannelHub(QObject):
         process = self.bridge.processes.get(sid)
         if session is None or process is None or not self.bridge.question_open(sid, qid):
             return
-        process.write({"type": "answer", "id": qid, "value": value})
+        kept = self.bridge.unsaid(session, value)
+        self.bridge.answer_from_afar(session, qid, value)
         approval = {choice for _label, choice in card.choices} == {"y", "n"} and not card.free_text
         text = self.settings.text
-        label = (text("telegramApproved") if value == "y" else text("telegramDenied")) if approval else value
+        label = (text("telegramApproved") if value == "y" else text("telegramDenied")) if approval else kept
         key = ("channelApprovedNotice" if value == "y" else "channelDeniedNotice") if approval else "channelAnswered"
         apply_event(session, {"type": "notice", "payload": {"key": key, "detail": f"{source}: {label}"[:300]}})
         self.bridge.mark(session, True)

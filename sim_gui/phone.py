@@ -359,7 +359,7 @@ class PhoneServer(QObject):
                 raise ValueError("An approval is answered with yes or no")
             process = bridge.processes.get(session["id"])
             if process:
-                process.write({"type": "answer", "id": question["id"], "value": str(value)[:20000] if value is not None else ""})
+                bridge.answer_from_afar(session, question["id"], str(value)[:20000] if value is not None else "")
         elif name == "send":
             text = str(data.get("text") or "").strip()
             if not text or len(text) > 20000:

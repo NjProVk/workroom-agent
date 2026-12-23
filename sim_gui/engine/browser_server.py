@@ -199,7 +199,10 @@ def main():
             if kind == "replay_close":
                 return {}
             raise ValueError("This action is not running")
-        work = {"replay_seek": run.seek, "replay_act": run.act, "replay_check": lambda step, next=None: run.check(step, next), "replay_close": run.close}[kind]
+        if kind == "replay_show":
+            registry["picked"] = run.tab  # in the panel from now on
+            return {}
+        work = {"replay_marks": run.marks, "replay_dialog": run.dialog, "replay_seek": run.seek, "replay_act": run.act, "replay_check": lambda step, next=None: run.check(step, next), "replay_close": run.close}[kind]
         return await work(**arguments) or {}
 
     async def action(kind, arguments):

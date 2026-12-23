@@ -85,7 +85,8 @@ def clean_step(raw) -> dict:
         raise ValueError("A step opens an http(s) address")
     step = {"id": _text(raw.get("id"), 12) or uuid.uuid4().hex[:8], "do": do, "url": url, "title": _line(raw.get("title"), 200),
             "effect": {**{key: _text(effect[key], 2000) for key in ("url", "title", "download", "sends") if effect.get(key)}, **({"opens": True} if effect.get("opens") else {})},
-            "off": _text(raw.get("off"), 20), "careful": raw.get("careful") is True, "place": place}
+            "off": _text(raw.get("off"), 20), "careful": raw.get("careful") is True, "place": place,
+            **({"why": _line(raw["why"], 160)} if raw.get("why") else {}), **({"was": [_line(one, 80) for one in raw["was"][-5:]]} if isinstance(raw.get("was"), list) else {})}
     if do == "key":
         step["key"] = raw.get("key") if raw.get("key") in {"Enter", "Escape"} else "Enter"
     if do == "check":
@@ -330,14 +331,16 @@ def _value_told(value) -> str:
     return f"\"{value.get('text', '')[:300]}\""
 
 
-def told(row) -> str:
+def told(row, hide=False) -> str:
     """The steps for an agent that is asked to describe them or to write them down as a program: what was done, where, by
-    marks that last, and what came of it."""
+    marks that last, and what came of it. hide: what was typed stays out of it."""
     lines = []
     for step in live(row):
         place, do = step["place"] or {}, step["do"]
-        name = f"the {ROLES.get(place.get('role'), 'element')} \"{place.get('name')}\"" if place else ""
         value = step.get("value") or {}
+        if hide and value.get("kind") in {"text", "given"} and not value.get("date"):
+            value = {"kind": "text", "text": "(some words)"}
+        name = f"the {ROLES.get(place.get('role'), 'element')} \"{place.get('name')}\"" if place else ""
         secret = value.get("kind") == "secret" and SECRET_FIELD.search(place.get("name", "") + " " + (place.get("hints") or {}).get("type", ""))
         said = {"open": f"Open {step['url']}" + (f" ({step['title']})" if step["title"] else ""), "click": f"Click {name}", "type": f"Type {'the password (kept in the user' + chr(39) + 's secrets)' if secret else _value_told(value)} into {name}",
                 "choose": f"Choose {_value_told(value)} in {name}", "check": f"{'Tick' if step.get('on') else 'Clear'} {name}", "key": f"Press {step.get('key')}" + (f" in {name}" if place else ""),

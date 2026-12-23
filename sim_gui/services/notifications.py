@@ -8,12 +8,13 @@ as plain text, so the message still arrives.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import threading
 
 API = "https://api.telegram.org"
-LIMIT = 4096
+LIMIT, CAPTION = 4096, 1024
 FORMATS = {"text": None, "plain": None, "markdown": "Markdown", "html": "HTML"}
 
 
@@ -40,10 +41,10 @@ def _clip(text: str) -> str:
 
 
 def send(token: str, chat_id: str, text: str, fmt: str = "text", silent: bool = False,
-         api: str = API, timeout: float = 15.0, reply_markup: dict | None = None, reply_to: int | None = None) -> dict:
+         api: str = API, timeout: float = 15.0, reply_markup: dict | None = None, reply_to: int | None = None, photo: bytes = b"") -> dict:
     """Returns {"ok": True, "message_id": ...} or {"ok": False, "error": ...}; "plain": True when
     the formatting was dropped so the message could go. reply_markup asks for a reply, reply_to
-    answers one of the user's messages."""
+    answers one of the user's messages. photo: a JPEG the text goes under; should it not go, the text does."""
     import httpx
 
     text = _clip(text)
@@ -72,9 +73,21 @@ def send(token: str, chat_id: str, text: str, fmt: str = "text", silent: bool = 
             data = {"ok": False, "description": f"HTTP {response.status_code}"}
         return data
 
+    def pictured():
+        body = {"chat_id": str(chat_id), "caption": text if len(text) <= CAPTION else text[:CAPTION - 1] + "…", "disable_notification": "true" if silent else "false",
+                **({"reply_markup": json.dumps(reply_markup)} if reply_markup else {})}
+        return httpx.post(f"{api.rstrip('/')}/bot{token}/sendPhoto", data=body, files={"photo": ("page.jpg", photo, "image/jpeg")}, timeout=timeout, follow_redirects=False).json()
+
     def sent(data):
         return (data.get("result") or {}).get("message_id") if isinstance(data.get("result"), dict) else None
 
+    if photo:
+        try:
+            data = pictured()
+            if data.get("ok"):
+                return {"ok": True, "message_id": sent(data)}
+        except Exception:
+            pass  # the words alone then
     try:
         data = post(FORMATS[fmt])
         if data.get("ok"):
@@ -88,6 +101,15 @@ def send(token: str, chat_id: str, text: str, fmt: str = "text", silent: bool = 
         return {"ok": False, **_code(description), "error": "Telegram: " + _hide(description, token)}
     except Exception as exc:  # network trouble: the URL (and the token in it) must not leak
         return {"ok": False, "code": "notifyNoNetwork", "error": "Telegram could not be reached: " + _hide(f"{type(exc).__name__}: {exc}", token)}
+
+
+def photo(picture) -> bytes:
+    """A question's picture as a file; nothing for one that is no JPEG."""
+    head, _, data = str(picture or "").partition(",")
+    try:
+        return base64.b64decode(data, validate=True) if head == "data:image/jpeg;base64" else b""
+    except ValueError:
+        return b""
 
 
 def call(token: str, method: str, body: dict, api: str = API, timeout: float = 15.0) -> dict:
