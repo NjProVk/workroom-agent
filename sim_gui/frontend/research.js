@@ -275,7 +275,7 @@ window.ResearchSettings = (function researchSettings() {
           `<small>${row.url ? `<a href="${escape(row.url)}" title="${escape(row.url)}">${escape(row.title || row.url)}</a>` : ""}${mark(kind, t(words))}</small></li>`;
       }).join("");
       const queries = data.queries.map((row) =>
-        `<li><code>${escape(row.query)}</code><small>${escape(row.service)} · ${row.found}</small></li>`).join("");
+        `<li><code>${escape(row.query)}</code><small>${escape(Way.dots(row.service, String(row.found)))}</small></li>`).join("");
       const group = (title, count, body, tag, open) => count
         ? `<details class="source-group"${open ? " open" : ""}><summary>${escape(t(title))}<span class="count-badge">${count}</span></summary><${tag}>${body}</${tag}></details>` : "";
       return `<div class="sources-panel"><div class="sources-actions">` +

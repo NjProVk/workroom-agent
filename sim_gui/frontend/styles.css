@@ -107,7 +107,7 @@ select {
   direction: inherit;
 }
 /* A number has no letters to go by: it stands across from its arrows, as the page has it. */
-:where(input[type="number"]) {
+:where(input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"]) {
   text-align: -webkit-match-parent;
 }
 /* Read from left to right in any language: a block of code, what a terminal says, changes in files. */
@@ -152,6 +152,14 @@ samp,
 .theme-name strong,
 .tool-name,
 .tool-description,
+.catalog-item small,
+.hook-tools small,
+.rule-option small,
+.channel-main strong,
+.channel-main small,
+.settings-description,
+.connection-result,
+.ext-row > p,
 .file-row .filename,
 .changes-page-file .filename b,
 .agent-chip > span,
@@ -167,6 +175,9 @@ samp,
 .library-error,
 .split-title strong,
 .prompt-card-body strong,
+.prompt-card-body small,
+.suggestion strong,
+.suggestion small,
 .mode-menu .mode-prompts small,
 .mcp-tool-row small,
 .rule-row small,
@@ -9804,7 +9815,11 @@ button.armed {
 .hook-help .btn {
   margin-top: 10px;
 }
+/* Words of the interface with commands among them, not code: each line reads by its own letters. */
 .hook-help pre {
+  direction: inherit;
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
   white-space: pre-wrap;
   font-size: calc(11px * var(--text-scale, 1));
   background: var(--code);
@@ -10461,7 +10476,7 @@ button.armed {
 }
 .stats-table th:first-child,
 .stats-table td:first-child {
-  text-align: start;
+  text-align: -webkit-match-parent; /* not "start": a model's name in Latin letters would go to its own */
 }
 .stats-table tr:last-child td {
   border-bottom: 0;

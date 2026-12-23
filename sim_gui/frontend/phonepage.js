@@ -42,7 +42,7 @@ window.PhonePage = (function phonePage() {
       if (shown()) renderSettings();
     }
 
-    const when = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleString(document.documentElement.lang || "en", { dateStyle: "short", timeStyle: "short" }) : "");
+    const when = (seconds) => (seconds ? Way.time(new Date(seconds * 1000).toLocaleString(document.documentElement.lang || "en", { dateStyle: "short", timeStyle: "short" })) : "");
     function left(until) {
       const seconds = Math.max(0, Math.round(until - Date.now() / 1000));
       return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

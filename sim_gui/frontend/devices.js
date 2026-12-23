@@ -257,7 +257,7 @@ window.DevicesPage = (function devicesPage() {
     function editor(draft) {
       const item = device(draft.id);
       if (!item) return back() + `<p class="notice-block">${escape(t("devicesReason_removed"))}</p>`;
-      const when = (seconds) => seconds ? new Date(seconds * 1000).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" }) : "—";
+      const when = (seconds) => seconds ? Way.time(new Date(seconds * 1000).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" })) : "—";
       const fact = (label, value, ltr = false) => value ? `<div><dt>${escape(label)}</dt><dd${ltr ? ' dir="ltr"' : ""}>${escape(value)}</dd></div>` : "";
       const trust = (kind) => `<label class="devices-trust"><input type="radio" name="devices-trust" value="${kind}" id="devices-trust-${kind}" data-devices-trust${draft.trust === kind ? " checked" : ""}>` +
         `<span><strong>${escape(t("devicesTrust_" + kind))}</strong><small>${escape(t("devicesTrustHelp_" + kind))}</small></span></label>`;
@@ -314,7 +314,7 @@ window.DevicesPage = (function devicesPage() {
     }
     function clock(at) {
       const time = new Date(at * 1000), today = new Date().toDateString() === time.toDateString();
-      return time.toLocaleString(language(), { ...(today ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit" });
+      return Way.time(time.toLocaleString(language(), { ...(today ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit" }));
     }
     function outcome(one) {
       const end = one.end;

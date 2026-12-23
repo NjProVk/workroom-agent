@@ -153,7 +153,7 @@ window.Workbench = (function workbench() {
         const active = state.settings.active_profile === row.id;
         return `<div class="profile-row${active ? " active" : ""}" data-profile="${escape(row.id)}">` +
           `<span class="profile-name"><strong>${escape(row.name)}</strong>` +
-          `<small>${active ? escape(t(row.changed ? "profileActiveChanged" : "profileActive")) + " · " : ""}${row.has_key ? escape(t("profileWithKey")) + " · " : ""}${escape(new Date((row.saved || 0) * 1000).toLocaleString(state.settings.language || "en"))}</small></span>` +
+          `<small>${active ? escape(t(row.changed ? "profileActiveChanged" : "profileActive")) + " · " : ""}${row.has_key ? escape(t("profileWithKey")) + " · " : ""}${escape(Way.time(new Date((row.saved || 0) * 1000).toLocaleString(state.settings.language || "en")))}</small></span>` +
           `<button class="btn" data-action="profile-apply" data-id="${escape(row.id)}">${escape(t("profileApply"))}</button>` +
           `<button class="icon-button small" data-action="profile-overwrite" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileOverwrite"))}" aria-label="${escape(t("profileOverwrite"))}">${icon("refresh")}</button>` +
           `<button class="icon-button small" data-action="profile-rename" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileRename"))}" aria-label="${escape(t("profileRename"))}">${icon("edit")}</button>` +

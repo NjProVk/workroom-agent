@@ -74,7 +74,7 @@ window.ExternalModels = (function externalModels() {
       const status = !result ? "" : result.pending
         ? `<span class="spinner"></span>${escape(t("externalTesting"))}`
         : result.ok
-          ? `${icon("check")}${escape(t("externalWorks"))} · ${escape(result.model)} · ${escape(String(result.seconds))} ${escape(t("secondsShort"))}${result.reply ? ` · «${escape(result.reply.slice(0, 40))}»` : ""}`
+          ? `${icon("check")}${escape(Way.dots(t("externalWorks"), result.model, `${result.seconds} ${t("secondsShort")}`, result.reply && `«${result.reply.slice(0, 40)}»`))}`
           : `${icon("close")}${escape(result.error || t("externalFailed"))}`;
       return `<section class="ext-card" data-ext-card="${escape(row.id)}">` +
         `<header>${icon("link")}<strong>${escape(row.name || t("externalUnnamed"))}</strong><span>${escape(row.model || "")}</span>` +

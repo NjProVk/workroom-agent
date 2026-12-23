@@ -212,13 +212,13 @@
   };
   const tools = {
     builtins: [
-      { name: "read_file", description: "Read a file", read_only: true, destructive: false },
-      { name: "write_file", description: "Write a file", read_only: false, destructive: true },
+      { name: "read_file", description: "Read a file.", read_only: true, destructive: false },
+      { name: "write_file", description: "Write a file.", read_only: false, destructive: true },
       { name: "todo_write", description: "Track tasks", read_only: false, destructive: false },
     ],
     mcp: {
       browser: { status: "ready", error: "", tools: [
-        { name: "browser_click", description: "Click an element" },
+        { name: "browser_click", description: "Click an element (once)." },
         { name: "browser_navigate", description: "Open a page" },
       ] },
       filesystem: { status: "failed", error: "ImportError: no module", tools: [] },
@@ -1093,8 +1093,8 @@
             inherited: { model_context_tokens: 200000, model_silence_timeout: 600, max_tool_concurrency: 10, subagents_max_concurrent: 2,
               subagents_max_turns: 1000, subagents_timeout: 0, skills_enabled: true, persistent_memory: true, vision_enabled: true,
               subagents_allow_tools: true, subagents_allow_mcp: false, sampling: { temperature: 0.7 }, mcp_enabled: ["github"], reasoning: "medium" },
-            tools: [{ name: "read_file", read_only: true, destructive: false, description: "Read a file" },
-                    { name: "write_file", read_only: false, destructive: true, description: "Write a file" }] });
+            tools: [{ name: "read_file", read_only: true, destructive: false, description: "Read a file." },
+                    { name: "write_file", read_only: false, destructive: true, description: "Write a file." }] });
           view.team = !!window.__fixture.settings.scheme_team_mode;  // Settings -> Experimental
           if (method === "scheme_save") {
             const id = args.id || "s" + (view.schemes.length + 1);
@@ -1337,8 +1337,8 @@
       { name: "filesystem", transport: "stdio" },
     ],
     skills: [
-      { name: "python-review", description: "Review Python changes" },
-      { name: "project-map", description: "Explore a project" },
+      { name: "python-review", description: "Review Python changes." },
+      { name: "project-map", description: "Explore a project." },
     ],
     tools,
     probing: false,
