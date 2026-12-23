@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import re
 
+from .wrong import Wrong
+
 REPEATS = ("once", "daily", "weekdays", "interval")
 TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -33,9 +35,10 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
     """The tasks as they are saved; raises ValueError saying what is wrong."""
     now = now or datetime.now()
     if not isinstance(rows, list) or len(rows) > LIMIT:
-        raise ValueError(f"At most {LIMIT} scheduled tasks")
+        raise Wrong(f"At most {LIMIT} scheduled tasks", "wrongTooMany", tab="schedules", most=LIMIT)
     result, seen = [], set()
-    for row in rows:
+    for number, row in enumerate(rows):
+        place = {"tab": "schedules", "row": number}
         if not isinstance(row, dict):
             raise ValueError("Invalid scheduled task")
         identifier = str(row.get("id") or "")
@@ -44,8 +47,9 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
         seen.add(identifier)
         name = " ".join(str(row.get("name") or "").split())[:120]
         prompt = str(row.get("prompt") or "").strip()[:20000]
-        if not name or not prompt:
-            raise ValueError("A scheduled task needs a name and a prompt")
+        for field, key, value in (("name", "wrongNoName", name), ("prompt", "wrongTaskPrompt", prompt)):
+            if not value:
+                raise Wrong("A scheduled task needs a name and a prompt", key, **place, field=field)
         repeat = row.get("repeat")
         if repeat not in REPEATS:
             raise ValueError("Scheduled task: repeat must be once, daily, weekdays or interval")
@@ -54,18 +58,21 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
                 "target": "chat" if row.get("target") == "chat" else "new",
                 "session_id": str(row.get("session_id") or "")[:64], "folder": str(row.get("folder") or "")[:1000],
                 "created": str(row.get("created") or "")}
-        parse_time(item["time"])
+        try:
+            parse_time(item["time"])
+        except ValueError as exc:
+            raise Wrong(str(exc), "wrongTaskTime", **place, field="time") from None
         if repeat == "once":
             if not DATE.fullmatch(item["date"]):
-                raise ValueError(f"{name}: choose the date")
+                raise Wrong(f"{name}: choose the date", "wrongTaskDate", **place, field="date")
             try:
                 datetime.strptime(item["date"], "%Y-%m-%d")
             except ValueError:
-                raise ValueError(f"{name}: choose the date") from None
+                raise Wrong(f"{name}: choose the date", "wrongTaskDate", **place, field="date") from None
         if repeat == "weekdays":
             days = sorted({int(day) for day in row.get("days") or [] if str(day).isdigit() and 0 <= int(day) <= 6})
             if not days:
-                raise ValueError(f"{name}: choose at least one day")
+                raise Wrong(f"{name}: choose at least one day", "wrongTaskDays", **place, field="day")
             item["days"] = days
         if repeat == "interval":
             try:
@@ -73,9 +80,9 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
             except (TypeError, ValueError):
                 item["every"] = 0
             if not 5 <= item["every"] <= 10080:
-                raise ValueError(f"{name}: repeat every 5 minutes to 7 days")
+                raise Wrong(f"{name}: repeat every 5 minutes to 7 days", "wrongNumber", **place, field="every", low=5, high=10080)
         if item["target"] == "chat" and not item["session_id"]:
-            raise ValueError(f"{name}: choose the chat")
+            raise Wrong(f"{name}: choose the chat", "wrongTaskChat", **place, field="session_id")
         if moment(item["created"]) is None:
             # When it was saved: a time before that is never a run that was missed.
             item["created"] = now.replace(microsecond=0).isoformat()

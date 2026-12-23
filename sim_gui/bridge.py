@@ -46,6 +46,7 @@ from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, server_config
 from .services.notebook import Notebook, project_notebook
 from .services.instructions import read_instructions, write_instructions
+from .services.wrong import Wrong, said
 
 from sim_gui.version import VERSION
 IMAGE_KINDS = {b"\x89PNG\r\n\x1a\n": ".png", b"\xff\xd8\xff": ".jpg", b"GIF87a": ".gif", b"GIF89a": ".gif"}
@@ -270,7 +271,7 @@ class Task(QRunnable):
         try:
             self.signals.done.emit(self.function(), None)
         except Exception as exc:
-            self.signals.done.emit(None, str(exc))
+            self.signals.done.emit(None, said(exc))
 
 
 # Settings the app keeps for itself (the page, the trash, notifications, schemes...): never sent to
@@ -1411,7 +1412,10 @@ class Bridge(QObject):
 
     def reply(self, identifier, result=None, error=None):
         self.tell_words()
-        self.response.emit(to_json({"id": identifier, "result": self.page_view.shown(result, self.sessions), "error": error}))
+        answer = {"id": identifier, "result": self.page_view.shown(result, self.sessions), "error": error}
+        if told := getattr(error, "told", None):
+            answer["wrong"] = told  # the page's own sentence for it, and where to show it
+        self.response.emit(to_json(answer))
 
     def background(self, identifier, function, on_success=None):
         task = Task(function)
@@ -1424,7 +1428,7 @@ class Bridge(QObject):
                     replacement = on_success(value)
                     value = value if replacement is None else replacement
                 except Exception as exc:
-                    value, error = None, str(exc)
+                    value, error = None, said(exc)
             self.reply(identifier, value, error)
 
         task.signals.done.connect(completed)
@@ -1705,7 +1709,7 @@ class Bridge(QObject):
             elif method == "mcp_config":
                 name = str(args["name"])
                 if not NAME.fullmatch(name):
-                    raise ValueError("Invalid MCP server name")
+                    raise Wrong("Invalid MCP server name", "wrongMcpName", field="name")
                 overrides = {**self.settings.values["mcp_overrides"]}
                 action = args.get("action")
                 servers = configured_servers(self.settings.values["engine_path"], overrides)
@@ -2439,7 +2443,7 @@ class Bridge(QObject):
         except WorkRunning as question:
             self.reply(identifier, question.question)
         except Exception as exc:
-            self.reply(identifier, error=str(exc))
+            self.reply(identifier, error=said(exc))
 
     def chat_mode(self, mode):
         """A chat's own choice in the Mode menu, checked: what is not one is refused."""

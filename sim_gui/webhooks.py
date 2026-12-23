@@ -33,6 +33,7 @@ from PySide6.QtCore import QObject, Signal
 
 from .services.secrets import forget_key, protect, unprotect
 from .services.workspace import SAFE_GIT
+from .services.wrong import Wrong
 
 LIMIT = 20 * 2 ** 20          # one request's body
 INLINE = 20000                # files up to this many characters go into the message itself
@@ -206,13 +207,13 @@ class WebhookServer(QObject):
         """The server's own settings: on, the address it listens on, the address others use."""
         host = str(args.get("host") or "127.0.0.1").strip()
         if not re.fullmatch(r"[A-Za-z0-9.:\-]{1,100}", host):
-            raise ValueError("Webhooks: enter an address such as 127.0.0.1 or 0.0.0.0")
+            raise Wrong("Webhooks: enter an address such as 127.0.0.1 or 0.0.0.0", "wrongWebhookHost", field="host")
         port = int(args.get("port") or 8787)
         if not 1 <= port <= 65535:
-            raise ValueError("Webhooks: the port is a number from 1 to 65535")
+            raise Wrong("Webhooks: the port is a number from 1 to 65535", "wrongNumber", field="port", low=1, high=65535)
         public = str(args.get("public_url") or "").strip().rstrip("/")
         if public and not re.fullmatch(r"https?://[^\s/@]+(/[^\s]*)?", public):
-            raise ValueError("Webhooks: the public address is an http(s) address")
+            raise Wrong("Webhooks: the public address is an http(s) address", "wrongAddress", field="public_url")
         self.settings.values.update(webhooks_enabled=bool(args.get("enabled")), webhooks_host=host,
                                     webhooks_port=port, webhooks_public_url=public)
         self.settings.keep()
@@ -224,19 +225,19 @@ class WebhookServer(QObject):
         identifier = str(args.get("id") or "")
         old = next((row for row in rows if row["id"] == identifier), None)
         if identifier and old is None:
-            raise ValueError("This webhook no longer exists")
+            raise Wrong("This webhook no longer exists", "wrongWebhookGone")
         name = " ".join(str(args.get("name") or "").split())[:60]
         if not NAME.fullmatch(name):
-            raise ValueError("Give the webhook a name: letters, digits and simple punctuation")
+            raise Wrong("Give the webhook a name: letters, digits and simple punctuation", "wrongWebhookName", field="name")
         # What a call runs: the agent with the settings below, or one of the schemes, which brings
         # its own folder, blocks, checks and steps after the work.
         scheme = str(args.get("scheme") or "")
         if scheme and not any(row["id"] == scheme for row in self.bridge.schemes.rows()):
-            raise ValueError("This scheme no longer exists")
+            raise Wrong("This scheme no longer exists", "wrongWebhookScheme", field="scheme")
         raw = str(args.get("project") or "").strip()
         folder = Path(raw).expanduser() if raw else None  # Path("") would be the current folder
         if not scheme and not (folder and folder.is_dir()):
-            raise ValueError("Choose an existing folder for the webhook to work in")
+            raise Wrong("Choose an existing folder for the webhook to work in", "wrongWebhookFolder", field="project")
         mode = str(args.get("permission_mode") or "acceptEdits")
         git = str(args.get("git") or "none")
         if mode not in MODES or git not in GIT:
@@ -257,7 +258,7 @@ class WebhookServer(QObject):
             stored[row["id"]] = protect(token, keyring_name(row["id"]))
         rows = [row if item["id"] == row["id"] else item for item in rows] if old else rows + [row]
         if len(rows) > 50:
-            raise ValueError("At most 50 webhooks")
+            raise Wrong("At most 50 webhooks", "wrongTooMany", most=50)
         self.settings.values["webhook_hooks"] = rows
         self.settings.values["protected_hook_tokens"] = stored
         self.settings.keep()

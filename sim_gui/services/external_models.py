@@ -13,6 +13,7 @@ import uuid
 
 from agent_sim.core import claude, hosts, refused_fields
 from . import providers
+from .wrong import Wrong
 
 PROVIDERS = providers.PROVIDERS
 REASONING = {"default", "off", "low", "medium", "high"}
@@ -33,22 +34,24 @@ def clean(profiles, previous=()):
     from urllib.parse import urlparse
 
     if not isinstance(profiles, list) or len(profiles) > MAX_PROFILES:
-        raise ValueError(f"Other models: at most {MAX_PROFILES} entries")
+        raise Wrong(f"Other models: at most {MAX_PROFILES} entries", "wrongTooMany", tab="external", most=MAX_PROFILES)
     stored = {row.get("id"): row for row in previous if isinstance(row, dict)}
     result, names = [], set()
-    for row in profiles:
+    for number, row in enumerate(profiles):
         if not isinstance(row, dict):
             raise ValueError("Other models: invalid entry")
         item = {key: str(row.get(key) or "").strip()[:limit] for key, limit in FIELDS.items()}
         item["id"] = item["id"] if re.fullmatch(r"[a-z0-9-]{4,64}", item["id"]) else uuid.uuid4().hex[:12]
-        if not item["name"] or not item["host"] or not item["model"]:
-            raise ValueError("Other models: each needs a name, an address and a model")
+        place = {"tab": "external", "row": number}
+        for field, key in (("name", "wrongNoName"), ("host", "wrongNoAddress"), ("model", "wrongNoModel")):
+            if not item[field]:
+                raise Wrong("Other models: each needs a name, an address and a model", key, **place, field=field)
         if item["name"].lower() in names:
-            raise ValueError(f"Other models: the name {item['name']!r} is used twice")
+            raise Wrong(f"Other models: the name {item['name']!r} is used twice", "wrongNameTwice", **place, field="name", name=item["name"])
         names.add(item["name"].lower())
         parsed = urlparse(item["host"])
         if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
-            raise ValueError(f"{item['name']}: enter an HTTP(S) address without embedded credentials")
+            raise Wrong(f"{item['name']}: enter an HTTP(S) address without embedded credentials", "wrongAddress", **place, field="host")
         for key, choices, default in (("api_provider", PROVIDERS, "auto"), ("reasoning", REASONING, "default"),
                                       ("access", ACCESS, "none")):
             value = str(row.get(key) or default)

@@ -19,6 +19,7 @@ from urllib.parse import parse_qsl, quote, urljoin, urlsplit, urlunsplit
 import uuid
 
 from sim_gui.services.updates import REPOSITORY
+from sim_gui.services.wrong import Wrong
 from sim_gui.version import VERSION
 
 FRESH = ("day", "week", "month", "year")
@@ -114,13 +115,13 @@ def clean_services(rows, previous=()):
     from .secrets import forget_key, protect
 
     if not isinstance(rows, list) or len(rows) > MAX_SERVICES:
-        raise ValueError(f"Search services: at most {MAX_SERVICES}")
+        raise Wrong(f"Search services: at most {MAX_SERVICES}", "wrongTooMany", tab="research", most=MAX_SERVICES)
     stored = {row.get("id"): row for row in previous if isinstance(row, dict)}
     result, names = [], {row["name"].casefold() for row in BUILTIN_SERVICES}
-    for row in rows:
-        item = normal_service(row)
+    for number, row in enumerate(rows):
+        item = normal_service(row, number)
         if item["name"].casefold() in names:
-            raise ValueError(f"Search services: the name {item['name']!r} is used twice")
+            raise Wrong(f"Search services: the name {item['name']!r} is used twice", "wrongNameTwice", tab="research", row=number, field="name", name=item["name"])
         names.add(item["name"].casefold())
         old = stored.get(item["id"], {})
         protected = old.get("protected_key", "")
@@ -138,21 +139,22 @@ def clean_services(rows, previous=()):
     return result
 
 
-def normal_service(row):
+def normal_service(row, number=None):
     """One service as it is kept, without its key; ValueError says what is wrong with it."""
     if not isinstance(row, dict):
         raise ValueError("Search services: invalid entry")
+    place = {"tab": "research", "row": number}
     item = {key: str(row.get(key) or "").strip()[:limit] for key, limit in SERVICE_TEXT.items()}
     identifier = str(row.get("id") or "")
     item["id"] = identifier if re.fullmatch(r"[a-z0-9-]{4,40}", identifier) and identifier not in BUILTIN_IDS \
         else "s-" + uuid.uuid4().hex[:10]
     if not item["name"]:
-        raise ValueError("Search services: each needs a name")
+        raise Wrong("Search services: each needs a name", "wrongNoName", **place, field="name")
     parsed = urlsplit(TOKEN.sub("x", item["url"]))
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
-        raise ValueError(f"{item['name']}: the address must start with http:// or https://")
+        raise Wrong(f"{item['name']}: the address must start with http:// or https://", "wrongAddress", **place, field="url")
     if "{query}" not in item["url"] and "{query}" not in item["body"]:
-        raise ValueError(f"{item['name']}: put {{query}} where the search words go")
+        raise Wrong(f"{item['name']}: put {{query}} where the search words go", "wrongNoQuery", **place, field="url")
     item["method"] = "POST" if str(row.get("method") or "").upper() == "POST" or item["body"] else "GET"
     item["kind"] = str(row.get("kind") or "auto") if str(row.get("kind") or "auto") in KINDS else "auto"
     item["role"] = "special" if row.get("role") == "special" else "general"
@@ -163,9 +165,9 @@ def normal_service(row):
         item["rate"] = 30
     for line in item["headers"].splitlines():
         if line.strip() and not re.fullmatch(r"[A-Za-z0-9-]{1,60}\s*:\s*.+", line.strip()):
-            raise ValueError(f"{item['name']}: headers go one per line, as Name: value")
+            raise Wrong(f"{item['name']}: headers go one per line, as Name: value", "wrongHeaders", **place, field="headers")
     if item["lang"] and not LANG.fullmatch(item["lang"]):
-        raise ValueError(f"{item['name']}: the language is a code such as en or ru")
+        raise Wrong(f"{item['name']}: the language is a code such as en or ru", "wrongLanguage", **place, field="lang")
     return item
 
 
@@ -215,7 +217,7 @@ def site_name(text):
 def clean_profiles(rows):
     """The user's own profiles and their edits of the built-in ones (a row with a built-in id)."""
     if not isinstance(rows, list) or len(rows) > MAX_PROFILES:
-        raise ValueError(f"Research profiles: at most {MAX_PROFILES}")
+        raise Wrong(f"Research profiles: at most {MAX_PROFILES}", "wrongTooMany", tab="research", most=MAX_PROFILES)
     result, seen = [], set()
     for row in rows:
         if not isinstance(row, dict):
@@ -239,7 +241,7 @@ def clean_profiles(rows):
                 "sites": [name for name in map(site_name, _lines(row.get("sites"), 30)) if name],
                 "blocked": [name for name in map(site_name, _lines(row.get("blocked"), 60)) if name]}
         if identifier not in PROFILE_IDS and not item["name"]:
-            raise ValueError("Research profiles: each of your own needs a name")
+            raise Wrong("Research profiles: each of your own needs a name", "wrongProfileName", tab="research", field="profile", profile=identifier)
         result.append(item)
     return result
 

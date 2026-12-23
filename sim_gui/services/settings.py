@@ -15,6 +15,7 @@ from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
 from . import external_models, icons, providers, research, sampling, schedules, themes
 from .skills import list_skills
 from .mcp import approval_rules, bundled_servers, configured_servers
+from .wrong import Wrong
 from sim_gui import i18n
 from sim_gui.engine.model_gate import CLOSE_NOTE as THINKING_CLOSE, CUT_NOTE as THINKING_NOTE
 
@@ -450,9 +451,10 @@ def clean_tray_items(rows):
 def clean_hooks(rows):
     """Settings -> Hooks: a command run before or after the agent's tool calls that match."""
     if not isinstance(rows, list) or len(rows) > 30:
-        raise ValueError("At most 30 hooks")
+        raise Wrong("At most 30 hooks", "wrongTooMany", tab="hooks", most=30)
     result, seen = [], set()
-    for row in rows:
+    for number, row in enumerate(rows):
+        place = {"tab": "hooks", "row": number}
         if not isinstance(row, dict):
             raise ValueError("Invalid hook")
         item = {"id": str(row.get("id") or ""), "event": row.get("event"), "match": str(row.get("match") or "").strip()[:200],
@@ -464,17 +466,17 @@ def clean_hooks(rows):
         if item["event"] not in HOOK_EVENTS:
             raise ValueError("Hook: choose before or after the tool")
         if not item["command"]:
-            raise ValueError("Hook: enter the command to run")
+            raise Wrong("Hook: enter the command to run", "wrongHookCommand", **place, field="command")
         try:
             re.compile(item["match"])
         except re.error as exc:
-            raise ValueError(f"Hook: the tool pattern is not a valid expression ({exc})") from None
+            raise Wrong(f"Hook: the tool pattern is not a valid expression ({exc})", "wrongHookRule", **place, field="match") from None
         try:
             item["timeout"] = int(item["timeout"])
         except (TypeError, ValueError):
-            raise ValueError("Hook: the time limit is a number of seconds") from None
+            raise Wrong("Hook: the time limit is a number of seconds", "wrongNumber", **place, field="timeout", low=1, high=600) from None
         if not 1 <= item["timeout"] <= 600:
-            raise ValueError("Hook: the time limit is 1–600 seconds")
+            raise Wrong("Hook: the time limit is 1–600 seconds", "wrongNumber", **place, field="timeout", low=1, high=600)
         if not isinstance(item["enabled"], bool):
             raise ValueError("Hook: enabled must be true or false")
         result.append(item)
@@ -535,7 +537,7 @@ def clean_pinned_tabs(rows):
 def clean_prompts(rows):
     """The user's prompts: system prompts ride on every message, task prompts fill the composer."""
     if not isinstance(rows, list) or len(rows) > 200:
-        raise ValueError("Too many prompts")
+        raise Wrong("Too many prompts", "wrongTooMany", tab="prompts", most=200)
     result, seen = [], set()
     for row in rows:
         if not isinstance(row, dict):
@@ -547,7 +549,7 @@ def clean_prompts(rows):
         if not re.fullmatch(r"[a-z0-9-]{3,80}", item["id"]) or item["id"] in seen:
             raise ValueError("Invalid prompt id")
         if item["kind"] not in {"system", "task"} or not item["name"] or not item["text"]:
-            raise ValueError("A prompt needs a name and text")
+            raise Wrong("A prompt needs a name and text", "promptNeedsText", tab="prompts")
         if not re.fullmatch(r"[a-z-]{1,30}", item["icon"]):
             item["icon"] = "quote"
         seen.add(item["id"])
@@ -739,9 +741,9 @@ class Settings:
                                 ("anim_size", 10, 96), ("speech_rate", 50, 200), ("phone_port", 1024, 65535)]:
             candidate[key] = int(candidate[key])
             if not low <= candidate[key] <= high:
-                raise ValueError(f"{key}: expected {low}–{high}")
+                raise Wrong(f"{key}: expected {low}–{high}", "wrongNumber", field=key, low=low, high=high)
         if candidate["loop_guard_ask"] <= candidate["loop_guard_warn"]:
-            raise ValueError("Loop guard: the question must come after the hint (a larger number)")
+            raise Wrong("Loop guard: the question must come after the hint (a larger number)", "wrongLoopGuard", field="loop_guard_ask")
         candidate["schedules"] = schedules.clean(candidate["schedules"])
         candidate["tray_items"] = clean_tray_items(candidate["tray_items"])
         candidate["pinned_tabs"] = clean_pinned_tabs(candidate["pinned_tabs"])
@@ -867,7 +869,7 @@ class Settings:
         if candidate["fallback_model"] and candidate["fallback_model"] not in {row["id"] for row in candidate["external_agents"]}:
             raise ValueError("The fallback model is not among Other models")
         if candidate["goal_judge"] and candidate["goal_judge"] not in {row["id"] for row in candidate["external_agents"]}:
-            raise ValueError("The model that checks goals is not among Other models")
+            raise Wrong("The model that checks goals is not among Other models", "wrongGoalJudge", field="goal_judge")
         candidate["sampling"] = sampling.clean(candidate["sampling"])
         sampling.extra(candidate["sampling_extra"])
         if not isinstance(candidate["disabled_tools"], list) or not all(isinstance(n, str) and n.isidentifier() for n in candidate["disabled_tools"]):
@@ -983,14 +985,15 @@ class Settings:
         engine = Path(self.values["engine_path"])
         bundled = bundled_servers()
         mcp = configured_servers(engine, self.values["mcp_overrides"], bundled)
-        # "bundled": the app's own server, as it comes (not replaced by a configuration of the same name).
+        # What the engine's file or the app itself has: hidden, it can be brought back (removed_mcp).
+        base = configured_servers(engine, {}, bundled)
+        # "bundled": the app's own server, as it comes (not replaced by a configuration of the same name);
+        # "own": added in Settings only, so taking it out is for good.
         servers = [{"name": name, "transport": conf.get("transport", "stdio"),
                     "overridden": name in self.values["mcp_overrides"],
-                    "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf}
+                    "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf, "own": name not in base}
                    for name, conf in mcp.items() if isinstance(conf, dict)] if isinstance(mcp, dict) else []
         skills = list_skills(engine, self.directory, self.values["skills_install_target"], self.values["skills_custom_path"])
-        # Hidden servers that Restore can bring back: those the engine's file or the app itself has.
-        base = configured_servers(engine, {}, bundled)
         return {"modes": self.modes(engine), "mcp": servers, "skills": skills,
                 "removed_mcp": [name for name, conf in self.values["mcp_overrides"].items() if conf is None and name in base]}
 
