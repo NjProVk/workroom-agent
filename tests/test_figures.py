@@ -103,8 +103,8 @@ def test_a_limit_that_ends_another_day_names_the_day(page):  # noqa: F811
         error = Limited("later")
         error.response = type("Response", (), {"headers": {"retry-after": str(seconds)}, "status_code": 429})()
         return model_retry.plan(error, 0, now)
-    noon = time.mktime((2026, 12, 22, 12, 0, 0, 0, 0, -1))
-    assert planned(3600, noon)["until"] == "13:00" and planned(24 * 3600, noon)["until"] == "2026-12-23 12:00"
+    noon = time.mktime((2098, 12, 22, 12, 0, 0, 0, 0, -1))  # no day this test is run on
+    assert planned(3600, noon)["until"] == "13:00" and planned(24 * 3600, noon)["until"] == "2098-12-23 12:00"
     notice = retry_notice(planned(24 * 3600, noon))
     assert notice["params"]["until_at"] == noon + 24 * 3600
     page.locator('[data-action="session"][data-id="fixture-session"]').click()
