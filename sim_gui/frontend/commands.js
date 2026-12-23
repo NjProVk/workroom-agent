@@ -6,6 +6,7 @@ window.OwnCommands = (function ownCommands() {
   "use strict";
   const ACTIONS = ["send", "insert", "chat", "subagent"];
   const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+  const PLACES = ["args", "project", "file", "date"];
   return { create(host) {
     const { state, t, escape, icon, renderSettings } = host;
     const $ = (selector) => document.querySelector(selector);
@@ -36,10 +37,11 @@ window.OwnCommands = (function ownCommands() {
       const option = (value) => `<option value="${value}" ${value === row.action ? "selected" : ""}>${escape(t("commandAction_" + value))}</option>`;
       return `<div class="prompt-editor" id="command-editor">` +
         `<div class="field-pair"><div class="setting-field"><label for="command-name">${escape(t("commandName"))}</label>` +
-        `<input id="command-name" value="${escape(row.name)}" maxlength="40" autocomplete="off" spellcheck="false" placeholder="review"></div>` +
+        `<input id="command-name" value="${escape(row.name)}" maxlength="40" autocomplete="off" spellcheck="false" placeholder="review" aria-describedby="command-name-error"><small class="field-error" id="command-name-error" role="alert"></small></div>` +
         `<div class="setting-field"><label for="command-action">${escape(t("commandDoes"))}</label><select id="command-action">${ACTIONS.map(option).join("")}</select></div></div>` +
         `<div class="setting-field"><label for="command-description">${escape(t("promptDescription"))}</label><input id="command-description" value="${escape(row.description || "")}" maxlength="300" autocomplete="off"></div>` +
-        `<div class="setting-field"><label for="command-text">${escape(t("commandText"))}</label><textarea id="command-text" rows="10" spellcheck="false">${escape(row.text)}</textarea>` +
+        `<div class="setting-field"><label for="command-text">${escape(t("commandText"))}</label>` +
+        `<div class="command-places"><span>${escape(t("commandPlaces"))}</span>${PLACES.map((name) => `<button type="button" class="btn" data-action="command-place" data-place="${name}">${escape(t("commandPlace_" + name))}</button>`).join("")}</div><textarea id="command-text" rows="10" spellcheck="false">${escape(row.text)}</textarea>` +
         `<small data-help>${escape(t("commandTextHelp"))}</small></div>` +
         `<div class="prompt-editor-actions"><span class="prompt-error" id="command-error"></span><button class="btn" data-action="command-cancel">${escape(t("cancel"))}</button><button class="btn primary" data-action="command-done">${escape(t("promptDone"))}</button></div></div>`;
     }
@@ -50,12 +52,32 @@ window.OwnCommands = (function ownCommands() {
         `<div class="prompt-section-head"><div></div>` +
         `<button class="btn" data-action="command-new">${icon("plus")}${escape(t("commandNew"))}</button></div>` +
         (editing && editing.index < 0 ? editor() : "") +
-        `<div class="prompt-list">${rows.map(card).join("") || (editing ? "" : `<div class="settings-empty">${escape(t("commandsEmpty"))}</div>`)}</div>`;
+        `<div class="prompt-list">${rows.map(card).join("") || (editing ? "" : `${empty()}`)}</div>`;
     }
+    const empty = () => `<div class="settings-empty">${escape(t("commandsEmpty").replace("{text}", t("commandExampleText")))}` +
+      `<button class="btn" data-action="command-example">${escape(t("commandExampleAdd"))}</button></div>`;
+
+    /* A name the app cannot take is told under its field, while it is typed. */
+    const named = (text) => text.trim().replace(/^\//, "").toLowerCase();
+    function wrongName(name, index) {
+      if (!NAME.test(name)) return "commandNameBad";
+      return list(state.settingsDraft).some((row, at) => row.name === name && at !== index) ? "commandNameTaken" : "";
+    }
+    function sayName(problem) {
+      const field = $("#command-name"), note = $("#command-name-error");
+      if (!field || !note) return;
+      note.textContent = problem ? t(problem) : "";
+      field.toggleAttribute("aria-invalid", !!problem);
+    }
+    document.addEventListener("input", (event) => {
+      if (event.target.id !== "command-name" || !editing || !state.settingsDraft) return;
+      const name = named(event.target.value);
+      sayName(name && wrongName(name, editing.index));
+    });
 
     function read() {
       if (!editing || !$("#command-editor")) return;
-      editing.name = $("#command-name").value.trim().replace(/^\//, "").toLowerCase();
+      editing.name = named($("#command-name").value);
       editing.action = $("#command-action").value;
       editing.description = $("#command-description").value.trim();
       editing.text = $("#command-text").value.trim();
@@ -66,11 +88,12 @@ window.OwnCommands = (function ownCommands() {
       if (!editing) return true;
       read();
       const rows = list(state.settingsDraft);
-      const taken = rows.some((row, index) => row.name === editing.name && index !== editing.index);
-      const problem = !NAME.test(editing.name) ? "commandNameBad" : taken ? "commandNameTaken" : !editing.text ? "commandNeedsText" : "";
+      const name = wrongName(editing.name, editing.index), problem = name || (editing.text ? "" : "commandNeedsText");
       if (problem) {
+        sayName(name);
         const note = $("#command-error");
-        if (note) note.textContent = t(problem);
+        if (note) note.textContent = name ? "" : t(problem);
+        $(name ? "#command-name" : "#command-text")?.focus();
         return false;
       }
       const { index, ...row } = editing;
@@ -92,6 +115,15 @@ window.OwnCommands = (function ownCommands() {
           if (!apply()) return true;
           editing = { index: -1, name: "", description: "", text: "", action: "send" };
           break;
+        case "command-example":
+          state.settingsDraft.custom_commands = [...rows, { name: "review", description: "", text: t("commandExampleText"), action: "send" }];
+          break;
+        case "command-place": {
+          const text = $("#command-text");
+          text.setRangeText(`{{${data.place}}}`, text.selectionStart, text.selectionEnd, "end");
+          text.focus();
+          return true;
+        }
         case "command-edit":
           if (!apply()) return true;
           editing = { index: Number(data.index), ...rows[Number(data.index)] };

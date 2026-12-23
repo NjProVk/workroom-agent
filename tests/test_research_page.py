@@ -206,7 +206,7 @@ def show_brief(page, identifier, **changes):  # noqa: F811
 def test_the_research_brief_is_a_card_with_a_start_a_depth_and_changes(page):  # noqa: F811
     page.locator('[data-action="session"]').click()
     card = show_brief(page, 'q-brief')
-    expect(card.locator('.question-header')).to_contain_text('Бриф исследования')
+    expect(card.locator('.question-header')).to_contain_text('План исследования')
     expect(card.locator('.question-header .question-agent')).to_have_text('Научный')
     expect(card.locator('.brief-question')).to_have_text('Сравнение двух HTTP-клиентов')
     expect(card.locator('.brief-part ol li')).to_have_text(['Скорость', 'Возможности'])

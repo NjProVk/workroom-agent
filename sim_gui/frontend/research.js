@@ -18,6 +18,7 @@ window.ResearchSettings = (function researchSettings() {
       body: '{"query": "{query}", "numResults": {count}}', kind: "json", results: "results", snippet: "text|summary", date: "publishedDate" },
     own: { name: "", url: "https://example.com/search?q={query}" },
   };
+  const LANGUAGES = ["en", "ru", "uk", "de", "fr", "es", "it", "pt", "pl", "cs", "nl", "sv", "tr", "ar", "fa", "he", "hi", "bn", "ur", "id", "vi", "th", "zh", "ja", "ko"];
   const PROFILE_KEYS = ["goal", "depth", "format", "template", "services", "sites", "blocked", "local_first", "language", "save_report", "brief", "notes"];
   const SERVICE_TEXT = ["method", "kind", "headers", "body", "results", "title", "link", "snippet", "date", "freshness", "lang", "rate"];
 
@@ -113,6 +114,13 @@ window.ResearchSettings = (function researchSettings() {
         (found ? `<ul class="research-found">${found}</ul>` : "");
     }
 
+    /* Languages by their names in the interface's own; a code that is not among them stays as it was written. */
+    function languages(chosen) {
+      const names = new Intl.DisplayNames([state.settings.language || "en"], { type: "language", fallback: "code" });
+      const named = (code) => { try { return names.of(code); } catch { return code; } };
+      return [["", t("researchServiceLangNone")], ...[...new Set([...LANGUAGES, chosen].filter(Boolean))].map((code) => [code, named(code)])];
+    }
+
     function serviceCard(row, index) {
       const input = (key, label, value, attributes = "") =>
         `<div class="setting-field"><label for="rs-${key}-${index}">${escape(t(label))}</label><input id="rs-${key}-${index}" data-rs="${key}" data-index="${index}" value="${escape(value ?? "")}" autocomplete="off" spellcheck="false" ${attributes}></div>`;
@@ -123,6 +131,7 @@ window.ResearchSettings = (function researchSettings() {
         choice(`data-rs="role" data-index="${index}"`, "researchRole", [["general", t("researchRole_general")], ["special", t("researchRole_special")]], row.role || "general") + `</div>` +
         input("url", "researchServiceUrl", row.url, 'placeholder="https://search.example.com/search?q={query}&format=json"') +
         `<small class="research-url-help">${escape(t("researchServiceUrlHelp"))}</small>` +
+        `<div class="ext-test"><button class="btn" data-action="research-service-test" data-index="${index}">${icon("refresh")}${escape(t("researchTest"))}</button>${resultLine(results[row.id])}</div>` +
         `<div class="field-pair"><div class="setting-field"><label for="rs-api_key-${index}">${escape(t("apiKey"))}</label><input id="rs-api_key-${index}" type="password" data-rs="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : "researchKeyOptional"))}"></div>` +
         input("about", "researchServiceAbout", row.about, `maxlength="300" placeholder="${escape(t("researchServiceAboutPlaceholder"))}"`) + `</div>` +
         (row.has_key ? `<span class="ext-clear"><input type="checkbox" data-rs="clear_key" data-index="${index}" ${row.clear_key ? "checked" : ""} aria-label="${escape(t("clearKey"))}"> ${escape(t("clearKey"))}</span>` : "") +
@@ -130,15 +139,14 @@ window.ResearchSettings = (function researchSettings() {
         `<div class="field-pair">${choice(`data-rs="method" data-index="${index}"`, "researchServiceMethod", [["GET", "GET"], ["POST", "POST"]], row.method || "GET")}` +
         choice(`data-rs="kind" data-index="${index}"`, "researchServiceKind", [["auto", t("researchKind_auto")], ["json", "JSON"], ["html", t("researchKind_html")], ["feed", "Atom / RSS"]], row.kind || "auto") + `</div>` +
         area(`data-rs="headers" data-index="${index}"`, "researchServiceHeaders", row.headers, "researchServiceHeadersHelp", 2, "Authorization: Bearer {key}") +
-        area(`data-rs="body" data-index="${index}"`, "researchServiceBody", row.body, "researchServiceBodyHelp", 2, '{"query": "{query}", "max_results": {count}}') +
+        (row.method === "POST" ? area(`data-rs="body" data-index="${index}"`, "researchServiceBody", row.body, "researchServiceBodyHelp", 2, '{"query": "{query}", "max_results": {count}}') : "") +
         `<div class="field-pair">${input("results", "researchServiceResults", row.results, 'placeholder="results"')}${input("title", "researchServiceTitle", row.title, 'placeholder="title"')}</div>` +
         `<div class="field-pair">${input("link", "researchServiceLink", row.link, 'placeholder="url"')}${input("snippet", "researchServiceSnippet", row.snippet, 'placeholder="content"')}</div>` +
         `<small class="research-url-help">${escape(t("researchServiceFieldsHelp"))}</small>` +
         `<div class="field-pair">${input("date", "researchServiceDate", row.date, 'placeholder="publishedDate"')}${input("freshness", "researchServiceFreshness", row.freshness, 'placeholder="day,week,month,year"')}</div>` +
-        `<div class="field-pair">${input("lang", "researchServiceLang", row.lang, 'maxlength="12" placeholder="en"')}${input("rate", "researchServiceRate", row.rate ?? 30, 'type="number" min="1" max="600"')}</div>` +
+        `<div class="field-pair">${choice(`data-rs="lang" data-index="${index}"`, "researchServiceLang", languages(row.lang), row.lang || "")}${input("rate", "researchServiceRate", row.rate ?? 30, 'type="number" min="1" max="600"')}</div>` +
         `</details>` +
         `<div class="setting-toggle"><span><strong>${escape(t("researchServiceEnabled"))}</strong></span><input class="switch" type="checkbox" data-rs="enabled" data-index="${index}" ${row.enabled === false ? "" : "checked"} aria-label="${escape(t("researchServiceEnabled"))}"></div>` +
-        `<div class="ext-test"><button class="btn" data-action="research-service-test" data-index="${index}">${icon("refresh")}${escape(t("researchTest"))}</button>${resultLine(results[row.id])}</div>` +
         `</section>`;
     }
 
@@ -149,11 +157,11 @@ window.ResearchSettings = (function researchSettings() {
         `<button class="preset-chip small ${row.id === current.id ? "active" : ""}" aria-pressed="${row.id === current.id}" data-action="research-profile" data-id="${escape(row.id)}">${escape(title(row))}</button>`).join("");
       return `<div data-research-page><p class="settings-description">${escape(t("researchDescription"))}</p>` +
         toggle("deep_research", "research", "researchHelp") +
-        `<h3 class="settings-subheading">${escape(t("researchProfiles"))}</h3>` +
+        `<h4 class="settings-subheading">${escape(t("researchProfiles"))}</h4>` +
         `<p class="settings-description">${escape(t("researchProfilesHelp"))}</p>` +
         `<div class="research-chips">${chips}<button class="preset-chip small" data-action="research-profile-add">${icon("plus")}${escape(t("researchProfileAdd"))}</button></div>` +
         profileCard(current) +
-        `<h3 class="settings-subheading">${escape(t("researchServices"))}</h3>` +
+        `<h4 class="settings-subheading">${escape(t("researchServices"))}</h4>` +
         `<p class="settings-description">${escape(t("researchServicesHelp"))}</p>` +
         `<div class="setting-field"><label for="research-test-query">${escape(t("researchTestQuery"))}</label><input id="research-test-query" value="${escape(testQuery)}" placeholder="open source" autocomplete="off" spellcheck="false"></div>` +
         `<div class="research-builtin">${catalog().services.map((service) =>
@@ -190,6 +198,19 @@ window.ResearchSettings = (function researchSettings() {
       }
       if ($("#research-test-query")) testQuery = $("#research-test-query").value;
     }
+
+    /* A choice that shows or hides other fields. A body makes a request a POST (services/research.py),
+       so a GET has none; what was written there is back with POST. */
+    const bodies = {};
+    document.addEventListener("change", ({ target }) => {
+      const { rs, rp, index } = target.dataset || {};
+      if (!state.settingsDraft || !(rs === "method" || rp === "format" || rp === "depth")) return;
+      capture();
+      const row = rs && services()[Number(index)];
+      if (row && row.method === "GET") [bodies[row.id], row.body] = [row.body, ""];
+      else if (row) row.body ||= bodies[row.id] || "";
+      renderSettings();
+    });
 
     /* The Mode menu's list of profiles: chosen there, a profile applies from the next message. */
     function menu(anchor = $("#mode-button")) {
@@ -365,7 +386,7 @@ window.ResearchSettings = (function researchSettings() {
           const taken = () => rows.some((row) => row.name.toLowerCase() === name.toLowerCase()) || catalog().services.some((row) => row.name.toLowerCase() === name.toLowerCase());
           while (taken()) name = `${base} ${number++}`;
           rows.push({ id: "s-" + Math.random().toString(36).slice(2, 12), about: "", role: "general", enabled: true, rate: 30,
-            ...Object.fromEntries(SERVICE_TEXT.map((key) => [key, ""])), method: "GET", kind: "auto", ...preset, name, open: data.preset === "own" });
+            ...Object.fromEntries(SERVICE_TEXT.map((key) => [key, ""])), method: "GET", kind: "auto", ...preset, name });
           break;
         }
         case "research-service-remove":

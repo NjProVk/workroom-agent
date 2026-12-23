@@ -126,7 +126,7 @@ def test_a_command_is_made_in_settings_and_kept_with_save(page):  # noqa: F811
     expect(page.locator('#settings-main .prompt-card')).to_have_count(0)
     page.locator('[data-action="command-new"]').click()
     page.locator('[data-action="command-done"]').click()
-    expect(page.locator('#command-error')).not_to_be_empty()  # a name first
+    expect(page.locator('#command-name-error')).not_to_be_empty()  # a name first
     page.locator('#command-name').fill('/Review')
     page.locator('#command-text').fill('Review {{1}} for bugs.')
     page.locator('#command-description').fill('Review a file')
@@ -140,7 +140,7 @@ def test_a_command_is_made_in_settings_and_kept_with_save(page):  # noqa: F811
     page.locator('#command-name').fill('review')
     page.locator('#command-text').fill('x')
     page.locator('[data-action="command-done"]').click()
-    expect(page.locator('#command-error')).not_to_be_empty()
+    expect(page.locator('#command-name-error')).not_to_be_empty()
     page.locator('[data-action="command-cancel"]').click()
     card.locator('[data-action="command-edit"]').click()
     page.locator('#command-action').select_option('send')

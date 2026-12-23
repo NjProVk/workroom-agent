@@ -4,6 +4,7 @@
 window.Schedules = (function schedules() {
   "use strict";
   const REPEATS = ["once", "daily", "weekdays", "interval"];
+  const OTHER = "\nother"; // the last line of the folders: one is chosen in the system's own window
   return { create(host) {
     const { state, rpc, t, escape, icon, renderSettings, toast } = host;
     const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -24,7 +25,7 @@ window.Schedules = (function schedules() {
       for (const folder of [state.settings.default_project, ...(state.settings.workspaces || []).flatMap((space) => space.folders)])
         if (folder && !rows.some(([value]) => value === folder)) rows.push([folder, folder]);
       if (current && !rows.some(([value]) => value === current)) rows.push([current, current]);
-      return rows;
+      return [...rows, [OTHER, t("chooseOtherFolder")]];
     }
 
     function card(row, index) {
@@ -37,7 +38,7 @@ window.Schedules = (function schedules() {
       return `<section class="schedule-card${row.enabled === false ? " off" : ""}">` +
         `<header>${icon("clock")}<strong>${escape(row.name || t("scheduleUnnamed"))}</strong>` +
         `<input class="switch" type="checkbox" ${at("enabled")} ${row.enabled !== false ? "checked" : ""} aria-label="${escape(t("scheduleEnabled"))}">` +
-        `<button class="icon-button small" data-action="schedule-run" data-index="${index}" title="${escape(t("scheduleRunNow"))}" aria-label="${escape(t("scheduleRunNow"))}">${icon("arrow-right")}</button>` +
+        `<button class="btn" data-action="schedule-run" data-index="${index}"${saved(row.id) ? "" : ` disabled title="${escape(t("scheduleSaveFirst"))}"`}>${escape(t("scheduleRunNow"))}</button>` +
         `<button class="icon-button small" data-action="schedule-remove" data-index="${index}" title="${escape(t("scheduleRemove"))}" aria-label="${escape(t("scheduleRemove"))}">${icon("trash")}</button></header>` +
         field("scheduleName", `<input ${at("name")} value="${escape(row.name || "")}" maxlength="120" autocomplete="off">`) +
         field("schedulePrompt", `<textarea ${at("prompt")} rows="3" maxlength="20000" spellcheck="false">${escape(row.prompt || "")}</textarea>`) +
@@ -67,7 +68,7 @@ window.Schedules = (function schedules() {
       if (!view && !indexing) load();
       return `<p class="settings-description">${escape(t("schedulesDescription"))}</p>` +
         toggle("schedules_enabled", "schedulesEnabled", "schedulesEnabledHelp") +
-        `<div class="schedule-list">${tasks().map(card).join("") || `<div class="settings-empty">${escape(t("schedulesEmpty"))}</div>`}</div>` +
+        `<div class="schedule-list">${tasks().map(card).join("") || `<div class="settings-empty">${escape(t("schedulesEmpty").replace("{text}", t("scheduleExamplePrompt")))}<button class="btn" data-action="schedule-example">${escape(t("commandExampleAdd"))}</button></div>`}</div>` +
         `<button class="btn" data-action="schedule-add">${icon("plus")}${escape(t("scheduleAdd"))}</button>`;
     }
 
@@ -96,7 +97,7 @@ window.Schedules = (function schedules() {
           if (element.checked) row.days.push(Number(element.dataset.day));
         } else if (key === "enabled") row.enabled = element.checked;
         else if (key === "every") row.every = Number(element.value);
-        else row[key] = element.value;
+        else if (element.value !== OTHER) row[key] = element.value;
       }
     }
 
@@ -106,10 +107,11 @@ window.Schedules = (function schedules() {
       const rows = tasks();
       const index = Number(data.index);
       switch (action) {
-        case "schedule-add": {
-          const time = new Date(Date.now() + 3600000);
-          rows.push({ id: "task-" + Math.random().toString(36).slice(2, 10), name: t("scheduleNewName"), prompt: "", repeat: "daily",
-            time: `${String(time.getHours()).padStart(2, "0")}:00`, date: "", days: [0, 1, 2, 3, 4], every: 60,
+        case "schedule-add":
+        case "schedule-example": {
+          const time = new Date(Date.now() + 3600000), example = action === "schedule-example";
+          rows.push({ id: "task-" + Math.random().toString(36).slice(2, 10), name: t(example ? "scheduleExampleName" : "scheduleNewName"),
+            prompt: example ? t("scheduleExamplePrompt") : "", repeat: "daily", time: example ? "09:00" : `${String(time.getHours()).padStart(2, "0")}:00`, date: "", days: [0, 1, 2, 3, 4], every: 60,
             target: "new", session_id: state.current?.id || "", folder: state.settings.default_project || "", enabled: true });
           break;
         }
@@ -134,8 +136,18 @@ window.Schedules = (function schedules() {
     }
 
     /* A field that changes the card's shape (how it repeats, where it goes) redraws it. */
-    function changed(event) {
+    async function changed(event) {
       const key = event.target.dataset?.schedule;
+      if (key === "folder" && event.target.value === OTHER && state.settingsDraft) {
+        capture();
+        const row = tasks()[Number(event.target.dataset.index)];
+        const folder = await rpc("workspace_folder", { title: t("scheduleFolder") }).catch(() => null);
+        if (!state.settingsDraft || state.settingsTab !== "schedules") return;
+        capture();
+        if (folder) row.folder = folder;
+        renderSettings();
+        return;
+      }
       if (!key || !["repeat", "target"].includes(key) || !state.settingsDraft) return;
       capture();
       renderSettings();
