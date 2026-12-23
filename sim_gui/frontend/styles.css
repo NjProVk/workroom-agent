@@ -7927,6 +7927,40 @@ mark,
   gap: 8px;
 }
 
+/* What a settings file would change, each thing with its box (settings_import.js). */
+.settings-changes {
+  max-height: min(46vh, 420px);
+  margin: 0 0 16px;
+  overflow: auto;
+}
+.settings-change {
+  display: flex;
+  gap: 10px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--line);
+}
+.settings-change > div {
+  flex: 1;
+  min-width: 0;
+}
+.settings-change label {
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+}
+.settings-change p,
+.settings-change details {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.settings-change pre {
+  max-height: 180px;
+  margin: 4px 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
 /* Settings search, and the mark on a setting that differs from its default. */
 .settings-search {
   display: flex;

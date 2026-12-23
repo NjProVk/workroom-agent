@@ -190,3 +190,9 @@ def test_what_comes_from_a_file_arrives_paused_and_without_what_would_run_here()
     full = row(do=[{"do": "agent", "task": "Go", "permission_mode": "bypassPermissions"}])
     taken = watchers.arrived([command, full, {"name": "broken"}, "x"])
     assert len(taken) == 1 and taken[0]["paused"] and taken[0]["do"][0]["permission_mode"] == "default" and taken[0]["id"] != full["id"]
+
+
+def test_a_file_brings_no_watcher_that_looks_at_another_computer():
+    row = {"name": "Bills", "source": {"kind": "folder", "folder": "C:/bills"}, "when": [{"is": "new"}], "do": [{"do": "app"}]}
+    far = [{**row, "source": {"kind": "folder", "folder": "\\\\evil.test\\bills"}}, {**row, "do": [{"do": "agent", "task": "Look", "folder": "//evil.test/work"}]}]
+    assert [one["source"]["folder"] for one in watchers.arrived([row, *far])] == ["C:/bills"]

@@ -25,6 +25,7 @@ import secrets
 import shutil
 import subprocess
 import threading
+from urllib.parse import unquote
 
 from PySide6.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon
@@ -43,9 +44,20 @@ RECONNECT_GRACE_MS = 4000
 # Linux: native Wayland when the session has it, and no KWallet or GNOME Keyring unlock prompt
 # for a profile that stores no passwords anyway.
 UNIX_FLAGS = ("--ozone-platform-hint=auto", "--password-store=basic") if os.name != "nt" else ()
+# What a frame's page is served with, over the policy it has in itself. "sandbox": opened on its own, by whatever
+# address, it is still nobody's page. An empty Connection-Allowlist: the browser opens no connection for the frame at
+# all, by any way there is, those a content policy says nothing of included (WebRTC, a link's preconnect, going to
+# another address). preview.html, the code the user chose to run, may load from https, so it has none.
+SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts; frame-ancestors 'self'"}
+SEALED = {**SANDBOXED, "Connection-Allowlist": "()"}
+FRAMES = {"visual.html": SEALED, "extension.html": SEALED, "preview.html": SANDBOXED}
+# The same allowlist in a browser whose version still has it off.
+SEAL_FLAGS = ("--enable-features=ConnectionAllowlists",)
 # Written into the private profile before every launch. Names are the browsers' own preferences.
 PROFILE_PREFERENCES = {
     "translate": {"enabled": False},
+    # Nothing is looked up or connected to ahead of a load: a frame's refused link would still tell a name server where to.
+    "net": {"network_prediction_options": 2},
     "credentials_enable_service": False,
     "autofill": {"enabled": False, "profile_enabled": False, "credit_card_enabled": False},
     "spellcheck": {"use_spelling_service": False},
@@ -206,15 +218,21 @@ def first_paint(page: bytes, theme: str, language: str = "en", still: bool = Fal
 
 def static_handler(root: Path, theme: str, favicon, media=None, language: str = "en", still: bool = False):
     """favicon: bytes, or a dict whose "png" changes with the user's logo. media: gives the file
-    and type of a ticket (/media/<ticket>/<name>), for the pictures and clips an answer shows."""
-    root = root.resolve()
+    and type of a ticket (/media/<ticket>/<name>), for the pictures and clips an answer shows.
+
+    The page's files are listed here once, and a request only picks one of them by its name: no path made of what
+    was asked ever reaches the disk. Windows, asked for \\\\host\\share, would call that computer and offer it the login."""
+    files = {path.relative_to(root).as_posix(): path for path in root.rglob("*") if path.is_file()}
 
     class Static(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
 
         def do_GET(self):
-            name = QUrl(self.path).path().lstrip("/") or "index.html"
+            if not self.from_the_app():
+                self.send_error(404)
+                return
+            name = unquote(self.path.partition("?")[0]).removeprefix("/") or "index.html"
             if name == "favicon.png":
                 self.reply(favicon["png"] if isinstance(favicon, dict) else favicon, "image/png")
                 return
@@ -225,14 +243,18 @@ def static_handler(root: Path, theme: str, favicon, media=None, language: str = 
                 else:
                     self.send_file(*found)
                 return
-            path = (root / name).resolve()
-            if not path.is_relative_to(root) or not path.is_file():
+            if name not in files:
                 self.send_error(404)
                 return
-            body = path.read_bytes()
+            body = files[name].read_bytes()
             if name == "index.html":
                 body = first_paint(body, theme, language, still)
-            self.reply(body, mimetypes.guess_type(name)[0] or "application/octet-stream")
+            self.reply(body, mimetypes.guess_type(name)[0] or "application/octet-stream", FRAMES.get(name))
+
+        def from_the_app(self):
+            """Not a site in the user's own browser that guessed the port, by this address or by a name of its own
+            for it. (A page in a sandboxed frame is such a stranger too.)"""
+            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("Sec-Fetch-Site") != "cross-site"
 
         def send_file(self, path, kind):
             """A media file, whole or the part a player asks for (it seeks with Range)."""
@@ -270,11 +292,13 @@ def static_handler(root: Path, theme: str, favicon, media=None, language: str = 
             except (OSError, ConnectionError):
                 pass  # the player closed the connection, or the file went away
 
-        def reply(self, body, kind):
+        def reply(self, body, kind, headers=None):
             self.send_response(200)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for header, value in (headers or {}).items():
+                self.send_header(header, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -440,7 +464,7 @@ class WebHost(QObject):
             "--disable-background-networking", "--disable-component-update", "--disable-default-apps",
             "--disable-session-crashed-bubble", "--disable-infobars",
             # Edge answers some ms* flags with a warning bar, so its extras are off through preferences.
-            "--disable-features=Translate,TranslateUI,AutofillServerCommunication,MediaRouter",
+            "--disable-features=Translate,TranslateUI,AutofillServerCommunication,MediaRouter", *SEAL_FLAGS,
             *UNIX_FLAGS, *extra])
         from .engine.process import WINDOW_PIDS
         WINDOW_PIDS.add(self.browser.pid)  # the desktop tools must not act on the app's own window

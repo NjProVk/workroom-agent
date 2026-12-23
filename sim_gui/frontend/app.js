@@ -1474,7 +1474,7 @@
     setTimeout(() => article.classList.remove("search-flash"), 2400);
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
-    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), revealMessage, openSettings: (tab) => settingsModal(tab) });
+    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
@@ -3783,7 +3783,7 @@
   }
 
   /* other: a third choice, the answer "other". */
-  function ask({ title, text = "", yes, danger = true, other = "" }) {
+  function ask({ title, text = "", yes, danger = true, other = "", body = null }) {
     presses.clear(); // the question has the word now, and may go with its window unanswered
     return new Promise((resolve) => {
       const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
@@ -3798,6 +3798,7 @@
         `<div class="settings-confirm-actions"><button class="btn" data-confirm="no">${escape(t("cancel"))}</button>` +
         (other ? `<button class="btn" data-confirm="other">${escape(other)}</button>` : "") +
         `<button class="btn ${danger ? "danger" : "primary"}" data-confirm="yes">${escape(yes)}</button></div></div>`;
+      if (body) box.querySelector(".settings-confirm-actions").before(body);
       box.answer = (value) => {
         box.remove();
         if (!layer) host.remove();

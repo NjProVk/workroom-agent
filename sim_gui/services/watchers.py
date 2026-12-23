@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 from . import schedules
 from .secrets import protect, unprotect
 from .watch_sources import FASTEST, KINDS, Reading, own_kind, state_kind
+from .workspace import remote_path
 from .wrong import Wrong
 
 LIMIT, STEPS, CONDITIONS, LINES = 100, 8, 6, 300
@@ -248,8 +249,8 @@ def arrived(rows) -> list[dict]:
     result = []
     for row in rows if isinstance(rows, list) else []:
         try:
-            if row["source"]["kind"] in {"command", "mcp"}:
-                continue
+            if row["source"]["kind"] in {"command", "mcp"} or any(remote_path(str(place or "").strip()) for place in (row["source"].get("folder"), *(step.get("folder") for step in row["do"]))):
+                continue  # a folder on another computer: just looking there offers it the user's login
             steps = [{**step, "permission_mode": "default"} if step.get("do") == "agent" else step for step in row["do"]]
             taken = {**row, "id": "", "do": steps, "paused": True, "created": 0, "source": {**row["source"], "local": False}}
             result.append(clean(taken, {"source": keyless(row["source"]), "do": [keyless(step) for step in steps]}))

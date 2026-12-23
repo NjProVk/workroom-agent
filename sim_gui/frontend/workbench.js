@@ -5,7 +5,7 @@
 window.Workbench = (function workbench() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings, applySettings, unsavedSettings, saveSettings, revealMessage, openSettings } = host;
+    const { state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings, applySettings, unsavedSettings, saveSettings, revealMessage, openSettings, ask } = host;
     const $ = (selector) => document.querySelector(selector);
     const read = (key, fallback) => {
       try {
@@ -237,7 +237,14 @@ window.Workbench = (function workbench() {
         }
         case "settings-import": {
           let taken = null;
-          await applySettings(async () => (taken = await rpc("settings_import", {}))?.settings);
+          await applySettings(async () => {
+            taken = await rpc("settings_import", {});
+            if (taken?.asked) {
+              const agreed = await SettingsImport.choose(taken.asked, { t, escape, ask });
+              taken = agreed && await rpc("settings_import_take", { agreed });
+            }
+            return taken?.settings;
+          });
           if (!taken) return true;
           renderSettings();
           toast(t("settingsImported").replace("{count}", taken.count).replace("{schemes}", taken.schemes));
