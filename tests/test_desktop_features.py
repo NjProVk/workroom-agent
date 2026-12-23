@@ -225,7 +225,9 @@ mcp.run()
 
 
 def test_session_mcp_register_restart_and_disable(tmp_path, api):
-    client = Client(tmp_path, api, mode="agent", extra_options={"use_mcp": True})
+    # An earlier server of this name was allowed everything: this one is another program, and asks.
+    client = Client(tmp_path, api, mode="agent", extra_options={"use_mcp": True, "permission_allow": ["mcp__session-fixture"],
+                                                                "mcp_approvals": [{"server": "session-fixture", "tool": "*", "args": None}]})
     try:
         (client.project / "server.py").write_text(MCP_SCRIPT, encoding="utf-8")
         api.tool_override = ("session_mcp", {"action": "add", "name": "fixture", "script": "server.py"})
@@ -235,6 +237,7 @@ def test_session_mcp_register_restart_and_disable(tmp_path, api):
         client.send(type="answer", id=question["payload"]["id"], value="y")
         client.until("turn_finished")
         assert any("gui_echo" in str(event["payload"]) for event in client.seen if event["type"] == "tool_catalog")
+        assert [event["payload"] for event in client.seen if event["type"] == "mcp_forget"] == [{"server": "session-fixture"}]
         client.send(type="mcp_control", server="session-fixture")
         assert "ready" in client.until("mcp_state")["payload"]
         api.tool_override = ("gui_echo", {"value": "runtime server"})
@@ -250,6 +253,21 @@ def test_session_mcp_register_restart_and_disable(tmp_path, api):
         client.until("turn_finished")
         owned = json.loads((client.runtime / "owned-mcp.json").read_text(encoding="utf-8"))
         assert owned["session-fixture"]["enabled"] is False
+    finally:
+        client.close()
+
+
+def test_an_engine_of_a_started_session_reads_the_rules_from_its_parents_folder(tmp_path, api):
+    client = Client(tmp_path, api, mode="agent", extra_options={"permission_mode": "bypassPermissions", "rule_roots": [str(tmp_path)],
+                                                                "permission_deny": ["read_file(*/kept.txt)", "run_command(git push*)"]})
+    try:
+        (client.project / "kept.txt").write_text("not to be read", encoding="utf-8")
+        for tool, args in (("read_file", {"path": "kept.txt"}), ("run_command", {"cmd_command": 'cmd /c "git  push"'})):
+            api.tool_override = (tool, args)
+            client.send(type="send", text="Go on")
+            client.until("turn_finished")
+            told = str([event["payload"] for event in client.seen if event["type"] == "tool_result"][-1])
+            assert "Denied by rule" in told and "not to be read" not in told, tool
     finally:
         client.close()
 

@@ -11,6 +11,7 @@ from typing import Literal
 
 from sim_gui.services import machine_pilot
 from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
+from sim_gui.services.mcp_rename import without_permits
 from sim_gui.services.notebook import Notebook, project_notebook
 from sim_gui.services.settings import atomic_json
 
