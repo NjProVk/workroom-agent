@@ -626,7 +626,7 @@ window.DesktopControls = (function desktopControls() {
           dialog("projectInstructions", `<p class="settings-description">${escape(t("instructionsAbout"))}</p>` +
             `<div class="instructions-file">${icon("files")}<strong>${escape(file.path)}</strong><small>${escape(t(file.exists ? "instructionsFound" : "instructionsMissing"))}</small></div>` +
             `<div class="setting-toggle"><span><strong>${escape(t("instructionsUse"))}</strong><small>${escape(t("instructionsHint"))}</small></span><input class="switch" type="checkbox" id="instructions-enabled" ${state.settings.project_instructions ? "checked" : ""} aria-label="${escape(t("instructionsUse"))}"></div>` +
-            field("instructions-text", "projectInstructions", file.content, true, 'class="tall" spellcheck="false"'),
+            field("instructions-text", "projectInstructions", file.content, true, `class="tall" spellcheck="false" placeholder="${escape(t("instructionsExample"))}"`),
             `<span></span><div>${button("instructions-draft", "instructionsDraft")}${button("instructions-save", "save", "", "primary")}</div>`, "wide-modal");
           const original = file.content || "";
           $("#modal-root .modal").unsaved = () => ($("#instructions-text")?.value ?? original) !== original;
@@ -639,7 +639,7 @@ window.DesktopControls = (function desktopControls() {
         case "instructions-save":
           await rpc("instructions", { ...sessionArgs(), text: value("instructions-text") });
           closeModal();
-          toast(t("saved"));
+          toast(t(state.settings.project_instructions ? "saved" : "instructionsSavedOff"));
           return true;
         case "notebook":
           await notes();

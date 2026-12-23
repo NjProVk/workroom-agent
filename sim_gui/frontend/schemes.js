@@ -90,7 +90,11 @@ window.SchemesPage = (function schemesPage() {
       const panel = Math.max(PANEL.min, Math.min(PANEL.max, layout.inspector || PANEL.width));
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay" data-backdrop="keep"><section class="modal schemes-modal${layout.maximized ? " maximized" : ""}"${size} role="dialog" aria-modal="true" aria-label="${escape(t("schemes"))}">` +
-        `<header class="modal-header schemes-head"></header><div id="scheme-band" class="scheme-strips"></div><div id="scheme-why" class="scheme-strips"></div><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" id="scheme-canvas">` +
+        `<header class="modal-header schemes-head"></header>` +
+        // What a scheme is, until it is closed or a scheme has run.
+        (layout.intro_read || view.data.runs?.length ? "" : `<div class="scheme-intro" id="scheme-intro">${icon("info")}<p>${escape(t("schemeIntro"))}</p>` +
+          `<button class="icon-button small" data-action="scheme-intro-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button></div>`) +
+        `<div id="scheme-band" class="scheme-strips"></div><div id="scheme-why" class="scheme-strips"></div><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" id="scheme-canvas">` +
         `<div class="scheme-stage" id="scheme-stage"><svg class="scheme-links" id="scheme-links"></svg><div id="scheme-blocks"></div><svg class="scheme-words" id="scheme-words"></svg></div>` +
         `<div class="scheme-zoom" role="group" aria-label="${escape(t("schemeZoomHint"))}" title="${escape(t("schemeZoomHint"))}">` +
         `<button class="icon-button" data-action="scheme-zoom-out" aria-label="${escape(t("schemeZoomOut"))}" title="${escape(t("schemeZoomOut"))}">${icon("minus")}</button>` +
@@ -250,7 +254,7 @@ window.SchemesPage = (function schemesPage() {
         `<select id="scheme-pick" aria-label="${escape(t("schemes"))}">${view.scheme.id ? "" : `<option value="" selected>${escape(view.scheme.name)} *</option>`}${options}</select>` +
         `<button class="btn" data-action="scheme-new" data-kind="template">${icon("plus")}${escape(t("schemeFromTemplate"))}</button>` +
         `<button class="btn" data-action="scheme-new" data-kind="empty">${escape(t("schemeEmpty"))}</button>` +
-        `<button class="btn" data-action="scheme-add-block">${icon("plus")}${escape(t("schemeAddBlock"))}</button>` +
+        `<button class="btn scheme-add" data-action="scheme-add-block">${icon("plus")}${escape(t("schemeAddBlock"))}</button>` +
         // The run and the window's own buttons go together: in a narrow window they move to a row of their own.
         `<span class="scheme-spacer"></span><div class="scheme-head-actions">` +
         (isTeam() && !view.data.team ? "" :
@@ -263,6 +267,7 @@ window.SchemesPage = (function schemesPage() {
           return `<button class="icon-button" data-action="scheme-maximize" aria-label="${label}" title="${label}">${icon(maximized ? "unmaximize" : "maximize")}</button>`;
         })() +
         `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div>`;
+      InlineSelect.attach(document.getElementById("scheme-pick"));
     }
     // The run on the canvas: the last one that goes on, else the last one.
     function runOf() {
@@ -564,7 +569,9 @@ window.SchemesPage = (function schemesPage() {
       const root = document.getElementById("scheme-inspector");
       if (!root) return;
       const showing = `${view.scheme.id || view.scheme.name}:${view.selected.kind}:${view.selected.id || ""}`;
+      InlineSelect.close();
       inspectorForm(root);
+      root.querySelectorAll("select").forEach(InlineSelect.attach);
       if (root.dataset.showing !== showing) root.scrollTop = 0;
       root.dataset.showing = showing;
     }
@@ -830,6 +837,7 @@ window.SchemesPage = (function schemesPage() {
         const text = !name ? option.textContent : option.value !== view.scheme.id && runs.some((run) => run.scheme_id === option.value && live(run)) ? t("schemeGoing").replace("{name}", name) : name;
         if (option.textContent !== text) option.textContent = text;
       }
+      if (document.getElementById("scheme-pick")) InlineSelect.refresh(document.getElementById("scheme-pick"));
     }
 
     /* A team run in the strip: its reason when over, its turns of the limit, and what it cost. */
@@ -927,7 +935,7 @@ window.SchemesPage = (function schemesPage() {
           if (link.kind !== "decide") {
             link.kind = "decide";
             const pick = document.querySelector('#scheme-inspector [data-scheme-field="link.kind"]');
-            if (pick) pick.value = "decide";
+            if (pick) { pick.value = "decide"; InlineSelect.refresh(pick); }
             const hint = target.closest(".setting-field").querySelector("small");
             if (hint) hint.textContent = t("schemeWordsOwn");
           }
@@ -1221,6 +1229,11 @@ window.SchemesPage = (function schemesPage() {
           return true;
         case "scheme-zoom-fit":
           fit(true);
+          return true;
+        case "scheme-intro-close":
+          document.getElementById("scheme-intro")?.remove();
+          remember({ intro_read: true });
+          document.getElementById("scheme-inspector").querySelector("input")?.focus();
           return true;
         case "scheme-maximize":
           maximize();

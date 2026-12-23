@@ -95,6 +95,7 @@ window.ProjectLibrary = (function projectLibrary() {
     async function open() {
       view.drawn = {};
       view.results = null;
+      view.urlError = "";
       $("#modal-root").innerHTML =
         `<div class="modal-overlay"><section class="modal library-modal" role="dialog" aria-modal="true" aria-label="${escape(t("library"))}">` +
         `<header class="modal-header"><h2>${escape(t("library"))}<small class="library-project" id="library-project"></small></h2>` +
@@ -103,7 +104,7 @@ window.ProjectLibrary = (function projectLibrary() {
         `<div class="library-rows" id="library-rows"></div><div id="library-add"></div><footer class="library-foot" id="library-foot"></footer></section>` +
         `<section class="tasks-card library-try"><header class="tasks-card-head">${icon("search")}<strong>${escape(t("libraryTry"))}</strong></header>` +
         `<div class="library-query"><input id="library-query" placeholder="${escape(t("libraryTryHolder"))}" autocomplete="off" spellcheck="false">` +
-        `<button class="btn" data-action="library-search">${escape(t("libraryFind"))}</button></div><div class="library-results" id="library-results"></div></section></div></section></div>`;
+        `<button class="btn" data-action="library-search" id="library-find">${escape(t("libraryFind"))}</button></div><div class="library-results" id="library-results"></div></section></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".library-modal"));
       try {
         view.data = await rpc("library", { action: "state", id: state.current?.id || "" });
@@ -112,6 +113,8 @@ window.ProjectLibrary = (function projectLibrary() {
         return;
       }
       draw();
+      // Nothing to search yet: the first thing to do here is to add a document.
+      if (view.data.folder && !view.data.docs.length) $('[data-action="library-files"]')?.focus();
     }
 
     function status(doc) {
@@ -133,6 +136,9 @@ window.ProjectLibrary = (function projectLibrary() {
       const data = view.data;
       $("#library-project").textContent = data.folder ? basename(data.folder) : "";
       const all = data.docs?.length || 0;
+      $(".library-docs").classList.toggle("empty", !!data.folder && !all);
+      $(".library-try").classList.toggle("idle", !all);
+      for (const id of ["library-query", "library-find"]) document.getElementById(id).disabled = !all;
       part("library-head", `${icon("books")}<strong>${escape(t("libraryDocs"))}</strong>` +
         `<small>${escape(t(all > data.stats.docs ? "libraryStatsPartial" : "libraryStats").replace("{docs}", data.stats.docs)
           .replace("{total}", all).replace("{pages}", data.stats.pages))}</small>`);
@@ -153,12 +159,14 @@ window.ProjectLibrary = (function projectLibrary() {
           ? `<button class="icon-button small" data-action="library-retry" data-doc="${escape(doc.id)}" title="${escape(t("libraryAgain"))}" aria-label="${escape(t("libraryAgain"))}">${icon("refresh")}</button>` : "") +
         (doc.status === "ready" ? `<span class="library-ok" aria-hidden="true">${icon("check")}</span>` : doc.status === "failed" ? "" : `<span class="spinner"></span>`) +
         `<button class="icon-button small" data-action="library-remove" data-doc="${escape(doc.id)}" data-name="${escape(doc.name)}" title="${escape(t("promptDelete"))}" aria-label="${escape(t("promptDelete"))}">${icon("trash")}</button></div>`).join("")
-        : `<div class="tasks-empty">${escape(t("libraryEmpty"))}</div>`);
+        : "");
+      document.querySelectorAll("#library-rows select").forEach(InlineSelect.attach);
       part("library-add", data.enabled
-        ? `<div class="library-drop" id="library-drop">${icon("upload")}<span>${escape(t("libraryDrop"))}</span><span class="library-buttons">` +
+        ? `<div class="library-drop" id="library-drop">${icon("upload")}<span>${escape(t(all ? "libraryDrop" : "libraryEmpty"))}</span><span class="library-buttons">` +
           `<button class="btn small" data-action="library-files">${escape(t("libraryFiles"))}</button><button class="btn small" data-action="library-folder">${escape(t("libraryFolder"))}</button></span></div>` +
           `<div class="library-url"><input id="library-url" placeholder="https://…" autocomplete="off" spellcheck="false" aria-label="${escape(t("libraryAddPage"))}">` +
-          `<button class="btn" data-action="library-url">${icon("globe")}${escape(t("libraryAddPage"))}</button></div>`
+          `<button class="btn" data-action="library-url">${icon("globe")}${escape(t("libraryAddPage"))}</button>` +
+          `<p class="library-url-error" id="library-url-error" role="alert" hidden></p></div>`
         : `<div class="tasks-empty">${escape(t("libraryOff"))}</div>`);
       const vectors = data.vectors;
       part("library-foot", `<span>${escape(t("libraryHow"))}: <strong>${escape(t("libraryMode_" + data.mode))}</strong></span>` +
@@ -172,7 +180,7 @@ window.ProjectLibrary = (function projectLibrary() {
     function drawResults() {
       const rows = view.results;
       part("library-results", view.searching ? `<div class="tasks-empty"><span class="spinner"></span></div>`
-        : rows === null ? `<div class="tasks-empty">${escape(t("libraryTryHelp"))}</div>`
+        : rows === null ? `<div class="tasks-empty">${escape(t(view.data.docs?.length ? "libraryTryHelp" : "libraryTryEmpty"))}</div>`
           : rows.length ? rows.map((row, index) =>
             `<div class="answer-source"><span class="source-ref still">${index + 1}</span><div><strong>${escape(place(row, t))}</strong><small>${escape(row.text)}</small></div></div>`).join("")
             : `<div class="tasks-empty">${escape(t("libraryNothing"))}</div>`);
@@ -263,7 +271,13 @@ window.ProjectLibrary = (function projectLibrary() {
           break;
         case "library-url": {
           const url = $("#library-url").value.trim();
-          if (!url) break;
+          const error = $("#library-url-error");
+          error.hidden = !!url;
+          error.textContent = url ? "" : t("libraryUrlNeeded");
+          if (!url) {
+            $("#library-url").focus();
+            break;
+          }
           await act({ action: "add_url", url, refresh: "" });
           if ($("#library-url")) $("#library-url").value = "";
           break;
