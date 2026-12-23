@@ -1084,6 +1084,8 @@ class Bridge(QObject):
         atomic_json(Path(path), data)
         return {"path": path, "count": len(data["settings"])}
 
+    settings_file = None  # one read and waiting for the user's word
+
     def import_settings(self):
         path, _ = QFileDialog.getOpenFileName(self.dialog_parent(), self.settings.text("settingsImport"), str(Path.home()),
                                               "JSON (*.json);;All files (*)")
@@ -1095,12 +1097,21 @@ class Bridge(QObject):
             data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         except ValueError:
             raise ValueError("This is not a Workroom Agent settings file") from None
-        updates, schemes = settings_transfer.read(data, DEFAULTS, self.settings.values)
-        result = self.update_configuration(updates)
+        asked = settings_transfer.asked(data, DEFAULTS, self.settings.values)
+        if asked:
+            self.settings_file = data  # what the user is shown is what is taken, whatever becomes of the file meanwhile
+            return {"asked": asked}
+        return self.take_settings(data)
+
+    def take_settings(self, data, agreed=()):
+        """agreed: the names the user ticked in the list of what the file would change (settings_transfer.asked)."""
+        if data is None:
+            raise ValueError("Choose the settings file again")
+        self.settings_file = None
+        updates, schemes = settings_transfer.read(data, DEFAULTS, self.settings.values, agreed)
+        self.update_configuration(updates)
         taken = 0
-        for row in schemes[:100]:
-            if not isinstance(row, dict):
-                continue
+        for row in schemes:
             # A folder of the other computer: the scheme then works in the default one.
             if row.get("project") and not Path(str(row["project"])).expanduser().is_dir():
                 row = {**row, "project": ""}
@@ -2375,6 +2386,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.export_settings())
             elif method == "settings_import":
                 self.reply(identifier, self.import_settings())
+            elif method == "settings_import_take":
+                self.reply(identifier, self.take_settings(self.settings_file, {str(name) for name in args.get("agreed") or []}))
             elif method == "update_check":
                 self.background(identifier, lambda: self.check_update(manual=True), self.update_checked)
             elif method == "update_skip":

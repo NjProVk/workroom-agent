@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <!-- Loaded only into a sandboxed frame with an opaque origin (see extensions.js). A user's block
          runs here: it may draw, but it cannot load anything or send data anywhere, the app included.
-         It talks to the app only by postMessage, and gets only the data its manifest asked for. -->
+         It talks to the app only by postMessage, and gets only the data its manifest asked for.
+         The app's server seals it further (web_host.py, SEALED). -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
