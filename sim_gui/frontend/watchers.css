@@ -26,7 +26,7 @@
 .watch-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .watch-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); white-space: nowrap; }
 .watch-badge.on { background: var(--accent-soft); color: var(--accent); }
-.watch-badge.trouble { background: color-mix(in srgb, var(--danger) 13%, var(--card)); color: var(--danger); font-weight: 600; }
+.watch-badge.trouble { background: color-mix(in srgb, var(--danger) 5%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); font-weight: 600; }
 .watch-badge .spinner { width: 10px; height: 10px; margin: 0; }
 .watch-mark { margin-inline-start: auto; min-width: 19px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: calc(10.5px * var(--text-scale, 1)); line-height: 1.75; text-align: center; }
 .watch-mark[hidden] { display: none; }
