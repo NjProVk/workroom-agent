@@ -68,6 +68,7 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr(AgentProcess, "start", lambda self: None)
     monkeypatch.setattr(screen_card, "Card", Card)
     monkeypatch.setattr(ScreenAsk, "apply", lambda self: None)
+    monkeypatch.setattr("sim_gui.screen_layer.forward", lambda window: None)  # nothing comes before the user, whatever the platform
     settings = Settings(tmp_path / "data")
     settings.save({"ollama_host": OWN, "model": "qwen-vl", "language": "ru", "external_agents": [SEEING]})
     bridge = Bridge(settings)
@@ -174,7 +175,9 @@ def test_until_it_is_opened_the_chat_only_reads(desk):
     card = ask(desk)
     [session] = chats(desk)
     options = desk.process_options[session["id"]]
-    assert options["disabled_tools"] == ["run_command", "write_file"] and options["permission_mode"] == "default"
+    # A text in the picture could ask for a note, a watcher or a message as well: the engine lets those through unasked.
+    assert {"run_command", "write_file", "notebook_save", "watch", "send_notification"} <= set(options["disabled_tools"]) and not {"view_image", "web_search"} & set(options["disabled_tools"])
+    assert options["permission_mode"] == "default"
     assert not options["use_mcp"] and not options["subagents_enabled"] and not options["devices_enabled"] and options["mcp_enabled"] == []
     turn(desk, session["id"], "Ответ")
     card.continued.emit()
@@ -194,7 +197,7 @@ def test_opened_from_the_list_it_is_a_usual_chat_too(desk):
 def test_with_no_chat_run_yet_the_engines_own_list_says_what_only_reads(desk):
     desk.tool_cache["builtins"] = []
     names = desk.screen.not_reading()
-    assert {"run_command", "write_file", "edit_file"} <= set(names) and not {"view_image", "read_file"} & set(names)
+    assert {"run_command", "write_file", "edit_file", "notebook_save", "watch", "start_session"} <= set(names) and not {"view_image", "read_file"} & set(names)
 
 
 def test_a_model_that_cannot_see_is_not_given_the_picture(desk):
