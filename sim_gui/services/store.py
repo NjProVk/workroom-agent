@@ -3,6 +3,7 @@
 Deleted chats go to a trash table first; a copy of the whole database is made once a day."""
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -26,6 +27,12 @@ class Store:
     def __init__(self, directory: Path):
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / "sessions.sqlite3"
+        # The file once through in large pieces: after a restart of the computer the disk gives it so in half the time that
+        # the small ones take which SQLite asks for. Before SQLite opens it: on Linux and macOS a file closed by the same
+        # process loses the locks that SQLite holds on it.
+        with contextlib.suppress(OSError), open(self.path, "rb", buffering=0) as file:
+            while file.read(4 << 20):
+                pass
         self.connection = sqlite3.connect(self.path)
         self.connection.execute("PRAGMA journal_mode=WAL")
         self.connection.execute("PRAGMA synchronous=NORMAL")
@@ -361,6 +368,7 @@ def apply_event(session: dict, event: dict) -> None:
     if kind in {"turn_finished", "worker_exit"}:
         session["status"] = "idle"
         session.pop("pause", None)
+        session.get("stats", {}).pop("model_wait", None)
         started = session.get("stats", {}).pop("turn_started", None)
         if started:
             spent = max(0.0, time.time() - started)

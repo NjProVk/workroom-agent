@@ -14,11 +14,13 @@ the user's normal browser is not touched.
 from __future__ import annotations
 
 import ctypes
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -191,7 +193,16 @@ class PageServer(ThreadingHTTPServer):
     request_queue_size = 128
 
 
-def static_handler(root: Path, theme: str, favicon, media=None):
+def first_paint(page: bytes, theme: str, language: str = "en", still: bool = False) -> bytes:
+    """The page as it is seen until the app behind it is there: in the saved theme, or a dark user sees a white flash,
+    and with the few words of that moment in the user's language. still: the user wants nothing to move."""
+    from . import i18n
+    look = f'data-theme="{theme}"' + (' data-motion="less"' if still else "")
+    page = page.replace(b'data-theme="light"', look.encode(), 1).replace(b'lang="en"', f'lang="{escape(language)}"'.encode(), 1)
+    return re.sub(rb'(data-first="(\w+)">)[^<]*', lambda found: found[1] + escape(i18n.text(language, found[2].decode())).encode(), page)
+
+
+def static_handler(root: Path, theme: str, favicon, media=None, language: str = "en", still: bool = False):
     """favicon: bytes, or a dict whose "png" changes with the user's logo. media: gives the file
     and type of a ticket (/media/<ticket>/<name>), for the pictures and clips an answer shows."""
     root = root.resolve()
@@ -218,8 +229,7 @@ def static_handler(root: Path, theme: str, favicon, media=None):
                 return
             body = path.read_bytes()
             if name == "index.html":
-                # The saved theme must be in the first paint, or a dark user sees a white flash.
-                body = body.replace(b'data-theme="light"', f'data-theme="{theme}"'.encode())
+                body = first_paint(body, theme, language, still)
             self.reply(body, mimetypes.guess_type(name)[0] or "application/octet-stream")
 
         def send_file(self, path, kind):
@@ -301,7 +311,7 @@ class DialogOwner:
 
 
 class WebHost(QObject):
-    def __init__(self, bridge, frontend: Path, icon: QIcon, theme: str, directory: Path):
+    def __init__(self, bridge, frontend: Path, icon: QIcon, theme: str, directory: Path, language: str = "en", still: bool = False):
         super().__init__()
         self.bridge = bridge
         self.token = secrets.token_urlsafe(32)
@@ -315,7 +325,8 @@ class WebHost(QObject):
         self.sockets.newConnection.connect(self.accept)
         self.favicon = {"png": icon_png(icon)}
         self.pages = PageServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon,
-                                                                 lambda ticket: (getattr(self.bridge, "media_file", None) or (lambda _: None))(ticket)))
+                                                                 lambda ticket: (getattr(self.bridge, "media_file", None) or (lambda _: None))(ticket),
+                                                                 language, still))
         threading.Thread(target=self.pages.serve_forever, daemon=True).start()
         self.origin = f"http://127.0.0.1:{self.pages.server_port}"
         self.url = f"{self.origin}/index.html#ws={self.sockets.serverPort()}&token={self.token}"
@@ -500,7 +511,8 @@ def run(settings, start, frontend, icon, executable):
     from .tray import Tray, logo_icon
     icon_now = logo_icon(settings.values.get("app_logo") or "", icon)
     QApplication.instance().setWindowIcon(icon_now)
-    host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory)
+    host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory, settings.values.get("language") or "en",
+                   bool(settings.values.get("less_motion")))
     host.launch(executable, [] if settings.values["interface_gpu"] else ["--disable-gpu"])
     server = single_instance(settings.directory, host.show_window)
     try:

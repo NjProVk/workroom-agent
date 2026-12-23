@@ -1059,7 +1059,8 @@ class Worker:
             os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
         # Before the model is built: its request options depend on the provider.
         await self.resolve_provider(settings)
-        from sim_gui.engine.model_gate import THINKING, USAGE, Gate, install, set_attribution, set_main_host
+        from sim_gui.engine.model_gate import THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
+        WAITING.listener = lambda state, at: emit("telemetry", {"model_wait": {"state": state, "at": at} if state else None})
         set_attribution(options.get("openrouter_attribution", True))
         install(Gate(runtime.parent.parent / "model-request.lock", lambda waiting: emit("telemetry", {"model_queued": waiting}))
                 if one_at_a_time(options, self.provider) else None,
@@ -1770,6 +1771,8 @@ class Worker:
         self.turn_provider = ""
         self.turn_switches = []
         emit("telemetry", {"cost_turn": None})
+        from sim_gui.engine.model_gate import WAITING
+        WAITING.tell("preparing")
         self.turn_cache = []
         self.turn_tokens = {}
         self.turn_speed = 0
@@ -2012,6 +2015,7 @@ class Worker:
                 self.timeline.end()
             if self.hook_notes:
                 self.flush_hook_notes(later=True)
+            WAITING.tell()
             emit("turn_finished")
             # Reading the project for the list of changes takes as long as the project is large: the
             # answer (or the stop) does not wait for it.

@@ -183,6 +183,39 @@ code {
 .hidden {
   display: none !important;
 }
+/* Until the app behind the page is there (app.js, boot): its logo and a word, not a page without its names and pictures. A
+   start that takes no time shows neither. */
+.first-look {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--muted);
+  text-align: center;
+  animation: first-look 0.3s 0.4s both;
+}
+.first-look p {
+  margin: 0;
+  font-size: 14px;
+}
+.first-look small {
+  font-size: 12px;
+  color: var(--subtle);
+  animation: first-look 0.4s 4s both;
+}
+@keyframes first-look {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-ready] .first-look {
+  display: none;
+}
+:root:not([data-ready]) .app-shell {
+  visibility: hidden;
+}
 .sr-only {
   position: absolute;
   clip: rect(0, 0, 0, 0);
@@ -3777,6 +3810,10 @@ body.scrollbar-drag iframe {
 .run-silent {
   font-style: normal;
   color: var(--warn, #b7791f);
+}
+/* The seconds of an ordinary wait are no warning. */
+.run-silent.calm {
+  color: inherit;
 }
 .run-silent[hidden] {
   display: none;

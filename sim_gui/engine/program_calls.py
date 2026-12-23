@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import re
 
-from agent_sim.tools.console_tools import _nested_payloads, _split_top_level
+from agent_sim.core.command_split import nested_payloads as _nested_payloads, split_top_level as _split_top_level
 from sim_gui.engine import program_code
 from sim_gui.services.program_scope import NOWHERE, WEB
 

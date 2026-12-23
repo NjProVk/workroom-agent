@@ -207,6 +207,17 @@ def test_a_long_file_being_written_is_not_sent_again_with_every_piece(monkeypatc
     assert names == ["write_file"] * 2 and sum(map(len, told)) < 1000
 
 
+def test_the_window_opens_without_the_engines_libraries():
+    """A chat's tools and langchain are its engine's, a process of its own. One import that reaches them from the app's
+    own code costs a second and a half of every start, while the window has nothing to show."""
+    import subprocess
+    import sys
+    code = ("import sys; from sim_gui import bridge; "
+            "print(sorted({'agent_sim.tools', 'langchain_core', 'langsmith', 'requests', 'rich', 'pydantic'} & set(sys.modules)))")
+    said = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120)
+    assert said.stdout.strip() == "[]", said.stdout + said.stderr[-2000:]
+
+
 def test_an_engine_starts_without_the_consoles_and_ssh_libraries():
     import subprocess
     import sys

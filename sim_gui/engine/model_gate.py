@@ -448,6 +448,42 @@ class Timeline:
 TIMELINE = Timeline()
 
 
+class Waiting:
+    """Where a request of the chat's own agent is until the model's first word, for the line above the message box:
+    "sending"; "sent", its last byte has left; "heard", the server has it and the model is silent yet; "", a word came or
+    none will. The moments are the HTTP library's own. A broken listener never breaks a request."""
+
+    def __init__(self):
+        self.listener, self.state = None, ""
+
+    def tell(self, state=""):
+        if self.listener is None or state == self.state:
+            return
+        self.state = state
+        try:
+            self.listener(state, time.time())
+        except Exception:
+            pass
+
+    def leaves(self, name, _info=None):
+        if name.endswith("send_request_body.complete"):
+            self.tell("sent")
+
+    async def aleaves(self, name, info=None):
+        self.leaves(name, info)
+
+    def follow(self, request, trace):
+        """The request is about to leave. False for one that is not the chat's own agent's: a subagent has a line of its own."""
+        if self.listener is None or agent_key() is not None or GOAL_CHECK.get() or summarizing():
+            return False
+        request.extensions = {**request.extensions, "trace": trace}
+        self.tell("sending")
+        return True
+
+
+WAITING = Waiting()
+
+
 class UsageReport:
     """Hands the server's token counts to whoever shows them; a broken listener never breaks a request."""
 
@@ -521,6 +557,7 @@ class StreamState:
         self.marks = {}
         self.done = False
         self.reported = False
+        self.on_word = None  # called once, with the model's first word
 
     def report(self):
         """The call's token counts, handed on once. reasoned: the answer began with reasoning, which
@@ -531,15 +568,18 @@ class StreamState:
             USAGE.report(self.url, {**self.usage, "reasoned": reasoned, **({"refused": self.refused} if self.refused else {})}, self.meta)
 
     def mark(self, name, now):
+        if self.on_word is not None:
+            told, self.on_word = self.on_word, None
+            told()
         self.marks.setdefault(name + "_start", now)
         self.marks[name + "_end"] = now
 
     def observe(self, event):
         now = time.time()
-        self.marks.setdefault("first", now)
         for line in event.split(b"\n"):
             if not line.startswith(b"data:") or not line[5:].strip():
-                continue
+                continue  # a comment (": OPENROUTER PROCESSING") says that the server lives, not that it answers
+            self.marks.setdefault("first", now)
             if line[5:].strip() == b"[DONE]":
                 self.report()  # at once: the client closes the stream right after [DONE]
                 continue
@@ -735,8 +775,8 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         return MASK.response(httpx, response, hosts, kwargs.get("stream")) if hosts else response
 
     class Spliced(httpx.AsyncByteStream):
-        def __init__(self, client, request, body, upstream, meta=None):
-            self.client, self.request, self.body, self.upstream = client, request, body, upstream
+        def __init__(self, client, request, body, upstream, meta=None, on_word=None):
+            self.client, self.request, self.body, self.upstream, self.on_word = client, request, body, upstream, on_word
             self.extra = None
             self.owner = agent_key()  # whose answer this is: a stop is meant for one agent
             self.main = self.owner is None and not GOAL_CHECK.get() and not summarizing()
@@ -749,12 +789,15 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
 
         async def __aiter__(self):
             state, buffer, pending = StreamState(self.request.url, self.meta), b"", None
+            state.on_word = self.on_word
             source = self.flow(state, buffer, pending)
             try:
                 async for chunk in (self.clean(source) if self.cleaner else source):
                     yield chunk
             finally:
                 state.finish()
+                if self.on_word is not None:
+                    self.on_word()
                 if self.main:
                     LAST_MAIN["answer"] = (self.cleaner.answer() if self.cleaner and self.cleaner.cuts
                                            else state.content + getattr(self, "rest_content", ""))
@@ -897,11 +940,12 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
     class Watched(httpx.SyncByteStream):
         """A streamed answer read in a thread: passed through unchanged, its usage reported."""
 
-        def __init__(self, request, upstream, meta=None):
-            self.request, self.upstream, self.meta = request, upstream, meta or {}
+        def __init__(self, request, upstream, meta=None, on_word=None):
+            self.request, self.upstream, self.meta, self.on_word = request, upstream, meta or {}, on_word
 
         def __iter__(self):
             state, buffer, carry = StreamState(self.request.url, self.meta), b"", b""
+            state.on_word = self.on_word
             try:
                 for chunk in self.upstream:
                     piece, carry = lf(chunk, carry)
@@ -914,6 +958,8 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                     state.observe(buffer)
             finally:
                 state.finish()
+                if self.on_word is not None:
+                    self.on_word()
 
         def close(self):
             self.upstream.close()
@@ -952,17 +998,23 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         if waited - queued > 0.05:
             # Waited for another request to the model (the cache saved or loaded back has its own span).
             meta["queued"] = [queued, waited]
+        told = WAITING.tell if WAITING.follow(request, WAITING.leaves) else None
         try:
             response = sync_send(self, request, *args, **kwargs)
         except BaseException:
+            if told:
+                told()
             release()
             raise
+        watched = kwargs.get("stream") and response.status_code == 200 and isinstance(response.stream, httpx.SyncByteStream)
+        if told:
+            told("heard" if watched else "")
         if not kwargs.get("stream"):
             release()
             answered(request, response, meta)
             return response
-        if response.status_code == 200 and isinstance(response.stream, httpx.SyncByteStream):
-            response.stream = Watched(request, response.stream, meta)
+        if watched:
+            response.stream = Watched(request, response.stream, meta, told)
         close = response.close
 
         def closing():
@@ -1005,11 +1057,17 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         if waited - queued > 0.05:
             # Waited for another request to the model (the cache saved or loaded back has its own span).
             meta["queued"] = [queued, waited]
+        told = WAITING.tell if WAITING.follow(request, WAITING.aleaves) else None
         try:
             response = await async_send(self, request, *args, **kwargs)
         except BaseException:
+            if told:
+                told()
             release()
             raise
+        spliced = streamed and response.status_code == 200 and isinstance(response.stream, httpx.AsyncByteStream)
+        if told:
+            told("heard" if spliced else "")
         if not kwargs.get("stream"):
             release()
             answered(request, response, meta)
@@ -1020,8 +1078,8 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 except Exception:
                     pass
             return response
-        if streamed and response.status_code == 200 and isinstance(response.stream, httpx.AsyncByteStream):
-            response.stream = Spliced(self, request, body, response.stream, meta)
+        if spliced:
+            response.stream = Spliced(self, request, body, response.stream, meta, told)
         aclose = response.aclose
 
         async def closing():

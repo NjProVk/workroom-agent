@@ -20,6 +20,7 @@ import re
 from types import SimpleNamespace
 
 from agent_sim import embed
+from agent_sim.core.command_split import split_top_level
 from agent_sim.core.i18n import t
 from sim_gui.engine.program_calls import SHELLS, inline, leading, words_of
 from sim_gui.engine.program_gate import COMMANDS, ProgramFiles, ProgramGate, aside, own_name
@@ -68,8 +69,7 @@ def described(row) -> str:
 
 def by_terminal(command, depth=0) -> bool:
     """Whether a command starts the hub's program to act on machines, or this computer's as a device of another."""
-    from agent_sim.tools.console_tools import _split_top_level
-    for stage in _split_top_level(str(command or "")):
+    for stage in split_top_level(str(command or "")):
         program, rest, _started = leading(words_of(stage))
         if depth < 3 and program in SHELLS and any(by_terminal(payload, depth + 1) for payload in inline(program, stage, rest)):
             return True

@@ -125,11 +125,15 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A chat of thousands of steps opens with what can be seen of it: what a step was given and brought
   back, the thoughts and the subagents' transcripts come when they are opened. An emoji in a chat no
   longer makes the whole of it slow to hand to the window.
-- The window opens while the app is still loading, and the page starts with its own language and
-  English instead of all fifteen.
+- The window opens while the app is still loading, with its logo and a word in the user's language until the
+  page is there, which starts with its own language and English instead of all fifteen. After a restart of
+  the computer the chats are read from the disk in half the time.
 - An engine starts without the console's and SSH libraries, which are loaded when they are used. A
   long conversation no longer slows down every step of the agent before its request, and a long file
   the agent writes is not sent to the window again with every piece of it.
+- The line above the message box says where a message is until the model's first word: the engine is starting and nothing has
+  been sent yet, the request is being prepared, it is on its way, it is sent, or the server has it, with the seconds that
+  count. The moments are real ones: when the last byte left, when the server answered, when the first word came.
 - At rest the window draws nothing: the logo on the first screen stops after a few rounds. Changes in
   a long list of chats draw one row, a large chat is written to the disk less often while it is
   answered, and the model server's figures are asked without reading the certificates every time.
@@ -145,6 +149,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- The turn's timeline showed the reading of the prompt too short with OpenRouter: the server's signs of life were taken for
+  the beginning of the answer.
 - The card of the changed files kept its words in a narrow column, with the button over them, beside a second
   chat or with large letters: with little room the button now takes a line of its own.
 - The first-run setup and other windows that draw a part of themselves anew keep the keyboard where it was; the

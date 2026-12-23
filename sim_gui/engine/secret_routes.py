@@ -19,7 +19,7 @@ import re
 import shutil
 import time
 
-from agent_sim.tools.console_tools import _split_top_level
+from agent_sim.core.command_split import split_top_level as _split_top_level
 from sim_gui.engine.network_paths import SEARCHERS, foreign, near, unclear
 from sim_gui.engine.program_calls import CODE, RUNS_ITS_INPUT, SCP, SCRIPTS, SHELLS, inline, leading, program_of, urls_in, without_texts, words_of
 from sim_gui.services.locks import UNWALKED
