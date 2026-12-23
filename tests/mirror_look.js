@@ -21,6 +21,11 @@
   }
   for (const [block, texts] of blocks) {
     const whole = texts.map((one) => one.data).join(""), style = getComputedStyle(block);
+    // Words in Latin letters alone, a tool's description or a server's answer: the full stop stands after them.
+    if (LETTER.test(whole) && !RTL.test(whole) && /[\p{L}\d)][.!?)]\s*$/u.test(whole)) {
+      const last = texts.findLast((one) => one.data.trim()), end = last.data.trimEnd().length, [before, stop] = letters(last, Math.max(0, end - 2), end);
+      if (before && stop && Math.abs(before.y - stop.y) < 3 && stop.x < before.x) tell("signs", block, whole);
+    }
     for (const text of texts) {
       // A piece in Latin letters or digits keeps its own order, with the signs that belong to it: "+42", ".env", "Ctrl+,".
       for (const piece of text.data.matchAll(/[^\s\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u200e\u200f\u2066-\u2069]+/g)) {
@@ -32,6 +37,10 @@
         if (said.length < 2 || !/[A-Za-z\d]/.test(said) || /^\d[\d.,]*[–—]\d[\d.,]*$/.test(said) || /^[\u0590-\u08ff]/.test(text.data[piece.index + piece[0].length] || "")) continue;
         if (mixed(letters(text, from, to))) tell("signs", block, `${said} | ${whole}`);
       }
+      // So does a command of several words, "pytest -q": the words stand one after another from left to right.
+      const own = String.raw`(?=\S*[A-Za-z\d])[^\s()[\]{}<>"«»“”،؛\u0590-\u08ff\u200e\u200f\u2066-\u2069]+`;
+      for (const run of text.data.matchAll(new RegExp(`(?<![^\\s\u2066-\u2069])(?!\\d)${own}(?:(?:\u2069 | [\u2066\u2068]?)${own})+`, "g")))
+        if (!/[.,:;!?…]\s/.test(run[0]) && !/^[\u0590-\u08ff]/.test(text.data[run.index + run[0].length] || "") && mixed(letters(text, run.index, run.index + run[0].replace(/[.,:;!?…]+$/, "").length))) tell("signs", block, `${run[0]} | ${whole}`);
       // An arrow points to what comes after it.
       if (!block.closest("kbd") && !block.querySelector("kbd")) for (const arrow of text.data.matchAll(/[→←]/g)) {
         const own = letters(text, arrow.index, arrow.index + 1)[0], next = letters(text, arrow.index + 1, text.data.length).find((one) => /[\p{L}\d]/u.test(text.data[one.at]));

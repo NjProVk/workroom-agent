@@ -165,7 +165,7 @@ def test_a_text_keeps_a_name_with_its_signs_together(page):  # noqa: F811
     said = lambda text, **values: page.evaluate("""([text, values]) => { let line = Way.text(text); for (const [name, value] of Object.entries(values)) line = line.replace(`{${name}}`, value);
       document.getElementById('tried').textContent = line; }""", [text, values]) or "".join(one for one in seen(page.locator("#tried")) if one not in "\u2066\u2067\u2068\u2069")
     for text, values, whole in (("الملف .env مغلق.", {}, ".env"), ("استخدم /skip للتخطي.", {}, "/skip"), ("المجلد config/ مفتوح", {}, "config/"), ("بجوار login= وما شابه", {}, "login="),
-                                ("الاختصار Ctrl+` يفتحها.", {}, "Ctrl+`"), ("اضغط Alt+↑ للسابق", {}, "Alt+↑"), ("النمط *.pem هنا", {}, "*.pem"), ("بنسبة 30% فقط", {}, "30%"), ("من -100 فأكثر", {}, "-100"),
+                                ("الاختصار Ctrl+` يفتحها.", {}, "Ctrl+`"), ("اضغط Alt+↑ للسابق", {}, "Alt+↑"), ("النمط *.pem هنا", {}, "*.pem"), ("النمط mcp__.*. الفراغ", {}, "mcp__.*"), ("بنسبة 30% فقط", {}, "30%"), ("من -100 فأكثر", {}, "-100"),
                                 ("اختفت أسطر من {file}.", {"file": ".aiignore"}, ".aiignore"), ("بقي ≈{count} رمز", {"count": "1,200"}, "≈1,200"), ("العنوان https:// أولًا", {}, "https://"), ('مثل {"typical_p": 0.9} هنا', {}, '{"typical_p": 0.9}'),
                                 ("الصق السطر 123456789:ABC… هنا", {}, "123456789:ABC"), ("خادم خاص (…/inference). متوافق", {}, "…/inference"), ("مثل edit_file(src/**).", {}, "edit_file(src/**)"),
                                 ("أو run_command(git status*) هنا", {}, "run_command(git status*)"), ("القالب agentsim-<chat> هنا", {}, "agentsim-<chat>"),
@@ -427,9 +427,11 @@ def test_the_main_screens_read_from_right_to_left(page, language):  # noqa: F811
 
 def test_the_measuring_sees_what_is_wrong(arabic):
     arabic.evaluate("""() => document.body.insertAdjacentHTML('beforeend', `<div id="planted" style="position: fixed; top: 0; right: 0; width: 300px; background: white">
-      <p>الملف +42 هنا</p><p style="overflow: hidden; white-space: nowrap; width: 90px">Add a search to the project</p><p>من 12:30 → 12:45</p><b style="display: block; width: 50px; margin-left: 40px">ب</b></div>`)""")
-    seen_faults = [one.split(":")[0] for one in arabic.evaluate(LOOK) if "#planted" in one]
-    assert set(seen_faults) == {"signs", "cut", "arrow", "side"}
+      <p>الملف +42 هنا</p><p style="overflow: hidden; white-space: nowrap; width: 90px">Add a search to the project</p><p>من 12:30 → 12:45</p><b style="display: block; width: 50px; margin-left: 40px">ب</b>
+      <p>شغّل git \u2066status*\u2069 هنا</p><p>Read a file.</p></div>`)""")
+    found = [one for one in arabic.evaluate(LOOK) if "#planted" in one]
+    assert {one.split(":")[0] for one in found} == {"signs", "cut", "arrow", "side"}
+    assert all(any(part in one for one in found if one.startswith("signs")) for part in ("+42 |", "git \u2066status* |", "Read a file."))
 
 
 def test_what_is_kept_or_sent_has_no_marks_in_it(page):  # noqa: F811
@@ -453,7 +455,7 @@ def test_what_is_kept_or_sent_has_no_marks_in_it(page):  # noqa: F811
 def test_the_days_of_the_statistics_run_the_way_the_page_is_read(page):  # noqa: F811
     from test_console_stats_page import STATS
     page.evaluate("(stats) => { window.__fixture.stats = stats; }", STATS)
-    places = """() => { const chart = document.querySelector('.stats-chart').getBoundingClientRect(), x = (node) => { const box = node.getBoundingClientRect(); return [Math.round(box.left - chart.left), Math.round(chart.right - box.right)]; };
+    places = """() => { const chart = document.querySelector('.stats-chart-box').getBoundingClientRect(), x = (node) => { const box = node.getBoundingClientRect(); return [Math.round(box.left - chart.left), Math.round(chart.right - box.right)]; };
       return { bars: [...document.querySelectorAll('.stats-chart .bar-hit')].map(x), ticks: [...document.querySelectorAll('.stats-chart .tick')].map(x), days: [...document.querySelectorAll('.stats-chart .labels text')].map(x) }; }"""
     found = {}
     for language in ("en", "ar"):
@@ -560,6 +562,7 @@ def test_a_field_with_an_alignment_of_its_own_keeps_it(page):  # noqa: F811
         setting(page, language=language)
         page.locator('.sidebar [data-action="settings"]').click()
         page.locator('#settings-nav-tabs [data-tab="generation"]').click()
+        page.locator("#settings-main details").evaluate_all("(nodes) => nodes.forEach((node) => { node.open = true; })")
         value = page.locator("#settings-main input.param-value").first
         assert value.input_value() == "" and value.get_attribute("placeholder")
         assert stands(value) == "right"
@@ -581,3 +584,114 @@ def test_a_fact_that_begins_with_a_name_is_read_the_way_of_its_language(page, la
     page.locator('[data-action="session"]').first.click()
     model, path = (seen(one) for one in page.locator("#question .question-facts dd").all())
     assert model.strip("\u200f").endswith("qwen3:30b") and path == "C:/work/a (1).txt"
+
+
+def test_a_command_of_several_words_stays_in_one_piece(arabic):
+    """"pytest -q" in an Arabic sentence was "q pytest-", and "git status*" had its star before "git"."""
+    arabic.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<p id=\"tried\" style=\"white-space: nowrap\"></p>')")
+    for text, whole in (("الاختبارات: pytest -q", "pytest -q"), ("مثلًا اسمح بـ git status* فيتوقف", "git status*"), ("شغّل main.py --server: بلا نافذة", "main.py --server"), ("مثل /compact keep the parser details.", "/compact keep the parser details"),
+                        ("المجلد أولًا: C:\\site: make smoke*", "C:\\site: make smoke*"), ("عدة فتحات (-np 4). السياق", "-np 4"), ("القاعدة run_command(git push -f) هنا", "run_command(git push -f)"),
+                        ('القرار: {"decision": "allow" | "deny", "updated_input": {...}} هنا', '{"decision": "allow" | "deny", "updated_input": {...}}')):
+        arabic.evaluate("(text) => { document.getElementById('tried').textContent = Way.text(text); }", text)
+        assert whole in "".join(one for one in seen(arabic.locator("#tried")) if one not in "\u200f\u2066\u2067\u2068\u2069"), text
+    # Two of them with a stroke between are two: the first of them on the right.
+    arabic.evaluate("() => { document.getElementById('tried').textContent = Way.text('المفاتيح Alt+↑ / Alt+↓ هنا'); }")
+    assert "Alt+↓ / Alt+↑" in "".join(one for one in seen(arabic.locator("#tried")) if one not in "\u200f\u2066\u2067\u2068\u2069")
+
+
+@pytest.mark.parametrize("language", ["ar", "ur"])
+def test_the_words_on_what_hooks_get_read_as_the_language_does(page, language):  # noqa: F811
+    """They stand in a block like code's, but are sentences: from right to left, the lines of JSON from left to right."""
+    setting(page, language=language)
+    page.locator('.sidebar [data-action="settings"]').click()
+    page.locator('#settings-nav-tabs [data-tab="hooks"]').click()
+    page.locator(".hook-help summary").click()
+    block = page.locator(".hook-help pre")
+    lines = block.evaluate("""(node) => { const text = node.firstChild, box = node.getBoundingClientRect(), found = []; let from = 0;
+      for (const line of text.data.split("\\n")) { const at = (index) => { const range = document.createRange(); range.setStart(text, from + index); range.setEnd(text, from + index + 1); return range.getBoundingClientRect(); };
+        const seen = [...line].map((one, index) => index).filter((index) => /[\\p{L}\\d]/u.test(line[index]));
+        if (seen.length) { const all = document.createRange(); all.setStart(text, from); all.setEnd(text, from + line.length); const first = at(seen[0]);
+          found.push({ line, json: /^\\W*\\{/.test(line) && !/[\\u0590-\\u08ff]/.test(line), first: [first.left - box.left, box.right - first.right], edge: box.right - all.getBoundingClientRect().right }); }
+        from += line.length + 1; }
+      return found; }""")
+    assert len(lines) > 6 and any(one["json"] for one in lines)
+    for one in lines:
+        assert one["edge"] < 40 and (one["first"][0] < one["first"][1] if one["json"] else one["first"][1] < 60), one
+
+
+@pytest.mark.parametrize("language", ["en", "ar", "ur"])
+def test_a_side_is_called_what_it_is(page, language):  # noqa: F811
+    """The menu of a tab says right where the tab goes to the right: in Arabic Code is there, and the edge is on the left."""
+    from test_console_stats_page import change, open_chat
+    setting(page, language=language)
+    open_chat(page)
+    change(page, """(s) => { s.changes = { count: 1, files: [{ path: 'README.md', status: 'M' }] }; }""")
+    page.evaluate("() => { const b = document.createElement('button'); b.dataset.action = 'changes-tab-open'; document.body.append(b); b.click(); b.remove(); }")
+    right, left = {"en": ("right", "left"), "ar": ("يمين", "يسار"), "ur": ("دائیں", "بائیں")}[language]
+    tab, row = page.locator('.surface-tab[data-tab-key="changes"]'), page.locator(".surface-tabs").bounding_box()
+    for side in ("right", "left"):
+        tab.first.click(button="right")
+        item = page.locator(f'#popover [data-action="tab-side"][data-side="{side}"]')
+        said = item.text_content()
+        item.click()
+        expect(page.locator(f'#tabs-{side} .surface-tab[data-tab-key="changes"]')).to_be_visible()
+        box, middle = tab.first.bounding_box(), row["x"] + row["width"] / 2
+        goes, other = (right, left) if box["x"] > middle else (left, right)
+        assert goes in said and other not in said, (side, said, box, row)
+    # What stands where, in words: the files of the changes and the strip of a long chat.
+    words = page.evaluate("(language) => window.__fixtureTranslations[language]", language)
+    begins, ends = (left, right) if language == "en" else (right, left)
+    assert begins in words["changesPickFile"] and begins in words["changesOpenInTabHelp"] and ends in words["showOutlineHelp"] and ends in words["splitViewHelp"]
+
+
+def test_the_numbers_of_the_lines_stand_by_them(arabic):
+    """A list of sites is read from left to right, so its numbers are on the left, as beside code."""
+    arabic.locator('.sidebar [data-action="settings"]').click()
+    arabic.locator('#settings-nav-tabs [data-tab="bounty"]').click()
+    arabic.locator("#bounty-new").click()
+    numbers, field = arabic.locator(".bounty-numbers").first.bounding_box(), arabic.locator("#bounty-targets").bounding_box()
+    assert abs(numbers["x"] + numbers["width"] - field["x"]) < 2
+
+
+@pytest.mark.parametrize("language, side", [("en", "left"), ("ar", "right")])
+def test_a_port_stands_where_the_numbers_do(page, language, side):  # noqa: F811
+    setting(page, language=language)
+    page.locator('.sidebar [data-action="settings"]').click()
+    page.locator('#settings-nav-tabs [data-tab="proxies"]').click()
+    page.locator('[data-action="proxy-add"]').click()
+    port = page.locator('#settings-main input[inputmode="numeric"]')
+    assert port.input_value() == "" and stands(port) == side
+    port.fill("1080")
+    assert stands(port) == side
+
+
+def test_what_a_model_answered_keeps_the_seconds_by_their_word(arabic):
+    """The name, then the time: "0.4 s" was torn apart, its number drawn to the Latin name."""
+    arabic.locator('.sidebar [data-action="settings"]').click()
+    arabic.locator('#settings-nav-tabs [data-tab="external"]').click()
+    arabic.locator('[data-action="ext-add"][data-preset="local"]').click()
+    arabic.locator('[data-ext="host"]').fill("http://127.0.0.1:8080/v1")
+    arabic.locator('[data-ext="model"]').fill("qwen3")
+    arabic.locator('[data-action="ext-test"]').click()
+    expect(arabic.locator(".ext-result.ok")).to_be_visible()
+    said = "".join(one for one in seen(arabic.locator(".ext-result.ok")) if one not in "\u200f\u2066\u2067\u2068\u2069")
+    assert "\u062b 0.4 \u00b7 qwen3" in said, said
+
+
+def test_a_time_with_a_latin_pm_stays_whole(page):  # noqa: F811
+    """Urdu writes "08:32 PM": from one time to another the PM of the first went to the second."""
+    from test_console_stats_page import change, open_chat
+    from test_frontend import builtin, preload
+    clean = lambda place: "".join(one for one in seen(place) if one not in "\u200f\u2066\u2067\u2068\u2069")  # noqa: E731
+    preload(page, [builtin("turn-timeline", "steps")], settings={"language": "ur", "show_message_time": True})
+    page.evaluate("""() => { const s = window.__fixture.session; s.messages.push({ id: 'timed', role: 'assistant', complete: true, at: new Date(Date.now() - 86400000 * 3).toISOString(), ended: new Date(Date.now() - 86400000 * 3 + 600000).toISOString(), elapsed: 600, blocks: [{ type: 'content', text: 'ok' }] }); }""")
+    open_chat(page)
+    change(page, TURN)
+    said = clean(page.locator('.message[data-message="timed"] .message-time'))
+    assert len(re.findall(r"\d\d:\d\d [AP]M", said)) == 2, said
+    page.locator('[data-tab-key="ext:turn-timeline"] [data-action="extension-tab"]').click()
+    frame = page.frame_locator('#extension-tab-content .ext-block[data-extension="turn-timeline"] iframe')
+    when = frame.locator("span", has_text=re.compile("[AP]M.*–.*[AP]M")).last
+    expect(when).to_be_visible()
+    shown = when.evaluate(AS_SEEN)
+    assert len(re.findall(r"\d\d:\d\d [AP]M", shown)) == 2, shown

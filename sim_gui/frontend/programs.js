@@ -198,7 +198,7 @@ window.ProgramsPage = (function programsPage() {
     /* A list with its lines numbered, since a mistake is told by the line. */
     function lines(key, draft, least, { help = "", aside = "", placeholder = "", before = "" } = {}) {
       const label = t({ targets: "bountyTargets", exclusions: "bountyExclusions", helpers: "bountyHelpers", addresses: "bountyAddresses" }[key]);
-      return field(key, label, `${before}<div class="bounty-lines"><div class="bounty-numbers" aria-hidden="true"></div><textarea id="bounty-${key}" data-bounty-field="${key}" data-lines="${least}" wrap="off" spellcheck="false" ` +
+      return field(key, label, `${before}<div class="bounty-lines" dir="ltr"><div class="bounty-numbers" aria-hidden="true"></div><textarea id="bounty-${key}" data-bounty-field="${key}" data-lines="${least}" wrap="off" spellcheck="false" ` +
         `placeholder="${escape(placeholder)}" ${told(key, help)}>${escape(draft[key])}</textarea></div>`, help ? t(help) : "", aside === "count" ? plural("bountyLinesCount", rulesOf(draft[key]).length) : aside ? t(aside) : "");
     }
     const MOST_LINES = 14;

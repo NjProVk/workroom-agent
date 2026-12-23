@@ -503,7 +503,7 @@
       if (!timeFormats.has(key))
         timeFormats.set(key, new Intl.DateTimeFormat(language, today ? { hour: "2-digit", minute: "2-digit" }
           : { day: "numeric", month: "short", ...yearOf(date), hour: "2-digit", minute: "2-digit" }));
-      const shown = timeFormats.get(key).format(date), ended = answer ? endTime(message) : "";
+      const shown = Way.apart(timeFormats.get(key).format(date)), ended = answer ? endTime(message) : "";
       // From when to when an answer was written, within a minute only once.
       parts.push(ended && ended !== clock(date, false) ? Way.along(shown, ended) : shown);
       if (answer && message.elapsed) parts.push(duration(message.elapsed));
@@ -516,7 +516,7 @@
     // What the answer cost on OpenRouter (worked out from its tokens for one from before prices were kept).
     const cost = usage && state.settings.show_message_tokens !== false ? costs.answerCost(message) : null;
     if (cost) parts.push(cost.exact && cost.usd === 0 ? t("costFree") : Way.ltr((cost.exact ? "" : "≈") + costs.money(cost.usd)));
-    return parts.join(" · ");
+    return Way.dots(...parts);
   }
   const clocks = new Map();
   /* "14:02", or with its seconds; another day's time says the day too when asked for (a title). */
@@ -527,7 +527,7 @@
     if (!clocks.has(key))
       clocks.set(key, new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}),
         ...(day ? { day: "numeric", month: "short", ...yearOf(date) } : {}) }));
-    return clocks.get(key).format(date);
+    return Way.apart(clocks.get(key).format(date)); // "08:32 PM" in Urdu: its PM would go to the time after it
   }
   /* When an answer's last words were written (Settings -> Appearance -> Message times). */
   function endTime(message) {

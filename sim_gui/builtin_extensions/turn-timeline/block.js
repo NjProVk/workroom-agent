@@ -50,7 +50,11 @@ const Timeline = (() => {
   }
   /* On an axis that ends within a minute, plain seconds. */
   const mark = (seconds, step, last) => (last < 60 ? number(seconds, step < 1 ? 1 : 0) + " " + text("seconds") : moment(seconds, step));
-  const clock = (seconds) => format("DateTimeFormat", { hour: "2-digit", minute: "2-digit" }, new Date(seconds * 1000));
+  /* A piece of its own in a page read from right to left: Urdu's "08:32 PM" would give its PM to the time after it. */
+  const clock = (seconds) => {
+    const said = format("DateTimeFormat", { hour: "2-digit", minute: "2-digit" }, new Date(seconds * 1000));
+    return Workroom.direction === "rtl" ? "\u2068" + said + "\u2069" : said;
+  };
   function day(seconds, month = "short") {
     const midnight = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const date = new Date(seconds * 1000), back = Math.round((midnight(new Date()) - midnight(date)) / 864e5);

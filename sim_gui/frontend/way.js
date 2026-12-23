@@ -22,10 +22,15 @@ window.Way = (() => {
      its own, whatever it is, and a name in Latin letters keeps the signs at its ends (".env",
      "/skip", "login=", "Ctrl+`"), which would go to its other side among Arabic words. */
   const CALL = String.raw`[A-Za-z_][\w.]*\([^()<>${SCRIPT.source.slice(1, -1)}]+\)|[\w./-]*[-/_=]<\w+>[\w./-]*|\d[\d.,]*\s(?:[kKMGT]?i?B|[kMG]?Hz)\b`;  // edit_file(src/**), chat-<id>, 16 kHz
-  const WHOLE = new RegExp(String.raw`(?<!\{)([≈~$#]?)(\{\w+\})(?!\})([%$]?)|\{"[^{}]*\}|(${CALL})|[^\s<>«»“”"'()[\]{}،؛${SCRIPT.source.slice(1, -1)}\u200e\u200f\u2066-\u2069]+`, "g");
-  const SIGNED = /^(?:[…/.@~*#$+\-−–]+[\w…]|[≈<>]\d|\d.*[A-Za-z])|[\w):][/=+*#\\%↑↓←→]+$|\+\S$/;
+  const JSON_TEXT = String.raw`\{"(?:[^{}\n]|\{[^{}\n]*\})*\}`;
+  const WHOLE = new RegExp(String.raw`(?<!\{)([≈~$#]?)(\{\w+\})(?!\})([%$]?)|${JSON_TEXT}|(${CALL})|[^\s<>«»“”"'()[\]{}،؛${SCRIPT.source.slice(1, -1)}\u200e\u200f\u2066-\u2069]+`, "g");
+  // Words in Latin letters one after another, "pytest -q", "/compact keep the details": a command, kept as one piece when a sign is in it.
+  const LETTERS = String.raw`[^\s<>«»“”"'()[\]{}،؛${SCRIPT.source.slice(1, -1)}\u200e\u200f\u2066-\u2069]+`;
+  const WORD = String.raw`(?=\S*[A-Za-z\d])${LETTERS}`;
+  const RUN = new RegExp(String.raw`${CALL}|${JSON_TEXT}|((?:${WORD}(?= )(?:(?<![.,:;!?…])|(?<=[A-Z]:\\\S+)) )+${WORD}(?=$|[\s»”"')\]،؛]))|${LETTERS}`, "g");
+  const SIGNED = /^(?:[…/.@~*#$+\-−–]+[\w…]|[≈<>]\d|\d.*[A-Za-z])|[\w):.][/=+*#\\%↑↓←→]+$|\+\S$/;
   const kept = new Map();
-  const whole = (line) => line.replace(WHOLE, (piece, before, name, after, call, at) => {
+  const pieces = (line) => line.replace(WHOLE, (piece, before, name, after, call, at) => {
     if (name || piece[0] === "{") return `\u2068${piece}\u2069`;
     if (call) return `\u2066${piece}\u2069`;
     // "Ctrl+" with an Arabic word right after it: the two are one, read as the line is.
@@ -33,10 +38,21 @@ window.Way = (() => {
     const end = piece.match(/[.,:;!?…·]*$/)[0], word = piece.slice(0, piece.length - end.length);
     return SIGNED.test(word) && !/^\W*$/.test(word) ? `\u2066${word}\u2069${end}` : piece;
   });
+  const whole = (line) => {
+    let out = "", from = 0;
+    for (const { 1: run, index } of line.matchAll(RUN)) {
+      if (!run) continue;
+      const end = run.match(/[.,:;!?…]*$/)[0], words = run.slice(0, run.length - end.length);
+      if (!words.split(" ").some((word) => SIGNED.test(word))) continue;
+      out += `${pieces(line.slice(from, index))}\u2066${words}\u2069${end}`;
+      from = index + run.length;
+    }
+    return out + pieces(line.slice(from));
+  };
   function text(line) {
     if (typeof line !== "string" || !rtl() || !SCRIPT.test(line)) return line;
     // Where a line goes by its first letter (names do, see styles.css), one that begins with a Latin word is still Arabic.
-    if (!kept.has(line)) kept.set(line, (/^\P{L}*[^\P{L}\u0590-\u08ff\ufb1d-\ufeff]/u.test(line) ? "\u200f" : "") + whole(line));
+    if (!kept.has(line)) kept.set(line, whole(line).split("\n").map((one) => (SCRIPT.test(one) && /^\P{L}*[^\P{L}\u0590-\u08ff\ufb1d-\ufeff]/u.test(one) ? "\u200f" : "") + one).join("\n"));
     return kept.get(line);
   }
   return {

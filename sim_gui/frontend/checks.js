@@ -125,7 +125,7 @@ window.AnswerChecks = (function answerChecks() {
     function running() {
       const check = state.current?.check;
       if (!check || check.status !== "running" || state.current.status !== "idle") return "";
-      return `<span class="spinner"></span><span>${escape(t("checkRunning"))} · ${escape((check.commands || []).join(", "))}` +
+      return `<span class="spinner"></span><span>${escape(t("checkRunning"))} · ${escape(Way.apart((check.commands || []).join(", ")))}` +
         (check.fix ? ` · ${escape(t("checkAfterFixes").replace("{n}", check.fix))}` : "") +
         `</span><button data-action="check-skip">${escape(t("checkSkip"))}</button>`;
     }

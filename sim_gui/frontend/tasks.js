@@ -16,7 +16,7 @@ window.TasksPage = (function tasksPage() {
     const isOpen = () => !!$(".tasks-modal");
     const on = () => ({ queue: !!state.settings.task_queue, board: !!state.settings.task_board });
     const basename = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
-    const clock = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" }) : "");
+    const clock = (seconds) => (seconds ? Way.apart(new Date(seconds * 1000).toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" })) : "");
     const toolTitle = (name) => (t("tool_" + name) === "tool_" + name ? name : t("tool_" + name));
 
     /* The sidebar's link is there while either half is switched on. */
