@@ -17,7 +17,7 @@
   "toolResults": "of which tool results",
   "memory_instructions": "Project instructions (AGENTS.md)",
   "memory_notes": "Project notes",
-  "memory_notebook": "Notebook",
+  "memory_notebook": "Notes from memory",
   "estimate": "The engine's estimate, corrected by the server's answers. \"Count exactly\" uses the model server's tokenizer.",
   "exact": "Exact: counted by the model server's tokenizer (without the chat template's markup).",
   "noTokenizer": "The model server has no /tokenize, so this is the engine's estimate.",

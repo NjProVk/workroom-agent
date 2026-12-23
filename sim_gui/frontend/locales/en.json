@@ -1402,7 +1402,7 @@
   "stopThinkingHelp": "The model stops reasoning and goes on right away with what it has worked out. The turn keeps running.",
   "thinkingStopped": "Reasoning stopped: the model continues from what it had worked out.",
   "projectNotes": "Notes about the project in the AGENTS.md file",
-  "projectNotesHelp": "If the project has AGENTS.md (or Agent.md, CLAUDE.md), the agent reads it before it starts and adds to it as it works: how the project is laid out, how to build and test it, the task's context, tricks and pitfalls it found. Without one it creates AGENTS.md. The notebook stays for leads that hold across all projects.",
+  "projectNotesHelp": "If the project has AGENTS.md (or Agent.md, CLAUDE.md), the agent reads it before it starts and adds to it as it works: how the project is laid out, how to build and test it, the task's context, tricks and pitfalls it found. Without one it creates AGENTS.md. Memory stays for leads that hold across all projects.",
   "skillsTarget": "Install skills into",
   "skillsMore": "Advanced: where to install",
   "skillsTargetHelp": "The main folder suits most cases. The test one is handy for checking a skill before it goes into the main one. The agent sees the test folder or your own one only while it is chosen here. Changes apply from the next message.",
