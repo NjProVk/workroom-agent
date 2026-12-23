@@ -3574,7 +3574,6 @@
   "lockMeetsNothing": "teraz nie ma takich plików",
   "lockRemove": "Usuń",
   "lockEmpty": "Nic jeszcze nie jest zamknięte. Dodaj poniżej plik lub wzorzec albo kliknij prawym przyciskiem plik w panelu projektu.",
-  "lockAdd": "Zamknij",
   "lockAddPlaceholder": ".env, config/ lub *.pem",
   "lockWaitingGone": "Z pliku {file} zniknęły wiersze",
   "lockWaitingExcept": "{file} robi wyjątek",

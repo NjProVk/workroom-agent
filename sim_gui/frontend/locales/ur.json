@@ -3542,7 +3542,6 @@
   "lockMeetsNothing": "اس وقت ایسی کوئی فائل نہیں",
   "lockRemove": "ہٹائیں",
   "lockEmpty": "ابھی کچھ بند نہیں ہے۔ نیچے فائل یا پیٹرن شامل کریں، یا پروجیکٹ پینل میں فائل پر دائیں کلک کریں۔",
-  "lockAdd": "بند کریں",
   "lockAddPlaceholder": "‎.env، config/ یا ‎*.pem",
   "lockWaitingGone": "{file} سے سطریں غائب ہیں",
   "lockWaitingExcept": "{file} میں استثنا آ گیا ہے",

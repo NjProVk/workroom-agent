@@ -53,7 +53,7 @@
 .bounty-title { display: flex; align-items: center; gap: 12px; margin-block-end: 18px; }
 .bounty-title h3 { margin: 0; min-width: 0; font-size: calc(16px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .bounty-title h3:focus { outline: none; }
-.bounty-title .switch { flex: none; margin-inline-start: auto; }
+.bounty-on { flex: none; display: flex; align-items: center; gap: 9px; margin-inline-start: auto; font-size: calc(12px * var(--text-scale, 1)); cursor: pointer; }
 .bounty-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
 .bounty-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
 /* Side by side: label, field and help are in line with the neighbour's, so two fields are of one height

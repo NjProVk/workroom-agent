@@ -100,8 +100,9 @@ window.LocksPage = (function locksPage() {
     }
     /* Two pages in one: what is closed as a whole, and values hidden by name. */
     function tabs() {
-      const tab = (name, label, ic) => `<button type="button" role="tab" id="locks-tab-${name}" aria-controls="locks-panel" aria-selected="${view.tab === name}" tabindex="${view.tab === name ? 0 : -1}" class="${view.tab === name ? "active" : ""}" data-action="locks-tab" data-tab="${name}">${icon(ic)}<span>${escape(t(label))}</span></button>`;
-      return `<div class="locks-tabs" role="tablist" aria-label="${escape(t("locks"))}">${tab("locks", "lockTabFiles", "lock")}${tab("secrets", "lockTabSecrets", "key")}</div>` +
+      const tab = (name, label) => `<button type="button" role="tab" id="locks-tab-${name}" aria-controls="locks-panel" aria-selected="${view.tab === name}" tabindex="${view.tab === name ? 0 : -1}" data-action="locks-tab" data-tab="${name}">${escape(t(label))}</button>`;
+      return `<p class="settings-description">${escape(t("locksDescription"))}</p>` +
+        `<div class="bounty-tabs locks-tabs" role="tablist" aria-label="${escape(t("locks"))}">${tab("locks", "lockTabFiles")}${tab("secrets", "lockTabSecrets")}</div>` +
         `<div role="tabpanel" id="locks-panel" aria-labelledby="locks-tab-${view.tab}">${view.tab === "secrets" ? secrets.body() : body()}</div>`;
     }
     const open = () => view.tab === "secrets" ? secrets.load() : load();
@@ -137,7 +138,7 @@ window.LocksPage = (function locksPage() {
         toggle("enabled", t("lockEnable"), t("lockEnableHelp"), data ? data.enabled : state.settings.locks_enabled);
       if (view.error) return intro + `<div class="notice-block">${escape(view.error)}</div>`;
       if (!data) return intro + `<div class="settings-empty">${escape(t("loading"))}</div>`;
-      if (!data.enabled) return intro;
+      if (!data.enabled) return intro + `<div class="settings-empty">${escape(t("lockOffHelp"))}</div>`;
       if (!data.project) return intro + `<div class="settings-empty">${escape(t("lockNoProject"))}</div>`;
       return intro + rules(data) + waiting(data) + suggested(data) + checker() + home(data) + servers(data) + log() +
         heading("lockOthersTitle") + toggle("others", t("lockOthers"), t("lockOthersHelp"), data.others);
@@ -161,9 +162,12 @@ window.LocksPage = (function locksPage() {
           `<th title="${escape(t("lockProgramsHelp"))}">${escape(t("lockPrograms"))}</th><th title="${escape(t("lockHideHelp"))}">${escape(t("lockHide"))}</th><th></th></tr></thead><tbody>${data.rules.map(row).join("")}</tbody></table></div>` +
           `<p class="locks-note">${escape(t("lockProgramsHelp"))}</p>`
           : `<div class="settings-empty">${escape(t("lockEmpty"))}</div>`) +
-        `<form class="locks-add" data-locks-form="add"><input id="lock-new" value="${escape(view.adding)}" spellcheck="false" autocomplete="off" placeholder="${escape(t("lockAddPlaceholder"))}" aria-label="${escape(t("lockAdd"))}">` +
-        `<button class="btn" type="submit" data-action="lock-add">${icon("plus")}${escape(t("lockAdd"))}</button></form>`;
+        `<form class="locks-add" data-locks-form="add">${pickers("add")}<input id="lock-new" value="${escape(view.adding)}" spellcheck="false" autocomplete="off" placeholder="${escape(t("lockAddPlaceholder"))}" aria-label="${escape(t("lockClose"))}">` +
+        `<button class="btn" type="submit" data-action="lock-add">${icon("lock")}${escape(t("lockClose"))}</button></form>`;
     }
+    /* A file or a folder shown to the app instead of its path typed. */
+    const pickers = (use) => `<button class="btn" type="button" data-action="lock-pick" data-use="${use}">${icon("files")}${escape(t("hookFile"))}</button>` +
+      `<button class="btn" type="button" data-action="lock-pick" data-use="${use}" data-folder="1">${icon("folder")}${escape(t("lockPickFolder"))}</button>`;
     function waiting(data) {
       return data.waiting.map((entry) => {
         const lines = [...entry.gone, ...entry.excepted].map((line) => `<code>${escape(line)}</code>`).join(", ");
@@ -188,7 +192,7 @@ window.LocksPage = (function locksPage() {
         said = (!lock ? t("lockCheckOpen") : t(lock.source === "user" ? "lockCheckUser" : lock.source === "app" ? "lockCheckApp" : "lockCheckFile")
           .replace("{rule}", lock.rule).replace("{file}", lock.source)) + " " + t(answer.there ? "lockCheckReal" : "lockCheckNone").replace("{path}", answer.path);
       }
-      return heading("lockCheckPath") + `<form class="locks-add" data-locks-form="check"><input id="lock-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder="src/../.env" aria-label="${escape(t("lockCheckPath"))}">` +
+      return heading("lockCheckPath") + `<form class="locks-add" data-locks-form="check">${pickers("check")}<input id="lock-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder=".env" aria-label="${escape(t("lockCheckPath"))}">` +
         `<button class="btn" type="submit" data-action="lock-check">${escape(t("lockCheck"))}</button></form>` +
         `<p class="locks-note" role="status">${answer?.path !== undefined ? icon(answer.lock ? "lock" : "check") : ""}${escape(said || t("lockCheckHelp"))}</p>`;
     }
@@ -289,6 +293,15 @@ window.LocksPage = (function locksPage() {
       return true;
     }
 
+    async function check() {
+      try {
+        view.check = view.path.trim() ? await rpc("locks_check", { ...projectArgs(), path: view.path }) : null;
+      } catch (error) {
+        report(error);
+      }
+      draw();
+    }
+
     async function handle(action, data) {
       if (action.startsWith("secret-") && await secrets.handle(action, data)) return true;
       switch (action) {
@@ -297,6 +310,10 @@ window.LocksPage = (function locksPage() {
           secrets.leave();
           draw();
           open();
+          return true;
+        case "locks-secrets":
+          view.tab = "secrets";
+          host.openTab("locks");
           return true;
         case "locks-open":
           view.tab = "locks";
@@ -334,13 +351,19 @@ window.LocksPage = (function locksPage() {
           await change("locks_leave", { paths: view.data.suggestions });
           return true;
         case "lock-check":
-          try {
-            view.check = view.path.trim() ? await rpc("locks_check", { ...projectArgs(), path: view.path }) : null;
-          } catch (error) {
-            report(error);
-          }
-          draw();
+          await check();
           return true;
+        case "lock-pick": {
+          const ask = { ...projectArgs(), title: t(data.use === "check" ? "lockCheckPath" : "lockPickTitle") };
+          const picked = data.folder ? await rpc("workspace_folder", { ...ask, near: true }) : await rpc("project_file", ask);
+          const path = picked?.inside || picked?.path || picked;
+          if (!path) return true;
+          if (data.use === "check") {
+            view.path = path;
+            await check();
+          } else if (await change("locks_add", { paths: [path] })) toast(t("lockDone").replace("{name}", path));
+          return true;
+        }
         case "lock-host-add":
           if (view.host.trim() && await change("locks_home", { on: true, add: view.host })) {
             view.host = "";

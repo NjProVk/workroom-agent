@@ -151,8 +151,8 @@ window.ProgramsPage = (function programsPage() {
       const item = program(draft.id);
       return `<button class="bounty-back" data-action="bounty-back">${icon("arrow-left")}${escape(t("bountyAll"))}</button>` +
         `<div class="bounty-title"><span class="bounty-mark">${icon("target")}</span><h3 id="bounty-heading" tabindex="-1">${escape(item ? item.name : t("bountyNew"))}</h3>` +
-        `<input class="switch" type="checkbox" id="bounty-on" ${item ? `data-bounty-switch="${escape(item.id)}"` : 'data-bounty-field="enable"'}` +
-        `${(item ? item.enabled : draft.enable) ? " checked" : ""} aria-label="${escape(t("channelEnabled"))}"></div>` +
+        `<label class="bounty-on"><span>${escape(t("bountyOn"))}</span><input class="switch" type="checkbox" id="bounty-on" ${item ? `data-bounty-switch="${escape(item.id)}"` : 'data-bounty-field="enable"'}` +
+        `${(item ? item.enabled : draft.enable) ? " checked" : ""}></label></div>` +
         (item?.trouble ? `<p class="notice-block" role="alert">${escape(words("bountyTrouble", { reason: wrongWords(item.trouble) }))}</p>` : "") +
         `<div class="bounty-two">${line("name", t("channelName"), draft.name, 'dir="auto" maxlength="120"')}` +
         field("platform", t("bountyPlatform"), select("bounty-platform", 'data-bounty-field="platform"', [...Object.keys(PLATFORMS), "own", "contract"].map((key) => [key, platform(key)]), draft.platform)) + `</div>` +
@@ -244,7 +244,7 @@ window.ProgramsPage = (function programsPage() {
       return field("here", "", `<div class="bounty-machines" role="group" aria-label="${escape(t("bountyFrom"))}">` +
         box('data-bounty-field="here" id="bounty-here"', draft.here, t("bountyHere"), here.system, true) +
         rows.map((one) => box(`data-bounty-machine="${escape(one.name)}" data-id="${escape(one.id || "")}"`, chosen(one), one.name, one.system, one.online)).join("") + `</div>` +
-        (hasTab("devices") ? `<div class="channel-actions"><button class="btn" data-action="bounty-devices">${icon("plus")}${escape(t("bountyMachineAdd"))}</button></div>`
+        (hasTab("devices") ? `<div class="channel-actions bounty-machine-add"><button class="btn" data-action="bounty-devices">${icon("plus")}${escape(t("bountyMachineAdd"))}</button></div>`
           : `<div class="bounty-machine-add"><input id="bounty-machine" data-bounty-machine-name value="${escape(view.machine)}" maxlength="40" spellcheck="false" placeholder="${escape(t("bountyMachineName"))}" aria-label="${escape(t("bountyMachineName"))}">` +
             `<button class="btn" data-action="bounty-machine-add">${icon("plus")}${escape(t("bountyMachineAdd"))}</button></div>`), hasTab("devices") ? "" : t("bountyMachineHelp"));
     }

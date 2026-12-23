@@ -3526,7 +3526,6 @@
   "lockMeetsNothing": "지금은 해당 파일 없음",
   "lockRemove": "제거",
   "lockEmpty": "아직 닫힌 것이 없습니다. 아래에 파일이나 패턴을 추가하거나 프로젝트 패널에서 파일을 마우스 오른쪽 버튼으로 클릭하세요.",
-  "lockAdd": "닫기",
   "lockAddPlaceholder": ".env, config/ 또는 *.pem",
   "lockWaitingGone": "{file}에서 줄이 사라졌습니다",
   "lockWaitingExcept": "{file}에 예외가 생겼습니다",

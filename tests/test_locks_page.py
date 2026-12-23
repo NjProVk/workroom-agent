@@ -42,7 +42,7 @@ def settings(page):  # noqa: F811
 def test_the_page_is_empty_until_it_is_switched_on(page):  # noqa: F811
     settings(page)
     root = page.locator('#locks-root')
-    expect(root).to_contain_text('Облачная модель не увидит содержимое')
+    expect(root).to_contain_text('Облачная модель никогда не увидит содержимое')
     expect(root.locator('.locks-table')).to_have_count(0)
     page.locator('#locks-enabled').click()
     expect(root).to_contain_text('Закрыто в проекте atlas')

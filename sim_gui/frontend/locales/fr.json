@@ -3553,7 +3553,6 @@
   "lockMeetsNothing": "aucun fichier de ce type pour l’instant",
   "lockRemove": "Retirer",
   "lockEmpty": "Rien n’est encore fermé. Ajoutez un fichier ou un motif ci-dessous, ou faites un clic droit sur un fichier du panneau du projet.",
-  "lockAdd": "Fermer",
   "lockAddPlaceholder": ".env, config/ ou *.pem",
   "lockWaitingGone": "Des lignes ont disparu de {file}",
   "lockWaitingExcept": "{file} fait une exception",

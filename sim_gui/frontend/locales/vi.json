@@ -3526,7 +3526,6 @@
   "lockMeetsNothing": "hiện không có tệp nào như vậy",
   "lockRemove": "Bỏ",
   "lockEmpty": "Chưa có gì bị đóng. Hãy thêm tệp hoặc mẫu bên dưới, hoặc nhấp chuột phải vào tệp trong bảng dự án.",
-  "lockAdd": "Đóng",
   "lockAddPlaceholder": ".env, config/ hoặc *.pem",
   "lockWaitingGone": "Có dòng biến mất khỏi {file}",
   "lockWaitingExcept": "{file} đặt ngoại lệ",

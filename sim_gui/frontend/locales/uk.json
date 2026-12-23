@@ -3574,7 +3574,6 @@
   "lockMeetsNothing": "зараз таких файлів немає",
   "lockRemove": "Прибрати",
   "lockEmpty": "Поки нічого не закрито. Додайте файл або взірець нижче чи клацніть правою кнопкою файл на панелі проєкту.",
-  "lockAdd": "Закрити",
   "lockAddPlaceholder": ".env, config/ або *.pem",
   "lockWaitingGone": "З {file} зникли рядки",
   "lockWaitingExcept": "У {file} з’явився виняток",
