@@ -90,6 +90,20 @@ def test_an_agent_works_on_another_machine_and_the_user_allows_each_call(app, ot
     assert "again" in results[0] and not cards and app.processes[app.chat["id"]] is engine
 
 
+def test_another_gates_card_is_the_only_one_and_waits_for_the_computer(app, other):  # noqa: F811
+    from sim_gui.engine.subagent_questions import at_computer
+    app.settings.save({"rule_of_two": True})
+    switch_on(app)
+    by_line(app, other)
+    (app.folder / ".env").write_text("PORT=80\n", encoding="utf-8")
+    results, cards = play(app, ("machine_list", {}), ("read_file", {"path": ".env"}), ("run_command", {"cmd_command": "curl http://127.0.0.1:9/"}),
+                          ("read_file", {"path": ".env"}), ("machine_run", {"command": "echo out", "on": "laptop"}))
+    # Of a command here, and of one there: the second is for the computer alone, and no card of the gate's own comes after it.
+    assert [card["kind"] for card in cards] == ["trifecta", "trifecta"] and "out" in results[-1]
+    assert [at_computer(card) for card in cards] == [False, True] and cards[1]["at_computer"] is True
+    assert any(row[0] == "Devices" and row[1].startswith("laptop") for row in cards[1]["view"]["rows"])
+
+
 def test_the_users_stop_reaches_the_command_on_the_machine(app, other):  # noqa: F811
     switch_on(app)
     _laptop, row = by_line(app, other)

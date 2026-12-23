@@ -19,7 +19,7 @@ from PySide6.QtCore import QObject, Signal
 from .services import channels
 from .services.channels import Card, Context, Note, Reply
 from .services.secrets import forget_key, protect, unprotect
-from .engine.subagent_questions import AT_COMPUTER
+from .engine.subagent_questions import at_computer
 from .services.store import apply_event
 
 NAME = re.compile(r"[\w .,()'&+/-]{1,60}")
@@ -245,7 +245,7 @@ class ChannelHub(QObject):
             from sim_gui.task_queue import plan_text
             if plan_text(question):
                 lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
-        if question.get("kind") in AT_COMPUTER:
+        if at_computer(question):
             body = "\n".join([*(line for line in lines if line is not None), "", text("phoneAnswerAtComputer")]).strip()
             self.notify(event, f"{APP} · {session.get('title') or text('untitled')}", body, session, priority="high")
             return
@@ -352,13 +352,22 @@ class ChannelHub(QObject):
         if value is None:
             self.say(row, card.answer_hint)
             return
+        if self.at_computer(entry):
+            self.say(row, text("phoneAnswerAtComputer"))
+            return
         self.answer(entry, value, row["name"])
+
+    def at_computer(self, entry: dict) -> bool:
+        """No card with answers goes out for such a question; should there be one all the same, it answers nothing."""
+        return at_computer((self.bridge.sessions.get(entry["sid"]) or {}).get("question") or {})
 
     def answer_by_token(self, token: str, value) -> dict:
         """The generic webhook's answer, posted to the app's own webhook server."""
         entry = next((entry for entry in self.cards.values() if secrets.compare_digest(entry["card"].answer_token, str(token))), None)
         if entry is None or not self.bridge.question_open(entry["sid"], entry["qid"]):
             return {"ok": False, "error": "This question is closed or unknown"}
+        if self.at_computer(entry):
+            return {"ok": False, "error": self.settings.text("phoneAnswerAtComputer")}
         card, value = entry["card"], str(value if value is not None else "").strip()
         if value not in {choice for _label, choice in card.choices} and not (card.free_text and value):
             return {"ok": False, "error": "Not one of the answers: " + ", ".join(choice for _label, choice in card.choices)}

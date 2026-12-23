@@ -21,6 +21,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from .engine.process import AgentProcess
+from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
@@ -4373,7 +4374,8 @@ class Bridge(QObject):
 
     def approve_by_telegram(self, session, question):
         """An approval goes to the phone with two buttons. Only this card's buttons answer it,
-        only from the user's own chat, and only while the card is open."""
+        only from the user's own chat, and only while the card is open. One that is for the computer
+        goes without buttons: the phone only hears of it."""
         text = self.settings.text
         view = question.get("view") or {}
         lines = self.card_heading(session, question, "telegramApproval") + ["", str(view.get("title") or "").strip()]
@@ -4384,6 +4386,13 @@ class Bridge(QObject):
         from .task_queue import plan_text
         if plan_text(question):
             lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
+        if at_computer(question):
+            if not self.lock_desk.quiet(session, "Telegram"):
+                token, chat = self.settings.telegram_token(), self.settings.values["telegram_chat_id"]
+                message = "\n".join([*(line for line in lines if line is not None), "", text("phoneAnswerAtComputer")])
+                self.last_notified[session["id"]] = time.time()
+                self.telegram_task(lambda: notifications.send(token, chat, message))
+            return
         sid, qid, key = session["id"], question.get("id"), secrets.token_urlsafe(6)
         self.telegram_buttons[key] = {"sid": sid, "qid": qid, "choices": None, "message_id": None}
         markup = notifications.buttons([[(text("telegramApprove"), f"a:{key}:y"), (text("telegramDeny"), f"a:{key}:n")]])
@@ -4438,16 +4447,18 @@ class Bridge(QObject):
         entry = self.telegram_buttons.get(key)
         token, callback = self.settings.telegram_token(), event.get("callback_id")
         value = label = None
+        refusal = "telegramAnswerClosed"  # an old button, or its card was answered in the app
         if entry is not None and self.question_open(entry["sid"], entry["qid"]):
             question = self.sessions[entry["sid"]].get("question") or {}
-            if kind == "q" and entry["choices"] and question.get("kind") == "text" and choice.isdigit() \
+            if at_computer(question):
+                refusal = "phoneAnswerAtComputer"
+            elif kind == "q" and entry["choices"] and question.get("kind") == "text" and choice.isdigit() \
                     and int(choice) < len(entry["choices"]):
                 value = label = entry["choices"][int(choice)]
             elif kind == "a" and entry["choices"] is None and question.get("kind") != "text" and choice in {"y", "n"}:
                 value, label = choice, text("telegramApproved" if choice == "y" else "telegramDenied")
         if value is None:
-            # An old button, or its card was answered in the app: it is never applied.
-            self.telegram_task(lambda: notifications.answer_button(token, callback, text("telegramAnswerClosed")))
+            self.telegram_task(lambda: notifications.answer_button(token, callback, text(refusal)))
             if entry is not None and not self.question_open(entry["sid"], entry["qid"]):
                 self.forget_telegram_question(entry["qid"])
             return

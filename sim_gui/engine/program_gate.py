@@ -233,7 +233,7 @@ class ProgramGate:
         if not decision:
             return self.stop(call, decision, "The user declined this command.")
         if machines and getattr(self.worker, "device_gate", None) is not None:
-            self.worker.device_gate.agree(call)  # given earlier too: for the same command on the same machine
+            self.worker.device_gate.agree()  # given earlier too: for the same command on the same machine
         return {"behavior": "allow", "reason": "The user allowed it on the program's card."}
 
     @staticmethod
@@ -274,7 +274,8 @@ class ProgramGate:
         if work.get("run"):
             block, number = str(work.get("block") or ""), int(work.get("round") or 1)
             lines.append(f"{t('program.scheme')}: {work.get('scheme')}: " + (t("program.round", block=block, number=number) if number > 1 else block))
-        if answer.get("machine") and call not in getattr(getattr(self.worker, "device_gate", None), "calls", ()):  # else they stand on it already
+        gate = getattr(self.worker, "device_gate", None)
+        if answer.get("machine") and not (gate is not None and gate.knows()):  # else they stand on it already
             lines.append(f"{t('program.machine')}: {answer['machine']}")
         if targets:
             lines.append(f"{t('program.targets')}: " + ", ".join(

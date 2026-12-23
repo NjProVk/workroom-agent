@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from agent_sim.core import tool_meta
 from agent_sim.core.hooks import dispatch, isolated_hooks
 from agent_sim.core.permissions import PermissionContext, isolated_permissions
+from agent_sim.core.tool_control import ToolCallControl, _current_tool_call
 from agent_sim.ui.prompt_bridge import prompt_handler
 from sim_gui.engine import device_tools, rule_of_two
 from sim_gui.engine.device_tools import DeviceGate, DeviceKeys
@@ -41,6 +42,19 @@ def rows():
             row(AWAY, "laptop", kind="device", state="away", address="192.168.1.32")]
 
 
+class Running:
+    """A call at work, as the engine has it."""
+
+    def __init__(self, number, name=""):
+        self.call = ToolCallControl(number, name, None)
+
+    def __enter__(self):
+        self.token = _current_tool_call.set(self.call)
+
+    def __exit__(self, *_):
+        _current_tool_call.reset(self.token)
+
+
 class Worker:
     """The chat's worker: the app answers with these machines, the user with these words. A card goes through the gate as in
     worker.question."""
@@ -49,7 +63,7 @@ class Worker:
         self.project, self.runtime, self.answers = project, Path(project) / "data" / "runtime" / "chat1", list(answers)
         self.attended, self.options, self.secrets, self.locks = True, {}, None, None
         self.told = {"machines": rows(), "requests": [], "window_until": 0, "port": 47900}
-        self.asked, self.sent, self.added, self.call = [], [], {"machine": {"name": "web9", "labels": ["web"], "system": "Debian 13"}}, "call-1"
+        self.asked, self.sent, self.added = [], [], {"machine": {"name": "web9", "labels": ["web"], "system": "Debian 13"}}
 
     def request(self, kind, payload, timeout=60):
         assert kind == "device_rows"
@@ -63,11 +77,12 @@ class Worker:
         from agent_sim.core.confirmation import QUESTION_EXTRA
         if kind == "text":
             return "Use the staging one"
-        message, more = self.device_gate.named(kind, self.call, str(message))
+        message, more = self.device_gate.named(kind, str(message))
         answer = self.answers.pop(0) if self.answers else "n"
         self.asked.append(SimpleNamespace(kind=kind, message=message, extra={**(QUESTION_EXTRA.get() or {}), **more, **(extra or {})}, options=message.rsplit("\n\n", 1)[-1]))
+        self.asked[-1].here = self.device_gate.knows()
         if answer in {"y", "a", True}:
-            self.device_gate.agree(self.call)
+            self.device_gate.agree()
         return answer
 
 
@@ -98,8 +113,7 @@ def chat(tmp_path):
 
 def call(worker, tool, result=None, identifier="call-1", **args):
     """(the arguments the tool runs with, or None; the refusal's words, or what the model reads)."""
-    worker.call = identifier
-    with isolated_hooks(worker.hooks), isolated_permissions(worker.context), prompt_handler(worker.question):
+    with Running(identifier, tool), isolated_hooks(worker.hooks), isolated_permissions(worker.context), prompt_handler(worker.question):
         decided = dispatch("pre_tool_use", {"name": tool, "args": args, "tool_call_id": identifier})
         if decided.get("behavior") == "deny":
             return None, decided["reason"]
@@ -255,7 +269,6 @@ def test_labels_ask_too(chat):
 def test_a_rule_of_the_users_that_forbids_it_shows_no_card(chat):
     worker = chat("y")
     worker.context.deny_rules.append("machine_run")
-    worker.call = "call-1"
     with isolated_hooks(worker.hooks), isolated_permissions(worker.context), prompt_handler(worker.question):
         assert dispatch("pre_tool_use", {"name": "machine_run", "args": {"command": "ls", "on": "web1"}, "tool_call_id": "call-1"}).get("behavior") != "allow"
     assert not worker.asked
@@ -300,6 +313,41 @@ def test_a_yes_on_another_gates_card_is_enough_and_the_card_names_the_machines(c
     assert worker.asked[0].message.split("\n")[:3] == ["Let it out?", "Devices: web1 (Ubuntu 24.04), web2 (Ubuntu 24.04)", "Where to: example.com"]
     assert call(worker, "machine_run", identifier="call-2", command="nmap example.com", on="label:web")[1] == "The user stopped it."
     assert len(worker.asked) == 2
+
+
+def test_the_other_gates_card_is_for_the_computer_too(chat):
+    """Its yes is the call's only one: the worker marks it, and nothing from afar answers it (test_device_answers.py)."""
+    worker = chat("y", "y", between=[Asks], mode=FULL)
+    call(worker, "machine_run", command="nmap example.com", on="web1")
+    with Running("call-1", "run_command"):
+        Asks(worker).pre_tool_use({"name": "run_command", "args": {"cmd_command": "nmap example.com"}, "tool_call_id": "call-1"})
+    assert [card.here for card in worker.asked] == [True, False]
+
+
+def test_a_refused_call_leaves_nothing_for_the_next(chat):
+    """Some servers number the calls of every reply anew, and a refused call never comes to its end."""
+    worker = chat("n", "n")
+    assert call(worker, "machine_write", on=["web1"], path="/etc/motd", content="hello")[0] is None
+    with Running("call-1", "run_command"):
+        worker.question("tool_confirm", "Run this command?\nCommand: del build\n\ny — run once · n — refuse")
+    assert worker.asked[-1].message.startswith("Run this command?\nCommand: del build\n") and "change_lines" not in worker.asked[-1].extra
+
+
+def test_calls_side_by_side_are_told_apart_though_they_have_one_number(chat):
+    """A subagent works at the same time: a yes for one call is not the other's."""
+    worker = chat("y", "n", mode=FULL)
+    gate, one, other = worker.gate, Running("call-1", "machine_run"), Running("call-1", "machine_run")
+    with isolated_permissions(worker.context), prompt_handler(worker.question):
+        with other:
+            reboot = gate.exact({"name": "machine_run", "args": {"command": "reboot", "on": "desk"}, "tool_call_id": "call-1"})["updated_input"]
+        with one:
+            uptime = gate.exact({"name": "machine_run", "args": {"command": "uptime", "on": "web1"}, "tool_call_id": "call-1"})["updated_input"]
+            assert worker.question("program", "Let it out?\n\ny — run once · n — refuse") == "y"
+        with other:
+            assert gate.ask({"name": "machine_run", "args": reboot, "tool_call_id": "call-1"})["behavior"] == "deny"
+        with one:
+            assert gate.ask({"name": "machine_run", "args": uptime, "tool_call_id": "call-1"})["behavior"] == "allow"
+    assert [card.kind for card in worker.asked] == ["program", "machine"] and "Devices: desk (Windows 11)" in worker.asked[1].message
 
 
 def test_the_programs_card_is_the_only_one(tmp_path, chat):

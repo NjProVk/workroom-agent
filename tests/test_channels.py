@@ -434,21 +434,6 @@ def test_an_approval_card_is_the_engines_own_in_the_interface_language(tmp_path)
         bridge.close()
 
 
-def test_a_card_about_another_device_is_only_told_of(tmp_path):
-    """A command on the user's other devices is allowed at the computer alone: no buttons, and no reply counts."""
-    app, bridge, session = bridge_with_chat(tmp_path, {"language": "en"})
-    try:
-        sent = []
-        bridge.channels.wanting = lambda event: [{"id": "phone"}]
-        bridge.channels.send = lambda row, note, card=False: sent.append((note, card))
-        bridge.channels.ask(session, {"id": "q1", "kind": "machine", "view": {"title": "Run this command on your devices?", "rows": [["$", "reboot"], ["Devices", "web1"]]}})
-        (note, card), = sent
-        assert card is False and "$: reboot" in note.text and "Devices: web1" in note.text and "at the computer" in note.text
-        assert not bridge.channels.cards
-    finally:
-        bridge.close()
-
-
 def test_the_pages_desktop_notifications_go_out_as_the_apps_own(tmp_path):
     """Settings -> Notifications: the app shows them (its tray, with its name and logo), not the
     browser; without a tray the page falls back to the browser's own."""

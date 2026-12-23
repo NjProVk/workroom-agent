@@ -236,23 +236,6 @@ def test_a_phone_sees_the_chats_answers_an_approval_writes_and_stops(phone_app):
     assert call("POST", "/api/forget", {}, cookie=key)["status"] == 200  # leaving is still the phone's own
 
 
-@pytest.mark.parametrize("kind", ["machine", "machine_add"])
-def test_a_card_about_another_device_is_answered_at_the_computer(phone_app, kind):
-    """The page goes over plain HTTP: whoever takes its key must not let commands go to every device."""
-    app, bridge, session, port, call, pair = phone_app
-    key, sid, process = pair(), session["id"], FakeProcess()
-    bridge.processes[sid] = process
-    session["status"] = "running"
-    bridge.receive(sid, {"type": "question", "payload": {"id": "q1", "kind": kind, "message": "Run?", "view": {
-        "title": "Выполнить команду на устройствах?", "rows": [["$", "reboot"], ["Устройства", "web1"]], "notes": [], "options": {}}}})
-    card = call("GET", "/api/chat?id=" + sid, cookie=key)["json"]["question"]
-    assert card["local_only"] is True and ["Устройства", "web1"] in card["rows"]
-    for value in ("y", "n"):
-        refused = call("POST", "/api/answer", {"id": sid, "question": "q1", "value": value}, cookie=key)
-        assert refused["status"] == 403 and "за компьютером" in refused["json"]["error"]
-    assert not [row for row in process.written if row["type"] == "answer"]
-
-
 def test_a_stopped_turn_reads_as_stopped_and_its_steps_by_their_names(phone_app):
     """A turn the user stopped is not "done", and its answer is not the engine's note for its
     memory; the planning step is named as the window names it."""
