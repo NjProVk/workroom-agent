@@ -3,11 +3,8 @@
 window.Personal = (function personal() {
   "use strict";
   const ACTIONS = ["prompt", "task", "url", "folder", "settings", "chat"];
-  const SETTINGS_TABS = ["general", "appearance", "notifications", "tray", "icons", "profiles", "shortcuts", "provider", "generation",
-    "agent", "prompts", "subagents", "external", "permissions", "schedules", "mcp", "builtins", "hooks", "browser", "skills",
-    "extensions", "about"];
   return { create(host) {
-    const { state, rpc, t, escape, icon, renderSettings, toast } = host;
+    const { state, rpc, t, escape, icon, renderSettings, toast, pages } = host;
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const option = (value, label, chosen) => `<option value="${escape(value)}" ${String(value) === String(chosen) ? "selected" : ""}>${escape(label)}</option>`;
 
@@ -19,9 +16,11 @@ window.Personal = (function personal() {
         case "prompt":
           return `<textarea ${at} rows="2" placeholder="${escape(t("trayPromptPlaceholder"))}">${escape(row.value || "")}</textarea>`;
         case "task":
+          if (!(state.settingsDraft.schedules || []).length)
+            return `<div class="settings-empty tray-no-tasks"><span>${escape(t("trayNoTasksYet"))}</span><button class="btn" data-action="settings-tab" data-tab="schedules">${icon("clock")}${escape(t("schedules"))}</button></div>`;
           return `<select ${at}>${option("", "—", row.value)}${(state.settingsDraft.schedules || []).map((task) => option(task.id, task.name, row.value)).join("")}</select>`;
         case "settings":
-          return `<select ${at}>${SETTINGS_TABS.map((tab) => option(tab, t(tab), row.value || "general")).join("")}</select>`;
+          return `<select ${at}>${pages().map((tab) => option(tab, t(tab), row.value || "general")).join("")}</select>`;
         case "chat":
           return `<select ${at}>${option("", "—", row.value)}${state.sessions.filter((session) => !session.archived).map((session) => option(session.id, session.title || t("untitled"), row.value)).join("")}</select>`;
         case "folder":
@@ -42,7 +41,7 @@ window.Personal = (function personal() {
         toggle("tray_close_to_tray", "trayKeepRunning", "trayKeepRunningHelp") +
         toggle("tray_notifications", "trayNotifications", "trayNotificationsHelp") +
         `<h4 class="settings-subheading">${icon("list")}${escape(t("trayItems"))}</h4><p class="settings-description">${escape(t("trayItemsHelp"))}</p>` +
-        `<div class="tray-items">${rows || `<div class="notice-block">${escape(t("trayItemsEmpty"))}</div>`}</div>` +
+        `<div class="tray-items">${rows || `<div class="settings-empty">${escape(t("trayItemsEmpty"))}</div>`}</div>` +
         `<button class="btn" data-action="tray-add">${icon("plus")}${escape(t("trayAdd"))}</button>`;
     }
 
@@ -52,10 +51,8 @@ window.Personal = (function personal() {
       const own = draft.custom_icons || {};
       const preview = (svg, name) => (svg ? Icons.own(svg) : Icons.builtin(name));
       const cells = Icons.names().map((name) =>
-        `<div class="icon-cell${own[name] ? " own" : ""}"><span class="icon-preview">${preview(own[name], name)}</span><code>${escape(name)}</code>` +
-        `<span class="icon-buttons"><button class="icon-button small" data-action="icon-upload" data-name="${escape(name)}" title="${escape(t("iconUpload"))}" aria-label="${escape(t("iconUpload"))}: ${escape(name)}">${icon("import")}</button>` +
-        (own[name] ? `<button class="icon-button small" data-action="icon-reset" data-name="${escape(name)}" title="${escape(t("iconReset"))}" aria-label="${escape(t("iconReset"))}: ${escape(name)}">${icon("restore")}</button>` : "") +
-        `</span></div>`).join("");
+        `<div class="icon-cell${own[name] ? " own" : ""}"><button data-action="icon-upload" data-name="${escape(name)}" title="${escape(t("iconUpload"))}" aria-label="${escape(t("iconUpload"))}: ${escape(name)}"><span class="icon-preview">${preview(own[name], name)}</span><code>${escape(name)}</code></button>` +
+        (own[name] ? `<button class="icon-button small" data-action="icon-reset" data-name="${escape(name)}" title="${escape(t("iconReset"))}" aria-label="${escape(t("iconReset"))}: ${escape(name)}">${icon("restore")}</button>` : "") + `</div>`).join("");
       return `<p class="settings-description">${escape(t("iconsDescription"))}</p>` +
         `<section class="logo-row"><span class="logo-preview">${draft.app_logo ? Icons.own(draft.app_logo) : '<img class="brand-logo" src="brand/mark.svg" alt="" draggable="false">'}</span>` +
         `<div><strong>${escape(t("appLogo"))}</strong><small>${escape(t("appLogoHelp"))}</small></div>` +

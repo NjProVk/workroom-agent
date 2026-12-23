@@ -695,7 +695,6 @@
   "importing": "正在导入…",
   "shortcutHelp": "桌面和开始菜单的快捷方式只打开应用窗口，不显示控制台。start.bat 也可以，但会短暂闪出窗口。",
   "shortcutNeedsModifier": "请使用含 Ctrl、Alt 或 Win 的组合键",
-  "shortcutTaken": "此组合键已被使用",
   "shortcutsPageHelp": "点击一个字段，然后按下新的组合键。需要包含 Ctrl 或 Alt（F1–F12 可单独使用）；发送只能用 Enter，可单独按，也可加 Ctrl、Shift 或 Alt。",
   "shortcutSendEnter": "发送只能用 Enter，可单独按，也可加 Ctrl、Shift 或 Alt",
   "toolRead": "读取",

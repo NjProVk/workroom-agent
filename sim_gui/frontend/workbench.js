@@ -163,7 +163,7 @@ window.Workbench = (function workbench() {
         toggle("profiles_switcher", "profilesSwitcher", "profilesSwitcherHelp") +
         `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
         `<input id="profile-new-name" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
-        `<small>${escape(t("profileSaveHelp"))}</small></div>` +
+        `<small class="field-error" id="profile-name-error" role="alert" hidden></small><small>${escape(t("profileSaveHelp"))}</small></div>` +
         `<div class="profile-list">${rows || `<div class="settings-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
         `<h4 class="settings-subheading">${icon("export")}${escape(t("settingsMoveTitle"))}</h4><p class="settings-description">${escape(t("settingsMoveHelp"))}</p>` +
         `<div class="setup-row"><button class="btn" data-action="settings-export">${icon("export")}${escape(t("settingsExport"))}</button>` +
@@ -236,6 +236,11 @@ window.Workbench = (function workbench() {
         }
         case "profile-save": {
           const name = $("#profile-new-name")?.value.trim();
+          const missing = $("#profile-name-error");
+          if (missing) {
+            missing.hidden = !!name;
+            missing.textContent = name ? "" : t("profileNameNeeded");
+          }
           if (!name) {
             $("#profile-new-name")?.focus();
             return true;

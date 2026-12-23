@@ -2990,6 +2990,10 @@ body.settings-resizing {
 .anim-row:has(+ :not(.anim-row, [hidden], template)) {
   margin-bottom: 16px;
 }
+/* Rows shown by the switch above them go on with it. */
+.setting-toggle:has(+ [data-needs] > .setting-toggle:first-child) {
+  margin-bottom: 0;
+}
 .setting-toggle strong {
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 500;
@@ -5582,11 +5586,62 @@ td.pp-pick {
 .rule-row .icon-button {
   margin-left: auto;
 }
+.shortcut-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto calc(180px * var(--text-scale, 1));
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shortcut-field label {
+  margin: 0;
+}
 .shortcut-field input {
+  grid-column: 3;
   cursor: pointer;
 }
+.shortcut-field small {
+  grid-column: 1 / -1;
+  text-align: end;
+}
 .shortcut-field + .btn {
-  margin-top: 4px;
+  margin-top: 16px;
+}
+.setting-field small.field-error {
+  color: var(--danger);
+}
+.setting-field small[hidden] {
+  display: none;
+}
+/* What few need, folded at the end of a page. */
+.settings-more {
+  margin-top: 18px;
+}
+.settings-more > summary {
+  width: fit-content;
+  min-height: 24px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+  cursor: pointer;
+}
+.settings-more > .settings-description {
+  margin: 8px 0 16px;
+}
+#telegram-found:empty,
+#notify-result:empty {
+  display: none;
+}
+#telegram-found .btn {
+  margin-block: 2px;
+}
+.tray-no-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 /* The row that folds an open list stays at the top of the view while the list goes by, so a long
@@ -7330,6 +7385,14 @@ mark,
   color: var(--ink);
   font-size: calc(11.5px * var(--text-scale, 1));
 }
+.settings-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* The ring is the whole box's: a second one inside it would be cut at its sides. */
+.settings-search input:focus {
+  box-shadow: none;
+}
 #settings-nav-tabs {
   display: flex;
   flex-direction: column;
@@ -8123,14 +8186,26 @@ mark,
   gap: 8px;
 }
 .icon-cell {
+  position: relative;
+}
+.icon-cell > [data-action="icon-upload"] {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  padding: 10px 6px 6px;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 6px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.icon-cell.own {
+.icon-cell > [data-action="icon-upload"]:hover {
+  background: var(--hover);
+}
+.icon-cell > [data-action="icon-reset"] {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+}
+.icon-cell.own > [data-action="icon-upload"] {
   border-color: var(--accent);
 }
 .icon-cell code {
@@ -8144,10 +8219,6 @@ mark,
 .icon-preview svg {
   width: 22px;
   height: 22px;
-}
-.icon-buttons {
-  display: flex;
-  gap: 2px;
 }
 /* An icon of the user's: sized like the others, its own colours kept. */
 svg.custom-icon {
@@ -9589,14 +9660,17 @@ button.armed {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
-.stats-card h4 {
+#settings-main .stats-card h4 {
   margin: 0;
   font-size: calc(13.5px * var(--text-scale, 1));
 }
 .stats-chart {
-  width: 100%;
-  height: auto;
   display: block;
+  direction: ltr;
+  width: calc(100% - 46px * var(--text-scale, 1));
+  height: 190px;
+  margin-inline: calc(42px * var(--text-scale, 1)) 4px;
+  overflow: visible;
   font-variant-numeric: tabular-nums;
 }
 .stats-chart .grid {
@@ -9608,7 +9682,7 @@ button.armed {
 }
 .stats-chart text {
   fill: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   font-family: var(--font-ui);
 }
 .stats-chart .bar-a {
@@ -10081,6 +10155,15 @@ a.path-link:hover {
   align-items: center;
   gap: 6px;
   font-size: calc(12px * var(--text-scale, 1));
+}
+.channel-checks .channel-check {
+  display: inline-flex;
+  min-height: 24px;
+  margin: 0;
+  font-weight: 400;
+}
+.channel-checks .channel-check input {
+  margin: 0;
 }
 /* A form's own switch (on, background only, notify…): its text, and the switch at the row's end. */
 .channel-flag {

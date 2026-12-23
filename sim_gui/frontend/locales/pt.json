@@ -705,7 +705,6 @@
   "importing": "Importando…",
   "shortcutHelp": "O atalho na área de trabalho e no menu Iniciar abre o aplicativo sem console. O start.bat também, mas sua janela aparece por um instante.",
   "shortcutNeedsModifier": "Use uma combinação com Ctrl, Alt ou Win",
-  "shortcutTaken": "Essa combinação já está em uso",
   "shortcutsPageHelp": "Clique em um campo e pressione a nova combinação. Ela precisa de Ctrl ou Alt (F1–F12 funcionam sozinhas); para enviar, só serve Enter, sozinho ou com Ctrl, Shift ou Alt.",
   "shortcutSendEnter": "Para enviar, só serve Enter, sozinho ou com Ctrl, Shift ou Alt",
   "toolRead": "leitura",

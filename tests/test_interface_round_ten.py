@@ -76,10 +76,20 @@ def test_the_send_key_is_enter_and_the_key_page_reads_like_the_others(page):  # 
     send = page.locator('[data-shortcut="send"]')
     send.click()
     page.keyboard.press('s')
-    expect(page.locator('.toast.error')).to_contain_text('только Enter')
+    expect(page.locator('#shortcut-error-send')).to_contain_text('только Enter')
     expect(send).to_have_value('Enter')
     page.keyboard.press('Control+Enter')
     expect(send).to_have_value('Ctrl+Enter')
+    expect(page.locator('#shortcut-error-send')).to_be_hidden()
+    # Keys another action has are refused under the field; one key goes back to its own by itself.
+    search = page.locator('[data-shortcut="search"]')
+    search.click()
+    page.keyboard.press('Control+n')
+    expect(page.locator('#shortcut-error-search')).to_have_text('Занято: «Новая сессия». Нажми другое сочетание.')
+    expect(search).to_have_value('Ctrl+K')
+    page.locator('[data-action="shortcut-default"][data-key="send"]').click()
+    expect(send).to_have_value('Enter')
+    expect(page.locator('[data-action="shortcut-default"][data-key="send"]')).to_be_hidden()
     # Keys as they read, not their codes.
     expect(page.locator('[data-shortcut="settings"]')).to_have_value('Ctrl+,')
     expect(page.locator('[data-shortcut="message-previous"]')).to_have_value('Alt+↑')
@@ -256,11 +266,16 @@ def test_esc_in_the_first_start_keeps_what_was_chosen():
 def test_settings_say_which_pages_act_at_once_and_their_search_fits(page):  # noqa: F811
     page.locator('[data-action="settings"]').click()
     footer = page.locator('.settings-modal .settings-footer > span')
-    expect(footer).to_contain_text('следующего хода')
+    expect(footer).to_have_text('')  # nothing on General waits for a message
     page.locator('[data-action="settings-tab"][data-tab="webhooks"]').click()
-    expect(footer).to_contain_text('действуют сразу')
+    expect(footer).to_contain_text('сохраняется сразу. Поля и переключатели')
+    page.locator('[data-action="settings-tab"][data-tab="locks"]').click()
+    expect(footer).to_have_text('Здесь всё сохраняется сразу.')
+    page.locator('[data-action="settings-tab"][data-tab="agent"]').click()
+    expect(footer).to_contain_text('следующего сообщения')
+    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    expect(footer).to_have_text('')  # its switches wait for Save like any other
     page.locator('[data-action="settings-tab"][data-tab="general"]').click()
-    expect(footer).to_contain_text('следующего хода')
     # The search field's hint is read whole, not cut in the middle of a word.
     fits = page.evaluate("""() => { const input = document.querySelector('#settings-search');
       const style = getComputedStyle(input), ruler = document.createElement('canvas').getContext('2d');

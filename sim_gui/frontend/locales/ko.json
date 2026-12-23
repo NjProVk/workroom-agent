@@ -695,7 +695,6 @@
   "importing": "가져오는 중…",
   "shortcutHelp": "바탕 화면과 시작 메뉴의 바로 가기는 콘솔 없이 앱 창만 엽니다. start.bat도 가능하지만 자체 창이 잠시 나타납니다.",
   "shortcutNeedsModifier": "Ctrl, Alt 또는 Win이 포함된 조합을 사용하세요",
-  "shortcutTaken": "이미 사용 중인 조합입니다",
   "shortcutsPageHelp": "필드를 클릭한 뒤 새 키 조합을 누르세요. Ctrl 또는 Alt가 필요합니다(F1–F12는 단독 가능). 보내기에는 Enter만 쓸 수 있으며 단독으로 또는 Ctrl, Shift, Alt와 함께 누릅니다.",
   "shortcutSendEnter": "보내기에는 Enter만 쓸 수 있습니다. 단독으로 또는 Ctrl, Shift, Alt와 함께 누르세요",
   "toolRead": "읽기",

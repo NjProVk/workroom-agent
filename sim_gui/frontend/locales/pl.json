@@ -710,7 +710,6 @@
   "importing": "Importowanie…",
   "shortcutHelp": "Skrót na pulpicie i w menu Start otwiera tylko okno aplikacji bez konsoli. start.bat też to robi, ale na moment pokazuje własne okno.",
   "shortcutNeedsModifier": "Użyj kombinacji z Ctrl, Alt lub Win",
-  "shortcutTaken": "Ta kombinacja jest już zajęta",
   "shortcutsPageHelp": "Kliknij pole i naciśnij nową kombinację. Potrzebny jest Ctrl lub Alt (F1–F12 działają same); do wysyłania pasuje tylko Enter — sam lub z Ctrl, Shift albo Alt.",
   "shortcutSendEnter": "Do wysyłania pasuje tylko Enter — sam lub z Ctrl, Shift albo Alt",
   "toolRead": "odczyt",

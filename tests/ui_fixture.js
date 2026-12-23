@@ -1034,7 +1034,10 @@
           result = "# Workroom Agent extensions";
           break;
         case "notify_test":
-          result = args.chat_id ? { ok: true } : { ok: false, error: "Notifications are not set up" };
+          result = args.chat_id ? { ok: true } : { ok: false, code: "notifyNotSet", error: "Notifications are not set up" };
+          break;
+        case "telegram_find":
+          result = window.__fixture.telegramFound || { ok: false, code: "telegramFindNone", error: "Nobody has written to this bot yet." };
           break;
         case "terminal_open":
           result = window.__fixture.terminal || { cwd: "F:/work/atlas", family: "powershell", running: null, alive: true, entries: [] };

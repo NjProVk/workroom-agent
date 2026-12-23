@@ -705,7 +705,6 @@
   "importing": "Importando…",
   "shortcutHelp": "El acceso directo del escritorio y del menú Inicio abre la aplicación sin consola. start.bat hace lo mismo, pero su ventana aparece un instante.",
   "shortcutNeedsModifier": "Usa una combinación con Ctrl, Alt o Win",
-  "shortcutTaken": "Esta combinación ya está en uso",
   "shortcutsPageHelp": "Haz clic en un campo y pulsa la nueva combinación. Necesita Ctrl o Alt (F1–F12 funcionan solas); para enviar solo sirve Enter, solo o con Ctrl, Shift o Alt.",
   "shortcutSendEnter": "Para enviar solo sirve Enter, solo o con Ctrl, Shift o Alt",
   "toolRead": "lectura",
