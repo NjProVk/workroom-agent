@@ -13,12 +13,12 @@ webhook commits and pushes, runs `python scraper.py --once`, and the phone gets 
 
 ## Settings → Webhooks
 
-- **Webhook server on**, **Listen on** (`127.0.0.1` for this computer only, `0.0.0.0` for others —
-  put it behind HTTPS, for example a reverse proxy), **Port** (8787), **Public address** (how others
+- **Receive webhooks**, **Who can reach it** (this computer only, every network this computer is in, or
+  another address; for others put it behind HTTPS, for example a reverse proxy), **Port** (8787), **Public address** (how others
   reach it; used in the addresses shown and in answer links).
 - Each webhook: a **name**, the **folder** to work in, its **instructions** (a system prompt for
   what to do with what arrives), the **permission mode** (accept edits, full access, ask before
-  changes, plan only), a **model** (the app's by default), and what happens **when the agent is
+  changes, view only), a **model** (the app's by default), and what happens **when the agent is
   done**: Git (nothing, commit, commit and push), a command to run, tell the channels, stop the engine.
 - A webhook's **token** is shown once, when it is made, with a ready `curl` line. The app keeps only
   an encrypted copy; lost it? Edit the webhook and make a new one.

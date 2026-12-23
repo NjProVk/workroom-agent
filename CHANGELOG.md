@@ -108,6 +108,21 @@ All notable changes to Workroom Agent are listed here. The format follows
   It may be asked by itself within ceilings per chat, day and month; they hold for the paid models the
   agent calls (`call_model`) too. The agent can ask with `ask_stronger_model`, the user from the chat's
   menu; what other models cost is in the chat's cost and in the statistics.
+- Hooks are put together from lists: when, for which tools (the agent's own and those of the connected MCP
+  servers, with a search, or any tool) and what to run, with examples to start from. “Try” runs the command
+  once on a sample call and shows its answer and what the agent would hear.
+- Permission rules are put together from fields too: what to do, which tool, which commands or files. A rule
+  can be changed, not only removed, and written as text as before. The rules of MCP servers show every rule
+  there is, those of servers long gone too.
+- The model is chosen from the server's own list, with a search, wherever a model is asked for: Connection,
+  Other models, webhooks. “Test connection” tries what is typed, saves nothing, and says next to the button
+  what is wrong.
+- Settings → Voice: the usual address of a program fills itself in, the language is chosen from a list, and
+  “Try the microphone” and “Listen to the voice” check everything before it is saved.
+- One switch gives the agent a browser (Settings → Browser). “Find my ID” finds the Telegram chat a message
+  was sent from. “Copy details for a bug report” is on the About page.
+- The first screen, the tab above the chat and the corner of the sidebar say whether the model works on the
+  user's own computer or in a cloud.
 - The README says how to check a release file's build provenance (`gh attestation verify`).
 
 ### Changed
@@ -146,9 +161,28 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The text size reaches the letters it used to leave out: the card of the changed files, the panels of the
   changes, the subagents and the browser, the parts of the context and the timeline.
 - How a scheme's block or helper fared is told by a sign, not only by the colour of its edge or dot.
+- Settings are easier to read: every tab keeps to one column and one size of fields, long tabs are in groups,
+  what is rarely changed is folded, help is in plain words, and an empty list says what it is for and offers
+  an example. The line at the bottom says when a change of this tab takes effect.
+- Settings that cannot be saved open the tab with the mistake, mark the field and say in the reader's language
+  what to do. It used to be one line in English at the top.
+- The variables and headers of an MCP server are lines of a name and a value, the values hidden. A line
+  `NAME=value`, several of them or JSON can be pasted, and a saved value never comes to the page. A server that
+  did not start says what to check, and one that cannot be brought back is removed only after a question.
+- The permission mode “Plan” is called “View only” and the switch in the Mode menu “Plan first”, so they are not
+  taken for one another. The subagents' panel has the same name everywhere.
+- New skills go to the main folder. Where to install is under “Advanced”, and a choice made before stays.
 
 ### Fixed
 
+- The button that tests the connection answers again; it did nothing.
+- A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
+  a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page
+  is drawn anew. A new MCP server with a name already taken no longer replaces the old one.
+- “See a file as the model does” (Settings → Locks → Secrets) takes a file chosen in a window, a typed path or one
+  of the project's settings files, and says when no project is open instead of finding nothing.
+- A hook whose rule cannot be read says so, and a hook's command no longer gets the app's own keys in its environment.
+- A bookmark is listed in plain words, without the marks of Markdown. A low window keeps several chats in sight.
 - The turn's timeline showed the reading of the prompt too short with OpenRouter: the server's signs of life were taken for
   the beginning of the answer.
 - The card of the changed files kept its words in a narrow column, with the button over them, beside a second
