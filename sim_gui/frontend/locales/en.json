@@ -5014,7 +5014,7 @@
   "shownQGone": "The site has changed. Step {n}: this cannot be found: {place}. What to do?",
   "shownQShow": "Step {n}. Click what stands there now in place of this: {place}.",
   "shownQRisky": "Step {n}. {place}. This cannot be undone. Press it?",
-  "shownRobot": "The site wants to be sure you are not a robot. Pass its check in the browser and press \"Done\".",
+  "shownRobot": "The site wants to be sure you are not a robot. Pass its check in the browser and press \"Done, go on\".",
   "shownQDialog": "The site asks: {text}",
   "shownQPage": "After step {n} another page opened than when it was shown: \"{title}\". Go on?",
   "shownQFile": "After step {n} the file did not come.",

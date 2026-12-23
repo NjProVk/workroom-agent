@@ -5172,7 +5172,7 @@
   "shownFolderNone": "ব্রাউজারের কাছেই থাকবে",
   "shownChooseFolder": "বেছে নিন",
   "shownCommand": "লেখার ঘরের কমান্ড",
-  "shownCommandExample": "invoice",
+  "shownCommandExample": "বিল",
   "shownCommandBad": "এই নাম নেওয়া হয়ে গেছে বা মানানসই নয়: একটি শব্দ, শুধু অক্ষর ও সংখ্যা।",
   "shownByHand": "শুধু আমি নিজে চালাই",
   "shownDay": "মাসের তারিখ",

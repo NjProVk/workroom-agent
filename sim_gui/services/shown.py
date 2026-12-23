@@ -13,6 +13,7 @@ import hashlib
 import hmac
 from pathlib import Path
 import re
+import unicodedata
 import uuid
 from urllib.parse import urlsplit
 
@@ -21,7 +22,7 @@ STEPS, NAME = 200, 120
 DO = {"open", "click", "type", "choose", "check", "key", "back", "forward", "refresh", "tab"}
 PLACED = {"click", "type", "choose", "check"}  # they are about an element
 SECRETS = {"password", "code", "card"}
-COMMAND = re.compile(r"[^\W_][\w-]{0,39}")
+COMMAND = re.compile(r"[^\W_][\w-]*")
 THUMB = re.compile(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{1,200000}")
 # What cannot be undone, by the words on the button: paying, ordering, sending, deleting, agreeing. For Python and for
 # JavaScript alike (show_probe.js); a word of a language without spaces counts wherever it stands.
@@ -263,14 +264,21 @@ def live(row) -> list[dict]:
 
 # Kept, and carried to another computer -------------------------------------------------------------------------
 
+def command_name(text) -> str:
+    """A command's name as it is kept and compared, "" when it is none. Written like the page does (shown.js), so no
+    casefold: "straße" stays. A vowel sign of Hindi or Bengali is a mark, which \\w leaves out."""
+    name = unicodedata.normalize("NFC", _text(text, 40).strip().lstrip("/").lower())
+    letters = name[:1] + "".join(sign for sign in name[1:] if not unicodedata.category(sign).startswith("M"))
+    return name if COMMAND.fullmatch(letters) else ""
+
+
 def clean(raw) -> dict:
     """An action as it is kept, whatever the page sent."""
     if not isinstance(raw, dict) or not isinstance(raw.get("steps"), list) or not raw["steps"]:
         raise ValueError("An action needs steps")
     steps = [{"n": n, **clean_step(step)} for n, step in enumerate(raw["steps"][:STEPS], 1)]
-    command = _text(raw.get("command"), 40).strip().lstrip("/").casefold()
     return {"id": raw["id"] if re.fullmatch(r"[a-f0-9]{12}", str(raw.get("id") or "")) else uuid.uuid4().hex[:12], "name": _line(raw.get("name"), NAME), "said": _text(raw.get("said"), 2000).strip(),
-            "steps": steps, "made": _text(raw.get("made"), 30), "folder": _text(raw.get("folder"), 1000), "command": command if COMMAND.fullmatch(command) else "",
+            "steps": steps, "made": _text(raw.get("made"), 30), "folder": _text(raw.get("folder"), 1000), "command": command_name(raw.get("command")),
             "alone": raw.get("alone") is True, "schedule": raw.get("schedule") if isinstance(raw.get("schedule"), dict) else None, "strange": raw.get("strange") is True,
             "runs": raw.get("runs") if isinstance(raw.get("runs"), list) else [], "chat": _text(raw.get("chat"), 64)}
 

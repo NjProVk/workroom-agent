@@ -371,12 +371,13 @@ class ShownHub(QObject):
 
     def persons(self) -> set:
         """The commands the person made in Settings: an action takes none of their names."""
-        return {str(one.get("name") or "").casefold() for one in self.bridge.settings.values.get("custom_commands") or []}
+        return {str(one.get("name") or "").lower() for one in self.bridge.settings.values.get("custom_commands") or []}
 
     def command(self, text, chat="") -> dict | None:
         """/name and what was typed after it: the first given value is all of it, or its words one by one."""
-        found = re.match(r"/([^\W_][\w-]*)(?:\s+(.*))?$", str(text or "").strip(), re.S)
-        row = next((row for row in self.rows if found and row["command"] and row["command"] == found[1].casefold()), None)
+        found = re.match(r"/(\S+)(?:\s+(.*))?$", str(text or "").strip(), re.S)
+        name = shown.command_name(found[1]) if found else ""
+        row = next((row for row in self.rows if name and row["command"] == name), None)
         if row is None or not self.enabled() or row["command"] in self.persons():
             return None
         typed, names = (found[2] or "").strip(), [one["name"] for one in shown.given(row)] or ["1"]

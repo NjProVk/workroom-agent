@@ -350,6 +350,16 @@ def test_its_own_question_waits_while_the_agent_asks(desk):
 
 # By itself ----------------------------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("name", ["बिल", "বিল", "straße", "счёт"])
+def test_a_command_is_named_in_any_script(desk, monkeypatch, name):
+    """Hindi and Bengali write vowels as marks of their own, which are no letters to a pattern."""
+    row = keep(desk, command=name)
+    assert desk.find(row["id"])["command"] == name
+    monkeypatch.setattr(desk, "run", lambda identifier, data=None, by="person", chat="", done=None: identifier)
+    assert desk.command(f"/{name} Globex") == {"id": row["id"], "name": "Invoice"}
+    assert desk.save({**desk.find(row["id"]), "command": "\u093fx"})["command"] == ""  # a mark with no letter before it
+
+
 def test_a_schedule_a_command_and_a_watcher_start_it(desk, monkeypatch):
     row = keep(desk, command="счёт", schedule={"repeat": "monthly", "day": 1, "time": "10:00", "enabled": True})
     started = []
