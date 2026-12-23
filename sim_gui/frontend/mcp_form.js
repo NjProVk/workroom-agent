@@ -44,6 +44,7 @@ window.McpForm = (function mcpForm() {
       begun = typedIn();
     };
     start(draft);
+    const unsaved = () => typedIn() !== begun;
 
     const pairsOf = (kind, rows) => Object.entries(rows || {}).map(([name, value]) => value === KEPT ? { name, value: "", kept: name } : { name, value });
     const asText = (rows) => rows.length ? JSON.stringify(Object.fromEntries(rows.map((row) => [row.name, row.kept === row.name && !row.value ? KEPT : row.value])), null, 2) : "{}";
@@ -82,10 +83,6 @@ window.McpForm = (function mcpForm() {
     function capture() {
       const form = $("#mcp-config-editor");
       if (!form) return;
-      if (!form.open && draft.editing) {
-        start(blank()); // closed by its heading: the next time it adds a server
-        return;
-      }
       draft.open = form.open;
       for (const [key, id] of [["name", "name"], ["transport", "transport"], ["command", "command"], ["args", "arguments"], ["url", "url"]])
         draft[key] = $("#mcp-" + id).value;
@@ -96,6 +93,8 @@ window.McpForm = (function mcpForm() {
           if (row) row[typed.dataset.pair] = typed.value;
         }
       }
+      // Closed by its heading with nothing changed in it: the next time it adds a server.
+      if (!draft.open && draft.editing && !unsaved()) start(blank());
     }
     function edit(name, config) {
       start({ ...blank(), open: true, editing: name, name, transport: config.transport || "stdio", command: config.command || "",
@@ -180,7 +179,7 @@ window.McpForm = (function mcpForm() {
       if (!HTTP.test(draft.url.trim())) throw new Wrong("url", "wrongAddress");
       return { name, config: { transport: draft.transport, url: draft.url.trim(), headers: values("headers") } };
     }
-    return { markup, capture, edit, change, pasted, config, reset: () => start(blank()), editing: () => draft.editing,
-      unsaved: () => typedIn() !== begun };
+    return { markup, capture, edit, change, pasted, config, reset: () => start(blank()), editing: () => draft.editing, unsaved,
+      fold: () => { draft.open = !draft.open; return draft.open; } };
   } };
 })();

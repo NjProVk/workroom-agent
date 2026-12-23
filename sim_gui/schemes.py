@@ -460,6 +460,18 @@ class SchemeRunner(QObject):
         self.settings.keep()
         return {"id": scheme["id"], **self.public()}
 
+    def renamed(self, rename):
+        """An MCP server got another name (services/mcp_rename.py): in the saved schemes, in the runs going on
+        and in what their chats were started with."""
+        rows = deepcopy(self.rows())
+        for scheme in [*rows, *(run["scheme"] for run in self.runs.values())]:
+            rename.scheme(scheme)
+        self.settings.values["schemes"] = rows
+        self.settings.keep()
+        for session in self.bridge.sessions.values():
+            if session.get("overrides") and rename.overrides(session["overrides"]):
+                self.bridge.mark(session)
+
     def delete(self, identifier: str) -> dict:
         self.settings.values["schemes"] = [row for row in self.rows() if row["id"] != identifier]
         self.settings.keep()

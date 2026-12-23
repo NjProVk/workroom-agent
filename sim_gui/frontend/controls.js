@@ -342,7 +342,7 @@ window.DesktopControls = (function desktopControls() {
       const owned = (state.current?.tool_catalog?.mcp || []).filter(row => row.owned);
       return `<div class="settings-toolbar"><span class="inline-status">${escape(t("mcpSelected"))} <span id="mcp-selected">${draft.mcp_enabled.length}</span></span>
         <button class="btn" data-action="tools-refresh" ${state.catalog.probing ? "disabled" : ""}>${icon("refresh")}${escape(t(state.catalog.probing ? "toolsLoading" : "toolsRefresh"))}</button></div>
-        ${state.current?.mcp_state ? `<p class="notice-block">${escape(state.current.mcp_state)}</p>` : ""}
+        ${state.current?.mcp_state ? `<p class="notice-block">${escape(state.current.mcp_state)}</p>` : ""}${renamedLook()}
         <div class="mcp-list">${state.catalog.mcp.map(serverCard).join("")}</div>
         ${owned.length ? `<h4>${escape(t("mcpOwnedTitle"))}</h4><div class="mcp-list">${owned.map(row => serverCard({ ...row, owned: true })).join("")}</div>` : ""}
         <div class="settings-adds">${mcpForm.markup()}${importForm()}</div>
@@ -383,16 +383,34 @@ window.DesktopControls = (function desktopControls() {
       }
     }
 
+    /* What is written about a server that got another name and could not be told for certain: named here until the
+       user has put it right or closed the window. */
+    let look = null; // {was, name, rows, held}
+    function renamedLook() {
+      const draft = state.settingsDraft;
+      const rows = (look?.rows || []).filter(({ list, text }) => (draft[list] || []).some(row => (list === "hooks" ? row.match : row) === text));
+      if (!rows.length) return "";
+      const label = { permission_allow: "ruleAllow", permission_ask: "ruleAsk", permission_deny: "ruleDeny" };
+      return `<div class="notice-block" id="mcp-renamed" role="status">${escape(t("mcpRenamedLook").replace("{was}", () => look.was).replace("{name}", () => look.name))}<div class="rule-list">` +
+        rows.map(({ list, text }) => `<div class="rule-row"><code>${escape(text)}</code><small>${escape(list === "hooks" ? draft.hooks.find(row => row.match === text).command : t(label[list]))}</small><span class="inline-actions">` +
+          button("settings-tab", list === "hooks" ? "hooks" : "permissions", attr("tab", list === "hooks" ? "hooks" : "permissions"), "small") + `</span></div>`).join("") + `</div></div>`;
+    }
+
     /* The server in the form given to the app; false when something in it is not right, said at its field.
        page: brings its page up first when another one is shown. */
     async function saveServer(page = () => {}) {
       try {
         const was = mcpForm.editing(), { name, config } = mcpForm.config(state.catalog.mcp.map(server => server.name));
-        state.catalog = await rpc("mcp_config", { action: "save", name, config, ...(was && was !== name ? { was } : {}) });
-        if (was && was !== name) userRules.renamed(was, name);
+        const { renamed, ...catalog } = await rpc("mcp_config", { action: "save", name, config, ...(was && was !== name ? { was, draft: userRules.named() } : {}) });
+        state.catalog = catalog;
+        if (renamed) {
+          userRules.renamed(was, name, renamed.draft);
+          look = { was, name, rows: renamed.look, held: renamed.look.length > 0 };
+        }
         else if (!state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
         mcpForm.reset();
         redrawKept();
+        if (renamed) $("#mcp-renamed")?.scrollIntoView({ block: "nearest" });
         rpc("mcp_live", { server: name }).catch(error => toast(error.message, true));
         return true;
       } catch (error) {
@@ -685,8 +703,10 @@ window.DesktopControls = (function desktopControls() {
         }
         case "mcp-edit": {
           captureSettings();
-          const again = mcpForm.editing() === data.name; // its pencil closes what it opened
-          if (again) mcpForm.reset();
+          let again = mcpForm.editing() === data.name; // its pencil closes what it opened
+          if (again && mcpForm.unsaved()) again = !mcpForm.fold(); // folded with what was typed in it, and back
+          else if (again) mcpForm.reset();
+          else if (mcpForm.unsaved() && !await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") })) return true;
           else mcpForm.edit(data.name, await rpc("mcp_config", { action: "get", name: data.name }) || {});
           redrawKept();
           if (again) return true;
@@ -731,7 +751,7 @@ window.DesktopControls = (function desktopControls() {
         }
         case "mcp-save":
           captureSettings();
-          await saveServer();
+          if (await saveServer() && look) look.held = false; // seen here and now
           return true;
         case "mcp-import": {
           captureSettings();
@@ -798,11 +818,13 @@ window.DesktopControls = (function desktopControls() {
       if (mcpForm.pasted(event)) redrawKept();
     }
     const capture = () => mcpForm.capture();
-    const resetForms = () => { mcpForm.reset(); userRules.reset(); };
+    const resetForms = () => { mcpForm.reset(); userRules.reset(); look = null; };
     // Settings Save takes along what stands in the forms and was not added yet.
     const flushServer = page => !mcpForm.unsaved() || saveServer(page);
     const unsaved = () => mcpForm.unsaved() || userRules.unsaved();
+    // Whether a Save has just told of rules to look at: the window waits for it once.
+    const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
     return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, updateShortcutLabels, transportChanged, button,
-      permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, unsaved, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
+      permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();
