@@ -306,7 +306,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "device_trust",
+    "own_model_tools", "device_trust", "memory_line",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -399,6 +399,8 @@ class Bridge(QObject):
         self.help = StrongHelp(self)
         from .library_hub import LibraryHub
         self.library = LibraryHub(self)
+        from .memory_hub import MemoryHub
+        self.memory = MemoryHub(self)
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
@@ -523,6 +525,7 @@ class Bridge(QObject):
     def maintain_storage(self):
         for identifier in self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))):
             self.remove_folder(self.trash_directory / identifier, self.trash_directory)
+        self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
         store, folder = self.store, self.backup_directory
         task = Task(lambda: store.backup(folder, keep))
@@ -2215,6 +2218,8 @@ class Bridge(QObject):
                     self.background(identifier, lambda: {"results": self.library.try_search(args)})
                 else:
                     self.reply(identifier, self.library.action(args))
+            elif method == "memory":
+                self.memory.request(identifier, args)
             elif method == "phone":
                 self.reply(identifier, self.phone.action(args))
             elif method == "devices":
@@ -2559,6 +2564,11 @@ class Bridge(QObject):
             session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
                 sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
         current["chat_model_tools"] = session["own_model_tools"]
+        # The same with the terms of its notes (engine/memory_use.py).
+        if "memory_terms" not in session:
+            session["memory_terms"] = bool(self.settings.values.get("memory_page")) and \
+                sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+        current["memory_terms"] = session["memory_terms"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -4150,7 +4160,7 @@ class Bridge(QObject):
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted", "ended_as", "model", "model_id", "facts", "commands_followed")
+                    "reverted", "ended_as", "model", "model_id", "facts", "memory", "commands_followed")
 
     @classmethod
     def variant_of(cls, answer):
@@ -4724,6 +4734,9 @@ class Bridge(QObject):
             return
         if event["type"] in {"library_search", "library_read", "library_list"}:
             self.library.request(session, event)
+            return
+        if event["type"] == "memory_used":
+            self.memory.heard(session, event.get("payload") or [])
             return
         if event["type"] in lock_desk.EVENTS:
             self.lock_desk.event(session, event)

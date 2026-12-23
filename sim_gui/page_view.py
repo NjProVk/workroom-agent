@@ -87,7 +87,7 @@ def messages(rows, main=False):
             else:
                 row["turn_files"] = {"length": len(row["turn_files"])}  # how many; the page asks for them (turn_files)
         if row.get("variants"):  # an answer's other versions: how many, and what they cost
-            row["variants"] = [{key: value for key, value in one.items() if key not in {"blocks", "turn_files", "facts"}} for one in row["variants"]]
+            row["variants"] = [{key: value for key, value in one.items() if key not in {"blocks", "turn_files", "facts", "memory"}} for one in row["variants"]]
         shown.append(row)
     return shown[::-1]
 
