@@ -713,7 +713,7 @@ window.Transcript = (() => {
       if (!user && message.complete && context.editable && context.regenerate && context.continuation === message.id)
         actions.push(["message-regenerate", "refresh", "regenerate"]);
       if (context.editable && message.role !== "steering")
-        actions.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
+        actions.push(["message-edit", "edit", "messageEdit"], ["message-delete", "trash", "deleteMessage"]);
       const resume = context.editable && context.continuation === message.id &&
         (message.interrupted || message.cancelled || message.ended_as === "length") && message.ended_as !== "too_long";
       markup(view.actions, actions.map(([action, ic, label]) =>

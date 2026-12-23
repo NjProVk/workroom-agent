@@ -728,7 +728,7 @@
   const permissions = [
     ["default", "askPermission", "shield", "askDesc"],
     ["acceptEdits", "acceptEdits", "edit", "editsDesc"],
-    ["plan", "plan", "plan", "planDesc"],
+    ["plan", "lookOnly", "plan", "lookOnlyDesc"],
     ["bypassPermissions", "bypass", "lock", "bypassDesc"],
   ];
 
@@ -765,6 +765,34 @@
         `<button class="btn" data-action="choice-pick" data-index="${index}">${escape(option)}</button>`).join("")}</div>`);
   }
 
+  /* Whose the model is that the next message goes to, by the locks' own rule (bridge.py model_place):
+     true, the user's own; false, a cloud one; undefined, not answered yet, and nothing is claimed. */
+  const modelPlaces = new Map();
+  function modelIsOwn() {
+    const { settings, current } = state;
+    const key = JSON.stringify([current?.id, state.model, current?.options?.fallback_profile, settings.ollama_host, settings.locks_servers]);
+    if (!modelPlaces.has(key)) {
+      modelPlaces.set(key, undefined);
+      rpc("model_place", { id: current?.id, model: state.model }).then((place) => {
+        modelPlaces.set(key, place?.own);
+        renderModelPlace();
+      }).catch(() => {});
+    }
+    return modelPlaces.get(key);
+  }
+  function renderModelPlace() {
+    const model = String(state.model || "").split(/[\\/]/).pop();
+    const own = model ? modelIsOwn() : undefined, told = typeof own === "boolean";
+    $("#welcome-model").textContent = model;
+    for (const node of $$("[data-model-place]")) {
+      node.classList.toggle("hidden", !told);
+      node.classList.toggle("cloud", own === false);
+      if (!told) continue;
+      node.title = t(own ? "localModelHelp" : "cloudModelHelp");
+      (node.querySelector("[data-model-words]") || node).textContent = t(own ? "localModel" : "cloudModel");
+    }
+  }
+
   function renderComposer() {
     voice.render();
     help.render();
@@ -772,7 +800,7 @@
       permissions.find((row) => row[0] === state.permission) || permissions[0];
     setMarkup(
       $("#permission-button"),
-      `${icon(permission[2])}<span>${escape(t(permission[1]))}</span>`,
+      `${icon(permission[2])}<span>${escape(t(permission[1]))}</span>${icon("chevron-down")}`,
     );
     $("#permission-button").title = t(permission[3]);
     // Planning, deep research and the system prompt: one button, each of them in its menu. Its
@@ -794,6 +822,7 @@
       `<span>${escape(basename(state.model) || t("model"))}</span>${icon("chevron-down")}`,
     );
     $("#model-button").title = state.model;
+    renderModelPlace();
     const running = isRunning();
     const hasPrompt = !!$("#prompt").value.trim() || state.images.length > 0 || state.files.length > 0;
     const waiting = state.pendingSend || state.undo;
@@ -1982,9 +2011,11 @@
     const agents = Object.values(state.current?.subagents || {});
     const selected = surface ? state.surfaceAgent : state.selectedSubagent;
     if (!agents.length) {
+      const on = !!state.settings.subagents_enabled;
       setMarkup(
         container,
-        panelEmpty("agents", t("noSubagents"), t("noSubagentsHelp")),
+        panelEmpty("agents", t("noSubagents"), t(on ? "noSubagentsHelp" : "subagentsOffHelp"),
+          on ? "" : `<button class="btn" data-action="settings" data-tab="subagents">${icon("settings")}${escape(t("subagentsSettings"))}</button>`),
       );
       return;
     }
@@ -2041,10 +2072,6 @@
     const hasMessages = !!session?.messages?.length;
     renderSourcesTab();
     $("#welcome").classList.toggle("hidden", hasMessages);
-    // "Runs locally with" the model the next message goes to; without one the line is left out.
-    const model = String(session?.model || state.settings.model || "").split(/[\\/]/).pop();
-    $("#welcome-model").textContent = model;
-    $(".welcome-project").classList.toggle("hidden", !model);
     $("#suggestions").classList.toggle("hidden", hasMessages);
     $("#welcome-bottom").classList.toggle("hidden", hasMessages);
     $("#messages").classList.toggle("hidden", !hasMessages);
@@ -2993,7 +3020,7 @@
   function permissionMenu(anchor) {
     popover(
       anchor,
-      `<div class="menu-label">${escape(t("permissions"))}</div>${permissions.map(([value, label, name, description]) => `<button class="menu-item ${state.permission === value ? "selected" : ""}" data-action="set-permission" data-value="${value}">${icon(name)}<span>${escape(t(label))}<small>${escape(t(description))}</small></span>${state.permission === value ? icon("check") : ""}</button>`).join("")}`,
+      `<div class="menu-label">${escape(t("permissions"))}</div>${permissions.map(([value, label, name, description]) => `<button class="menu-item ${state.permission === value ? "selected" : ""}" data-action="set-permission" data-value="${value}">${icon(name)}<span>${escape(t(label))}<small class="menu-help">${escape(t(description))}</small></span>${state.permission === value ? icon("check") : ""}</button>`).join("")}`,
     );
   }
 
@@ -3006,7 +3033,7 @@
     const temporary = !current || !!state.current?.temporary;
     popover(anchor, (rows ? `<div class="menu-label">${escape(space.name)}</div>${rows}<div class="menu-separator"></div>` : "") +
       `<button class="menu-item" data-action="project">${icon("folder-plus")}<span>${escape(t("chooseOtherFolder"))}</span></button>` +
-      `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small>${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
+      `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small class="menu-help">${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
       (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}</span></button>` : ""));
   }
 
@@ -3084,7 +3111,7 @@
     popover(anchor, menu.map(([action, ic, label]) =>
       `<button class="menu-item" data-action="${action}" data-id="${escape(session.id)}">${icon(ic)}<span>${escape(label)}</span></button>`).join("") +
       (moves.length ? `<div class="menu-separator"></div><div class="menu-label">${escape(t("moveToWorkspace"))}</div>${moves.join("")}` : "") +
-      `<div class="menu-separator"></div><button class="menu-item danger" data-action="session-delete" data-id="${escape(session.id)}">${icon("close")}<span>${escape(t("deleteSession"))}</span></button>`, point);
+      `<div class="menu-separator"></div><button class="menu-item danger" data-action="session-delete" data-id="${escape(session.id)}">${icon("trash")}<span>${escape(t("deleteSession"))}</span></button>`, point);
   }
 
   function workspaceMenu(anchor, identifier, point = null) {
@@ -3092,11 +3119,11 @@
     popover(anchor,
       `<button class="menu-item" data-action="workspace-chat" ${id}>${icon("plus")}<span>${escape(t("newChatHere"))}</span></button>` +
       `<button class="menu-item" data-action="workspace-edit" ${id}>${icon("edit")}<span>${escape(t("workspaceEdit"))}</span></button>` +
-      `<div class="menu-separator"></div><button class="menu-item danger" data-action="workspace-delete" ${id}>${icon("close")}<span>${escape(t("workspaceDelete"))}</span></button>`, point);
+      `<div class="menu-separator"></div><button class="menu-item danger" data-action="workspace-delete" ${id}>${icon("trash")}<span>${escape(t("workspaceDelete"))}</span></button>`, point);
   }
 
-  function panelEmpty(name, title, description) {
-    return `<div class="panel-empty">${icon(name)}<strong>${escape(title)}</strong><p>${escape(description)}</p></div>`;
+  function panelEmpty(name, title, description, button = "") {
+    return `<div class="panel-empty">${icon(name)}<strong>${escape(title)}</strong><p>${escape(description)}</p>${button}</div>`;
   }
   function projectArgs() {
     return state.current
@@ -3114,7 +3141,7 @@
   }
 
   function panelLabel(tab) {
-    return t(tab === "subagents" ? "agentsTab" : tab);
+    return t(tab);
   }
 
   const pinnedNodes = new Map();
@@ -3856,7 +3883,7 @@
     $("#palette-results").innerHTML = paletteShown.length
       ? paletteShown.map((row, position) =>
         `<button class="search-result palette-row${position === 0 ? " active" : ""}" data-action="palette-run" data-index="${row.index}">${icon(row.icon)}` +
-        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group || row.hint ? `<small>${escape([row.group, row.hint].filter(Boolean).join(" · "))}</small>` : ""}</span>` +
+        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group ? `<small>${escape([row.group, row.hint].filter(Boolean).join(" · "))}</small>` : ""}</span>` +
         `${row.hint && !row.group ? `<kbd>${escape(row.hint)}</kbd>` : ""}</button>`).join("")
       : `<div class="sidebar-empty">${escape(t("noResults"))}</div>`;
   }
@@ -3921,6 +3948,7 @@
         `<option value="${value}" ${filters.period === value ? "selected" : ""}>${escape(t("searchPeriod_" + (value || "all")))}</option>`).join("")}</select>` +
       `<select id="search-folder" aria-label="${escape(t("searchFolder"))}"><option value="">${escape(t("searchFolderAll"))}</option>${folders.map((folder) =>
         `<option value="${escape(folder)}" ${filters.folder === folder ? "selected" : ""}>${escape(basename(folder))}</option>`).join("")}</select>`;
+    $$("#search-filters select").forEach(InlineSelect.attach);
   }
   function searchSince(period) {
     if (!period) return "";
@@ -3985,7 +4013,7 @@
           const kind = t("searchKind_" + hit.kind) + (hit.tool ? ": " + hit.tool : "") + (hit.agent_name ? " · " + hit.agent_name : "");
           return `<button class="search-result search-hit" data-action="search-hit" data-id="${escape(hit.session_id)}" data-message="${escape(hit.message_id)}" data-agent="${escape(hit.agent_id || "")}" data-kind="${escape(hit.kind)}">${icon(hit.kind === "tool" ? "terminal" : hit.kind === "assistant" ? "spark" : "chat")}<span><strong>${escape(hit.title || t("untitled"))}<em>${escape(kind)}${hit.at && messageTime(hit) ? " · " + escape(messageTime(hit)) : ""}</em></strong><small class="search-snippet">${highlighted(hit.snippet, words)}</small></span>${icon("arrow-up-right")}</button>`;
         }).join("") + (found.more ? `<div class="sidebar-empty">${escape(t("searchMore"))}</div>` : "")
-      : `<div class="sidebar-empty">${escape(found.error || t("searchNothing"))}</div>`;
+      : `<div class="sidebar-empty">${escape(found.error || t(searchFiltered() ? "searchNothing" : "noResults"))}</div>`;
     // Nothing anywhere: one "nothing found", without a heading over it.
     if (!rows.length && !found.error && !$("#search-results .search-result")) $("#search-hits-head")?.remove();
   }
@@ -5480,7 +5508,7 @@
     if (record && record.role !== "steering" && (record.role !== "assistant" || record.complete))
       rows.push(["message-pin", "pin", record.pinned ? "pinRemove" : "pinAdd"]);
     if (message && !isRunning() && !message.classList.contains("steering"))
-      rows.push(["message-edit", "edit", "messageEdit"], ["message-delete", "close", "deleteMessage"]);
+      rows.push(["message-edit", "edit", "messageEdit"], ["message-delete", "trash", "deleteMessage"]);
     const actions = rows.map(([action, ic, label]) =>
       `<button class="menu-item" data-action="${action}" data-id="${escape(message.dataset.message)}">${icon(ic)}<span>${escape(t(label))}</span></button>`).join("");
     if (text || actions)
@@ -6024,7 +6052,7 @@
           }
           break;
         case "settings":
-          await settingsModal();
+          await settingsModal(button.dataset.tab);
           break;
         case "provider-settings":
           await settingsModal("provider");

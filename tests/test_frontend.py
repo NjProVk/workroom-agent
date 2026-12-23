@@ -142,7 +142,7 @@ def test_send_escapes_model_html_and_model_picker(page):
     expect(page.locator('#model-button')).to_contain_text('custom-model-id')
     page.locator('[data-action="permission-menu"]').click()
     page.locator('[data-action="set-permission"][data-value="plan"]').click()
-    expect(page.locator('#permission-button')).to_contain_text('Планирование')
+    expect(page.locator('#permission-button')).to_contain_text('Только смотреть')
 
 
 def test_questions_preserve_typed_answer_during_stream_and_search(page):

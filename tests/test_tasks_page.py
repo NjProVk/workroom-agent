@@ -260,7 +260,7 @@ def test_the_library_window_adds_documents_and_tries_the_search(page):  # noqa: 
     page.locator('#library-link').click()
     window = page.locator('.library-modal')
     expect(window.locator('#library-project')).to_have_text('atlas')
-    expect(window.locator('#library-rows')).to_contain_text('Библиотека пуста')
+    expect(window.locator('#library-drop')).to_contain_text('Здесь пока пусто')
     expect(window.locator('#library-head small')).to_have_text('документов: 0 · страниц: 0')
     # Files picked in the system's dialog; a document being read shows how far it is.
     window.locator('[data-action="library-files"]').click()
