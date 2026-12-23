@@ -231,7 +231,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
 
     @staticmethod
     def _prepare(request, hook):
-        from agent_sim.core.permissions import check_tool_permission, get_permission_context
+        from agent_sim.core.permissions import UsersWord, check_tool_permission, get_permission_context
 
         call = dict(request.tool_call)
         args = deepcopy(hook.get("updated_input", call.get("args", {})))
@@ -255,6 +255,8 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         if name == "mcp_restart" and not decision.explicit and "behavior" not in hook:
             behavior = "allow"
         reason = hook.get("reason", decision.reason)
+        if hook.get("behavior") == "ask":
+            reason = UsersWord(reason or "")  # a hook of theirs wants them to look
         if decision.explicit and decision.behavior == "ask" and behavior == "allow":
             behavior, reason = "ask", decision.reason
         if behavior == "ask" and get_permission_context().avoid_permission_prompts:
@@ -286,7 +288,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         """The runtime's own card, for a tool that has none: the tool, each argument on its own
         lines, and why it is asked when that says more than "it needs your approval"."""
         from agent_sim.core.confirmation import QUESTION_EXTRA, confirm_action
-        from agent_sim.core.permissions import NEEDS_CONFIRMATION
+        from agent_sim.core.permissions import NEEDS_CONFIRMATION, UsersWord
 
         name, args = request.tool_call["name"], request.tool_call.get("args") or {}
         lines = [name]
@@ -299,7 +301,8 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         if said:
             lines.append(said)
         # A host program draws its own card from the call; it hears what kind of card this is.
-        token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "purpose": "tool_permission", "reason": said})
+        token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "purpose": "tool_permission", "reason": said,
+                                    **({"users_word": True} if isinstance(reason, UsersWord) else {})})
         try:
             return confirm_action("\n".join(lines), default=False, title=t("confirm.toolPermission"))
         finally:

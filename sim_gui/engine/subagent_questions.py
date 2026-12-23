@@ -303,7 +303,9 @@ class ParentDesk:
             return (None, "") if agent.get("can_ask") else ("", "")
         user = (None, "") if agent.get("can_ask") else ("n", "")
         text = str(message or "")
-        if not self.parent_answers or kind in PATH_KINDS or kind in HUMAN_KINDS or USER_RULE in text:
+        from agent_sim.core.confirmation import QUESTION_EXTRA
+        users_word = USER_RULE in text or (QUESTION_EXTRA.get() or {}).get("users_word")  # a rule or a hook of theirs
+        if not self.parent_answers or kind in PATH_KINDS or kind in HUMAN_KINDS or users_word:
             return user  # the user's own decisions
         action = action_of(text)
         step = self.begin(agent, "approval", action)

@@ -2313,10 +2313,10 @@
     if (call?.name) {
       const args = call.args || {};
       const command = String(args.cmd_command || args.command || "").trim();
-      if (call.name === "run_command" && command) {
-        const prefix = command.split(/\s+/).slice(0, 2).join(" ");
-        rows.push([`run_command(${prefix}*)`, t("denyAlwaysCommand").replace("{prefix}", prefix)]);
-      }
+      // What the line runs, said plainly by the engine: a rule made of it holds for this very command.
+      if (["run_command", "terminal_run"].includes(call.name) && command)
+        for (const prefix of call.deny || [command.split(/\s+/).slice(0, 2).join(" ")])
+          rows.push([`run_command(${prefix}*)`, t("denyAlwaysCommand").replace("{prefix}", prefix)]);
       const path = args.path || args.file_path;
       if (path) rows.push([`${call.name}(${path})`, t("denyAlwaysPath").replace("{path}", path)]);
       if (!question.mcp) rows.push([call.name, t("denyAlwaysTool").replace("{name}", call.name)]);

@@ -880,11 +880,10 @@ class Worker:
     def question(self, kind, message, default=None, check=None, extra=None):
         if self.shutting_down or (self.control and self.control.cancel.is_set()):
             return "n" if kind != "text" else ""
-        # A rule of the user's asks in full access too: the engine asks so of a deny it is not sure of as well.
+        # A rule or a hook of the user's asks in full access too: the engine asks so of a deny it is not sure of as well.
         from agent_sim.core.confirmation import QUESTION_EXTRA
-        from sim_gui.engine.subagent_questions import USER_RULE
-        by_rule = str((QUESTION_EXTRA.get() or {}).get("reason") or "").startswith(USER_RULE)
-        if not by_rule and self.full_access(kind):
+        users_word = bool((QUESTION_EXTRA.get() or {}).get("users_word"))
+        if not users_word and self.full_access(kind):
             return "y"
         from agent_sim import embed
         current, more = embed.current_tool_call(), {}
@@ -912,6 +911,7 @@ class Worker:
         from agent_sim.core.run_control import get_active_control
         # What the engine's question carries beside its text (a local address a card can allow always).
         extra = {**(QUESTION_EXTRA.get() or {}), **more, **(extra or {})}
+        extra.pop("users_word", None)
         active_control = get_active_control() or self.control
         from sim_gui.engine.turn_support import call_command, question_view
         # A text question's default carries the answers the agent offers (ask_user options).
@@ -928,6 +928,9 @@ class Worker:
             call = {"name": known.get("name") or current.name, "args": args if len(text) <= 12000 else {}}
             # The command as it will run, uncut, for the card's own line.
             command = call_command({"args": known.get("args") or {}})
+            if command and call["name"] in ("run_command", "terminal_run"):
+                from agent_sim.core.command_split import deny_prefixes
+                call["deny"] = deny_prefixes(command)  # what "Deny always" offers
         # The engine's own card of a tool with no card of its own: drawn from the call itself.
         asked_call = ({"name": known.get("name") or current.name, "args": known.get("args") or {}}
                       if call is not None and extra.get("purpose") == "tool_permission" else None)
@@ -950,7 +953,7 @@ class Worker:
                 if check is not None and check():
                     return True
                 # Switching to full access while a card is open answers it.
-                if not by_rule and self.full_access(kind):
+                if not users_word and self.full_access(kind):
                     return "y"
             if kind != "text" and self.device_gate is not None and str(item["value"]).lower() in {"y", "a", "true"}:
                 self.device_gate.agree()
@@ -1115,6 +1118,7 @@ class Worker:
         self.permission_context.ask_rules.extend(options.get("permission_ask", []))
         self.permission_context.deny_rules.extend(options.get("permission_deny", []))
         self.permission_context.deny_rules.extend(self.switched_off(options))
+        self.permission_context.rule_roots.extend(Path(folder) for folder in options.get("rule_roots") or [])
         self.extra_folders = [Path(folder) for folder in options.get("workspace_folders", [])]
         # The same mechanism as /permissions add-dir; subagents inherit these roots.
         self.permission_context.additional_working_directories.extend(self.extra_folders)

@@ -131,7 +131,7 @@ def test_full_access_does_not_answer_a_rule_of_the_users(monkeypatch):
                             device_gate=None, secrets=SimpleNamespace(screen=lambda text: shown.append(text) or (_ for _ in ()).throw(StopIteration)))
     owner.full_access = lambda kind: worker.Worker.full_access(owner, kind)
     assert worker.Worker.question(owner, "confirm", "run it?") == "y" and not shown
-    token = QUESTION_EXTRA.set({"purpose": "tool_permission", "reason": "Confirmation required by rule: edit_file(private/*) (the command names private)"})
+    token = QUESTION_EXTRA.set({"purpose": "tool_permission", "users_word": True})
     try:
         with pytest.raises(StopIteration):  # it goes on to draw the card
             worker.Worker.question(owner, "confirm", "run it?")
