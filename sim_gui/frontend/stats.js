@@ -138,11 +138,11 @@ window.StatsPage = (function statsPage() {
       const value = (day) => view.metric === "tokens" ? day.read + day.written : view.metric === "seconds" ? day.seconds
         : view.metric === "turns" ? day.turns : view.metric === "cost" ? day.cost || 0 : share(day.cached, day.fresh) ?? 0;
       const top = view.metric === "cost" ? Math.max(1e-9, ...days.map(value)) : Math.max(1, ...days.map(value));
-      const width = 640, height = 168, base = 140, gap = days.length > 60 ? 1 : 3;
-      const bar = (width - 40) / days.length;
+      // Across in parts of the width there is, up in points: the letters stay letters however wide the page is.
+      const base = 160, bar = 100 / days.length;
       let marks = "";
       days.forEach((day, index) => {
-        const x = 36 + index * bar + gap / 2, w = Math.max(1, bar - gap);
+        const x = `${(index + 0.1) * bar}%`, w = `${bar * 0.8}%`;
         const full = value(day), tall = (full / (view.metric === "cache" ? 100 : top)) * (base - 12);
         const label = `${dayLabel(day.day, true)}: ` + (view.metric === "tokens"
           ? `${t("statsRead")} ${formatNumber(day.read)}, ${t("statsWritten")} ${formatNumber(day.written)}`
@@ -157,22 +157,22 @@ window.StatsPage = (function statsPage() {
         } else if (full) body = `<rect class="bar-a" x="${x}" y="${base - tall}" width="${w}" height="${tall}" rx="2"/>`;
         const picked = view.day === day.day ? " picked" : view.day ? " dimmed" : "";
         marks += `<g class="stats-bar${picked}" data-index="${index}" data-action="stats-day" data-day="${escape(day.day)}" role="button" tabindex="0" aria-label="${escape(label)}">` +
-          `<rect class="bar-hit" x="${x - gap / 2}" y="8" width="${bar}" height="${base - 8}"/>${body}</g>`;
+          `<rect class="bar-hit" x="${index * bar}%" y="8" width="${bar}%" height="${base - 8}"/>${body}</g>`;
       });
       const step = Math.ceil(days.length / 8);
       const labels = days.map((day, index) => index % step ? "" :
-        `<text x="${36 + index * bar + bar / 2}" y="${base + 18}" text-anchor="middle">${escape(dayLabel(day.day))}</text>`).join("");
+        `<text x="${(index + 0.5) * bar}%" y="${base + 18}" text-anchor="middle">${escape(dayLabel(day.day))}</text>`).join("");
       const axis = view.metric === "cache" ? ["100%", "50%"] : view.metric === "seconds" ? [time(top), time(top / 2)]
         : view.metric === "cost" ? [money(top), money(top / 2)] : [short(top), short(top / 2)];
       const legend = view.metric === "tokens"
         ? `<div class="stats-legend"><span><i class="bar-a"></i>${escape(t("statsRead"))}</span><span><i class="bar-b"></i>${escape(t("statsWritten"))}</span></div>` : "";
       return `<section class="stats-card"><header><h4>${escape(t("statsByDay"))}</h4><div class="segmented small">${tabs}</div></header>` +
-        `<div class="stats-chart-box"><div class="stats-tip" hidden></div><svg class="stats-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("statsByDay"))}">` +
-        `<line class="grid" x1="36" x2="${width - 4}" y1="${base - (base - 12)}" y2="${base - (base - 12)}"/>` +
-        `<line class="grid" x1="36" x2="${width - 4}" y1="${base - (base - 12) / 2}" y2="${base - (base - 12) / 2}"/>` +
-        `<line class="axis" x1="36" x2="${width - 4}" y1="${base}" y2="${base}"/>` +
-        `<text class="tick" x="32" y="${base - (base - 12) + 4}" text-anchor="end">${escape(axis[0])}</text>` +
-        `<text class="tick" x="32" y="${base - (base - 12) / 2 + 4}" text-anchor="end">${escape(axis[1])}</text>` +
+        `<div class="stats-chart-box"><div class="stats-tip" hidden></div><svg class="stats-chart" role="img" aria-label="${escape(t("statsByDay"))}">` +
+        `<line class="grid" x1="0" x2="100%" y1="${base - (base - 12)}" y2="${base - (base - 12)}"/>` +
+        `<line class="grid" x1="0" x2="100%" y1="${base - (base - 12) / 2}" y2="${base - (base - 12) / 2}"/>` +
+        `<line class="axis" x1="0" x2="100%" y1="${base}" y2="${base}"/>` +
+        `<text class="tick" x="-6" y="${base - (base - 12) + 4}" text-anchor="end">${escape(axis[0])}</text>` +
+        `<text class="tick" x="-6" y="${base - (base - 12) / 2 + 4}" text-anchor="end">${escape(axis[1])}</text>` +
         marks + `<g class="labels">${labels}</g></svg></div>${legend}</section>`;
     }
 

@@ -24,6 +24,16 @@ def _hide(text: str, token: str) -> str:
     return re.sub(r"bot\d{5,20}:[A-Za-z0-9_-]{20,}", "bot***", text)
 
 
+def _code(description: str) -> dict:
+    """The page's own words for what Telegram most often says of a bot being set up (locales/*.json)."""
+    said = str(description).lower()
+    if "unauthorized" in said or said == "not found":
+        return {"code": "notifyBadToken"}
+    if "chat not found" in said or "can't initiate conversation" in said:
+        return {"code": "notifyNoChat"}
+    return {}
+
+
 def _clip(text: str) -> str:
     text = str(text or "").strip()
     return text if len(text) <= LIMIT else text[:LIMIT - 30].rstrip() + "\n… (message shortened)"
@@ -38,7 +48,7 @@ def send(token: str, chat_id: str, text: str, fmt: str = "text", silent: bool = 
 
     text = _clip(text)
     if not token or not chat_id:
-        return {"ok": False, "error": "Notifications are not set up: enter the bot token and the chat ID in Settings -> Notifications."}
+        return {"ok": False, "code": "notifyNotSet", "error": "Notifications are not set up: enter the bot token and the chat ID in Settings -> Notifications."}
     if not text:
         return {"ok": False, "error": "The message is empty."}
     fmt = str(fmt or "text").lower()
@@ -75,9 +85,9 @@ def send(token: str, chat_id: str, text: str, fmt: str = "text", silent: bool = 
             if again.get("ok"):
                 return {"ok": True, "plain": True, "error": _hide(description, token), "message_id": sent(again)}
             description = str(again.get("description") or description)
-        return {"ok": False, "error": "Telegram: " + _hide(description, token)}
+        return {"ok": False, **_code(description), "error": "Telegram: " + _hide(description, token)}
     except Exception as exc:  # network trouble: the URL (and the token in it) must not leak
-        return {"ok": False, "error": "Telegram could not be reached: " + _hide(f"{type(exc).__name__}: {exc}", token)}
+        return {"ok": False, "code": "notifyNoNetwork", "error": "Telegram could not be reached: " + _hide(f"{type(exc).__name__}: {exc}", token)}
 
 
 def call(token: str, method: str, body: dict, api: str = API, timeout: float = 15.0) -> dict:
@@ -124,6 +134,29 @@ def updates(token: str, offset: int, timeout: int = 20, api: str = API) -> list:
     if not data.get("ok"):
         raise ConnectionError("Telegram: " + _hide(str(data.get("description") or f"HTTP {response.status_code}"), token))
     return [row for row in data.get("result") or [] if isinstance(row, dict) and isinstance(row.get("update_id"), int)]
+
+
+def private_chats(token: str, api: str = API) -> dict:
+    """Who has written to the bot of late: {"ok": True, "chats": [{"id", "name"}]}, the newest first. One request,
+    which leaves the messages where they are: whoever listens to the bot still gets them."""
+    if not token:
+        return {"ok": False, "code": "telegramFindToken", "error": "Enter the bot token first."}
+    try:
+        rows = updates(token, 0, 0, api)
+    except ConnectionError as exc:
+        said = str(exc)
+        found = _code(said.removeprefix("Telegram: ")) if said.startswith("Telegram: ") else {"code": "notifyNoNetwork"}
+        return {"ok": False, **found, "error": said}
+    chats = {}
+    for row in reversed(rows):
+        chat = (row.get("message") or {}).get("chat") or {}
+        if chat.get("type") == "private" and chat.get("id") and str(chat["id"]) not in chats:
+            name = " ".join(str(chat.get(part) or "") for part in ("first_name", "last_name")).strip()
+            nick = f"@{chat['username']}" if chat.get("username") else ""
+            chats[str(chat["id"])] = " ".join(part for part in (name, nick) if part) or str(chat["id"])
+    if not chats:
+        return {"ok": False, "code": "telegramFindNone", "error": "Nobody has written to this bot yet."}
+    return {"ok": True, "chats": [{"id": key, "name": name[:80]} for key, name in list(chats.items())[:6]]}
 
 
 class ReplyWatcher:

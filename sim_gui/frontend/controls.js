@@ -209,30 +209,47 @@ window.DesktopControls = (function desktopControls() {
         if (["Escape", "Tab"].includes(press)) return null;
         const action = capture.dataset.shortcut;
         const draft = state.settingsDraft.shortcuts;
+        shortcutError(action);
         // Sending is Enter, alone or with a modifier: a plain letter there could no longer be typed.
         if (action === "send" ? !/^((Ctrl|Alt|Shift|Meta)\+)*Enter$/.test(press)
           : !/^(Ctrl|Alt|Meta)\+/.test(press) && !/^F([1-9]|1[0-2])$/.test(press)) {
-          toast(t(action === "send" ? "shortcutSendEnter" : "shortcutNeedsModifier"), true);
+          shortcutError(action, t(action === "send" ? "shortcutSendEnter" : "shortcutNeedsModifier"));
           return null;
         }
-        const other = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
-        if (other) toast(`${t("shortcutTaken")}: ${t(keys[other][1])}`, true);
-        else {
-          draft[action] = press;
-          capture.value = keyName(press);
-        }
+        setShortcut(action, press);
         return null;
       }
       return Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
         Object.keys(keys).find(action => second(action) === press) || null;
     }
+    /* What is wrong with the keys pressed, under their field; nothing takes it away. */
+    function shortcutError(action, text = "") {
+      const said = document.getElementById("shortcut-error-" + action);
+      if (!said) return;
+      said.textContent = text;
+      said.hidden = !text;
+    }
+    function setShortcut(action, press) {
+      const draft = state.settingsDraft.shortcuts;
+      const other = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
+      shortcutError(action, other ? t("shortcutTakenBy").replace("{name}", t(keys[other][1])) : "");
+      if (other) return;
+      if (press === keys[action][0]) delete draft[action];
+      else draft[action] = press;
+      state.settingsTouched = true;
+      const input = document.getElementById("shortcut-" + action);
+      input.value = keyName(press);
+      input.closest(".shortcut-field").querySelector(".setting-changed").hidden = !draft[action];
+    }
     // Each key a field like every other setting's, its name found by the settings search.
     function shortcutSettings(hands) {
+      const changed = (action, fallback) => (state.settingsDraft.shortcuts[action] ?? fallback) !== fallback;
       return `<p class="settings-description">${escape(t("shortcutsPageHelp"))}</p>${hands}` + Object.entries(keys).map(([action, [fallback, label]]) => {
         const also = second(action, state.settingsDraft);
         return `<div class="setting-field shortcut-field"><label for="shortcut-${action}"><span data-label>${escape(t(label))}</span></label>` +
+          `<span class="setting-changed"${changed(action, fallback) ? "" : " hidden"}><em>${escape(t("settingChanged"))}</em><button type="button" class="link-button" data-action="shortcut-default" data-key="${action}" title="${escape(t("settingDefaultIs").replace("{value}", keyName(fallback)))}">${icon("restore")}${escape(t("settingReset"))}</button></span>` +
           `<input id="shortcut-${action}" readonly data-shortcut="${action}" value="${escape(keyName(state.settingsDraft.shortcuts[action] ?? fallback))}" placeholder="${escape(t("shortcutCapture"))}"${also ? ` aria-describedby="shortcut-also-${action}"` : ""}>` +
-          (also ? `<small class="shortcut-second" id="shortcut-also-${action}">${escape(t("shortcutAlso").replace("{key}", keyName(also)))}</small>` : "") + `</div>`;
+          (also ? `<small class="shortcut-second" id="shortcut-also-${action}">${escape(t("shortcutAlso").replace("{key}", keyName(also)))}</small>` : "") + `<small class="field-error" id="shortcut-error-${action}" role="alert" hidden></small></div>`;
       }).join("") +
         button("shortcut-reset", "shortcutReset");
     }
@@ -682,6 +699,9 @@ window.DesktopControls = (function desktopControls() {
           if (!await ask({ title: t("deleteNote"), text: t("deleteNoteConfirm").replace("{title}", data.title), yes: t("deleteNote") })) return true;
           await rpc("notes", { action: "delete", title: data.title, ...noteArgs() });
           await notes(value("note-search"));
+          return true;
+        case "shortcut-default":
+          setShortcut(data.key, keys[data.key][0]);
           return true;
         case "shortcut-reset":
           captureSettings();

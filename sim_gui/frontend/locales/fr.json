@@ -705,7 +705,6 @@
   "importing": "Importation…",
   "shortcutHelp": "Le raccourci sur le bureau et dans le menu Démarrer ouvre l’application sans console. start.bat fait de même, mais sa fenêtre apparaît brièvement.",
   "shortcutNeedsModifier": "Utilisez un raccourci avec Ctrl, Alt ou Win",
-  "shortcutTaken": "Ce raccourci est déjà utilisé",
   "shortcutsPageHelp": "Cliquez sur un champ, puis appuyez sur le nouveau raccourci. Il faut Ctrl ou Alt (F1–F12 fonctionnent seules) ; pour envoyer : Enter seule, ou avec Ctrl, Shift ou Alt.",
   "shortcutSendEnter": "Pour envoyer : Enter seule, ou avec Ctrl, Shift ou Alt",
   "toolRead": "lecture",

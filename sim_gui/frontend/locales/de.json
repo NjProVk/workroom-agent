@@ -700,7 +700,6 @@
   "importing": "Wird importiert…",
   "shortcutHelp": "Die Verknüpfung auf dem Desktop und im Startmenü öffnet nur das App-Fenster ohne Konsole. Auch start.bat tut dies, zeigt aber kurz sein Fenster.",
   "shortcutNeedsModifier": "Tastenkombination mit Ctrl, Alt oder Win verwenden",
-  "shortcutTaken": "Diese Kombination ist bereits belegt",
   "shortcutsPageHelp": "Klicken Sie auf ein Feld und drücken Sie die neue Tastenkombination. Sie braucht Ctrl oder Alt (F1–F12 gehen auch allein); zum Senden nur Enter – allein oder mit Ctrl, Shift oder Alt.",
   "shortcutSendEnter": "Zum Senden nur Enter – allein oder mit Ctrl, Shift oder Alt",
   "toolRead": "lesen",

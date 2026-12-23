@@ -695,7 +695,6 @@
   "importing": "Đang nhập…",
   "shortcutHelp": "Lối tắt trên màn hình và menu Bắt đầu chỉ mở cửa sổ ứng dụng, không mở bảng điều khiển. start.bat cũng vậy nhưng cửa sổ của nó hiện thoáng qua.",
   "shortcutNeedsModifier": "Dùng tổ hợp có Ctrl, Alt hoặc Win",
-  "shortcutTaken": "Tổ hợp này đã được dùng",
   "shortcutsPageHelp": "Nhấp vào một ô rồi nhấn tổ hợp phím mới. Cần có Ctrl hoặc Alt (F1–F12 dùng riêng được); để gửi chỉ dùng được Enter, nhấn riêng hoặc cùng Ctrl, Shift hay Alt.",
   "shortcutSendEnter": "Để gửi chỉ dùng được Enter, nhấn riêng hoặc cùng Ctrl, Shift hay Alt",
   "toolRead": "đọc",

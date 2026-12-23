@@ -1357,7 +1357,7 @@
     changed: () => setup.ownChanged() });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings, own: ownModel });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
-  const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast });
+  const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => tabs.map(([tab]) => tab)) });
   /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
      and an open Settings dialog shows them. */
   function applySettings(settings) {
@@ -3566,7 +3566,7 @@
   const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
     "proxy-copy", "settings-tab", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",
-    "settings-discard", "settings-save-close", "save-settings", "test-connection", "model-list", "notify-test", "extensions-folder",
+    "settings-discard", "settings-save-close", "save-settings", "test-connection", "model-list", "notify-test", "telegram-find", "telegram-chat", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
     "check-add", "check-edit", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
@@ -4036,6 +4036,14 @@
     if (!mark) return;
     mark.hidden = sameAsDefault(key, input.type === "checkbox" ? input.checked : ["number", "range"].includes(input.type) ? Number(input.value) : input.value);
   }
+  /* A field with the button that fills it, in one row; after: what stands under them. */
+  function fieldWithButton(key, label, help, action, glyph, name, after = "") {
+    return `<div class="setting-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, state.settingsDraft[key] ?? "")}</label>` +
+      `<div class="field-with-button"><input id="setting-${key}" data-setting="${key}" value="${escape(state.settingsDraft[key] ?? "")}" autocomplete="off" spellcheck="false">` +
+      `<button class="btn" data-action="${action}">${icon(glyph)}${escape(t(name))}</button></div>${after}<small data-help>${escape(t(help))}</small></div>`;
+  }
+  /* Settings that mean something only while a switch is on: out of sight without it (see the change listener). */
+  const needs = (key, html) => `<div data-needs="${key}"${state.settingsDraft[key] ? "" : " hidden"}>${html}</div>`;
   function field(key, label, help = "", options = null, type = "text") {
     const value = state.settingsDraft[key] ?? "";
     const input = options
@@ -4075,6 +4083,14 @@
     const value = state.settingsDraft[key] ?? "";
     return `<div class="setting-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>` +
       `<textarea id="setting-${key}" data-setting="${key}" rows="${rows}" spellcheck="false">${escape(value)}</textarea>${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
+  }
+  function telegramChat(id, name) {
+    const input = $("#setting-telegram_chat_id"), said = $("#telegram-found");
+    if (!input || !said) return;
+    input.value = id;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    said.className = "connection-result ok";
+    said.textContent = t("telegramFindDone").replace("{name}", name);
   }
   function toggle(key, label, help = "") {
     // Only the switch changes the setting: its title and description are text to read, select or
@@ -4585,7 +4601,13 @@
     $("#settings-main").scrollTop = 0; // a page begins at its beginning, wherever the one before was left
     controls.settingsOpened(tab);
   }
-  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty", "devices"]);
+  /* What the line at the bottom says of a page: what is added there is kept at once, or all of it is, or it is for the
+     next message. A page it has nothing to say of has none. */
+  const SETTINGS_NOTES = Object.fromEntries([
+    ["settingsAtOnce", ["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "proxies"]],
+    ["settingsAllAtOnce", ["locks", "bounty", "devices"]],
+    ["nextTurn", ["provider", "generation", "agent", "research", "prompts", "commands", "subagents", "external", "permissions", "builtins", "hooks", "browser"]],
+  ].flatMap(([key, tabs]) => tabs.map((tab) => [tab, key])));
   function renderSettings() {
     if (!state.settingsDraft) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
@@ -4597,10 +4619,8 @@
       .map(([group, tabs]) => (group ? `<div class="settings-nav-group">${escape(t("settingsGroup_" + group))}</div>` : "") + shown(tabs).map(tabButton).join(""))
       .join("");
     InlineSelect.close();
-    // A page whose buttons act at once (a webhook added, a server started) says that Cancel at the
-    // bottom does not take those back: it is for the fields.
     const note = $(".settings-modal .settings-footer > span");
-    if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
+    if (note) note.textContent = SETTINGS_NOTES[state.settingsTab] && !settingsQuery() ? t(SETTINGS_NOTES[state.settingsTab]) : "";
     $("#settings-main").innerHTML = `<div class="settings-page">${settingsPage(state.settingsTab)}</div>`;
     $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
@@ -4699,6 +4719,8 @@
     const node = exact || [...main.querySelectorAll("[data-label], .param-info strong")]
       .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row");
     if (!node) return;
+    if (node.closest("details")) node.closest("details").open = true;
+    if (node.closest("[data-needs]")) node.closest("[data-needs]").hidden = false;
     node.scrollIntoView({ block: "center" });
     node.classList.remove("setting-flash");
     void node.offsetWidth;
@@ -4718,15 +4740,11 @@
     switch (tab) {
       case "general":
         html +=
-          `<p class="settings-description">${escape(t("enginePathHelp"))}</p>` +
-          field("engine_path", "enginePath", "") +
-          `<button class="btn" data-action="choose-engine">${icon("folder")}${escape(t("browse"))}</button><div style="height:20px"></div>` +
-          field("python_path", "pythonPath", "pythonPathHelp") +
-          `<button class="btn" data-action="choose-python">${icon("terminal")}${escape(t("browse"))}</button><div style="height:20px"></div>` +
+          `<p class="settings-description">${escape(t("generalHelp"))}</p>` +
           field(
             "mode",
             "agentMode",
-            "",
+            "agentModeHelp",
             (state.catalog.modes.length
               ? state.catalog.modes
               : ["agent", "chat", "orchestrator", "debug"]
@@ -4741,7 +4759,10 @@
           field("trash_days", "trashDays", "trashDaysHelp", null, "number") +
           field("backup_keep", "backupKeep", "backupKeepHelp", null, "number") +
           `</div>` +
-          toggle("composer_history", "composerHistory", "composerHistoryHelp");
+          toggle("composer_history", "composerHistory", "composerHistoryHelp") +
+          `<details class="settings-more"><summary>${escape(t("developerTitle"))}</summary><p class="settings-description">${escape(t("developerHelp"))}</p>` +
+          fieldWithButton("engine_path", "enginePath", "enginePathHelp", "choose-engine", "folder", "browse") +
+          fieldWithButton("python_path", "pythonPath", "pythonPathHelp", "choose-python", "terminal", "browse") + `</details>`;
         break;
       case "extensions":
         if (state.extensionsView) html += extensionBlocks.settingsPage(state.extensionsView);
@@ -4755,30 +4776,34 @@
         break;
       case "notifications":
         html +=
-          `<p class="settings-description">${escape(t("notificationsDescription"))}</p>` +
-          toggle("notifications_enabled", "notificationsEnabled", "notificationsEnabledHelp") +
-          `<div class="setting-field"><label for="setting-telegram_token">${escape(t("telegramToken"))}</label><input id="setting-telegram_token" type="password" data-setting="telegram_token" value="${escape(draft.telegram_token || "")}" autocomplete="new-password" spellcheck="false" placeholder="${escape(draft.has_telegram_token ? "•••••• " + t("telegramTokenSaved") : "123456789:ABC…")}"><small>${escape(t("telegramTokenHelp"))}</small></div>` +
-          (draft.has_telegram_token ? toggle("clear_telegram_token", "clearTelegramToken") : "") +
-          field("telegram_chat_id", "telegramChatId", "telegramChatIdHelp") +
-          toggle("notify_when_waiting", "notifyWhenWaiting", "notifyWhenWaitingHelp") +
-          toggle("telegram_answers", "telegramAnswers", "telegramAnswersHelp") +
-          toggle("telegram_approvals", "telegramApprovals", "telegramApprovalsHelp") +
-          `<div style="height:18px"></div><button class="btn" data-action="notify-test">${icon("bell")}${escape(t("notifyTest"))}</button><div id="notify-result" class="connection-result"></div>` +
-          channelsPage.section(indexing) +
+          `<p class="settings-description">${escape(t("notificationsHelp"))}</p>` +
           `<h4 class="settings-subheading">${icon("monitor")}${escape(t("desktopNotifications"))}</h4>` +
           `<p class="settings-description">${escape(t("desktopNotificationsDescription"))}</p>` +
           toggle("desktop_notifications", "desktopNotificationsEnabled", "desktopNotificationsEnabledHelp") +
-          toggle("desktop_notify_finished", "desktopNotifyFinished", "desktopNotifyFinishedHelp") +
-          toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp") +
+          needs("desktop_notifications",
+            toggle("desktop_notify_finished", "desktopNotifyFinished", "desktopNotifyFinishedHelp") +
+            toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp")) +
           signals.section() +
-          `<div style="height:12px"></div><button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>`;
+          `<button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>` +
+          `<h4 class="settings-subheading">${icon("bell")}Telegram</h4>` +
+          `<p class="settings-description">${escape(t("notificationsDescription"))}</p>` +
+          toggle("notifications_enabled", "notificationsEnabled", "notificationsEnabledHelp") +
+          needs("notifications_enabled",
+            `<div class="setting-field"><label for="setting-telegram_token"><span data-label>${escape(t("telegramToken"))}</span></label><input id="setting-telegram_token" type="password" data-setting="telegram_token" value="${escape(draft.telegram_token || "")}" autocomplete="new-password" spellcheck="false" placeholder="${escape(draft.has_telegram_token ? "•••••• " + t("telegramTokenSaved") : "123456789:ABC…")}"><small data-help>${escape(t("telegramTokenHelp"))}</small></div>` +
+            (draft.has_telegram_token ? toggle("clear_telegram_token", "clearTelegramToken") : "") +
+            fieldWithButton("telegram_chat_id", "telegramChatId", "telegramChatIdHelp", "telegram-find", "search", "telegramFind", `<div id="telegram-found" class="connection-result" role="status"></div>`) +
+            toggle("notify_when_waiting", "notifyWhenWaiting", "notifyWhenWaitingHelp") +
+            toggle("telegram_answers", "telegramAnswers", "telegramAnswersHelp") +
+            toggle("telegram_approvals", "telegramApprovals", "telegramApprovalsHelp") +
+            `<button class="btn" data-action="notify-test">${icon("bell")}${escape(t("notifyTest"))}</button><div id="notify-result" class="connection-result" role="status"></div>`) +
+          channelsPage.section(indexing);
         break;
       case "accessibility":
         html += accessPage.page(draft);
         break;
       case "appearance":
         html +=
-          `<p class="settings-description">Workroom Agent · Desktop</p>` +
+          `<p class="settings-description">${escape(t("appearanceHelp"))}</p>` +
           themeFields() +
           field("language", "language", "", [
             ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || lang]),
@@ -6379,7 +6404,7 @@
           target.textContent = "…";
           try {
             const sent = await rpc("notify_test", { token: draft.telegram_token || "", chat_id: draft.telegram_chat_id || "" });
-            target.textContent = sent.ok ? t(sent.plain ? "notifyTestPlain" : "notifyTestSent") : sent.error;
+            target.textContent = sent.ok ? t(sent.plain ? "notifyTestPlain" : "notifyTestSent") : sent.code ? t(sent.code) : sent.error;
             target.classList.toggle("fail", !sent.ok);
             target.classList.toggle("ok", !!sent.ok);
           } finally {
@@ -6387,6 +6412,32 @@
           }
           break;
         }
+        case "telegram-find": {
+          captureSettings();
+          const target = $("#telegram-found");
+          button.disabled = true;
+          target.className = "connection-result";
+          target.textContent = "…";
+          try {
+            const found = await rpc("telegram_find", { token: state.settingsDraft.telegram_token || "" });
+            const chats = found.chats || [];
+            // Whoever is chosen here may answer the agent and approve its actions: never a guess among several.
+            if (chats.length === 1) telegramChat(chats[0].id, chats[0].name);
+            else if (chats.length) target.innerHTML = `<span>${escape(t("telegramFindWho"))}</span> ` +
+              chats.map((chat) => `<button class="btn" data-action="telegram-chat" data-id="${escape(chat.id)}" data-name="${escape(chat.name)}">${escape(chat.name)}</button>`).join(" ");
+            else {
+              target.classList.add("fail");
+              target.textContent = found.code ? t(found.code) : found.error;
+            }
+          } finally {
+            button.disabled = false;
+            if (target.textContent === "…") target.textContent = "";
+          }
+          break;
+        }
+        case "telegram-chat":
+          telegramChat(button.dataset.id, button.dataset.name);
+          break;
         case "sampling-preset": {
           const preset = SAMPLING_PRESETS[button.dataset.preset];
           for (const key of PRESET_KEYS) setParam(key, preset[key] ?? null);
@@ -6532,6 +6583,7 @@
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
+    for (const box of $$(`#settings-main [data-needs="${event.target.dataset?.setting || ""}"]`)) box.hidden = !event.target.checked;
     // An experiment's switch shows or hides its settings.
     if (event.target.id === "theme-follow-system") themeFollow(event.target.checked);
     if (event.target.id === "left-handed") leftHanded(event.target.checked);

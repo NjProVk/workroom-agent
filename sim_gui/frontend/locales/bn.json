@@ -700,7 +700,6 @@
   "importing": "আমদানি হচ্ছে…",
   "shortcutHelp": "ডেস্কটপ ও স্টার্ট মেনুর শর্টকাট কনসোল ছাড়া শুধু অ্যাপ উইন্ডো খোলে। start.bat-ও তা করে, তবে তার উইন্ডো কিছুক্ষণের জন্য দেখা যায়।",
   "shortcutNeedsModifier": "Ctrl, Alt বা Win-সহ শর্টকাট ব্যবহার করুন",
-  "shortcutTaken": "এই শর্টকাট আগে থেকেই ব্যবহৃত",
   "shortcutsPageHelp": "একটি ঘরে ক্লিক করে নতুন কী-সমন্বয় চাপুন। এতে Ctrl বা Alt লাগবে (F1–F12 একাই চলে); পাঠাতে কেবল Enter চলে — একা বা Ctrl, Shift বা Alt-এর সঙ্গে।",
   "shortcutSendEnter": "পাঠাতে কেবল Enter চলে — একা বা Ctrl, Shift বা Alt-এর সঙ্গে",
   "toolRead": "পড়া",

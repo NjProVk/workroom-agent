@@ -2360,6 +2360,9 @@ class Bridge(QObject):
                 chat = str(args.get("chat_id") or "").strip() or self.settings.values.get("telegram_chat_id", "")
                 text = self.settings.text("notifyTestMessage")
                 self.background(identifier, lambda: notifications.send(token, chat, text))
+            elif method == "telegram_find":
+                token = str(args.get("token") or "").strip() or self.settings.telegram_token()
+                self.background(identifier, lambda: notifications.private_chats(token))
             elif method == "cli_sessions":
                 imported = {s["source"]["id"]: s["id"] for s in self.sessions.values() if s.get("source", {}).get("kind") == "cli"}
                 engine = self.settings.values["engine_path"]

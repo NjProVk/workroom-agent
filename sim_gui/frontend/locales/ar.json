@@ -720,7 +720,6 @@
   "importing": "جارٍ الاستيراد…",
   "shortcutHelp": "يفتح اختصار سطح المكتب وقائمة البدء نافذة التطبيق بلا وحدة تحكم. يفعل start.bat ذلك أيضًا لكن نافذته تظهر لحظة.",
   "shortcutNeedsModifier": "استخدم تركيبة تتضمن Ctrl أو Alt أو Win",
-  "shortcutTaken": "الاختصار مستخدم بالفعل",
   "shortcutsPageHelp": "انقر حقلًا ثم اضغط التركيبة الجديدة. تحتاج إلى Ctrl أو Alt (تعمل F1–F12 وحدها)؛ وللإرسال يصلح Enter فقط، وحده أو مع Ctrl أو Shift أو Alt.",
   "shortcutSendEnter": "للإرسال يصلح Enter فقط، وحده أو مع Ctrl أو Shift أو Alt",
   "toolRead": "قراءة",
