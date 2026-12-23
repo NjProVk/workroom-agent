@@ -24,7 +24,7 @@ window.FieldWrong = (function fieldWrong() {
       field.setAttribute("aria-invalid", "true");
       field.setAttribute("aria-describedby", NOTE);
       // Under the whole line of the field: its button or the list drawn over a select belong to it.
-      const frame = field.closest(".setting-field, .setting-toggle, .secret-form, form, section");
+      const frame = field.closest(".setting-field, .setting-toggle, .secret-form, form, details, section");
       let line = field.closest("label") || field;
       while (line.parentElement && line.parentElement !== frame && !line.parentElement.matches(".mcp-pairs, .hook-foot")) line = line.parentElement;
       line.after(note);

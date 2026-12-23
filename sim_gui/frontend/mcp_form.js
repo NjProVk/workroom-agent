@@ -33,9 +33,17 @@ window.McpForm = (function mcpForm() {
 
   return { KEPT, Wrong, parse, create({ t, escape, icon }) {
     const $ = (selector) => document.querySelector(selector);
+    let begun = ""; // the form as it was opened: another one is work not to be lost
+    const typedIn = () => JSON.stringify([draft.name, draft.transport, draft.command, draft.args, draft.url, Object.values(draft.raw).map((raw) => raw?.replace(/^\s*\{\s*\}\s*$/, "").trim() || ""),
+      ...["env", "headers"].map((kind) => draft[kind].filter((row) => row.name || row.value).map((row) => [row.name, row.value]))]);
     const blank = () => ({ open: false, editing: "", name: "", transport: "stdio", command: "", args: "", url: "",
       env: [], headers: [], raw: { env: null, headers: null } });
     let draft = blank();
+    const start = (next) => {
+      draft = next;
+      begun = typedIn();
+    };
+    start(draft);
 
     const pairsOf = (kind, rows) => Object.entries(rows || {}).map(([name, value]) => value === KEPT ? { name, value: "", kept: name } : { name, value });
     const asText = (rows) => rows.length ? JSON.stringify(Object.fromEntries(rows.map((row) => [row.name, row.kept === row.name && !row.value ? KEPT : row.value])), null, 2) : "{}";
@@ -75,7 +83,7 @@ window.McpForm = (function mcpForm() {
       const form = $("#mcp-config-editor");
       if (!form) return;
       if (!form.open && draft.editing) {
-        draft = blank(); // closed by its heading: the next time it adds a server
+        start(blank()); // closed by its heading: the next time it adds a server
         return;
       }
       draft.open = form.open;
@@ -90,8 +98,8 @@ window.McpForm = (function mcpForm() {
       }
     }
     function edit(name, config) {
-      draft = { ...blank(), open: true, editing: name, name, transport: config.transport || "stdio", command: config.command || "",
-        args: (config.args || []).join("\n"), url: config.url || "", env: pairsOf("env", config.env), headers: pairsOf("headers", config.headers) };
+      start({ ...blank(), open: true, editing: name, name, transport: config.transport || "stdio", command: config.command || "",
+        args: (config.args || []).join("\n"), url: config.url || "", env: pairsOf("env", config.env), headers: pairsOf("headers", config.headers) });
     }
     /* A line pasted into a name, or typed there whole, becomes the lines it stands for. */
     function take(kind, number, text) {
@@ -137,15 +145,23 @@ window.McpForm = (function mcpForm() {
           throw new Wrong(kind, "wrongMcpPairs");
         }
       }
-      return draft[kind].flatMap(split).filter((row) => row.name.trim() || row.value).map((row) => ({ ...row, name: row.name.trim() }));
+      return draft[kind].flatMap((row, at) => split(row).map((one) => ({ ...one, name: one.name.trim(), at }))).filter((row) => row.name || row.value);
     }
     /* GITHUB_TOKEN=abc typed whole into the name. */
-    const split = (row) => (!row.value && !row.kept && /^[^\s=:]+\s*[=:]/.test(row.name.trim()) ? parse(row.name) : [row]);
+    function split(row) {
+      if (row.value || row.kept || !/^[^\s=:{]+\s*[=:]/.test(row.name.trim())) return [row];
+      return parse(row.name);
+    }
     function values(kind) {
-      const rows = read(kind), result = {};
+      const rows = read(kind), result = {}, names = new Set();
       rows.forEach((row) => {
-        const place = `${kind}-${Math.max(0, draft[kind].findIndex((one) => one.name.trim() === row.name))}`;
+        const place = draft.raw[kind] === null ? `${kind}-${row.at}` : kind;
         if (!row.name) throw new Wrong(place, "wrongMcpPairName");
+        if (/[\s={]/.test(row.name)) throw new Wrong(place, "wrongMcpPairs");
+        // HTTP reads the names of headers in any case.
+        const same = kind === "headers" ? row.name.toLowerCase() : row.name;
+        if (names.has(same)) throw new Wrong(place, "wrongMcpPairTwice");
+        names.add(same);
         // A saved value belongs to its name: under another one it has to be typed again.
         if (row.kept && !row.value && row.kept !== row.name) throw new Wrong(place, "wrongMcpPairRenamed");
         result[row.name] = row.kept && !row.value ? KEPT : row.value;
@@ -156,7 +172,7 @@ window.McpForm = (function mcpForm() {
     function config(taken) {
       const name = draft.name.trim();
       if (!NAME.test(name)) throw new Wrong("name", "wrongMcpName");
-      if (!draft.editing && taken.includes(name)) throw new Wrong("name", "wrongMcpTaken");
+      if (name !== draft.editing && taken.includes(name)) throw new Wrong("name", "wrongMcpTaken");
       if (draft.transport === "stdio") {
         if (!draft.command.trim()) throw new Wrong("command", "wrongMcpCommand");
         return { name, config: { transport: "stdio", command: draft.command.trim(), args: draft.args.split(/\r?\n/).filter((line) => line !== ""), env: values("env") } };
@@ -164,6 +180,7 @@ window.McpForm = (function mcpForm() {
       if (!HTTP.test(draft.url.trim())) throw new Wrong("url", "wrongAddress");
       return { name, config: { transport: draft.transport, url: draft.url.trim(), headers: values("headers") } };
     }
-    return { markup, capture, edit, change, pasted, config, reset: () => { draft = blank(); }, editing: () => draft.editing };
+    return { markup, capture, edit, change, pasted, config, reset: () => start(blank()), editing: () => draft.editing,
+      unsaved: () => typedIn() !== begun };
   } };
 })();

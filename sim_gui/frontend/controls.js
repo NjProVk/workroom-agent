@@ -286,7 +286,7 @@ window.DesktopControls = (function desktopControls() {
 
     /* MCP ----------------------------------------------------------------------- */
     const mcpForm = McpForm.create({ t, escape, icon });
-    const userRules = Rules.create({ state, rpc, t, escape, icon, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs, project: host.project });
+    const userRules = Rules.create({ state, rpc, t, escape, icon, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs });
     function importForm() {
       return `<details class="settings-disclosure settings-add" data-keep="json"><summary>${icon("code")}${escape(t("mcpPaste"))}</summary>
         <p class="settings-description">${escape(t("mcpPasteHelp"))}</p>
@@ -303,7 +303,7 @@ window.DesktopControls = (function desktopControls() {
     function formWrong(error) {
       const place = error instanceof McpForm.Wrong ? error.field : error.wrong?.field;
       const node = place && ($("#mcp-" + place) || $(`[data-pair="name"][data-kind="${place}"]`));
-      if (!node) throw error;
+      if (!node) throw error instanceof McpForm.Wrong ? new Error(t(error.key)) : error;
       FieldWrong.show(node, error instanceof McpForm.Wrong ? t(error.key) : error.message);
     }
     function serverState(name) {
@@ -380,6 +380,25 @@ window.DesktopControls = (function desktopControls() {
       if (tab === "builtins" && !toolList().length && !state.catalog.probing && !probeRequested) {
         probeRequested = true;
         rpc("mcp_live", sessionArgs()).catch(error => toast(error.message, true));
+      }
+    }
+
+    /* The server in the form given to the app; false when something in it is not right, said at its field.
+       page: brings its page up first when another one is shown. */
+    async function saveServer(page = () => {}) {
+      try {
+        const was = mcpForm.editing(), { name, config } = mcpForm.config(state.catalog.mcp.map(server => server.name));
+        state.catalog = await rpc("mcp_config", { action: "save", name, config, ...(was && was !== name ? { was } : {}) });
+        if (was && was !== name) userRules.renamed(was, name);
+        else if (!state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
+        mcpForm.reset();
+        redrawKept();
+        rpc("mcp_live", { server: name }).catch(error => toast(error.message, true));
+        return true;
+      } catch (error) {
+        page();
+        formWrong(error);
+        return false;
       }
     }
 
@@ -698,9 +717,11 @@ window.DesktopControls = (function desktopControls() {
         }
         case "mcp-remove":
         case "mcp-restore": {
-          // One that came with the app or the engine is only hidden, and has "Bring back" for it.
-          if (action === "mcp-remove" && state.catalog.mcp.find(server => server.name === data.name)?.own &&
-              !await ask({ title: t("mcpRemoveAsk").replace("{name}", data.name), text: t("mcpRemoveText"), yes: t("promptDelete") })) return true;
+          // One that came with the app or the engine is only hidden, and has "Bring back" for it: as it came,
+          // without what the user changed in it.
+          const server = action === "mcp-remove" && state.catalog.mcp.find(row => row.name === data.name);
+          if ((server?.own || server?.overridden) && !await ask({ title: t("mcpRemoveAsk").replace("{name}", data.name),
+            text: t(server.own ? "mcpRemoveText" : "mcpRemoveChanged"), yes: t("promptDelete") })) return true;
           captureSettings();
           state.catalog = await rpc("mcp_config", { action: action.replace("mcp-", ""), name: data.name });
           if (action === "mcp-remove") state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(server => server !== data.name);
@@ -708,21 +729,10 @@ window.DesktopControls = (function desktopControls() {
           redrawKept();
           return true;
         }
-        case "mcp-save": {
+        case "mcp-save":
           captureSettings();
-          try {
-            const { name, config } = mcpForm.config(state.catalog.mcp.map(server => server.name));
-            state.catalog = await rpc("mcp_config", { action: "save", name, config });
-            if (!state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
-            mcpForm.reset();
-            $("#mcp-config-editor").open = false;
-            redrawKept();
-            await rpc("mcp_live", { server: name });
-          } catch (error) {
-            formWrong(error);
-          }
+          await saveServer();
           return true;
-        }
         case "mcp-import": {
           captureSettings();
           try {
@@ -789,7 +799,10 @@ window.DesktopControls = (function desktopControls() {
     }
     const capture = () => mcpForm.capture();
     const resetForms = () => { mcpForm.reset(); userRules.reset(); };
+    // Settings Save takes along what stands in the forms and was not added yet.
+    const flushServer = page => !mcpForm.unsaved() || saveServer(page);
+    const unsaved = () => mcpForm.unsaved() || userRules.unsaved();
     return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, updateShortcutLabels, transportChanged, button,
-      permissionRules: userRules.permissions, capture, paste, resetForms, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
+      permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, unsaved, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

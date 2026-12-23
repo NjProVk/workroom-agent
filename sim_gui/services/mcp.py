@@ -230,6 +230,23 @@ def approval_rules(rules):
     return rules
 
 
+def renamed_rule(rule: str, was: str, name: str) -> str:
+    """A permission rule about a server's tools after the server got another name. The engine knows such a tool
+    as mcp__server__tool, and as server__tool when another server has one called the same (mcp_client/manager.py)."""
+    plain = [re.sub(r"[^a-zA-Z0-9_-]", "_", one) for one in (was, name)]
+    if re.match(re.escape(f"mcp__{was}") + r"(?:__|\(|$)", rule):
+        return f"mcp__{name}" + rule[len(f"mcp__{was}"):]
+    return plain[1] + rule[len(plain[0]):] if rule.startswith(plain[0] + "__") else rule
+
+
+def renamed_pattern(pattern: str, was: str, name: str) -> str:
+    """The same for a hook's pattern of tool names (engine/user_hooks.py). The page puts a backslash before a
+    name's dots there; the user may have left them bare."""
+    old = "".join(one if re.match(r"[\w-]", one, re.ASCII) else r"\\?" + re.escape(one) for one in was)
+    new = re.sub(r"[^\w-]", r"\\\g<0>", name, flags=re.ASCII)
+    return re.sub(rf"(?<![\w-])mcp__{old}__", lambda _: f"mcp__{new}__", pattern)
+
+
 def matches(rules, server, tool, arguments):
     """An "ask" rule exempts one tool from its server's allow-all; rules for the tool itself still apply."""
     excluded = any(rule.get("ask") and rule["server"] == server and rule["tool"] == tool for rule in rules)

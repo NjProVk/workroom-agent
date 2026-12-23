@@ -197,33 +197,60 @@ def remote_path(text) -> bool:
     return drive.startswith(("\\\\", "//")) and not re.fullmatch(r"[\\/]{2}[?.][\\/][A-Za-z]:", drive)
 
 
-def _path_candidates(path) -> list[str]:
+def _path_names(path, for_allow: bool = False) -> tuple[list[str], list[str]]:
+    """What a path may be called in a rule: as it was written and from the project's folder; and whole, from
+    the disk's root, with every ".." and link followed. Taken both by its words and where it leads, so a link
+    is held by a rule about either end.
+
+    An allow rule does not read a path that has ".." as it was written: "src/../.env" begins like src/*."""
     value = str(path).replace("\\", "/")
-    candidates = [value]
+    near = [] if for_allow and ".." in value.split("/") else [value]
+    whole: list[str] = []
     if remote_path(path):
-        return candidates
+        return near, whole
     try:
         from agent_sim.core.config import get_files_base_path
         root = get_files_base_path().resolve()
-        raw = Path(path).expanduser()
-        resolved = raw.resolve() if raw.is_absolute() else (root / raw).resolve()
-        if resolved.is_relative_to(root):
-            candidates.append(resolved.relative_to(root).as_posix())
-    except (OSError, ValueError):
+        written = root / Path(path).expanduser()  # an absolute path stays what it is
+        for target in (Path(os.path.normpath(written)), written.resolve()):
+            whole.append(target.as_posix())
+            if target.is_relative_to(root):
+                near.append(target.relative_to(root).as_posix())
+    except (OSError, ValueError, RuntimeError):
         pass
-    return candidates
+    return near, whole
 
 
-def _path_matches(path, pattern: str) -> bool:
+def _pattern_fits(names: tuple[list[str], list[str]], pattern: str) -> bool:
+    """Whether a rule's pattern is about a path called so (_path_names).
+
+    A whole path is held only against a pattern that is one itself: *work* must not hold for every file of a
+    project that lies in a folder called work. Brackets are a choice of letters (*.[ch]) and also simply the
+    name of a folder (app/[id]/page.tsx), so a pattern is read both ways."""
+    near, whole = names
     pattern = pattern.replace("\\", "/")
-    if os.name == "nt":
-        return any(fnmatchcase(candidate.casefold(), pattern.casefold()) for candidate in _path_candidates(path))
-    return any(fnmatchcase(candidate, pattern) for candidate in _path_candidates(path))
+    patterns = [pattern]
+    if pattern.startswith("~"):
+        patterns.append(os.path.expanduser(pattern).replace("\\", "/"))
+    for text in patterns:
+        about = near + whole if re.match(r"/|[A-Za-z]:", text) else near
+        texts = [text, text.replace("[", "[[]")] if "[" in text else [text]
+        if os.name == "nt":
+            about, texts = [name.casefold() for name in about], [item.casefold() for item in texts]
+        if any(fnmatchcase(name, item) for name in about for item in texts):
+            return True
+    return False
+
+
+def _path_matches(path, pattern: str, for_allow: bool = False) -> bool:
+    return _pattern_fits(_path_names(path, for_allow), pattern)
 
 
 def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: bool = False) -> bool:
     tool, pattern = _split_rule(rule)
     if not for_allow and pattern is not None and name != "run_command" and _same_kind(tool, name):
+        if not pattern.strip("*"):
+            return True  # any file: a call that names none (list_directory) is about the whole project
         paths = call_paths(name, arguments)
         if paths:
             # A deny or ask holds when any file the call touches matches.
@@ -250,7 +277,7 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
         return all(matches) if for_allow else any(matches)
     paths = call_paths(name, arguments)
     if paths:
-        matches = [_path_matches(path, pattern) for path in paths]
+        matches = [_path_matches(path, pattern, for_allow) for path in paths]
         return all(matches) if for_allow else any(matches)
     return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
 
@@ -268,10 +295,11 @@ def _command_words(command: str) -> list[str]:
     return list(dict.fromkeys(words))[:400]
 
 
-def _folder_of(pattern: str) -> str:
-    """The folder a pattern such as private/* or config/** is about, or "" when it names no folder whole."""
-    head = re.split(r"[*?\[]", pattern.replace("\\", "/"), maxsplit=1)[0]
-    return head.rstrip("/") if head.endswith("/") and head.strip("/") else ""
+def _folders_of(pattern: str) -> list[str]:
+    """The folder a pattern such as private/* or config/** is about, none when it names no folder whole. One
+    with brackets in its name (app/[id]/*) gives both ways of reading them."""
+    heads = [re.split(signs, pattern.replace("\\", "/"), maxsplit=1)[0] for signs in (r"[*?\[]", r"[*?]")]
+    return list(dict.fromkeys(head.rstrip("/").replace("[", "[[]") for head in heads if head.endswith("/") and head.strip("/")))
 
 
 def command_path_rule(name: str, arguments: dict[str, Any]) -> tuple[str, str, str] | None:
@@ -290,17 +318,18 @@ def command_path_rule(name: str, arguments: dict[str, Any]) -> tuple[str, str, s
     if cwd not in (None, ""):
         words.append(str(cwd))
     found, names = None, {}  # each word as the paths it may name, worked out once
-    fold = (lambda text: text.casefold()) if os.name == "nt" else (lambda text: text)
     for behavior, rules in (("deny", context.deny_rules), ("ask", context.ask_rules)):
         for rule in rules:
             tool, pattern = _split_rule(rule)
             if pattern in (None, "", "*") or not (tool in _READ_TOOLS or tool in _WRITE_TOOLS):
                 continue
-            wanted, folder = fold(pattern.replace("\\", "/")), fold(_folder_of(pattern))
+            wanted = [pattern, *_folders_of(pattern)]
             for word in words:
                 if word not in names:
-                    names[word] = [fold(candidate) for candidate in _path_candidates(word)]
-                if any(fnmatchcase(name, wanted) or (folder and name.rstrip("/") == folder) for name in names[word]):
+                    near, whole = ([name.rstrip("/") or name for name in kind] for kind in _path_names(word))
+                    # "git" and "status" are not files of the project: a rule about its whole path is not about them.
+                    names[word] = near, whole if re.search(r"[\\/.~]", word) else []
+                if any(_pattern_fits(names[word], text) for text in wanted):
                     if behavior == "deny" and tool in _READ_TOOLS:
                         return "deny", rule, word
                     found = found or ("ask", rule, word)
@@ -359,6 +388,9 @@ def tool_is_denied(name: str) -> bool:
     for rule in get_permission_context().deny_rules:
         tool, pattern = _split_rule(rule)
         if pattern in (None, "*") and _name_matches(tool, name):
+            return True
+        # "Any file" for one tool that writes or reads stops them all (rule_matches).
+        if pattern == "*" and _same_kind(tool, name):
             return True
     return False
 

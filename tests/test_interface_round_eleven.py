@@ -386,7 +386,7 @@ def test_the_page_list_is_one_tab_stop_and_enter_opens_a_found_setting(page):  #
     page.locator('#settings-nav-tabs [data-tab="general"]').focus()
     page.keyboard.press("ArrowDown")
     assert page.evaluate("document.activeElement.dataset.tab") != "general"
-    page.locator('#settings-search').fill("ID модели")
+    page.locator('#settings-search').fill("Размер текста")
     page.wait_for_selector('#settings-main .settings-hit')
     page.locator('#settings-search').press("Enter")
     expect(page.locator('#settings-search')).to_have_value("")

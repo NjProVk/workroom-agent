@@ -1240,7 +1240,8 @@
           sessionStorage.setItem("fixtureLayout", JSON.stringify(result));
           break;
         case "project_file":
-          result = window.__fixture.projectFile === undefined ? { path: "F:/work/atlas/tools/check.py", inside: "tools/check.py" } : window.__fixture.projectFile;
+          if (args.folder) result = window.__fixture.projectFolder || { path: "F:\\work\\atlas\\src", full: "F:/work/atlas/src", inside: "src" };
+          else result = window.__fixture.projectFile === undefined ? { path: "F:/work/atlas/tools/check.py", inside: "tools/check.py" } : window.__fixture.projectFile;
           break;
         case "hook_try":
           result = { kind: "goes", text: "", tool: args.tool || "write_file", seconds: 0.4, ...window.__fixture.hookTry };

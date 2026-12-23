@@ -1,6 +1,7 @@
 """The rules about calls (Settings -> Permissions and MCP), the form of an MCP server, and what is refused on
 saving, shown at its place."""
 import json
+import re
 
 import pytest
 
@@ -157,7 +158,6 @@ def test_a_rule_is_put_together_and_changed_in_the_same_form(page):  # noqa: F81
     page.locator('[data-action="rule-save"]').click()
     expect(page.locator('.rule-row').first).to_contain_text("run_command(git status*)")
     # A file's path is chosen, and told from the project's folder.
-    page.evaluate("window.fixtureFolder = 'F:\\\\work\\\\atlas\\\\src'")
     page.locator('#rule-tool').click()
     page.locator('[data-action="rule-pick"][data-value="write_file"]').click()
     page.locator('[data-action="rule-folder"]').click()
@@ -246,3 +246,182 @@ def test_a_list_that_does_nothing_says_so_until_it_is_switched_on(page):  # noqa
     expect(page.locator('.settings-off')).to_be_visible()
     page.locator('#toggle-hooks_enabled').check()
     expect(page.locator('.settings-off')).to_be_hidden()
+
+
+# Any file, and folders ---------------------------------------------------------------------------------------------------
+def pick(page, tool):  # noqa: F811
+    page.locator('#rule-tool').click()
+    page.locator(f'[data-action="rule-pick"][data-value="{tool}"]').click()
+
+
+def refuse(page):  # noqa: F811
+    page.locator('#rule-list').evaluate("(node) => { node.value = 'permission_deny'; node.dispatchEvent(new Event('change', { bubbles: true })); }")
+
+
+def test_any_file_is_kept_so_that_every_tool_like_it_is_held(page):  # noqa: F811
+    opened(page, "permissions", permission_deny=["read_file"], permission_ask=["read_file(*)"])
+    refuse(page)
+    pick(page, "write_file")
+    page.locator('[data-action="rule-save"]').click()
+    # Opened again it is the same form with no path; one kept bare says less, so it opens as it is.
+    page.locator('.rule-row', has_text="write_file(*)").locator('[data-action="rule-edit"]').click()
+    expect(page.locator('#rule-tool')).to_contain_text("write_file")
+    expect(page.locator('#rule-about')).to_have_value("")
+    page.locator('[data-action="rule-cancel"]').click()
+    page.locator('.rule-row').filter(has=page.locator('code', has_text=re.compile("^read_file$"))).locator('[data-action="rule-edit"]').click()
+    expect(page.locator('#rule-text')).to_have_value("read_file")
+    page.locator('[data-action="rule-cancel"]').click()
+    pick(page, "write_file")
+    page.locator('[data-action="rule-save"]').click()
+    assert kept(page, "permission_deny") == ["read_file", "write_file(*)"]
+    assert kept_last(page)["permission_allow"] == ["write_file"]
+
+
+def test_a_folder_is_told_by_the_app_from_the_project(page):  # noqa: F811
+    opened(page, "permissions")
+    pick(page, "write_file")
+    for told, wanted in (({"path": "F:\\\\work\\\\other", "full": "F:/work/other", "inside": ""}, "F:/work/other/*"),
+                         ({"path": "F:\\\\work\\\\atlas", "full": "F:/work/atlas", "inside": "."}, "*"),
+                         ({"path": "D:\\\\", "full": "D:/", "inside": ""}, "D:/*")):
+        page.evaluate("(told) => { window.__fixture.projectFolder = told; }", told)
+        page.locator('[data-action="rule-folder"]').click()
+        expect(page.locator('#rule-about')).to_have_value(wanted)
+
+
+# Save at the bottom keeps what stands in the forms ---------------------------------------------------------------------------
+def elsewhere(page):  # noqa: F811
+    page.locator('#settings-tab-about').click()
+
+
+def test_a_rule_typed_and_not_added_is_kept_with_the_rest(page):  # noqa: F811
+    opened(page, "permissions")
+    refuse(page)
+    page.locator('#rule-about').fill("git push*")
+    elsewhere(page)
+    assert kept(page, "permission_deny") == ["run_command(git push*)"]
+
+
+def test_a_rule_begun_is_shown_and_never_becomes_wider_than_said(page):  # noqa: F811
+    opened(page, "permissions")
+    pick(page, "write_file")  # no path: "any file" is for the user's own press on the button
+    elsewhere(page)
+    page.locator('[data-action="save-settings"]').click()
+    expect(page.locator('#rule-about')).to_be_focused()
+    expect(page.locator('.field-wrong')).to_be_visible()
+    assert not sent(page, "save_settings")
+    page.locator('[data-action="rule-cancel"]').click()
+    assert kept(page, "permission_allow") == []
+
+
+def test_an_mcp_rule_chosen_and_not_added_is_kept_with_the_rest(page):  # noqa: F811
+    opened(page, "mcp", mcp_approvals=[])
+    page.locator('#mcp-rule-editor > summary').click()
+    page.locator('#mcp-rule-tool').click()
+    page.locator('[data-action="rule-pick"][data-value="browser/browser_click"]').click()
+    page.locator('.rule-more > summary').click()
+    page.locator('#rule-args').fill("nonsense")
+    elsewhere(page)
+    page.locator('[data-action="save-settings"]').click()
+    # Right under the field, not at the end of the window.
+    expect(page.locator('#rule-args + .field-wrong')).to_contain_text("JSON")
+    assert not sent(page, "save_settings")
+    page.locator('#rule-args').fill("")
+    assert kept(page, "mcp_approvals") == [{"server": "browser", "tool": "browser_click", "args": None}]
+
+
+def test_a_server_typed_and_not_saved_is_kept_with_the_rest(page):  # noqa: F811
+    opened(page, "mcp")
+    page.locator('#mcp-config-editor > summary').click()
+    page.locator('#mcp-name').fill("github")
+    elsewhere(page)
+    page.locator('[data-action="save-settings"]').click()
+    expect(page.locator('#mcp-command + .field-wrong')).to_be_visible()
+    assert not sent(page, "save_settings") and not sent(page, "mcp_config")
+    page.locator('#mcp-command').fill("npx")
+    assert "github" in kept(page, "mcp_enabled")
+    assert [row["name"] for row in sent(page, "mcp_config")] == ["github"]
+
+
+def test_forms_opened_and_left_alone_hold_nothing_up(page):  # noqa: F811
+    opened(page, "mcp", mcp_approvals=[])
+    page.locator('#mcp-config-editor > summary').click()
+    page.locator('#mcp-rule-editor > summary').click()
+    page.locator('#settings-tab-permissions').click()
+    refuse(page)
+    refuse(page)
+    page.locator('#rule-list').evaluate("(node) => { node.value = 'permission_allow'; node.dispatchEvent(new Event('change', { bubbles: true })); }")
+    page.locator('[data-action="rule-by-hand"]').click()
+    assert kept(page, "permission_allow") == [] and not sent(page, "mcp_config")
+
+
+# A server's name, and what goes with it ------------------------------------------------------------------------------------------
+def test_a_server_renamed_takes_its_rules_along_and_no_other_servers_place(page):  # noqa: F811
+    opened(page, "mcp", mcp_enabled=["browser"], permission_deny=["mcp__browser__browser_click", "browser__run(x)", "mcp__browser2__a"],
+           mcp_approvals=[{"server": "browser", "tool": "*", "args": None}, {"server": "filesystem", "tool": "read", "args": None}],
+           hooks=[{"id": "h1", "event": "pre_tool_use", "match": "mcp__browser__browser_click|mcp__browser2__a|write_file", "command": "check"}])
+    page.evaluate("""() => { window.fixtureAnswers = ['mcp_config']; window.asked = []; window.fixtureAnswer = (method, args) => { window.asked.push(JSON.parse(args));
+      const got = { transport: 'stdio', command: 'npx', args: [], env: { TOKEN: '********' } };
+      return Promise.resolve(JSON.stringify({ error: null, result: window.asked.at(-1).action === 'get' ? got : window.__fixture.catalog() })); }; }""")
+    page.locator('header [data-action="mcp-edit"][data-name="browser"]').click()
+    page.locator('#mcp-name').fill("filesystem")
+    page.locator('[data-action="mcp-save"]').click()
+    expect(page.locator('#mcp-name + .field-wrong')).to_have_text("Сервер с таким именем уже есть.")
+    page.locator('#mcp-name').fill("web")
+    page.locator('[data-action="mcp-save"]').click()
+    page.wait_for_function("window.asked.at(-1).action === 'save'")
+    last = page.evaluate("window.asked.at(-1)")
+    assert (last["name"], last["was"], last["config"]["env"]) == ("web", "browser", {"TOKEN": "********"})
+    expect(page.locator('#mcp-rules')).to_contain_text("web / все инструменты")
+    assert kept(page, "mcp_enabled") == ["web"]
+    saved = kept_last(page)
+    assert [row["server"] for row in saved["mcp_approvals"]] == ["web", "filesystem"]
+    assert saved["permission_deny"] == ["mcp__web__browser_click", "web__run(x)", "mcp__browser2__a"]
+    assert [hook["match"] for hook in saved["hooks"]] == ["mcp__web__browser_click|mcp__browser2__a|write_file"]
+
+
+def test_a_server_the_user_set_up_is_asked_about_though_it_can_come_back(page):  # noqa: F811
+    page.evaluate("""() => { const catalog = window.__fixture.catalog;
+      window.__fixture.catalog = () => { const all = catalog(); all.mcp[0].overridden = true; return all; }; }""")
+    opened(page, "mcp")
+    page.locator('[data-action="mcp-remove"][data-name="browser"]').click()
+    expect(page.get_by_text("Удалить сервер «browser»?")).to_be_visible()
+    assert not sent(page, "mcp_config")
+
+
+def test_variables_that_cannot_be_read_say_so_in_words(page):  # noqa: F811
+    opened(page, "mcp")
+    page.locator('#mcp-config-editor > summary').click()
+    page.locator('#mcp-name').fill("one")
+    page.locator('#mcp-command').fill("npx")
+    add, save, wrong = page.locator('#mcp-stdio [data-action="mcp-pair-add"]'), page.locator('[data-action="mcp-save"]'), page.locator('.field-wrong')
+    add.click()
+    page.locator('#mcp-env-0').fill('{"A": "1"')
+    add.click()
+    expect(page.locator('#mcp-env-1')).to_be_visible()
+    save.click()
+    expect(wrong).to_contain_text("Не получилось разобрать")
+    page.locator('#mcp-env-0').fill("A=1")
+    page.locator('#mcp-env-1').fill("A=2")
+    save.click()
+    expect(wrong).to_contain_text("уже есть")
+    page.locator('#mcp-stdio [data-action="mcp-pair-remove"]').nth(1).click()
+    page.locator('#mcp-stdio [data-action="mcp-pairs-raw"]').click()
+    page.locator('#mcp-env').fill('{"": "x"}')
+    save.click()
+    expect(page.locator('#mcp-env + .field-wrong, #mcp-env ~ .field-wrong')).to_have_text("Впиши имя.")
+    assert not sent(page, "mcp_config")
+
+
+# The search through Settings ---------------------------------------------------------------------------------------------------------
+def test_what_was_found_stays_while_the_engine_tells_its_tools(page):  # noqa: F811
+    opened(page, "permissions")
+    search = page.locator('#settings-search')
+    search.fill("git")
+    expect(page.locator('.settings-hit').first).to_be_visible()
+    page.evaluate("""() => { const tools = window.__fixture.catalog().tools; window.__fixture.send('tools', { ...tools, builtins: [...tools.builtins, { name: 'brand_new', description: 'New' }] }); }""")
+    page.wait_for_timeout(100)
+    expect(page.locator('.settings-hit').first).to_be_visible()
+    # Cleared, the page is there with what came meanwhile.
+    search.fill("")
+    page.locator('#rule-tool').click()
+    expect(page.locator('[data-action="rule-pick"][data-value="brand_new"]')).to_be_visible()
