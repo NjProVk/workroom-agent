@@ -132,9 +132,9 @@ Consulta en detalle los archivos editados durante un turno y compáralos con el 
 
 ### ¿En qué se fue el tiempo?
 
-La cronología del turno muestra en un eje la lectura del prompt, el razonamiento, la escritura, cada herramienta y el tiempo que el agente esperó tu respuesta. Cada subagente tiene su línea. También se muestra qué parte del prompt leyó el servidor desde su caché.
+La cronología del turno lo dice primero con palabras: qué esperó más tiempo el turno y qué paso llevó más. Después enumera los pasos del turno, cada uno con su duración y su lugar en el tiempo; los pasos cortos y los subagentes se abren con un clic. La vista detallada, que se elige en la configuración, da más cifras: una franja para el agente y para cada subagente, zoom hasta un solo paso y la caché del servidor de cada uno.
 
-![Cronología de un turno con lectura del prompt, razonamiento, herramientas y solicitudes de permiso](docs/media/timeline.png)
+![Cronología del turno: la espera más larga con palabras, el reparto del tiempo y los pasos del turno, cada uno en su lugar en el tiempo](docs/media/timeline.png)
 
 ### Dale tu propio aspecto
 

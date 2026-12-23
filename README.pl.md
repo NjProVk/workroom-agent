@@ -132,9 +132,9 @@ Przeglądaj zmienione w danej turze pliki wiersz po wierszu, względem początku
 
 ### Na co poszedł czas?
 
-Oś czasu tury pokazuje odczyt promptu, rozumowanie, pisanie odpowiedzi, wywołania narzędzi, oczekiwanie na użytkownika i osobny tor dla każdego podagenta. Widać też, jaką część promptu serwer odczytał z pamięci podręcznej.
+Oś czasu tury najpierw mówi to słowami: na co tura czekała najdłużej i który krok zajął najwięcej czasu. Potem wymienia kroki tury, każdy z czasem trwania i miejscem na osi czasu; krótkie kroki i podagenci otwierają się kliknięciem. Widok szczegółowy, który wybierasz w ustawieniach, ma więcej liczb: osobny pasek dla agenta i każdego podagenta, powiększenie do pojedynczego kroku i pamięć podręczną serwera dla każdego z nich.
 
-![Oś czasu tury: odczyt promptu, rozumowanie, narzędzia i zgody](docs/media/timeline.png)
+![Oś czasu tury: najdłuższe czekanie opisane słowami, podział czasu i kroki tury, każdy w swoim miejscu na osi czasu](docs/media/timeline.png)
 
 ### Wygląd dopasowany do Ciebie
 

@@ -132,9 +132,9 @@ Veja os arquivos alterados durante um turno, linha por linha, em relação ao in
 
 ### Em que o tempo foi gasto?
 
-A linha do tempo do turno mostra a leitura do prompt, o raciocínio, a escrita, cada ferramenta e o tempo em que o agente esperou por você. Cada subagente tem sua própria faixa. Você também vê a parte do prompt que veio do cache do servidor.
+A linha do tempo do turno diz primeiro em palavras: o que o turno mais esperou e qual etapa levou mais tempo. Depois lista as etapas do turno, cada uma com sua duração e seu lugar no tempo; as etapas curtas e os subagentes se abrem com um clique. A visualização detalhada, escolhida nas configurações, traz mais números: uma faixa para o agente e para cada subagente, zoom até uma única etapa e o cache do servidor de cada um deles.
 
-![Linha do tempo de um turno com leitura do prompt, raciocínio, ferramentas e permissões](docs/media/timeline.png)
+![Linha do tempo do turno: a maior espera em palavras, a divisão do tempo e as etapas do turno, cada uma no seu lugar no tempo](docs/media/timeline.png)
 
 ### Aparência do seu jeito
 

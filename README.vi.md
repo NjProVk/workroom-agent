@@ -132,9 +132,9 @@ Xem từng dòng trong các tệp đã thay đổi trong một lượt, so với
 
 ### Thời gian đã dùng vào đâu?
 
-Dòng thời gian của lượt hiển thị thời gian đọc prompt, suy luận, viết, từng công cụ và thời gian chờ bạn. Mỗi tác nhân phụ có một làn riêng. Bạn cũng thấy tỷ lệ prompt mà máy chủ đọc từ bộ nhớ đệm.
+Dòng thời gian của lượt trước hết nói bằng lời: lượt chờ điều gì lâu nhất và bước nào tốn nhiều thời gian nhất. Sau đó nó liệt kê các bước của lượt, mỗi bước kèm độ dài và vị trí trong thời gian; các bước ngắn và tác nhân phụ mở ra bằng một lần nhấp. Chế độ xem chi tiết, chọn trong cài đặt, có nhiều số liệu hơn: một dải cho tác nhân và cho từng tác nhân phụ, phóng to đến từng bước, và bộ nhớ đệm máy chủ của từng tác nhân.
 
-![Dòng thời gian của lượt gồm đọc prompt, suy luận, công cụ và cấp quyền trên cùng một trục](docs/media/timeline.png)
+![Dòng thời gian của lượt: khoảng chờ lâu nhất bằng lời, tỷ lệ thời gian và các bước của lượt, mỗi bước ở đúng vị trí trong thời gian](docs/media/timeline.png)
 
 ### Giao diện theo sở thích
 

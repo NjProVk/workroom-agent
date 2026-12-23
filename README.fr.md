@@ -132,9 +132,9 @@ Consultez les fichiers modifiés pendant un tour, ligne par ligne, par rapport a
 
 ### Qu’est-ce qui a pris du temps ?
 
-La chronologie place sur un même axe la lecture du prompt, le raisonnement, la rédaction, chaque outil et le temps passé à attendre votre réponse. Chaque sous-agent a sa piste. Vous voyez aussi la part du prompt que le serveur a lue dans son cache.
+La chronologie du tour le dit d’abord en mots : ce que le tour a attendu le plus longtemps et quelle étape a pris le plus de temps. Elle dresse ensuite la liste des étapes du tour, chacune avec sa durée et sa place dans le temps ; les étapes courtes et les sous-agents s’ouvrent d’un clic. La vue détaillée, à choisir dans les paramètres, donne plus de chiffres : une bande pour l’agent et pour chaque sous-agent, un zoom jusqu’à une seule étape et le cache du serveur pour chacun d’eux.
 
-![Chronologie d’un tour avec lecture du prompt, raisonnement, outils et autorisations](docs/media/timeline.png)
+![Chronologie du tour : l’attente la plus longue en mots, la répartition du temps et les étapes du tour, chacune à sa place dans le temps](docs/media/timeline.png)
 
 ### Une apparence à votre goût
 

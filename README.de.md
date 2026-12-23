@@ -132,9 +132,9 @@ Sehen Sie zeilenweise, welche Dateien sich in einer Runde gegenüber dem Chatbeg
 
 ### Wofür ging die Zeit drauf?
 
-Die Zeitleiste einer Runde zeigt Prompt-Einlesen, Schlussfolgerungen, Schreiben, jedes Werkzeug, die Wartezeit auf Ihre Antwort und eine eigene Spur pro Unteragent. Dazu sehen Sie den Anteil des Prompts, den der Server aus seinem Cache gelesen hat.
+Die Zeitleiste des Durchlaufs sagt es zuerst in Worten: worauf der Durchlauf am längsten wartete und welcher Schritt am meisten Zeit nahm. Dann listet sie die Schritte des Durchlaufs auf, jeden mit seiner Dauer und seiner Stelle in der Zeit; kurze Schritte und Unteragenten öffnen sich per Klick. Die ausführliche Ansicht, die Sie in den Einstellungen wählen, zeigt mehr Zahlen: einen Streifen für den Agenten und für jeden Unteragenten, Vergrößern bis zum einzelnen Schritt und den Servercache für jeden von ihnen.
 
-![Zeitleiste einer Runde: Prompt-Einlesen, Schlussfolgerungen, Werkzeuge und Genehmigungen](docs/media/timeline.png)
+![Zeitleiste des Durchlaufs: das längste Warten in Worten, die Anteile der Zeit und die Schritte des Durchlaufs, jeder an seiner Stelle in der Zeit](docs/media/timeline.png)
 
 ### Aussehen nach Wunsch
 
