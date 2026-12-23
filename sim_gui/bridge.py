@@ -464,7 +464,7 @@ class Bridge(QObject):
         self.published_catalogs = {}
         self.published_parts = {}  # chat id -> what the page has of RARELY_CHANGED
         self.page_view = PageView()
-        self.published_timelines = {}  # chat id -> the timeline version the page has
+        self.published_timelines = {}  # chat id -> the turns of its timeline the page has
         self.split = None  # the chat shown beside the open one (split view)
         # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
         self.terminal_host = TerminalHost(self)
@@ -1515,6 +1515,16 @@ class Bridge(QObject):
             result[key] = {**{name: value for name, value in agent.items() if name != "messages"}, **delta}
         return result
 
+    def timeline_delta(self, session):
+        """The turns' timeline since the last delta: the running turn changes every second, the others lie still."""
+        turns = {turn["id"]: turn for turn in session.get("timeline") or []}
+        known = self.published_timelines.get(session["id"]) or {}
+        changed = [turn for name, turn in turns.items() if known.get(name) is not turn]
+        if not changed and len(turns) == len(known):
+            return {}
+        self.published_timelines[session["id"]] = turns
+        return {"timeline_turns": changed, "timeline_ids": list(turns)}
+
     def publish_dirty(self, full=False):
         empty = {"id": "", "count": 0, "watch": set(), "blocks": {}}
         for identifier in list(self.ui_dirty):
@@ -1550,10 +1560,7 @@ class Bridge(QObject):
                 if catalog is not self.published_catalogs.get(identifier):
                     self.published_catalogs[identifier] = catalog
                     delta["tool_catalog"] = catalog
-                # The turns' timelines go only when they changed, not with every streamed token.
-                if session.get("timeline_version") != self.published_timelines.get(identifier):
-                    self.published_timelines[identifier] = session.get("timeline_version")
-                    delta["timeline"] = session.get("timeline") or []
+                delta.update(self.timeline_delta(session))
                 self.published[identifier] = state or empty
                 self.notify("session_delta", delta)
             else:
@@ -1562,7 +1569,7 @@ class Bridge(QObject):
                 self.published_agents[identifier] = {key: self.tail_delta(agent, None)[1]
                                                      for key, agent in (session.get("subagents") or {}).items()}
                 self.published_catalogs[identifier] = session.get("tool_catalog")
-                self.published_timelines[identifier] = session.get("timeline_version")
+                self.published_timelines[identifier] = {turn["id"]: turn for turn in session.get("timeline") or []}
                 self.dirty_agents.pop(identifier, None)
         self.ui_dirty.clear()
 
@@ -4856,7 +4863,7 @@ class Bridge(QObject):
             else:
                 rows[index] = turn
             del rows[:-20]
-            session["timeline_version"] = session.get("timeline_version", 0) + 1
+            session.pop("timeline_version", None)  # chats of earlier versions
             self.mark(session)
             return
         if event["type"] == "goal_verdict":

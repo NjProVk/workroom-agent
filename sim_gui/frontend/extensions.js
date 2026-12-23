@@ -148,7 +148,9 @@ window.Extensions = (function extensions() {
       if (!timer)
         timer = setTimeout(() => {
           timer = 0;
-          for (const entry of frames.values()) if (entry.wrap.isConnected) send(entry);
+          // A tab that is not in front is told when it is shown again: mount runs for it then.
+          for (const entry of frames.values())
+            if (entry.wrap.isConnected && (entry.place !== "tab" || entry.wrap.offsetParent)) send(entry);
         }, 150);
     }
 

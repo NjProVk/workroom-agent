@@ -6964,8 +6964,12 @@
   }
 
   function mergeDelta(delta, base = state.current) {
-    const { message_count, tail, block_count, blocks, agents, ...fields } = delta;
+    const { message_count, tail, block_count, blocks, agents, timeline_turns, timeline_ids, ...fields } = delta;
     base = { ...base, messages: [...(base.messages || [])] };
+    if (timeline_ids) { // only the turns that changed come
+      const turns = new Map([...(base.timeline || []), ...timeline_turns].map((turn) => [turn.id, turn]));
+      fields.timeline = timeline_ids.map((id) => turns.get(id)).filter(Boolean);
+    }
     const inSync = applyTail(base, { message_count, tail, block_count, blocks });
     const subagents = { ...(base.subagents || {}) };
     let agentsInSync = true;

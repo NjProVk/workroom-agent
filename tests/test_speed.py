@@ -11,7 +11,9 @@ import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
 
-from test_frontend import page  # noqa: F401,E402 (fixture)
+from playwright.sync_api import expect  # noqa: E402
+
+from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 from test_qt_bridge import FakeProcess, bridge_with_chat  # noqa: E402
 
 FRONTEND = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend"
@@ -128,6 +130,64 @@ def test_a_sent_message_brings_only_what_is_new(tmp_path):
     finally:
         bridge.processes.clear()
         bridge.close()
+
+
+def test_a_running_turn_brings_its_own_times_not_those_of_every_turn(tmp_path):
+    """The turns' timeline: the running turn comes every second, the nineteen before it lie still."""
+    _app, bridge, session = bridge_with_chat(tmp_path)
+    sid = session["id"]
+    session["messages"] = long_chat(4)
+
+    def turn(number, spans):
+        return {"id": f"t{number}", "title": "Fix it", "started": number, "ended": None, "spans": [
+            {"lane": "tools", "kind": "tool", "start": number, "end": number + 1, "label": "grep"} for _ in range(spans)]}
+    sent = counted(bridge)
+    try:
+        for name, args in (("bootstrap", {"incremental": True}), ("get_session", {"id": sid})):
+            bridge.request(json.dumps({"id": name, "method": name, "args": args}))
+        for number in range(20):
+            bridge.receive(sid, {"type": "turn_timeline", "payload": turn(number, 200)})
+        bridge.publish_dirty()
+        first = json.loads(sent[-1])["payload"]
+        assert [row["id"] for row in first["timeline_turns"]] == first["timeline_ids"] == [f"t{number}" for number in range(20)]
+        sent.clear()
+        bridge.receive(sid, {"type": "turn_timeline", "payload": turn(19, 201)})
+        bridge.publish_dirty()
+        news = json.loads(sent[-1])["payload"]
+        assert [row["id"] for row in news["timeline_turns"]] == ["t19"] and len(news["timeline_ids"]) == 20 and "timeline" not in news
+        # A new turn takes the place of the oldest; nothing changed, nothing sent.
+        bridge.receive(sid, {"type": "turn_timeline", "payload": turn(20, 1)})
+        bridge.publish_dirty()
+        news = json.loads(sent[-1])["payload"]
+        assert [row["id"] for row in news["timeline_turns"]] == ["t20"] and news["timeline_ids"][0] == "t1"
+        bridge.receive(sid, {"type": "content", "payload": "word "})
+        bridge.publish_dirty()
+        assert not {"timeline", "timeline_turns", "timeline_ids"} & json.loads(sent[-1])["payload"].keys()
+    finally:
+        bridge.close()
+
+
+def test_the_page_joins_the_running_turn_to_the_others(page):  # noqa: F811
+    """A block's own tab shows the joined list, and it is told of nothing while another tab is in front."""
+    code = "let told = 0; Workroom.onData((data) => { told += 1; document.body.textContent = JSON.stringify([(data.timeline || []).map((turn) => [turn.id, turn.spans.length]), told]); });"
+    preload(page, [{"id": "probe", "name": "Probe", "enabled": True, "places": ["tab"], "data": ["timeline"], "code": code, "css": "", "height": 40}])
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.locator('[data-tab-key="ext:probe"] [data-action="extension-tab"]').click()
+    body = page.frame_locator('.ext-block[data-extension="probe"] iframe').locator("body")
+    expect(body).to_contain_text("[[],")
+    news = """(changes) => { const f = window.__fixture, s = f.session;
+      const turn = ([id, spans]) => ({ id, title: id, started: 1, ended: null, spans: Array(spans).fill({ lane: 'tools', kind: 'tool', start: 1, end: 2, label: 'x' }) });
+      for (const [turns, ids] of changes) f.send('session_delta', { id: s.id, message_count: s.messages.length, timeline_turns: turns.map(turn), timeline_ids: ids }); }"""
+    page.evaluate(news, [[[["a", 1], ["b", 1]], ["a", "b"]], [[["b", 3], ["c", 1]], ["b", "c"]]])
+    expect(body).to_contain_text('[[["b",3],["c",1]],')
+    times = json.loads(body.inner_text())[1]
+    page.locator("#code-tab").click()
+    for spans in (4, 5, 6):
+        page.evaluate(news, [[[["c", spans]], ["b", "c"]]])
+        page.wait_for_timeout(200)
+    page.locator('[data-tab-key="ext:probe"] [data-action="extension-tab"]').click()
+    expect(body).to_contain_text('[[["b",3],["c",6]],')
+    assert json.loads(body.inner_text())[1] == times + 1
 
 
 def test_the_list_of_changed_files_goes_once_not_with_every_piece(tmp_path):
