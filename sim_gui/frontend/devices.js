@@ -475,7 +475,7 @@ window.DevicesPage = (function devicesPage() {
             break;
           case "devices-copy":
             await navigator.clipboard.writeText(data.text);
-            toast(t("devicesCopied"));
+            toast(t("copied"));
             break;
           default:
             return false;

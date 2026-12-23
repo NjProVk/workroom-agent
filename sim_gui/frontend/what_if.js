@@ -143,7 +143,7 @@ window.WhatIf = (function whatIf() {
     function inner(place) {
       const { chats: list, projects, loading } = chats(), current = list.find((row) => row.id === state.current?.id);
       const option = (value, label) => `<option value="${escape(value)}" ${value === picked ? "selected" : ""}>${escape(label)}</option>`;
-      const title = (row) => option("chat:" + row.id, row.title || t("newChat"));
+      const title = (row) => option("chat:" + row.id, row.title || t("untitled"));
       const group = (label, rows) => (rows.length ? `<optgroup label="${escape(t(label))}">${rows.join("")}</optgroup>` : "");
       const model = place.model();
       const choice = !list.length ? (loading ? "" : says(t("wiEmpty")))

@@ -723,6 +723,18 @@ def test_pause_shows_a_countdown_and_can_be_ended(page):
     assert page.evaluate("window.__fixture.calls.some(call=>call.method==='end_pause')")
 
 
+def test_every_line_the_page_names_is_there():
+    """A key with no line of its own is shown as it is: "devicesCopied" stood where "Copied" should have."""
+    import re
+    words = set(json.loads((ROOT / "sim_gui" / "frontend" / "locales" / "en.json").read_text(encoding="utf-8")))
+    named = [r"""(?<![\w.$])(?:t|t\.plain|plural|words)\(\s*["'](\w+)["']\s*[,)]""", r"""(?<![\w.$])(?:t|t\.plain)\([^()"'`]*\?\s*["'](\w+)["']\s*:\s*["'](\w+)["']\s*\)""", r"""data-i18n[\w-]*=["'](\w+)["']"""]
+    lost = []
+    for path in [*(ROOT / "sim_gui" / "frontend").glob("*.js"), ROOT / "sim_gui" / "frontend" / "index.html"]:
+        text = path.read_text(encoding="utf-8")
+        lost += [f"{path.name}: {key}" for rule in named for found in re.finditer(rule, text) for key in found.groups() if key not in words]
+    assert not lost, lost
+
+
 def test_locale_files_have_the_same_keys_and_plural_forms():
     """Every language has every string of en.json, the same {placeholders}, the plural forms it
     needs and its own name (scripts/locales.py check says the same from the command line)."""

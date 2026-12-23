@@ -874,6 +874,29 @@ def test_the_canvas_has_a_right_click_menu_and_asks_before_deleting():
             browser.close()
 
 
+def test_a_block_with_a_long_name_can_be_copied_again_and_again():
+    """The copy's number was cut off with the end of its name: the same name again, for ever, and the page stood."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        page.set_default_timeout(10_000)
+        page.locator('[data-action="schemes-open"]').click()
+        page.locator('[data-action="scheme-new"][data-kind="empty"]').click()
+        head = page.locator(".scheme-block:not(.scheme-finish) .scheme-block-head")
+        head.first.click()
+        page.locator('[data-scheme-field="block.name"]').fill("Б" * 40)
+        for number in range(11):
+            head.first.click(button="right")
+            page.locator('[data-action="scheme-menu-duplicate"]').click(no_wait_after=True)
+            expect(head).to_have_count(number + 2)
+        names = page.locator(".scheme-block:not(.scheme-finish) strong").all_inner_texts()
+        assert len(set(names)) == 12 and max(map(len, names)) <= 40, names
+        browser.close()
+
+
 def test_a_blocks_question_goes_to_the_block_before_it_then_to_the_user(tmp_path, no_engine, monkeypatch):
     written, asked = [], []
     monkeypatch.setattr(AgentProcess, "write", lambda self, command: written.append(command))

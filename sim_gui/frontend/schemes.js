@@ -1277,8 +1277,10 @@ window.SchemesPage = (function schemesPage() {
           const block = view.scheme.blocks.find((row) => row.id === view.selected.id);
           if (!block) return true;
           const names = new Set(view.scheme.blocks.map((row) => row.name));
-          let name = t.plain("schemeCopyName").replace("{name}", block.name).slice(0, 40), index = 2;
-          while (names.has(name)) name = `${t.plain("schemeCopyName").replace("{name}", block.name)} ${index++}`.slice(0, 40);
+          // The number goes before the cut: cut away with the end of a long name, it left the same name for ever.
+          const whole = t.plain("schemeCopyName").replace("{name}", block.name), named = (tail) => whole.slice(0, 40 - tail.length).trimEnd() + tail;
+          let name = named(""), index = 2;
+          while (names.has(name)) name = named(` ${index++}`);
           const copy = { ...JSON.parse(JSON.stringify(block)), id: uid(), name, x: block.x + 30, y: block.y + H + 40, start: false, main: false };
           view.scheme.blocks.push(copy);
           view.selected = { kind: "block", id: copy.id };
