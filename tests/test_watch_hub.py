@@ -400,6 +400,9 @@ def test_the_agent_sets_one_up_only_on_what_was_read(world, site):
     row = world.hub.find(done["id"])
     assert row["made"] == {"by": "agent", "chat": world.session["id"], "project": str(world.folder)} and done["saw"] == "92000"
     assert world.session["messages"][-1]["watchers"] == [row["id"]] and lines(world, row) == ["start"]
+    # Nobody hears "every channel" yet: told in the app, and the agent is told so.
+    again = tool(world, action="change", watcher=row["id"], given={"do": [{"do": "channel", "to": ""}]})
+    assert world.hub.find(row["id"])["do"] == [{"do": "app"}] and "Settings" in again["note"]
     # A change of the source needs a new look too; the rest does not.
     assert "try" in tool(world, action="change", watcher=row["id"], given={"source": {**source, "path": "eur"}})["error"]
     tool(world, action="change", watcher=row["id"], given={"name": "Bitcoin", "every": 30})

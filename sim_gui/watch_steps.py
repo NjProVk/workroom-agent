@@ -108,6 +108,10 @@ class Steps:
         if self.bridge.notifier and self.bridge.settings.values.get("desktop_notifications", True) and not self.bridge.window_focused:
             self.bridge.notifier(row["name"], said, "watch:" + row["id"])
 
+    def any_channel(self) -> bool:
+        """Whether "every channel" is anybody at all."""
+        return self.bridge.settings.notifications_ready() or any(row.get("enabled") and "watch" in (row.get("events") or []) for row in self.bridge.channels.rows())
+
     def to_channel(self, row, to, said) -> str:
         """Sends to one channel, or to every one that wants watchers' messages (to: ""); says which."""
         hub = self.bridge.channels

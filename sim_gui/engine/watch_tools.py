@@ -121,9 +121,9 @@ def watch_tool(tools, StructuredTool):
         if done.get("error"):
             return f"Error: {done['error']}"
         if action == "change":
-            return f"Changed: \"{done['name']}\" (watcher {done['id']})."
+            return f"Changed: \"{done['name']}\" (watcher {done['id']}). {done['note']}".rstrip()
         now = " The condition holds already, so it tells the next time it comes true: say so to the user." if done["holds"] else ""
-        return f"Set up: \"{done['name']}\" (watcher {done['id']}). {found['seen']}\n{now}\nThe user has its card under this answer, to change or pause it. Say in a line or two what it watches and when they will hear of it."
+        return f"Set up: \"{done['name']}\" (watcher {done['id']}). {found['seen']}\n{now} {done['note']}\nThe user has its card under this answer, to change or pause it. Say in a line or two what it watches and when they will hear of it."
 
     return StructuredTool.from_function(watch, name="watch", description=DOC)
 

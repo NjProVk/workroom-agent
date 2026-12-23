@@ -478,8 +478,13 @@ class WatchHub:
         if action == "list":
             return {"watchers": [{"id": row["id"], "name": row["name"], "paused": row["paused"], "said": row["said"], "last": row["state"]["last"], "trouble": row["state"]["why"]}
                                  for row in self.view()["watchers"]]}
+        note = ""
         if "do" in (payload.get("given") or {}):
-            payload["given"]["do"] = [self.by_name(step) for step in payload["given"]["do"]]
+            steps = [self.by_name(step) for step in payload["given"]["do"]]
+            heard = [step for step in steps if step["do"] != "channel" or step["to"] or self.steps.any_channel()]
+            if len(heard) < len(steps):
+                note = "No channel takes watchers' messages yet, so they are told in the app only. The user can choose \"Watchers\" for a channel in Settings -> Notifications."
+            payload["given"]["do"] = heard or [{"do": "app"}]
         if action in {"card", "add"} and payload.get("trial") not in self.tries:
             raise ValueError("Nothing was read for this watcher: try the source first.")
         if action == "card":
@@ -488,7 +493,7 @@ class WatchHub:
         if action == "add":
             row = self.save({**(payload.get("given") or {}), "id": ""}, payload["trial"], {"by": "agent", "chat": session["id"], "project": session.get("project") or ""})
             self.card(session, row)
-            return {"id": row["id"], "name": row["name"], "saw": self.state(row["id"])["last"], "holds": watchers.holds_now(row, self.state(row["id"]))}
+            return {"id": row["id"], "name": row["name"], "note": note, "saw": self.state(row["id"])["last"], "holds": watchers.holds_now(row, self.state(row["id"]))}
         row = self.find(one)
         if row is None and not (action == "ask" and payload.get("name")):
             raise ValueError("There is no such watcher; action list names them.")
@@ -506,7 +511,7 @@ class WatchHub:
             self.remove(one)
         else:
             raise ValueError("Unknown action")
-        return {"id": one, "name": row["name"]}
+        return {"id": one, "name": row["name"], "note": note}
 
     def by_name(self, step) -> dict:
         """A model names a channel as the user does."""
