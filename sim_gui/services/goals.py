@@ -17,6 +17,8 @@ import os
 import re
 import time
 
+from . import points
+
 LIMIT = 4000
 CLEAR_WORDS = {"clear", "stop", "off", "reset", "none", "cancel"}
 VERDICTS = {"met", "not_met", "impossible"}
@@ -112,7 +114,7 @@ def transcript(session, limit=60000, clean=str):
     for message in session.get("messages") or []:
         role = message.get("role")
         if role in {"user", "steering"}:
-            parts.append(("App" if message.get("automatic") else "User") + ": " + clean(str(message.get("text") or "")))
+            parts.append(("App" if message.get("automatic") else "User") + ": " + clean(points.said(message)))
             continue
         if role != "assistant":
             continue

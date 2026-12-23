@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 import re
 
+from . import points
+
 SNIPPET_BEFORE, SNIPPET_AFTER = 70, 130
 PER_CHAT = 6
 
@@ -27,7 +29,7 @@ def _pieces(message, errors_only=False):
                 yield "error", "", str(block.get("text") or "")
         return
     if message.get("role") in {"user", "steering"}:
-        yield ("automatic" if message.get("automatic") else message["role"]), "", str(message.get("text") or "")
+        yield ("automatic" if message.get("automatic") else message["role"]), "", points.said(message)
         return
     for block in message.get("blocks") or []:
         kind = block.get("type")

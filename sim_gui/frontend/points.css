@@ -1,0 +1,83 @@
+/* Places of a page marked for the agent (points.js, point_mode.js). On the picture of the page things lie by its own
+   pixels, set from the script; everything else is said as start and end, so it mirrors by itself. */
+.point-number { flex: none; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: calc(10.5px * var(--text-scale, 1)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.point-toggle { flex: none; min-height: 30px; padding: 5px 10px; margin-inline-start: 4px; }
+.point-toggle[hidden] { display: none; }
+.point-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.browser-panel { container: browser / inline-size; }
+@container browser (max-width: 400px) {
+  .point-toggle span { display: none; }
+  .point-toggle { padding-inline: 8px; }
+}
+
+/* Over the page's picture */
+.point-layer { position: absolute; overflow: hidden; pointer-events: none; outline: none; z-index: 1; }
+.point-layer[hidden] { display: none; }
+.browser-panel.pointing .point-layer { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.browser-panel.pointing .point-layer:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.browser-panel.pointing .browser-lock { display: none; }
+.point-hover, .point-mark { position: absolute; pointer-events: none; border-radius: 6px; box-shadow: 0 0 0 1px #ffffffb3, 0 0 0 3px var(--accent), 0 0 0 4px #0000002e; }
+.point-hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.point-mark { box-shadow: 0 0 0 1px #ffffffb3, 0 0 0 2.5px color-mix(in srgb, var(--accent) 75%, transparent); }
+.point-mark.open { box-shadow: 0 0 0 1px #ffffffb3, 0 0 0 3px var(--accent), 0 0 0 4px #0000002e; }
+.point-hover[hidden], .point-mark[hidden] { display: none; }
+.point-hover bdi { position: absolute; inset-block-end: calc(100% + 4px); inset-inline-start: -3px; max-width: 320px; padding: 3px 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: calc(11px * var(--text-scale, 1)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.point-hover.high bdi { inset-block: calc(100% + 4px) auto; }
+.point-mark .point-number { position: absolute; inset-block-start: -9px; inset-inline-start: -9px; min-width: 22px; height: 22px; border-radius: 11px; border: 2px solid #fff; pointer-events: auto; cursor: pointer; }
+.point-mark.high .point-number { inset-block-start: 2px; }
+.point-mark.small .point-number { inset-block-start: calc(50% - 11px); inset-inline-start: -28px; }
+.point-mark .point-number:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* What to change here */
+.point-editor { position: absolute; z-index: 3; display: grid; gap: 9px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 14px 40px #00000047; }
+.point-head { display: flex; align-items: center; gap: 8px; }
+.point-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; }
+.point-title bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.point-field { display: flex; align-items: flex-end; gap: 6px; padding: 5px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--bg); }
+.point-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.point-field textarea { flex: 1; min-width: 0; padding: 5px 6px; border: 0; background: none; color: var(--ink); font: inherit; font-size: calc(13px * var(--text-scale, 1)); line-height: calc(1.45 * var(--line-scale, 1)); resize: none; outline: none; }
+.point-done { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: var(--on-accent); }
+.point-done svg { width: 15px; height: 15px; }
+.point-done:hover { background: var(--accent-hover); }
+.point-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.point-quick button { min-height: 26px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); font-size: calc(11.5px * var(--text-scale, 1)); }
+.point-quick button:hover { background: var(--hover); }
+.point-editor small { color: var(--muted); font-size: calc(10.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+
+/* Under the picture: how many, where the others are, and in the browser's own tab the message itself */
+.point-line { padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.point-line[hidden], .point-all[hidden] { display: none; }
+.point-told { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.point-count { color: var(--ink); }
+.point-others { display: contents; }
+.point-line .link-button { min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; text-align: start; }
+.point-all { display: flex; align-items: flex-end; gap: 8px; margin-block-start: 8px; }
+.point-all textarea { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--bg); color: var(--ink); font: inherit; font-size: calc(13px * var(--text-scale, 1)); line-height: calc(1.45 * var(--line-scale, 1)); resize: none; }
+.point-all .btn { flex: none; min-height: 36px; }
+
+/* Beside the message field, and in the message */
+.point-chip .point-open { display: flex; align-items: center; gap: 6px; padding: 0; color: var(--ink); font-size: inherit; }
+.point-chip bdi { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.point-chip .point-note { color: var(--muted); }
+.point-chip .point-number { min-width: 16px; height: 16px; font-size: calc(9.5px * var(--text-scale, 1)); }
+.points-sent, .points-after ol { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.points-sent { width: 100%; }
+.points-sent li, .point-said { display: flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.45 * var(--line-scale, 1)); }
+.point-words { min-width: 0; overflow-wrap: anywhere; }
+.point-words .point-name { color: var(--muted); }
+.point-words .point-note { display: block; white-space: pre-wrap; }
+
+/* Before and after, under the answer */
+.points-after { max-width: 640px; margin-block: 14px 4px; }
+.points-after ol { gap: 16px; }
+.point-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block-start: 8px; }
+.point-pair figure { display: flex; flex-direction: column; min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.point-pair figcaption { padding: 5px 10px; border-block-end: 1px solid var(--line); color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); }
+.point-pair img { display: block; width: auto; max-width: 100%; max-height: 220px; margin: auto; }
+.point-pair p { margin: auto; padding: 16px 12px; color: var(--muted); text-align: center; font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.point-same { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); }
+.point-same svg { flex: none; width: 14px; height: 14px; }
+.points-after > .btn { margin-block-start: 12px; }
+@container browser (max-width: 300px) {
+  .point-editor small { display: none; }
+}

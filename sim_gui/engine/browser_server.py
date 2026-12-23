@@ -22,13 +22,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 if __package__:
+    from . import browser_points as points
     from .browser_tabs import Own, with_proxy, with_tabs
 else:  # run as a script: its own folder is on the path
+    import browser_points as points
     from browser_tabs import Own, with_proxy, with_tabs
 
 
 INPUT = {"click", "move", "scroll", "text", "key", "press", "drag", "release"}
 DRAG_POINTS = 200
+QUICK = INPUT | points.QUICK
 KEYS = {"Enter": 13, "Tab": 9, "Backspace": 8, "Escape": 27, "ArrowLeft": 37, "ArrowRight": 39, "ArrowUp": 38,
         "ArrowDown": 40, "Delete": 46, "Home": 36, "End": 35, "PageUp": 33, "PageDown": 34, " ": 32}
 # Input must answer quickly; a page that hangs should not hold the user's next click for long.
@@ -126,7 +129,7 @@ def main():
         original.Session = lambda: Own(shown())
         original.main()
         return
-    registry = {"picked": None, "pictures": {}}
+    registry = {"picked": None, "pictures": {}, "hidden": set()}  # hidden: tabs of the app's own, open for a moment
     access_token = secrets.token_urlsafe(32)
     manifest = Path(os.environ["AGENT_SIM_GUI_BROWSER_MANIFEST"])
     embedded = embedded_session(tabbed, registry)
@@ -168,7 +171,7 @@ def main():
             shown = viewed(session)
             if shown is None:
                 return {"connected": False, "available": True, "tabs": []}
-            targets = await session.targets()
+            targets = [target for target in await session.targets() if target["targetId"] not in registry["hidden"]]
             pictures = registry["pictures"]
             for closed in pictures.keys() - {target["targetId"] for target in targets}:
                 del pictures[closed]
@@ -187,8 +190,10 @@ def main():
                 return {"connected": False, "available": True, "tabs": []}
             tabs = [{"id": target["targetId"], "title": target["title"], "url": target["url"],
                      "agent": session.owner(target["targetId"], targets)} for target in targets]
-            return {"connected": True, "tabs": tabs, **pictures[shown]}
-        if kind in INPUT:
+            places = arguments.get("places")  # what the user marked, or is about to
+            marked = {"places": await points.where(session.tabs[shown].page, places)} if places else {}
+            return {"connected": True, "tabs": tabs, **pictures[shown], **marked}
+        if kind in QUICK or kind == "point_again":
             # The user's input goes straight to the page: waiting for the agent's lock (held for a
             # whole navigation or wait) lost clicks, and every later click queued behind them.
             if session.browser is None:
@@ -196,6 +201,10 @@ def main():
             shown = viewed(session)
             if shown is None:
                 raise ValueError("No open tab")
+            if kind == "point_again":
+                return await points.again(session, shown, arguments["pages"], registry["hidden"])
+            if kind in points.QUICK:
+                return await points.quick(session.tabs[shown].page, kind, arguments)
             await send_input(session.tabs[shown].page, kind, arguments)
             return {"connected": True, "active": shown}
         # What the user does in the panel is done in the tab it shows, as the agent whose tab it is.
@@ -239,7 +248,7 @@ def main():
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 100000:
+                if not 0 < size <= 400000:
                     raise ValueError("Invalid relay request size")
                 command = json.loads(self.rfile.read(size))
                 if not registry.get("loop"):
@@ -247,7 +256,7 @@ def main():
                 else:
                     future = asyncio.run_coroutine_threadsafe(action(command["action"], command.get("args", {})), registry["loop"])
                     try:
-                        result = future.result(timeout=INPUT_TIMEOUT if command["action"] in INPUT else ACTION_TIMEOUT)
+                        result = future.result(timeout=INPUT_TIMEOUT if command["action"] in QUICK else ACTION_TIMEOUT)
                     except concurrent.futures.TimeoutError:
                         future.cancel()
                         raise ValueError("Browser action timed out")

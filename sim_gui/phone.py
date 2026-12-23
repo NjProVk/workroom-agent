@@ -32,6 +32,7 @@ from PySide6.QtCore import QObject, Signal
 
 from . import i18n, task_queue
 from .engine.subagent_questions import at_computer
+from .services import points
 
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
@@ -482,7 +483,7 @@ class PhoneServer(QObject):
         return {"id": session["id"], "title": session.get("title") or "", "state": state,
                 "project": "" if session.get("temporary") else Path(session["project"]).name,
                 "branch": str((session.get("worktree") or {}).get("branch") or ""),
-                "asked": str(asked.get("text") or "")[:600], "steps": steps[-STEPS:], "more_steps": max(0, len(steps) - STEPS),
+                "asked": points.said(asked)[:600], "steps": steps[-STEPS:], "more_steps": max(0, len(steps) - STEPS),
                 "phase": task_queue.doing(session)["phase"] if state == "working" else "",
                 "answer": text[-ANSWER:], "cut": len(text) > ANSWER, "error": str(errors[-1])[:400] if errors else "",
                 "question": card, "files": len({row.get("path") for row in answer.get("turn_files") or []}),

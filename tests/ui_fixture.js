@@ -51,6 +51,7 @@
     script_guard_words: "",
     script_guard_way: "auto",
     compact_through_cache: false,
+    point_edit: false,
     custom_commands: [],
     secret_mask: "off",
     secret_mask_words: "",
@@ -952,7 +953,7 @@
         case "send":
           { const refused = window.__fixture.refuseSend?.(args); if (refused) throw new Error(refused); }
           session.messages.push(
-            { id: "send-user", role: "user", text: args.text, attachments: [] },
+            { id: "send-user", role: "user", text: args.text, attachments: [], ...(args.points?.length ? { points: args.points } : {}) },
             {
               id: "send-assistant",
               role: "assistant",

@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 
 from .. import i18n
+from . import points
 
 TOOL_LIMIT = 20000
 ARGS_LIMIT = 6000
@@ -109,6 +110,8 @@ def _markdown_messages(messages, labels, level):
             files += [row.get("name", "") for row in message.get("images") or []]
             if files:
                 out.append(f"*{labels['attachments']}:* " + ", ".join(f"`{name}`" for name in files if name) + "\n")
+            if message.get("points"):
+                out.append("\n".join(points.lines(message)) + "\n")
             continue
         suffix = [_time(message)] if _time(message) else []
         if message.get("elapsed"):
@@ -244,11 +247,11 @@ def _html_messages(messages, labels):
             kind = "automatic" if message.get("automatic") else message["role"]
             parts = [f'<section class="msg {kind}"><div class="who">{sign} {e(who)}'
                      + (f"<span>{e(_time(message))}</span>" if _time(message) else "") + "</div>",
-                     f'<div class="text">{e(str(message.get("text") or "").strip())}</div>']
+                     f'<div class="text">{e(points.said(message).strip())}</div>']
             files = [row.get("path", "") for row in message.get("attachments") or []]
             if files:
                 parts.append(f'<div class="files">{e(labels["attachments"])}: ' + ", ".join(f"<code>{e(name)}</code>" for name in files) + "</div>")
-            thumbs = [row for row in message.get("images") or [] if THUMB.fullmatch(str(row.get("thumb") or ""))]
+            thumbs = [row for row in [*(message.get("images") or []), *points.pictures(message)] if THUMB.fullmatch(str(row.get("thumb") or ""))]
             if thumbs:
                 parts.append('<div class="thumbs">' + "".join(f'<img src="{row["thumb"]}" alt="{e(str(row.get("name") or ""))}">' for row in thumbs) + "</div>")
             out.append("".join(parts) + "</section>")
