@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 import pytest
+from PySide6.QtGui import QImage
 
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
@@ -524,15 +525,28 @@ def test_what_the_app_says_from_behind_the_page_keeps_names_whole_too(arabic):
     assert ".gitignore" in clean("#toasts .toast span")
 
 
+def stands(field):
+    """At which edge of its field the text is drawn, seen on the screen: what a field says of it is not where it lands."""
+    picture = QImage.fromData(field.screenshot())
+    wide, high = picture.width(), picture.height()
+    paper = picture.pixelColor(wide // 2, 6).lightness()
+    inked = [x for x in range(5, wide - 5) if any(abs(picture.pixelColor(x, y).lightness() - paper) > 40 for y in range(5, high - 5))]
+    return "left" if inked[0] < wide - inked[-1] else "right"
+
+
 def test_a_field_with_an_alignment_of_its_own_keeps_it(page):  # noqa: F811
-    """What every field starts from gives way to what a screen says of its own: the values beside the sliders stand at their end."""
-    where = "(node) => getComputedStyle(node).textAlign"
+    """What every field starts from gives way to what a screen says of its own: the values beside the sliders stand at the
+    right in either direction, so that their last digits line up. The server's own, greyed in an empty field, do too."""
     for language, wide in (("en", "left"), ("ar", "right")):
         setting(page, language=language)
         page.locator('.sidebar [data-action="settings"]').click()
         page.locator('#settings-nav-tabs [data-tab="generation"]').click()
-        assert page.locator("#settings-main input.param-value").first.evaluate(where) == "end"
+        value = page.locator("#settings-main input.param-value").first
+        assert value.input_value() == "" and value.get_attribute("placeholder")
+        assert stands(value) == "right"
+        value.evaluate("(node) => { node.disabled = false; node.value = '0.5'; }")
+        assert stands(value) == "right"
         page.locator('#settings-nav-tabs [data-tab="console"]').click()
-        assert page.locator('#settings-main input[type="number"]').first.evaluate(where) == wide
+        assert stands(page.locator('#settings-main input[type="number"]').first) == wide
         page.keyboard.press("Escape")
         expect(page.locator(".modal")).to_have_count(0)

@@ -201,12 +201,11 @@ td.pp-company,
   scale: none;
 }
 /* What an empty field asks for: the page's own grey, which reads by day and by night; a browser's is one for both.
-   By its own letters too: an address stands where it will be typed. */
+   By its own letters too: an address stands where it will be typed. No `text-align`: that is the field's to say. */
 ::placeholder {
   color: var(--subtle);
   opacity: 1;
   unicode-bidi: plaintext;
-  text-align: start;
 }
 /* Check boxes and radio buttons wear the app's colour wherever they are (a switch draws its own). */
 input[type="checkbox"],
