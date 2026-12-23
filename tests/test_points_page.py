@@ -278,3 +278,27 @@ def test_a_narrow_panel_and_a_page_from_right_to_left(page):  # noqa: F811
     mark, layer, middle = page.locator(".point-mark").bounding_box(), page.locator(LAYER).bounding_box(), spot(page, ".cta")
     assert abs(mark["x"] + mark["width"] / 2 - layer["x"] - middle["x"]) < 2
     assert page.evaluate("getComputedStyle(document.querySelector('.point-editor')).direction") == "rtl"
+
+
+def test_the_agent_asks_to_be_shown_a_place(page):  # noqa: F811
+    open_site(page)
+    setting(page, point_edit=True)
+    page.locator('[data-action="session"]').first.click()
+    page.evaluate("""() => { const s = window.__fixture.session; s.status = 'waiting';
+      s.question = { id: 'q1', kind: 'text', message: 'Какую кнопку сделать зелёной?', on_page: true }; window.__fixture.emit(); }""")
+    page.locator('#question [data-action="point-show"]').click()
+    tab = "#browser-tab-content"
+    expect(page.locator(f"{tab} .point-question")).to_have_text("Какую кнопку сделать зелёной?")
+    expect(page.locator(f"{tab} {LAYER}")).to_be_focused()
+    point(page, ".cta", tab)
+    page.keyboard.press("Control+Enter")
+    answer = wait_call(page, "answer", lambda args: args.get("points"))
+    assert (answer["question_id"], answer["value"]) == ("q1", "Вот здесь.") and answer["points"][0]["items"][0]["name"] == "Заказать"
+    assert not [call for call in page.evaluate("window.__fixture.calls") if call["method"] == "send"]
+    expect(page.locator(f"{tab} .point-mark")).to_have_count(0)
+    # Without the switch it is a question for words.
+    setting(page, point_edit=False)
+    page.locator('#code-tab').click()
+    page.evaluate("() => { const s = window.__fixture.session; s.question = { ...s.question, id: 'q2' }; window.__fixture.emit(); }")
+    expect(page.locator("#question")).to_have_attribute("data-id", "q2")
+    expect(page.locator('#question [data-action="point-show"]')).to_have_count(0)

@@ -211,3 +211,28 @@ def test_a_browser_that_is_gone_shows_nothing(app, monkeypatch):
     app.turn_done(session["id"])
     until(app, lambda: False, 0.5)
     assert "points_after" not in session["messages"][-1]
+
+
+def test_a_question_is_answered_by_pointing(app):
+    """The agent asks to be shown a place (ask_user, on_page): the card knows it, and the marks are the answer."""
+    session = begin(app)
+
+    def script(request, number):
+        if request["messages"][-1]["role"] == "tool":
+            return text_plan("Thank you.")
+        return tool_plan([("c1", "ask_user", {"question": "Which button?", "on_page": True})])
+    app.api.server.script = script
+    app.send_message({"id": session["id"], "text": "Make the button green"})
+    assert until(app, lambda: session.get("question"))
+    question = session["question"]
+    assert question["on_page"] is True and question["message"] == "Which button?" and question["kind"] == "text"
+    rpc(app, "answer", id=session["id"], question_id=question["id"], value="This one", points=deepcopy(MARKS[:1]))
+    assert ended(app, session)
+    answer = next(str(row["content"]) for row in app.api.requests[-1]["messages"] if row["role"] == "tool")
+    assert answer.startswith("User replied: This one\n\n<page_edits>") and "answers your question by pointing" in answer
+    assert "selector: #hero > button.cta" in answer and "make all the changes" not in answer
+    # Answered in words (from the phone, from Telegram) it is a question like any other.
+    app.send_message({"id": session["id"], "text": "And another"})
+    assert until(app, lambda: session.get("question"))
+    rpc(app, "answer", id=session["id"], question_id=session["question"]["id"], value="The big one")
+    assert ended(app, session) and "User replied: The big one" in str(app.api.requests[-1]["messages"][-1]["content"])

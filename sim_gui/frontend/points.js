@@ -67,6 +67,7 @@ window.PagePoints = { create(host) {
 
   function handle(action, data) {
     if (action === "point-open") host.open(data.id);
+    else if (action === "point-show") host.start();
     else if (action === "point-remove") {
       remove(data.id);
       host.changed();

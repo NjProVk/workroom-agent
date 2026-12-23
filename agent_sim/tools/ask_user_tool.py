@@ -39,20 +39,28 @@ class AskUserArgs(BaseModel):
         description='When the answer is one of a few choices, list them (2-6 short answers, each under 60 characters), '
                     'e.g. ["Delete it", "Keep it", "Rename it to config.old"]. The user picks one with a single tap or '
                     'types their own answer. Leave it out for open questions.')
+    on_page: bool = Field(
+        default=False,
+        description="True when the answer is a place on the page open in your browser (which button, which block): the user "
+                    "can point at it there instead of describing it, and you get the element.")
 
 
-def ask_user(question: str, reason: str = "", options: list[str] | None = None) -> str:
-    from agent_sim.core.confirmation import ask_text
+def ask_user(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False) -> str:
+    from agent_sim.core.confirmation import QUESTION_EXTRA, ask_text
     from agent_sim.core.permissions import check_tool_permission
 
     permission = check_tool_permission("ask_user", {"question": question, "reason": reason, "options": options})
     if permission.behavior == "deny":
         return f"Tool call denied: {permission.reason}"
     message = f"{reason}\n\n{question}" if str(reason or "").strip() else str(question)
+    # A host with a page to point at offers it on the question's card; for any other it is a question like the rest.
+    token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), **({"on_page": True} if on_page else {})})
     try:
         answer = ask_text(message, options)
     except (KeyboardInterrupt, EOFError):
         return "SYSTEM EVENT: The user cancelled the question. Continue according to the user's existing instructions."
+    finally:
+        QUESTION_EXTRA.reset(token)
     if not str(answer or "").strip():
         return "SYSTEM EVENT: The user refused to answer. Do not ask the same question again; continue using available information."
     if answer.startswith("SYSTEM EVENT:"):
@@ -60,9 +68,9 @@ def ask_user(question: str, reason: str = "", options: list[str] | None = None) 
     return f"User replied: {answer}"
 
 
-async def _ask_user_async(question: str, reason: str = "", options: list[str] | None = None) -> str:
+async def _ask_user_async(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False) -> str:
     # The wait for the user runs in a thread, so the event loop is not held up.
-    return await asyncio.to_thread(ask_user, question, reason, options)
+    return await asyncio.to_thread(ask_user, question, reason, options, on_page)
 
 
 ask_user_tool = StructuredTool(name="ask_user", description=DESCRIPTION, args_schema=AskUserArgs,

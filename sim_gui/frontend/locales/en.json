@@ -4504,5 +4504,7 @@
   "pointRole_dialog": "window",
   "pointRole_frame": "embedded page",
   "pointRole_page": "page",
-  "pointRole_block": "block"
+  "pointRole_block": "block",
+  "pointShow": "Show it on the page",
+  "pointHere": "Right here."
 }

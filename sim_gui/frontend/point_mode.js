@@ -46,7 +46,7 @@ window.PointMode = { create(host) {
   /* One panel with the browser in it (browser.js). */
   function attach(panel) {
     const boxes = new WeakMap(); // an element -> where the last picture has it: shares of the picture, or null
-    let button = null, layer = null, line = null, editor = null, watch = null;
+    let button = null, layer = null, line = null, question = null, editor = null, watch = null;
     let hover = null, trail = [], pointer = null, looking = false, over = false, asked = [];
     const find = (selector) => panel.root()?.querySelector(selector);
     const boxOf = (item) => (boxes.has(item) ? boxes.get(item) : item.box);
@@ -65,6 +65,9 @@ window.PointMode = { create(host) {
       layer.setAttribute("role", "application");
       layer.setAttribute("aria-label", t("pointLayer"));
       find(".browser-viewport").append(layer);
+      question = build("div", "browser-driving point-question", `${icon("question")}<span></span>`);
+      question.hidden = true;
+      find(".browser-viewport").before(question);
       line = build("div", "point-line", `<div class="point-told"><span class="point-count"></span><span class="point-others"></span></div>` + (!panel.page ? "" :
         `<div class="point-all"><textarea rows="1" placeholder="${escape(t("pointGeneral"))}" aria-label="${escape(t("pointGeneral"))}"></textarea>` +
         `<button type="button" class="btn primary" data-point="send">${icon("arrow-up")}${escape(t("pointSend"))}</button></div>`));
@@ -80,7 +83,7 @@ window.PointMode = { create(host) {
       views.delete(view);
       watch?.disconnect();
       if (editor) close(true);
-      button = layer = line = editor = watch = hover = pointer = null;
+      button = layer = line = question = editor = watch = hover = pointer = null;
       trail = [];
     }
 
@@ -92,8 +95,14 @@ window.PointMode = { create(host) {
       button.hidden = layer.hidden = !live;
       button.setAttribute("aria-pressed", on);
       panel.root().classList.toggle("pointing", on);
-      if (on) layer.tabIndex = 0;
-      else {
+      const asks = live && state.current?.question?.on_page ? state.current.question.message : "";
+      question.hidden = !asks;
+      if (question.lastChild.textContent !== asks) question.lastChild.textContent = asks;
+      if (on) {
+        layer.tabIndex = 0;
+        if (mode.begins) layer.focus({ preventScroll: true });
+        mode.begins = false;
+      } else {
         layer.removeAttribute("tabindex");
         hover = null;
       }
@@ -411,6 +420,12 @@ window.PointMode = { create(host) {
   }
 
   return { attach, draw: drawAll, off: () => turn(false),
+    /* The agent asks to be shown a place: straight to the page, ready to point. */
+    start() {
+      if (![...views].some((view) => view.live())) host.openPage();
+      mode.begins = true;
+      turn(true);
+    },
     /* From the message field: the mark's page, and its field open on it. */
     show(id) {
       mode.wanted = id;

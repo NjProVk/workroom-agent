@@ -1571,7 +1571,7 @@
   }
   // Who drives the browser, shared by the side panel and the browser tab.
   const browserDriver = { takenOver: null, changed: () => { browserPanel.refresh(); browserPage.refresh(); } };
-  const points = PagePoints.create({ state, t, escape, icon, plural, open: (id) => pointMode.show(id),
+  const points = PagePoints.create({ state, t, escape, icon, plural, open: (id) => pointMode.show(id), start: () => pointMode.start(),
     changed: () => { renderComposer(); pointMode.draw(); } });
   const pointMode = PointMode.create({ state, t, escape, icon, points, toast, prompt: () => $("#prompt"), openPage: () => openBrowserTab(),
     changed: () => renderComposer(),
@@ -2266,7 +2266,7 @@
     // when the agent tries again.
     const locked = isText ? null : locksPage.card(question);
     target.classList.toggle("question-warn", locked?.tone === "warn");
-    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
@@ -2775,9 +2775,31 @@
     renderComposer();
   }
 
+  /* The agent asked to be shown a place on the page: the marks are the answer, wherever they are sent from. */
+  async function answerWithPlaces(question) {
+    const written = { text: $("#prompt").value, points: state.points };
+    $("#prompt").value = "";
+    state.points = [];
+    sending = true;
+    resizePrompt();
+    renderComposer();
+    pointMode.draw();
+    try {
+      await points.described(written.points);
+      await rpc("answer", { id: state.current.id, question_id: question.id, value: written.text.trim() || t.plain("pointHere"), points: written.points });
+    } catch (error) {
+      giveBack(written);
+      toast(error.message, true);
+    } finally {
+      sending = false;
+      saveDraft();
+      renderComposer();
+    }
+  }
   async function send() {
     if (state.undo) return stopRun();
     if (sending) return;
+    if (state.current?.question?.on_page && state.points.length) return answerWithPlaces(state.current.question);
     if (cancelPendingSend()) return;
     const typed = $("#prompt").value.trim();
     if (!typed && !holdsThings() && isRunning()) {

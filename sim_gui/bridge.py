@@ -2017,7 +2017,7 @@ class Bridge(QObject):
                 process = self.processes.get(args["id"])
                 if process is None:
                     raise ValueError("This question is no longer active")
-                process.write({"type": "answer", "id": question["id"], "value": args.get("value")})
+                process.write({"type": "answer", "id": question["id"], "value": self.shown_places(session, args) or args.get("value")})
                 self.reply(identifier, True)
             elif method == "chat_mode":
                 session = self.session(args["id"])
@@ -5039,6 +5039,12 @@ class Bridge(QObject):
             session["unread"] = True
         self.queue.chat_finished(identifier)
         self.mark(session)
+
+    def shown_places(self, session, args) -> str:
+        """The answer to "show it on the page": the user's words with the places they marked."""
+        marks = page_points.store(page_points.read(args.get("points")), self.settings.directory / "runtime" / session["id"] / "core" / "attachments", Path)
+        see = bool((self.process_options.get(session["id"]) or {}).get("vision_enabled"))
+        return str(args.get("value") or "")[:20000] + page_points.block(marks, see, asked=True) if marks else ""
 
     def see_points_again(self, session):
         """The places the user marked on a page, as they look once a turn has changed files (services/points.py)."""

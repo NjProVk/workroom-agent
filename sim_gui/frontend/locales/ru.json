@@ -4629,5 +4629,7 @@
   "pointRole_dialog": "окно",
   "pointRole_frame": "вставка",
   "pointRole_page": "страница",
-  "pointRole_block": "блок"
+  "pointRole_block": "блок",
+  "pointShow": "Показать на странице",
+  "pointHere": "Вот здесь."
 }
