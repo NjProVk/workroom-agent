@@ -6125,6 +6125,16 @@ td.pp-pick {
 .shortcut-field + .btn {
   margin-top: 16px;
 }
+/* The key that works in any program stands first, over the window's own. */
+.screen-key {
+  border-bottom: 0;
+}
+.screen-key .setting-changed:not([hidden]) {
+  margin-inline-start: 10px;
+}
+.screen-key > span:last-child {
+  grid-column: 1 / -1;
+}
 .setting-field small.field-error {
   color: var(--danger);
 }

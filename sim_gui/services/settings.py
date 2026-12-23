@@ -368,6 +368,10 @@ DEFAULTS = {
     # and what it printed, and may run commands there itself (each asks like run_command).
     "terminal_enabled": True, "terminal_shell": "auto", "terminal_agent": True, "terminal_share": True,
     "terminal_share_chars": 6000, "terminal_timeout": 600, "terminal_tab_side": "left",
+    # "Select on the screen and ask" (sim_gui/screen_ask.py): its key in any program ("" for none) and the key the user
+    # was told is taken; the model of Settings -> Other models that looks when the chat's own cannot see; the servers a
+    # picture of the screen goes to without asking.
+    "screen_key": "Ctrl+Alt+S", "screen_key_told": "", "screen_model": "", "screen_hosts": [],
     # The user's own animations (Settings -> Appearance): SVG, GIF, WebP or APNG as data URLs, shown
     # while the model reasons and while a tool works, in place of the spinner; their size in px.
     "anim_thinking": "", "anim_tool": "", "anim_size": 18,
@@ -403,7 +407,8 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
-                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust"}
+                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust",
+                "screen_hosts", "screen_key_told"}
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -909,6 +914,14 @@ class Settings:
             raise Wrong("The fallback model is not among Other models", "", field="fallback_model")
         if candidate["goal_judge"] and candidate["goal_judge"] not in {row["id"] for row in candidate["external_agents"]}:
             raise Wrong("The model that checks goals is not among Other models", "wrongGoalJudge", field="goal_judge")
+        if candidate["screen_model"] not in {"", *(row["id"] for row in candidate["external_agents"])}:
+            if candidate["screen_model"] != self.values["screen_model"]:
+                raise Wrong("The model that looks at the screen is not among Other models", "", field="screen_model")
+            candidate["screen_model"] = ""  # it was just taken out of them
+        if candidate["screen_key"]:
+            from .screen_key import parse
+            if parse(candidate["screen_key"]) is None:
+                raise Wrong("The key for asking about the screen needs Ctrl or Alt", "shortcutNeedsModifier", field="screen_key")
         candidate["sampling"] = clean_sampling(candidate["sampling"])
         try:
             sampling.extra(candidate["sampling_extra"])

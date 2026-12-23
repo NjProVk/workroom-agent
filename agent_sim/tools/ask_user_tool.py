@@ -43,9 +43,13 @@ class AskUserArgs(BaseModel):
         default=False,
         description="True when the answer is a place on the page open in your browser (which button, which block): the user "
                     "can point at it there instead of describing it, and you get the element.")
+    on_screen: bool = Field(
+        default=False,
+        description="True when the answer is something on the user's screen, in any program (which window, which button, what an "
+                    "error looks like): the user can select it there instead of describing it, and you get a picture of it.")
 
 
-def ask_user(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False) -> str:
+def ask_user(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False, on_screen: bool = False) -> str:
     from agent_sim.core.confirmation import QUESTION_EXTRA, ask_text
     from agent_sim.core.permissions import check_tool_permission
 
@@ -53,8 +57,9 @@ def ask_user(question: str, reason: str = "", options: list[str] | None = None, 
     if permission.behavior == "deny":
         return f"Tool call denied: {permission.reason}"
     message = f"{reason}\n\n{question}" if str(reason or "").strip() else str(question)
-    # A host with a page to point at offers it on the question's card; for any other it is a question like the rest.
-    token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), **({"on_page": True} if on_page else {})})
+    # A host with a page to point at, or a screen to select on, offers it on the question's card; for any other it is a question like the rest.
+    places = {name: True for name, asked in (("on_page", on_page), ("on_screen", on_screen)) if asked}
+    token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), **places})
     try:
         answer = ask_text(message, options)
     except (KeyboardInterrupt, EOFError):
@@ -68,9 +73,9 @@ def ask_user(question: str, reason: str = "", options: list[str] | None = None, 
     return f"User replied: {answer}"
 
 
-async def _ask_user_async(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False) -> str:
+async def _ask_user_async(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False, on_screen: bool = False) -> str:
     # The wait for the user runs in a thread, so the event loop is not held up.
-    return await asyncio.to_thread(ask_user, question, reason, options, on_page)
+    return await asyncio.to_thread(ask_user, question, reason, options, on_page, on_screen)
 
 
 ask_user_tool = StructuredTool(name="ask_user", description=DESCRIPTION, args_schema=AskUserArgs,

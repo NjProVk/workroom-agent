@@ -234,6 +234,14 @@ def model_price(model: str) -> dict:
             **_per_million(paid[0].get("pricing") or {})}
 
 
+def takes_pictures(model: str) -> bool | None:
+    """Whether a model of OpenRouter's takes pictures, by the same list; None when it does not say."""
+    _public_models()
+    row = next((row for row in _models["rows"] if str(row["id"]).split(":")[0] == str(model).split(":")[0]), {})
+    kinds = (row.get("architecture") or {}).get("input_modalities")
+    return "image" in kinds if isinstance(kinds, list) else None
+
+
 def detect_provider(url: str, timeout: float = 1.5) -> str:
     """"strata" when the server's /health names Strata (it shares llama.cpp's address and /v1
     path, so the address cannot tell them apart), or, at the Strata app's own address, where

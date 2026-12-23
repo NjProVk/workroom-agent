@@ -109,6 +109,23 @@ def find_window(pid: int, title: str):
     return found[0] if found else None
 
 
+def to_front(window: int):
+    """A window in front with the keyboard. Windows refuses that to a program that is not in front itself, unless its
+    input is joined for a moment with that of the one that is."""
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    user32.SetForegroundWindow.argtypes = user32.BringWindowToTop.argtypes = [ctypes.c_void_p]
+    ours = ctypes.windll.kernel32.GetCurrentThreadId()
+    others = {user32.GetWindowThreadProcessId(handle, None) for handle in (window, user32.GetForegroundWindow()) if handle} - {ours, 0}
+    for thread in others:
+        user32.AttachThreadInput(ours, thread, True)
+    user32.SetForegroundWindow(window)
+    user32.BringWindowToTop(window)
+    for thread in others:
+        user32.AttachThreadInput(ours, thread, False)
+
+
 def stamp_shortcut(path: Path) -> bool:
     """Puts APP_ID on a .lnk: Windows then names the app's notifications after the shortcut
     ("Workroom Agent") and groups its window with it. The installer's shortcuts get it too."""

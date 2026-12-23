@@ -38,6 +38,8 @@ class RunControl:
     on_model_retry: Callable[[dict], None] | None = field(default=None, repr=False)
     # Told once when the model does not take a field of the request the user set (chat_client).
     on_field_refused: Callable[[str], None] | None = field(default=None, repr=False)
+    # Told once when the server turned a picture away: the model goes on without seeing it (chat_client).
+    on_vision_refused: Callable[[], None] | None = field(default=None, repr=False)
     _tool_calls: dict = field(default_factory=dict, repr=False)
     _tool_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)

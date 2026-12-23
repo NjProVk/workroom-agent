@@ -136,6 +136,12 @@ window.DesktopControls = (function desktopControls() {
       .replace(/ArrowDown/g, "↓").replace(/ArrowLeft/g, "←").replace(/ArrowRight/g, "→"));
     const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
     const shortcutsOf = (action) => [shortcutOf(action), keyName(second(action))].filter(Boolean).join(" / ");
+    // What a key does in this window, by its name, or nothing.
+    const keyTaken = (press) => {
+      const chosen = state.settingsDraft?.shortcuts || state.settings.shortcuts || {};
+      const action = Object.keys(keys).find((name) => (chosen[name] ?? keys[name][0]) === press);
+      return action ? t(keys[action][1]) : "";
+    };
     // For the sheet (F1): every key that can be changed, as it is now.
     const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutsOf(action), t(label)]);
     function shortcut(event) {
@@ -765,7 +771,7 @@ window.DesktopControls = (function desktopControls() {
     const typedIn = form => ({ server: mcpForm.unsaved, rule: userRules.touched, mcpRule: userRules.touchedMcp })[form]();
     // Whether a Save has just told of rules to look at: the window waits for it once.
     const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
-    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, updateShortcutLabels, transportChanged, button,
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
       permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, typedIn, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

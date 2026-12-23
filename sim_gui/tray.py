@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox, QSystemTrayIcon
 
 from . import i18n
 
+MENU_FADES = 300  # ms until the tray's own menu is not on the screen any more
 
 def logo_icon(svg: str, fallback: QIcon) -> QIcon:
     """The user's logo (Settings -> Icons) as the window, taskbar and tray icon."""
@@ -51,8 +52,8 @@ class Tray(QObject):
         self.menu.aboutToShow.connect(self.build)
         self.icon.activated.connect(self.activated)
         self.icon.messageClicked.connect(self.message_clicked)
-        # The chat the last notification was about: a click on it opens that chat.
-        self.last_chat = ""
+        # What a click on the last notification does: opens the chat it was about, a page of Settings.
+        self.last = None
         bridge.changed.connect(self.changed)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tooltip)
@@ -78,9 +79,9 @@ class Tray(QObject):
         self.icon.setVisible(visible)
         self.tooltip()
 
-    def message(self, title, text):
-        """A short note from the tray (not about a chat)."""
-        self.last_chat = ""
+    def message(self, title, text, command=None):
+        """A short note from the tray (not about a chat); command: what the window does when it is clicked."""
+        self.last = command
         self.icon.showMessage(title, text, self.current_icon())
 
     def notify(self, title, text, chat="") -> bool:
@@ -92,14 +93,14 @@ class Tray(QObject):
         if not self.icon.isVisible():
             self.icon.setVisible(True)
             QTimer.singleShot(20000, self.apply)  # back as Settings -> Tray has it
-        self.last_chat = str(chat or "")
+        self.last = {"action": "chat", "id": str(chat)} if chat else None
         self.icon.showMessage(str(title)[:200], str(text or "")[:400], self.current_icon(), 10000)
         return True
 
     def message_clicked(self):
-        chat, self.last_chat = self.last_chat, ""
-        if chat:
-            self.page({"action": "chat", "id": chat})
+        command, self.last = self.last, None
+        if command:
+            self.page(command)
         else:
             self.show_window()
 
@@ -124,6 +125,7 @@ class Tray(QObject):
         menu.clear()
         menu.addAction(self.text("trayShow"), self.show_window)
         menu.addAction(self.text("newSession"), lambda: self.page({"action": "new_chat"}))
+        menu.addAction(self.text("screenAsk"), lambda: self.bridge.screen.begin(MENU_FADES))
         menu.addAction(self.text("settings"), lambda: self.page({"action": "settings", "tab": "general"}))
         counts = self.bridge.activity_counts()
         status = menu.addAction(self.text("trayStatus").format(**counts) if any(counts.values()) else self.text("trayIdle"))
@@ -179,6 +181,7 @@ class Tray(QObject):
         event = json.loads(raw)
         if event.get("type") == "settings":
             self.apply()
+            self.bridge.screen.apply()
         elif event.get("type") == "attention" and not self.is_open() and self.icon.isVisible():
             # No window to show it in: the tray says it (Settings -> Notifications decides which).
             values, payload = self.settings.values, event.get("payload") or {}

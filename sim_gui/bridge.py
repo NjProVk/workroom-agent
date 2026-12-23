@@ -229,7 +229,7 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                "subagents_max_concurrent", "subagents_max_turns", "subagents_timeout", "subagents_allow_tools",
                "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block",
                # A team block's role, links and helpers (sim_gui/scheme_team.py), and its turns unlimited.
-               "scheme_team", "turn_limit_enabled"}
+               "scheme_team", "turn_limit_enabled", "devices_enabled"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
 LONG_WORK = 15_000  # ms of work after which the page is told that its request is alive (it gives one 30 s)
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
@@ -305,7 +305,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "device_trust", "point_edit", "memory_line",
+    "own_model_tools", "watchers", "device_trust", "point_edit", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -418,6 +418,8 @@ class Bridge(QObject):
         from .device_host import DeviceHost
         self.devices = DeviceHost(self)  # Settings -> Devices
         self.devices.apply()
+        from .screen_ask import ScreenAsk
+        self.screen = ScreenAsk(self)  # a piece of the screen selected in any program, and a question about it
         self.processes = {}
         self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
@@ -814,6 +816,23 @@ class Bridge(QObject):
     @staticmethod
     def new_temporary_folder() -> str:
         return temporary_folder()
+
+    def cancel(self, args) -> dict:
+        """Stop, on the page or on the card over another program."""
+        session = self.session(args["id"])
+        process = self.processes.get(args["id"])
+        self.help.stopped(session)
+        if session["status"] == "idle" and session.get("retry"):
+            self.cancel_retry(session)
+        elif args.get("undo") and args["id"] in self.sent:
+            return self.undo(session, process)
+        elif session["status"] == "starting" and (process is None or not process.ready):
+            return self.withdraw(session, process)
+        else:
+            if process:
+                process.stop_turn()
+            self.settle(args["id"])
+        return {"withdrawn": False}
 
     def withdraw(self, session, process):
         """Stop pressed while the engine was still starting or connecting: the message never
@@ -1707,6 +1726,7 @@ class Bridge(QObject):
                     self.visible = session["id"]
                 if session.pop("unread", None):
                     self.dirty.add(session["id"])  # opened: the new answer has been seen
+                self.screen.opened(session)
                 self.ui_dirty.discard(session["id"])
                 self.published[session["id"]] = self.tail_delta(session, None)[1] or {"id": "", "count": 0, "watch": set(), "blocks": {}}
                 self.published_agents[session["id"]] = {key: self.tail_delta(agent, None)[1]
@@ -1894,21 +1914,7 @@ class Bridge(QObject):
             elif method == "model_place":
                 self.reply(identifier, self.model_place(args))
             elif method == "cancel":
-                session = self.session(args["id"])
-                process = self.processes.get(args["id"])
-                self.help.stopped(session)
-                if session["status"] == "idle" and session.get("retry"):
-                    self.cancel_retry(session)
-                    self.reply(identifier, {"withdrawn": False})
-                elif args.get("undo") and args["id"] in self.sent:
-                    self.reply(identifier, self.undo(session, process))
-                elif session["status"] == "starting" and (process is None or not process.ready):
-                    self.reply(identifier, self.withdraw(session, process))
-                else:
-                    if process:
-                        process.stop_turn()
-                    self.settle(args["id"])
-                    self.reply(identifier, {"withdrawn": False})
+                self.reply(identifier, self.cancel(args))
             elif method == "retry_cancel":
                 self.cancel_retry(self.session(args["id"]))
                 self.reply(identifier, True)
@@ -2203,6 +2209,8 @@ class Bridge(QObject):
                 self.background(identifier, lambda: self.servers.stop(profile["id"]) and self.servers_view(False))
             elif method == "server_log":
                 self.reply(identifier, {"text": self.servers.log(self.server_profile(args)["id"])})
+            elif method == "screen":
+                self.screen.request(identifier, args)
             elif method == "own_model":
                 self.own_model.request(identifier, args)
             elif method == "own_model_file":
@@ -3372,7 +3380,7 @@ class Bridge(QObject):
             self.plan_retry(session, delay * 1000)
             return True
         profile = self.fallback_profile()
-        if profile and sid not in self.fallback_chats:
+        if profile and sid not in self.fallback_chats and (not session.get("screen") or self.screen.may_go(external_models.as_chat_model(profile))):
             self.fallback_chats.add(sid)
             self.retries.pop(sid, None)
             self.note_on_answer(session, "fallbackStarted", profile.get("name") or profile.get("model") or "")
@@ -4474,6 +4482,8 @@ class Bridge(QObject):
     def attention(self, session, kind, question=None):
         """The page shows a Windows notification for this when its window is not in front
         (Settings -> Notifications); a hidden chat's turn ending counts too."""
+        if not question and self.screen.shows(session):
+            return  # the answer is before the user, on the card over another program
         last = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), {})
         detail = ""
         if question:
@@ -4789,6 +4799,9 @@ class Bridge(QObject):
             return
         if event["type"] == "notify_send":
             self.notification_request(session, event.get("payload") or {})
+            return
+        if event["type"] == "vision_refused":
+            self.screen.refused(session)
             return
         if event["type"] in {"strong_help", "model_budget", "model_spent"}:
             self.help.request(session, event)
@@ -5137,7 +5150,7 @@ class Bridge(QObject):
         if session.get("scheme_block") or session.get("scheme_helper"):
             self.schemes.finished(identifier)
         # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
-        if identifier not in {self.visible, self.split} and self.settings.values.get("mark_unread", True):
+        if identifier not in {self.visible, self.split} and not self.screen.shows(session) and self.settings.values.get("mark_unread", True):
             session["unread"] = True
         self.queue.chat_finished(identifier)
         self.watchers.steps.chat_finished(identifier)
@@ -5339,6 +5352,7 @@ class Bridge(QObject):
         self.schemes.close()
         self.terminal_host.close()
         self.own_model.close()
+        self.screen.close()
         self.servers.close()
         self.phone.close()
         self.library.close()

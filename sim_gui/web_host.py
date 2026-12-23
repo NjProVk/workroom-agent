@@ -458,7 +458,7 @@ class WebHost(QObject):
 
 def focus_window(pid: int, title: str) -> bool:
     """Bring the browser's app window to the front (restored if minimized). Windows only."""
-    from .win_identity import find_window
+    from .win_identity import find_window, to_front
     found = find_window(pid, title)
     if found is None:
         return False
@@ -466,19 +466,13 @@ def focus_window(pid: int, title: str) -> bool:
     handle = ctypes.c_void_p(found)
     if user32.IsIconic(handle):
         user32.ShowWindow(handle, 9)  # SW_RESTORE
-    # Windows refuses focus to a background process unless its input is attached.
-    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    ours = ctypes.windll.kernel32.GetCurrentThreadId()
-    theirs = user32.GetWindowThreadProcessId(handle, None)
-    user32.AttachThreadInput(ours, theirs, True)
-    user32.SetForegroundWindow(handle)
-    user32.BringWindowToTop(handle)
-    user32.AttachThreadInput(ours, theirs, False)
+    to_front(found)
     return True
 
 
-def single_instance(directory: Path, show):
-    """A second start of the app shows this one's window instead of an "already open" box."""
+def single_instance(directory: Path, show, screen=lambda: None):
+    """A second start of the app shows this one's window instead of an "already open" box, or asks about the screen
+    (main.py --screen, the command a key of the system's own can start)."""
     from PySide6.QtNetwork import QLocalServer
     import hashlib
     name = "AgentSim-" + hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:16]
@@ -491,8 +485,11 @@ def single_instance(directory: Path, show):
         socket = server.nextPendingConnection()
 
         def read():
-            if bytes(socket.readAll()).startswith(b"show"):
+            asked = bytes(socket.readAll())
+            if asked.startswith(b"show"):
                 show()
+            elif asked.startswith(b"screen"):
+                screen()
             # The new start keeps the line open until this: its request is never cut short.
             socket.disconnectFromServer()
 
@@ -504,15 +501,15 @@ def single_instance(directory: Path, show):
     return server
 
 
-def ask_running_instance(directory: Path) -> bool:
-    """Tell the app already running on this data folder to show its window."""
+def ask_running_instance(directory: Path, what=b"show") -> bool:
+    """Tell the app already running on this data folder to show its window, or to ask about the screen."""
     from PySide6.QtNetwork import QLocalSocket
     import hashlib
     socket = QLocalSocket()
     socket.connectToServer("AgentSim-" + hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:16])
     if not socket.waitForConnected(1500):
         return False
-    socket.write(b"show")
+    socket.write(what)
     if not socket.waitForBytesWritten(1500):
         return False
     # The running app closes the line once it has read the request.
@@ -520,7 +517,7 @@ def ask_running_instance(directory: Path) -> bool:
     return True
 
 
-def run(settings, start, frontend, icon, executable):
+def run(settings, start, frontend, icon, executable, screen=False):
     """The window first: the browser needs as long to start as the app's own modules and chats
     (start(), which gives the bridge), so both happen at once."""
     from .tray import Tray, logo_icon
@@ -529,7 +526,7 @@ def run(settings, start, frontend, icon, executable):
     host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory, settings.values.get("language") or "en",
                    bool(settings.values.get("less_motion")))
     host.launch(executable, [] if settings.values["interface_gpu"] else ["--disable-gpu"])
-    server = single_instance(settings.directory, host.show_window)
+    server = single_instance(settings.directory, host.show_window, lambda: host.bridge is not None and host.bridge.screen.begin())
     try:
         bridge = start()
     except BaseException:
@@ -540,6 +537,7 @@ def run(settings, start, frontend, icon, executable):
     if host.tray.keeps_running():
         host.idle.stop()  # a closed window does not end the app
     host.brand = windows_brand(settings.directory, icon_now)
+    bridge.screen.attach(host.tray)
     # The page's notifications go out through the tray, as the app's own.
     bridge.notifier = host.tray.notify
 
@@ -555,6 +553,8 @@ def run(settings, start, frontend, icon, executable):
                     host.brand_soon()  # the page fetches the new favicon too
 
     bridge.changed.connect(logo_changed)
+    if screen:
+        QTimer.singleShot(0, bridge.screen.begin)
     code = QApplication.instance().exec()
     if server is not None:
         server.close()

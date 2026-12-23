@@ -13,8 +13,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent))
 
-from agent_sim.core import config
+from agent_sim.core import config, run_control
 from agent_sim.core.chat_client import ChatOpenAI
+from agent_sim.core.run_control import RunControl
 from agent_sim.core.vision import (
     VISION_UNAVAILABLE, create_view_image_tool, is_vision_unsupported_error,
     prepare_vision_messages,
@@ -77,7 +78,7 @@ def image_turn():
 
 
 @pytest.mark.parametrize("method", ["invoke", "ainvoke", "stream", "astream", "ainvoke_streaming"])
-def test_reject_once_then_continue_with_text_and_disable_tool(vision_settings, method):
+def test_reject_once_then_continue_with_text_and_disable_tool(vision_settings, method, monkeypatch):
     requests = []
 
     def handle(request):
@@ -92,6 +93,10 @@ def test_reject_once_then_continue_with_text_and_disable_tool(vision_settings, m
         assert "screenshot_base64" not in json.dumps(payload)
         return reply(payload)
 
+    told = []  # whoever shows the chat hears of it once: the question can go to a model that sees
+    control = RunControl()
+    control.on_vision_refused = lambda: told.append(True)
+    monkeypatch.setattr(run_control, "get_active_control", lambda: control)
     llm = make_llm(handle, streaming=method == "ainvoke_streaming")
     bound = llm.bind_tools([create_view_image_tool(llm)])
     messages = image_turn()
@@ -114,7 +119,7 @@ def test_reject_once_then_continue_with_text_and_disable_tool(vision_settings, m
     assert len(requests) == 2 and has_image_payload(requests[0])
     assert not llm.vision_available
     assert "continue using text" in invoke()
-    assert len(requests) == 3
+    assert len(requests) == 3 and told == [True]
     assert messages[-1].content == original
     # A later explicit tool invocation cannot reopen/re-encode even a missing file.
     assert VISION_UNAVAILABLE in create_view_image_tool(llm).invoke({"file_path": "missing-file.png"})
