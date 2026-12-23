@@ -139,7 +139,7 @@ window.WatchersPage = (function watchersPage() {
       if (row.state.trouble) return Way.text(row.state.why);
       const said = Way.text(row.said.waits);
       const last = row.state.started && (row.state.last || row.source.kind === "alive") ? saw(row, row.state.last, row.state.down) : "";
-      return Way.dots(last && filled("watchNowIs", { value: last }), said);
+      return last ? Way.dots(filled("watchNowIs", { value: last }), said) : said.replace(/\p{L}/u, (letter) => letter.toUpperCase());
     }
     function line(row) {
       const unseen = row.state.unseen ? `<i class="watch-dot" aria-hidden="true"></i><span class="sr-only">${escape(t("watchUnseen"))}</span>` : "";
