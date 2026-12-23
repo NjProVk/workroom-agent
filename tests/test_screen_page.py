@@ -113,3 +113,16 @@ def test_a_chat_that_came_to_nothing_leaves_the_list(page):  # noqa: F811
     before = page.locator(".session-row").count()
     send(page, "session_gone", chat)
     expect(page.locator(".session-row")).to_have_count(before - 1)
+
+
+def test_a_question_about_the_screen_has_a_button_to_select_on_it(page):  # noqa: F811
+    question = {"id": "q1", "kind": "text", "message": "Какое окно ты имеешь в виду?", "default": None}
+    page.locator(".session-row").first.click()
+    page.evaluate("(q) => { const f = window.__fixture; f.session.status = 'waiting'; f.session.question = q; f.send('session', f.session); }", question)
+    expect(page.locator("#question-answer")).to_be_visible()
+    expect(page.locator('[data-action="screen-answer"]')).to_have_count(0)
+    page.evaluate("(q) => { const f = window.__fixture; f.session.question = q; f.send('session', f.session); }", {**question, "id": "q2", "on_screen": True})
+    page.locator("#question-answer").fill("Вот это")
+    page.get_by_role("button", name="Выделить на экране").click()
+    asked = wait_call(page, "screen", lambda args: args["action"] == "answer")
+    assert asked["question_id"] == "q2" and asked["value"] == "Вот это" and asked["id"]

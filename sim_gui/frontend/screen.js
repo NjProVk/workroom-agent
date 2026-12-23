@@ -95,10 +95,16 @@ window.ScreenAsk = (function screenAsk() {
       $("#prompt").focus();
     }
 
+    /* The agent asks about something on the screen (ask_user, on_screen): it is selected there. */
+    const answerButton = (question) => !question.on_screen ? "" :
+      `<button class="btn" data-action="screen-answer">${icon("monitor")}${escape(t("screenShow"))}</button>`;
+
     async function handle(action, data, button) {
       if (action === "add-menu") menu(button);
       else if (action === "screen-shot") await pick();
-      else if (action === "screen-key-use") await use(data.key);
+      else if (action === "screen-answer") {
+        await rpc("screen", { action: "answer", id: state.current.id, question_id: state.current.question.id, value: $("#question-answer").value });
+      } else if (action === "screen-key-use") await use(data.key);
       else if (action === "screen-forget") {
         await rpc("screen", { action: "forget" });
         state.settings.screen_hosts = [];
@@ -106,6 +112,6 @@ window.ScreenAsk = (function screenAsk() {
       } else return false;
       return true;
     }
-    return { section, update, handle };
+    return { section, update, handle, answerButton };
   } };
 })();

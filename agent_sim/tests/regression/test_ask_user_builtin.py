@@ -26,6 +26,14 @@ def test_ask_user_is_built_in_and_the_host_answers_it(monkeypatch):
     assert ask_user_tool.invoke({"question": "Which one?"}) == "SYSTEM EVENT: no answer in time"
 
 
+def test_a_question_about_the_screen_says_so_to_the_host(monkeypatch):
+    seen = []
+    monkeypatch.setattr(confirmation, "ask_text", lambda message, options=None: seen.append(dict(confirmation.QUESTION_EXTRA.get() or {})) or "This one")
+    ask_user_tool.invoke({"question": "Which window?", "on_screen": True})
+    ask_user_tool.invoke({"question": "Which file?"})
+    assert seen == [{"on_screen": True}, {}] and not confirmation.QUESTION_EXTRA.get()
+
+
 def test_an_mcp_servers_ask_user_is_left_out():
     from agent_sim.mcp_client.manager import MCPManager
 

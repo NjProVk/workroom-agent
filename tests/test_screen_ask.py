@@ -387,3 +387,30 @@ def test_the_page_gets_a_picture_for_a_message(desk, monkeypatch):
         spin_until(QCoreApplication.instance(), lambda: len(answers) == number, timeout=5)
     assert answers[0]["result"]["data"].startswith("data:image/png;base64,") and answers[1]["result"] is None
     assert desk.screen.tray.shown == 2 and not chats(desk)
+
+
+def test_the_agents_question_is_answered_with_a_picture(desk, monkeypatch):
+    """ask_user with on_screen: the user selects what they mean, and the answer carries it."""
+    session = desk.store.create(desk.new_temporary_folder(), {})
+    desk.sessions[session["id"]] = session
+    process = desk.start_process(session, desk.engine_options(session, {}))
+    desk.receive(session["id"], {"type": "question", "payload": {"id": "q1", "kind": "text", "message": "Which window?", "on_screen": True}})
+    chosen = [None, cut(), cut()]
+    monkeypatch.setattr(desk.screen, "pick", lambda then, wait=0: then(chosen.pop(0)))
+    written, answers = [], []
+    process.write = written.append
+    desk.response.connect(lambda raw: answers.append(json.loads(raw)))
+
+    def answer(question="q1", text="This one"):
+        desk.request(json.dumps({"id": "1", "method": "screen", "args": {"action": "answer", "id": session["id"], "question_id": question, "value": text}}))
+        return answers[-1]
+    assert answer()["result"] is None and written == []  # changed their mind: the question still waits
+    assert answer()["result"] is True
+    [told] = written
+    [picture] = (desk.settings.directory / "runtime" / session["id"] / "core" / "attachments").glob("*.png")
+    assert told["type"] == "answer" and told["id"] == "q1" and told["value"].startswith("This one") and str(picture) in told["value"]
+    assert "view_image" in told["value"] and QImage(str(picture)).width() == 600
+    # Answered meanwhile (from a phone, or in time's stead): no picture is left behind.
+    session.pop("question")
+    assert "no longer active" in answer()["error"] and len(written) == 1
+    assert len(list(picture.parent.glob("*.png"))) == 1
