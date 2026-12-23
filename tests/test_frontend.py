@@ -465,12 +465,13 @@ def test_tools_page_filters_and_toggles(page):
 def test_permission_rules_are_editable(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="permissions"]').click()
-    field = page.locator('[data-rule-input="permission_allow"]')
+    page.locator('[data-action="rule-by-hand"]').click()
+    field = page.locator('#rule-text')
     field.fill('неверно !')
     field.press('Enter')
-    expect(page.locator('.toast.error')).to_be_visible()
-    page.locator('[data-rule-input="permission_allow"]').fill('run_command(git status*)')
-    page.locator('[data-rule-input="permission_allow"]').press('Enter')
+    expect(page.locator('.field-wrong')).to_contain_text('run_command(git status*)')
+    field.fill('run_command(git status*)')
+    field.press('Enter')
     expect(page.locator('.rule-row')).to_contain_text('run_command(git status*)')
     page.locator('[data-action="save-settings"]').click()
     assert page.evaluate('window.__fixture.settings.permission_allow') == ['run_command(git status*)']
@@ -530,7 +531,7 @@ def test_local_addresses_are_listed_in_the_permissions(page):
     field = page.locator('[data-rule-input="web_allow_hosts"]')
     field.fill('http://192.168.1.20/')
     field.press('Enter')
-    expect(page.locator('.toast.error')).to_be_visible()
+    expect(page.locator('.field-wrong')).to_be_visible()
     for address in ('192.168.1.20:8080', 'NAS.local', '[::1]:9000', '10.0.0.0/8'):
         field.fill(address)
         field.press('Enter')

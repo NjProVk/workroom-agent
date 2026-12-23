@@ -615,7 +615,6 @@
   "paused": "Agent wartet",
   "allLanguages": "Sprache",
   "approvalAny": "Beliebige Argumente",
-  "mcpConfigHint": "Jede Sitzung startet eigene Server. Einstellungen bleiben in der Desktop-App, mcp_servers.json der Engine bleibt erhalten.",
   "workspaceNoFolders": "Fügen Sie mindestens einen Ordner hinzu.",
   "contextUsed": "Verwendeter Kontext",
   "mcpTransport": "Transport",

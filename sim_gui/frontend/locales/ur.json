@@ -615,7 +615,6 @@
   "paused": "ایجنٹ انتظار کر رہا ہے",
   "allLanguages": "زبان",
   "approvalAny": "کوئی بھی آرگومنٹس",
-  "mcpConfigHint": "ہر سیشن اپنے سرورز شروع کرتا ہے۔ ترتیبات ایپ میں رہتی ہیں، انجن کی mcp_servers.json نہیں بدلتی۔",
   "workspaceNoFolders": "کم از کم ایک فولڈر شامل کریں۔",
   "contextUsed": "استعمال شدہ سیاق",
   "mcpTransport": "ٹرانسپورٹ",

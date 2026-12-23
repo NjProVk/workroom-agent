@@ -1,5 +1,6 @@
 /* The tools an agent has, for the pages that let one be chosen by name (Settings -> Hooks): the app's own, in
-   the groups of Settings -> Tools, then those of every MCP server that has told its tools. */
+   the groups of Settings -> Tools, then those of every MCP server that has told its tools (plain: the name its
+   server gives it). */
 window.ToolList = (function toolList() {
   "use strict";
   function groups(state, t) {
@@ -12,7 +13,7 @@ window.ToolList = (function toolList() {
     const called = (server, name) => (times.get(name) > 1 ? `${server.replace(/[^\w-]/g, "_")}__${name}` : name);
     return [["toolGroupWrite", (tool) => tool.destructive], ["toolGroupRead", (tool) => tool.read_only], ["toolGroupOther", (tool) => !tool.destructive && !tool.read_only]]
       .map(([key, fits]) => ({ title: t(key), tools: own.filter(fits) }))
-      .concat(Object.entries(servers).map(([name, server]) => ({ title: name, server: true, tools: (server.tools || []).map((tool) => ({ ...tool, name: called(name, tool.name) })) })))
+      .concat(Object.entries(servers).map(([name, server]) => ({ title: name, server: true, tools: (server.tools || []).map((tool) => ({ ...tool, name: called(name, tool.name), plain: tool.name })) })))
       .filter((group) => group.tools.length);
   }
   return { groups };

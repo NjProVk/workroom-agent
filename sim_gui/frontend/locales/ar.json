@@ -619,7 +619,6 @@
   "paused": "الوكيل ينتظر",
   "allLanguages": "اللغة",
   "approvalAny": "أي وسيطات",
-  "mcpConfigHint": "تبدأ كل جلسة خوادمها. تبقى الإعدادات في تطبيق سطح المكتب دون تعديل mcp_servers.json للمحرك.",
   "workspaceNoFolders": "أضف مجلدًا واحدًا على الأقل.",
   "contextUsed": "السياق المستخدم",
   "mcpTransport": "النقل",

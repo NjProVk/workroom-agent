@@ -13,7 +13,7 @@ window.ExternalModels = (function externalModels() {
     ollama: { name: "Ollama", host: "http://127.0.0.1:11434", api_provider: "ollama", access: "tools" },
   };
   return { create(host) {
-    const { state, rpc, t, escape, icon, renderSettings, picker, whatIf } = host;
+    const { state, rpc, t, escape, icon, renderSettings, offNote, picker, whatIf } = host;
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const results = {};
 
@@ -92,7 +92,7 @@ window.ExternalModels = (function externalModels() {
       return `<p class="settings-description">${escape(t("externalDescription"))}</p>` +
         toggle("external_agents_enabled", "externalEnable", "externalEnableHelp") +
         toggle("external_agents_can_ask", "externalCanAsk", "externalCanAskHelp") +
-        field("external_agents_timeout", "externalTimeout", "externalTimeoutHelp", null, "number") +
+        field("external_agents_timeout", "externalTimeout", "externalTimeoutHelp", null, "number") + (rows.length ? offNote("external_agents_enabled") : "") +
         `<div class="ext-list">${rows.map((row, index) => card(row, index, indexing)).join("") || `<div class="settings-empty">${escape(t("externalEmpty"))}</div>`}</div>` +
         `<div class="ext-add"><span>${escape(t("externalAdd"))}</span>` +
         Object.entries(PRESETS).map(([name, preset]) => `<button class="btn" data-action="ext-add" data-preset="${name}">${icon("plus")}${escape(preset.name === "Local" ? t("externalLocal") : preset.name)}</button>`).join("") +

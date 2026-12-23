@@ -4797,10 +4797,232 @@ textarea.tall.prose {
   gap: 10px;
   margin: 10px 0;
 }
+/* A list that does nothing now, because the switch of its page is off. */
+.settings-off {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding-block: 9px;
+  padding-inline: 13px 9px;
+  border-radius: 9px;
+  background: var(--hover);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.settings-off > span {
+  flex: 1;
+  min-width: 0;
+}
+.settings-off > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.settings-page:has(#toggle-use_mcp:checked, #toggle-hooks_enabled:checked, #toggle-external_agents_enabled:checked) .settings-off,
+.settings-page:not(:has([data-mcp]:checked)) .settings-off[data-off="use_mcp"] {
+  display: none;
+}
+/* Taking something out looks one way everywhere: a grey bin, red under the pointer. */
+.icon-button:is([data-action$="-remove"], [data-action$="-delete"]):hover {
+  color: var(--danger);
+}
+/* What is wrong with a field (field_wrong.js), under it. */
+.field-wrong,
+.setting-field .field-wrong {
+  display: block;
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: calc(1.45 * var(--line-scale, 1));
+}
+[data-field-wrong],
+:is(input, select, textarea)[data-field-wrong]:focus,
+.inline-select:has([data-field-wrong]) .inline-select-trigger {
+  border-color: var(--danger) !important;
+}
+:is(input, select, textarea)[data-field-wrong]:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 25%, transparent);
+}
+/* The field's usual help waits: it mostly says the same. */
+.setting-field > .field-wrong ~ small {
+  display: none;
+}
+[data-field-wrong]:not(input, select, textarea, button) {
+  flex-wrap: wrap;
+  outline: 1px solid var(--danger);
+}
+/* Ways to add under a list: buttons in a row, each opening its form over the whole width. */
+.settings-adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-disclosure.settings-add {
+  margin: 0;
+}
+#mcp-rule-editor {
+  margin-top: 10px;
+}
+.settings-add[open] {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.settings-add:not([open]) {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+}
+.settings-add:not([open]) > summary {
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.settings-add:not([open]) > summary::after {
+  display: none;
+}
+.settings-add.primary:not([open]) > summary,
+.settings-add.primary:not([open]) > summary svg {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* Variables and headers of a server: a line each. */
+.mcp-pairs {
+  display: grid;
+  gap: 6px;
+}
+.mcp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto auto;
+  align-items: center;
+  gap: 6px;
+}
+.mcp-pair input {
+  font-family: var(--font-code);
+}
+.mcp-pairs-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.mcp-pairs:not(:empty) + .mcp-pairs-more,
+textarea + .mcp-pairs-more {
+  margin-top: 8px;
+}
+.mcp-pairs-more .link-button,
+.rule-send .link-button,
+.form-actions .link-button {
+  margin: 0;
+  min-height: 24px;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+/* A rule put together from its parts. */
+.rule-group {
+  margin-bottom: 12px;
+}
+.rule-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 15px 18px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.rule-form > .setting-field {
+  min-width: 0;
+  margin: 0;
+}
+.rule-form > .rule-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.rule-form > :is(.wide, .rule-any, .rule-send) {
+  grid-column: 1 / -1;
+}
+.rule-form > .rule-which:has(.hook-picker) {
+  grid-column: 1 / -1;
+}
+.rule-form .mono,
+textarea.mono {
+  font-family: var(--font-code);
+}
+.rule-any {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.rule-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 7px;
+  background: var(--card);
+  font-size: calc(12px * var(--text-scale, 1));
+  text-align: start;
+}
+.rule-tool code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rule-tool svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.rule-option {
+  display: block;
+  padding: 6px 9px;
+  border-radius: 7px;
+  text-align: start;
+}
+.rule-option[hidden] {
+  display: none;
+}
+.rule-option:hover {
+  background: var(--hover);
+}
+.rule-option[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+.rule-more {
+  margin-bottom: 14px;
+}
+.rule-more > summary {
+  display: inline-block;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  cursor: pointer;
+}
+.rule-more > summary::before {
+  content: "▸ ";
+}
+.rule-more[open] > summary::before {
+  content: "▾ ";
+}
+@media (max-width: 760px) {
+  .rule-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* Settings -> Permissions: the modes as a choice; the chosen one framed. */
 .mode-card {
   width: 100%;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .mode-card.chosen {
@@ -4908,9 +5130,19 @@ textarea.tall.prose {
 }
 .mcp-error {
   margin: 8px 0 0;
-  color: var(--warn);
-  font-size: calc(10.5px * var(--text-scale, 1));
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow-wrap: anywhere;
+}
+.mcp-error strong {
+  color: var(--warn);
+  font-weight: 550;
+}
+.mcp-error code {
+  display: block;
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
 }
 .mcp-tool-list {
   margin-top: 8px;
@@ -4920,6 +5152,16 @@ textarea.tall.prose {
 }
 .mcp-tool-list summary {
   color: var(--muted);
+  list-style: none;
+}
+.mcp-tool-list summary::-webkit-details-marker {
+  display: none;
+}
+.mcp-tool-list summary::before {
+  content: "▸ ";
+}
+.mcp-tool-list[open] summary::before {
+  content: "▾ ";
 }
 /* A server whose tools are not listed yet: the same row as the list of a server beside it. */
 .mcp-tools-load {
@@ -4932,7 +5174,7 @@ textarea.tall.prose {
   background: transparent;
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .mcp-tools-load::before {
@@ -4970,6 +5212,10 @@ textarea.tall.prose {
   width: 15px;
   height: 15px;
   accent-color: var(--accent);
+}
+.mcp-tool-row.all,
+.mcp-tool-head {
+  padding-inline-end: 4px;
 }
 .mcp-tool-row.all {
   margin-top: 6px;
@@ -5571,7 +5817,18 @@ td.pp-pick {
 .rule-row code {
   font-size: calc(11px * var(--text-scale, 1));
 }
+.rule-row code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rule-row .inline-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin-inline-start: auto;
+}
 .rule-row small {
+  font-size: calc(11px * var(--text-scale, 1));
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -5919,7 +6176,7 @@ td.pp-pick {
   max-height: min(calc(60vh / var(--ui-zoom, 1)), 520px);
   overflow-y: auto;
   overflow-x: hidden;
-  padding-right: 4px;
+  padding-inline-end: 4px;
 }
 
 /* Rendered SVG and HTML replace their code in place. */
@@ -6769,8 +7026,10 @@ body.dropping .composer {
 .ext-card header svg {
   width: 15px;
   height: 15px;
-  color: var(--accent);
   flex: none;
+}
+.ext-card header > svg {
+  color: var(--accent);
 }
 .ext-card header strong {
   font-size: calc(12px * var(--text-scale, 1));

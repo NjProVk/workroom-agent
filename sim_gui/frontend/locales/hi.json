@@ -615,7 +615,6 @@
   "paused": "एजेंट प्रतीक्षा कर रहा है",
   "allLanguages": "भाषा",
   "approvalAny": "कोई भी आर्ग्युमेंट",
-  "mcpConfigHint": "हर सत्र अपने सर्वर शुरू करता है। सेटिंग्स ऐप में रहती हैं और इंजन की mcp_servers.json नहीं बदलती।",
   "workspaceNoFolders": "कम से कम एक फ़ोल्डर जोड़ें।",
   "contextUsed": "इस्तेमाल हुआ संदर्भ",
   "mcpTransport": "ट्रांसपोर्ट",
