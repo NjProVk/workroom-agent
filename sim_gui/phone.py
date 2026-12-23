@@ -35,6 +35,7 @@ from .engine.subagent_questions import at_computer
 
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
+         "/way.js": ("../way.js", "text/javascript; charset=utf-8"),  # the window's own: which way a line is read
          "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
 COOKIE = "workroom_phone"

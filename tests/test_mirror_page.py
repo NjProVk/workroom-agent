@@ -1,4 +1,5 @@
 """The page read from right to left (Arabic, Urdu): what turns round, what stays, and the scripts that place things."""
+import json
 from pathlib import Path
 import re
 
@@ -550,3 +551,15 @@ def test_a_field_with_an_alignment_of_its_own_keeps_it(page):  # noqa: F811
         assert stands(page.locator('#settings-main input[type="number"]').first) == wide
         page.keyboard.press("Escape")
         expect(page.locator(".modal")).to_have_count(0)
+
+
+@pytest.mark.parametrize("language", ["ar", "ur"])
+def test_a_fact_that_begins_with_a_name_is_read_the_way_of_its_language(page, language):  # noqa: F811
+    """A fact of a question goes by its first letter, and the engine's phrase for a model of the user's begins with its name."""
+    words = json.loads((Path(__file__).parents[1] / "agent_sim/locales" / f"{language}.json").read_text(encoding="utf-8"))["lock.modelHere"]
+    setting(page, language=language)
+    page.evaluate("""(said) => { const s = window.__fixture.session; s.status = 'waiting'; s.question = { id: 'q1', kind: 'lock', message: 'x',
+      view: { title: 'x', rows: [['x', said], ['x', 'C:/work/a (1).txt']], notes: [], options: {}, args: 0 } }; window.__fixture.emit(); }""", words.replace("{model}", "qwen3:30b"))
+    page.locator('[data-action="session"]').first.click()
+    model, path = (seen(one) for one in page.locator("#question .question-facts dd").all())
+    assert model.strip("\u200f").endswith("qwen3:30b") and path == "C:/work/a (1).txt"

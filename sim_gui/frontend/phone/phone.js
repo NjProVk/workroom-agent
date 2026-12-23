@@ -11,7 +11,7 @@
   const note = document.getElementById("note");
   // drafts: what was typed for each chat, and as an answer to each question, until the computer has it.
   const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", drafts: {}, answered: new Set() };
-  const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), state.texts[key] || key);
+  const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), Way.text(state.texts[key] || key));
 
   /* An element with a class, text and children; attributes whose value is null are left out. */
   function el(tag, className = "", text = "", attributes = {}) {
@@ -164,12 +164,12 @@
   }
 
   function question(id, card) {
-    const box = add(el("section", "ask"), el("strong", "", card.title));
+    const box = add(el("section", "ask"), el("strong", "", Way.text(card.title)));
     if (card.subagent) box.append(el("small", "", card.subagent));
-    for (const [name, value] of card.rows) box.append(add(el("div", "fact"), el("small", "", name), el("code", "", value)));
+    for (const [name, value] of card.rows) box.append(add(el("div", "fact"), el("small", "", Way.text(name)), el("code", "", value)));
     // A plan to approve, as the agent wrote it.
     if (card.plan) box.append(el("pre", "plan", card.plan));
-    for (const text of card.notes) box.append(el("p", "", text));
+    for (const text of card.notes) box.append(el("p", "", Way.text(text)));
     if (state.viewOnly) return box;
     if (card.local_only) return add(box, el("small", "", t("phoneAnswerAtComputer")));
     // Answered here: the card stays until the agent has taken the answer, with nothing more to press.
