@@ -9,7 +9,7 @@ import json
 
 # Desktop tools that belong to the main chat only; a delegated model gets none of them.
 MAIN_ONLY = {"start_session", "session_status", "agent_pause", "session_mcp", "call_model", "model_result",
-             "continue_model", "ask_stronger_model", "notebook_save", "notebook_edit", "notebook_delete", "machine_add", "machine_label"}
+             "continue_model", "ask_stronger_model", "notebook_save", "notebook_edit", "notebook_delete", "machine_add", "machine_label", "watch"}
 ACCESS_NOTES = {
     "none": "You have no tools: work only from the information in this message.",
     "read": "You may read and search the project's files, but change nothing.",
