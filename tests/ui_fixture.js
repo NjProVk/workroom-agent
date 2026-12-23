@@ -326,6 +326,9 @@
       }
       let result = null;
       switch (method) {
+        case "model_place":
+          result = { own: /^https?:\/\/(localhost|127\.)/.test(settings.ollama_host) };
+          break;
         case "bootstrap":
           // A fresh install: no model server, no chats, the first-run setup not done.
           if (sessionStorage.getItem("fixtureFresh")) {

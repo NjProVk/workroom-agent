@@ -89,12 +89,12 @@ def test_the_mode_picker_follows_the_engine(page):  # noqa: F811
     open_chat(page)
     page.locator('#permission-button').click()
     page.locator('[data-action="set-permission"][data-value="plan"]').click()
-    expect(page.locator('#permission-button')).to_have_text('Планирование')
+    expect(page.locator('#permission-button')).to_have_text('Только смотреть')
     change(page, "(s) => { s.options = { ...s.options, permission_mode: 'plan' }; }")  # as the app keeps it
-    expect(page.locator('#permission-button')).to_have_text('Планирование')
+    expect(page.locator('#permission-button')).to_have_text('Только смотреть')
     # The user approved a plan: the engine went back to its mode and the chat's options say so.
     change(page, "(s) => { s.options = { ...s.options, permission_mode: 'default' }; }")
-    expect(page.locator('#permission-button')).not_to_have_text('Планирование')
+    expect(page.locator('#permission-button')).not_to_have_text('Только смотреть')
     page.locator('#prompt').fill('дальше')
     page.locator('#prompt').press('Enter')
     sent = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'send').at(-1).args")

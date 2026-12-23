@@ -12,7 +12,7 @@ from test_frontend import page  # noqa: F401,E402 (fixture)
 from test_nothing_lost import chat  # noqa: F401,E402 (fixture)
 from test_qt_bridge import FakeProcess  # noqa: E402
 
-LABEL = {"default": "Спрашивать", "bypassPermissions": "Полный доступ", "acceptEdits": "Правки", "plan": "Планирование"}
+LABEL = {"default": "Спрашивать", "bypassPermissions": "Полный доступ", "acceptEdits": "Правки", "plan": "Только смотреть"}
 
 
 def app_wide(page, **values):  # noqa: F811

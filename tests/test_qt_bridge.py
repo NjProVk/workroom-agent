@@ -208,6 +208,27 @@ def bridge_with_chat(tmp_path, values=None):
     return app, bridge, session
 
 
+def test_the_page_is_told_whose_the_model_is(tmp_path):
+    _app, bridge, session = bridge_with_chat(tmp_path, {"ollama_host": "http://127.0.0.1:11434", "model": "qwen3:30b"})
+    try:
+        answers = []
+        bridge.response.connect(lambda value: answers.append(json.loads(value)))
+        bridge.request(json.dumps({"id": "p", "method": "model_place", "args": {"model": "qwen3:30b"}}))
+        assert answers[-1]["result"] == {"own": True}
+        assert bridge.model_place({"model": "gpt-oss:120b-cloud"}) == {"own": False}  # the local server sends it on
+        # What the user said of the address in Settings -> Locks counts here too.
+        bridge.lock_setting("locks_servers", {"127.0.0.1:11434": "cloud"})
+        assert bridge.model_place({"model": "qwen3:30b"}) == {"own": False}
+        bridge.settings.save({"ollama_host": "https://api.example.com/v1"})
+        assert bridge.model_place({"id": session["id"], "model": "big"}) == {"own": False}
+        # A chat the fallback model answers for now: that model is told of.
+        bridge.settings.save({"external_agents": [{"id": "home", "name": "Home", "host": "http://192.168.1.5:8080/v1", "model": "qwen3"}], "fallback_model": "home"})
+        bridge.fallback_chats.add(session["id"])
+        assert bridge.model_place({"id": session["id"], "model": "big"}) == {"own": True}
+    finally:
+        bridge.close()
+
+
 def test_a_deleted_chat_goes_to_the_trash_with_its_engine_folder_and_comes_back(tmp_path):
     app, bridge, session = bridge_with_chat(tmp_path)
     responses = []
@@ -432,6 +453,8 @@ def test_extensions_are_listed_installed_and_documented_through_the_bridge(tmp_p
         bridge.request(json.dumps({"id": "s", "method": "layout", "args": {"key": "schemes", "value": {"width": 1200, "height": 800, "inspector": 480}}}))
         assert responses[-1]["result"]["schemes"] == {"width": 1200, "height": 800, "maximized": False, "inspector": 480}
         assert "nav" not in responses[-1]["result"]["schemes"]
+        bridge.request(json.dumps({"id": "i", "method": "layout", "args": {"key": "schemes", "value": {"width": 1200, "height": 800, "intro_read": True}}}))
+        assert responses[-1]["result"]["schemes"]["intro_read"] is True
         assert responses[-1]["result"]["settings"]["width"] == 980
         bridge.request(json.dumps({"id": "x", "method": "layout", "args": {"key": "anything", "value": {}}}))
         assert responses[-1]["error"] == "Unknown layout"
