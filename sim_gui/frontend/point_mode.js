@@ -65,7 +65,7 @@ window.PointMode = { create(host) {
       layer.setAttribute("role", "application");
       layer.setAttribute("aria-label", t("pointLayer"));
       find(".browser-viewport").append(layer);
-      question = build("div", "browser-driving point-question", `${icon("question")}<span></span>`);
+      question = build("div", "point-question", `${icon("question")}<span></span>`);
       question.hidden = true;
       find(".browser-viewport").before(question);
       line = build("div", "point-line", `<div class="point-told"><span class="point-count"></span><span class="point-others"></span></div>` + (!panel.page ? "" :
