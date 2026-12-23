@@ -327,9 +327,16 @@
   function closeSettingsForm(target) {
     const main = $("#settings-main");
     if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
+    // A list of tools goes back into its button; a rule and a secret being changed stay as they were.
+    const own = target.closest(".hook-picker")?.parentElement.querySelector('[data-action][aria-expanded="true"]') ||
+      target.closest(".rule-form, .secret-row.editing")?.querySelector('[data-action="rule-cancel"], [data-action="secret-cancel"]');
+    if (own) {
+      own.click();
+      return true;
+    }
     for (let node = target.parentElement; node && node !== main; node = node.parentElement) {
       const cancel = node.querySelector(FORM_CANCEL);
-      if (cancel && !cancel.closest("[hidden]")) {
+      if (cancel && !cancel.closest("[hidden]") && cancel.checkVisibility()) {
         cancel.click();
         return true;
       }
@@ -3667,6 +3674,7 @@
       box.className = "settings-confirm";
       box.setAttribute("role", "alertdialog");
       box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", title);
       box.innerHTML = `<div class="settings-confirm-box"><h3>${escape(title)}</h3>${text ? `<p>${escape(text)}</p>` : ""}` +
         `<div class="settings-confirm-actions"><button class="btn" data-confirm="no">${escape(t("cancel"))}</button>` +
         (other ? `<button class="btn" data-confirm="other">${escape(other)}</button>` : "") +
@@ -6836,7 +6844,7 @@
      Tasks, the library) gets it, on its first field or else its close button. */
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
     'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0;
+  const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0 && node.checkVisibility();
   function windowLayer() {
     const root = $("#modal-root");
     return root.children.length ? [...root.querySelectorAll(".settings-confirm, .modal-overlay")].pop() || null : null;
@@ -6847,7 +6855,11 @@
     const items = [...layer.querySelectorAll(FOCUSABLE)].filter(reachable);
     if (!items.length) return false;
     const at = items.indexOf(document.activeElement);
-    const next = at === -1 ? (event.shiftKey ? items.length - 1 : 0)
+    // Nothing of the window's own row has the focus, but the user was somewhere in it: on from there.
+    const from = at !== -1 ? null : layer.contains(document.activeElement) ? document.activeElement : access.held();
+    const beside = from && (event.shiftKey ? items.findLastIndex((item) => from.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_PRECEDING)
+      : items.findIndex((item) => from.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const next = at === -1 ? (beside >= 0 && from ? beside : event.shiftKey ? items.length - 1 : 0)
       : event.shiftKey ? (at === 0 ? items.length - 1 : -1) : (at === items.length - 1 ? 0 : -1);
     if (next === -1) return false;
     event.preventDefault();

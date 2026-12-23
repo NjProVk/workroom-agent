@@ -3,11 +3,15 @@ window closes, the page behind a window out of reach, edges that move with the a
 once. Checked in Chromium by its accessibility tree; no screen reader was heard."""
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
+import test_secrets_page
 from test_contrast import contrast
 from test_frontend import page  # noqa: F401 (fixture)
+from test_turn_timeline_page import USUAL, shown
 
 ACTIVE = "() => { const n = document.activeElement; return n.id || n.dataset.action || n.tagName; }"
 
@@ -351,6 +355,359 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
     page.keyboard.press("Enter")
     expect(page.locator(".modal")).to_have_count(0)
     assert page.evaluate("window.__fixture.settings.sidebar_side") == "end"
+
+
+# The pages of Settings from the keyboard ----------------------------------------------------------------------------
+@pytest.fixture
+def desk(page):  # noqa: F811
+    """Settings with something on every page, worked from the keyboard alone: page.at() is what has the focus, page.said() what was told."""
+    page.evaluate("""() => { const f = window.__fixture; window.__fixtureServerModels = ['gpt-oss-20b', 'qwen3-coder'];
+      f.settings.hooks = ['a', 'b'].map((id) => ({ id, event: 'pre_tool_use', match: 'read_file|write_file', command: 'python ' + id + '.py', timeout: 30, enabled: true }));
+      Object.assign(f.settings, { permission_allow: ['read_file', 'run_command(git status*)'], web_allow_hosts: ['10.0.0.2'] });
+      f.settings.proxies = ['us-1', 'de-1'].map((name, n) => ({ id: name, name, kind: 'http', host: name + '.example.com', port: 8080, url: 'http://127.0.0.1:4792' + n, defaults: [], note: '' }));
+      f.webhooks = { enabled: true, host: '127.0.0.1', port: 8787, public_url: '', running: true, error: '', base_url: 'http://127.0.0.1:8787', schemes: [],
+        hooks: ['h1', 'h2'].map((id) => ({ id, name: id, scheme: '', project: 'F:/x', instructions: '', permission_mode: 'plan', model: '', git: 'none', after_command: '', enabled: true, url: 'http://127.0.0.1:8787/hooks/' + id, last: null, running: [] })) };
+      f.send('settings', f.settings); window.told = [];
+      new MutationObserver(() => { const text = document.querySelector('#page-status').textContent; if (text) window.told.push(text); }).observe(document.querySelector('#page-status'), { childList: true, characterData: true, subtree: true }); }""")
+    test_secrets_page.filled(page, 0)
+    page.keyboard.press("Control+,")
+
+    def turn(name):
+        page.locator(f'#settings-tab-{name}').focus()
+        page.keyboard.press("Enter")
+        expect(page.locator(f'#settings-tab-{name}')).to_have_attribute("aria-selected", "true")
+        page.wait_for_timeout(80)
+
+    def press(selector, key="Enter"):
+        node = page.locator("#settings-main " + selector).first
+        node.focus()
+        page.keyboard.press(key)
+        page.wait_for_timeout(120)
+
+    page.turn, page.press_on = turn, press
+    page.at = lambda: page.evaluate("() => { const n = document.activeElement; return (n.id && !n.id.startsWith('named-') ? '#' + n.id : n.dataset.select ? '#' + n.dataset.select : [n.dataset.action || n.localName, n.dataset.index ?? n.dataset.id ?? n.dataset.name ?? n.dataset.secret].filter((one) => one !== undefined).join(' ')); }")
+    page.said = lambda: page.evaluate("() => window.told.splice(0)")
+    return page
+
+
+def test_hooks_from_the_keyboard(desk):
+    desk.turn("hooks")
+    desk.press_on('[data-action="hook-drop"][data-index="0"]')
+    assert desk.at() == "hook-drop 0"  # the next tool of the same hook, not one of another
+    desk.keyboard.press("Enter")
+    desk.wait_for_timeout(80)
+    assert desk.at() == "hook-pick 0"
+    desk.keyboard.press("Enter")
+    expect(desk.locator('[data-tool-hook="find"]')).to_be_focused()
+    # The tools under the search are gone through by the arrows; Esc puts the list away and not the window.
+    desk.keyboard.press("ArrowDown")
+    desk.keyboard.press("ArrowDown")
+    assert desk.evaluate("[...document.querySelectorAll('.hook-tools input')].indexOf(document.activeElement)") == 1
+    desk.keyboard.press("Space")
+    expect(desk.locator('.hook-row').first.locator('.hook-chip')).to_have_count(1)
+    desk.keyboard.press("Escape")
+    expect(desk.locator('.hook-picker')).to_have_count(0)
+    assert desk.at() == "hook-pick 0"
+    desk.said()
+    desk.evaluate("window.__fixture.hookTry = { kind: 'failed', text: 'no such file' }")
+    desk.press_on('[data-action="hook-try"]')
+    expect(desk.locator('.hook-tried')).to_be_visible()
+    desk.wait_for_timeout(150)
+    assert desk.at() == "hook-try 0"
+    assert desk.said()[-1] == "Не сработал. Приложение сообщит об этом и продолжит без него: no such file"
+    desk.press_on('[data-action="hook-remove"]')
+    assert desk.at() == "hook-remove 0"
+    desk.keyboard.press("Enter")
+    desk.wait_for_timeout(80)
+    assert desk.at() == "hook-add"
+    # A pattern that cannot be read is told by the field itself.
+    desk.keyboard.press("Enter")
+    desk.press_on('[data-action="hook-pick"]')
+    desk.press_on('[data-action="hook-rule"]')
+    rule = desk.locator('#hook-0-match')
+    rule.fill("mcp__(")
+    expect(rule).to_have_attribute("aria-invalid", "true")
+    expect(rule).to_have_accessible_description("Правило не читается, с ним хук не сработает.")
+    rule.fill("mcp__.*")
+    expect(rule).not_to_have_attribute("aria-invalid", "true")
+
+
+def test_rules_from_the_keyboard(desk):
+    desk.turn("permissions")
+    tool = desk.locator("#rule-tool")
+    expect(tool).to_have_accessible_name("Инструмент: run_command")
+    desk.press_on("#rule-tool")
+    desk.keyboard.press("ArrowDown")
+    assert desk.evaluate("document.activeElement.matches('.rule-option')")
+    desk.keyboard.press("Escape")
+    expect(desk.locator(".settings-modal")).to_be_visible()
+    expect(desk.locator(".hook-picker")).to_have_count(0)
+    expect(tool).to_be_focused()
+    # A rule is changed in the form and left as it was: back to its pencil, by Esc and by Cancel.
+    for leave in ("Escape", "cancel"):
+        desk.press_on('[data-action="rule-edit"][data-index="1"]')
+        expect(desk.locator("#rule-about")).to_be_focused()
+        desk.keyboard.press("Escape") if leave == "Escape" else desk.press_on('[data-action="rule-cancel"]')
+        desk.wait_for_timeout(80)
+        assert desk.at() == "rule-edit 1", leave
+    expect(desk.locator(".rule-group")).to_have_accessible_name("Разрешать без запроса")
+    for _ in range(2):
+        desk.press_on('.rule-group [data-action="rule-remove"]')
+    assert desk.at() in {"rule-remove 0", "#rule-list"}
+    desk.press_on('[data-list="web_allow_hosts"][data-action="rule-remove"]')
+    assert desk.at() == "rule-add"
+    # What is wrong is tied to the field that has the focus, a list drawn over a select too.
+    desk.press_on('[data-action="rule-by-hand"]')
+    desk.locator("#rule-text").fill("a b")
+    desk.keyboard.press("Enter")
+    expect(desk.locator("#rule-text")).to_have_accessible_description(desk.locator(".field-wrong").inner_text())
+    desk.evaluate("FieldWrong.show(document.querySelector('#rule-list'), 'Choose another')")
+    expect(desk.locator('[data-select="rule-list"]')).to_be_focused()
+    expect(desk.locator('[data-select="rule-list"]')).to_have_accessible_description("Choose another")
+    desk.evaluate("FieldWrong.clear()")
+    expect(desk.locator('[data-select="rule-list"]')).to_have_accessible_description("")
+
+
+def test_the_servers_form_from_the_keyboard(desk):
+    desk.turn("mcp")
+    desk.press_on("#mcp-config-editor > summary")
+    desk.press_on('#mcp-stdio [data-action="mcp-pair-add"]')
+    desk.keyboard.type("TOKEN")
+    desk.press_on('#mcp-stdio [data-action="mcp-pair-add"]')
+    names = [desk.locator('#mcp-stdio .mcp-pair').first.locator(part) for part in ('[data-pair="value"]', '[data-action="mcp-pair-show"]', '[data-action="mcp-pair-remove"]')]
+    for node, name in zip(names, ("Значение: TOKEN", "Показать значение: TOKEN", "Убрать строку: TOKEN")):
+        expect(node).to_have_accessible_name(name)
+    desk.press_on('#mcp-stdio [data-action="mcp-pair-remove"]')
+    assert desk.evaluate("document.activeElement.dataset.action") == "mcp-pair-remove"
+    desk.keyboard.press("Enter")
+    desk.wait_for_timeout(80)
+    assert desk.evaluate("[document.activeElement.dataset.action, document.activeElement.dataset.kind].join()") == "mcp-pair-add,env"
+    # Esc leaves the form for what opened it.
+    desk.keyboard.press("Escape")
+    desk.wait_for_timeout(80)
+    assert desk.evaluate("document.activeElement.matches('#mcp-config-editor > summary')")
+    desk.press_on('[data-action="mcp-edit"][data-name="browser"]')
+    expect(desk.locator("#mcp-name")).to_be_focused()
+    desk.keyboard.press("Escape")
+    desk.wait_for_timeout(80)
+    assert desk.at() == "mcp-edit browser"
+    # No form is open: Esc closes the window, from the buttons of the list too.
+    desk.keyboard.press("Escape")
+    expect(desk.locator(".settings-modal:not(:has(.settings-confirm))")).to_have_count(0)
+
+
+def test_what_a_server_answers_is_said_and_leads_to_its_tools(desk):
+    desk.evaluate("""() => { const f = window.__fixture, had = f.catalog; window.ready = false; f.catalog = () => { const all = had(); all.tools = { ...all.tools, mcp: { ...all.tools.mcp } };
+      if (!window.ready) delete all.tools.mcp.browser; return all; }; }""")
+    desk.keyboard.press("Escape")
+    desk.keyboard.press("Control+,")
+    desk.turn("mcp")
+    desk.press_on('[data-action="mcp-load"][data-name="browser"]')
+    desk.evaluate("() => { window.__fixture.send('probe', true); }")
+    desk.wait_for_timeout(150)
+    desk.evaluate("() => { window.ready = true; window.__fixture.send('tools', window.__fixture.catalog().tools); window.__fixture.send('probe', false); }")
+    desk.wait_for_timeout(200)
+    assert desk.evaluate("document.activeElement.matches('[data-keep=\"tools-browser\"] > summary')"), desk.at()
+    assert re.search(r"\d+ инструмент", desk.said()[-1])
+
+
+def test_secrets_from_the_keyboard(desk):
+    desk.turn("locks")
+    desk.press_on("#locks-tab-secrets")
+    expect(desk.locator(".secret-row")).to_have_count(4)
+    for leave in ("Escape", "cancel"):
+        desk.press_on('[data-action="secret-edit"][data-secret="s2"]')
+        expect(desk.locator("#secret-name")).to_be_focused()
+        desk.keyboard.press("Escape") if leave == "Escape" else desk.press_on('[data-action="secret-cancel"]')
+        desk.wait_for_timeout(80)
+        assert desk.at() == "secret-edit s2", leave
+    # A refusal belongs to its field for as long as nothing is changed there, though the notice is gone.
+    desk.press_on('[data-action="secret-save"]')
+    name = desk.locator("#secret-name")
+    expect(name).to_be_focused()
+    expect(name).to_have_attribute("aria-invalid", "true")
+    expect(name).to_have_accessible_description(desk.locator(".toast span").first.inner_text())
+    desk.keyboard.type("ключ")
+    expect(name).not_to_have_attribute("aria-invalid", "true")
+    desk.locator("#secret-value").fill("long enough 1")
+    desk.keyboard.press("Enter")
+    expect(desk.locator(".secret-row")).to_have_count(5)
+    desk.wait_for_timeout(150)
+    assert desk.said()[-1] == "Сохранено: ключ" and desk.at() == "#secret-value"
+    desk.press_on('[data-action="secret-find"]')
+    desk.wait_for_timeout(150)
+    assert desk.said()[-1] == "Добавить выбранное: 2" and desk.at() == "secret-find"
+    desk.press_on('[data-action="secret-take"]')
+    assert desk.at() == "secret-find"
+    desk.locator("#secret-path").fill("src/config.py")
+    desk.keyboard.press("Enter")
+    desk.wait_for_timeout(100)
+    desk.press_on(".secret-spot.doubt")
+    desk.wait_for_timeout(100)
+    assert "значение стоит здесь целиком" in desk.said()[-1]
+    desk.press_on('[data-action="secret-fix"]')
+    assert desk.evaluate("document.activeElement.matches('.secret-spot, .secret-code')")
+
+
+def test_webhooks_and_proxies_from_the_keyboard(desk):
+    desk.turn("webhooks")
+    desk.press_on('[data-action="webhook-edit"][data-id="h2"]')
+    expect(desk.locator("#hook-name")).to_be_focused()
+    desk.keyboard.press("Escape")
+    desk.wait_for_timeout(80)
+    assert desk.at() == "webhook-edit h2"
+    desk.press_on('[data-action="webhook-add"]')
+    expect(desk.locator("#hook-name")).to_be_focused()
+    desk.keyboard.type("Night")
+    desk.locator("#hook-project").fill("F:/x")
+    desk.press_on('[data-action="webhook-save"]')
+    desk.wait_for_timeout(120)
+    # Its token is shown this once: that is said, and the focus is on the button that copies it.
+    assert desk.said()[-1].startswith("Токен вебхука. ") and desk.at() == "webhook-copy-token"
+    desk.press_on('[data-action="webhook-token-hide"]')
+    assert desk.at() == "webhook-edit h3"
+    desk.press_on('[data-hook-server="enabled"]', "Space")
+    desk.wait_for_timeout(150)
+    assert desk.evaluate("document.activeElement.dataset.hookServer") == "enabled" and desk.said()[-1] == "Сервер вебхуков выключен."
+    desk.turn("proxies")
+    desk.press_on('[data-action="proxy-check"][data-id="de-1"]')
+    desk.wait_for_timeout(200)
+    assert desk.at() == "proxy-check de-1" and desk.said()[-1] == "Работает: сайты видят 203.0.113.7 (US)"
+    for leave in ("Escape", "save"):
+        desk.press_on('[data-action="proxy-edit"][data-id="de-1"]')
+        expect(desk.locator("#proxy-name")).to_be_focused()
+        desk.keyboard.press("Escape") if leave == "Escape" else desk.press_on('[data-action="proxy-save"]')
+        desk.wait_for_timeout(100)
+        assert desk.at() == "proxy-edit de-1", leave
+    for left in ("proxy-delete us-1", "proxy-add"):
+        desk.press_on('[data-action="proxy-delete"]' + ("" if left == "proxy-add" else '[data-id="de-1"]'))
+        desk.locator('.settings-confirm [data-confirm="yes"]').focus()
+        desk.keyboard.press("Enter")
+        desk.wait_for_timeout(120)
+        assert desk.at() == left
+
+
+def test_a_button_that_asks_a_server_gives_the_focus_back(desk):
+    """Out of use while it asks, it loses the focus in the browser; Tab pressed meanwhile goes on from it, not from the window's beginning."""
+    desk.evaluate("window.__fixtureReply = (method) => method === 'setup_check' ? { result: { ok: false, models: [], error: 'x', status: 401 }, delay: 400 } : null")
+    desk.turn("provider")
+    for button in ('[data-action="test-connection"]', '[data-model-field="main"] [data-model-show]'):
+        desk.press_on(button)
+        desk.wait_for_timeout(700)
+        expect(desk.locator(f"#settings-main {button}")).to_be_focused()
+    after = desk.evaluate("""(button) => { const all = [...document.querySelectorAll('.settings-modal :is(a[href], button, input, select, textarea, summary, [tabindex="0"])')].filter((n) => n.tabIndex >= 0 && !n.disabled && n.getClientRects().length && n.checkVisibility());
+      window.next = all[all.indexOf(document.querySelector(button)) + 1]; }""", '#settings-main [data-action="test-connection"]')
+    assert after is None
+    desk.press_on('[data-action="test-connection"]')
+    desk.keyboard.press("Tab")
+    assert desk.evaluate("document.activeElement === window.next"), desk.at()
+    desk.wait_for_timeout(500)
+    assert desk.evaluate("document.activeElement === window.next")  # nor is it taken from where the user went
+
+
+def test_every_page_of_settings_is_gone_through_by_tab(desk):
+    """Whatever can be pressed is come to, and it is seen where the focus is."""
+    look = """(node) => { const s = getComputedStyle(node), box = node.closest('.search-input, .field-with-button') || node, b = getComputedStyle(box); return [s.outlineStyle === 'none' ? '' : s.outlineWidth + s.outlineColor, s.boxShadow, s.borderColor, b.boxShadow, b.borderColor].join(); }"""
+    opened = {"hooks": '[data-action="hook-pick"]', "permissions": "#rule-tool", "mcp": "#mcp-config-editor > summary", "locks": "#locks-tab-secrets", "voice": None, "webhooks": '[data-action="webhook-add"]',
+              "proxies": '[data-action="proxy-add"]', "extensions": None}
+    for name, first in opened.items():
+        desk.turn(name)
+        if first:
+            desk.press_on(first)
+        desk.evaluate("""([look]) => { const see = eval(look); document.activeElement.blur(); window.usual = new Map(); window.come = new Set(); window.unseen = [];
+          const own = (n) => n.tabIndex >= 0 && !n.disabled && n.getClientRects().length && n.checkVisibility() && !n.closest('[aria-hidden="true"]');
+          window.wanted = [...document.querySelectorAll('#settings-main :is(a[href], button, input, select, textarea, summary, [tabindex="0"])')].filter(own);
+          for (const node of window.wanted) window.usual.set(node, see(node));
+          window.see = see; }""", [look])
+        desk.locator(f"#settings-tab-{name}").focus()
+        for _ in range(desk.evaluate("window.wanted.length") + 15):  # a part that scrolls is a stop of its own
+            desk.keyboard.press("Tab")
+            desk.evaluate("""() => { const n = document.activeElement; window.come.add(n);
+              if (window.usual.has(n) && window.see(n) === window.usual.get(n)) window.unseen.push(n.outerHTML.slice(0, 120)); }""")
+        # A row of radio buttons is one stop.
+        left = desk.evaluate("window.wanted.filter((n) => !window.come.has(n) && !(n.type === 'radio' && [...window.come].some((one) => one.name === n.name))).map((n) => n.outerHTML.replace(/<svg.*?<\\/svg>/gs, '').slice(0, 160))")
+        assert (left, desk.evaluate("window.unseen")) == ([], []), name
+
+
+# The timeline ----------------------------------------------------------------------------------------------------------
+LIVE = USUAL + """ const live = { ...usual, id: 'live', title: 'Going on', started: t + 1, ended: null, spans: [...usual.spans, s('tools', 'tool', 96, null, 'web_fetch')] }; RETURN [usual, live]"""
+
+
+def inside(page):  # noqa: F811
+    return next(one for one in page.frames if one.url.endswith("extension.html") and one.evaluate("!!document.querySelector('.tl')"))
+
+
+def test_the_steps_are_said_in_words_and_lead_back(page):  # noqa: F811
+    frame = shown(page, USUAL + " RETURN [usual]")
+    rows = frame.locator(".tl-list .tl-row")
+    assert [row.get_attribute("aria-label").split(",")[0] for row in rows.all()] == ["Модель", "run_command", "Ждали разрешения", "Reviewer", "Модель"]
+    expect(rows.nth(1)).to_have_accessible_name("run_command, 37 с, начало 0:33")
+    rows.first.focus()
+    # What the bar shows by its colours is in the hint, and the hint belongs to the line that has the focus.
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowUp")
+    expect(rows.first).to_have_accessible_description(re.compile("Чтение промпта.*Размышление.*Генерация", re.S))
+    expect(rows.nth(1)).to_have_accessible_description("")
+    for _ in range(3):
+        page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(frame.locator(".tl-crumbs")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(frame.locator(".tl-row:focus")).to_contain_text("Reviewer")  # the line it was opened from
+    # Its way back pressed, the button is gone: the focus is on that line again.
+    page.keyboard.press("Enter")
+    frame.locator(".tl-crumbs button").focus()
+    page.keyboard.press("Enter")
+    expect(frame.locator(".tl-row:focus")).to_contain_text("Reviewer")
+    # The button of the zoom is out of use at the end of its way.
+    page.keyboard.press("+")
+    frame.locator('[data-by="2"]').focus()
+    page.keyboard.press("Enter")
+    expect(frame.locator('[data-by="2"]')).to_be_disabled()
+    expect(frame.locator(".tl-row:focus")).to_have_count(1)
+
+
+def test_the_strips_are_said_in_words_and_lead_back(page):  # noqa: F811
+    frame = shown(page, USUAL + " RETURN [usual]", view="lanes")
+    plot, told = frame.locator(".plot"), frame.locator('.chart > [role="status"]')
+    expect(plot).to_have_accessible_name(re.compile("Ход занял 1 мин 35 с.*Инструменты 30 с.*Субагент Reviewer: начал в 0:40, работал 40 с", re.S))
+    frame.locator("body").press("Tab")
+    plot.focus()
+    page.keyboard.press("ArrowRight")
+    expect(told).to_have_text(re.compile("^Размышление, 24 с, Агент, начало 0:06"))
+    page.keyboard.press("ArrowDown")
+    expect(told).to_contain_text("Reviewer")
+    frame.locator('[data-key="close"]').focus()
+    page.keyboard.press("Enter")
+    expect(plot).to_be_focused()
+    expect(told).to_have_text("")
+    page.keyboard.press("+")
+    frame.locator('[data-key="all"]').focus()
+    page.keyboard.press("Enter")
+    expect(frame.locator('[data-key="all"]')).to_be_disabled()
+    assert inside(page).evaluate("document.activeElement.localName") == "button"
+
+
+@pytest.mark.parametrize("view, places", [("steps", ['.tl-row[data-live]', '.tl-turn[data-live]', '.tl-kind']), ("lanes", ['.plot', '.turn[data-live]', '.legend button', '.row[data-live]'])])
+def test_a_turn_that_runs_does_not_speak_every_second(page, view, places):  # noqa: F811
+    """A screen reader says the name of what has the focus whenever it changes, and a live part whenever it is filled."""
+    frame = shown(page, LIVE, view=view)
+    block = inside(page)
+    for place in places:
+        frame.locator(place).first.focus()
+        if view == "lanes" and place == ".row[data-live]":
+            frame.locator(place).first.press("Enter")  # chosen: its words stand under the strips as well
+        page.wait_for_timeout(200)
+        block.evaluate("""() => { const held = document.activeElement; window.heard = [];
+          window.watch?.disconnect();
+          window.watch = new MutationObserver((records) => { for (const { target, type } of records) { const node = target.nodeType === 1 ? target : target.parentElement;
+            if (node?.closest('[aria-live], [role=status], [role=alert]') || (type === 'attributes' && target === held) || (!held.hasAttribute('aria-label') && held.contains(node))) window.heard.push(node.outerHTML.slice(0, 160)); }
+            if (document.activeElement !== held) window.heard.push('the focus is gone'); });
+          window.watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label', 'aria-describedby'] }); }""")
+        before = frame.locator(".tl-total, .answer strong").inner_text()
+        page.wait_for_timeout(2300)
+        assert frame.locator(".tl-total, .answer strong").inner_text() != before  # it does go on
+        assert block.evaluate("window.heard") == [], place
 
 
 def test_the_focus_is_seen_on_whatever_has_it(page):  # noqa: F811

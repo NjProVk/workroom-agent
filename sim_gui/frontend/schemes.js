@@ -92,8 +92,8 @@ window.SchemesPage = (function schemesPage() {
         `<div class="modal-overlay" data-backdrop="keep"><section class="modal schemes-modal${layout.maximized ? " maximized" : ""}"${size} role="dialog" aria-modal="true" aria-label="${escape(t("schemes"))}">` +
         `<header class="modal-header schemes-head"></header>` +
         // What a scheme is, until it is closed or a scheme has run.
-        (layout.intro_read || view.data.runs?.length ? "" : `<div class="scheme-intro" id="scheme-intro">${icon("info")}<p>${escape(t("schemeIntro"))}</p>` +
-          `<button class="icon-button small" data-action="scheme-intro-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button></div>`) +
+        (layout.intro_read || view.data.runs?.length ? "" : `<div class="scheme-intro" id="scheme-intro">${icon("info")}<p id="scheme-intro-text">${escape(t("schemeIntro"))}</p>` +
+          `<button class="icon-button small" data-action="scheme-intro-close" aria-describedby="scheme-intro-text" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button></div>`) +
         `<div id="scheme-band" class="scheme-strips"></div><div id="scheme-why" class="scheme-strips"></div><div class="schemes-body" style="--scheme-inspector:${panel}px"><div class="scheme-canvas" id="scheme-canvas">` +
         `<div class="scheme-stage" id="scheme-stage"><svg class="scheme-links" id="scheme-links"></svg><div id="scheme-blocks"></div><svg class="scheme-words" id="scheme-words"></svg></div>` +
         `<div class="scheme-zoom" role="group" aria-label="${escape(t("schemeZoomHint"))}" title="${escape(t("schemeZoomHint"))}">` +

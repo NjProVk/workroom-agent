@@ -116,11 +116,26 @@ const Timeline = (() => {
   }
   const unnamed = (lane) => text("agentUnnamed", { id: lane.replace(/^agent:/, "").slice(0, 6) });
 
+  // For whoever hears the page --------------------------------------------------------------------
+  /* The parts of a line as they are said: with a pause between them. */
+  const said = (...parts) => parts.flat().filter(Boolean).join(", ");
+  /* What still goes on counts its seconds, and a screen reader says the name of what has the focus each time it changes.
+     Such a name (data-live) stays as it was when the focus came, until the focus goes on or the thing is over. */
+  const settled = (element, attribute) => attribute === "aria-label" && element.hasAttribute("data-live") && element === document.activeElement;
+  const usable = (element) => Boolean(element) && element.isConnected && !element.disabled && element.getClientRects().length > 0;
+  /* What had the focus went away, is out of use or hidden: the first of these that can take it does. Not while the user is
+     in another part of the app: the focus would be taken from there. */
+  function refocus(element, ...others) {
+    if (!element || !document.hasFocus() || (usable(element) && document.activeElement === element)) return;
+    [element, ...others.flat()].find(usable)?.focus({ preventScroll: true });
+  }
+
   // The page --------------------------------------------------------------------------------------
   /* The language and its direction, and whether the ground is dark: themes are many, so the colour itself is asked. */
   function ground() {
     const page = document.documentElement, language = String(Workroom.language || "en"), probe = document.createElement("i");
     page.lang = language;
+    document.title = text("name");
     page.dir = Workroom.direction || (RTL.includes(language.slice(0, 2)) ? "rtl" : "ltr");
     probe.style.color = "var(--card, white)";
     document.body.append(probe);
@@ -151,5 +166,5 @@ const Timeline = (() => {
     return soon;
   }
 
-  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, unnamed, follow };
+  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, unnamed, said, settled, refocus, follow };
 })();

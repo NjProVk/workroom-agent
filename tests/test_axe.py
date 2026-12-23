@@ -18,7 +18,7 @@ from test_devices_page import machine
 from test_devices_page import tab as devices  # noqa: F401 (fixture)
 from test_finding_page import ORDER
 from test_findings_panel import FindingPage
-from test_frontend import page, preload  # noqa: F401 (fixture)
+from test_frontend import builtin, page, preload  # noqa: F401 (fixture)
 from test_honest_summary_page import CHECK, facts, tool
 from test_honest_summary_page import show as show_turns
 from test_own_model import computer, site, world  # noqa: F401 (fixtures)
@@ -28,6 +28,8 @@ from test_program_page import ask  # noqa: F401 (fixture)
 from test_programs_page import open_chat, tab, talk  # noqa: F401 (fixture)
 from test_strong_help_page import ADVICE, OFFER
 from test_strong_help_page import show as show_help
+from test_turn_timeline_page import LOSSES, USUAL
+from test_turn_timeline_page import shown as show_timeline
 
 axe = pytest.importorskip("axe_playwright_python", reason="axe-core comes with the development packages: pip install axe-playwright-python")
 SCRIPT = (Path(axe.__file__).parent / "axe.min.js").read_text(encoding="utf-8")
@@ -73,10 +75,10 @@ WORDS = r"""() => {
     const look = [...node.classList].filter((one) => ['chosen', 'on', 'active', 'selected', 'current', 'checked'].includes(one));
     if (look.length && !['pressed', 'selected', 'checked', 'current', 'expanded'].some((one) => node.hasAttribute('aria-' + one))) told.push(['chosen-by-look', mark(node), 'only its look says: ' + look]);
   }
-  for (const node of all('[role=tablist], [role=radiogroup], [role=menu], [role=dialog]')) if (!node.hasAttribute('aria-label') && !document.getElementById(node.getAttribute('aria-labelledby'))) told.push(['no-name', mark(node), node.getAttribute('role')]);
+  for (const node of all('[role=tablist], [role=radiogroup], [role=menu], [role=dialog], [role=alertdialog]')) if (!node.hasAttribute('aria-label') && !document.getElementById(node.getAttribute('aria-labelledby'))) told.push(['no-name', mark(node), node.getAttribute('role')]);
   for (const node of all('[role=tab]')) if (document.getElementById(node.getAttribute('aria-controls'))?.getAttribute('role') !== 'tabpanel') told.push(['tab-without-panel', mark(node), '']);
   for (const list of all('[role=tablist]')) if ([...list.querySelectorAll('[role=tab]')].filter((tab) => tab.tabIndex === 0).length !== 1) told.push(['tab-stops', mark(list), 'one tab of a row is a stop']);
-  const root = [...document.querySelectorAll('#modal-root .modal, body > dialog')].pop(), same = {};
+  const root = [...document.querySelectorAll('#modal-root .modal, body > dialog')].pop() || (parent !== window ? document.body : null), same = {};  // a block's frame: all of it
   for (const node of root ? root.querySelectorAll('button:not([role=tab], [role=radio], [role=option]), input[type=checkbox]') : []) if (seen(node)) (same[name(node)] ||= []).push(node);
   for (const [one, nodes] of Object.entries(same)) if (nodes.filter((node) => !node.hasAttribute('aria-describedby')).length > 1) told.push(['same-name', mark(nodes[0]), nodes.length + ' times: ' + one.slice(0, 60)]);
   return told; }"""
@@ -178,6 +180,124 @@ def test_the_pages_of_settings(page, theme, seen):  # noqa: F811
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_forms_of_settings(page, theme, seen):  # noqa: F811
+    """What a page of Settings shows once something in it is pressed: a list to choose from, a form, a mistake, what a check came to."""
+    dress(page, theme)
+    page.evaluate("""() => { const f = window.__fixture; window.__fixtureServerModels = ['gpt-oss-20b', 'qwen3-coder'];
+      f.settings.proxies = [{ id: 'p1', name: 'us-1', kind: 'socks5', host: 'proxy.example.com', port: 1080, url: 'http://127.0.0.1:47920', defaults: ['http'], has_login: true, note: 'Work' },
+        { id: 'p2', name: 'de-1', kind: 'http', host: 'proxy.example.net', port: 8080, url: 'http://127.0.0.1:47921', defaults: [], enabled: false }];
+      f.webhooks = { enabled: true, host: '127.0.0.1', port: 8787, public_url: '', running: true, error: '', base_url: 'http://127.0.0.1:8787', schemes: [{ id: 's1', name: 'Parser repair' }],
+        hooks: [{ id: 'h1', name: 'CI', scheme: '', project: 'F:/work/atlas', instructions: 'Look', permission_mode: 'plan', enabled: true, url: 'http://127.0.0.1:8787/hooks/h1', last: { status: 'done', finished: 1 }, running: ['r'] },
+          { id: 'h2', name: 'Night', scheme: 's1', project: '', instructions: '', permission_mode: 'plan', enabled: false, url: 'http://127.0.0.1:8787/hooks/h2', last: null, running: [] }] };
+      f.settings.hooks = [{ id: 'off', event: 'pre_tool_use', match: 'read_file', command: 'python check.py', timeout: 30, enabled: false }];
+      Object.assign(f.settings, { permission_allow: ['run_command(git status*)', 'read_file'], permission_deny: ['write_file(.env)'], mcp_approvals: [{ server: 'browser', tool: 'browser_click', args: null }] });
+      f.send('settings', f.settings); }""")
+    walk = Walk(page)
+    press = lambda action, more="": page.locator(f'#settings-main [data-action="{action}"]{more}').first.click()  # noqa: E731
+    tab = lambda name: page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()  # noqa: E731
+    page.locator('.sidebar [data-action="settings"]').click()
+    tab("hooks")
+    press("hook-add")
+    press("hook-ready")
+    press("hook-pick")
+    walk.look("hooks: the list of tools")
+    page.evaluate("window.__fixture.hookTry = { kind: 'failed', text: 'no such file' }")
+    press("hook-try", '[data-index="2"]')
+    expect(page.locator(".hook-tried")).to_be_visible()
+    press("hook-rule")
+    page.locator("#hook-0-match").fill("mcp__(")
+    walk.look("hooks: a rule of one's own, and a check that failed")
+    tab("permissions")
+    press("rule-tool")
+    walk.look("rules: the list of tools")
+    page.locator('.rule-option[data-value="read_file"]').click()
+    walk.look("rules: a rule about files")
+    press("rule-edit")
+    press("rule-by-hand")
+    page.locator("#rule-text").fill("a b")
+    press("rule-save")
+    expect(page.locator(".field-wrong")).to_be_visible()
+    walk.look("rules: a mistake in one")
+    tab("mcp")
+    page.locator("#mcp-config-editor > summary").click()
+    for _ in range(2):
+        press("mcp-pair-add")
+    press("mcp-save")
+    page.locator(".mcp-tool-list > summary").first.click()
+    page.locator("#mcp-rule-editor > summary").click()
+    press("mcp-rule-tool")
+    walk.look("the form of an MCP server and of its rule")
+    tab("provider")
+    page.locator('[data-model-field="main"] [data-model-show]').click()
+    expect(page.locator(".model-menu [data-model-name]")).to_have_count(2)
+    page.keyboard.press("ArrowDown")
+    walk.look("the list of models")
+    tab("voice")
+    page.evaluate("Object.assign(document.querySelector('#voice-check-result'), { textContent: 'The server did not answer', className: 'connection-result error' })")
+    page.locator('.inline-select-trigger[data-select="setting-speech_engine"]').click()
+    page.locator(".inline-select-menu [role=option]").last.click()
+    walk.look("voice: a speech server")
+    tab("webhooks")
+    walk.look("webhooks")
+    press("webhook-edit")
+    walk.look("the form of a webhook")
+    page.locator('[data-hook="new_token"]').check()
+    press("webhook-save")
+    expect(page.locator(".webhook-token")).to_be_visible()
+    walk.look("the token of a webhook")
+    tab("proxies")
+    press("proxy-check")
+    expect(page.locator(".proxy-ok")).to_be_visible()
+    walk.look("proxies")
+    press("proxy-edit")
+    page.locator("#proxy-port").fill("")
+    press("proxy-save")
+    expect(page.locator(".field-wrong")).to_be_visible()
+    walk.look("the form of a proxy")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    walk.look("a question over Settings")
+    seen.setdefault("forms", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_timeline_in_both_views(page, theme, seen):  # noqa: F811
+    """The block stands in a frame of its own, so everything is looked at from inside it."""
+    found = {}
+    for view in ("steps", "lanes"):
+        preload(page, [builtin("turn-timeline", view), builtin("context-breakdown")])
+        dress(page, theme)
+        page.locator('.sidebar [data-action="settings"]').click()
+        page.locator('#settings-nav-tabs [data-tab="extensions"]').click()
+        expect(page.locator(".ext-views input")).to_have_count(2)
+        outside = Walk(page)
+        outside.look("the view of an extension")
+        page.keyboard.press("Escape")
+        live = ("const losses = (() => { " + LOSSES + " return losses; })(); " + USUAL +
+                " const live = { ...usual, id: 'live', title: 'Going on', started: t + 1, ended: null, spans: [...usual.spans, s('tools', 'tool', 90, 91, 'grep', { failed: true }), s('tools', 'tool', 96, null, 'web_fetch')] }; RETURN [losses, usual, live]")
+        block = show_timeline(page, live, "en", view)
+        dress(page, theme)
+        inside = Walk(next(one for one in page.frames if one.url.endswith("extension.html") and one.evaluate("!!document.querySelector('.tl')")))
+        inside.page.evaluate("document.documentElement.style.background = 'var(--bg)'")  # from in there the ground of the app is not seen
+        inside.look(f"timeline, {view}: a turn that runs")
+        for name in ("Where the cache went", "Fix the parser"):
+            block.locator(".tl-turn, .turn", has_text=name).click()
+            inside.look(f"timeline, {view}: {name}")
+        if view == "steps":
+            block.locator(".tl-row", has_text="Reviewer").focus()
+            page.keyboard.press("Enter")
+        else:
+            block.locator(".plot").focus()
+            page.keyboard.press("+")
+            page.keyboard.press("ArrowRight")
+        inside.look(f"timeline, {view}: nearer")
+        found.update(outside.found | inside.found)
+    walk = Walk(page)
+    walk.found = found
+    seen.setdefault("timeline", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_screens_of_a_security_program(talk, theme, seen):  # noqa: F811
     dress(talk, theme)
     talk.evaluate("(names) => window.fixtureAnswers.push(...names)", list(FindingPage.METHODS))
@@ -225,7 +345,11 @@ def test_the_locks_and_the_secrets(page, theme, seen):  # noqa: F811
     page.locator(".secret-row").first.locator('[data-action="secret-edit"]').click()
     walk.look("form of a secret")
     page.keyboard.press("Escape")
-    page.evaluate("() => { document.querySelector('.settings-modal [data-action=\"close-modal\"]')?.click(); document.querySelector('[data-action=\"settings-discard\"].danger')?.click(); }")
+    expect(page.locator(".secret-row.editing")).to_have_count(0)  # the form alone
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    if page.locator('[data-action="settings-discard"]').count():
+        page.locator('[data-action="settings-discard"]').click()
     expect(page.locator(".modal")).to_have_count(0)
     page.evaluate("() => { window.__fixture.session.locks_read = ['.env']; }")
     page.locator('[data-action="session"]').first.click()
@@ -340,6 +464,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) - {"devices"} != {"chat", "settings", "program", "locks", "help", "own"}:
+    if set(seen) - {"devices"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"

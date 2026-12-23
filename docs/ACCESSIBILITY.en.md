@@ -53,6 +53,10 @@ it. What has the focus has an outline.
 | A row of tabs | One stop for `Tab`; `←` `→` `Home` `End` go along it; `Delete` closes the tab above the chat that has the focus |
 | The pages of Settings | `↑` `↓`, and `Enter` opens the page |
 | The chats of the sidebar, what a search has found | `↑` `↓` `Home` `End`, `Enter` opens |
+| The tools of a hook or of a rule | `↓` from the search, `↑` `↓` `Home` `End`; `Esc` puts the list away |
+| A form in Settings | `Esc` closes it and goes back to the button that opened it |
+| The turn timeline, simple | `↑` `↓` go along the steps, `Enter` opens one, `Esc` goes back to it, `+` `-` nearer and further |
+| The turn timeline, detailed | `←` `→` the steps, `↑` `↓` another agent, `+` `-` `0` nearer, further and the whole turn |
 | The command palette, the commands of the message box | `↑` `↓` while you type, `Enter` runs |
 | The edges of the panels | `←` `→`, and `Home` `End` for the project panel; `↑` `↓` for the shade under the chats |
 
@@ -73,6 +77,8 @@ it. What has the focus has an outline.
 - Windows, menus, rows of tabs, lists, switches and sliders have the roles and states of the WAI-ARIA patterns, and names in
   the language of the interface.
 - A hidden line says when the agent works, needs an answer, is done, was stopped or failed. Each once, never word by word.
+- What a check came to (a server, a proxy, a hook, a search for secrets) is said once, when it is there.
+- The turn timeline says each step in words: what it was, how long and when. A turn that runs does not count its seconds aloud.
 - Buttons that are called the same (“Remove”, “Edit”) also say what they belong to: the file, the server, the secret.
 - A state is never told by colour alone: there is a sign, a shape or a word beside it.
 
@@ -116,6 +122,8 @@ to it in Narrator, NVDA, JAWS, VoiceOver or Orca yet. If you use one, an issue w
 - Say what a part is by its role: `role="tablist"` with `role="tab"`, `role="radiogroup"` with `role="radio"`, a popover made of
   `.menu-item`. The keys come from `sim_gui/frontend/roles.js`. `data-keys="manual"` keeps the arrows from pressing what they
   reach.
+- A page that draws itself anew keeps the focus on the same button. Where that button goes away, say where to: `data-then` on a
+  form (what opened it), `data-last` on a list (what adds to it). What happens by itself is said by `Access.say(…)`.
 - What is chosen needs `aria-pressed`, `aria-selected` or `aria-current`, not only a class.
 - Left and right are `start` and `end` in the styles (`margin-inline-start`), so the left-handed mode and a mirrored page work.
 - Add the screen to `tests/test_axe.py`.

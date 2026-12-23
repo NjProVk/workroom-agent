@@ -18,8 +18,9 @@
   const view = { turns: [], picked: null, turnId: null, from: null, to: null, fold: true, only: null, step: null, lane: "main",
     more: false, open: false };
   let parts = null, model = null, drawn = null, pointer = null;
+  let quiet = false; // the strips get the focus back, not to begin with their first step
 
-  const { text, format, number, short, length, moment, clock, day, shares, causeOf, unnamed } = Timeline;
+  const { text, format, number, short, length, moment, clock, day, shares, causeOf, unnamed, said, settled } = Timeline;
   const percent = (value) => (value < 1 ? "<" : "") + format("NumberFormat", { style: "percent" }, Math.max(1, value) / 100);
 
   function h(tag, attributes, ...children) {
@@ -28,7 +29,7 @@
       if (value === undefined || value === null || value === false) continue;
       if (name === "class") element.className = value;
       else if (name === "style") element.style.cssText = value;
-      else if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
+      else if (name.startsWith("on")) element[name] = value;
       else element.setAttribute(name, value === true ? "" : value);
     }
     element.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
@@ -282,14 +283,15 @@
       line: h("div", { class: "cross", hidden: true }, h("b")),
       brush: h("div", { class: "brush", hidden: true }),
       slider: h("div", { class: "slider" }),
-      step: h("div", { class: "step", "aria-live": "polite" }),
+      step: h("div", { class: "step" }),
+      said: h("p", { class: "unseen", role: "status" }),
       long: h("section", { class: "panel" }),
       cache: h("section", { class: "panel" }),
       tip: h("div", { class: "tip", role: "tooltip", hidden: true }),
     };
     parts.lay = h("div", { class: "lay" }, h("div", { class: "lay-in", dir: "ltr" }, parts.over, parts.line, parts.brush));
     parts.plot = h("div", { class: "plot", tabindex: "0", role: "application", "aria-roledescription": text("chart"), "aria-describedby": "tl-keys", "data-key": "plot" }, parts.axis, parts.lanes, parts.lay);
-    parts.chart = h("section", { class: "chart" }, parts.tools, parts.plot, parts.slider, parts.step, h("p", { id: "tl-keys", class: "unseen" }, text("keys")));
+    parts.chart = h("section", { class: "chart" }, parts.tools, parts.plot, parts.slider, parts.step, parts.said, h("p", { id: "tl-keys", class: "unseen" }, text("keys")));
     parts.low = h("div", { class: "low" }, parts.long, parts.cache);
     parts.main = h("main", {}, parts.head, parts.budget, parts.chart, parts.low);
     parts.root = h("div", { class: "tl" }, parts.nav, parts.main);
@@ -298,14 +300,33 @@
     parts.button = button;
     listen();
   }
-  /* Fills a part only when what it shows has changed, and gives the focus back to the same button. */
+  /* Fills a part only when what it shows has changed, and changes only what differs: a turn that runs is told anew every
+     second, and a button put in anew each time would be said each time to whoever hears the page. */
   function put(part, sign, fill) {
     const key = JSON.stringify(sign);
     if (part.sign === key) return;
     part.sign = key;
-    const focus = part.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-    part.replaceChildren(...[fill()].flat().filter(Boolean));
-    if (focus) part.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+    const held = part.contains(document.activeElement) ? document.activeElement : null, beside = [...(held?.parentElement?.querySelectorAll("button") || [])];
+    mend(part, [fill()].flat().filter(Boolean));
+    if (!held) return;
+    quiet = true;
+    Timeline.refocus(held, held.dataset.key ? part.querySelector(`[data-key="${CSS.escape(held.dataset.key)}"]`) : [], beside, [...part.querySelectorAll("button")], parts.plot);
+    quiet = false;
+  }
+  const keyIn = (node) => node.dataset?.key || node.firstElementChild?.dataset.key;
+  function mend(box, fresh) {
+    const keyed = new Map([...box.childNodes].map((node) => [keyIn(node), node]));
+    fresh.forEach((node, at) => {
+      const here = box.childNodes[at] || null, key = keyIn(node), old = key ? keyed.get(key) : here && !keyIn(here) ? here : null;
+      if (!old || old.nodeName !== node.nodeName) return void box.insertBefore(node, here);
+      if (old !== here) box.insertBefore(old, here);
+      if (node.nodeType === Node.TEXT_NODE) return void (old.data !== node.data && (old.data = node.data));
+      for (const { name } of [...old.attributes]) if (!node.hasAttribute(name)) old.removeAttribute(name);
+      for (const { name, value } of node.attributes) if (old.getAttribute(name) !== value && !settled(old, name)) old.setAttribute(name, value);
+      old.onclick = node.onclick;
+      mend(old, [...node.childNodes]);
+    });
+    while (box.childNodes.length > fresh.length) box.lastChild.remove();
   }
 
   function render() {
@@ -346,9 +367,10 @@
       h("h2", { class: "turns-title" }, text("turns")),
       h("ul", { class: view.open ? "open" : "" }, all.map((row) => {
         const kept = { ...row.sums, you: 0 };
-        return h("li", {}, h("button", { type: "button", class: "turn", "data-key": row.turn.id, "aria-current": row === current ? "true" : null, onclick: () => pick(row), title: row.turn.title },
-          h("span", { class: "turn-name", dir: "auto" }, row.turn.title || text("untitled")),
-          h("span", { class: "turn-when" }, day(row.turn.started) + ", " + clock(row.turn.started)),
+        return h("li", {}, h("button", { type: "button", class: "turn", "data-key": row.turn.id, "aria-current": row === current ? "true" : null, onclick: () => pick(row), title: row.turn.title,
+          "data-live": !row.turn.ended, "aria-label": said(row.turn.title || text("untitled"), day(row.turn.started), clock(row.turn.started), length(row.whole), !row.turn.ended && text("running")) },
+          h("span", { class: "turn-name", dir: "auto" }, row.turn.title || text("untitled")), " ",
+          h("span", { class: "turn-when" }, day(row.turn.started) + ", " + clock(row.turn.started)), " ",
           h("span", { class: "turn-long" }, row.turn.ended ? length(row.whole) : h("em", { class: "live" }, length(row.whole))),
           h("span", { class: "turn-bar" }, (() => {
             const line = bar(kept, row.whole, "mini");
@@ -413,9 +435,10 @@
     put(parts.budget, [Workroom.language, model.turn.id, view.only, present.map((role) => length(sums[role])), parted], () => [
       h("div", { class: "whole", "aria-hidden": "true" }, present.map((role) => h("i", { class: "r-" + role, style: `flex-grow:${sums[role]}`, "data-role": role }))),
       h("ul", { class: "legend" }, present.map((role, i) => {
-        const inside = [dot(role), h("span", { class: "legend-name" }, text("role_" + role)), h("b", {}, length(sums[role])), h("small", {}, percent(parted[i]))];
+        const inside = [dot(role), h("span", { class: "legend-name" }, text("role_" + role)), " ", h("b", {}, length(sums[role])), " ", h("small", {}, percent(parted[i]))];
         const steps = model.steps.some((span) => ROLE_OF[span.kind] === role);
         return h("li", {}, steps ? h("button", { type: "button", "data-key": role, "data-hint": "hint_" + role, "aria-pressed": String(view.only === role),
+          "data-live": !model.turn.ended, "aria-label": said(text("role_" + role), length(sums[role]), percent(parted[i])),
           onclick: () => { view.only = view.only === role ? null : role; render(); } }, inside) : h("span", { class: "flat", "data-hint": "hint_" + role }, inside));
       })),
     ]);
@@ -439,7 +462,8 @@
     drawStep();
     drawLong(scale);
     drawCache();
-    parts.plot.setAttribute("aria-label", spoken());
+    // Said again each time it changes: while the turn runs, only to whoever comes to it.
+    if (model.turn.ended || document.activeElement !== parts.plot) parts.plot.setAttribute("aria-label", spoken());
     hover();
   }
   /* The chart in words: the whole of it for a reader who does not see it. */
@@ -619,7 +643,9 @@
 
   /* The whole turn in one thin strip: shows where the zoomed part is, and moves it. */
   function drawSlider(scale, zoomed) {
+    const held = parts.slider.contains(document.activeElement);
     parts.slider.hidden = !zoomed;
+    if (!zoomed && held) toPlot();
     if (!zoomed) return;
     const wide = scale.width, a = (scale.from / scale.all) * wide, b = (scale.to / scale.all) * wide;
     if (!parts.slider.firstChild) {
@@ -676,8 +702,20 @@
     }
     return null;
   };
+  function toPlot() {
+    quiet = true;
+    parts.plot.focus({ preventScroll: true });
+    quiet = false;
+  }
   function drawStep() {
-    const found = chosenStep(), waves = !found && drawn.units.some((unit) => unit.heap && unit.spans.length > 3);
+    const found = chosenStep();
+    // Once for each step, and once more when it is over, not with every second of it.
+    const now = JSON.stringify([Workroom.language, view.step, found?.span.open]);
+    if (parts.said.sign !== now) {
+      parts.said.sign = now;
+      parts.said.textContent = found ? said(nameOf(found.span), length(found.span.end - found.span.start), model.lanes.length > 1 && found.lane.name, text("start", { at: moment(found.span.start) }), facts(found.span).map(([line]) => line)) : "";
+    }
+    const waves = !found && drawn.units.some((unit) => unit.heap && unit.spans.length > 3);
     put(parts.step, [Workroom.language, view.step, found && Math.round((found.span.end - found.span.start) * 10), waves], () => {
       if (!found) return h("span", { class: "hint" }, text(waves ? "hintHeaps" : "hint"));
       const { span, lane } = found, button = parts.button;
@@ -697,10 +735,11 @@
     put(parts.long, [Workroom.language, model.turn.id, zoomed, view.only, view.more, view.step, shown.map((span) => [keyOf(span), length(own(span))]), list.length > 6], () => [
       h("h2", {}, text(zoomed ? "longestHere" : "longest"), view.only ? h("small", {}, text("role_" + view.only)) : null),
       model.rolled ? h("p", { class: "note" }, text("rolledNote")) : null,
-      list.length ? h("ol", {}, shown.map((span) => h("li", {}, h("button", { type: "button", class: "row", "data-key": keyOf(span), "aria-current": keyOf(span) === view.step ? "true" : null, onclick: () => show(span) },
+      list.length ? h("ol", {}, shown.map((span) => h("li", {}, h("button", { type: "button", class: "row", "data-key": keyOf(span), "aria-current": keyOf(span) === view.step ? "true" : null, onclick: () => show(span),
+        "data-live": span.open, "aria-label": said(nameOf(span), mainLane(span) ? ROLE_OF[span.kind] === "you" && span.label : model.names[span.lane], moment(span.start), length(own(span))) },
         dot(ROLE_OF[span.kind]),
-        h("span", { class: "row-name" }, h("b", { dir: "auto" }, nameOf(span)), mainLane(span) ? (ROLE_OF[span.kind] === "you" && span.label ? h("small", { dir: "auto" }, span.label) : null) : h("small", { dir: "auto", title: model.names[span.lane] }, model.names[span.lane])),
-        h("span", { class: "row-at" }, moment(span.start)),
+        h("span", { class: "row-name" }, h("b", { dir: "auto" }, nameOf(span)), " ", mainLane(span) ? (ROLE_OF[span.kind] === "you" && span.label ? h("small", { dir: "auto" }, span.label) : null) : h("small", { dir: "auto", title: model.names[span.lane] }, model.names[span.lane])), " ",
+        h("span", { class: "row-at" }, moment(span.start)), " ",
         h("span", { class: "row-bar", "aria-hidden": "true" }, h("i", { class: "r-" + ROLE_OF[span.kind], style: `width:${Math.max(1.5, (100 * own(span)) / most)}%` })),
         h("strong", {}, length(own(span))))))) : h("p", { class: "note" }, text("noSteps")),
       list.length > 6 ? parts.button("more", text(view.more ? "less" : "more"), () => { view.more = !view.more; render(); }, { class: "link" }) : null,
@@ -869,7 +908,7 @@
       pointer = null;
       does();
     });
-    plot.addEventListener("focus", () => { if (plot.matches(":focus-visible") && !view.step) walk(1); });
+    plot.addEventListener("focus", () => { if (!quiet && plot.matches(":focus-visible") && !view.step) walk(1); });
 
     // The strip under the lanes: its ends and the part between them can be dragged.
     let grip = null;

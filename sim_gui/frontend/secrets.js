@@ -15,7 +15,23 @@ window.SecretsPage = (function secretsPage() {
     const view = { data: null, error: "", form: blank(), shown: {}, found: null, picked: new Set(), path: "", look: null, problem: "", files: [], spot: null, busy: "" };
     const ERRORS = new Set(["secretNameEmpty", "secretNameTaken", "secretShort", "secretLong", "secretFromEmpty", "secretTooMany", "secretGone"]);
     const LOOK = new Set(["secretNoProject", "secretLookOutside", "secretLookGone", "secretLookFile"]);
+    // Which field of the form a refusal is about.
+    const ABOUT = { secretNameEmpty: "secret-name", secretNameTaken: "secret-name", secretShort: "secret-value", secretLong: "secret-value", secretFromEmpty: "secret-value" };
     const report = (error) => toast(ERRORS.has(error.message) ? t(error.message) : error.message, true);
+    /* The notice is gone in a few seconds: the field goes on saying what is wrong with it, to whoever hears the page. */
+    function wrong(name) {
+      const field = document.getElementById(ABOUT[name]);
+      if (!field) return;
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", "secret-wrong");
+      field.insertAdjacentHTML("afterend", `<span class="sr-only" id="secret-wrong">${escape(t(name))}</span>`);
+      field.addEventListener("input", () => {
+        field.removeAttribute("aria-invalid");
+        field.removeAttribute("aria-describedby");
+        document.getElementById("secret-wrong")?.remove();
+      }, { once: true });
+      field.focus({ preventScroll: true });
+    }
     const heading = (name) => `<h4 class="settings-subheading">${escape(t(name))}</h4>`;
     const small = (action, ic, label, more = "") =>
       `<button type="button" class="icon-button small" data-action="${action}" ${more} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
@@ -40,7 +56,7 @@ window.SecretsPage = (function secretsPage() {
       const intro = `<p class="settings-description">${escape(t("secretDescription"))}</p>`;
       if (view.error) return intro + `<div class="notice-block">${escape(view.error)}</div>`;
       if (!data) return intro + `<div class="settings-empty">${escape(t("loading"))}</div>`;
-      return `<div class="secret-body">` + intro + (data.rows.length ? `<div class="secret-list">${data.rows.map(row).join("")}</div>` : `<div class="settings-empty">${escape(t("secretEmpty"))}</div>`) + `<p class="locks-note">${escape(t("secretReach"))}</p>` +
+      return `<div class="secret-body">` + intro + (data.rows.length ? `<div class="secret-list" data-last="#secret-name">${data.rows.map(row).join("")}</div>` : `<div class="settings-empty">${escape(t("secretEmpty"))}</div>`) + `<p class="locks-note">${escape(t("secretReach"))}</p>` +
         (view.form.secret ? "" : heading("secretAdd") + form()) + words(data) + mode(data) + (data.project ? finder() + eyes() : noProject()) + `</div>`;
     }
 
@@ -101,10 +117,10 @@ window.SecretsPage = (function secretsPage() {
     }
     function finder() {
       const rows = view.found;
-      const list = !rows ? "" : !rows.length ? `<p class="locks-note secret-none" role="status">${icon("check")}${named("secretFindNone")}</p>`
-        : `<div class="secret-found">${rows.map((entry, number) => `<label><input type="checkbox" data-secret-pick="${number}"${view.picked.has(number) ? " checked" : ""}>` +
+      const list = !rows ? "" : !rows.length ? `<p class="locks-note secret-none">${icon("check")}${named("secretFindNone")}</p>`
+        : `<div class="secret-found" data-last='[data-action="secret-find"]'>${rows.map((entry, number) => `<label><input type="checkbox" data-secret-pick="${number}"${view.picked.has(number) ? " checked" : ""}>` +
           `<code>${escape(entry.name)}</code><small>${escape(entry.file)}</small><span class="secret-kind">${escape(t("secretKind_" + entry.kind))}</span></label>`).join("")}</div>` +
-          `<div class="channel-actions"><button class="btn primary" data-action="secret-take"${view.picked.size ? "" : " disabled"}>${escape(t("secretTake").replace("{count}", view.picked.size))}</button></div>`;
+          `<div class="channel-actions"><button class="btn primary" data-action="secret-take" data-then='[data-action="secret-find"]'${view.picked.size ? "" : " disabled"}>${escape(t("secretTake").replace("{count}", view.picked.size))}</button></div>`;
       return heading("secretFindTitle") + `<p class="locks-note">${escape(t("secretFindHelp"))}</p>` +
         `<div class="channel-actions"><button class="btn" data-action="secret-find"${view.busy === "find" ? " disabled" : ""}>${icon("search")}${escape(t("secretFind"))}</button></div>` + list;
     }
@@ -128,9 +144,9 @@ window.SecretsPage = (function secretsPage() {
       }).join("") : "";
       return heading("secretLookTitle") + `<p class="locks-note">${escape(t("secretLookHelp"))}</p>` +
         `<form class="locks-add" data-secrets-form><button class="btn" type="button" data-action="secret-file">${icon("files")}${escape(t("secretLookPick"))}</button>` +
-        `<input id="secret-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder="${escape(t("secretLookType"))}" aria-label="${escape(t("secretLookPath"))}">` +
+        `<input id="secret-path" class="mono" value="${escape(view.path)}" spellcheck="false" autocomplete="off" placeholder="${escape(t("secretLookType"))}" aria-label="${escape(t("secretLookPath"))}"${view.problem ? ' aria-invalid="true" aria-describedby="secret-problem"' : ""}>` +
         `<button class="btn" type="submit" data-action="secret-look">${escape(t("secretLook"))}</button></form>` +
-        (view.problem ? `<p class="locks-note secret-problem" role="alert">${icon("alert")}${named(view.problem)}</p>` : "") + `<div id="secret-files">${quick()}</div>` +
+        (view.problem ? `<p class="locks-note secret-problem" id="secret-problem" role="alert">${icon("alert")}${named(view.problem)}</p>` : "") + `<div id="secret-files">${quick()}</div>` +
         (!seen ? "" :
           `<div class="secret-code" dir="ltr" tabindex="0" role="region" aria-label="${escape(seen.path)}">${rows || escape(t("secretLookNothing"))}</div>` +
           `<div class="secret-legend"><span class="secret-spot masked">${escape(t("secretLegendHidden"))}</span><span class="secret-spot masked doubt">${escape(t("secretLegendDoubt"))}</span>` +
@@ -145,7 +161,7 @@ window.SecretsPage = (function secretsPage() {
       const spot = part();
       if (!spot) return `<p class="locks-note">${escape(t("secretSpotHelp"))}</p>`;
       const button = (how, label) => `<button class="btn" data-action="secret-fix" data-how="${how}">${escape(t(label))}</button>`;
-      return `<div class="locks-box secret-fix" role="status"><div><strong>${escape(spot.name)}</strong><small>${escape(t("secretWhy_" + spot.why))}</small><div class="channel-actions">` +
+      return `<div class="locks-box secret-fix" data-then="${escape(`[data-spot="${view.spot}"]|.secret-code`)}"><div><strong>${escape(spot.name)}</strong><small>${escape(t("secretWhy_" + spot.why))}</small><div class="channel-actions">` +
         (spot.hidden ? button("line", "secretFixLine") + button("path", "secretFixFile") : spot.why === "user" ? button("back", "secretFixBack") : button("everywhere", "secretEverywhere")) +
         `</div></div></div>`;
     }
@@ -164,15 +180,18 @@ window.SecretsPage = (function secretsPage() {
 
     // What the user does ------------------------------------------------------------------------------------
     async function change(method, args = {}) {
+      let refused = "";
       try {
         view.data = await rpc(method, { ...projectArgs(), ...args });
         if (view.look) await look(true);
         return true;
       } catch (error) {
         report(error);
+        refused = error.message;
         return false;
       } finally {
         redraw();
+        if (refused in ABOUT && method === "secrets_save") wrong(refused);
       }
     }
     let typing = 0;
@@ -212,20 +231,28 @@ window.SecretsPage = (function secretsPage() {
       return true;
     }
     const entry = (id) => view.data?.rows.find((row) => row.id === id);
+    // The form of another one takes the place of the one that is closed: the focus goes to the pencil it was opened by.
+    const toRow = (id) => id && document.querySelector(`[data-action="secret-edit"][data-secret="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
 
     async function handle(action, data) {
       switch (action) {
         case "secret-save":
           if (await change("secrets_save", { ...view.form })) {
+            const { name, secret } = view.form;
             delete view.shown[view.form.secret];
             view.form = blank();
             redraw();
+            toRow(secret);
+            Access.say(`${t("exportSaved")}: ${name}`);
           }
           return true;
-        case "secret-cancel":
+        case "secret-cancel": {
+          const { secret } = view.form;
           view.form = blank();
           redraw();
+          toRow(secret);
           return true;
+        }
         case "secret-edit": {
           const row = entry(data.secret);
           if (row) view.form = { ...blank(), secret: row.id, name: row.name, kind: row.kind, source: row.source, value: row.source === "kept" ? "" : row.from };
@@ -259,6 +286,7 @@ window.SecretsPage = (function secretsPage() {
         case "secret-find":
           view.busy = "find";
           redraw();
+          Access.say(t("setupChecking"));
           try {
             view.found = await rpc("secrets_find", projectArgs());
             view.picked = new Set(view.found.map((_row, number) => number));
@@ -267,6 +295,7 @@ window.SecretsPage = (function secretsPage() {
           }
           view.busy = "";
           redraw();
+          if (view.found) Access.say(view.found.length ? t("secretTake").replace("{count}", view.found.length) : t("secretFindNone").replace("{project}", view.data.project));
           return true;
         case "secret-take":
           if (await change("secrets_take", { picks: view.found.filter((_row, number) => view.picked.has(number)) })) {
@@ -297,6 +326,7 @@ window.SecretsPage = (function secretsPage() {
         case "secret-spot":
           view.spot = view.spot === data.spot ? null : data.spot;
           redraw();
+          if (part()) Access.say(`${part().name}. ${t("secretWhy_" + part().why)}`);
           return true;
         case "secret-fix": {
           const spot = part();

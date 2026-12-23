@@ -45,8 +45,8 @@ window.WebhooksPage = (function webhooksPage() {
       if (view.editing) return editor(view.editing);
       return server() + (view.token ? tokenBox(view.token) : "") +
         `<h4 class="settings-subheading">${icon("link")}${escape(t("webhooksList"))}</h4>` +
-        `<div class="channel-list">${view.data.hooks.map(hookRow).join("") || `<div class="settings-empty">${escape(t("webhooksEmpty"))}</div>`}</div>` +
-        `<div class="channel-actions"><button class="btn primary" data-action="webhook-add">${icon("plus")}${escape(t("webhooksAdd"))}</button></div>` +
+        `<div class="channel-list" data-last='[data-action="webhook-add"]'>${view.data.hooks.map(hookRow).join("") || `<div class="settings-empty">${escape(t("webhooksEmpty"))}</div>`}</div>` +
+        `<div class="channel-actions"><button class="btn primary" data-action="webhook-add" data-then="#hook-name">${icon("plus")}${escape(t("webhooksAdd"))}</button></div>` +
         `<p class="settings-description">${escape(t("webhooksServerMode"))}</p>`;
     }
     function server() {
@@ -73,11 +73,11 @@ window.WebhooksPage = (function webhooksPage() {
       return `<div class="channel-row${row.enabled ? "" : " off"}"><div class="channel-main"><strong>${escape(row.name)}</strong>` +
         `<span class="channel-kind">${escape(target)}</span>` +
         (row.running.length ? `<span class="channel-badge two-way">${escape(t("webhookRunning"))}</span>` : "") +
-        (row.url ? `<small><code>POST ${escape(row.url)}</code></small>` : `<small>${escape(t("webhooksOff"))}</small>`) +
+        (row.enabled ? "" : `<span class="sr-only">${escape(t("settingOff"))}</span>`) + (row.url ? `<small><code>POST ${escape(row.url)}</code></small>` : `<small>${escape(t("webhooksOff"))}</small>`) +
         (last ? `<small>${escape(last)}</small>` : "") + `</div>` +
         `<div class="channel-buttons">` +
         (row.url ? `<button class="icon-button small" data-action="webhook-copy" data-url="${escape(row.url)}" title="${escape(t("webhookCopyUrl"))}" aria-label="${escape(t("webhookCopyUrl"))}">${icon("copy")}</button>` : "") +
-        `<button class="icon-button small" data-action="webhook-edit" data-id="${escape(row.id)}" title="${escape(t("channelEdit"))}" aria-label="${escape(t("channelEdit"))}">${icon("edit")}</button>` +
+        `<button class="icon-button small" data-action="webhook-edit" data-then="#hook-name" data-id="${escape(row.id)}" title="${escape(t("channelEdit"))}" aria-label="${escape(t("channelEdit"))}">${icon("edit")}</button>` +
         `<button class="icon-button small" data-action="webhook-delete" data-id="${escape(row.id)}" title="${escape(t("channelDelete"))}" aria-label="${escape(t("channelDelete"))}">${icon("trash")}</button></div></div>`;
     }
     function example(url, token) {
@@ -87,10 +87,10 @@ window.WebhooksPage = (function webhooksPage() {
     function tokenBox(token) {
       const hook = view.data.hooks.find((row) => row.id === token.id);
       const url = hook?.url || `${view.data.base_url || "http://127.0.0.1:" + (view.data.port || 8787)}/hooks/${token.id}`;
-      return `<div class="channel-editor webhook-token"><strong>${escape(t("webhookTokenTitle"))}</strong>` +
+      return `<div class="channel-editor webhook-token" role="group" aria-labelledby="webhook-token" data-then="${escape(`[data-action="webhook-edit"][data-id="${CSS.escape(token.id)}"]`)}"><strong id="webhook-token">${escape(t("webhookTokenTitle"))}</strong>` +
         `<p class="settings-description">${escape(t("webhookTokenHelp"))}</p>` +
-        `<pre class="webhook-code">${escape(token.value)}</pre>` +
-        `<pre class="webhook-code">${escape(example(url, token.value))}</pre>` +
+        `<pre class="webhook-code" tabindex="0">${escape(token.value)}</pre>` +
+        `<pre class="webhook-code" tabindex="0">${escape(example(url, token.value))}</pre>` +
         `<div class="channel-actions"><button class="btn" data-action="webhook-copy-token">${icon("copy")}${escape(t("webhookCopyToken"))}</button>` +
         `<button class="btn" data-action="webhook-copy-example">${icon("copy")}${escape(t("webhookCopyExample"))}</button>` +
         `<button class="btn" data-action="webhook-token-hide">${escape(t("close"))}</button></div></div>`;
@@ -107,6 +107,8 @@ window.WebhooksPage = (function webhooksPage() {
       }
       view.server = null;
       draw();
+      const { running, base_url, error } = view.data;
+      Access.say(running ? t("webhooksListening").replace("{url}", base_url) : error || t("webhooksOff"));
       return true;
     }
     /* What was refused, under its field. */
@@ -140,16 +142,19 @@ window.WebhooksPage = (function webhooksPage() {
       view.before = JSON.stringify(view.editing);
     }
     async function save() {
+      let saved;
       capture();
       try {
         const result = await rpc("webhook_save", Object.fromEntries(FIELDS.map((name) => [name, view.editing[name]])));
         view.data = result;
+        saved = result.id;
         view.token = result.token ? { id: result.id, value: result.token } : null;
         view.editing = null;
       } catch (error) {
         return wrong(error, "data-hook");
       }
       draw();
+      Access.say(view.token ? `${t("webhookTokenTitle")}. ${t("webhookTokenHelp")}` : `${t("exportSaved")}: ${view.data.hooks.find((row) => row.id === saved)?.name || ""}`);
       return true;
     }
     /* Keeps what is typed on the page; false when it cannot be kept yet. */
@@ -180,7 +185,7 @@ window.WebhooksPage = (function webhooksPage() {
       // What a call runs: the agent with the fields marked agent-only, or a scheme, which brings its
       // own folder, blocks, checks and steps after the work (CSS hides what does not apply).
       const runs = [["", t("webhookRunsAgent")], ...(view.data.schemes || []).map((row) => [row.id, t("webhookRunsScheme").replace("{name}", row.name)])];
-      return `<div class="channel-editor webhook-editor">` +
+      return `<div class="channel-editor webhook-editor" data-then="${escape(`[data-action="webhook-copy-token"]|[data-action="webhook-edit"][data-id="${CSS.escape(draft.id)}"]|[data-action="webhook-add"]`)}">` +
         `<h4 class="settings-subheading">${icon(draft.id ? "edit" : "plus")}${escape(draft.id ? t("webhookEditing").replace("{name}", draft.name) : t("webhookNew"))}</h4>` +
         `<div class="setting-field"><label for="hook-name">${escape(t("channelName"))}</label><input id="hook-name" data-hook="name" value="${escape(draft.name)}" maxlength="60" placeholder="${escape(t("webhookNamePlaceholder"))}"></div>` +
         `<div class="setting-field"><label for="hook-scheme">${escape(t("webhookRuns"))}</label>${select("scheme", runs, draft.scheme || "")}</div>` +

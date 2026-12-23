@@ -334,7 +334,7 @@ window.DesktopControls = (function desktopControls() {
           `<div class="form-actions">${server.owned ? "" : button("mcp-edit", "mcpSetUp", attrs)}${button("mcp-restart", "mcpStartAgain", attrs)}</div></div>` : "") +
         (tools.length
           ? `<details class="mcp-tool-list" data-keep="${escape("tools-" + server.name)}"><summary>${escape(t("mcpTools"))} · ${formatNumber(tools.length)}</summary><div class="mcp-tool-row all"><span>${escape(t("mcpAllowAll"))}${everything ? `<small>${escape(t("mcpAllowAllHint"))}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="*" ${everything ? "checked" : ""} aria-label="${escape(t("mcpAllowAll"))}"></div><div class="mcp-tool-head"><span>${escape(t("mcpTool"))}</span><span>${escape(t("mcpNoAsk"))}</span></div><div class="mcp-tool-rows">${rows}</div></details>`
-          : current?.error ? "" : `<button class="mcp-tools-load" data-action="mcp-load" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
+          : current?.error ? "" : `<button class="mcp-tools-load" data-action="mcp-load" data-then="${escape(`[data-keep="${CSS.escape("tools-" + server.name)}"] > summary`)}" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
         `</article>`;
     }
     function mcpSettings() {
@@ -375,6 +375,13 @@ window.DesktopControls = (function desktopControls() {
       if (event.type === "probe") state.catalog.probing = event.payload;
       if (event.type === "probe_error") toast(event.payload, true);
       refreshToolPages();
+      if (event.type === "probe" && state.settingsDraft && ["mcp", "builtins", "hooks", "permissions"].includes(state.settingsTab)) sayTools(event.payload);
+    }
+    /* That the tools are asked for, and what came of it: the servers that did not start, the tools of the rest. */
+    function sayTools(asking) {
+      const servers = state.catalog.mcp.map(server => ({ name: server.name, now: serverState(server.name) })), failed = servers.filter(server => server.now?.error);
+      Access.say(asking ? t("toolsLoading") : [...failed.map(server => `${server.name}: ${t("mcpNotStarted")}`),
+        plural("toolCount", toolList().length + servers.reduce((sum, server) => sum + normalized(server.now?.tools).length, 0))].join(" "));
     }
     function settingsOpened(tab) {
       if (tab === "builtins" && !toolList().length && !state.catalog.probing && !probeRequested) {
@@ -689,7 +696,7 @@ window.DesktopControls = (function desktopControls() {
           if (again) mcpForm.reset();
           else mcpForm.edit(data.name, await rpc("mcp_config", { action: "get", name: data.name }) || {});
           redrawKept();
-          if (again) return true;
+          if (again) return true; // the focus stays on the pencil
           $("#mcp-config-editor").scrollIntoView({ block: "nearest" });
           $("#mcp-name").focus({ preventScroll: true });
           return true;

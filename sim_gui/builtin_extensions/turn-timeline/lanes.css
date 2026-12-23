@@ -252,5 +252,6 @@ tbody tr { border-top: 1px solid var(--line); }
   .row-name > * { max-width: 100%; }
 }
 @media (forced-colors: active) {
-  .bar, .heap, .whole i, .mini i, path { forced-color-adjust: none; }
+  .bar, .heap, i[class*="r-"], .kept, .mark, .now, .grip, path { forced-color-adjust: none; }
+  .turn[aria-current], .row[aria-current], .legend button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
