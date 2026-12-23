@@ -4,7 +4,9 @@ Each turn is a set of spans on lanes: the model ("model": waiting for the model,
 prompt, reasoning, writing, a refusal and the pause after it), tools ("tools"), the user ("you": an
 approval or a question), and one lane per subagent ("agent:<id>", its model calls and its tools).
 Times are wall-clock seconds. The app gets the turn while it runs (at most once a second) and when it
-ends. In a long turn the short steps of its beginning are folded together, a stretch of each lane into
+ends. What goes on right now, a call to the model or a card the user has not answered, is in it with no
+end yet. A subagent may work on after the answer: what it does then belongs to no turn, and the turn only
+says that it did ("after"). In a long turn the short steps of its beginning are folded together, a stretch of each lane into
 one span ("steps") that says how much of it went on what.
 """
 from __future__ import annotations
@@ -78,6 +80,8 @@ class TurnTimeline:
         self.turn = None
         self.calls = {}  # tool call id -> its open span
         self.names = {}  # subagent id -> its name
+        self.working = {}  # subagent id -> its name, while it runs
+        self.live = {}  # lane -> the spans of its call to the model that goes on
         self.changed = False
         self.sent_at = 0.0
 
@@ -89,6 +93,9 @@ class TurnTimeline:
             self.turn = {"id": uuid.uuid4().hex[:12], "started": time.time(), "ended": None,
                          "title": " ".join(str(text or "").split())[:120], "spans": []}
             self.calls = {}
+            self.live = {lane: spans for lane, spans in self.live.items() if lane != "model"}
+            for identifier, name in self.working.items():  # begun in a turn before, and still at it
+                self.turn["spans"].append({"lane": self.lane(identifier), "kind": "run", "start": self.turn["started"], "end": None, "label": name, "carried": True})
             self.changed = True
         self.publish(force=True)
 
@@ -101,6 +108,9 @@ class TurnTimeline:
             for span in self.turn["spans"]:
                 if span["end"] is None or span["end"] > now:
                     span["end"] = now  # a tool left running, or a pause cut short, when the turn ended
+            self.live.pop("model", None)
+            if self.working:
+                self.turn["after"] = {self.lane(identifier): {"label": name, "until": None} for identifier, name in self.working.items()}
             self.changed = True
         self.publish(force=True)
 
@@ -108,6 +118,11 @@ class TurnTimeline:
         with self.lock:
             if self.turn is None:
                 return None
+            ended = self.turn["ended"]
+            if ended is not None:
+                if span["start"] >= ended:
+                    return None  # after the answer: there is no place for it in the turn
+                span["end"] = min(span["end"] or ended, ended)
             spans = self.turn["spans"]
             spans.append(span)
             if len(spans) > SPANS:
@@ -122,7 +137,8 @@ class TurnTimeline:
             if self.turn is None or not self.changed or (not force and now - self.sent_at < 1.0):
                 return
             self.changed, self.sent_at = False, now
-            turn = {**self.turn, "spans": [dict(span) for span in self.turn["spans"]]}
+            going = [] if self.turn["ended"] is not None else [span for spans in self.live.values() for span in spans]
+            turn = {**self.turn, "spans": [dict(span) for span in (*self.turn["spans"], *going)]}
         self.emit("turn_timeline", turn)
 
     # What happened ------------------------------------------------------------------------------
@@ -130,13 +146,25 @@ class TurnTimeline:
         return "model" if agent is None else "agent:" + str(agent)
 
     def model_call(self, record):
-        """One call to the model (sim_gui.engine.model_gate.Timeline): its phases as spans."""
+        """One call to the model (sim_gui.engine.model_gate.Timeline): its phases as spans. One that goes on comes at
+        each of its steps, with no end, and stands beside the turn's own spans until it is over."""
         if record.get("check"):
             return  # the app's own /goal check is not the agent's work
         agent = record.get("agent")
         lane = self.lane(agent)
         sent, end = record.get("sent"), record.get("end")
-        if not sent or not end:
+        if not end:
+            begun = {"queue": record.get("waits") or (record.get("queued") or [None])[0], "slot": (record.get("slot_at") or [None])[0],
+                     "prompt": sent, "think": record.get("think_start"), "write": record.get("write_start")}
+            going = [{"lane": lane, "kind": kind, "start": start, "end": None, "label": ""} for kind, start in begun.items() if start]
+            for span, after in zip(going, going[1:]):
+                span["end"] = after["start"]
+            with self.lock:
+                self.live[lane], self.changed = going, True
+            return
+        with self.lock:
+            self.live.pop(lane, None)
+        if not sent:
             return
         if record.get("refused") is not None:
             # The server said no, or was not there (0): the pause before the next try has a span of its own.
@@ -183,7 +211,7 @@ class TurnTimeline:
         with self.lock:
             waiting = self.calls.get(str(call_id or "")) or []
             span = waiting.pop(0) if waiting else None
-            if span is not None:
+            if span is not None and self.turn["ended"] is None:
                 span["end"] = time.time()
                 if failed:
                     span["failed"] = True
@@ -197,10 +225,15 @@ class TurnTimeline:
             label = code.group(1) if code else "429" if notice.get("key") == "modelRetryLimit" else ""
             self.add({"lane": self.lane(agent), "kind": "retry", "start": now, "end": now + float(wait), "label": label, "pause": True})
 
-    def waiting(self, kind, start, end, label=""):
-        """The user was waited for: an approval card or a question."""
-        self.add({"lane": "you", "kind": "question" if kind == "text" else "approval", "start": start, "end": end,
-                  "label": str(label or "")[:120]})
+    def waiting(self, kind, start, end=None, label=""):
+        """The user is waited for: an approval card or a question. It ends with answered()."""
+        return self.add({"lane": "you", "kind": "question" if kind == "text" else "approval", "start": start, "end": end,
+                         "label": str(label or "")[:120]})
+
+    def answered(self, span):
+        with self.lock:
+            if span is not None and span["end"] is None:
+                span["end"], self.changed = time.time(), True
 
     def subagent(self, info):
         """A subagent's run, as its own lane."""
@@ -208,15 +241,28 @@ class TurnTimeline:
         if not identifier:
             return
         self.names[identifier] = str(info.get("name") or identifier)
-        lane = self.lane(identifier)
+        lane, running = self.lane(identifier), info.get("status") == "running"
         with self.lock:
+            if running:
+                self.working[identifier] = self.names[identifier]
+            else:
+                self.working.pop(identifier, None)
+                self.live.pop(lane, None)
             if self.turn is None:
                 return
+            if self.turn["ended"] is not None:
+                late = self.turn.get("after", {}).get(lane)
+                if running and late is None:
+                    self.turn.setdefault("after", {})[lane] = {"label": self.names[identifier], "until": None}
+                elif not running and late is not None:
+                    late["until"] = time.time()
+                self.changed = True
+                return
             run = next((span for span in reversed(self.turn["spans"]) if span["lane"] == lane and span["kind"] == "run"), None)
-            if info.get("status") == "running" and (run is None or run["end"] is not None):
+            if running and (run is None or run["end"] is not None):
                 self.turn["spans"].append({"lane": lane, "kind": "run", "start": time.time(), "end": None,
                                            "label": self.names[identifier]})
-            elif info.get("status") != "running" and run is not None and run["end"] is None:
+            elif not running and run is not None and run["end"] is None:
                 run["end"] = time.time()
                 run["status"] = str(info.get("status") or "")
             self.changed = True

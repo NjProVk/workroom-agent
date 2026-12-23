@@ -942,7 +942,10 @@ class Worker:
                           if kind != "text" else None,
                           "subagent_id": subagent["id"] if subagent else None, "subagent_name": subagent["name"] if subagent else None,
                           "mcp": CURRENT_MCP_CALL.get(), "note": note or None, "call": call, **(extra or {})})
-        asked = time.time()
+        asked, waited = time.time(), None
+        if self.timeline is not None:  # the time the user is waited for
+            # An approval is named by its tool (the engine's own text is Russian); a question by its first line.
+            waited = self.timeline.waiting(kind, asked, label=call["name"] if call else str(message or "").split("\n")[0])
         try:
             while not item["event"].wait(0.15):
                 if self.shutting_down or (active_control and active_control.cancel.is_set()):
@@ -962,10 +965,8 @@ class Worker:
                 # Files other chats or the user changed while the card was open are not this command's.
                 known = self.recent_calls.get(str(current.call_id)) or self.latest_calls.get("run_command") or {}
                 self.command_copies.waited(known.get("args"))
-            if self.timeline is not None:  # the time the user was waited for
-                # An approval is named by its tool (the engine's own text is Russian); a question by its first line.
-                label = call["name"] if call else str(message or "").split("\n")[0]
-                self.timeline.waiting(kind, asked, time.time(), label)
+            if self.timeline is not None:
+                self.timeline.answered(waited)
             emit("question_resolved", {"id": identifier})
 
     @staticmethod
@@ -1082,7 +1083,7 @@ class Worker:
             from sim_gui.engine.model_gate import TIMELINE
             from sim_gui.engine.turn_timeline import TurnTimeline
             self.timeline = TurnTimeline(emit)
-            TIMELINE.listener = self.timeline.model_call
+            TIMELINE.listener = TIMELINE.going = self.timeline.model_call
         # Automatic compaction starts at this share of the context (Settings -> Agent).
         settings.compact_trigger_ratio = min(0.95, max(0.3, float(options.get("compact_trigger_percent", 80) or 80) / 100))
         # The chat's own folder holds what the engine writes: its sessions (the other chats' folders

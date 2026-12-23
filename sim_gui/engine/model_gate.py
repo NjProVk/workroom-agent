@@ -451,11 +451,13 @@ class Timeline:
 
     def __init__(self):
         self.listener = None
+        self.going = None  # hears of a call that goes on, at each of its steps
 
-    def report(self, record):
-        if self.listener is not None:
+    def report(self, record, over=True):
+        listener = self.listener if over else self.going
+        if listener is not None:
             try:
-                self.listener(record)
+                listener(record)
             except Exception:
                 pass
 
@@ -589,8 +591,11 @@ class StreamState:
         if self.on_word is not None:
             told, self.on_word = self.on_word, None
             told()
+        begun = name + "_start" not in self.marks
         self.marks.setdefault(name + "_start", now)
         self.marks[name + "_end"] = now
+        if begun and "sent" in self.meta:
+            TIMELINE.report({**self.meta, **self.marks}, over=False)
 
     def observe(self, event):
         now = time.time()
@@ -1027,6 +1032,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         ask_route(request)
         meta = facts(body)
         queued = time.time()
+        TIMELINE.report({**meta, "waits": queued}, over=False)
         release = gate.acquire() if gate else (lambda: None)
         slot_cache(request, body, meta)
         meta["sent"] = time.time()
@@ -1034,6 +1040,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         if waited - queued > 0.05:
             # Waited for another request to the model (the cache saved or loaded back has its own span).
             meta["queued"] = [queued, waited]
+        TIMELINE.report(meta, over=False)
         told = WAITING.tell if WAITING.follow(request, WAITING.leaves) else None
         try:
             response = sync_send(self, request, *args, **kwargs)
@@ -1083,6 +1090,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         remember(request, body)
         meta = facts(body)
         queued = time.time()
+        TIMELINE.report({**meta, "waits": queued}, over=False)
         release = await gate.acquire_async() if gate else (lambda: None)
         from sim_gui.engine.slot_keeper import KEEPER
         if KEEPER.enabled:
@@ -1096,6 +1104,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         if waited - queued > 0.05:
             # Waited for another request to the model (the cache saved or loaded back has its own span).
             meta["queued"] = [queued, waited]
+        TIMELINE.report(meta, over=False)
         told = WAITING.tell if WAITING.follow(request, WAITING.aleaves) else None
         try:
             response = await async_send(self, request, *args, **kwargs)

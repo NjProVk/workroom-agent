@@ -266,3 +266,84 @@ def test_a_loss_of_the_cache_is_not_folded_away():
     causes = [cause for span in packs for cause in span["causes"].items()]
     assert sorted(causes) == [("", 40000), ("system", 40000)]
 
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The timeline's own time, moved by hand."""
+    now = [time.time() - 600]
+    monkeypatch.setattr("sim_gui.engine.turn_timeline.time", type("Clock", (), {"time": staticmethod(lambda: now[0]), "monotonic": staticmethod(lambda: now[0])}))
+    return now
+
+
+def test_a_subagent_that_works_on_after_the_answer_writes_nothing_into_the_turn(clock):
+    """Begun in the background, it worked through a short turn and beyond: its later steps lay after that turn's end, and
+    the detailed view could show none of the chat's turns."""
+    kept, now = {}, clock
+    made = TurnTimeline(lambda kind, turn: kept.__setitem__(turn["id"], turn))
+    call = lambda agent=None: made.model_call({"agent": agent, "sent": now[0], "first": now[0] + 1, "write_start": now[0] + 1, "write_end": now[0] + 3, "end": now[0] + 3, "cached": 10, "fresh": 5})
+    made.begin("Check it in the background")
+    made.subagent({"id": "w1", "name": "Reviewer", "status": "running"})
+    now[0] += 5
+    made.tool_start("t1", "run_command", agent="w1")
+    made.end()
+    now[0] += 20
+    made.begin("What time is it?")
+    call()
+    now[0] += 3
+    made.end()
+    now[0] += 15
+    made.tool_end("t1")
+    call("w1")
+    now[0] += 3
+    made.subagent({"id": "w1", "name": "Reviewer", "status": "completed"})
+    made.publish(force=True)
+    first, second = kept.values()
+    for turn in (first, second):
+        assert all(turn["started"] <= span["start"] <= span["end"] <= turn["ended"] for span in turn["spans"]), turn
+    # It is seen at work through the second turn, and each says that it went on.
+    assert [(span["lane"], span["kind"], span["label"]) for span in second["spans"] if span["lane"] == "agent:w1"] == [("agent:w1", "run", "Reviewer")]
+    assert first["after"] == {"agent:w1": {"label": "Reviewer", "until": None}}
+    assert second["after"]["agent:w1"]["label"] == "Reviewer" and round(second["after"]["agent:w1"]["until"] - second["ended"]) == 18
+    # A step that began before the end stays, as far as the end.
+    made.begin("Third")
+    made.model_call({"agent": "w2", "sent": now[0], "write_start": now[0] + 1, "end": now[0] + 9})
+    now[0] += 4
+    made.end()
+    made.model_call({"agent": "w2", "sent": now[0] - 1, "write_start": now[0] + 1, "end": now[0] + 9})
+    third = list(kept.values())[-1] if made.publish(force=True) is None else None
+    assert [span["kind"] for span in third["spans"]] == ["prompt", "write", "prompt"] and max(span["end"] for span in third["spans"]) <= third["ended"]
+
+
+def test_what_goes_on_now_is_in_the_record(model, clock):  # noqa: F811
+    """A call to the model was written down when it was over and a card when it was answered: until then the turn "had
+    nothing in it yet", and a wait for the user was the tool's time."""
+    made, sent = line()
+    kinds = lambda: [(span["kind"], span["end"] is None) for span in shown(made, sent)]
+    start = clock[0]
+    made.model_call({"agent": None, "sent": start})
+    assert kinds() == [("prompt", True)]
+    made.model_call({"agent": None, "sent": start, "think_start": start + 2})
+    assert kinds() == [("prompt", False), ("think", True)]
+    made.model_call({"agent": None, "sent": start, "think_start": start + 2, "write_start": start + 5})
+    assert kinds() == [("prompt", False), ("think", False), ("write", True)]
+    made.model_call({"agent": None, "sent": start, "first": start + 2, "think_start": start + 2, "think_end": start + 5, "write_start": start + 5, "write_end": start + 6, "end": start + 6})
+    assert kinds() == [("prompt", False), ("think", False), ("write", False)]
+    clock[0] += 6
+    made.tool_start("c1", "run_command")
+    card = made.waiting("tool", clock[0], label="run_command")
+    assert kinds()[-2:] == [("tool", True), ("approval", True)]
+    clock[0] += 9
+    made.answered(card)
+    assert shown(made, sent)[-1]["end"] - shown(made, sent)[-1]["start"] == 9 and kinds()[-2:] == [("tool", True), ("approval", False)]
+    made.model_call({"agent": None, "sent": clock[0]})
+    made.end()
+    assert all(span["end"] for span in sent[-1]["spans"])
+
+
+@pytest.mark.parametrize("sync", [False, True])
+def test_the_gate_tells_of_a_call_at_each_of_its_steps(model, monkeypatch, sync):  # noqa: F811
+    told = []
+    monkeypatch.setattr(model_gate.TIMELINE, "going", told.append)
+    ask(model, httpx2, sync=sync)
+    assert [[key for key in ("waits", "sent", "write_start") if key in row] for row in told] == [["waits"], ["sent"], ["sent", "write_start"]]
+    assert not any("end" in row for row in told) and len(model.calls) == 1

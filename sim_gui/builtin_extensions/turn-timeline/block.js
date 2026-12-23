@@ -76,17 +76,24 @@ const Timeline = (() => {
 
   // A turn's record -------------------------------------------------------------------------------
   /* Changes with anything a view draws, except the clock of a turn that runs. */
+  const spansOf = (turn) => (Array.isArray(turn.spans) ? turn.spans : []).filter((span) => span && Number.isFinite(span.start));
   function signature(turn) {
-    const spans = turn.spans || [], last = spans[spans.length - 1];
-    return [turn.id, spans.length, turn.ended, last?.start, last?.end, spans.filter((span) => !span.end).length].join();
+    const spans = spansOf(turn), last = spans[spans.length - 1];
+    return [turn.id, spans.length, turn.ended, last?.start, last?.end, spans.filter((span) => !span.end).length, JSON.stringify(turn.after || 0)].join();
   }
   /* The spans in order, inside the turn's own time, what is open going on until now. `again` is how
      many tokens of a prompt the server read once more though it had them, 0 when it read only new
      text: the engine says it (turn_timeline.py, read_again), and for turns kept before it did it is worked
-     out here. `lost` is how much of the turn's beginning is not in the record. */
+     out here. `lost` is how much of the turn's beginning is not in the record; `after` the agents that worked
+     on after the turn's end: that time is not the turn's. */
   function record(turn) {
-    const from = turn.started, to = Math.max(from + 0.01, turn.ended || Date.now() / 1000), readings = new Map(), spans = [];
-    for (const span of turn.spans || []) {
+    const from = turn.started, to = Math.max(from + 0.01, turn.ended || Date.now() / 1000), readings = new Map(), spans = [], all = spansOf(turn), after = {};
+    for (const span of all) {
+      if (turn.ended && span.start > turn.ended) {
+        // Kept by earlier versions: a subagent's steps from after the answer.
+        if (span.lane?.startsWith("agent:")) after[span.lane] = { label: all.find((one) => one.lane === span.lane && one.kind === "run")?.label, until: Math.max(after[span.lane]?.until || 0, span.end || span.start) };
+        continue;
+      }
       const start = Math.max(from, span.start), row = { ...span, start, end: Math.max(start, Math.min(to, span.end || to)), open: !span.end };
       if (span.kind === "prompt") {
         // Earlier versions wrote each reading down twice, once as long as the whole call: the shorter is right.
@@ -114,8 +121,37 @@ const Timeline = (() => {
       held.set(span.lane, cached + fresh);
     }
     const first = spans.length ? spans[0].start - from : 0;
-    return { from, to, spans, lost: (turn.spans || []).length >= KEPT && first > Math.max(5, (to - from) * 0.02) ? first : 0 };
+    return { from, to, spans, after: { ...after, ...turn.after }, lost: all.length >= KEPT && first > Math.max(5, (to - from) * 0.02) ? first : 0 };
   }
+  /* Who was still at work after the answer, and for how long when that is known; "" when nobody was. */
+  function late(turn, told) {
+    const rows = turn.ended ? Object.entries(told.after).filter(([, row]) => !row.until || row.until - turn.ended >= 1) : [];
+    return rows.length ? text("after", { names: rows.map(([lane, row]) => (row.label || unnamed(lane)) + (row.until ? " (" + length(row.until - turn.ended) + ")" : "")).join(", ") }) : "";
+  }
+  /* One turn that cannot be made ready or drawn is told without its steps: the others stay, and so does the page. */
+  const broken = new Set();
+  const sound = (prepare) => (turn) => {
+    const sign = signature(turn);
+    if (!broken.has(sign)) try {
+      return prepare(turn);
+    } catch (error) {
+      console.error(error);
+      broken.add(sign);
+    }
+    return prepare({ ...turn, started: Number.isFinite(turn.started) ? turn.started : 0, spans: [], after: undefined });
+  };
+  /* The same for its drawing; current: the turn that was being drawn. */
+  const drawing = (draw, current) => () => {
+    try {
+      draw();
+    } catch (error) {
+      const turn = current(), sign = turn && signature(turn);
+      if (!turn || broken.has(sign)) throw error;
+      console.error(error);
+      broken.add(sign);
+      draw();
+    }
+  };
   /* Why a prompt was read again. The app notes what had changed in it; when nothing had, the server lost its cache itself. */
   function causeOf(span) {
     if (span.causes) return Object.keys(span.causes).map((cause) => causeOf({ cause })).join(", ");
@@ -191,5 +227,5 @@ const Timeline = (() => {
     return soon;
   }
 
-  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, refusals, losses, vague, kept, unnamed, said, settled, refocus, along, arrow, follow };
+  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, late, sound, drawing, causeOf, refusals, losses, vague, kept, unnamed, said, settled, refocus, along, arrow, follow };
 })();

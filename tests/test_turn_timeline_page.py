@@ -226,8 +226,85 @@ def test_an_agent_opened_while_it_worked_ends_with_its_own_work(page):  # noqa: 
     expect(frame.locator('.tl-crumbs')).to_contain_text('Reviewer')
     shown(page, live + " RETURN [{ id: 'live', started: t, ended: t + 100, title: 'Live', spans: [...work(40), s('model', 'write', 40, 100)] }]")
     expect(frame.locator('.tl-crumbs')).to_contain_text('Reviewer')
-    expect(frame.locator('.tl-kind')).to_have_count(2)
+    expect(frame.locator('.tl-kind b').first).to_have_text('20 с')
     assert legend(frame) == [['Размышление', '20 с', 67], ['Чтение промпта', '10 с', 33]]
+
+
+LATE = START + """ const t = now - 400, s = (lane, kind, a, b, label = '', more = {}) => ({ lane, kind, start: t + a, end: b === null ? null : t + b, label, ...more });
+  const asked = { id: 'asked', started: t, ended: t + 20, title: 'Check it', spans: [s('model', 'prompt', 0, 5), s('model', 'write', 5, 20), s('agent:w1', 'run', 6, 20, 'Reviewer'), s('agent:w1', 'prompt', 6, 20)],
+    after: { 'agent:w1': { label: 'Reviewer', until: t + 60 } } };
+  const quick = { id: 'quick', started: t + 30, ended: t + 40, title: 'What time is it', spans: [s('model', 'prompt', 30, 32), s('model', 'write', 32, 40), s('agent:w1', 'prompt', 55, 57), s('agent:w1', 'write', 57, 60)] };"""  # as an earlier version kept it
+
+
+@pytest.mark.parametrize("view, title, tab", [("steps", ".tl-title", ".tl-turn"), ("lanes", "h1", ".turn")])
+def test_a_subagent_that_worked_on_after_the_answer_breaks_nothing_and_is_told(page, view, title, tab):  # noqa: F811
+    frame = shown(page, LATE + " RETURN [asked, quick]", view=view)
+    expect(frame.locator(title)).to_have_text('What time is it')
+    expect(frame.locator('main')).to_contain_text('После ответа ещё работали: Субагент w1 (20 с).')
+    frame.locator(tab, has_text='Check it').click()
+    expect(frame.locator('main')).to_contain_text('После ответа ещё работали: Reviewer (40 с).')
+    expect(page.locator('.ext-error:visible')).to_have_count(0)
+
+
+@pytest.mark.parametrize("view, title, tab", [("steps", ".tl-title", ".tl-turn"), ("lanes", "h1", ".turn")])
+def test_a_record_that_makes_no_sense_costs_its_own_turn_only(page, view, title, tab):  # noqa: F811
+    """Whatever is in one turn, the others open and the page stays."""
+    bad = USUAL + """ const odd = (id, spans, more = {}) => ({ id, started: t + 100, ended: t + 110, title: 'Odd ' + id, spans, ...more });
+      const all = [odd('a', [null, 7, { lane: 'model', kind: 'prompt', start: 'soon', end: 3 }]), odd('b', [{ kind: 'tool', start: t + 101, end: t + 103 }]), odd('c', [{ lane: 'agent:x', kind: 'steps', start: t + 101, end: t + 103, sums: 7, causes: 3, losses: 1 }]),
+        odd('d', 'nothing'), odd('e', [s('model', 'prompt', 101, 104)], { after: { 'agent:x': null } }), odd('f', [s('model', 'prompt', 101, 104)], { ended: t - 50 })];"""
+    frame = shown(page, bad + " RETURN [usual, ...all]", view=view)
+    for name in "abcdef":
+        frame.locator(tab, has_text='Odd ' + name).click()
+        expect(frame.locator(title)).to_have_text('Odd ' + name)
+    frame.locator(tab, has_text='Fix the parser').click()
+    expect(frame.locator('.tl-total' if view == "steps" else '.answer strong')).to_have_text('1 мин 35 с')
+    expect(page.locator('.ext-error:visible')).to_have_count(0)
+
+
+@pytest.mark.parametrize("view", ["steps", "lanes"])
+def test_what_goes_on_now_is_said_as_it_is(page, view):  # noqa: F811
+    now = START + """ const t = now - 60, s = (lane, kind, a, b, label = '') => ({ lane, kind, start: t + a, end: b === null ? null : t + b, label });
+      const thinks = { id: 'thinks', started: t, ended: null, title: 'It thinks', spans: [s('model', 'prompt', 0, 5), s('model', 'think', 5, null)] };
+      const waits = { id: 'waits', started: t, ended: null, title: 'It waits', spans: [s('model', 'prompt', 0, 5), s('model', 'write', 5, 10), s('tools', 'tool', 10, null, 'run_command'), s('you', 'approval', 10, null, 'run_command')] };"""
+    frame = shown(page, now + " RETURN [thinks]", view=view)
+    expect(frame.locator('main')).to_contain_text('Сейчас: Размышление')
+    expect(frame.locator('main')).to_contain_text('Дольше всего модель размышляла')
+    expect(frame.locator('main')).not_to_contain_text('Между шагами')
+    shown(page, now + " RETURN [waits]", view=view)
+    expect(frame.locator('main')).to_contain_text('Сейчас: Ожидание тебя')
+    expect(frame.locator('main')).to_contain_text('Дольше всего агент ждал тебя')
+
+
+@pytest.mark.parametrize("view", ["steps", "lanes"])
+def test_the_words_follow_the_language(page, view):  # noqa: F811
+    frame = shown(page, USUAL + " RETURN [usual]", view=view)
+    page.evaluate("() => { const f = window.__fixture; f.settings.language = 'en'; f.send('settings', f.settings); }")
+    expect(frame.locator('h1')).to_have_text('Fix the parser')
+    expect(frame.locator('html')).to_have_attribute('lang', 'en')
+    page.wait_for_timeout(300)
+    left = frame.locator('body').evaluate("""(body) => [body.innerText, ...[...body.querySelectorAll('*')].flatMap((one) => [...one.attributes].filter(({ name }) => /^(aria-|title)/.test(name)).map(({ value }) => value))].filter((line) => /[а-яё]/i.test(line))""")
+    assert left == []
+
+
+def test_a_drag_the_browser_took_away_does_not_stop_the_picture(page):  # noqa: F811
+    live = START + " const live = (title) => ({ id: 'live', started: now - 60, ended: null, title, spans: [{ lane: 'model', kind: 'prompt', start: now - 60, end: null, label: '' }] });"
+    frame = shown(page, live + " RETURN [live('One')]")
+    for number, end in enumerate(("pointercancel", "lostpointercapture", "pointermove")):
+        frame.locator('.tl-list .tl-plot').first.evaluate("""(plot, end) => { const box = plot.getBoundingClientRect(), tell = (type, x, buttons) => plot.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'pen', clientX: box.left + x, clientY: box.top + 4, buttons }));
+          tell('pointerdown', 20, 1); tell('pointermove', 60, 1); tell(end, 60, 0); }""", end)
+        page.evaluate("() => { " + live + f" window.__fixture.session.timeline = [live('Told {number}')]; window.__fixture.emit(); }}")
+        expect(frame.locator('.tl-title')).to_have_text(f'Told {number}')
+        expect(frame.locator('.tl-mark')).to_be_hidden()
+        page.mouse.up()
+
+
+@pytest.mark.parametrize("view, shares", [("steps", ".tl-legend"), ("lanes", ".legend")])
+def test_a_subagent_at_work_since_a_turn_before_is_not_waited_for(page, view, shares):  # noqa: F811
+    frame = shown(page, START + """ const t = now - 60, s = (lane, kind, a, b, label = '', more = {}) => ({ lane, kind, start: t + a, end: t + b, label, ...more });
+      const quick = { id: 'quick', started: t, ended: t + 20, title: 'What time is it', spans: [s('agent:w1', 'run', 0, 20, 'Reviewer', { carried: true }), s('model', 'prompt', 0, 8), s('model', 'write', 8, 12)] }; RETURN [quick]""", view=view)
+    expect(frame.locator('main')).to_contain_text('Reviewer')
+    expect(frame.locator(shares)).to_contain_text('8 с')
+    expect(frame.locator(shares)).not_to_contain_text('Субагенты')
 
 
 def test_another_view_is_picked_in_settings_and_seen_at_once(page):  # noqa: F811

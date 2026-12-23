@@ -63,7 +63,7 @@
   function clean(told) {
     const result = told.spans.map((span) => ({ ...span, start: span.start - told.from, end: span.end - told.from }));
     // Handing work to a subagent is waiting for it, whatever tool did it: that tool's time is the run's.
-    const runs = result.filter((span) => span.kind === "run");
+    const runs = result.filter((span) => span.kind === "run" && !span.carried);
     for (const span of result) if (span.kind === "tool")
       span.hands = span.label === DELEGATE || (span.end - span.start > 2 && runs.some((run) => run.lane !== span.lane && Math.abs(run.start - span.start) < 1 && Math.abs(run.end - span.end) < 1));
     return result;
@@ -115,11 +115,12 @@
     for (const id of ids) {
       const own = rows.filter((span) => span.lane === id), runs = own.filter((span) => span.kind === "run");
       const names = [...new Set(runs.map((span) => span.label).filter(Boolean))];
-      const covered = union(own.map((span) => [span.start, span.end]));
+      const took = union(own.map((span) => [span.start, span.end])), covered = took.length ? took : [[own[0].start, own[0].end]]; // steps that took no time
       lanes.push({ id, agent: true, name: names.join(" · ") || unnamed(id),
-        spans: own.filter((span) => span.kind !== "run"), runs: covered, open: own.some((span) => span.open), from: covered[0][0], to: covered[covered.length - 1][1] });
+        spans: own.filter((span) => span.kind !== "run"), runs: covered, beside: runs.some((span) => span.carried), open: own.some((span) => span.open), from: covered[0][0], to: covered[covered.length - 1][1] });
     }
-    const counted = [...main, ...lanes.slice(1).flatMap((lane) => lane.runs.map(([start, end]) => ({ kind: "run", start, end })))];
+    const awaited = lanes.slice(1).filter((lane) => !lane.beside); // one at work since a turn before is not waited for
+    const counted = [...main, ...awaited.flatMap((lane) => lane.runs.map(([start, end]) => ({ kind: "run", start, end })))];
     const sums = count(counted, lost, whole);
     sums.lost = lost;
     for (const lane of lanes) {
@@ -141,12 +142,13 @@
     const names = Object.fromEntries(lanes.map((lane) => [lane.id, lane.name]));
     const steps = rows.filter((span) => span.kind !== "run" && span.kind !== "steps" && !span.hands);
     // Nothing of its own while subagents work: the agent waits, whether or not the call that started them was kept.
-    lanes[0].waits = [...main.filter((span) => span.hands), ...lanes.slice(1).flatMap((lane) => lane.runs.map(([start, end]) => ({ lane: lane.id, kind: "run", label: lane.name, start, end })))];
+    lanes[0].waits = [...main.filter((span) => span.hands), ...awaited.flatMap((lane) => lane.runs.map(([start, end]) => ({ lane: lane.id, kind: "run", label: lane.name, start, end })))];
     const result = { key, turn, whole, lost, lanes, sums, counted, names, steps, rolled: rows.some((span) => span.kind === "steps"),
-      folds: folds(rows, whole, lost), profile: null };
+      folds: folds(rows, whole, lost), profile: null, late: Timeline.late(turn, told) };
     ready.set(turn.id, result);
     return result;
   }
+  const made = Timeline.sound(prepare);
   /* Stretches that would push everything else into a corner while nothing happened in them: a long
      wait for the user, and a beginning that was not recorded. The strip shows them shortened. */
   function folds(rows, whole, lost) {
@@ -298,6 +300,7 @@
     parts.empty = h("p", { class: "nothing", hidden: true }, text("empty"));
     document.body.append(parts.root, parts.empty, parts.tip);
     parts.button = button;
+    parts.language = Workroom.language;
     listen();
   }
   /* Fills a part only when what it shows has changed, and changes only what differs: a turn that runs is told anew every
@@ -329,7 +332,13 @@
     while (box.childNodes.length > fresh.length) box.lastChild.remove();
   }
 
-  function render() {
+  const render = Timeline.drawing(paint, () => view.turn);
+  function paint() {
+    if (parts && parts.language !== Workroom.language) {
+      for (const part of [parts.root, parts.empty, parts.tip]) part.remove();
+      parts = drawn = pointer = null;
+      ready.clear(); // names in it are words too
+    }
     if (!parts) build();
     const turns = [...view.turns].sort((a, b) => b.started - a.started);
     parts.root.hidden = !turns.length;
@@ -337,8 +346,10 @@
     if (!turns.length) return;
     const turn = turns.find((row) => row.id === view.picked) || turns[0];
     if (turn.id !== view.turnId) Object.assign(view, { turnId: turn.id, from: null, to: null, only: null, step: null, lane: "main", more: false, fold: true });
-    model = prepare(turn);
-    drawTurns(turns.map(prepare), model);
+    view.turn = turn;
+    const all = turns.map(made);
+    model = all[turns.indexOf(turn)];
+    drawTurns(all, model);
     drawHead();
     drawBudget();
     drawChart();
@@ -412,17 +423,18 @@
     const { turn, whole, lost } = model;
     const others = view.turns.filter((row) => row.ended && row.id !== turn.id && (row.spans || []).length).map((row) => row.ended - row.started).sort((a, b) => a - b);
     const usual = others.length >= 3 ? others[Math.floor(others.length / 2)] : 0;
-    const open = turn.ended ? null : [...model.steps].reverse().find((span) => span.open) || null;
+    const going = turn.ended ? [] : model.steps.filter((span) => span.open), open = going.find((span) => ROLE_OF[span.kind] === "you") || going.pop() || null;
     const working = model.lanes.slice(1).filter((lane) => lane.open).map((lane) => lane.name);
-    const doing = open ? (open.lane.startsWith("agent:") ? model.names[open.lane] + ": " : "") + nameOf(open) : working.join(", ");
+    const doing = open ? (open.lane.startsWith("agent:") ? model.names[open.lane] + ": " : "") + (ROLE_OF[open.kind] === "you" ? text("role_you") : nameOf(open)) : working.join(", ");
     const [first, more] = reason();
-    put(parts.head, [Workroom.language, turn.id, turn.ended, length(whole), first, more, doing, usual, lost > 0], () => [
+    put(parts.head, [Workroom.language, turn.id, turn.ended, length(whole), first, more, doing, usual, lost > 0, model.late], () => [
       h("p", { class: "when" }, day(turn.started) + ", " + clock(turn.started) + (turn.ended ? " – " + clock(turn.ended) : ""),
         turn.ended ? null : h("span", { class: "live" }, doing ? text("doing", { what: doing }) : text("running"))),
       h("h1", { dir: "auto", title: turn.title }, turn.title || text("untitled")),
       h("div", { class: "answer" }, h("strong", {}, length(whole)),
         h("p", {}, h("b", {}, first), more ? " " + more : "", usual ? h("span", { class: "usual" }, text("usual", { time: length(usual) })) : null)),
       lost ? h("p", { class: "note" }, text("lostNote", { time: length(lost) })) : null,
+      model.late ? h("p", { class: "note" }, model.late) : null,
     ]);
   }
 
@@ -870,7 +882,7 @@
       const { scale } = drawn, a = Math.min(done.x, done.to), b = Math.max(done.x, done.to);
       setWindow(scale.from + a / scale.ratio, scale.from + b / scale.ratio);
     });
-    plot.addEventListener("pointercancel", () => { from = null; parts.brush.hidden = true; });
+    for (const type of ["pointercancel", "lostpointercapture"]) plot.addEventListener(type, () => { from = null; parts.brush.hidden = true; });
     plot.addEventListener("click", (event) => {
       if (Date.now() - shut < 250) return;
       const name = event.target.closest?.("[data-name]"), lane = name && model.lanes.find((row) => row.id === name.dataset.name);
@@ -931,8 +943,7 @@
       else if (Math.abs(x - grip.x) > 4) setWindow(Math.min(grip.start, at), Math.max(grip.start, at));
     });
     const drop = () => { grip = null; };
-    slider.addEventListener("pointerup", drop);
-    slider.addEventListener("pointercancel", drop);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) slider.addEventListener(type, drop);
     slider.addEventListener("keydown", (event) => {
       const which = event.target.dataset?.grip, by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -5, PageUp: 5 }[arrow(event.key)];
       if (!which || !by) return;

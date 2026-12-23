@@ -148,5 +148,6 @@
   "notHeld": "Ran beside another step and did not hold the turn up.",
   "cacheKeptRecorded": "The cache was not lost in the recorded part",
   "reads": "Read again in each request, {most} at most",
-  "shortSteps": "Short steps: {count}"
+  "shortSteps": "Short steps: {count}",
+  "after": "Still at work after the answer: {names}."
 }

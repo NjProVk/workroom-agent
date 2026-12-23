@@ -69,6 +69,7 @@
     // The tool that started a subagent is the subagent's own line: the same time under two names.
     const tools = steps.get("tools") || [];
     for (const run of runs) {
+      if (run.parts[0]?.carried) continue; // begun in a turn before: no tool of this one started it
       // A subagent may wait its turn: its tool can begin earlier, but they end together.
       const apart = (tool) => (tool.open || run.open ? Number(tool.open !== run.open) * 5 : Math.abs(tool.b - run.b)) + Math.abs(tool.a - run.a) / 10;
       const twin = tools.filter((tool) => !tool.twin && tool.kind === "tool" && tool.a <= run.a + 2 && (tool.name === "delegate_task" ? apart(tool) < 60 : Math.abs(tool.a - run.a) < 2 && apart(tool) < 2))
@@ -81,16 +82,19 @@
       }
     }
     const main = [...(steps.get("model") || []), ...tools.filter((tool) => !tool.twin), ...(steps.get("you") || []), ...runs].sort((x, y) => x.a - y.a || y.b - x.b);
-    const done = { key, turn, from, to, lost, spans, main, runs, steps };
+    const done = { key, turn, from, to, lost, spans, main, runs, steps, late: Timeline.late(turn, told) };
     done.whole = tell(done, { lane: null, a: from, b: to });
     cached.set(turn.id, done);
     return done;
   }
 
+  const ready = Timeline.sound(prepare);
+
   /* What a stretch of the turn waited for, moment by moment: one owner at a time. */
   function path(steps, a, b, lost) {
     const parts = [];
     for (const step of steps) {
+      if (step.kind === "run" && step.parts[0]?.carried) continue; // at work since a turn before: this one does not wait for it
       const rank = step.kind === "you" ? 4 : step.kind === "retry" || step.kind === "call" ? 3 : step.kind === "pack" ? 2 : 1;
       if (step.kind === "call" || step.kind === "retry") for (const span of step.parts) parts.push({ step, rank, kind: span.kind, a: Math.max(a, span.a), b: Math.min(b, span.b), end: step.b });
       else parts.push({ step, rank, kind: step.kind, a: Math.max(a, step.a), b: Math.min(b, step.b), end: step.b });
@@ -314,7 +318,8 @@
     const run = scope?.run && record.runs.find((one) => one.id === scope.run);
     return run ? { ...scope, a: run.a, b: run.b } : scope;
   }
-  function render() {
+  const render = Timeline.drawing(paint, () => view.turn);
+  function paint() {
     if (!root) {
       root = document.createElement("main");
       tipBox = make(tipped([]));
@@ -327,7 +332,8 @@
       update(root, h("main", { class: "tl" }, h("p", { class: "tl-empty" }, t("empty"))));
       return;
     }
-    const turn = turns.find((row) => row.id === view.picked) || turns[0], record = prepare(turn);
+    const turn = turns.find((row) => row.id === view.picked) || turns[0], record = ready(turn);
+    view.turn = turn;
     const scope = ends(record, view.scopes[view.scopes.length - 1]);
     const told = scope ? tell(record, scope) : record.whole;
     const rows = view.order === "long" ? longest(record, told, told) : told.rows;
@@ -348,15 +354,17 @@
     const total = record.to - record.from;
     const others = turns.filter((row) => row !== turn && row.ended).map((row) => row.ended - row.started).sort((x, y) => x - y);
     const middle = others.length > 2 ? others[Math.floor(others.length / 2)] : 0;
-    const now = turn.ended ? null : record.main.filter((step) => step.open).pop();
+    const open = turn.ended ? [] : record.main.filter((step) => step.open), now = open.find((step) => step.kind === "you") || open.pop();
+    // A call to the model by what it does, and a wait for the user as a wait.
+    const doing = now?.kind === "call" ? now.parts.filter((part) => part.open).pop() : now;
     return h("header", { class: "tl-head" },
       h("h1", { class: "tl-title", dir: "auto", title: turn.title }, turn.title || t("untitled")),
       h("p", { class: "tl-when" }, !turn.ended && h("b", { class: "tl-live" }, capital(t("running"))),
         h("span", {}, capital(day(turn.started, "long")) + ", " + clock(turn.started) + (turn.ended ? "–" + clock(turn.ended) : "")),
         middle > 0 && h("span", {}, t("usual", { time: length(middle) }))),
       h("div", { class: "tl-verdict" }, h("strong", { class: "tl-total" }, length(total)),
-        h("p", {}, now && h("span", {}, t("doing", { what: named({ one: now, line: [now] }).name + ", " + length(record.to - now.a) })),
-          verdict(record, record.whole, now).map((line) => h("span", {}, line)))));
+        h("p", {}, now && h("span", {}, t("doing", { what: (now.kind === "you" ? t("role_you") : now.kind === "call" ? label(doing.kind) : named({ one: now, line: [now] }).name) + ", " + length(record.to - doing.a) })),
+          [...verdict(record, record.whole, now), record.late].filter(Boolean).map((line) => h("span", {}, line)))));
   }
 
   function crumbs() {
@@ -458,7 +466,7 @@
       h("button", { type: "button", class: "tl-turns-toggle", "data-do": "list", "aria-expanded": String(view.list) }, t("turns"), h("b", {}, number(turns.length))),
       h("h2", {}, t("turns")),
       h("ol", {}, turns.map((row) => {
-        const record = prepare(row), size = record.to - record.from, today = capital(day(row.started, "long")), named = today !== last;
+        const record = ready(row), size = record.to - record.from, today = capital(day(row.started, "long")), named = today !== last;
         last = today;
         return h("li", { "data-key": row.id }, named && h("h3", {}, today),
           h("button", { type: "button", class: "tl-turn", "data-do": "turn", "data-turn": row.id, "aria-current": row === turn ? "true" : null, title: row.title,
@@ -618,7 +626,7 @@
     });
     root.addEventListener("focusout", hideHint);
     root.addEventListener("pointermove", (event) => {
-      if (view.drag) return drag(event);
+      if (view.drag) return event.buttons ? drag(event) : void drop();
       const element = event.target.closest("[data-row],[data-read]");
       if (!element) return view.tip && view.tip.x !== undefined ? hideHint() : null;
       view.tip = { element, x: event.clientX, y: event.clientY };
@@ -631,13 +639,11 @@
       const plot = event.button === 0 && event.pointerType !== "touch" && event.target.closest(".tl-list .tl-plot, .tl-axis .tl-plot");
       if (plot) view.drag = { from: event.clientX, box: plot.getBoundingClientRect() };
     });
+    // The browser may take the drag away without its end: a pen lifted off, a gesture of the system's.
+    for (const type of ["pointercancel", "lostpointercapture"]) addEventListener(type, drop);
     addEventListener("pointerup", (event) => {
-      const held = view.drag;
-      view.drag = null;
-      const mark = root.querySelector(".tl-mark");
-      if (mark) mark.hidden = true;
+      const held = drop();
       if (!held) return;
-      soon(); // what came meanwhile was not drawn
       if (Math.abs(event.clientX - held.from) < 6) return;
       view.dragged = true;
       setTimeout(() => { view.dragged = false; });
@@ -645,6 +651,13 @@
       const [a, b] = [at(held.from), at(event.clientX)].sort((x, y) => x - y);
       if (b - a > 0.05) enter({ lane: told.lane, a, b, zoomed: true, name: stretch(a, b) });
     });
+  }
+  function drop() {
+    const held = view.drag, mark = root.querySelector(".tl-mark");
+    view.drag = null;
+    if (mark) mark.hidden = true;
+    if (held) soon(); // what came meanwhile was not drawn
+    return held;
   }
   function drag(event) {
     const { from, box } = view.drag, mark = root.querySelector(".tl-mark");
