@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from sim_gui.engine.process import AgentProcess
 from sim_gui.services import turn_facts
 from test_nothing_lost import answer, asked, chat, rpc  # noqa: F401 (fixture)
 from test_qt_bridge import FakeProcess, spin_until
@@ -154,10 +155,13 @@ def test_channels_and_webhooks_hear_the_facts(summed):
     assert "facts" not in bridge.webhooks.status_of(session["id"], {"status": "done"})
 
 
-def test_a_schemes_blocks_show_the_facts(summed):
+def test_a_schemes_blocks_show_the_facts(summed, monkeypatch):
     bridge, session, _ = summed
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
     play(bridge, session, edit(), run("npm test", "", 1))
-    run_ = {"id": "r", "scheme_id": "s", "name": "n", "task": "t", "status": "running", "chat": "", "started": 1, "finished": None, "result": "", "reason": "",
-            "current_block": "b1", "steps": [{"block": "b1", "chat": session["id"], "status": "done"}, {"block": "b2", "chat": "gone", "status": "done"}]}
+    saved = bridge.schemes.save({"name": "n", "project": session["project"], "blocks": [{"id": "b1", "name": "One", "start": True}, {"id": "b2", "name": "Two"}],
+                                 "links": [{"from": "b1", "to": "b2", "kind": "always"}]})
+    run_ = bridge.schemes.runs[bridge.schemes.start(saved["id"], "t")["run"]]
+    run_["steps"] = [{"block": "b1", "chat": session["id"], "status": "done"}, {"block": "b2", "chat": "gone", "status": "done"}]
     assert bridge.schemes.run_view(run_)["facts"] == {"b1": {"level": "bad", "text": "✕ " + bridge.settings.text("factsFailed").replace("{check}", "npm test — "
                                                               + bridge.settings.text("factsExit").replace("{code}", "1"))}}

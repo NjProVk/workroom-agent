@@ -1,5 +1,7 @@
 """Settings where a thing is chosen, not typed: ready examples, places of a command, files closed from the system's
 own window, and the parts of the long pages."""
+import json
+
 import pytest
 
 pytest.importorskip("playwright.sync_api")
@@ -130,3 +132,22 @@ def test_new_skills_go_into_the_main_folder_and_earlier_ones_stay_in_reach(tmp_p
     settings.save({"skills_install_target": "user"})
     assert Settings(tmp_path / "old").values["skills_install_target"] == "user"
     assert "Python" in settings.public()["about_system"]
+
+
+def test_the_test_folder_an_earlier_version_wrote_down_is_nobodys_choice(tmp_path):
+    """0.9.1 kept every value, its defaults too: "test" there means nothing unless skills were put there."""
+    def opened(name, seen, skill=False):
+        folder = tmp_path / name
+        (folder / "skills-test" / "mine").mkdir(parents=True)
+        if skill:
+            (folder / "skills-test" / "mine" / "SKILL.md").write_text("---\nname: mine\n---\n", encoding="utf-8")
+        (folder / "settings.json").write_text(json.dumps({"skills_install_target": "test", "defaults_seen": seen}), encoding="utf-8")
+        settings = Settings(folder)
+        settings.save({})
+        return settings.values["skills_install_target"], Settings(folder)
+    assert opened("untouched", 2)[0] == "user"
+    assert opened("used", 2, skill=True)[0] == "test"
+    # Once: whoever chooses it now keeps it.
+    _was, settings = opened("later", 2)
+    settings.save({"skills_install_target": "test"})
+    assert Settings(tmp_path / "later").values["skills_install_target"] == "test"

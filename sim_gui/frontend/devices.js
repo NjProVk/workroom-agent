@@ -38,7 +38,7 @@ window.DevicesPage = (function devicesPage() {
     function reset() {
       clearInterval(view.timer);
       Object.assign(view, { data: null, error: "", tab: "list", adding: false, way: "", form: fresh(), edit: null, asked: {}, typed: {}, log: null, only: "", report: null,
-        examining: false, tried: {}, addresses: null, html: "" });
+        examining: false, tried: {}, addresses: null, html: "", held: false });
     }
     async function call(action, args = {}) {
       const answer = await rpc("devices", { action, ...args });
@@ -360,6 +360,39 @@ window.DevicesPage = (function devicesPage() {
     }
 
     /* Presses and fields ----------------------------------------------------------------------------------------------------- */
+    /* Keeps the device being changed; false when it could not be, or the user thought better of it. */
+    async function save() {
+      const typed = document.getElementById("devices-label-edit"), item = device(view.edit.id);
+      if (typed?.value.trim()) addLabel(typed);
+      const { id, name, labels: rows, trust } = view.edit;
+      if (trust === "full" && item.trust !== "full" && !await ask({ title: words("devicesTrustAsk", { name: item.name }), text: t("devicesTrustAskText"), yes: t("devicesTrustYes") })) return false;
+      const answer = await call("change", { id, name, labels: rows, trust });
+      if (!answer.trouble) view.edit = null;
+      draw(answer.trouble ? "devices-edit-name" : `devices-edit-${id}`);
+      return !answer.trouble;
+    }
+    function changedEdit() {
+      const item = view.edit && device(view.edit.id);
+      return !!item && (view.edit.name !== item.name || view.edit.trust !== item.trust || view.edit.labels.join() !== item.labels.join() || !!(view.typed.edit || "").trim());
+    }
+    // One being added: an address or a code typed, and not tried yet.
+    const begun = () => (view.adding || !!view.way) && !view.data?.trying && !!(view.form.target.trim() || view.form.code.trim());
+    /* Settings Save keeps what is typed here. A device being added is tried, as its button does, and the window waits (holds). */
+    async function flush() {
+      try {
+        if (changedEdit() && !await save()) return false;
+        if (begun()) {
+          await handle(view.form.target.trim() ? "devices-server" : "devices-code", {});
+          view.held = true;
+        }
+      } catch (error) {
+        toast(error.message, true);
+        return false;
+      }
+      return true;
+    }
+    const holds = () => { const { held } = view; view.held = false; return !!held; };
+
     async function handle(action, data) {
       if (!action.startsWith("devices-")) return false;
       try {
@@ -441,16 +474,9 @@ window.DevicesPage = (function devicesPage() {
             document.getElementById("settings-main").scrollTop = 0;
             break;
           }
-          case "devices-save": {
-            const typed = document.getElementById("devices-label-edit"), item = device(view.edit.id);
-            if (typed?.value.trim()) addLabel(typed);
-            const { id, name, labels: rows, trust } = view.edit;
-            if (trust === "full" && item.trust !== "full" && !await ask({ title: words("devicesTrustAsk", { name: item.name }), text: t("devicesTrustAskText"), yes: t("devicesTrustYes") })) break;
-            const answer = await call("change", { id, name, labels: rows, trust });
-            if (!answer.trouble) view.edit = null;
-            draw(answer.trouble ? "devices-edit-name" : `devices-edit-${id}`);
+          case "devices-save":
+            await save();
             break;
-          }
           case "devices-remove": {
             const item = device(data.id);
             const said = await ask({ title: words("devicesRemoveAsk", { name: item.name }), text: t(item.kind === "ssh" ? "devicesRemoveServerText" : "devicesRemoveText"), yes: t("devicesRemove"),
@@ -570,6 +596,6 @@ window.DevicesPage = (function devicesPage() {
       if (came && !shown()) toast(words("devicesRequestToast", { name: came.name }));
       if (shown()) draw();
     }
-    return { page, handle, reset, update };
+    return { page, handle, reset, update, unsaved: () => changedEdit() || begun(), flush, holds };
   } };
 })();

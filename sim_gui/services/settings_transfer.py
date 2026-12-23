@@ -68,7 +68,7 @@ def read(data, defaults: dict, current: dict | None = None) -> tuple[dict, list]
                and (defaults[key] is None or isinstance(value, type(defaults[key]))
                     or (isinstance(defaults[key], float) and isinstance(value, int)))}
     # A file written before a default changed holds the old default, not a choice of the user's
-    # (see Settings.__init__): 1, a finished turn is kept whole; 2, cache marks on OpenRouter. The mark itself is this app's own.
+    # (see Settings.__init__): 1, a finished turn is kept whole; 2, cache marks on OpenRouter; 3, new skills go into the main folder. The mark itself is this app's own.
     try:
         seen = int(raw.get("defaults_seen") or 0)
     except (TypeError, ValueError):
@@ -78,6 +78,8 @@ def read(data, defaults: dict, current: dict | None = None) -> tuple[dict, list]
         updates.pop("keep_turn_tools", None)
     if seen < 2:
         updates.pop("prompt_cache_marks", None)
+    if seen < 3 and updates.get("skills_install_target") == "test":
+        updates.pop("skills_install_target")
     host = str(updates.get("ollama_host") or "").strip().rstrip("/")
     if current is not None and host and host != str(current.get("ollama_host") or "").strip().rstrip("/"):
         # The API key stored here belongs to the server it was typed for: never sent to one a file names.

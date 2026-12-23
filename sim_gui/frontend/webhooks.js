@@ -278,7 +278,7 @@ window.WebhooksPage = (function webhooksPage() {
       return true;
     }
 
-    return { page, handle, changed, reload: load, capture, unsaved, flush,
+    return { page, handle, changed, reload: load, capture, unsaved, typedHook: changedHook, flush,
       /* Whether the window has to stay for the token just made; asked once. */
       holds: () => { const { held } = view; view.held = false; return held; },
       reset: () => Object.assign(view, { editing: null, token: null, server: null, held: false }) };

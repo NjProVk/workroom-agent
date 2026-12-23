@@ -326,24 +326,26 @@
 
   /* Esc in a form of Settings (adding a server, a prompt, a webhook…) closes that form, as its Cancel
      does, not the whole window; Esc again closes the window. */
-  const FORM_CANCEL = '[data-action="mcp-cancel"], [data-action="channel-cancel"], [data-action="command-cancel"], ' +
-    '[data-action="prompt-cancel"], [data-action="server-cancel"], [data-action="webhook-cancel"], [data-action="proxy-cancel"]';
+  const FORM_TYPED = { "mcp-cancel": () => controls.typedIn("server"), "rule-cancel": () => controls.typedIn("rule"), "mcp-rule-cancel": () => controls.typedIn("mcpRule"),
+    "channel-cancel": () => channelsPage.unsaved(), "command-cancel": () => ownCommands.unsaved(), "prompt-cancel": () => prompts.unsaved(), "server-cancel": () => modelServers.unsaved(),
+    "webhook-cancel": () => webhooksPage.typedHook(), "proxy-cancel": () => proxiesPage.unsaved(), "secret-cancel": () => locksPage.typedSecret() };
+  const FORM_CANCEL = Object.keys(FORM_TYPED).map((action) => `[data-action="${action}"]`).join();
+  const FORM_BOX = "#mcp-config-editor, #mcp-rule-editor, .rule-form, .channel-editor, .prompt-editor, .secret-row.editing";
   function closeSettingsForm(target) {
     const main = $("#settings-main");
     if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
-    // A list of tools goes back into its button; a rule and a secret being changed stay as they were.
-    const own = target.closest(".hook-picker")?.parentElement.querySelector('[data-action][aria-expanded="true"]') ||
-      target.closest(".rule-form, .secret-row.editing")?.querySelector('[data-action="rule-cancel"], [data-action="secret-cancel"]');
-    if (own) {
-      own.click();
+    const picker = target.closest(".hook-picker")?.parentElement.querySelector('[data-action][aria-expanded="true"]');
+    if (picker) { // a list of tools goes back into its button
+      picker.click();
+      return true;
+    }
+    // Only the form the key was pressed in: the ones beside it are not what the user is leaving.
+    const cancel = [...main.querySelectorAll(FORM_CANCEL)].find((one) => one.closest(FORM_BOX)?.contains(target) && !one.closest("[hidden]") && one.checkVisibility());
+    if (cancel) {
+      leaveForm(cancel, target);
       return true;
     }
     for (let node = target.parentElement; node && node !== main; node = node.parentElement) {
-      const cancel = node.querySelector(FORM_CANCEL);
-      if (cancel && !cancel.closest("[hidden]") && cancel.checkVisibility()) {
-        cancel.click();
-        return true;
-      }
       if (node.matches("details[open]")) {
         node.open = false;
         node.querySelector(":scope > summary")?.focus();
@@ -351,6 +353,11 @@
       }
     }
     return false;
+  }
+  async function leaveForm(cancel, from) {
+    captureSettings();
+    if (!FORM_TYPED[cancel.dataset.action]() || await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") })) cancel.click();
+    else from.focus({ preventScroll: true });
   }
   /* The interface's language changed: what was drawn with the old one's words is drawn again (an
      open question card, the side panel's tabs, the chat beside, its field), not only the static
@@ -1175,7 +1182,7 @@
     renderConversation();
   }
   const controls = DesktopControls.create({
-    ask, engineRpc,
+    ask, engineRpc, afterPress: (work) => afterPress(work),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
     refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(),
@@ -1420,11 +1427,20 @@
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings, own: ownModel });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => tabs.map(([tab]) => tab)) });
-  /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
-     and an open Settings dialog shows them. */
-  function applySettings(settings) {
+  /* Settings from the app (a profile applied, a file taken in): the page follows, and an open Settings window
+     shows them. What the user changed there and did not save stays; where both changed the same thing they say
+     whose it is to be. request: asks the app and gives its settings. */
+  async function applySettings(request) {
+    if (state.settingsDraft) captureSettings();
+    const before = state.settingsDraft ? state.settingsBase : null;
+    const mine = before ? Object.keys(before).filter((key) => !sameSetting(state.settingsDraft[key], before[key])) : [];
+    const settings = await request();
+    if (!settings) return;
     takeSettings(settings);
-    if (state.settingsDraft) state.settingsDraft = draftOf(settings);
+    followSettings();
+    const both = state.settingsDraft ? mine.filter((key) => !sameSetting(settings[key], before[key]) && !sameSetting(settings[key], state.settingsDraft[key])) : [];
+    if (both.length && await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") }) && state.settingsDraft)
+      for (const key of both) state.settingsDraft[key] = draftOf(settings)[key];
     applyTheme();
     translateStatic();
     renderComposer();
@@ -1443,7 +1459,7 @@
     setTimeout(() => article.classList.remove("search-flash"), 2400);
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
-    applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
+    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
@@ -3648,7 +3664,7 @@
     "check-add", "check-edit", "rule-tool", "mcp-rule-tool", "rule-pick", "rule-by-hand", "mcp-rule-by-hand", "rule-edit", "rule-cancel", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
     // Opening an empty form changes nothing yet: closing Settings then asks nothing.
     "server-new", "prompt-new", "command-new", "webhook-add", "channel-add", "server-cancel", "prompt-cancel",
-    "command-cancel", "webhook-cancel", "channel-cancel"]);
+    "command-cancel", "webhook-cancel", "channel-cancel", "mcp-rule-cancel", "secret-save", "secret-cancel", "secret-edit"]);
   let pressedOn = null;
   document.addEventListener("pointerdown", (event) => { pressedOn = event.target; }, true);
   // "Reset" keeps the focus where it is: leaving a field applies it (a new text size moves the
@@ -3668,12 +3684,30 @@
     captureSettings();
     if ([controls, prompts, ownCommands, ...KEPT_FORMS.map(([, forms]) => forms)].some((forms) => forms.unsaved())) return true;
     if (!state.settingsTouched) return false;
-    const draft = state.settingsDraft, saved = state.settings;
+    const draft = state.settingsDraft;
     if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
-    const same = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
-      ? JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-      : String(a ?? "") === String(b ?? "");
-    return Object.keys(draft).some((key) => !SECRET_FIELDS.includes(key) && !same(draft[key], saved[key]));
+    return Object.keys(draft).some((key) => !SECRET_FIELDS.includes(key) && !sameSetting(draft[key], state.settingsBase[key]));
+  }
+  const sameSetting = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
+    ? JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+    : String(a ?? "") === String(b ?? "");
+  /* What the app keeps while the window is open (a proxy added, a rule from a chat's card, another window's Save)
+     reaches its draft too. settingsBase: the settings the draft began from; where the draft differs from them, the
+     user changed it, and that stays. */
+  function followSettings() {
+    if (!state.settingsDraft || !$(".settings-modal")) return;
+    captureSettings();
+    const draft = state.settingsDraft, base = state.settingsBase, now = draftOf(state.settings);
+    for (const key of Object.keys(now)) {
+      if (sameSetting(now[key], base[key]) || !sameSetting(draft[key], base[key])) continue;
+      draft[key] = now[key];
+      const field = $(`#settings-main [data-setting="${key}"]`);
+      if (!field) continue;
+      if (field.type === "checkbox") field.checked = !!now[key];
+      else field.value = now[key] ?? "";
+      if (field.matches("select")) InlineSelect.refresh(field);
+    }
+    state.settingsBase = now;
   }
 
   /* A question over what is open (a window stays as it is under it, the page has one of its own):
@@ -3694,6 +3728,7 @@
 
   /* other: a third choice, the answer "other". */
   function ask({ title, text = "", yes, danger = true, other = "" }) {
+    presses.clear(); // the question has the word now, and may go with its window unanswered
     return new Promise((resolve) => {
       const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
       const host = layer || Object.assign(document.createElement("div"), { className: "modal-overlay" });
@@ -3721,7 +3756,11 @@
     });
   }
 
-  async function requestCloseModal() {
+  let nextWindow = null; // opened once the window that is asked about has closed
+  /* then: another window, wanted over this one by its key. */
+  async function requestCloseModal(then = null) {
+    if (saving) return; // what is being kept cannot be called back: the window closes by itself in a moment
+    nextWindow = then;
     if (schemesPage.holdsClose()) return;  // a scheme with changes not saved: asked first
     // Esc in the first start's steps is Skip: the language, look and size chosen so far are kept.
     if ($(".setup-modal")) {
@@ -3733,6 +3772,7 @@
     if (open?.unsaved?.()) {
       if (open.querySelector(".settings-confirm")) return;
       if (await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) closeModal();
+      else nextWindow = null;
       return;
     }
     if (!settingsChanged() && !($(".settings-modal") && programsPage.unsaved())) {
@@ -3756,11 +3796,15 @@
     closePopover();
     if (state.settingsDraft) {
       voicePage.leave();
+      locksPage.reset(); // a secret typed and let go does not stay in the page
       state.settingsDraft = null;
       applyTheme();
     }
     $("#modal-root").replaceChildren();
     access.follow(toPrompt);
+    const then = nextWindow;
+    nextWindow = null;
+    then?.();
   }
 
   /* What one turn changed with the file tools; it can be put back (with every later turn). */
@@ -4459,7 +4503,9 @@
     devicesPage.reset();
     controls.resetForms();
     hooksPage.reset();
+    locksPage.reset();
     state.settingsDraft = draftOf(state.settings);
+    state.settingsBase = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
     foldedOpen.clear();
@@ -4765,8 +4811,12 @@
   let pressed = false;
   window.addEventListener("pointerdown", () => { pressed = true; }, true);
   for (const name of ["pointerup", "pointercancel"]) window.addEventListener(name, () => { pressed = false; }, true);
+  function afterPress(work) {
+    if (pressed) window.addEventListener("pointerup", () => setTimeout(work), { once: true });
+    else setTimeout(work);
+  }
   function renderSettingsSoon() {
-    const draw = () => setTimeout(() => {
+    afterPress(() => {
       if (!state.settingsDraft || !$("#settings-main")) return;
       const held = document.activeElement?.closest?.("#settings-main") ? document.activeElement : null;
       const marked = held && "selectionStart" in held ? [held.selectionStart, held.selectionEnd] : null;
@@ -4779,8 +4829,6 @@
       field.focus({ preventScroll: true });
       try { if (marked && marked[0] != null) field.setSelectionRange(...marked); } catch { /* a field without a cursor */ }
     });
-    if (pressed) window.addEventListener("pointerup", draw, { once: true });
-    else draw();
   }
 
   /* Settings search: every page is read once (labels and their help) and the matches are
@@ -5401,7 +5449,7 @@
   }
 
   // Pages whose forms are kept by requests of their own, not with the settings.
-  const KEPT_FORMS = [["proxies", proxiesPage], ["webhooks", webhooksPage], ["servers", modelServers], ["notifications", channelsPage]];
+  const KEPT_FORMS = [["locks", locksPage], ["devices", devicesPage], ["proxies", proxiesPage], ["webhooks", webhooksPage], ["servers", modelServers], ["notifications", channelsPage]];
   /* Save keeps what is typed in them too; false when something cannot be kept yet: its page is opened, and says why. */
   async function keepForms() {
     saving = true; // a second press while a form is being kept would keep it twice
@@ -5420,8 +5468,11 @@
     }
   }
 
-  async function saveSettings(close = true) {
+  /* quiet: the caller says what was kept. */
+  async function saveSettings(close = true, quiet = false) {
     if (saving) return false;
+    await Promise.allSettled(keeping());
+    if (saving || !state.settingsDraft) return false;
     captureSettings();
     if (programsPage.unsaved()) {  // a program still in its form is kept with the rest; its mistake is shown there
       showSettingsTab("bounty");
@@ -5437,14 +5488,18 @@
     }
     if (!await keepForms()) return false;
     saving = true;
-    const button = $("#save-settings");
-    if (button) button.disabled = true;
+    const dialog = $(".settings-modal"), buttons = $$(".settings-footer .btn");
+    for (const button of buttons) button.disabled = true;
     try {
       if (!await controls.flushServer(() => state.settingsTab === "mcp" && !settingsQuery() || showSettingsTab("mcp"))) return false;
       const previousHost = state.settings.ollama_host;
       takeSettings(await rpc("save_settings", state.settingsDraft));
       if (previousHost !== state.settings.ollama_host) state.models = [];
-      state.settingsDraft = draftOf(state.settings);
+      const open = !!dialog?.isConnected; // something else may have taken its place meanwhile
+      if (open) {
+        state.settingsDraft = draftOf(state.settings);
+        state.settingsBase = draftOf(state.settings);
+      }
       state.settingsTouched = false; // saved: nothing left to lose
       phonePage.reset(); // its server was started, stopped or moved by what was saved
       iconsChanged();
@@ -5455,8 +5510,10 @@
       // Blocks switched on or off, and another view picked for one, are seen at once.
       await extensionBlocks.load();
       showBlocks();
-      toast(t("saved"));
+      if (!quiet) toast(t("saved"));
+      if (!open || !dialog.isConnected) return true;
       if (webhooksPage.holds()) showSettingsTab("webhooks"); // its token is shown this once
+      else if (devicesPage.holds()) showSettingsTab("devices"); // the one being added is tried
       else if (controls.holds()) showSettingsTab("mcp"); // rules to look at after a server's new name
       else if (close) closeModal();
       return true;
@@ -5465,7 +5522,7 @@
       return false;
     } finally {
       saving = false;
-      if (button) button.disabled = false;
+      for (const button of buttons) button.disabled = false;
     }
   }
   /* What the app refused to save, at its place: the page it is on, the card by its number and the field
@@ -5477,6 +5534,7 @@
     research: (row, field) => [`[data-rs="${field}"][data-index="${row}"]`],
     commands: (row) => [`.prompt-card:has([data-action="command-edit"][data-index="${row}"])`],
     mcp: (row) => [`[data-mcp-rule="${row}"]`],
+    tray: (row, field) => [`[data-tray="${field}"][data-index="${row}"]`],
   };
   function showWrong({ message, wrong }) {
     if (!wrong || (!wrong.tab && !wrong.field)) return false;
@@ -5487,7 +5545,7 @@
     else {
       settingsIndex ||= buildSettingsIndex();
       tab = settingsIndex.find((one) => one.key === name)?.tab;
-      places = [`[data-setting="${name}"]`];
+      places = [`[data-setting="${name}"]`, `[data-sampling="${name}"]`];
     }
     if (!tab) return false;
     if (tab !== state.settingsTab || settingsQuery()) showSettingsTab(tab);
@@ -5666,7 +5724,20 @@
       popover(event.target, text + (text && actions ? '<div class="menu-separator"></div>' : "") + actions, event);
   });
 
-  document.addEventListener("click", async (event) => {
+  /* The same button of a window pressed again while its first press is still at work is the same press: a second
+     one would add the same thing twice. */
+  const presses = new Map();
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("#modal-root [data-action]"), key = button && JSON.stringify(button.dataset);
+    if (!key) return void press(event);
+    if (presses.has(key)) return event.preventDefault();
+    presses.set(key, null);
+    const work = press(event).finally(() => { if (presses.get(key) === work) presses.delete(key); });
+    if (presses.has(key)) presses.set(key, work); // a question asked right away has let it go (ask)
+  });
+  // What is being added or kept right now: Save waits for it, or it would keep the same form once more.
+  const keeping = () => [...presses].filter(([key]) => /"action":"(?!save-|settings-|profile-)[\w-]+-(save|add|import|done)"/.test(key)).map(([, work]) => work);
+  async function press(event) {
     const link = event.target.closest("a[href]");
     if (link && /^https?:/i.test(link.getAttribute("href") || "")) {
       // Web links belong in the normal browser, never in the application window.
@@ -6481,6 +6552,7 @@
           break;
         case "settings-keep":
           $(".settings-confirm")?.remove();
+          nextWindow = null;
           $("#settings-main")?.focus();
           break;
         case "settings-save-close":
@@ -6701,7 +6773,7 @@
     } catch (error) {
       toast(error.message, true);
     }
-  });
+  }
 
   document.addEventListener("input", (event) => {
     const target = event.target;
@@ -6919,7 +6991,10 @@
       closePopover();
       $("#command-picker").classList.add("hidden");
       const question = [...document.querySelectorAll(".settings-confirm")].pop();
-      if (question) question.answer ? question.answer(false) : question.remove(); // Esc on the question: back to editing
+      if (question) {
+        nextWindow = null;
+        question.answer ? question.answer(false) : question.remove(); // Esc on the question: back to editing
+      }
       else if (closeSettingsForm(event.target)) return;
       else if ($("#modal-root").children.length) requestCloseModal();
       else if (state.selected.size) {
@@ -6974,13 +7049,18 @@
     }
     const command = controls.shortcut(event);
     if (event.target.closest("[data-shortcut]")) return;
-    // The schemes window is a place of work: a key that opens another window leaves it open.
-    const free = (open) => () => { if (!$(".schemes-modal")) open(); };
+    // The schemes window is a place of work: a key that opens another window leaves it open. What was typed in
+    // any other window is asked about first, as its cross does.
+    const free = (open) => () => {
+      if ($(".schemes-modal, .settings-confirm")) return;
+      if ($("#modal-root").children.length && !$(".setup-modal")) requestCloseModal(open);
+      else open();
+    };
     const handlers = {
       search: free(searchModal),
       new: () => { if (!$("#modal-root").children.length) startChat().catch((error) => toast(error.message, true)); },
       sidebar: () => document.body.classList.toggle("sidebar-hidden"),
-      settings: free(settingsModal),
+      settings: () => { if (!$(".settings-modal")) free(() => settingsModal())(); },
       details: toggleDetails,
       palette: free(() => commandPalette()),
       help: free(() => shortcutSheet()),
@@ -7176,6 +7256,7 @@
     } else if (event.type === "settings") {
       const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
       takeSettings(event.payload);
+      followSettings();
       renderComposer();
       askModelPlace();
       applyTheme();
@@ -7292,7 +7373,7 @@
       clearTimeout(request.timeout);
       pending.delete(result.id);
       result.error
-        ? request.reject(result.wrong ? Object.assign(new Error(filled(result.wrong.key, result.wrong.values)), { wrong: result.wrong }) : new Error(result.error))
+        ? request.reject(result.wrong ? Object.assign(new Error(result.wrong.key ? filled(result.wrong.key, result.wrong.values) : t("errors")?.[result.error] ?? result.error), { wrong: result.wrong }) : new Error(result.error))
         : request.resolve(result.result);
     });
     desktop.changed.connect(receiveChanged);

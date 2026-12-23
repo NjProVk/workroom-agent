@@ -192,8 +192,10 @@ window.ProjectLibrary = (function projectLibrary() {
         if (result.docs) view.data = result;
         if (result.skipped && result.skipped.length) toast(result.skipped.slice(0, 3).join("\n"), true);
         draw();
+        return true;
       } catch (error) {
         toast(error.message, true);
+        return false;
       }
     }
 
@@ -278,8 +280,7 @@ window.ProjectLibrary = (function projectLibrary() {
             $("#library-url").focus();
             break;
           }
-          await act({ action: "add_url", url, refresh: "" });
-          if ($("#library-url")) $("#library-url").value = "";
+          if (await act({ action: "add_url", url, refresh: "" }) && $("#library-url")) $("#library-url").value = "";
           break;
         }
         case "library-remove":
