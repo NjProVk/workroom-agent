@@ -179,7 +179,7 @@ class TurnTimeline:
         if wait:
             now, code = time.time(), CODE.search(str(notice.get("detail") or ""))
             label = code.group(1) if code else "429" if notice.get("key") == "modelRetryLimit" else ""
-            self.add({"lane": self.lane(agent), "kind": "retry", "start": now, "end": now + float(wait), "label": label})
+            self.add({"lane": self.lane(agent), "kind": "retry", "start": now, "end": now + float(wait), "label": label, "pause": True})
 
     def waiting(self, kind, start, end, label=""):
         """The user was waited for: an approval card or a question."""

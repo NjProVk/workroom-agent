@@ -19,7 +19,7 @@
     more: false, open: false };
   let parts = null, model = null, drawn = null, pointer = null;
 
-  const { text, format, number, short, length, moment, clock, day, shares, causeOf, unnamed, along, arrow } = Timeline;
+  const { text, format, number, short, length, moment, clock, day, shares, causeOf, refusals, unnamed, along, arrow } = Timeline;
   const percent = (value) => (value < 1 ? "<" : "") + format("NumberFormat", { style: "percent" }, Math.max(1, value) / 100);
 
   function h(tag, attributes, ...children) {
@@ -381,7 +381,7 @@
     } else if (top === "you") more = text("more_you", { time: length(whole - sums.you) });
     else if (top === "read") more = lanes[0].known ? text("more_read", { fresh: short(lanes[0].fresh) }) : "";
     else if (top === "server") {
-      const tries = of("server").filter((span) => span.kind === "retry").length;
+      const tries = refusals(of("server").filter((span) => span.kind === "retry"));
       if (tries) more = text("more_server", { count: number(tries) });
     } else more = text("more_calls", { count: number(lanes[0].calls) });
     return [first, more];
@@ -713,19 +713,18 @@
     parts.cache.hidden = !calls;
     if (!calls) return;
     put(parts.cache, [Workroom.language, model.turn.id, kept, fresh, calls, lost.length, view.step], () => {
-      const share = (100 * kept) / Math.max(1, kept + fresh), exact = share > 99 && share < 100 ? 99 : Math.round(share);
       const head = [h("h2", {}, text("cacheTitle"))];
       if (!known.length) return [...head, h("p", { class: "note" }, text("cacheNone")), h("p", { class: "note" }, text("calls", { count: number(calls) }))];
       return [...head,
         h("p", { class: "verdict" }, h("i", { class: "sign " + (bad.length ? "cold" : "good"), "aria-hidden": "true" }, bad.length ? "↻" : "✓"), h("b", {}, bad.length ? text("cacheLost", { count: number(bad.length) }) : text(model.lost ? "cacheKeptRecorded" : "cacheKept"))),
         h("div", { class: "cache-bar", "aria-hidden": "true" }, h("i", { class: "kept", style: `flex-grow:${kept}` }), h("i", { class: "r-read", style: `flex-grow:${fresh}` })),
-        h("p", { class: "cache-line" }, h("span", {}, text("cacheKeptPart", { share: percent(exact), count: short(kept) })), h("span", {}, dot("read"), text("cacheFresh", { count: short(fresh) }))),
+        h("p", { class: "cache-line" }, h("span", {}, text("cacheKeptPart", { share: Timeline.kept(kept, fresh), count: short(kept) })), h("span", {}, dot("read"), text("cacheFresh", { count: short(fresh) }))),
         lost.length ? h("ol", {}, lost.slice(0, 4).map((span) => h("li", {}, h("button", { type: "button", class: "row lost", "data-key": "lost" + keyOf(span), "aria-current": keyOf(span) === view.step ? "true" : null, onclick: () => show(span) },
           h("span", { class: "row-at" }, moment(span.start)), h("span", { class: "row-name" }, h("b", {}, causeOf(span)), mainLane(span) ? null : h("small", { dir: "auto", title: model.names[span.lane] }, model.names[span.lane])),
           h("strong", {}, text("tokens", { count: short(span.again || span.fresh) })))))) : null,
         lanes.length > 1 ? h("table", {}, h("thead", {}, h("tr", {}, ["agent", "callsHead", "keptHead", "freshHead"].map((key) => h("th", { scope: "col" }, text(key))))),
           h("tbody", {}, lanes.map((lane) => h("tr", {}, h("th", { scope: "row", dir: "auto" }, lane.name), h("td", {}, number(lane.calls)),
-            h("td", {}, lane.known ? percent(Math.floor((100 * lane.cached) / Math.max(1, lane.cached + lane.fresh))) : "—"), h("td", {}, lane.known ? short(lane.fresh) : "—")))))
+            h("td", {}, lane.known ? Timeline.kept(lane.cached, lane.fresh) : "—"), h("td", {}, lane.known ? short(lane.fresh) : "—")))))
           : h("p", { class: "note" }, text("calls", { count: number(calls) }))];
     });
   }

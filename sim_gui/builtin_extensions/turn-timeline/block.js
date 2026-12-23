@@ -114,6 +114,13 @@ const Timeline = (() => {
     const key = "cause_" + (span.cause || (span.cause === "" ? "evicted" : "other")), found = text(key);
     return found === key ? text("cause_other") : found;
   }
+  /* How many times the server refused: a refusal and the pause after it are two spans of one try. */
+  const refusals = (spans) => spans.filter((span) => !span.pause).length || spans.length;
+  /* How much of what was asked came from the cache. Nearly all is not all: 99.6 % stays under a hundred while anything was read anew. */
+  function kept(cached, fresh) {
+    const part = (100 * cached) / Math.max(1, cached + fresh);
+    return (fresh && part > 99 ? number(Math.floor(part * 10) / 10, 1) : number(Math.round(part))) + "%";
+  }
   const unnamed = (lane) => text("agentUnnamed", { id: lane.replace(/^agent:/, "").slice(0, 6) });
 
   // The page --------------------------------------------------------------------------------------
@@ -157,5 +164,5 @@ const Timeline = (() => {
     return soon;
   }
 
-  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, unnamed, along, arrow, follow };
+  return { text, capital, format, number, short, length, moment, mark, clock, day, shares, signature, record, causeOf, refusals, kept, unnamed, along, arrow, follow };
 })();

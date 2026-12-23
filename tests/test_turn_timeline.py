@@ -83,6 +83,23 @@ def test_a_refused_request_is_told_with_its_answer(model, sync):  # noqa: F811
     assert span["kind"] == "retry" and span["label"] == "429" and span["end"] - span["start"] > PAUSE * 0.8
 
 
+def test_a_request_the_server_refused_is_not_the_last_it_has_read(model):  # noqa: F811
+    """Asked again after a refusal, the same request looked like one with nothing changed: a chat's first words had "the
+    server lost its cache" for a reason, and a changed system prompt went unnamed."""
+    model_gate.CACHE_SEEN.clear()
+    for status in (429, 429, 200):
+        model.status = status
+        ask(model, httpx2)
+    assert [(call.get("refused"), call["cause"]) for call in model.calls] == [(429, "first"), (429, "first"), (None, "first")]
+    body = {"model": "m", "messages": [{"role": "system", "content": "One."}, {"role": "user", "content": "Hi"}]}
+    model_gate.CACHE_SEEN.clear()
+    model_gate.cache_facts(body)
+    changed = {**body, "messages": [{"role": "system", "content": "Two."}, *body["messages"][1:]]}
+    assert model_gate.cache_facts(changed)["cause"] == "system"
+    model_gate.refused_unread()
+    assert model_gate.cache_facts(changed)["cause"] == "system"
+
+
 def test_a_server_that_is_not_there_is_a_refusal_too(model):  # noqa: F811
     model.shutdown()
     model.server_close()
@@ -117,6 +134,7 @@ def test_the_pause_before_asking_again_is_named_and_ends_with_the_turn():
     made.retry(retry_notice({"reason": "rate_limit", "long": True, "until": "13:00"}))  # no pause: the turn ends here
     first, second, third = shown(made, sent)
     assert (first["lane"], first["kind"], first["label"], round(first["end"] - first["start"])) == ("model", "retry", "429", 20)
+    assert first["pause"] is True  # the refusal before it is a span of its own: the two are one try
     assert (second["lane"], second["label"], round(second["end"] - second["start"])) == ("agent:a1", "503", 5) and third["label"] == ""
     made.end()  # stopped by the user in the middle of the pause
     assert all(span["end"] <= sent[-1]["ended"] for span in sent[-1]["spans"])

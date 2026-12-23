@@ -337,6 +337,7 @@ def refusal(response):
 # What each agent's last request looked like, to say what made the server read anew: a request
 # that keeps everything before its new part finds that part in the server's cache.
 CACHE_SEEN = {}
+CACHE_BEFORE = {}  # and the one before it, for a last one the server refused
 
 
 def fingerprint(value):
@@ -384,7 +385,7 @@ def cache_facts(body):
                      for row in rest]}
     key = agent_key() or "main"
     before = CACHE_SEEN.get(key)
-    CACHE_SEEN[key] = now
+    CACHE_SEEN[key], CACHE_BEFORE[key] = now, before
     if before is None:
         return {"cause": "first", "kept": 0}
     for name in ("model", "tools", "system", "slot"):
@@ -404,6 +405,16 @@ def cache_facts(body):
     if now["plain"][:len(old)] == before["plain"]:
         return {"cause": "reasoning", "kept": kept}
     return {"cause": "history", "kept": kept}
+
+
+def refused_unread():
+    """The server refused this agent's last request without reading it: what it may hold is the one before."""
+    key = agent_key() or "main"
+    before = CACHE_BEFORE.pop(key, None)
+    if before is None:
+        CACHE_SEEN.pop(key, None)
+    else:
+        CACHE_SEEN[key] = before
 
 
 def cache_cause(body):
@@ -992,6 +1003,8 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
     def unanswered(meta, status=None):
         """A request without an answer on the turn's timeline: refused (0: the server is not there), or, with no status,
         stopped by the user while the server was still reading it."""
+        if status is not None and "cause" in meta:
+            refused_unread()
         TIMELINE.report({**meta, **({} if status is None else {"refused": status}), "end": time.time()})
 
     facts = call_facts

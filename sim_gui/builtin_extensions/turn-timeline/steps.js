@@ -15,7 +15,7 @@
   const REASON = { model: "model", prompt: "read", think: "think", write: "write", queue: "server", slot: "server", retry: "server", tool: "tool", run: "agents", you: "you" };
 
   const view = { turns: [], picked: null, scopes: [], order: "time", list: false, hot: null, tip: null, drag: null };
-  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, unnamed, along, arrow } = Timeline;
+  const { text: t, capital, number, short, length, moment, mark, clock, day, shares, causeOf, refusals, unnamed, along, arrow } = Timeline;
   const label = (kind) => t(LABEL[kind] || kind);
   const cached = new Map();
   let root = null, tipBox = null, screen = null;
@@ -245,8 +245,8 @@
       return { name: label(span.kind), note: row.by || (span.again ? t("againNote", { fresh: short(span.again) }) : span.stopped ? t("stopped") : read ? t("cacheFresh", { count: short(span.fresh) }) : ""), warn: Boolean(span.again), kind: span.kind };
     }
     if (one.kind === "retry") {
-      const codes = [...new Set(one.parts.map((part) => part.label).filter(Boolean))].join(", ");
-      return { name: codes ? t("retryCode", { code: codes }) : t("retry"), note: one.parts.length > 1 ? t("tries", { count: number(one.parts.length) }) : row.by, kind: "retry" };
+      const tries = refusals(one.parts), codes = [...new Set(one.parts.map((part) => part.label).filter(Boolean))].join(", ");
+      return { name: codes ? t("retryCode", { code: codes }) : t("retry"), note: tries > 1 ? t("tries", { count: number(tries) }) : row.by, kind: "retry" };
     }
     if (one.kind === "you") return { name: t(span.kind), note: one.name || "", kind: "you" };
     if (one.kind === "run") return { name: one.name || unnamed(one.lane), note: one.failed ? t("failed") : one.name ? t("runNote") : "", warn: one.failed, kind: "run" };
@@ -424,13 +424,10 @@
     const { record, told, turn } = screen, info = cacheOf(record, told);
     if (!info.asked) return null;
     if (!info.told) return h("section", { class: "tl-cache" }, h("h2", {}, t("cacheTitle")), h("p", {}, t("cacheNone")));
-    const part = (100 * info.cached) / Math.max(1, info.cached + info.fresh);
-    // Nearly all is not all: 99.6 % stays under a hundred while anything was read anew.
-    const shown = info.fresh && part > 99 ? number(Math.floor(part * 10) / 10, 1) : number(Math.round(part));
     const most = Math.max(...info.calls.map((span) => span.fresh || 0), 1), kept = record.lost && !told.lane ? "cacheKeptRecorded" : "cacheKept";
     return h("section", { class: "tl-cache" },
       h("h2", {}, t("cacheTitle")),
-      h("p", { class: "tl-facts" }, h("b", {}, t("cacheKeptPart", { share: shown + "%", count: short(info.cached) })), h("span", {}, capital(t("cacheFresh", { count: short(info.fresh) }))), h("span", {}, t("calls", { count: number(info.asked) }))),
+      h("p", { class: "tl-facts" }, h("b", {}, t("cacheKeptPart", { share: Timeline.kept(info.cached, info.fresh), count: short(info.cached) })), h("span", {}, capital(t("cacheFresh", { count: short(info.fresh) }))), h("span", {}, t("calls", { count: number(info.asked) }))),
       h("p", { class: info.lost.length ? "warn" : "" }, info.lost.length ? t("cacheLost", { count: number(info.lost.length) }) : t(kept)),
       info.lost.length > 0 && h("ul", {}, info.lost.slice(0, 5).map((span) => h("li", { class: "tl-facts" }, h("b", {}, moment(span.a - turn.started)), h("span", {}, causeOf(span)), h("span", {}, t("tokens", { count: short(span.again) }) + ", " + length(span.b - span.a))))),
       info.calls.length > 3 && most > 2000 && h("div", { class: "tl-reads" }, h("span", {}, t("reads", { most: short(most) })),

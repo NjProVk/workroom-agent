@@ -95,11 +95,11 @@ def test_a_long_wait_and_a_refusal_are_named(page):  # noqa: F811
     frame = shown(page, START + """ const t = now - 9000, s = (lane, kind, a, b, label = '') => ({ lane, kind, start: t + a, end: t + b, label });
       const waits = { id: 'waits', started: t, ended: t + 6060, title: 'Release it', spans: [s('model', 'prompt', 0, 4), s('model', 'write', 4, 20), s('tools', 'tool', 20, 6030, 'run_command'),
         s('you', 'approval', 20, 6020, 'run_command'), s('model', 'prompt', 6030, 6035), s('model', 'write', 6035, 6060)] };
-      const refused = { id: 'refused', started: t + 7000, ended: t + 7060, title: 'Update it', spans: [s('model', 'retry', 7000, 7000.5, '429'), s('model', 'retry', 7000.6, 7005, '429'), s('model', 'retry', 7005, 7005.4, '429'),
-        s('model', 'retry', 7005.5, 7045, '429'), s('model', 'prompt', 7045, 7050), s('model', 'write', 7050, 7060)] }; RETURN [waits, refused]""")
+      const refused = { id: 'refused', started: t + 7000, ended: t + 7060, title: 'Update it', spans: [s('model', 'retry', 7000, 7000.5, '429'), { ...s('model', 'retry', 7000.6, 7005, '429'), pause: true }, s('model', 'retry', 7005, 7005.4, '429'),
+        { ...s('model', 'retry', 7005.5, 7045, '429'), pause: true }, s('model', 'prompt', 7045, 7050), s('model', 'write', 7050, 7060)] }; RETURN [waits, refused]""")
     expect(frame.locator('.tl-verdict p')).to_contain_text('Дольше всего ждали сервер: 45 с (75%).')
     expect(frame.locator('.tl-list .tl-row').first).to_contain_text('Сервер отказал (429), пауза')
-    expect(frame.locator('.tl-list .tl-row').first).to_contain_text('попыток: 4')
+    expect(frame.locator('.tl-list .tl-row').first).to_contain_text('попыток: 2')  # a refusal and the pause after it are one try
     frame.locator('.tl-turn', has_text='Release it').click()
     expect(frame.locator('.tl-verdict p')).to_contain_text('Дольше всего агент ждал тебя: 1 ч 40 мин (99%).')
     expect(frame.locator('.tl-verdict p')).to_contain_text('Без этого ход занял бы 1 мин.')
