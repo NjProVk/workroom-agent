@@ -15,7 +15,7 @@ from sim_gui.secret_desk import SecretDesk
 from sim_gui.services import proxies
 from sim_gui.services.app_requests import LISTENERS
 from sim_gui.services.lock_prints import ProjectPrints
-from sim_gui.services.locks import NT, LockList, clean_choice, clean_rule, compiled, covered, line_for, project_key, real
+from sim_gui.services.locks import NT, ChatLocks, LockList, clean_choice, clean_rule, compiled, covered, line_for, project_key, real
 from sim_gui.services.program_log import Journal
 from sim_gui.services.proxy_relay import ASKED, RELAY
 from sim_gui.services.store import apply_event
@@ -86,7 +86,7 @@ class HelpLocks:
             return ""
         if session.get("locks_read"):
             return desk.bridge.settings.text("lockedChatError")
-        return desk.bridge.settings.text("lockedProjectError") if desk.home_on(desk.list(desk.home(session))) else ""
+        return desk.bridge.settings.text("lockedProjectError") if desk.home_on(desk.chat(desk.home(session))) else ""
 
     def clean(self, session, profile, text) -> str:
         way = self.desk.exit
@@ -98,11 +98,11 @@ class HelpLocks:
 
 class LockDesk:
     def __init__(self, bridge):
-        self.bridge, self.lists, self.journals = bridge, {}, {}
+        self.bridge, self.lists, self.chats, self.journals = bridge, {}, {}, {}
         self.lock = threading.RLock()
         self.secret_desk = SecretDesk(bridge)
         self.exit = AppExit(self)
-        self.network = HomeDesk(lambda session: self.list(self.home(session)), self.write, proxies=lambda: self.values().get("proxies") or [])
+        self.network = HomeDesk(lambda session: self.chat(self.home(session)), self.write, proxies=lambda: self.values().get("proxies") or [])
         LISTENERS[:] = [self.app_sent]
 
     def values(self):
@@ -129,6 +129,15 @@ class LockDesk:
             if key not in self.lists:
                 self.lists[key] = LockList(self.bridge.settings.directory, project)
             return self.lists[key]
+
+    def chat(self, project) -> ChatLocks:
+        """What is closed to a chat of a project, by whichever project's list (services/locks.py): for asking only."""
+        key = project_key(project)
+        with self.lock:
+            if key not in self.chats:
+                self.chats[key] = ChatLocks(self.bridge.settings.directory, project)
+            self.chats[key].fresh()
+            return self.chats[key]
 
     def known(self) -> dict:
         """The lists of the projects of the chats at hand and of those with a list of their own."""
@@ -171,7 +180,7 @@ class LockDesk:
             return []
         if session is not None and session.get("locks_read") and not self.own(options):
             raise ValueError("lockedChat")
-        locks = self.list(self.home(session) or project)
+        locks = self.chat(self.home(session) or project)
         if self.home_on(locks) and not self.own(options):
             raise ValueError("lockedProject")
         names = [lock.name for lock in (locks.of(Path(project) / str(name)) for name in attached or ()) if lock is not None]
@@ -295,7 +304,7 @@ class LockDesk:
     # The whole project closed ---------------------------------------------------------------------------
     def closed(self, session) -> bool:
         place = self.home(session)
-        return bool(self.enabled() and place and Path(place).is_dir() and self.home_on(self.list(place)))
+        return bool(self.enabled() and place and Path(place).is_dir() and self.home_on(self.chat(place)))
 
     def quiet(self, session, what) -> bool:
         """Whether nothing about a chat may go out by the app itself: a channel, Telegram."""
@@ -347,7 +356,7 @@ class LockDesk:
 
     def check(self, project, args) -> dict:
         """What closes a path, whatever way it is written, and which file it leads to."""
-        locks, text = self.list(project), str(args.get("path") or "").strip()
+        locks, text = self.chat(project), str(args.get("path") or "").strip()
         if not text:
             return {}
         place = real(text, project)
@@ -383,7 +392,7 @@ class LockDesk:
         """The list of a folder with what is closed in it marked, for the page's file panel."""
         if not self.enabled():
             return entries
-        locks = self.list(project)
+        locks = self.chat(project)
         for entry in entries:
             lock = locks.of(Path(project) / entry["path"])
             if lock is not None:

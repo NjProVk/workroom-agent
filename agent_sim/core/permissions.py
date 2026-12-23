@@ -661,7 +661,7 @@ def _read_as_command(command: str, cwd) -> tuple[list[str], list[str]]:
 # Servers whose tools work on the user's other machines: a path there is no file of this computer. The host names them.
 ELSEWHERE: set[str] = set()
 # Tools of the app that take a folder or a script by one argument.
-_GIVEN = {"session_mcp": "script", "start_session": "folder"}
+_GIVEN = {"session_mcp": "script", "start_session": "folder", "finding_save": "evidence_file"}
 _PATH_KEY = re.compile(r"path|file|dir|folder|source|dest|cwd|root", re.I)
 _COMMAND_KEYS = {"command", "commands", "cmd", "script", "shell", "code", "exec", "input", "args", "argv", "arguments"}
 
