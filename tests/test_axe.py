@@ -99,9 +99,10 @@ def dress(page, theme):  # noqa: F811
 
 
 HELPERS = """() => { const s = window.__fixture.session;
-  const agent = (id, name, status) => ({ id, name, status, task: 'Look at the cart', stats: { model_calls: 3, ctx_tokens: 1200, ctx_limit: 32000 }, messages: [{ id: 'm' + id, role: 'assistant', complete: status !== 'running', blocks: [{ type: 'content', text: 'Looking at `cart.py`.' }] }] });
+  const agent = (id, name, status) => ({ id, name, status, task: 'Look at the cart', stats: { model_calls: 3, ctx_tokens: 1200, ctx_limit: 32000 }, messages: [{ id: 'm' + id, role: 'assistant', complete: status !== 'running', blocks: [{ type: 'content', text: 'Looking at `cart.py`, as [the plan](https://example.com) says.' }] }] });
   s.subagents = { a1: agent('a1', 'Scout', 'running'), a2: agent('a2', 'Reviewer', 'completed'), a3: agent('a3', 'Tester', 'error') };
   const other = { id: 'other', title: 'Another chat', project: 'F:/work/atlas', status: 'idle', created: s.created, updated: s.updated, options: {}, stats: {}, subagents: {}, messages: [{ id: 'x', role: 'user', text: 'Hello', attachments: [] }] };
+  s.messages.at(-1).blocks.push({ type: 'content', text: 'More in [the documentation](https://example.com/docs) of the project.' });
   window.__fixture.sessions.push(other);
   window.__fixture.send('session_summary', other);
   window.__fixture.emit(); }"""
@@ -167,7 +168,7 @@ def test_the_pages_of_settings(page, theme, seen):  # noqa: F811
     walk = Walk(page)
     page.locator('.sidebar [data-action="settings"]').click()
     for name in page.eval_on_selector_all('[data-action="settings-tab"]', "(nodes) => nodes.map((node) => node.dataset.tab)"):
-        page.locator(f'[data-action="settings-tab"][data-tab="{name}"]').click()
+        page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()
         walk.look(f"settings: {name}")
     seen.setdefault("settings", set()).update(walk.settle(theme))
 

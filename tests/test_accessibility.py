@@ -203,7 +203,7 @@ def test_small_targets_can_be_hit(page):  # noqa: F811
     left, top = panel.bounding_box()["x"], panel.bounding_box()["y"] + 300
     assert page.evaluate(at, [left + 7, top]) == "resize-handle" and page.evaluate(at, [grip.bounding_box()["x"] - 2, top]) != "resize-handle"
     page.locator('.sidebar [data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="accessibility"]').click()
     page.locator('[data-action="size-step"][data-key="font_size"]').last.click()
     assert size(page.locator('[data-action="setting-reset"]:visible').first)[1] >= 24 and size(page.locator("#settings-search"))[1] >= 24
 
@@ -325,7 +325,7 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     expect(page.locator("#settings-main h3")).to_have_text("Доступность")
-    tab_to(page, "#left-handed", most=6)
+    tab_to(page, "#left-handed", most=25)
     page.keyboard.press("Space")
     expect(page.locator("#left-handed")).to_be_checked()
     tab_to(page, '[data-action="save-settings"]', most=20)
@@ -337,8 +337,8 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
 def test_the_focus_is_seen_on_whatever_has_it(page):  # noqa: F811
     page.keyboard.press("Control+,")
     seen = "() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2; }"
-    for name, target in (("appearance", ".switch"), ("appearance", 'input[type="range"]'), ("mcp", "summary"), ("appearance", '[data-action="theme-keys"]')):
-        page.locator(f'[data-action="settings-tab"][data-tab="{name}"]').click()
+    for name, target in (("appearance", ".switch"), ("accessibility", 'input[type="range"]'), ("mcp", "summary"), ("appearance", '[data-action="theme-keys"]')):
+        page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()
         tab_to(page, target)
         assert page.evaluate(seen), target
 

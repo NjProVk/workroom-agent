@@ -35,6 +35,7 @@ from .services.browsers import BROWSERS, UNIX_BROWSERS, find_browser  # noqa: F4
 # Windows reads file types from the registry, where .svg may be missing or wrong: the logo must come
 # as an image whatever is installed.
 mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("font/woff2", ".woff2")
 RECONNECT_GRACE_MS = 4000
 # Linux: native Wayland when the session has it, and no KWallet or GNOME Keyring unlock prompt
 # for a profile that stores no passwords anyway.

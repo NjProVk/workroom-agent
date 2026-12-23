@@ -211,6 +211,9 @@ DEFAULTS = {
     # The sides of the window (Settings -> Accessibility), by the way the language is read: start is
     # where a line begins. The left-handed mode is all four on the other side.
     "sidebar_side": "start", "tab_close_side": "end", "split_side": "end", "menu_side": "end",
+    # How the page reads, looks and moves for whoever sees or reads less easily, and second keys under one
+    # hand (Settings -> Accessibility, frontend/access_page.js). Line spacing in per cent of the usual.
+    "line_spacing": 100, "reading_font": "", "high_contrast": False, "safe_colors": False, "less_motion": False, "one_hand_keys": "",
     # "View changes" opens the changes in a tab above the chat instead of the side panel.
     "changes_open_in_tab": False,
     # The agent may run any MCP tool in the background, as it does a console command.
@@ -709,6 +712,7 @@ class Settings:
             "turn_limit_default": {"continue", "stop", "answer"},
             "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
             **dict.fromkeys(("sidebar_side", "tab_close_side", "split_side", "menu_side"), {"start", "end"}),
+            "reading_font": {"", "hyperlegible", "dyslexic"}, "one_hand_keys": {"", "left", "right"},
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
             "script_guard": {"off", "mark", "fix"}, "script_guard_way": {"auto", "prefill", "message"},
             "secret_mask": {"off", "cloud", "all"}, "library_mode": {"words", "meaning", "both"},
@@ -718,7 +722,7 @@ class Settings:
         }.items():
             if candidate[key] not in choices:
                 raise ValueError(f"Invalid {key}")
-        for key, low, high in [("font_size", 10, 24), ("ui_scale", 70, 200), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
+        for key, low, high in [("font_size", 10, 24), ("ui_scale", 70, 200), ("line_spacing", 80, 200), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
                                 ("model_silence_timeout", 0, 3600), ("compact_trigger_percent", 50, 95),
                                 ("subagents_max_turns", 0, 1000000), ("subagents_timeout", 0, 604800),
                                 ("trash_days", 1, 365), ("backup_keep", 0, 90), ("ask_user_timeout", 0, 86400), ("unattended_approval_timeout", 0, 86400),

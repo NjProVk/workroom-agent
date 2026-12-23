@@ -114,10 +114,10 @@ window.Icons = (() => {
     version++;
   }
   /* The app's logo: the user's own (Settings -> Icons), or the built-in mark from brand/, moving
-     where asked unless the system asks for less motion. */
+     where asked unless animations are off (access_page.js). */
   function logo(cls = "", animated = false) {
     if (userLogo) return own(userLogo, cls);
-    const still = !animated || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = !animated || !!document.documentElement.dataset.motion || matchMedia("(prefers-reduced-motion: reduce)").matches;
     return `<img class="${cls} brand-logo" src="brand/${still ? "mark" : "mark-animated"}.svg" alt="" draggable="false">`;
   }
   function builtin(name, cls = "") {

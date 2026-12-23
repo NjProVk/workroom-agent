@@ -87,6 +87,7 @@ window.InlineSelect = (() => {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "inline-select-trigger";
+    if (select.id) trigger.dataset.select = select.id;  // the same one in a page drawn anew
     // Its name for a screen reader: the select's own, its field's label (without the mark that it was changed), else the app's word for it.
     const label = select.labels[0] || select.closest(".setting-field")?.querySelector("label");
     trigger.dataset.name = select.getAttribute("aria-label") || (label?.querySelector("[data-label]") || label)?.textContent.trim() || api.fallbackLabel;

@@ -26,7 +26,7 @@ def test_settings_find_a_setting_mark_changes_and_put_defaults_back(page):  # no
     expect(page.locator('[data-action="settings-tab"][data-tab="notifications"]')).to_have_class('active')
     expect(page.locator('.setting-flash')).to_contain_text('Разрешать действия из Telegram')
     # A setting that differs from its default says so and can be put back.
-    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="accessibility"]').click()
     mark = page.locator('.size-field', has=page.locator('#setting-font_size')).locator('.setting-changed')
     expect(mark).to_be_hidden()
     page.locator('#setting-font_size').fill('18')
@@ -34,6 +34,7 @@ def test_settings_find_a_setting_mark_changes_and_put_defaults_back(page):  # no
     expect(mark).to_contain_text('изменено')
     mark.locator('[data-action="setting-reset"]').click()
     expect(page.locator('#setting-font_size')).to_have_value('15')
+    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
     toggle = page.locator('.setting-toggle', has=page.locator('[data-setting="show_message_time"]'))
     expect(toggle.locator('.setting-changed')).to_be_hidden()
     toggle.locator('input').uncheck()
@@ -63,7 +64,8 @@ def test_a_windows_notification_shows_when_the_window_is_away(page):  # noqa: F8
     setting(page, desktop_notification_sound=True)
     page.evaluate("window.__fixture.send('attention', {kind:'approval', id:'fixture-session', title:'Сборка', detail:'Run a command'})")
     shown = page.evaluate("window.shown")
-    assert shown[1]["title"] == "Нужно разрешение: Сборка" and shown[1]["silent"] is False and shown[1]["requireInteraction"] is True
+    assert shown[1]["title"] == "Нужно разрешение: Сборка" and shown[1]["requireInteraction"] is True
+    assert shown[1]["silent"] is True  # the sound is the app's own (test_signals_page.py)
     # Switched off, or with the window in front: nothing.
     setting(page, desktop_notify_finished=False)
     page.evaluate("window.__fixture.send('attention', {kind:'finished', id:'fixture-session', title:'x'})")

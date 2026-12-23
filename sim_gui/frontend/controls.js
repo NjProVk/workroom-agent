@@ -1,7 +1,28 @@
 /* Dialogs and the settings pages that talk to Python. app.js owns the shell and transcript. */
 window.DesktopControls = (function desktopControls() {
   "use strict";
-  return { create(host) {
+  // What has a key, the key it comes with and its name.
+  const KEYS = {
+    new: ["Ctrl+N", "newSession"], search: ["Ctrl+K", "searchSessions"],
+    settings: ["Ctrl+Comma", "settings"], sidebar: ["Ctrl+B", "shortcutSidebar"],
+    details: ["Ctrl+Shift+E", "shortcutDetails"], stop: ["Ctrl+P", "shortcutStop"],
+    palette: ["Ctrl+Shift+P", "palette"], help: ["F1", "shortcutsSheet"],
+    send: ["Enter", "shortcutSend"],
+    // Settings -> Appearance, "Keys in the chat": between messages and the tabs above the chat.
+    "message-previous": ["Alt+ArrowUp", "shortcutMessagePrevious"], "message-next": ["Alt+ArrowDown", "shortcutMessageNext"],
+    "tab-next": ["Ctrl+Tab", "shortcutTabNext"], "tab-previous": ["Ctrl+Shift+Tab", "shortcutTabPrevious"],
+    // The chat's console, in a new chat too (Settings -> Console).
+    terminal: ["Ctrl+Backquote", "shortcutTerminal"],
+  };
+  /* Second keys under one hand (Settings -> Accessibility), for what that hand does not reach alone: with the left Alt, or
+     with the right Ctrl, as the right Alt writes letters in many layouts. Letters that lie in one place in QWERTY, QWERTZ
+     and AZERTY, and none that edits text. */
+  const HANDS = {
+    left: { new: "Alt+1", search: "Alt+2", palette: "Alt+3", settings: "Alt+4", send: "Alt+S", stop: "Alt+X", "message-previous": "Alt+T", "message-next": "Alt+G" },
+    right: { sidebar: "Ctrl+I", details: "Ctrl+O", terminal: "Ctrl+J", help: "Ctrl+L", "tab-previous": "Ctrl+PageUp", "tab-next": "Ctrl+PageDown",
+      "message-previous": "Ctrl+ArrowUp", "message-next": "Ctrl+ArrowDown" },
+  };
+  return { KEYS, HANDS, create(host) {
     const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask, engineRpc,
       toast, saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, closePopover,
       formatNumber, refreshDetails, updateSummary } = host;
@@ -157,17 +178,11 @@ window.DesktopControls = (function desktopControls() {
     }
 
     /* Shortcuts ----------------------------------------------------------------- */
-    const keys = {
-      new: ["Ctrl+N", "newSession"], search: ["Ctrl+K", "searchSessions"],
-      settings: ["Ctrl+Comma", "settings"], sidebar: ["Ctrl+B", "shortcutSidebar"],
-      details: ["Ctrl+Shift+E", "shortcutDetails"], stop: ["Ctrl+P", "shortcutStop"],
-      palette: ["Ctrl+Shift+P", "palette"], help: ["F1", "shortcutsSheet"],
-      send: ["Enter", "shortcutSend"],
-      // Settings -> Appearance, "Keys in the chat": between messages and the tabs above the chat.
-      "message-previous": ["Alt+ArrowUp", "shortcutMessagePrevious"], "message-next": ["Alt+ArrowDown", "shortcutMessageNext"],
-      "tab-next": ["Ctrl+Tab", "shortcutTabNext"], "tab-previous": ["Ctrl+Shift+Tab", "shortcutTabPrevious"],
-      // The chat's console, in a new chat too (Settings -> Console).
-      terminal: ["Ctrl+Backquote", "shortcutTerminal"],
+    const keys = KEYS;
+    // The key an action has for one hand; a key the user gave to something stays that.
+    const second = (action, { one_hand_keys, shortcuts } = state.settings) => {
+      const key = HANDS[one_hand_keys]?.[action];
+      return key && !Object.keys(keys).some((other) => (shortcuts?.[other] ?? keys[other][0]) === key) ? key : "";
     };
     // On a Mac, ⌘ does what Ctrl does elsewhere (⌘N, ⌘K, ⌘,), and the keys are shown as a Mac shows them.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -176,8 +191,9 @@ window.DesktopControls = (function desktopControls() {
     const keyName = (text) => keyText(String(text || "").replace(/Comma/g, ",").replace(/Backquote/g, "`").replace(/ArrowUp/g, "↑")
       .replace(/ArrowDown/g, "↓").replace(/ArrowLeft/g, "←").replace(/ArrowRight/g, "→"));
     const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
+    const shortcutsOf = (action) => [shortcutOf(action), keyName(second(action))].filter(Boolean).join(" / ");
     // For the sheet (F1): every key that can be changed, as it is now.
-    const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutOf(action), t(label)]);
+    const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutsOf(action), t(label)]);
     function shortcut(event) {
       if (event.isComposing || event.repeat) return null;
       const code = event.code?.replace(/^Key|^Digit/g, "") || event.key;
@@ -207,13 +223,17 @@ window.DesktopControls = (function desktopControls() {
         }
         return null;
       }
-      return Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) || null;
+      return Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
+        Object.keys(keys).find(action => second(action) === press) || null;
     }
     // Each key a field like every other setting's, its name found by the settings search.
-    function shortcutSettings() {
-      return `<p class="settings-description">${escape(t("shortcutsPageHelp"))}</p>` + Object.entries(keys).map(([action, [fallback, label]]) =>
-        `<div class="setting-field shortcut-field"><label for="shortcut-${action}"><span data-label>${escape(t(label))}</span></label>` +
-        `<input id="shortcut-${action}" readonly data-shortcut="${action}" value="${escape(keyName(state.settingsDraft.shortcuts[action] ?? fallback))}" placeholder="${escape(t("shortcutCapture"))}"></div>`).join("") +
+    function shortcutSettings(hands) {
+      return `<p class="settings-description">${escape(t("shortcutsPageHelp"))}</p>${hands}` + Object.entries(keys).map(([action, [fallback, label]]) => {
+        const also = second(action, state.settingsDraft);
+        return `<div class="setting-field shortcut-field"><label for="shortcut-${action}"><span data-label>${escape(t(label))}</span></label>` +
+          `<input id="shortcut-${action}" readonly data-shortcut="${action}" value="${escape(keyName(state.settingsDraft.shortcuts[action] ?? fallback))}" placeholder="${escape(t("shortcutCapture"))}"${also ? ` aria-describedby="shortcut-also-${action}"` : ""}>` +
+          (also ? `<small class="shortcut-second" id="shortcut-also-${action}">${escape(t("shortcutAlso").replace("{key}", keyName(also)))}</small>` : "") + `</div>`;
+      }).join("") +
         button("shortcut-reset", "shortcutReset");
     }
     function updateShortcutLabels() {
@@ -801,7 +821,7 @@ window.DesktopControls = (function desktopControls() {
       if (key) addPermissionRule(key);
       return !!key;
     }
-    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutList, updateShortcutLabels, transportChanged, button,
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, updateShortcutLabels, transportChanged, button,
       permissionRules, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

@@ -127,7 +127,7 @@ window.Access = { again(node, within) {
   const heard = { chat: "", phase: "", said: "", at: 0, timer: 0 };
   function phaseOf(chat) {
     if (!chat) return "";
-    if (chat.question || chat.status === "waiting") return "waiting";
+    if (chat.question || chat.help?.offer || chat.status === "waiting") return "waiting";
     if (["starting", "running"].includes(chat.status)) return "working";
     const answer = chat.messages?.at(-1);
     if (answer?.role !== "assistant") return "";
@@ -155,6 +155,15 @@ window.Access = { again(node, within) {
     const text = heard.phase && t(WORDS[heard.phase]);
     setTimeout(() => { region.textContent = text; }, 60);
   }
+
+  /* The buttons that show a panel say whether it is there. */
+  function panels() {
+    const { classList } = document.body;
+    for (const [action, open] of [["toggle-sidebar", !classList.contains("sidebar-hidden")], ["toggle-details", classList.contains("details-open")]])
+      for (const button of document.querySelectorAll(`.app-shell [data-action="${action}"]`)) button.setAttribute("aria-expanded", open);
+  }
+  new MutationObserver(panels).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  panels();
 
   /* The sides of the window ------------------------------------------------------------------------------------------ */
   // The usual ones, by the way the page is read: start is where a line begins. The left-handed mode turns all four.

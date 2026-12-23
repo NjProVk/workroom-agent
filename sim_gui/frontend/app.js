@@ -101,6 +101,10 @@
   // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
   const roles = Roles.create({ t, close: () => closePopover(), pending: () => !!(state.pendingSend || state.undo) });
   const access = Access.create({ t, icon: Icons.icon, roles });
+  const signals = Signals.create({ state, t, escape, icon: Icons.icon, toggle: (...of) => toggle(...of) });
+  // Settings -> Accessibility, and how the page reads, looks and moves by it.
+  const accessPage = AccessPage.create({ state, t, escape, icon: Icons.icon, access, signals, field: (...of) => field(...of), toggle: (...of) => toggle(...of),
+    sizeField: (...of) => sizeField(...of), redraw: () => renderSettings(), changed: () => { applyTheme($(".settings-modal") && state.settingsDraft ? state.settingsDraft : state.settings); if (state.current) renderConversation(); } });
   // A string with its {places} filled in; a number is written as the language writes it.
   const filled = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
     text.replaceAll(`{${name}}`, () => typeof value === "number" ? value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: 2 }) : apart(value ?? "")), t(key));
@@ -233,7 +237,7 @@
   function applyAnimations(settings = state.settings) {
     const root = document.documentElement;
     for (const slot of ["thinking", "tool"]) {
-      const url = settings["anim_" + slot] || "";
+      const url = document.documentElement.dataset.motion ? "" : settings["anim_" + slot] || "";
       root.toggleAttribute("data-anim-" + slot, !!url);
       if (url) root.style.setProperty("--anim-" + slot, `url("${url}")`);
       else root.style.removeProperty("--anim-" + slot);
@@ -241,16 +245,17 @@
     root.style.setProperty("--anim-size", (Number(settings.anim_size) || 18) + "px");
   }
   function applyTheme(settings = state.settings) {
+    accessPage.look(settings);
     applyAnimations(settings);
     // Markdown colours in the prompt box while typing (Settings → Appearance).
     promptMarkdown ||= PromptMarkdown.attach(document.getElementById("prompt"));
     promptMarkdown.enable(!!settings.composer_markdown);
     // A theme of the user's own lies over the built-in light or dark one it names.
     const name = themeInUse(settings);
-    const own = Themes.apply({ ...settings, theme: name });
+    const own = Themes.apply({ ...settings, theme: name }, document.documentElement.dataset.contrast === "high");
     document.documentElement.dataset.theme = own ? own.base : name === "dark" ? "dark" : "light";
     document.documentElement.lang = settings.language || "en";
-    // Settings → Appearance decides the text size; a theme's own size only fills that field when
+    // Settings → Accessibility decides the text size; a theme's own size only fills that field when
     // the theme is chosen (themeChosen), so the user's choice is never overruled by a theme.
     const size = Number(settings.font_size) || 15;
     document.documentElement.style.setProperty("--font-size", size + "px");
@@ -261,10 +266,9 @@
     const scale = Math.max(0.7, Math.min(2, (Number(settings.ui_scale) || 100) / 100));
     document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
     document.documentElement.style.setProperty("--ui-zoom", String(scale));
-    access.sides(settings);
   }
   // Settings seen at once while they are being chosen, before they are saved.
-  const SEEN_AT_ONCE = new Set(["theme", "theme_light", "theme_dark", "font_size", "ui_scale", ...access.SIDES]);
+  const SEEN_AT_ONCE = new Set(["theme", "theme_light", "theme_dark", ...accessPage.SEEN]);
 
   /* The theme shown now: the one chosen or, following the system, the one picked for the
      system's light or dark look (Settings → Appearance). */
@@ -803,12 +807,12 @@
     button.disabled = !waiting && (sending || (!running && !hasPrompt));
     const label = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : t("answer");
     button.setAttribute("aria-label", label);
-    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : state.settings.shortcuts?.send || "Enter";
+    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : controls.shortcutsOf("send");
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : t(running ? "steerHint" : "composerHint")
-      .replace(/^Enter/, state.settings.shortcuts?.send || "Enter");
+      .replace(/^Enter/, controls.shortcutsOf("send"));
     // The agent's suggestion for the next message (Settings -> Experimental): greyed out in the empty
     // box; Tab puts it in.
     const suggestion = !$("#prompt").value ? answerSuggestion() : "";
@@ -4029,7 +4033,7 @@
     const value = Number(state.settingsDraft[key]) || Number(state.defaults?.[key]) || normal;
     return `<div class="setting-field size-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>` +
       `<div class="size-control"><button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${-step}" aria-label="${escape(t("sizeSmaller").replace("{name}", t(label)))}">${icon("minus")}</button>` +
-      `<input type="range" class="param-range" id="setting-${key}" data-setting="${key}" min="${low}" max="${high}" step="${step}" value="${value}" style="${rangeFill(value, low, high)}">` +
+      `<input type="range" class="param-range" id="setting-${key}" data-setting="${key}" data-unit="${unit}" min="${low}" max="${high}" step="${step}" value="${value}" style="${rangeFill(value, low, high)}">` +
       `<button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${step}" aria-label="${escape(t("sizeLarger").replace("{name}", t(label)))}">${icon("plus")}</button>` +
       `<output for="setting-${key}" data-size-value="${key}">${value}${unit === "%" ? "%" : ""}</output></div>` +
       `${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
@@ -4038,7 +4042,7 @@
   function sizeShown(range) {
     range.style.cssText = rangeFill(Number(range.value), Number(range.min), Number(range.max));
     const shown = $(`[data-size-value="${range.dataset.setting}"]`);
-    if (shown) shown.textContent = range.value + (range.dataset.setting === "ui_scale" ? "%" : "");
+    if (shown) shown.textContent = range.value + (range.dataset.unit === "%" ? "%" : "");
   }
   function sizeStep(key, step) {
     const range = $(`#setting-${key}`);
@@ -4367,14 +4371,7 @@
     });
   }
 
-  /* Settings -> Accessibility: the sides of the window, turned all at once by one switch or chosen one by one. */
-  function sidesSection() {
-    return `<div class="setting-toggle"><span><strong data-label>${escape(t("leftHanded"))}</strong><small data-help>${escape(t("leftHandedHelp"))}</small></span>` +
-      `<input class="switch" type="checkbox" id="left-handed" aria-label="${escape(t("leftHanded"))}"></div>` +
-      `<div class="field-pair">` + field("sidebar_side", "sidebarSide", "sidebarSideHelp", access.choices()) + field("tab_close_side", "tabCloseSide", "", access.choices()) + `</div>` +
-      `<div class="field-pair">` + field("split_side", "splitSide", "", access.choices()) + field("menu_side", "menuSide", "", access.choices(t("menuToLeft"), t("menuToRight"))) + `</div>` +
-      `<p class="settings-description">${escape(t("leftHandedMouse"))}</p>`;
-  }
+  /* Settings -> Accessibility: the sides of the window turned all at once. */
   function leftHanded(on) {
     captureSettings();
     Object.assign(state.settingsDraft, access.turned(on));
@@ -4782,11 +4779,11 @@
           toggle("desktop_notifications", "desktopNotificationsEnabled", "desktopNotificationsEnabledHelp") +
           toggle("desktop_notify_finished", "desktopNotifyFinished", "desktopNotifyFinishedHelp") +
           toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp") +
-          toggle("desktop_notification_sound", "desktopNotificationSound", "desktopNotificationSoundHelp") +
+          signals.section() +
           `<div style="height:12px"></div><button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>`;
         break;
       case "accessibility":
-        html += `<p class="settings-description">${escape(t("accessibilityHelp"))}</p>` + sidesSection();
+        html += accessPage.page(draft);
         break;
       case "appearance":
         html +=
@@ -4795,8 +4792,7 @@
           field("language", "language", "", [
             ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || lang]),
           ]) +
-          sizeField("ui_scale", "uiScale", "uiScaleHelp", 70, 200, 10, "%", 100) +
-          sizeField("font_size", "fontSize", "fontSizeHelp", 10, 24, 1, "px", 15) +
+          accessPage.link() +
           field("render_fps", "renderFps", "renderFpsHelp", null, "number") +
           toggle("composer_markdown", "composerMarkdown", "composerMarkdownHelp") +
           toggle("show_message_time", "showMessageTime", "showMessageTimeHelp") +
@@ -5127,7 +5123,7 @@
         html += controls.builtins();
         break;
       case "shortcuts":
-        html += controls.shortcutSettings();
+        html += controls.shortcutSettings(accessPage.hands());
         break;
       case "generation":
         html += generationSettings();
@@ -5514,7 +5510,7 @@
         renderSidebar();
         return;
       }
-      if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
+      if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) ||
@@ -6627,6 +6623,7 @@
       if (event.target.dataset.setting === "theme") themeChosen(state.settingsDraft, event.target.value);
       if (SEEN_AT_ONCE.has(event.target.dataset.setting)) applyTheme(state.settingsDraft);
       access.mark(state.settingsDraft);
+      accessPage.changed(event.target);
     }
     controls.changed(event);
     channelsPage.changed(event.target);
@@ -6978,9 +6975,11 @@
   const windowInFront = () => document.visibilityState === "visible" && document.hasFocus();
   async function desktopNotify(event, test = false) {
     const settings = state.settings;
-    if (!test && (!settings.desktop_notifications || windowInFront())) return false;
-    if (!test && event.kind === "finished" && !settings.desktop_notify_finished) return false;
-    if (!test && event.kind !== "finished" && !settings.desktop_notify_waiting) return false;
+    if (!test && !settings[event.kind === "finished" ? "desktop_notify_finished" : "desktop_notify_waiting"]) return false;
+    if (!test && (!settings.desktop_notifications || windowInFront())) {
+      signals.heard(event);
+      return false;
+    }
     const chat = event.title || t("untitled");
     const title = test ? t("desktopTestTitle")
       : event.kind === "finished" ? t(event.failed ? "desktopStopped" : "desktopFinished").replace("{title}", chat)
@@ -6991,13 +6990,14 @@
     if (event.elapsed) lines.push(t("desktopTook").replace("{time}", duration(event.elapsed)));
     const body = lines.join("\n").slice(0, 400) || (test ? t("desktopTestBody") : "");
     const result = await rpc("desktop_notify", { title, body, id: event.id || "" }).catch(() => null);
-    if (result?.shown) return true;
+    if (result?.shown) return true;  // with the sound the system has for it
+    signals.heard(event);
     if (!("Notification" in window)) return false;
     if (Notification.permission !== "granted" && (!test || await Notification.requestPermission() !== "granted")) return false;
     try {
       const shown = new Notification(title, {
         body, icon: "favicon.png", tag: "agent-sim-" + (event.id || "test"), renotify: true,
-        silent: !settings.desktop_notification_sound, requireInteraction: !test && event.kind !== "finished",
+        silent: true, requireInteraction: !test && event.kind !== "finished",
       });
       shown.onclick = () => {
         window.focus();

@@ -56,7 +56,8 @@ window.Extensions = (function extensions() {
 
     function theme() {
       const style = getComputedStyle(document.documentElement);
-      return Object.fromEntries(THEME_KEYS.map((key) => [key, style.getPropertyValue(key).trim()]).filter(([, value]) => value));
+      return { ...Object.fromEntries(THEME_KEYS.map((key) => [key, style.getPropertyValue(key).trim()]).filter(([, value]) => value)),
+        "--motion": document.documentElement.dataset.motion || "usual" };
     }
 
     /* Only what the manifest asked for. */

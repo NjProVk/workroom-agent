@@ -320,6 +320,21 @@ Escribe `/` para ver el comando `/goal` de la aplicación (ver «Objetivo») y l
 
 **Tus propios comandos** (**Configuración → Comandos**). Un comando es un nombre y un texto con huecos para lo que escribas después: `{{args}}` es todo, `{{1}}` y `{{2}}` son palabras sueltas (las comillas mantienen varias juntas), `{{2|main}}` da un valor predeterminado, y `{{project}}`, `{{file}}`, `{{date}}` son la carpeta del chat, el archivo abierto y la fecha de hoy. Un comando envía su texto al chat, lo pone en el cuadro de entrada para terminarlo, inicia con él un chat nuevo o hace que el agente lo pase a un subagente. El chat muestra la línea tal como la escribiste. Tu comando prevalece sobre una habilidad del mismo nombre y puede enviarse mientras el agente trabaja.
 
+## Accesibilidad
+
+**Configuración → Accesibilidad** funciona sobre cualquier tema, claro u oscuro. Un cambio se ve al instante y **Guardar** lo conserva.
+
+- **Tamaño y letras.** Escala de la interfaz, tamaño del texto, interlineado y dos fuentes que vienen con la app: Atkinson Hyperlegible para baja visión y OpenDyslexic para la dislexia. Si a una fuente le faltan las letras de tu idioma, la página lo dice.
+- **Alto contraste.** Negro sobre blanco o blanco sobre negro, texto a 7:1 como mínimo. Se activa solo cuando el sistema lo pide.
+- **Colores para el daltonismo.** Azul en lugar de verde y naranja en lugar de rojo, siempre con un signo al lado.
+- **Sin animaciones.** Nada gira ni parpadea, y un GIF muestra su primer fotograma. Se activa solo cuando el sistema lo pide.
+- **Sonidos.** Uno cuando hace falta tu respuesta y otro cuando el agente ha terminado, también con la ventana abierta.
+- **Modo para zurdos.** Un interruptor pone la barra lateral a la derecha y el panel del proyecto, las cruces de las pestañas y el segundo chat a la izquierda. Cada parte se puede elegir por separado.
+- **Teclas para una sola mano.** Segundas teclas para las acciones principales, bajo la mano izquierda o la derecha; las habituales siguen funcionando. `F1` las muestra.
+- **Teclado y lector de pantalla.** Las flechas recorren menús, pestañas y listas, `Esc` devuelve el foco, `Supr` cierra una pestaña sobre el chat, y una línea oculta dice cuándo el agente trabaja, necesita una respuesta, ha terminado o ha fallado.
+
+Qué se ha comprobado y qué no funciona todavía, en inglés: [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## Ventana y renderizado
 
 La interfaz se abre en una ventana de aplicación de Chrome sin pestañas ni barra de direcciones. Sin Chrome usa Edge, incluido en Windows. Puedes elegir con `--browser chrome` o `--browser edge`. Se prueba Chrome primero porque Edge añade elementos sobre las páginas: botón de Copilot al escribir, menú al seleccionar y sugerencias de traducción. En el perfil separado de la aplicación están desactivados, pero tras una actualización pueden regresar. Tu navegador habitual y sus ajustes quedan intactos. Python sigue siendo el backend para los procesos, archivos, ajustes y claves. La página se conecta por un WebSocket local en `127.0.0.1`. Un token de un solo uso y la comprobación de origen protegen el acceso. Cerrar la ventana cierra la aplicación, salvo que esté activado «Seguir funcionando al cerrar la ventana» (**Configuración → Icono del área de notificación**). Si hay agentes activos, pide confirmación.

@@ -69,6 +69,8 @@
     <script defer src="extensions.js"></script>
     <script defer src="roles.js"></script>
     <script defer src="access.js"></script>
+    <script defer src="signals.js"></script>
+    <script defer src="access_page.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -262,8 +264,8 @@
               </div>
             </div>
             <div class="composer-area" id="composer-area">
-              <div class="question hidden" id="question"></div>
-              <div class="answer-choices help-card hidden" id="help-card"></div>
+              <div class="question hidden" id="question" role="group" data-i18n-label="sayWaiting"></div>
+              <div class="answer-choices help-card hidden" id="help-card" role="group" data-i18n-label="sayWaiting"></div>
               <div class="answer-choices hidden" id="answer-choices"></div>
               <div class="todo-panel hidden" id="todo-panel"></div>
               <div class="goal-bar hidden" id="goal-bar"></div>

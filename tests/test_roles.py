@@ -326,3 +326,89 @@ def test_one_of_several_is_chosen_by_the_arrows(page):  # noqa: F811
     page.locator('#box [data-key="d"]').focus()
     press(page, "ArrowDown")
     assert page.evaluate(AT) == "e" and page.evaluate("window.picked") == ["c", "a", "c"]
+
+
+# Lists ------------------------------------------------------------------------------------------------------------------
+MORE = """() => { const s = window.__fixture.session; for (const id of ['b', 'c']) { const other = { id, title: 'Chat ' + id, project: 'F:/work/atlas', status: 'idle', created: s.created, updated: s.updated, options: {}, stats: {}, subagents: {}, messages: [{ id: 'm' + id, role: 'user', text: 'Hello', attachments: [] }] };
+  window.__fixture.sessions.push(other); window.__fixture.send('session_summary', other); } }"""
+
+
+def test_the_chats_of_the_list_are_gone_through_by_the_arrows(chat):
+    chat.evaluate(MORE)
+    rows = chat.locator("#sessions .session-row")
+    expect(rows).to_have_count(3)
+    ids = rows.evaluate_all("(nodes) => nodes.map((node) => node.dataset.id)")
+    rows.first.focus()
+    at = lambda: chat.evaluate("document.activeElement.dataset.id")  # noqa: E731
+    press(chat, "ArrowDown")
+    assert at() == ids[1]
+    press(chat, "End")
+    assert at() == ids[2]
+    press(chat, "ArrowDown")  # no way round: a list has an end
+    assert at() == ids[2]
+    press(chat, "Home", "Enter")
+    expect(chat.locator(f'.session-row[data-id="{ids[0]}"]')).to_have_attribute("aria-current", "true")
+
+
+def test_what_was_found_is_gone_through_from_the_field(chat):
+    chat.evaluate(MORE)
+    press(chat, "Control+K")
+    field, found = chat.locator("#session-search"), chat.locator("#search-results .search-result")
+    chat.keyboard.type("Chat")
+    expect(found).to_have_count(2)
+    press(chat, "ArrowDown")
+    expect(found.first).to_be_focused()
+    press(chat, "ArrowDown")
+    expect(found.last).to_be_focused()
+    press(chat, "ArrowUp", "ArrowUp")
+    expect(field).to_be_focused()
+    press(chat, "ArrowDown", "Enter")
+    expect(chat.locator(".modal")).to_have_count(0)
+
+
+def test_the_palette_tells_the_row_it_is_at(chat):
+    press(chat, "Control+Shift+P")
+    field = chat.locator("#palette-search")
+    expect(field).to_have_attribute("role", "combobox")
+    told = lambda: chat.evaluate("document.getElementById(document.querySelector('#palette-search').getAttribute('aria-activedescendant')).innerText")  # noqa: E731
+    first = told()
+    press(chat, "ArrowDown")
+    chat.wait_for_timeout(100)
+    assert told() != first and chat.locator('#palette-results [aria-selected="true"]').count() == 1
+    expect(field).to_be_focused()
+
+
+def test_the_commands_of_the_message_box_are_told_too(chat):
+    prompt = chat.locator("#prompt")
+    prompt.focus()
+    chat.keyboard.type("/co")
+    chat.wait_for_timeout(200)
+    row = lambda: chat.evaluate("document.getElementById(document.querySelector('#prompt').getAttribute('aria-activedescendant'))?.dataset.value")  # noqa: E731
+    first = row()
+    assert first and prompt.get_attribute("aria-controls") == "command-picker"
+    press(chat, "ArrowDown")
+    chat.wait_for_timeout(100)
+    assert row() != first
+    press(chat, "Escape")
+    chat.wait_for_timeout(100)
+    assert prompt.get_attribute("aria-activedescendant") is None and prompt.get_attribute("aria-controls") is None
+
+
+def test_a_button_that_shows_a_panel_says_whether_it_is_shown(chat):
+    side, details = chat.locator('.sidebar [data-action="toggle-sidebar"]'), chat.locator('.topbar [data-action="toggle-details"]')
+    expect(side).to_have_attribute("aria-expanded", "true")
+    expect(details).to_have_attribute("aria-expanded", "false")
+    details.click()
+    expect(details).to_have_attribute("aria-expanded", "true")
+    press(chat, "Control+B")
+    expect(chat.locator('.topbar [data-action="toggle-sidebar"]')).to_have_attribute("aria-expanded", "false")
+
+
+def test_a_card_that_asks_is_a_part_with_a_name(chat):
+    from test_strong_help_page import OFFER, show
+    show(chat, help={"offer": OFFER})
+    card = chat.locator("#help-card")
+    expect(card).to_be_visible()
+    expect(card).to_have_attribute("role", "group")
+    expect(card).to_have_attribute("aria-label", "Нужен твой ответ")
+    expect(chat.locator("#agent-status")).to_have_text("Нужен твой ответ")  # said aloud too, as of any card

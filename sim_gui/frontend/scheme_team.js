@@ -57,7 +57,9 @@ window.SchemeTeam = (function schemeTeam() {
         (row.chat ? `<button class="scheme-mini" data-action="scheme-open-chat" data-chat="${escape(row.chat)}" title="${escape(t("schemeOpenChat"))}" aria-label="${escape(t("schemeOpenChat"))}">${icon("chat")}</button>` : "") +
         `</span></div>`;
     }
-    /* A helper's instances in a run: a dot each (working, done, failed, stopped) with its buttons. */
+    // The working one blinks; what is over has a sign of its own, not only a colour.
+    const SIGNS = { done: "check", failed: "alert", stopped: "stop" };
+    /* A helper's instances in a run: a mark each (working, done, failed, stopped) with its buttons. */
     function instances(block, helper, run) {
       const rows = run?.team?.helpers?.[block.id]?.[helper.id] || [];
       return rows.map((row) => {
@@ -65,7 +67,7 @@ window.SchemeTeam = (function schemeTeam() {
         const chat = row.chat || run.team.blocks?.[block.id]?.chat || "";
         const open = row.subagent ? `data-action="scheme-open-chat" data-chat="${escape(chat)}"` : `data-action="scheme-open-chat" data-chat="${escape(row.chat)}"`;
         return `<span class="scheme-instance ${escape(row.status)}"><button class="scheme-instance-open" ${open} title="${escape(t("schemeTeamInstance_" + row.status))}">` +
-          `<i class="scheme-dot"></i>#${row.number}</button>` +
+          `${SIGNS[row.status] ? icon(SIGNS[row.status], "scheme-mark") : `<i class="scheme-dot"></i>`}#${row.number}</button>` +
           (row.browser && row.chat ? `<button class="scheme-mini" data-action="scheme-open-browser" data-chat="${escape(row.chat)}" title="${escape(t("schemeTeamOpenBrowser"))}" aria-label="${escape(t("schemeTeamOpenBrowser"))}">${icon("globe")}</button>` : "") +
           controls(row.subagent ? chat : row.chat, working, row.thinking, row.subagent || "") + `</span>`;
       }).join("");

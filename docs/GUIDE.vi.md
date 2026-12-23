@@ -320,6 +320,21 @@ Gõ `/` để hiện lệnh `/goal` của ứng dụng (xem “Mục tiêu”) v
 
 **Lệnh của riêng bạn** (**Cài đặt → Lệnh**). Một lệnh gồm tên và văn bản có các chỗ điền cho những gì bạn gõ sau tên: `{{args}}` là toàn bộ, `{{1}}` và `{{2}}` là từng từ (dấu ngoặc kép giữ nhiều từ đi cùng nhau), `{{2|main}}` cho giá trị mặc định, còn `{{project}}`, `{{file}}`, `{{date}}` là thư mục của cuộc trò chuyện, tệp đang mở và ngày hôm nay. Lệnh gửi văn bản của nó vào cuộc trò chuyện, đặt vào ô nhập để bạn viết tiếp, bắt đầu một cuộc trò chuyện mới với nó, hoặc để tác nhân giao nó cho một tác nhân phụ. Cuộc trò chuyện hiển thị dòng đúng như bạn đã gõ. Lệnh của bạn được ưu tiên hơn kỹ năng trùng tên và có thể gửi trong khi tác nhân đang làm việc.
 
+## Trợ năng
+
+**Cài đặt → Trợ năng** hoạt động trên mọi giao diện màu, sáng hoặc tối. Thay đổi hiện ngay và nút **Lưu** giữ lại.
+
+- **Kích thước và chữ.** Tỷ lệ giao diện, cỡ chữ, giãn dòng và hai phông đi kèm ứng dụng: Atkinson Hyperlegible cho người thị lực kém và OpenDyslexic cho người mắc chứng khó đọc. Nếu phông thiếu chữ của ngôn ngữ bạn dùng, trang sẽ cho biết.
+- **Độ tương phản cao.** Đen trên trắng hoặc trắng trên đen, chữ ít nhất 7:1. Tự bật khi hệ thống yêu cầu.
+- **Màu cho người mù màu.** Xanh dương thay cho xanh lá và cam thay cho đỏ, bên cạnh luôn có ký hiệu.
+- **Không có hiệu ứng động.** Không gì xoay hay nhấp nháy, GIF chỉ hiện khung hình đầu. Tự bật khi hệ thống yêu cầu.
+- **Âm thanh.** Một âm khi cần bạn trả lời, một âm khác khi tác nhân đã xong, cả khi cửa sổ đang mở.
+- **Chế độ thuận tay trái.** Một công tắc đặt thanh bên sang phải, còn bảng dự án, dấu đóng của thẻ và cuộc trò chuyện thứ hai sang trái. Có thể chọn riêng từng phần.
+- **Phím cho một tay.** Phím thứ hai cho các thao tác chính dưới tay trái hoặc tay phải; các phím thông thường vẫn hoạt động. `F1` liệt kê chúng.
+- **Bàn phím và trình đọc màn hình.** Phím mũi tên đi qua menu, thẻ và danh sách, `Esc` trả lại tiêu điểm, `Delete` đóng thẻ phía trên cuộc trò chuyện, và một dòng ẩn cho biết khi tác nhân làm việc, cần câu trả lời, đã xong hoặc gặp lỗi.
+
+Những gì đã kiểm tra và những gì chưa hoạt động, bằng tiếng Anh: [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## Cửa sổ ứng dụng và kết xuất giao diện
 
 Giao diện mở trong cửa sổ ứng dụng Chrome (không có thanh thẻ hay thanh địa chỉ), hoặc nếu không có Chrome thì dùng Edge có sẵn trên Windows. Có thể chọn thủ công bằng cờ `--browser chrome` hoặc `--browser edge`. Chrome được ưu tiên trước vì Edge tự thêm các thành phần lên trên trang như nút Copilot khi gõ, menu khi bôi đen và gợi ý dịch. Trong hồ sơ riêng của ứng dụng, các tính năng này đã được tắt, nhưng sau các bản cập nhật Edge chúng có thể bật lại. Trình duyệt thông thường và cài đặt của bạn không bị ảnh hưởng. Python vẫn làm backend: tiến trình tác nhân, tệp, cài đặt và khóa hoạt động như trước. Trang kết nối với Python qua một WebSocket cục bộ trên `127.0.0.1`, được bảo vệ bằng mã token dùng một lần và kiểm tra origin. Ứng dụng sẽ thoát khi đóng cửa sổ, trừ khi bật “Tiếp tục chạy khi đóng cửa sổ” (**Cài đặt → Biểu tượng khay**). Nếu vẫn còn tác nhân đang chạy, cửa sổ sẽ hỏi xác nhận.

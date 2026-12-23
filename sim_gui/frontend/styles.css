@@ -154,7 +154,7 @@ a:hover {
 }
 kbd {
   font:
-    calc(10px * var(--text-scale, 1)) SimUI,
+    calc(10px * var(--text-scale, 1)) var(--font-ui),
     sans-serif;
   color: var(--muted);
   white-space: nowrap;
@@ -263,6 +263,11 @@ code {
 }
 .collapse-button {
   margin-left: auto;
+}
+.new-session,
+.sidebar-search,
+.sidebar-link {
+  text-align: start;
 }
 .new-session {
   width: 100%;
@@ -391,7 +396,7 @@ code {
   padding: 20px 13px;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--subtle);
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
 }
 .sidebar-bottom {
   position: relative;
@@ -813,7 +818,7 @@ code {
 .welcome-description {
   font-size: calc(13px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.8;
+  line-height: calc(1.8 * var(--line-scale, 1));
   margin: 0;
 }
 .welcome-project {
@@ -870,7 +875,7 @@ code {
 .suggestion small {
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
 }
 .suggestion .suggestion-arrow {
   position: absolute;
@@ -1009,7 +1014,7 @@ code {
   border: 0;
   box-shadow: none;
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
   padding: 19px 20px 7px;
   min-height: 86px;
   max-height: 210px;
@@ -1788,7 +1793,7 @@ code {
   padding: 14px 18px;
   border-radius: 14px 14px 3px 14px;
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1841,7 +1846,7 @@ code {
   margin-left: 4px;
 }
 .markdown {
-  line-height: 1.8;
+  line-height: calc(1.8 * var(--line-scale, 1));
   font-size: calc(13px * var(--text-scale, 1));
   overflow-wrap: anywhere;
 }
@@ -1854,7 +1859,7 @@ code {
 .markdown h1,
 .markdown h2,
 .markdown h3 {
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   margin: 23px 0 12px;
   letter-spacing: -0.3px;
   font-weight: 600;
@@ -1897,7 +1902,7 @@ code {
   border-radius: 9px;
   overflow: auto;
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.75;
+  line-height: calc(1.75 * var(--line-scale, 1));
   white-space: pre;
 }
 .markdown table {
@@ -1941,6 +1946,12 @@ code {
 .markdown a {
   overflow-wrap: anywhere;
   color: var(--chat-link, var(--accent));
+  /* Known by its line too, not by a colour that is close to the words around it. */
+  text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.markdown a:hover {
+  text-decoration-color: currentColor;
 }
 .thought-block,
 .tool-block {
@@ -1981,7 +1992,7 @@ summary::-webkit-details-marker {
   padding: 5px 14px 14px;
   font-size: calc(11px * var(--text-scale, 1));
   white-space: pre-wrap;
-  line-height: 1.75;
+  line-height: calc(1.75 * var(--line-scale, 1));
   color: var(--muted);
   max-height: 340px;
   overflow: auto;
@@ -2067,7 +2078,7 @@ summary::-webkit-details-marker {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
   margin: 6px 0 12px;
   max-height: 300px;
   overflow: auto;
@@ -2092,7 +2103,7 @@ summary::-webkit-details-marker {
   white-space: pre-wrap;
   /* A long address, path or hash breaks inside the box rather than running out of it. */
   overflow-wrap: anywhere;
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
   margin: 10px 0;
 }
 .error-block {
@@ -2170,7 +2181,7 @@ summary::-webkit-details-marker {
 .question-body {
   font-size: calc(11px * var(--text-scale, 1));
   white-space: pre-wrap;
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
   padding: 14px 15px;
   max-height: 230px;
   overflow: auto;
@@ -2345,7 +2356,7 @@ summary::-webkit-details-marker {
 }
 .panel-empty p {
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
 }
 .file-row {
   padding: 9px 17px;
@@ -2413,7 +2424,7 @@ summary::-webkit-details-marker {
   margin: 0;
   padding: 14px 0;
   font:
-    calc(11px * var(--text-scale, 1)) / 1.75 "Cascadia Code",
+    calc(11px * var(--text-scale, 1)) / calc(1.75 * var(--line-scale, 1)) "Cascadia Code",
     Consolas,
     monospace;
   tab-size: 4;
@@ -2456,7 +2467,7 @@ summary::-webkit-details-marker {
 }
 .diagnostics {
   font:
-    calc(10px * var(--text-scale, 1)) / 1.7 Consolas,
+    calc(10px * var(--text-scale, 1)) / calc(1.7 * var(--line-scale, 1)) Consolas,
     monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2518,7 +2529,7 @@ summary::-webkit-details-marker {
   font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
   margin-top: 4px;
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .menu-item.selected {
   background: var(--accent-soft);
@@ -2866,7 +2877,7 @@ body.settings-resizing {
 .settings-description {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.75;
+  line-height: calc(1.75 * var(--line-scale, 1));
   margin: 0 0 23px;
 }
 .setting-field {
@@ -2901,7 +2912,7 @@ body.settings-resizing {
   border-radius: 7px;
   color: var(--ink);
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
   resize: vertical;
 }
 .setting-field textarea:focus {
@@ -2911,7 +2922,7 @@ body.settings-resizing {
 .setting-field small {
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
   display: block;
   margin-top: 6px;
 }
@@ -2950,7 +2961,7 @@ body.settings-resizing {
 .setting-toggle small {
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
   display: block;
 }
 .switch {
@@ -3031,7 +3042,7 @@ body.settings-resizing {
 }
 .catalog-item small {
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   color: var(--muted);
   display: block;
   margin-top: 4px;
@@ -3052,7 +3063,7 @@ body.settings-resizing {
 .connection-result {
   font-size: calc(11px * var(--text-scale, 1));
   margin: 10px 0;
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
   color: var(--muted);
 }
 .connection-result.ok {
@@ -3081,7 +3092,7 @@ body.settings-resizing {
   border-bottom: 1px solid var(--line);
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.8;
+  line-height: calc(1.8 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 /* A switch on the About page reads as one, not as muted text that looks switched off. */
@@ -3176,7 +3187,7 @@ body.settings-resizing {
   color: var(--bg);
   box-shadow: var(--shadow);
   border-radius: 9px;
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   animation: toast-in 0.15s ease-out;
   pointer-events: auto;
   cursor: pointer;
@@ -3352,7 +3363,7 @@ body.settings-resizing {
     margin-bottom: 9px;
   }
   .welcome-description {
-    line-height: 1.55;
+    line-height: calc(1.55 * var(--line-scale, 1));
   }
   .welcome-project {
     margin-top: 10px;
@@ -3365,12 +3376,13 @@ body.settings-resizing {
     padding: 12px 15px 11px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    scroll-behavior: auto !important;
-    animation: none !important;
-    transition: none !important;
-  }
+/* No animations: asked for by the system or in Settings -> Accessibility (access_page.js). What works is still marked. */
+:root[data-motion="less"] *,
+:root[data-motion="less"] *::before,
+:root[data-motion="less"] *::after {
+  scroll-behavior: auto !important;
+  animation: none !important;
+  transition: none !important;
 }
 
 /* Streaming transcripts retain their DOM nodes and never animate layout. */
@@ -3594,7 +3606,7 @@ body.scrollbar-drag iframe {
 }
 .change-hint {
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
   color: var(--muted);
   padding: 0 17px;
 }
@@ -3727,7 +3739,7 @@ body.scrollbar-drag iframe {
 }
 .subagent-header p {
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
   color: var(--muted);
   white-space: pre-wrap;
 }
@@ -3791,9 +3803,6 @@ body.scrollbar-drag iframe {
 }
 @keyframes subagent-live {
   50% { opacity: .35; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .subagent-live-dot { animation: none; }
 }
 .subagent-stat .context-ring::after {
   width: 9px;
@@ -3962,14 +3971,14 @@ body.scrollbar-drag iframe {
 }
 .browser-empty p {
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.75;
+  line-height: calc(1.75 * var(--line-scale, 1));
   margin: 0 0 8px;
 }
 .browser-status {
   font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
   padding: 9px 12px;
-  line-height: 1.7;
+  line-height: calc(1.7 * var(--line-scale, 1));
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
@@ -4059,7 +4068,7 @@ body.scrollbar-drag iframe {
   background: var(--composer-bg, var(--card));
   color: var(--ink);
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   outline: none;
 }
 .subagent-compose textarea:focus {
@@ -4078,7 +4087,7 @@ body.scrollbar-drag iframe {
 .subagent-compose-note {
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.4;
+  line-height: calc(1.4 * var(--line-scale, 1));
 }
 /* Beside the chat, the pane's own footer frames it. */
 .split-foot > .subagent-compose {
@@ -4230,7 +4239,7 @@ body.scrollbar-drag iframe {
   margin-top: 2px;
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
-  line-height: 1.35;
+  line-height: calc(1.35 * var(--line-scale, 1));
 }
 .session-row time {
   flex: none;
@@ -4575,13 +4584,13 @@ textarea.tall {
   min-height: 300px;
   font-family: var(--font-code);
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 /* A message's own words are prose: the chat's font, not code's. */
 textarea.tall.prose {
   font-family: inherit;
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
 }
 .folder-list {
   display: grid;
@@ -4763,7 +4772,7 @@ textarea.tall.prose {
   border-radius: 9px;
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   text-align: center;
 }
 /* A field with its button: the button as tall as the field. */
@@ -5353,7 +5362,7 @@ td.pp-pick {
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 /* In a narrow window the columns that decide least give way to the names and the prices. */
 @container (max-width: 640px) {
@@ -5398,7 +5407,7 @@ td.pp-pick {
 .wi-note {
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .wi-head .inline-select {
   flex: 0 1 250px;
@@ -5805,7 +5814,6 @@ td.pp-pick {
 @container chat (max-width: 40em) {
   .change-card {
     flex-wrap: wrap;
-    width: calc(100% - 32px);
     gap: 10px 12px;
     padding: 13px;
   }
@@ -5939,11 +5947,6 @@ td.pp-pick {
 @keyframes visual-drawing {
   50% {
     opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .visual-drawing {
-    animation: none;
   }
 }
 
@@ -6138,7 +6141,7 @@ body.dropping .composer {
 .skill-report {
   display: block;
   margin: 12px 0;
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -6337,7 +6340,7 @@ body.dropping .composer {
   margin-top: 3px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .param-row.off .param-info strong {
   color: var(--muted);
@@ -6451,7 +6454,7 @@ body.dropping .composer {
   margin: 7px 0 14px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .param-advanced small.error {
   color: var(--danger);
@@ -6580,7 +6583,7 @@ body.dropping .composer {
   display: block;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .prompt-section-head .btn {
   flex: none;
@@ -6631,7 +6634,7 @@ body.dropping .composer {
   margin-top: 3px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6673,7 +6676,7 @@ body.dropping .composer {
   color: var(--ink);
   font-family: inherit;
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   resize: vertical;
 }
 .prompt-editor textarea {
@@ -6943,7 +6946,7 @@ body.dropping .composer {
 }
 .search-snippet {
   white-space: normal;
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 /* What a search found, in the app's own colour (the browser's yellow is harsh in the dark theme). */
@@ -7247,7 +7250,7 @@ mark,
   margin: 0 0 16px;
   color: var(--muted);
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
 }
 .settings-confirm-actions {
   display: flex;
@@ -7318,7 +7321,7 @@ mark,
 .settings-hit span {
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .setting-changed {
   display: inline-flex;
@@ -7573,7 +7576,7 @@ mark,
   background: var(--card);
   font-family: var(--mono, ui-monospace, Consolas, monospace);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -7597,7 +7600,7 @@ mark,
   height: 100%;
 }
 .server-presets .preset-chip small {
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   margin-top: 0;
 }
 .server-fields .field-with-button .btn {
@@ -7693,7 +7696,7 @@ mark,
   margin: -6px 0 16px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
 }
 .server-command-head {
   display: flex;
@@ -7725,7 +7728,7 @@ mark,
   display: block;
   font-family: var(--font-code);
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -7737,7 +7740,7 @@ mark,
   gap: 8px;
   margin-top: 6px;
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .server-preview dt {
   flex: none;
@@ -7993,7 +7996,7 @@ mark,
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--code, var(--card));
-  font: calc(11px * var(--text-scale, 1)) / 1.5 var(--font-code);
+  font: calc(11px * var(--text-scale, 1)) / calc(1.5 * var(--line-scale, 1)) var(--font-code);
   white-space: pre;
 }
 .turn-diff .added {
@@ -8449,7 +8452,7 @@ svg.custom-icon {
 .assistant-label > .cache-chip {
   display: block;
   min-width: 0;
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
 }
 .cache-chip.warn {
   color: var(--warn, #b7791f);
@@ -8900,7 +8903,7 @@ button.armed {
   background: var(--composer-bg, var(--card));
   color: var(--ink);
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   outline: none;
 }
 .split-foot textarea:focus {
@@ -9036,7 +9039,7 @@ button.armed {
   padding: 10px 14px 6px;
   font-family: var(--font-code);
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   outline: none;
 }
 .term-empty {
@@ -9142,7 +9145,7 @@ button.armed {
   background: transparent;
   color: var(--term-ink);
   font: inherit;
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   padding: 2px 0;
   max-height: 180px;
 }
@@ -10256,7 +10259,7 @@ body.scheme-linking * {
 }
 .scheme-inspector textarea {
   resize: vertical;
-  line-height: 1.45;
+  line-height: calc(1.45 * var(--line-scale, 1));
 }
 .schemes-head select,
 .scheme-task {
@@ -10347,7 +10350,7 @@ body.scheme-linking * {
   margin: 0;
   padding: 8px 10px;
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .scheme-start .channel-actions {
   display: flex;
@@ -10395,7 +10398,7 @@ body.scheme-linking * {
   display: grid;
   gap: 4px;
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .scheme-summary span {
   color: var(--muted);
@@ -10418,7 +10421,7 @@ body.scheme-linking * {
   display: block;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
 }
 
 /* The schemes canvas's right-click menu */
@@ -10547,7 +10550,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .setup-sample p {
   margin: 4px 0 0;
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
 }
 
 /* The first-run setup: steps on top, one page at a time, the way on at the bottom */
@@ -10653,7 +10656,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .setup-lead {
   margin: 0 0 8px;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .setup-hint {
   color: var(--muted);
@@ -11002,7 +11005,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .own-card small {
   color: var(--muted);
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.45;
+  line-height: calc(1.45 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 .own-card .btn,
@@ -11177,7 +11180,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .own-note p {
   margin: 4px 0 0;
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 .own-said {
@@ -11289,7 +11292,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .own-pick small {
   color: var(--muted);
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.45;
+  line-height: calc(1.45 * var(--line-scale, 1));
 }
 .own-pick svg {
   width: 15px;
@@ -11445,7 +11448,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   margin: -4px 0 14px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.65;
+  line-height: calc(1.65 * var(--line-scale, 1));
 }
 .research-checks {
   display: grid;
@@ -11477,7 +11480,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .setting-field .research-check small {
   margin-top: 0;
-  line-height: 1.45;
+  line-height: calc(1.45 * var(--line-scale, 1));
 }
 .research-builtin {
   display: grid;
@@ -11604,7 +11607,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .brief-question {
   margin: 0;
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 .brief-part {
@@ -11751,7 +11754,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   border-radius: 8px;
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.4;
+  line-height: calc(1.4 * var(--line-scale, 1));
 }
 .chat-media-note svg {
   width: 14px;
@@ -11953,7 +11956,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .source-note p {
   margin: 0;
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .source-note blockquote {
   margin: 0;
@@ -11961,7 +11964,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   border-left: 2px solid var(--line);
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 .source-group ul li {
@@ -12046,7 +12049,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   padding: 14px 12px;
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   text-align: center;
 }
 .tasks-card {
@@ -12207,7 +12210,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   background: var(--bg);
   color: var(--ink);
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
   resize: vertical;
 }
 .queue-form textarea:focus {
@@ -12455,7 +12458,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   overflow-wrap: anywhere;
   font-family: var(--font-code);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   color: var(--ink);
   background: var(--code);
   border-radius: 6px;
@@ -12679,7 +12682,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   font-family: var(--font-ui);
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 600;
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
   text-align: center;
   vertical-align: 1px;
   cursor: pointer;
@@ -12735,7 +12738,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   margin-top: 3px;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 /* What a turn really did, by the app's own record (Settings -> Experimental). */
@@ -12765,7 +12768,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   background: none;
   color: inherit;
   font: inherit;
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   text-align: start;
 }
 button.facts-head {
@@ -12910,7 +12913,7 @@ button.facts-row:hover small {
 /* Help of a stronger model (Settings -> Experimental): the card, the wait, the advice in the chat. */
 .help-card {
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .help-card svg {
   flex: none;
@@ -13143,7 +13146,7 @@ button.facts-head:hover {
   color: var(--muted);
   font-family: var(--font-code);
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   white-space: pre-wrap;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -13208,7 +13211,7 @@ button.facts-head:hover {
   background: color-mix(in srgb, var(--warn) 12%, transparent);
   color: var(--warn);
   font-size: calc(11px * var(--text-scale, 1));
-  line-height: 1.55;
+  line-height: calc(1.55 * var(--line-scale, 1));
 }
 .check-warning {
   display: flex;
@@ -13216,7 +13219,7 @@ button.facts-head:hover {
   margin: 14px 0 0;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
 }
 .check-warning svg {
   flex: none;
@@ -13289,7 +13292,7 @@ button.facts-head:hover {
 }
 .phone-info > small.phone-nocode {
   margin-bottom: 12px;
-  line-height: 1.6;
+  line-height: calc(1.6 * var(--line-scale, 1));
 }
 .phone-heading {
   margin: 0 0 8px;
@@ -13363,7 +13366,7 @@ button.facts-head:hover {
   margin-top: 2px;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
-  line-height: 1.4;
+  line-height: calc(1.4 * var(--line-scale, 1));
 }
 
 /* The agent's choice over the message box (Settings -> Experimental): its question and a button
@@ -13573,12 +13576,33 @@ button.facts-head:hover {
   background: var(--accent);
   animation: scheme-blink 1.2s ease-in-out infinite;
 }
-.scheme-instance.done .scheme-dot {
-  background: var(--green);
+.scheme-mark {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.6;
 }
-.scheme-instance.failed .scheme-dot,
-.scheme-instance.stopped .scheme-dot {
-  background: var(--warn);
+.scheme-instance.done .scheme-mark {
+  color: var(--green);
+}
+.scheme-instance:is(.failed, .stopped) .scheme-mark {
+  color: var(--warn);
+}
+.scheme-sign {
+  display: inline-grid;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+.scheme-sign svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+.scheme-sign.sure {
+  color: var(--green);
+}
+.scheme-sign:is(.unsure, .failed) {
+  color: var(--warn);
 }
 @keyframes scheme-blink {
   50% {
@@ -13625,12 +13649,6 @@ button.facts-head:hover {
 }
 .scheme-team-off {
   color: var(--warn);
-}
-@media (prefers-reduced-motion: reduce) {
-  .scheme-instance.working .scheme-dot,
-  .scheme-link.waiting .line {
-    animation: none;
-  }
 }
 /* Locks: files closed to the models (locks.js). */
 .lock-chips {
@@ -13765,7 +13783,7 @@ button.facts-head:hover {
 .locks-note {
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   margin: 8px 0 12px;
 }
 .locks-note svg {
@@ -13806,7 +13824,7 @@ button.facts-head:hover {
   padding: 12px 14px;
   margin: 12px 0;
   font-size: calc(12.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
 }
 .locks-box > svg {
   width: 17px;
@@ -13963,7 +13981,7 @@ button.facts-head:hover {
 .secret-status {
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: calc(1.5 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
 .secret-missing {
@@ -14084,7 +14102,7 @@ button.facts-head:hover {
   overflow: auto;
   font-family: var(--font-code);
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.75;
+  line-height: calc(1.75 * var(--line-scale, 1));
 }
 .secret-line {
   display: flex;

@@ -40,7 +40,7 @@ def save(page, **values):  # noqa: F811
     """The Settings window saved, with only this changed in it."""
     page.locator('[data-action="settings"]').first.click()
     page.wait_for_selector(".settings-modal")
-    tabs = {"font_size": "appearance", "permission_mode": "permissions", "model": "model", "ollama_host": "model"}
+    tabs = {"font_size": "accessibility", "permission_mode": "permissions", "model": "model", "ollama_host": "model"}
     for key, value in values.items():
         page.locator(f'[data-action="settings-tab"][data-tab="{tabs[key]}"]').click()
         field = page.locator(f'#setting-{key}')
