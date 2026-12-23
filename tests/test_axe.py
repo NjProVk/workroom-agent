@@ -30,6 +30,8 @@ from test_strong_help_page import ADVICE, OFFER
 from test_strong_help_page import show as show_help
 from test_turn_timeline_page import LOSSES, USUAL
 from test_turn_timeline_page import shown as show_timeline
+from test_watch_page import COIN, sample
+from test_watch_page import world as watched  # noqa: F401 (fixture)
 
 axe = pytest.importorskip("axe_playwright_python", reason="axe-core comes with the development packages: pip install axe-playwright-python")
 SCRIPT = (Path(axe.__file__).parent / "axe.min.js").read_text(encoding="utf-8")
@@ -327,6 +329,30 @@ def test_the_screens_of_a_security_program(talk, theme, seen):  # noqa: F811
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_watchers(watched, page, theme, seen):  # noqa: F811
+    sample(watched)
+    link = watched.show(theme=theme)
+    walk = Walk(page)
+    link.click()
+    expect(page.locator(".watch-journal li").first).to_be_visible()
+    walk.look("the watchers")
+    page.locator(".watch-row").nth(2).click()
+    walk.look("a watcher that cannot look")
+    page.locator("#watch-new").click()
+    page.locator("#watch-kind-json").click()
+    page.locator("#watch-address").fill(COIN)
+    page.locator("#watch-try").click()
+    expect(page.locator(".watch-choices")).to_be_visible()
+    for name in ("agent", "channel", "scheme", "post"):
+        page.locator(f'[data-do="{name}"]').click()
+    page.locator("#watch-when-add").click()
+    page.locator("#watch-judge").check()
+    page.locator("#watch-quiet").check()
+    walk.look("the form of a watcher")
+    seen.setdefault("watchers", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_locks_and_the_secrets(page, theme, seen):  # noqa: F811
     dress(page, theme)
     test_locks_page.filled(page, home=True)
@@ -464,6 +490,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) - {"devices"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own"}:
+    if set(seen) - {"devices"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"

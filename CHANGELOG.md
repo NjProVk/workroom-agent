@@ -80,6 +80,13 @@ All notable changes to Workroom Agent are listed here. The format follows
   device, a closed project asks about each call, a hidden secret goes only to the devices on its card, and Stop
   ends the command there as well. A journal keeps what was done, where and by which program. The list is
   shared with other MCP clients through machine-pilot-mcp, which comes with the app.
+- Watchers (Settings → Experimental, off): the app keeps an eye on a page or one place on it, a news feed, a value
+  of a JSON answer, a folder, whether a server answers, a command, a tool of the user's own MCP server or a source
+  of their own in one Python file, and tells when what they asked for happens: in the app, in Telegram and the
+  other channels (at once, or only when it was not seen), by a task for the agent, a scheme or a request to their
+  own address. Plain code looks and compares; a model is asked only where the user wants one. Each keeps a journal
+  that also says when nobody looked. The agent sets one up from a chat, and only on data it has really read.
+  ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
 - Your own model in one press (the first-run setup, Settings → Model servers): the app picks an engine and a model
   for this computer, tries the engine before the download, goes on with a download after a break, checks every
   file by its SHA-256, asks the model for an answer and a tool call, and chooses it for new chats. What was brought

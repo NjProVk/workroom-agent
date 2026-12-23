@@ -29,6 +29,9 @@ window.Icons = (() => {
     "chevron-right": '<path d="m9 6 6 6-6 6"/>',
     "arrow-up-right": '<path d="M7 17 17 7M7 7h10v10"/>',
     "arrow-up": '<path d="m6 11 6-6 6 6M12 5v15"/>',
+    "arrow-down": '<path d="m6 13 6 6 6-6M12 19V4"/>',
+    pause: '<path d="M9 5v14M15 5v14"/>',
+    play: '<path d="M7 4.5v15l12-7.5Z"/>',
     "arrow-left": '<path d="m10 6-6 6 6 6M4 12h16"/>',
     archive:
       '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-10 4h6"/>',

@@ -477,6 +477,7 @@
     // The sidebar's links to what Settings -> Experimental switches on.
     tasksPage.link();
     projectLibrary.link();
+    watchersPage.link();
     sidebarMenu.fit();
     $("#prompt").placeholder = t(
       isRunning() ? "steerPlaceholder" : "placeholder",
@@ -1366,6 +1367,7 @@
     // The library's passages an answer cites: marks in its text, and the passages under it.
     cite: (root, message) => ProjectLibrary.cite(root, message, t),
     sources: (message) => ProjectLibrary.footer(message, { t, escape }),
+    watchers: (message) => watchersPage.cards(message),
     defer: () => { renderDeferred = true; },
     error: (exc) => toast(exc.message || String(exc), true),
     // A button in the agent's visual (sendPrompt): the text goes into the message box, after what
@@ -1417,6 +1419,9 @@
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
+  // What the app keeps an eye on by itself, around the clock (Settings -> Experimental).
+  const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, closeModal: () => closeModal(),
+    openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
@@ -3844,7 +3849,8 @@
         setPrompt(String(command.text || ""));
         break;
       case "chat":
-        if (state.sessions.some((row) => row.id === command.id)) await selectSession(command.id);
+        if (String(command.id).startsWith("watch:")) await watchersPage.open(command.id.slice(6));
+        else if (state.sessions.some((row) => row.id === command.id)) await selectSession(command.id);
         break;
     }
   }
@@ -3945,6 +3951,7 @@
       ["book", t("notebook"), "", () => clickAction("notebook")],
       (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
       state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
+      state.settings.watchers && ["eye", t("watchers"), "", () => watchersPage.open()],
       ["files", t("projectInstructions"), "", () => clickAction("instructions")],
       ["import", t("importSession"), "", () => clickAction("import")],
     ].filter(Boolean).map(([ic, label, hint, run]) => ({ icon: ic, label, hint, run, group: "" }));
@@ -5784,7 +5791,7 @@
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) ||
-          await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
+          await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
@@ -7296,6 +7303,8 @@
     else if (event.type === "queue") tasksPage.update(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);
     else if (event.type === "library") projectLibrary.update(event.payload);
+    else if (event.type === "watchers") watchersPage.update(event.payload);
+    else if (event.type === "watch_told") watchersPage.told(event.payload);
     else if (event.type === "phone") phonePage.update(event.payload);
     else if (event.type === "devices") devicesPage.update(event.payload);
   }

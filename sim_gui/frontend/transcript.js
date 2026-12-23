@@ -995,6 +995,13 @@ window.Transcript = (() => {
         markup(view.sources, cited);
         nodes.push(view.sources);
       }
+      // The watchers the agent set up in this answer, each drawn as it is now.
+      const watched = message.watchers?.length && options.watchers ? options.watchers(message) : "";
+      if (watched) {
+        view.watchers ||= build("div", "answer-watchers");
+        markup(view.watchers, watched);
+        nodes.push(view.watchers);
+      }
       // What the turn really did, by the app's own record (Settings -> Experimental).
       if (told) {
         view.facts ||= build("div", "turn-facts");

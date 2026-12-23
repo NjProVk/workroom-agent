@@ -23,8 +23,8 @@ KIND = re.compile(r"[a-z][a-z0-9_-]{1,39}")
 _loaded: dict[str, tuple[float, list, str]] = {}
 
 
-def load_plugins(folder: Path | None) -> tuple[list[type[Channel]], list[str]]:
-    """The channel classes in folder/*.py, and an error line for each file that failed."""
+def load_plugins(folder: Path | None, base: type = Channel, what: str = "channel") -> tuple[list[type], list[str]]:
+    """The user's own classes in folder/*.py (channels, or a watcher's sources), and an error line for each file that failed."""
     found, errors = [], []
     if folder is None or not folder.is_dir():
         return found, errors
@@ -38,14 +38,14 @@ def load_plugins(folder: Path | None) -> tuple[list[type[Channel]], list[str]]:
             continue
         classes, error = [], ""
         try:
-            name = "workroom_channel_" + re.sub(r"\W", "_", path.stem)
+            name = f"workroom_{what}_" + re.sub(r"\W", "_", path.stem)
             spec = importlib.util.spec_from_file_location(name, path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             classes = [value for value in vars(module).values()
-                       if isinstance(value, type) and issubclass(value, Channel) and value.__module__ == name]
+                       if isinstance(value, type) and issubclass(value, base) and value.__module__ == name]
             if not classes:
-                error = f"{path.name}: no Channel subclass in it"
+                error = f"{path.name}: no {base.__name__} subclass in it"
         except Exception as exc:  # a broken plugin never stops the others
             error = f"{path.name}: {type(exc).__name__}: {exc}"
         for cls in classes:

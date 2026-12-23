@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone, help } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "strong_help", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame", "locks_strict", "own_model_tools"];
+    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "strong_help", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame", "locks_strict", "own_model_tools", "watchers"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -113,6 +113,11 @@ window.ExperimentalSettings = (function experimentalSettings() {
       return experiment("own_model_tools", "cpu", "ownToolsTitle", "ownToolsHelp", !!draft.own_model_tools, () => "");
     }
 
+    /* A page, a feed, a price, a folder looked at by plain code, day and night (watchers.js). */
+    function watchers(draft) {
+      return experiment("watchers", "eye", "watchersTitle", "watchersHelp", !!draft.watchers, () => "");
+    }
+
     /* Tasks in the sidebar: the queue of tasks done one after another, and the board of chats. */
     function tasks(draft) {
       return experiment("task_queue", "list", "queueTitle", "queueHelp", !!draft.task_queue, () => "") +
@@ -160,7 +165,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
       return `<p class="settings-description">${escape(t("experimentalHelp"))}</p>` +
         part("chat", "expAnswers") + answerExtras(draft) + turnFacts(draft) + answerCheck(draft) + scriptGuard(draft) +
         part("shield", "expSafety") + secretMask(draft) + ruleOfTwo(draft) +
-        part("list", "expTasks") + tasks(draft) + schemeTeam(draft) + phonePage(draft, indexing) +
+        part("list", "expTasks") + tasks(draft) + watchers(draft) + schemeTeam(draft) + phonePage(draft, indexing) +
         part("cpu", "expModels") + strongHelp(draft) + ownTools(draft) + cacheSummary(draft) + library(draft) + webRender(draft);
     }
 

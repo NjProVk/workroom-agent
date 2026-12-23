@@ -270,6 +270,27 @@ class ChannelHub(QObject):
             self.send(row, card, card=True)
             self.start_listener(row)
 
+    def offer(self, name: str, rows: list[dict], event: str, title: str, words: str, choices: list, act, lasts: float, extra: dict | None = None):
+        """A message with buttons that do something in the app (a watcher's pause), where a channel can answer; act(value)
+        gives the line that says it was done. The newest message of a name has the buttons."""
+        self.forget(name)
+        key = secrets.token_hex(2)
+        while key in self.cards:
+            key = secrets.token_hex(2)
+        card = Card(event, title, words, extra=extra or {}, key=key, choices=choices, answer_token=secrets.token_urlsafe(18), answer_hint=self.settings.text("channelReplyOptions"))
+        self.cards[key] = {"sid": "", "qid": name, "card": card, "sent": {}, "created": time.time(), "act": act, "until": time.time() + lasts}
+        for row in rows:
+            self.send(row, card, card=True)
+            self.start_listener(row)
+
+    def tidy(self):
+        """Buttons that waited long enough: nobody listens for them any more."""
+        for entry in [entry for entry in self.cards.values() if entry.get("act") and not self.open(entry)]:
+            self.forget(entry["qid"])
+
+    def open(self, entry: dict) -> bool:
+        return entry["until"] > time.time() if entry.get("act") else self.bridge.question_open(entry["sid"], entry["qid"])
+
     # Answers -------------------------------------------------------------------------------
     def start_listener(self, row: dict):
         try:
@@ -307,6 +328,11 @@ class ChannelHub(QObject):
             if identifier not in waiting:
                 self.stop_listener(identifier)
 
+    def waiting(self, identifier: str) -> list[dict]:
+        """What bare words in a channel may answer: the agent's questions before a watcher's buttons, which wait for nobody."""
+        mine = [entry for entry in self.cards.values() if identifier in entry["sent"]]
+        return [entry for entry in mine if not entry.get("act")] or mine
+
     def card_for(self, identifier: str, reply: Reply):
         """The card a reply answers, and the reply's words with a leading card key taken off."""
         if reply.key:
@@ -318,7 +344,7 @@ class ChannelHub(QObject):
         first, _, rest = text.partition(" ")
         if first.lower() in self.cards:
             return self.cards[first.lower()], rest.strip()
-        mine = [entry for entry in self.cards.values() if identifier in entry["sent"]]
+        mine = self.waiting(identifier)
         return (mine[0], text) if len(mine) == 1 else (None, text)
 
     def on_reply(self, payload):
@@ -331,7 +357,7 @@ class ChannelHub(QObject):
             print(f"Channel {row['name']} answers: {reply.error}")
             return
         self.errors.pop(identifier, None)
-        self.cards = {key: entry for key, entry in self.cards.items() if self.bridge.question_open(entry["sid"], entry["qid"])}
+        self.cards = {key: entry for key, entry in self.cards.items() if self.open(entry)}
         entry, words = self.card_for(identifier, reply)
         text = self.settings.text
         # A pressed button answers only with its card's own token: a guessed key is ignored, unsaid.
@@ -339,7 +365,7 @@ class ChannelHub(QObject):
             return
         if entry is None:
             if self.cards:
-                waiting = [entry for entry in self.cards.values() if identifier in entry["sent"]]
+                waiting = self.waiting(identifier)
                 if waiting:
                     self.say(row, text("channelWhichQuestion").replace("{key}", waiting[0]["card"].key))
             return
@@ -364,7 +390,7 @@ class ChannelHub(QObject):
     def answer_by_token(self, token: str, value) -> dict:
         """The generic webhook's answer, posted to the app's own webhook server."""
         entry = next((entry for entry in self.cards.values() if secrets.compare_digest(entry["card"].answer_token, str(token))), None)
-        if entry is None or not self.bridge.question_open(entry["sid"], entry["qid"]):
+        if entry is None or not self.open(entry):
             return {"ok": False, "error": "This question is closed or unknown"}
         if self.at_computer(entry):
             return {"ok": False, "error": self.settings.text("phoneAnswerAtComputer")}
@@ -376,6 +402,13 @@ class ChannelHub(QObject):
 
     def answer(self, entry: dict, value: str, source: str):
         sid, qid, card = entry["sid"], entry["qid"], entry["card"]
+        if entry.get("act"):
+            done = entry["act"](value)
+            for row in self.rows():
+                if row["id"] in entry["sent"]:
+                    self.confirm(row, card, done, entry["sent"][row["id"]])
+            self.forget(qid)
+            return
         session = self.bridge.sessions.get(sid)
         process = self.bridge.processes.get(sid)
         if session is None or process is None or not self.bridge.question_open(sid, qid):

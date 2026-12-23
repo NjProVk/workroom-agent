@@ -59,6 +59,7 @@
     answer_check: false,
     answer_checks: [],
     project_library: false,
+    watchers: false,
     library_mode: "words",
     library_embed_url: "",
     library_embed_model: "",
@@ -1056,7 +1057,7 @@
         case "channel_save": {
           const view = window.__fixture.channels || (window.__fixture.channels = {
             channels: [], plugin_errors: [], folder: "F:/app-data/AgentSim/channels", answer_url: "",
-            events: ["finished", "failed", "approval", "question", "agent", "webhook", "workflow"],
+            events: ["finished", "failed", "approval", "question", "agent", "webhook", "workflow", "watch"],
             kinds: [
               { kind: "webhook", title: "Generic webhook", description: "A JSON POST.", interactive: true, plugin: "",
                 fields: [{ name: "url", label: "URL", kind: "secret", required: true, default: "", help: "", placeholder: "https://", choices: [] }] },

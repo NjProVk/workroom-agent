@@ -1,0 +1,559 @@
+"""Watchers as the app runs them (Settings -> Experimental -> Watchers; services/watchers.py decides what is an event,
+watch_steps.py does what was asked).
+
+A look is made on a pool thread, two at a time at the most, and everything it leads to happens here, on the window's
+thread. Watchers are kept in the data folder: watchers.json, and what each has seen with its journal in
+watchers/<id>.json. Nobody looks while the computer sleeps or the app is closed: the journal says from when to when,
+each watcher then looks once, and nothing that was missed is made up. The agent sets one up through the same requests
+as the page, but only on what the app itself has just read for it (try_, then add)."""
+from __future__ import annotations
+
+from datetime import datetime
+import json
+from pathlib import Path
+import secrets
+import threading
+import time
+
+from PySide6.QtCore import QFileSystemWatcher, QTimer
+
+from .engine.outside_frame import framed_text
+from .services import watch_sources, watchers
+from .services.channels import schema
+from .services.settings import atomic_json
+from .services.watch_sources import Context, Reading, Trouble
+from .watch_steps import Steps
+
+AT_ONCE = 2
+GAP = 180             # seconds without a tick that mean nobody was looking
+ALIVE_EVERY = 300     # how often the app notes that it is running
+FAILED = 3            # looks in a row that failed before the user hears of it
+SAVE_SAME = 900       # a look that found nothing new is written down now and then, not each time
+TRIES, TRY_LASTS = 20, 1800
+
+
+class WatchHub:
+    def __init__(self, bridge):
+        self.bridge, self.folder = bridge, bridge.settings.directory / "watchers"
+        self.rows, self.states, self.saved = self.load(), {}, {}
+        self.steps = Steps(self)
+        self.busy: set[str] = set()       # looked at right now
+        self.after: dict[str, list] = {}  # watcher -> what to do once it has looked
+        self.asked: set[str] = set()      # looked at by hand: paused ones too, and before the others
+        self.tries: dict[str, dict] = {}  # what was read before a watcher is set up: token -> its source and reading
+        self.closing, self.ticked, self.noted = threading.Event(), None, 0.0
+        self.eyes, self.seen_folders = None, {}
+
+    # Kept --------------------------------------------------------------------------------------------------
+    @property
+    def values(self):
+        return self.bridge.settings.values
+
+    def enabled(self) -> bool:
+        return bool(self.values.get("watchers"))
+
+    def load(self) -> list[dict]:
+        rows = self.read_json(self.bridge.settings.directory / "watchers.json", [])
+        return [row for row in rows if isinstance(row, dict) and row.get("id")] if isinstance(rows, list) else []
+
+    @staticmethod
+    def read_json(path, empty):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return empty
+
+    def keep(self):
+        atomic_json(self.bridge.settings.directory / "watchers.json", self.rows)
+        self.watch_folders()
+
+    def find(self, identifier) -> dict | None:
+        return next((row for row in self.rows if row["id"] == identifier), None)
+
+    def state(self, identifier) -> dict:
+        if identifier not in self.states:
+            kept = self.read_json(self.folder / f"{identifier}.json", {})
+            self.states[identifier] = {**watchers.fresh(), **(kept if isinstance(kept, dict) else {})}
+        return self.states[identifier]
+
+    def changed(self, identifier, quietly=False):
+        """A watcher's state moved on: written down, and shown."""
+        if self.find(identifier) is None:
+            return
+        if not quietly or time.time() - self.saved.get(identifier, 0) > SAVE_SAME:
+            self.saved[identifier] = time.time()
+            self.folder.mkdir(parents=True, exist_ok=True)
+            atomic_json(self.folder / f"{identifier}.json", self.state(identifier))
+        self.bridge.notify("watchers", self.view())
+
+    # The clock ---------------------------------------------------------------------------------------------
+    def tick(self, now=None):
+        """Every twenty seconds (Bridge.slow_tick): the nights that were slept through, what waits, whose time has come."""
+        now = now or time.time()
+        if not self.enabled():
+            if self.ticked:
+                self.note(now, "off")
+                self.ticked = None
+                self.watch_folders()
+            return
+        if self.ticked is None:
+            last = self.read_json(self.folder / "alive.json", {})
+            if last.get("at") and now - last["at"] > GAP:
+                self.gap(last["at"], now, "off" if last.get("why") == "off" else "closed")
+            self.watch_folders()
+        elif now - self.ticked > GAP:
+            self.gap(self.ticked, now, "asleep")
+        self.ticked = now
+        if now - self.noted > ALIVE_EVERY:
+            self.note(now)
+            self.bridge.channels.tidy()
+        for row in self.rows:
+            if self.steps.tick(row, self.state(row["id"]), now):
+                self.changed(row["id"])
+        self.go_on(now)
+
+    def note(self, now, why=""):
+        self.noted = now
+        if self.rows:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            atomic_json(self.folder / "alive.json", {"at": now, "why": why})
+
+    def gap(self, since, until, why):
+        """The journal of each watcher that missed a look says so."""
+        for row in self.rows:
+            state = self.state(row["id"])
+            if not row["paused"] and state["started"] and state["next"] < until - 60:
+                watchers.write(state, "gap", since, until=until, why=why)
+                self.changed(row["id"])
+
+    def go_on(self, now=None):
+        """The next looks: those asked for by hand, then the ones that are the most overdue."""
+        if self.closing.is_set():
+            return
+        now = now or time.time()
+        due = [row for row in self.rows if row["id"] not in self.busy and (row["id"] in self.asked or not row["paused"] and self.enabled() and self.state(row["id"])["next"] <= now)]
+        due.sort(key=lambda row: (row["id"] not in self.asked, self.state(row["id"])["next"]))
+        for row in due[:max(0, AT_ONCE - len(self.busy))]:
+            self.asked.discard(row["id"])
+            self.start(row)
+
+    def look_now(self, identifier, then=None):
+        """Outside its turn: a folder that says it changed, a button. then() is called once it has looked."""
+        if self.find(identifier) is None:
+            return
+        self.asked.add(identifier)
+        if then:
+            self.after.setdefault(identifier, []).append(then)
+        self.go_on()
+
+    # A look ------------------------------------------------------------------------------------------------
+    def context(self, kind, kept) -> Context:
+        settings, options = self.bridge.settings, self.values
+        render = None
+        if options.get("web_render"):
+            from .services.watch_sources.render import drawn
+            sent = {**options, "proxies": self.proxies()}
+            render = lambda address, local: drawn(address, local, sent, settings.web_render_key())  # noqa: E731
+        return Context(data=str(settings.directory), proxy=self.bridge.http_proxy(), kept=dict(kept), render=render, stop=self.closing,
+                       **({"closed": self.closed_path()} if kind == "folder" else {"servers": self.servers()} if kind == "mcp" else {}))
+
+    def read(self, source, kept) -> tuple:
+        """On a pool thread: (the reading or None when nothing changed, the trouble or None, what to keep)."""
+        context = self.context(source["kind"], kept)
+        try:
+            address = watchers.address(source)
+            listed = {row.casefold() for row in self.values.get("web_allow_hosts") or []}
+            reading = watch_sources.read({**source, "local": source.get("local") or bool(listed & places(address))}, address, context)
+            if reading is not None and reading.up is False and not source.get("local") and not online():
+                raise Trouble("offline")
+            return reading, None, context.kept
+        except Trouble as trouble:
+            if trouble.code == "away" and not source.get("local") and not online():
+                trouble = Trouble("offline")
+            return None, trouble, {}
+        except Exception as exc:
+            return None, Trouble("failed", f"{type(exc).__name__}: {exc}"), {}
+
+    def start(self, row):
+        identifier, source = row["id"], row["source"]
+        self.busy.add(identifier)
+        kept = self.state(identifier)["kept"]
+
+        def done(value, error):
+            self.busy.discard(identifier)
+            now = self.find(identifier)
+            if now is not None and now["source"] == source:  # not removed or changed meanwhile
+                reading, trouble, left = value or (None, Trouble("failed", error), {})
+                self.looked(now, reading, trouble, left)
+            for then in self.after.pop(identifier, []):
+                then()
+            self.go_on()
+        self.bridge.run_task(lambda: self.read(source, kept), done)
+        self.bridge.notify("watchers", self.view())
+
+    def looked(self, row, reading: Reading | None, trouble: Trouble | None, kept, now=None):
+        """What one look leads to."""
+        state, now = self.state(row["id"]), now or time.time()
+        if trouble is not None:
+            self.could_not(row, state, trouble, now)
+            return
+        state["kept"], state["at"] = kept, now
+        if state["trouble"]:
+            watchers.write(state, "back", now)
+        state["failed"], state["trouble"] = 0, None
+        watchers.plan(row, state, now)
+        first = not state["started"]
+        state["down"] = down = reading.up is False if reading is not None else state["down"]
+        event = watchers.look(row, state, reading) if reading is not None else None
+        if first:
+            watchers.write(state, "start", now, to=state["last"], down=down, holds=watchers.holds_now(row, state))
+        elif event is None:
+            watchers.write(state, "same", now, to=state["last"], down=down)
+        else:
+            event["at"] = now
+            line = watchers.write(state, "event", now, **{key: event[key] for key in ("why", "from", "to")},
+                                  items=[{"title": item["title"], "link": item.get("link") or ""} for item in event["items"][:10]], left=event.get("left"))
+            self.steps.happened(row, state, event, line)
+        if reading is not None and reading.again:
+            QTimer.singleShot(int(reading.again * 1000), lambda: self.look_now(row["id"]))
+        self.changed(row["id"], quietly=event is None and not first)
+
+    def could_not(self, row, state, trouble, now):
+        state["at"], state["kept"] = now, {}
+        if trouble.code == "offline":  # this computer's own network is not there: nothing is known of the other end
+            watchers.write(state, "offline", now)
+            watchers.plan(row, state, now)
+        elif trouble.code == "slow":
+            watchers.plan(row, state, now, slow=True, wait=trouble.wait)
+            watchers.write(state, "slow", now, why=trouble.detail, next=state["next"])
+        else:
+            state["failed"] += 1
+            watchers.write(state, "trouble", now, why=trouble.code, text=trouble.detail)
+            watchers.plan(row, state, now)
+            if state["failed"] == FAILED:
+                state["trouble"] = {"code": trouble.code, "detail": trouble.detail, "since": now}
+                self.steps.trouble(row, state, self.steps.words.trouble(trouble.code, trouble.detail))
+        self.changed(row["id"])
+
+    # What it looks at ----------------------------------------------------------------------------------------
+    def proxies(self) -> list[dict]:
+        from .services import proxies
+        return proxies.for_engine(self.values.get("proxies") or [])
+
+    def servers(self) -> dict:
+        from .services.mcp import configured_servers
+        try:
+            return configured_servers(self.values["engine_path"], self.values.get("mcp_overrides") or {})
+        except (KeyError, ValueError):
+            return {}
+
+    def closed_path(self):
+        """Whether a file is closed to the models (Settings -> Locks), asked from the look's own thread."""
+        desk = self.bridge.lock_desk
+        if not desk.enabled():
+            return lambda _path: False
+        lists = [locks for locks in desk.known().values() if locks.rules or locks.active()]
+        return lambda path: any(Path(path).is_relative_to(locks.home) and locks.of(path) is not None for locks in lists)
+
+    def watch_folders(self):
+        """Windows, Linux and macOS say themselves when a folder changes: no need to wait for the clock."""
+        wanted = {}
+        for row in self.rows if self.enabled() else []:
+            if row["source"]["kind"] == "folder" and not row["paused"] and Path(row["source"]["folder"]).is_dir():
+                wanted.setdefault(row["source"]["folder"], []).append(row["id"])
+        if self.eyes is None:
+            if not wanted:
+                return
+            self.eyes = QFileSystemWatcher()
+            self.eyes.directoryChanged.connect(self.folder_moved)
+        gone, come = [path for path in self.eyes.directories() if path not in wanted], [path for path in wanted if path not in self.eyes.directories()]
+        if gone:
+            self.eyes.removePaths(gone)
+        if come:
+            self.eyes.addPaths(come)
+        self.seen_folders = wanted
+
+    def folder_moved(self, path):
+        for identifier in self.seen_folders.get(path, []):
+            state = self.state(identifier)
+            if not state.get("soon"):  # a copy of a hundred files is one look
+                state["soon"] = True
+                QTimer.singleShot(1500, lambda one=identifier: (self.state(one).pop("soon", None), self.look_now(one)))
+
+    # What the page asks -----------------------------------------------------------------------------------------
+    def request(self, identifier, args):
+        """The page's "watchers" request."""
+        action = str(args.get("action") or "state")
+        if action == "try":
+            source = watchers.clean_source({**(args.get("source") or {}), "local": True}, (self.find(args.get("id")) or {}).get("source"))  # the user's own word
+            self.bridge.background(identifier, lambda: self.read(source, {}), lambda value: self.tried(source, *value))
+            return
+        if action == "save":
+            row = self.save(args.get("watcher") or {}, str(args.get("trial") or ""))
+            self.bridge.reply(identifier, {**self.view(), "saved": row["id"]})
+            return
+        work = {"state": lambda _id: None, "open": self.seen, "remove": self.remove, "look": self.look_now,
+                "pause": lambda one: self.pause(one, True), "resume": lambda one: self.pause(one, False)}.get(action)
+        if work is None:
+            raise ValueError("Unknown request")
+        one = str(args.get("id") or "")
+        work(one)
+        self.bridge.reply(identifier, {**self.view(), **({"options": self.options()} if args.get("options") else {}), **({"journal": self.state(one)["journal"]} if self.find(one) else {})})
+
+    def view(self) -> dict:
+        rows = [{**watchers.public(row), "said": self.steps.words.all(row), "state": self.shown(row)} for row in self.rows]
+        return {"enabled": self.enabled(), "watchers": rows, "gap": self.last_gap(), "unseen": sum(row["state"]["unseen"] > 0 or bool(row["state"]["trouble"]) for row in rows)}
+
+    def last_gap(self) -> dict | None:
+        """The last time nobody looked, while it is still news."""
+        gaps = [line for row in self.rows for line in self.state(row["id"])["journal"] if line["kind"] == "gap" and line["until"] > time.time() - 86400]
+        last = max(gaps, key=lambda line: line["until"], default=None)
+        return last and {key: last[key] for key in ("at", "until", "why")}
+
+    def shown(self, row) -> dict:
+        state = self.state(row["id"])
+        last = state["journal"][-1] if state["journal"] else {}
+        return {**{key: state[key] for key in ("last", "at", "next", "trouble", "unseen", "woken", "chat", "started", "down")}, "looking": row["id"] in self.busy,
+                "why": self.steps.words.trouble(state["trouble"]["code"], state["trouble"]["detail"]) if state["trouble"] else "",
+                "holds": watchers.holds_now(row, state), "today": watchers.today(state, datetime.now()), "line": {key: last.get(key) for key in ("kind", "at", "why")},
+                "lines": len(state["journal"]), "stamp": f"{len(state['journal'])}:{last.get('until') or last.get('at') or 0}:{len(last.get('did') or [])}"}
+
+    def options(self) -> dict:
+        """What the form offers: the channels, the schemes, the MCP servers, the models, the user's own sources."""
+        language = self.values.get("language", "en")
+        kinds, errors = watch_sources.own_kinds(self.bridge.settings.directory / "watch_sources")
+        return {"channels": [*([{"id": "telegram", "name": "Telegram"}] if self.bridge.settings.notifications_ready() else []),
+                             *({"id": row["id"], "name": row["name"]} for row in self.bridge.channels.rows() if row.get("enabled"))],
+                "schemes": [{"id": row["id"], "name": row["name"]} for row in self.bridge.schemes.rows()], "servers": sorted(self.servers()),
+                "models": [{"id": row["id"], "name": row.get("name") or row.get("model")} for row in self.values.get("external_agents") or []],
+                "own": [{**schema(cls_as(cls, kind), language), "kind": kind} for kind, cls in kinds.items()], "errors": errors, "folder": str(self.bridge.settings.directory / "watch_sources"),
+                "fastest": watch_sources.FASTEST, "render": bool(self.values.get("web_render"))}
+
+    def tried(self, source, reading, trouble, kept) -> dict:
+        """What a source gives right now, before there is a watcher: shown, and kept for the watcher to start from."""
+        if trouble is not None:
+            return {"trouble": {"code": trouble.code, "detail": trouble.detail, "text": self.steps.words.trouble(trouble.code, trouble.detail)}}
+        source = self.with_found(source, reading)
+        now = time.time()
+        self.tries = {key: one for key, one in list(self.tries.items())[-TRIES:] if now - one["at"] < TRY_LASTS}
+        token = secrets.token_hex(8)
+        self.tries[token] = {"at": now, "source": source, "reading": reading, "kept": kept}
+        return {"trial": token, "source": watchers.public(source), "title": reading.title, "number": reading.number, "up": reading.up,
+                "text": reading.text[:3000], "items": None if reading.items is None else [{"title": item["title"], "link": item.get("link") or "", "text": item.get("text") or ""} for item in reading.items[:8]],
+                "count": len(reading.items or []), "choices": reading.choices}
+
+    @staticmethod
+    def with_found(source, reading) -> dict:
+        """The source with what the look found out: the feed of a site, the only value of an answer, that Chrome is needed."""
+        found = dict(reading.found)
+        address = found.pop("address", "")
+        return watchers.clean_source({**source, **({"address": address} if address else {}), **found}, None if address else source)
+
+    def save(self, given, trial="", made=None) -> dict:
+        """A new watcher or a changed one. Set up on a trial, it starts from what the trial saw."""
+        old, seen = self.find(given.get("id")), self.tries.get(trial)
+        if old is None and len(self.rows) >= watchers.LIMIT:
+            raise ValueError(f"At most {watchers.LIMIT} watchers")
+        source = seen["source"] if seen else {**(given.get("source") or {}), **({} if made else {"local": True})}
+        row = watchers.clean({**given, "source": source, "made": old["made"] if old else made or {}, "created": old["created"] if old else 0}, {**(old or {}), "source": seen["source"]} if seen else old)
+        if old is None:
+            self.rows.append(row)
+            self.states[row["id"]] = watchers.fresh()
+        else:
+            self.rows[self.rows.index(old)] = row
+            state = self.state(row["id"])
+            if old["source"] != row["source"] or old["when"] != row["when"]:
+                # Another thing to compare with, or another question about it: it starts anew, its journal stays.
+                watchers.write(state, "edited", time.time())
+                state.update(started=False, marks=[], seen=[], text="", kept={}, failed=0, trouble=None, later=[], next=0.0, slow=1)
+            else:
+                state["next"] = min(state["next"], time.time() + row["every"] * 60)
+        self.keep()
+        if seen and not self.state(row["id"])["started"]:
+            self.tries.pop(trial, None)
+            self.looked(row, seen["reading"], None, seen["kept"])
+        self.changed(row["id"])
+        self.go_on()
+        return row
+
+    def pause(self, identifier, on):
+        row = self.find(identifier)
+        if row is None or row["paused"] == on:
+            return
+        row["paused"], state = on, self.state(identifier)
+        watchers.write(state, "paused" if on else "resumed", time.time())
+        state["held"], state["later"] = [], []
+        if not on:
+            state["next"] = 0.0
+        self.keep()
+        self.changed(identifier)
+        if self.enabled():
+            self.go_on()
+
+    def remove(self, identifier):
+        self.rows = [row for row in self.rows if row["id"] != identifier]
+        self.states.pop(identifier, None)
+        if watchers.IDENTIFIER.fullmatch(identifier):
+            (self.folder / f"{identifier}.json").unlink(missing_ok=True)
+        self.keep()
+        self.bridge.notify("watchers", self.view())
+
+    def seen(self, identifier):
+        """The user has looked at a watcher: its mark goes, and "if I have not seen it" need not be sent."""
+        if self.find(identifier) is None:
+            return
+        state = self.state(identifier)
+        if state["unseen"] or state["later"]:
+            state["unseen"], state["later"], state["held"] = 0, [], []
+            self.changed(identifier)
+
+    def failed_step(self, identifier, error):
+        if self.find(identifier) is not None:
+            watchers.write(self.state(identifier), "stepFailed", time.time(), text=error[:300])
+            self.changed(identifier)
+
+    def arrive(self, rows) -> int:
+        """The watchers of a settings file: paused, for the user to look at."""
+        taken = watchers.arrived(rows)[:max(0, watchers.LIMIT - len(self.rows))]
+        if taken:
+            self.rows += taken
+            self.keep()
+            self.bridge.notify("watchers", self.view())
+        return len(taken)
+
+    def close(self):
+        self.closing.set()
+        if self.enabled():
+            self.note(time.time())
+        for identifier in list(self.states):
+            if self.find(identifier) is not None:
+                self.folder.mkdir(parents=True, exist_ok=True)
+                atomic_json(self.folder / f"{identifier}.json", self.states[identifier])
+
+    # What the agent asks (engine/watch_tools.py) -------------------------------------------------------------------
+    def agent(self, session, event):
+        payload, process = event.get("payload") or {}, self.bridge.processes.get(session["id"])
+
+        def answer(value, error=None):
+            if process is not None and self.bridge.processes.get(session["id"]) is process:
+                process.write({"type": "answer", "id": payload.get("id"), "value": value if error is None else {"error": str(error)}})
+        try:
+            refusal = self.refusal(session)
+            if refusal:
+                raise ValueError(refusal)
+            if payload.get("action") == "try":
+                old = self.find(payload.get("watcher"))
+                source = watchers.clean_source({**(payload.get("source") or {}), "local": bool(payload.get("local"))}, (old or {}).get("source"))
+                self.bridge.run_task(lambda: self.read(source, {}), lambda value, error: answer(self.told(source, *value) if error is None else None, error))
+                return
+            answer(self.agents_word(session, payload))
+        except Exception as exc:
+            answer(None, exc)
+
+    def refusal(self, session) -> str:
+        if not session.get("watch_tools") or not self.enabled():
+            return "Watchers are switched off in Settings -> Experimental."
+        if self.bridge.lock_desk.closed(session):
+            return "The user closed this project: nothing here may reach the network or send anything, a watcher neither. They can set one up on the Watchers page."
+        if self.bridge.program_hub.program_of(session) is not None:
+            return "This chat is held to a security program, and a watcher would not be. The user can set one up on the Watchers page."
+        return ""
+
+    def told(self, source, reading, trouble, kept) -> dict:
+        """A trial for the agent: what was read is another's text."""
+        seen = self.tried(source, reading, trouble, kept)
+        if "trouble" in seen:
+            return {"failed": seen["trouble"]["code"], "detail": seen["trouble"]["detail"], "words": seen["trouble"]["text"]}
+        lines = [f"title: {seen['title']}"] if seen["title"] else []
+        if seen["up"] is not None:
+            lines.append("answers now" if seen["up"] else "does not answer now")
+        if seen["number"] is not None:
+            lines.append(f"number read: {seen['number']:g}")
+        lines += [f"{seen['count']} entries, the newest:"] + [f"- {item['title']} {item['link']}".rstrip() for item in seen["items"]] if seen["items"] is not None else [seen["text"]]
+        if seen["choices"] and not seen["source"].get("path"):
+            lines += ["values to choose from (path = value):", *(f"{one['path']} = {one['value']}" for one in seen["choices"])]
+        return {"trial": seen["trial"], "seen": framed_text("watch", "\n".join(lines)), "summary": watchers.summary(reading) or (lines[0] if lines else "")}
+
+    def agents_word(self, session, payload) -> dict:
+        action, one = payload.get("action"), str(payload.get("watcher") or "")
+        if action == "list":
+            return {"watchers": [{"id": row["id"], "name": row["name"], "paused": row["paused"], "said": row["said"], "last": row["state"]["last"], "trouble": row["state"]["why"]}
+                                 for row in self.view()["watchers"]]}
+        note = ""
+        if "do" in (payload.get("given") or {}):
+            steps = [self.by_name(step) for step in payload["given"]["do"]]
+            heard = [step for step in steps if step["do"] != "channel" or step["to"] or self.steps.any_channel()]
+            if len(heard) < len(steps):
+                note = "No channel takes watchers' messages yet, so they are told in the app only. The user can choose \"Watchers\" for a channel in Settings -> Notifications."
+            payload["given"]["do"] = heard or [{"do": "app"}]
+        if action in {"card", "add"} and payload.get("trial") not in self.tries:
+            raise ValueError("Nothing was read for this watcher: try the source first.")
+        if action == "card":
+            tried = self.tries[payload["trial"]]
+            return {"card": self.steps.words.card(watchers.clean({**(payload.get("given") or {}), "id": "", "source": tried["source"]}, {"source": tried["source"]}), watchers.summary(tried["reading"]))}
+        if action == "add":
+            row = self.save({**(payload.get("given") or {}), "id": ""}, payload["trial"], {"by": "agent", "chat": session["id"], "project": session.get("project") or ""})
+            self.card(session, row)
+            return {"id": row["id"], "name": row["name"], "note": note, "saw": self.state(row["id"])["last"], "holds": watchers.holds_now(row, self.state(row["id"]))}
+        row = self.find(one)
+        if row is None and not (action == "ask" and payload.get("name")):
+            raise ValueError("There is no such watcher; action list names them.")
+        if action == "ask":  # what the card says before a change, a removal, a command, an address of the user's own network
+            return {"card": self.steps.text("watchAsk_" + str(payload.get("what")), name=payload.get("name") or row["name"])}
+        if action == "change":
+            given = payload.get("given") or {}
+            if "source" in given and payload.get("trial") not in self.tries:
+                raise ValueError("Nothing was read from the new source: try it first.")
+            row = self.save({**row, **{key: value for key, value in given.items() if key != "source"}, "id": one}, str(payload.get("trial") or ""), row["made"])
+            self.card(session, row)
+        elif action in {"pause", "resume"}:
+            self.pause(one, action == "pause")
+        elif action == "remove":
+            self.remove(one)
+        else:
+            raise ValueError("Unknown action")
+        return {"id": one, "name": row["name"], "note": note}
+
+    def by_name(self, step) -> dict:
+        """A model names a channel as the user does."""
+        if step["do"] != "channel" or step["to"] in {"", "telegram"}:
+            return step
+        rows = [row for row in self.bridge.channels.rows() if row.get("enabled")]
+        found = next((row for row in rows if step["to"].casefold() in {row["id"], row["name"].casefold()}), None)
+        if found is None:
+            raise ValueError(f"There is no channel {step['to']!r}. Channels: " + (", ".join(row["name"] for row in rows) or "none; tell in the app"))
+        return {**step, "to": found["id"]}
+
+    def card(self, session, row):
+        """The watcher under the answer being written: the page draws it from its state as it is then."""
+        answer = next((message for message in reversed(session.get("messages") or []) if message.get("role") == "assistant"), None)
+        if answer is not None and row["id"] not in (known := answer.setdefault("watchers", [])):
+            known.append(row["id"])
+            self.bridge.mark(session)
+
+
+def cls_as(cls, kind):
+    """A source has the form of a notification channel (services/channels, schema)."""
+    return type(cls.__name__, (cls,), {"interactive": False, "kind": kind})
+
+
+def places(address) -> set[str]:
+    """How an address may stand in the list of local addresses the user allowed: its name, and with its port."""
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(address if "://" in address else "//" + address)
+        host, port = (parts.hostname or "").casefold(), parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return set()
+    return {host, f"{host}:{port}"} - {""}
+
+
+def online() -> bool:
+    """Whether this computer has a network at all: right after it wakes it has none, and no site is to blame."""
+    import psutil
+    try:
+        up = {name for name, told in psutil.net_if_stats().items() if told.isup}
+        return any(name in up and not row.address.startswith(("127.", "169.254.", "::1", "fe80")) and row.family.name in {"AF_INET", "AF_INET6"}
+                   for name, rows in psutil.net_if_addrs().items() for row in rows)
+    except OSError:
+        return True

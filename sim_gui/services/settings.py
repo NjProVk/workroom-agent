@@ -317,6 +317,8 @@ DEFAULTS = {
     # Settings -> Experimental: the agent may say which models suit this computer and, asked on a card,
     # download one (sim_gui/own_model_hub.py).
     "own_model_tools": False,
+    # Watchers: a page, a feed, a price or a folder looked at by plain code (sim_gui/watch_hub.py).
+    "watchers": False,
     # "Answer again" keeps the earlier answers to page through and pick from.
     "answer_variants": True,
     # A second chat, or a subagent, beside the open one.

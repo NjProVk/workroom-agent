@@ -109,7 +109,7 @@ Matrix and Zulip channels ask for "Answers only from" and ignore everyone else).
 | `listen(deliver, stop)` | Two-way only: call `deliver(Reply(...))` for each answer until `stop` is set. |
 | `confirm(card, label, ref)` | Optional: the card was answered (here or elsewhere) — say so where it was asked. |
 
-`Note`: `event` (`finished`, `failed`, `approval`, `question`, `agent`, `webhook`, `workflow`, `test`),
+`Note`: `event` (`finished`, `failed`, `approval`, `question`, `agent`, `webhook`, `workflow`, `watch`, `test`),
 `title`, `text`, `chat`, `chat_id`, `priority` (`low`, `normal`, `high`), `extra` (a dict), `as_dict()`.
 `Card` is a `Note` with `key`, `choices`, `free_text`, `answer_hint`.
 
