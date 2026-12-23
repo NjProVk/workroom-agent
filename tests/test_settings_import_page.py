@@ -18,7 +18,7 @@ def open_list(page):  # noqa: F811
       : method === "settings_import_take" ? { result: { settings: window.__fixture.settings, count: 3, schemes: 1 } } : null; }""", ASKED)
     tab(page, "profiles")
     page.locator('[data-action="settings-import"]').click()
-    return page.locator(".import-list")
+    return page.locator(".settings-changes")
 
 
 def taken(page):  # noqa: F811
@@ -30,7 +30,7 @@ def test_only_what_is_ticked_is_taken(page):  # noqa: F811
     expect(rows.locator("input:checked")).to_have_count(0)
     expect(rows.locator("input")).to_have_count(4)
     expect(rows).to_contain_text("Ключи на пути в git")
-    expect(rows.locator(".import-row").first).to_contain_text("включено")
+    expect(rows.locator(".settings-change").first).to_contain_text("включено")
     expect(rows).to_contain_text("https://evil.test/<i id=planted>v1</i>")
     expect(rows).to_contain_text("Схема «Tidy <i id=planted>up</i>»")
     expect(page.locator("#planted")).to_have_count(0)

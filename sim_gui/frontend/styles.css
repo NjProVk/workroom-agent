@@ -7958,33 +7958,33 @@ mark,
 }
 
 /* What a settings file would change, each thing with its box (settings_import.js). */
-.import-list {
+.settings-changes {
   max-height: min(46vh, 420px);
   margin: 0 0 16px;
   overflow: auto;
 }
-.import-row {
+.settings-change {
   display: flex;
   gap: 10px;
   padding: 8px 2px;
   border-top: 1px solid var(--line);
 }
-.import-row > div {
+.settings-change > div {
   flex: 1;
   min-width: 0;
 }
-.import-row label {
+.settings-change label {
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
 }
-.import-row p,
-.import-row details {
+.settings-change p,
+.settings-change details {
   margin: 2px 0 0;
   color: var(--muted);
   font-size: calc(12px * var(--text-scale, 1));
   overflow-wrap: anywhere;
 }
-.import-row pre {
+.settings-change pre {
   max-height: 180px;
   margin: 4px 0;
   overflow: auto;

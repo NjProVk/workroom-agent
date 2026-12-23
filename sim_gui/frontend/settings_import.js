@@ -16,8 +16,8 @@ window.SettingsImport = (function settingsImport() {
   /* The names ticked, or null when the user thought better of it. */
   async function choose(rows, { t, escape, ask }) {
     const list = document.createElement("div");
-    list.className = "import-list";
-    list.innerHTML = rows.map((row, index) => `<section class="import-row"><input type="checkbox" id="import-${index}" value="${escape(row.name)}">` +
+    list.className = "settings-changes";
+    list.innerHTML = rows.map((row, index) => `<section class="settings-change"><input type="checkbox" id="import-${index}" value="${escape(row.name)}">` +
       `<div><label for="import-${index}">${escape(row.title === undefined ? t(row.label) : t("importScheme").replace("{name}", () => row.title))}</label>` +
       `${row.changes.map((one) => change(one, { t, escape })).join("")}</div></section>`).join("");
     const go = await ask({ title: t("importAskTitle"), text: t("importAskText"), yes: t("importAskTake"), danger: false, body: list });
