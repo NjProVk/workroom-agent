@@ -88,6 +88,15 @@ class Shot:
         return rows
 
 
+@dataclass
+class Cut:
+    """What the user selected: its pixels, where it is on the screen (None: the system did not say), and the title of
+    the window it is."""
+    image: QImage
+    spot: QRect | None = None
+    title: str = ""
+
+
 def way(platform=sys.platform, environ=os.environ) -> str:
     """"layer": the app shows the screen and the user points at it. "system": only the system may ask."""
     wayland = environ.get("WAYLAND_DISPLAY") or environ.get("XDG_SESSION_TYPE") == "wayland"
