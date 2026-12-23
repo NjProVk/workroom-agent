@@ -301,6 +301,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
+    "own_model_tools",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -397,6 +398,9 @@ class Bridge(QObject):
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
         threading.Thread(target=self.lock_desk.secret_desk.warm, daemon=True).start()
+        # One's own model: the engine and the model fetched, started and tried (the setup, Settings -> Model servers).
+        from .own_model_hub import OwnModelHub
+        self.own_model = OwnModelHub(self)
         # Engines on their way out (chat id -> process), and those started before they are needed.
         self.leaving = {}
         self.ready = ReadyEngines(self)
@@ -2075,6 +2079,14 @@ class Bridge(QObject):
                 self.background(identifier, lambda: self.servers.stop(profile["id"]) and self.servers_view(False))
             elif method == "server_log":
                 self.reply(identifier, {"text": self.servers.log(self.server_profile(args)["id"])})
+            elif method == "own_model":
+                self.own_model.request(identifier, args)
+            elif method == "own_model_file":
+                # A model's file, an engine's program or a folder, picked in the system's own dialog.
+                kind, title = str(args.get("kind") or "model"), str(args.get("title") or "")
+                path = QFileDialog.getExistingDirectory(self.dialog_parent(), title, str(args.get("folder") or "")) if kind == "folder" else \
+                    QFileDialog.getOpenFileName(self.dialog_parent(), title, "", "GGUF (*.gguf)" if kind == "model" else "All files (*)")[0]
+                self.reply(identifier, path or None)
             elif method == "server_use":
                 self.reply(identifier, self.server_use(args))
             elif method == "queue":
@@ -2458,6 +2470,12 @@ class Bridge(QObject):
         current["workspace_folders"] = self.extra_folders(session)
         # Settings -> Experimental: the project's library, by its documents' names (None: no library).
         current["library"] = self.library.brief(session)
+        # Settings -> Experimental: the agent's tools for the user's own model, as they were when the
+        # chat began: a chat's tools do not change under it.
+        if "own_model_tools" not in session:
+            session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
+                sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
+        current["chat_model_tools"] = session["own_model_tools"]
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -4562,6 +4580,9 @@ class Bridge(QObject):
         if event["type"] in lock_desk.EVENTS:
             self.lock_desk.event(session, event)
             return
+        if event["type"] in {"own_models", "own_model_download"}:
+            self.own_model.agent(session, event)
+            return
         if event["type"] == "background_done":
             self.background_done(session, event.get("payload") or {})
             return
@@ -5067,6 +5088,7 @@ class Bridge(QObject):
         self.webhooks.close()
         self.schemes.close()
         self.terminal_host.close()
+        self.own_model.close()
         self.servers.close()
         self.phone.close()
         self.library.close()

@@ -636,6 +636,30 @@
           result = { ...settings };
           break;
         }
+        case "own_model": {
+          // With the app's own code behind it (tests/test_own_model_page.py), or one fixed offer.
+          if (window.ownBackend) {
+            window.ownBackend(method, args).then((answer) => callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...answer }))));
+            return;
+          }
+          const build = { build: "cuda13", files: ["engine.zip"], size: 656026160 };
+          const model = { model: { id: "small", name: "Small Model", license: "Apache-2.0", license_url: "https://huggingface.co/x/y",
+            builds: [{ name: "Q4_K_M", files: [{ path: "small.gguf", size: 5 * 2 ** 30 }] }] }, build: { name: "Q4_K_M", files: [] },
+            size: 5 * 2 ** 30, fits: "fast", spill: 0, vision: "", role: "best" };
+          const folders = { engines: "F:\\Workroom Agent\\engines", models: "F:\\Workroom Agent\\models" };
+          const offer = { engine: "llamacpp", version: "b1", label: "v1.0.0", license: "MIT", published: "2026-12-01", site: "https://github.com", builds: [build] };
+          result = args.action === "overview" ? { computer: { memory: { total: 2 ** 36 } }, card: { name: "RTX 4080", memory: 2 ** 34 }, memory: { kind: "card" }, folders,
+              places: [{ folder: "F:\\Workroom Agent", free: 2 ** 36 }], found: [], here: null, installed: [], engine: offer, offers: [offer], sites: {}, files: [],
+              models: [model], options: { engines_dir: "", models_dir: "", mirror: "", table: "", token: false }, job: null }
+            : args.action === "plan" ? { id: "p1", choice: args.choice, engine: { program: "" }, model: { name: "Small Model", vision: "", license: "Apache-2.0" }, folders,
+              items: [{ kind: "engine", name: "engine.zip", size: build.size }, { kind: "model", name: "small.gguf", size: model.size }],
+              download: build.size + model.size, disks: [{ folder: folders.models, free: 2 ** 36, need: 1, left: 2 ** 35, short: false }], hosts: ["github.com", "huggingface.co"] }
+              : args.action === "shelf" ? { engines: [], models: [], folders, places: [] } : null;
+          break;
+        }
+        case "own_model_file":
+          result = window.__fixture.picked || null;
+          break;
         case "server_file":
           // The system's dialog: a program, a model, or the model's vision part.
           result = { model: "D:\\models\\Qwen3-VL-8B-Q4_K_M.gguf", vision: "D:\\models\\picked-mmproj.gguf" }[args.kind] ||

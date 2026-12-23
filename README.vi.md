@@ -37,7 +37,7 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 <a name="what-it-does"></a>
 ## Làm được gì
 
-- **Cục bộ.** Cuộc trò chuyện, cài đặt và khóa API được lưu trên ổ đĩa của bạn. Ứng dụng chỉ kết nối tới máy chủ mô hình bạn chọn (llama.cpp, Ollama, Strata hoặc bất kỳ API tương thích OpenAI nào) và các dịch vụ bạn tự bật, như thông báo.
+- **Cục bộ.** Cuộc trò chuyện, cài đặt và khóa API được lưu trên ổ đĩa của bạn. Ứng dụng chỉ kết nối tới máy chủ mô hình bạn chọn (llama.cpp, Ollama, Strata hoặc bất kỳ API tương thích OpenAI nào) và các dịch vụ bạn tự bật, như thông báo. Nếu bạn chọn mô hình của riêng mình, ứng dụng cũng tải engine từ GitHub và mô hình từ Hugging Face, và chỉ sau khi bạn bấm nút ghi rõ dung lượng của chúng.
 - **Nhanh trên một GPU.** Các tác nhân thường khiến máy chủ mô hình đọc lại toàn bộ cuộc trò chuyện. Workroom Agent giữ phần đầu prompt giống nhau giữa các yêu cầu: bước lập kế hoạch dùng chung phần đó, danh sách công cụ không đổi, và lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc. llama.cpp và Strata dùng lại bộ nhớ đệm, và mỗi câu trả lời cho biết bao nhiêu token lấy từ đó.
 - **99% lấy từ bộ nhớ đệm, đo trên OpenRouter.** Kiểm tra ngày 16 tháng 12 năm 2026: trong 617 triệu token đầu vào gửi đi trong một ngày, 611 triệu được lấy từ bộ nhớ đệm và chỉ 6,13 triệu phải đọc lại. Lý do cũng giống như với mô hình cục bộ: lịch sử giữ mỗi tin nhắn đúng như nhà cung cấp đã đọc, và prompt hệ thống không đổi. Ngoài ra, mỗi cuộc trò chuyện gửi cho OpenRouter một `session_id` riêng, nhờ đó cuộc trò chuyện ở lại với nhà cung cấp đang giữ bộ nhớ đệm của nó. Claude, và Qwen do Alibaba cung cấp, chỉ dùng bộ nhớ đệm khi yêu cầu đòi hỏi; ứng dụng tự thêm yêu cầu này.
 - **99,4% lấy từ bộ nhớ đệm, cả trên API riêng của Anthropic.** Đo với Claude Fable 5.2 trong một giờ làm việc ngày 15 tháng 12 năm 2026: trong 32,6 triệu token đầu vào, 32,4 triệu (99,4%) được đọc từ bộ nhớ đệm, 0,2 triệu (0,6%) là phần mới và được ghi vào đó cho yêu cầu tiếp theo, chỉ 118 token (0,0004%) được đọc không qua bộ nhớ đệm. Ứng dụng đặt dấu bộ nhớ đệm của Claude ở cuối mỗi yêu cầu, nên yêu cầu sau tìm thấy ở đó mọi thứ trước nó.
@@ -277,6 +277,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 <details>
 <summary><b>Mô hình cục bộ</b></summary>
 
+- Mô hình của riêng bạn chỉ với một lần bấm: ứng dụng chọn bản dựng engine và mô hình phù hợp với card đồ họa và bộ nhớ của máy tính này, tải xuống (ngắt hay tạm dừng đều không mất gì), kiểm tra SHA-256, khởi động mô hình rồi yêu cầu nó đưa ra một câu trả lời và một lệnh gọi công cụ. Engine, bản dựng, mô hình, các thư mục và mirror của Hugging Face đều có thể thay đổi.
 - Máy chủ mô hình do ứng dụng khởi động (Cài đặt → Máy chủ mô hình): llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM hoặc lệnh của riêng bạn, với thiết lập sẵn. Chương trình và mô hình được tìm trên máy này, tệp thị giác của mô hình đi kèm, và máy chủ được theo dõi đến khi trả lời.
 - Yêu cầu lập kế hoạch lặp lại yêu cầu làm việc, nên cả hai dùng chung bộ nhớ đệm của máy chủ.
 - Lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc, cùng kế hoạch và ghi chú làm việc, nên yêu cầu tiếp theo bắt đầu bằng yêu cầu trước. Những máy chủ chỉ giữ bộ nhớ đệm ở nơi một yêu cầu kết thúc (Strata, llama.cpp với mô hình lai) chỉ đọc phần mới.

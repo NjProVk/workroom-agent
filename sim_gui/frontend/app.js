@@ -1333,7 +1333,10 @@
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
-  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings });
+  // One's own model: the engine and the model downloaded, started and checked (own_model.js).
+  const ownModel = OwnModel.create({ state, rpc, t, escape, icon, toast, ask: (question) => ask(question), renderSettings: () => renderSettings(),
+    changed: () => setup.ownChanged() });
+  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings, own: ownModel });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast });
   /* Settings from the app (a profile applied, a switch flipped elsewhere): the page follows,
@@ -1420,7 +1423,7 @@
     if (translations[language] && Object.keys(translations[language]).length < 2) translations[language] = await rpc("words", { language });
   }
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
-  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, languages: languageList, closeModal: () => closeModal(),
+  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, own: ownModel, languages: languageList, closeModal: () => closeModal(),
     applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), learnLanguage, rerender: () => { renderConversation(); renderPinned(true); } });
   function openTerminalTab() {
     if (state.settings.terminal_enabled === false) return;
@@ -5505,7 +5508,7 @@
         return;
       }
       if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
-          await modelServers.handle(action, button.dataset) ||
+          await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) ||
           await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
@@ -6480,6 +6483,7 @@
       setup.input(target);
       return;
     }
+    if (ownModel.input(target)) return;
     if (target.matches?.("[data-subagent-prompt]")) {
       // Kept by subagent: the same text is there in its tab, in the panel and beside the chat.
       const agent = target.closest(".subagent-compose")?.dataset.agent;
@@ -6532,6 +6536,7 @@
       setup.input(event.target, "change");
       return;
     }
+    if (ownModel.input(event.target, "change")) return;
     if (event.target.dataset?.animSlot) {
       animationChosen(event.target);
       return;
@@ -6965,6 +6970,7 @@
       findings.update(event.payload);
     }
     else if (event.type === "servers") modelServers.update(event.payload);
+    else if (event.type === "own_model") ownModel.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);
     else if (event.type === "library") projectLibrary.update(event.payload);

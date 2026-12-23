@@ -1,0 +1,217 @@
+{
+ "checked": "2026-12-22",
+ "engines": {
+  "llamacpp": {
+   "repo": "ggml-org/llama.cpp",
+   "license": "MIT",
+   "keep": [
+    "-bin-win-",
+    "-bin-ubuntu-",
+    "-bin-macos-"
+   ],
+   "skip": [
+    "s390x",
+    "openvino",
+    "adreno"
+   ],
+   "label": "v1.2.0",
+   "version": "b13368",
+   "published": "2026-12-16",
+   "assets": {
+    "cudart-llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz": {
+     "size": 594379620,
+     "sha256": "c9bd3c9415eecbd5295e160845264d153e6715977be83b3469130d2900f5bc22"
+    },
+    "cudart-llama-b13368-bin-ubuntu-cuda-13.5-arm64.tar.gz": {
+     "size": 559874467,
+     "sha256": "256a0f9dd41147b7d6cee13a6f949b3d6a3500123a3b187695cec4566cb3257d"
+    },
+    "cudart-llama-b13368-bin-ubuntu-cuda-13.5-x64.tar.gz": {
+     "size": 444080035,
+     "sha256": "23b3f4a151e762dc15690450a4504b6d0e32cce441a6b6fbe9ae9c5cb3cb875d"
+    },
+    "cudart-llama-bin-win-cuda-12.4-x64.zip": {
+     "size": 391443627,
+     "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+    },
+    "cudart-llama-bin-win-cuda-13.5-arm64.zip": {
+     "size": 278821062,
+     "sha256": "f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca"
+    },
+    "cudart-llama-bin-win-cuda-13.5-x64.zip": {
+     "size": 426314199,
+     "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
+    },
+    "llama-b13368-bin-macos-arm64.tar.gz": {
+     "size": 17629551,
+     "sha256": "615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c"
+    },
+    "llama-b13368-bin-ubuntu-arm64.tar.gz": {
+     "size": 19904357,
+     "sha256": "d8d87879ea308f4f3e6bfcd2ed2b913e39da20d1da890958607be6aa51494580"
+    },
+    "llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz": {
+     "size": 242645820,
+     "sha256": "ded84158a9ea5af84349398dee449a17ab266584a2aa77ddfd1cf8dd7729cf82"
+    },
+    "llama-b13368-bin-ubuntu-cuda-13.5-arm64.tar.gz": {
+     "size": 222838975,
+     "sha256": "0fbf1afb636afa30ec80a8b9c2befd03c2a1e73d4fa9ebd3778fa2d69ff2242e"
+    },
+    "llama-b13368-bin-ubuntu-cuda-13.5-x64.tar.gz": {
+     "size": 227579048,
+     "sha256": "5e02a5c20816617e12a1a80bccb28adb796effd60a277280bedece458d7f3ebd"
+    },
+    "llama-b13368-bin-ubuntu-rocm-10.0-x64.tar.gz": {
+     "size": 447712489,
+     "sha256": "3f1557a2e9a5c19f4eebb2d43a8b5a3a98c82a89083e9e0b2ea7134480437ad0"
+    },
+    "llama-b13368-bin-ubuntu-sycl-fp16-x64.tar.gz": {
+     "size": 75407597,
+     "sha256": "b53c025a38b02643bf771f4f95b5a3444f45e5b49a8c8e8eb49a5760cbbb99f7"
+    },
+    "llama-b13368-bin-ubuntu-sycl-fp32-x64.tar.gz": {
+     "size": 75326556,
+     "sha256": "f2dc9b7d410e22141eb74d0dbb8e4198ef933ac7d3c1744faa4926fdaf9c4f3b"
+    },
+    "llama-b13368-bin-ubuntu-vulkan-arm64.tar.gz": {
+     "size": 24392530,
+     "sha256": "fc115b1915440b027e787cbeb323afca71c79f461ac3e264f0df744b0c4f31be"
+    },
+    "llama-b13368-bin-ubuntu-vulkan-x64.tar.gz": {
+     "size": 29003767,
+     "sha256": "cf3808175fe69d93f2b5283a9585638603cb61a7b4e6bb7e03fc2f8994ebddd5"
+    },
+    "llama-b13368-bin-ubuntu-x64.tar.gz": {
+     "size": 24501903,
+     "sha256": "20bc773e5520fd593df1cd7f51d9845f4b7e565296fbda940db739727358ba83"
+    },
+    "llama-b13368-bin-win-cpu-arm64.zip": {
+     "size": 15285060,
+     "sha256": "657c75770f99e64ad1be8714244af0889e68fa77cb12fc080867e497286c7598"
+    },
+    "llama-b13368-bin-win-cpu-x64.zip": {
+     "size": 27446602,
+     "sha256": "6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f"
+    },
+    "llama-b13368-bin-win-cuda-12.4-x64.zip": {
+     "size": 389543210,
+     "sha256": "3295675782a69300436556f588fc56c3bd09200c6c9a259aca1114c0bcd56654"
+    },
+    "llama-b13368-bin-win-cuda-13.5-arm64.zip": {
+     "size": 216817086,
+     "sha256": "f3c6af15f4eedbeeb960a9c926150a4ef8585be1f25088a3e18315959ecfa53c"
+    },
+    "llama-b13368-bin-win-cuda-13.5-x64.zip": {
+     "size": 229711961,
+     "sha256": "587ec596e095bfdfa796197e47a8cd7116e580bf654d853f46fa5dd6e4efe70e"
+    },
+    "llama-b13368-bin-win-rocm-10.0-x64.zip": {
+     "size": 445525120,
+     "sha256": "9c3ccbb938e3bb9eee8028ca7f5ab635448741ba2a3c0d230cf59dce91a65dcc"
+    },
+    "llama-b13368-bin-win-sycl-x64.zip": {
+     "size": 178708901,
+     "sha256": "2a6bb583b1aad28df72e6b4dbc4984c7d680685ae02a04103f7d10d91db19bf4"
+    },
+    "llama-b13368-bin-win-vulkan-arm64.zip": {
+     "size": 18888251,
+     "sha256": "2ec662c8493b390b331fd7ac5162a7841f8c41555422f30767326817c0947400"
+    },
+    "llama-b13368-bin-win-vulkan-x64.zip": {
+     "size": 30696248,
+     "sha256": "77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07"
+    }
+   }
+  },
+  "koboldcpp": {
+   "repo": "LostRuins/koboldcpp",
+   "license": "AGPL-3.0",
+   "keep": [
+    "koboldcpp"
+   ],
+   "skip": [
+    "rolling"
+   ],
+   "label": "v1.127",
+   "version": "v1.127",
+   "published": "2026-12-21",
+   "assets": {
+    "koboldcpp-linux-x64": {
+     "size": 701212320,
+     "sha256": "050cb11b6027db58c26e7f1f3c3ca08e8a1af77ce1c27a8c6c01dd41e3b4cd8e"
+    },
+    "koboldcpp-linux-x64-nocuda": {
+     "size": 109118440,
+     "sha256": "f37db84fea356939589c01004b2834f806e69daf31758dd0855ae6b549e08935"
+    },
+    "koboldcpp-linux-x64-oldpc": {
+     "size": 581968320,
+     "sha256": "2970729b9be678d7edafa56f1449e8146b999888af96bb42c8e7c53fe4e33054"
+    },
+    "koboldcpp-mac-arm64": {
+     "size": 74972400,
+     "sha256": "1a744f6fba14c6125b4b5b413fbdd2bda31db20f55fc02a29e5c3fdb0203365c"
+    },
+    "koboldcpp-nocuda.exe": {
+     "size": 91170762,
+     "sha256": "9171e56a8df658df5cb77fe49a9df3a9d400cd6ff79cea001cea1145d67d7ca8"
+    },
+    "koboldcpp-oldpc.exe": {
+     "size": 583846988,
+     "sha256": "cce11faced031d8b3ae17924fd1ecc1f0d47f4bbec784886fc9a16c6b91c2007"
+    },
+    "koboldcpp.exe": {
+     "size": 692367120,
+     "sha256": "c401dfbc9b304e7485a36dc69fd857751276ba9957bfaddecb3e1509cd63b64d"
+    }
+   }
+  },
+  "ollama": {
+   "repo": "ollama/ollama",
+   "license": "MIT",
+   "keep": [
+    "ollama-windows-",
+    "ollama-linux-",
+    "ollama-darwin.tgz"
+   ],
+   "skip": [
+    "mlx",
+    "jetpack"
+   ],
+   "label": "v0.40.25",
+   "version": "v0.40.25",
+   "published": "2026-12-19",
+   "assets": {
+    "ollama-darwin.tgz": {
+     "size": 195338844,
+     "sha256": "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988"
+    },
+    "ollama-linux-amd64-rocm.tar.zst": {
+     "size": 1088215264,
+     "sha256": "7f2078a8515bfb6f01a272469e012e602ac6957e05c4b136e44c755f5ad5b265"
+    },
+    "ollama-linux-amd64.tar.zst": {
+     "size": 1756992961,
+     "sha256": "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99"
+    },
+    "ollama-linux-arm64.tar.zst": {
+     "size": 1822796688,
+     "sha256": "cdc2e8b70f6550fc42979eafc2dc1b8d1d2ed9343f430660696bb0a81027c373"
+    },
+    "ollama-windows-amd64-rocm.zip": {
+     "size": 343002051,
+     "sha256": "454aafac3ede86b169ba262ca9e845991fd2e3830cfe83e3e7e54f5902dca9bf"
+    },
+    "ollama-windows-amd64.zip": {
+     "size": 1808745969,
+     "sha256": "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1"
+    },
+    "ollama-windows-arm64.zip": {
+     "size": 466513638,
+     "sha256": "52b7b14809a96b14f982600a73dac4d23b9d53bdda49ead6018ea0fdb8570d3a"
+    }
+   }
+  }
+ }
+}

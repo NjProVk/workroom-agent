@@ -304,6 +304,9 @@ DEFAULTS = {
     # Settings -> Experimental: outside content (pages, searches, MCP results, read files) comes to the
     # model between marks that say it is data, not instructions (engine/outside_frame.py).
     "outside_frame": False,
+    # Settings -> Experimental: the agent may say which models suit this computer and, asked on a card,
+    # download one (sim_gui/own_model_hub.py).
+    "own_model_tools": False,
     # "Answer again" keeps the earlier answers to page through and pick from.
     "answer_variants": True,
     # A second chat, or a subagent, beside the open one.

@@ -10532,7 +10532,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 /* The first-run setup: steps on top, one page at a time, the way on at the bottom */
 .modal.setup-modal {
   width: min(880px, 100%);
-  height: min(620px, 100%);
+  height: min(700px, 100%);
 }
 .setup-head {
   display: flex;
@@ -10967,6 +10967,385 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .setup-option-text small {
   color: var(--muted);
   font-size: calc(12.5px * var(--text-scale, 1));
+}
+/* One's own model (own_model.js): the card in the setup and in Settings, its window, what was downloaded. */
+.own-card {
+  display: flex;
+  flex-direction: column;
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+}
+.own-card small {
+  color: var(--muted);
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.own-card .btn,
+.own-dialog .btn {
+  flex: none;
+  gap: 7px;
+  white-space: nowrap;
+}
+.own-head,
+.own-foot,
+.own-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+}
+.own-head > span:nth-child(2),
+.own-foot > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.own-row {
+  display: grid;
+  grid-template-columns: minmax(74px, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--line);
+}
+.own-row > span:first-child {
+  color: var(--muted);
+}
+.own-row > span:nth-child(2):not(.own-acts) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.own-row strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.own-foot,
+.own-buttons {
+  border-top: 1px solid var(--line);
+}
+.own-foot {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.own-buttons {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.own-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 7px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  font-style: normal;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.own-tag.plain {
+  background: var(--hover);
+  color: var(--muted);
+}
+.own-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.own-warn,
+.own-card small.own-warn {
+  color: var(--danger);
+}
+.own-others {
+  margin-top: 18px;
+}
+.own-others h3 {
+  margin-top: 0;
+}
+.own-go {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+}
+.own-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.own-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.own-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.own-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.own-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 6px 16px 10px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.own-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+.own-steps li > span:last-child {
+  color: var(--muted);
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.own-steps svg {
+  width: 16px;
+  height: 16px;
+}
+.own-steps .done svg {
+  color: var(--green);
+}
+.own-steps .later {
+  color: var(--muted);
+}
+.own-steps .bad svg {
+  color: var(--danger);
+}
+.own-dot {
+  width: 9px;
+  height: 9px;
+  margin-inline-start: 3px;
+  border: 1.5px solid var(--subtle);
+  border-radius: 50%;
+}
+.own-note {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+.own-note svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--danger);
+}
+.own-note p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.own-said {
+  padding: 0 16px 13px;
+}
+.own-said summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.own-said pre {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.own-dialog {
+  width: min(880px, calc(100vw - 48px));
+  height: min(660px, calc(100vh - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+.own-dialog::backdrop {
+  background: #19180f50;
+}
+.own-dialog .modal.setup-modal {
+  width: 100%;
+  height: 100%;
+}
+.own-dialog .setup-head strong {
+  flex: 1;
+}
+.own-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+.own-tabs button {
+  padding: 8px 12px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.own-tabs .on {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.own-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.own-found {
+  margin-top: 14px;
+}
+.own-pick {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.own-cover {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+.own-pick .setup-link {
+  position: relative;
+  z-index: 1;
+}
+.own-list .own-fields {
+  margin: 4px 0;
+}
+.own-list .setup-hint {
+  margin: 0 0 6px;
+}
+.own-pick:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+.own-pick.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.own-pick > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-pick small {
+  color: var(--muted);
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: 1.45;
+}
+.own-pick svg {
+  width: 15px;
+  height: 15px;
+}
+.own-pick .own-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.own-pick > b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.own-radio {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--subtle);
+  border-radius: 50%;
+}
+.on > .own-radio {
+  border: 5px solid var(--accent);
+}
+.own-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.own-fields.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.own-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.own-fields select,
+.own-fields input,
+.own-search input {
+  width: 100%;
+  min-width: 0;
+}
+.own-pair,
+.own-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.own-search {
+  margin-top: 14px;
+}
+.own-shelf .own-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.own-shelf .own-row:first-child {
+  border-top: 0;
+}
+.own-shelf .own-row > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: inherit;
+}
+.own-shelf .own-card {
+  margin: 8px 0 12px;
+}
+@container app (max-width: 720px) {
+  .own-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .own-foot,
+  .own-search {
+    flex-wrap: wrap;
+  }
 }
 .setup-again {
   display: flex;

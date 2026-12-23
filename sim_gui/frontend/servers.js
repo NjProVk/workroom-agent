@@ -25,13 +25,13 @@ window.ModelServers = (function modelServers() {
     custom: { name: "", port: 8080, program: "", model: "", fields: [] },
   };
   /* A ready setting for an engine: the fields it fills, and the environment it adds. "agent" is one
-     chat with the whole context and everything on the graphics card; "parallel" is four slots, for
+     chat with the whole context (llama.cpp places the layers itself, and only when it is told no number); "parallel" is four slots, for
      several chats and subagents at once; "lowvram" lets the server place the layers itself and
      halves the cache's memory; "cpu" keeps the graphics card out of it. */
   const PRESETS = {
     llamacpp: {
-      agent: { gpu: "99", slots: "1", extra: "--jinja" },
-      parallel: { gpu: "99", slots: "4", extra: "--jinja" },
+      agent: { gpu: "", slots: "1", extra: "--jinja" },
+      parallel: { gpu: "", slots: "4", extra: "--jinja" },
       lowvram: { gpu: "", slots: "1", extra: "--jinja -ctk q8_0 -ctv q8_0" },
       cpu: { gpu: "0", slots: "1", extra: "--jinja" },
     },
@@ -95,7 +95,8 @@ window.ModelServers = (function modelServers() {
       stop = `${program} server stop`;
       if (model) ready = `${program} load ${model}` + (context ? ` --context-length ${context}` : "") + (field("gpu") ? ` --gpu ${field("gpu")}` : "");
     } else if (engine === "koboldcpp") {
-      command = program + (model ? ` --model ${model}` : "") + (field("vision") ? ` --mmproj ${quote(field("vision"))}` : "") + ` --port ${port}` +
+      // Told no address, it answers the whole network. A --host of the user's own among the extra flags comes later and wins.
+      command = program + (model ? ` --model ${model}` : "") + (field("vision") ? ` --mmproj ${quote(field("vision"))}` : "") + ` --host 127.0.0.1 --port ${port}` +
         (context ? ` --contextsize ${context}` : "") + (field("gpu") ? ` --gpulayers ${field("gpu")}` : "") + extra;
     } else if (engine === "vllm") {
       command = `${program} serve` + (model ? ` ${model}` : "") + ` --host 127.0.0.1 --port ${port}` +
@@ -113,7 +114,7 @@ window.ModelServers = (function modelServers() {
   }
 
   return { ENGINES, PRESETS, build, mergeEnv, create(host) {
-    const { state, rpc, t, escape, icon, toast, renderSettings, ask } = host;
+    const { state, rpc, t, escape, icon, toast, renderSettings, ask, own } = host;
     const $ = (selector) => document.querySelector(selector);
     const view = { servers: [], gpu: [], loaded: false };
     let editing = null; // the profile in the editor: a copy, kept with Done
@@ -408,12 +409,12 @@ window.ModelServers = (function modelServers() {
         load();
       }
       const memory = view.gpu.map((card) => `${card.name}: ${(card.used / 1024).toFixed(1)} / ${(card.total / 1024).toFixed(1)} GB`).join(" · ");
-      return `<p class="settings-description">${escape(t("serversDescription"))}</p>` +
+      return `<p class="settings-description">${escape(t("serversDescription"))}</p>` + own.settingsCard() +
         `<div class="prompt-section-head server-head"><div><small data-server-gpu>${memory ? escape(t("serverVram") + ": " + memory) : ""}</small></div>` +
         `<span class="inline-actions"><button class="icon-button small" data-action="server-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button>` +
         `<button class="btn" data-action="server-new">${icon("plus")}${escape(t("launchNew"))}</button></span></div>` +
         (editing && !editing.id ? editor() : "") +
-        `<div class="prompt-list">${view.servers.map(card).join("") || (editing ? "" : `<div class="settings-empty">${escape(t("serversEmpty"))}</div>`)}</div>`;
+        `<div class="prompt-list">${view.servers.map(card).join("") || (editing ? "" : `<div class="settings-empty">${escape(t("serversEmpty"))}</div>`)}</div>` + own.shelf();
     }
 
     /* The fields' command and what goes with it, into the copy being edited. */
@@ -640,6 +641,7 @@ window.ModelServers = (function modelServers() {
 
     return { page, handle, update, capture: read, reset: () => {
       editing = null; shown = null; looked = ""; view.loaded = false;
+      own.reset();
       Object.assign(found, { key: "", data: null, picked: "", strata: null, loading: false });
     } };
   } };

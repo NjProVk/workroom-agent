@@ -146,6 +146,9 @@ class DesktopTools:
             "library_search": {"read_only": True},
             "library_read": {"read_only": True},
             "library_list": {"read_only": True},
+            # The user's own model: what suits this computer; a download asks on a card, with its size and folder.
+            "own_models": {"read_only": True},
+            "own_model_download": {"destructive": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
         self.worker = worker
@@ -509,6 +512,8 @@ class DesktopTools:
         # The project's library (Settings -> Experimental): documents the user added to answer from.
         if isinstance(self.options.get("library"), dict):
             additions.extend(self.library_tools(StructuredTool))
+        if self.options.get("chat_model_tools"):
+            additions.extend(self.model_tools(StructuredTool))
 
         def start_session(task: str, title: str = "", folder: str = "") -> str:
             """Start a separate chat session that works on its own task, like handing work to a colleague.
@@ -721,6 +726,47 @@ class DesktopTools:
         return [StructuredTool.from_function(library_search, name="library_search"),
                 StructuredTool.from_function(library_read, name="library_read"),
                 StructuredTool.from_function(library_list, name="library_list")]
+
+    def model_tools(self, StructuredTool):
+        """The app chooses, downloads and starts; the engine only asks."""
+        def ask(kind, payload):
+            reply = self.worker.request(kind, payload, timeout=90)
+            if not isinstance(reply, dict):
+                return None, "Error: the desktop app did not answer."
+            return (None, "Error: " + str(reply["error"])) if reply.get("error") else (reply, "")
+
+        def own_models() -> str:
+            """Models that would run on this computer itself, chosen for its graphics card and memory, and
+            the model files and engines that are here already. Call it when the user asks which model
+            their computer can run, wants a local model, or asks how a download is going."""
+            reply, error = ask("own_models", {})
+            if reply is None:
+                return error
+            pc = reply["computer"]
+            lines = [f"Computer: {pc['card'] or 'no graphics card for models'}" + (f", {pc['card_gb']} GB" if pc["card"] else "") + f"; {pc['memory_gb']} GB of memory."]
+            words = {"best": "suits best", "smarter": "stronger, slower here", "lighter": "smaller, leaves memory free"}
+            lines += [f"- {row['name']} ({words[row['role']]}): model={row['model']}, build={row['build']}, size_gb={row['size_gb']}, folder={row['folder']}, "
+                      f"license {row['license']}" + (" - NOT ENOUGH ROOM on that disk" if row["short"] else "") for row in reply["models"]] or ["No model of the app's table would run here."]
+            if reply["files"]:
+                lines.append("Here already:\n" + "\n".join(f"- {row['name']}, {row['size_gb']} GB: {row['path']}" for row in reply["files"]))
+            if reply["engines"]:
+                lines.append("Engines here: " + ", ".join(reply["engines"]))
+            job = reply.get("job")
+            if job:
+                lines.append(f"Download: {job['name']}, {job['state']}, {job['done_gb']} of {job['size_gb']} GB.")
+            return "\n".join(lines)
+
+        def own_model_download(model: str, build: str, size_gb: float, folder: str) -> str:
+            """Download a model from own_models and start it on this computer, the engine with it when
+            there is none. Only when the user asked for it. Pass model, build, size_gb and folder exactly
+            as own_models gives them: the user sees them on the card and allows the download by them. It
+            goes on in the background; the app shows it in Settings -> Model servers."""
+            reply, error = ask("own_model_download", {"model": model, "build": build, "size_gb": size_gb, "folder": folder})
+            if reply is None:
+                return error
+            return f"Started: {reply['job']['name']}, {reply['job']['size_gb']} GB. The user follows it in Settings -> Model servers; own_models tells how far it is."
+
+        return [StructuredTool.from_function(own_models, name="own_models"), StructuredTool.from_function(own_model_download, name="own_model_download")]
 
     def library_hint(self):
         """What the system prompt says about the library: its documents by name, or nothing."""

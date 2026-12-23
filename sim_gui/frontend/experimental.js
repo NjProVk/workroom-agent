@@ -21,7 +21,7 @@ window.ExperimentalSettings = (function experimentalSettings() {
   return { create(host) {
     const { state, t, escape, icon, field, textArea, toggle, checks, phone, help } = host;
     /* Experiments that are a switch and, at most, a few usual fields under it. */
-    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "strong_help", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame", "locks_strict"];
+    const SWITCHES = ["compact_through_cache", "suggest_next", "answer_choices", "turn_facts", "strong_help", "scheme_team_mode", "task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render", "rule_of_two", "outside_frame", "locks_strict", "own_model_tools"];
     const $ = (selector) => document.querySelector(selector);
     let guardMode = "fix"; // what the guard does once it is switched on again
 
@@ -104,7 +104,9 @@ window.ExperimentalSettings = (function experimentalSettings() {
         experiment("outside_frame", "quote", "outsideFrameTitle", "outsideFrameHelp", !!draft.outside_frame, () => "") +
         // Closed files (Settings -> Locks) that commands cannot open either: programs that need them stop working.
         experiment("locks_strict", "lock", "lockStrictTitle", "lockStrictHelp", !!draft.locks_strict, () =>
-          state.settings.locks_enabled ? "" : `<p class="settings-description">${escape(t("lockStrictNeeds"))}</p>`);
+          state.settings.locks_enabled ? "" : `<p class="settings-description">${escape(t("lockStrictNeeds"))}</p>`) +
+        // The agent says which models suit this computer and downloads one, asked on a card.
+        experiment("own_model_tools", "cpu", "ownToolsTitle", "ownToolsHelp", !!draft.own_model_tools, () => "");
     }
 
     /* Tasks in the sidebar: the queue of tasks done one after another, and the board of chats. */

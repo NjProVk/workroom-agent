@@ -299,7 +299,7 @@ def test_each_engine_gets_the_command_its_own_flags_make(page):  # noqa: F811
     assert built["lmstudio"]["command"].endswith(" server start --port 8090") and built["lmstudio"]["stop_command"].endswith(" server stop")
     assert built["lmstudio"]["ready_command"].endswith(' load "D:\\models\\big model.gguf" --context-length 32768 --gpu 99')
     assert " --model " in built["koboldcpp"]["command"] and "--contextsize 32768 --gpulayers 99" in built["koboldcpp"]["command"]
-    assert ' --mmproj "D:\\models\\mm proj.gguf"' in built["koboldcpp"]["command"]
+    assert ' --mmproj "D:\\models\\mm proj.gguf" --host 127.0.0.1 --port 8090 ' in built["koboldcpp"]["command"]
     assert " serve " in built["vllm"]["command"] and "--max-model-len 32768" in built["vllm"]["command"]
     # Strata's launcher starts the server in the background and returns; the same program stops it.
     assert built["strata"]["command"] == ('"C:\\Program Files\\llama\\llama-server.exe" launch --model-path "D:\\models\\big model.gguf" '
@@ -331,7 +331,7 @@ def test_a_server_is_made_started_looked_at_and_used_from_its_page(page):  # noq
     page.locator('[data-action="server-new"]').click()
     # A new profile comes with a preset chosen and its command already written from the fields.
     expect(page.locator('[data-preset="agent"]')).to_have_class(re.compile(r"\bactive\b"))
-    expect(page.locator('[data-server-command]')).to_have_text('llama-server --host 127.0.0.1 --port 8080 -ngl 99 -np 1 --jinja')
+    expect(page.locator('[data-server-command]')).to_have_text('llama-server --host 127.0.0.1 --port 8080 -np 1 --jinja')
     page.locator('#server-name').fill('Coder 32k')
     # Another engine: its own fields, its own presets and its usual address.
     page.locator('#server-engine').select_option('ollama')
@@ -353,10 +353,10 @@ def test_a_server_is_made_started_looked_at_and_used_from_its_page(page):  # noq
     page.locator('[data-server-field="port"]').fill('8090')
     expect(page.locator('[data-server-command]')).to_have_text(
         '"C:\\Program Files\\llama\\llama-server.exe" -m D:\\models\\Qwen3-VL-8B-Q4_K_M.gguf --mmproj D:\\models\\mmproj-Qwen3-VL-8B-F16.gguf '
-        '--host 127.0.0.1 --port 8090 -c 32768 -ngl 99 -np 1 --jinja')
+        '--host 127.0.0.1 --port 8090 -c 32768 -np 1 --jinja')
     # Four slots: each gets the context that was set, so the server is given four times it.
     page.locator('[data-preset="parallel"]').click()
-    expect(page.locator('[data-server-command]')).to_contain_text('-c 131072 -ngl 99 -np 4')
+    expect(page.locator('[data-server-command]')).to_contain_text('-c 131072 -np 4')
     page.locator('[data-preset="lowvram"]').click()
     expect(page.locator('[data-server-command]')).to_contain_text('--port 8090 -c 32768 -np 1 --jinja -ctk q8_0 -ctv q8_0')
     page.locator('.server-more summary').click()
@@ -406,7 +406,7 @@ def test_the_command_can_be_written_by_hand_and_a_missing_vision_file_is_said(pa
     assert len(tops) == 4 and len(set(tops)) == 1, tops
     # The command taken over: it is the user's from here, with the address and the other commands.
     page.locator('#server-manual').check()
-    expect(page.locator('#server-command')).to_have_value('llama-server -m D:\\models\\Qwen3-VL-8B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -ngl 99 -np 1 --jinja')
+    expect(page.locator('#server-command')).to_have_value('llama-server -m D:\\models\\Qwen3-VL-8B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -np 1 --jinja')
     page.locator('#server-command').fill('my-server --listen 9000')
     page.locator('.server-more summary').click()
     page.locator('#server-url').fill('http://127.0.0.1:9000/v1')

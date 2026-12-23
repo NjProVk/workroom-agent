@@ -4,7 +4,7 @@
 window.SetupWizard = (function setupWizard() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast } = host;
+    const { state, rpc, t, escape, icon, toast, own } = host;
     const STEPS = ["look", "model", "folder", "ready"];
     const view = { step: 0, presets: [], found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "",
       status: null, busy: false, folder: "", temporary: false, updates: true, language: "", theme: "",
@@ -23,7 +23,7 @@ window.SetupWizard = (function setupWizard() {
     const shouldOpen = () => !state.settings.setup_done && !state.settings.ollama_host && !(state.sessions || []).length;
 
     async function open(again = false) {
-      Object.assign(view, { step: 0, found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "", status: null,
+      Object.assign(view, { step: 0, found: null, pick: null, cloud: null, url: "", key: "", models: [], model: "", status: null, own: null, coming: false,
         busy: false, folder: state.settings.default_project || "", temporary: false, updates: state.settings.update_check !== false,
         theme: state.settings.theme, language: again ? state.settings.language : systemLanguage(),
         network: { available: false, enabled: false }, browser: { available: false, enabled: false } });
@@ -39,6 +39,20 @@ window.SetupWizard = (function setupWizard() {
         for (const name of ["network", "browser"]) view[name] = { available: Boolean(answer[name]?.available), enabled: Boolean(answer[name]?.enabled) };
       } catch (error) { toast(error.message, true); }
       search();
+      own.load();
+    }
+    /* The user's own model came up while the setup is open: it is the one, unless another was picked
+       after its download was started. */
+    function ownChanged() {
+      if (!document.querySelector(".setup-modal[data-step]")) return;
+      if (own.busy() && !view.coming) {
+        Object.assign(view, { coming: true, pick: null, cloud: null, url: "", model: "", models: [], status: null });
+        draw();
+      }
+      const result = own.result();
+      if (!result || view.url === result.url || view.pick || view.cloud) return;
+      Object.assign(view, { url: result.url, model: result.model, models: [], status: null, own: result });
+      if (STEPS[view.step] !== "model") draw();
     }
     /* A choice shows at once (the language, the theme); it is saved when the setup ends. */
     let wanted = "";
@@ -156,7 +170,6 @@ window.SetupWizard = (function setupWizard() {
             `<button class="setup-server${view.pick === row.id ? " chosen" : ""}" data-action="setup-server" data-id="${escape(row.id)}">` +
             `${icon("cpu")}<span><strong>${escape(row.name)}</strong><small>${escape(row.url)} · ${escape(t("setupModels").replace("{count}", row.models.length))}</small></span></button>`).join("")}</div>`
           : `<p class="setup-empty">${escape(t("setupNothingFound"))}</p>`;
-      const local = view.presets.filter((row) => row.local);
       const clouds = view.presets.filter((row) => !row.local);
       const chosen = preset();
       const form = view.cloud ? `<div class="setup-cloud-form">` +
@@ -167,10 +180,9 @@ window.SetupWizard = (function setupWizard() {
       const models = view.models.length ? `<label class="setup-model">${escape(t("setupModel"))}<select data-setup="model">` +
         view.models.map((name) => `<option${name === view.model ? " selected" : ""}>${escape(name)}</option>`).join("") + `</select></label>` : "";
       return `<h2 id="setup-title">${escape(t("setupModelTitle"))}</h2><p class="setup-lead">${escape(t("setupModelLead"))}</p>` +
-        `<div class="setup-columns"><section><h3>${icon("monitor")}${escape(t("setupLocal"))}` +
+        own.card() + `<div class="setup-columns own-others"><section><h3>${icon("monitor")}${escape(t("setupRunning"))}` +
         `<button class="icon-button small" data-action="setup-search" title="${escape(t("setupSearchAgain"))}" aria-label="${escape(t("setupSearchAgain"))}">${icon("refresh")}</button></h3>` +
-        found + `<p class="setup-hint">${escape(t("setupLocalHint"))} ` + local.map((row) =>
-          row.site ? `<button class="setup-link" data-action="setup-link" data-url="${escape(row.site)}">${escape(row.name)}</button>` : escape(row.name)).join(" · ") + `</p></section>` +
+        found + `</section>` +
         `<section><h3>${icon("globe")}${escape(t("setupCloud"))}</h3><div class="setup-clouds">` +
         clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
         `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +
@@ -197,7 +209,7 @@ window.SetupWizard = (function setupWizard() {
       const chosen = preset();
       // What was chosen, one card per step; a card goes back to its step.
       const facts = [["look", "palette", t("setupLanguage"), host.languages().find(([code]) => code === state.settings.language)?.[1] || state.settings.language],
-        ["model", "cpu", t("setupStep_model"), view.url ? `${chosen?.name || view.url} · ${view.model || t("setupModelLater")}` : t("setupModelLater")],
+        ["model", "cpu", t("setupStep_model"), view.url ? `${chosen?.name || (view.own?.url === view.url && view.own.name) || view.url} · ${view.model || t("setupModelLater")}` : t(own.busy() ? "setupOwnComing" : "setupModelLater")],
         ["folder", "folder", t("setupStep_folder"), view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder")]];
       return `<h2 id="setup-title">${escape(t("setupReadyTitle"))}</h2><p class="setup-lead">${escape(t("setupReadyLead"))}</p>` +
         `<div class="setup-summary">${facts.map(([step, symbol, label, value]) =>
@@ -214,7 +226,7 @@ window.SetupWizard = (function setupWizard() {
       const chosen = preset();
       const args = { language: state.settings.language, theme: state.settings.theme, update_check: view.updates,
         ui_scale: Number(state.settings.ui_scale) || 100, font_size: Number(state.settings.font_size) || 15 };
-      if (!skipped && view.url) Object.assign(args, { url: view.url, provider: chosen?.provider || "auto", model: view.model, key: view.key });
+      if (!skipped && view.url) Object.assign(args, { url: view.url, provider: chosen?.provider || (view.own?.url === view.url && view.own.provider) || "auto", model: view.model, key: view.key });
       // Skipped, the browser stays as it was (off on a fresh install), and so does the network once
       // set up; a fresh install skipped gets it as shown (on unless unticked).
       if (view.network.available && (!skipped || !state.settings.setup_done)) args.network = view.network.enabled;
@@ -342,6 +354,6 @@ window.SetupWizard = (function setupWizard() {
         if (out) out.textContent = t("updateFailed").replace("{error}", error.message);
       }
     }
-    return { open, shouldOpen, handle, input, showUpdate };
+    return { open, shouldOpen, handle, input, showUpdate, ownChanged };
   } };
 })();
