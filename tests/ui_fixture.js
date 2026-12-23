@@ -340,7 +340,7 @@
           Object.assign(settings, JSON.parse(sessionStorage.getItem("fixtureSettings") || "{}"));
           result = { settings, sessions, version: "0.3.0", layout: JSON.parse(sessionStorage.getItem("fixtureLayout") || "{}"),
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
-            defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, line_spacing: 100, reading_font: "", high_contrast: false, safe_colors: false, less_motion: false, one_hand_keys: "", use_think: false, render_fps: 30, send_delay_ms: 1000,
+            defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, line_spacing: 100, reading_font: "", high_contrast: false, safe_colors: false, less_motion: false, one_hand_keys: "", use_think: false, render_fps: 30, send_delay_ms: 1000, screen_key: "Ctrl+Alt+S",
               show_message_time: true, composer_history: true, desktop_notifications: true, telegram_answers: true,
               model_context_tokens: 200000, ollama_host: "", openrouter_fallbacks: true } };
           break;
@@ -619,6 +619,15 @@
             port: settings.phone_port, addresses: [`http://192.168.1.20:${settings.phone_port}/`, `http://10.8.0.2:${settings.phone_port}/`],
             url: `http://192.168.1.20:${settings.phone_port}/`, qr: rows, code: box.code, code_until: box.until, view_only: !!settings.phone_view_only,
             devices: box.devices };
+          break;
+        }
+        case "screen": {
+          // The key in any program: another one holds what a test says; a pick gives a picture of one point.
+          const held = window.__fixture.heldKeys || [];
+          const about = (key) => (held.includes(key) ? { error: "busy", offer: "Ctrl+Alt+Q" } : key === "Ctrl+Alt+Z" ? { error: "letter", letter: "ż", offer: "Ctrl+Alt+Q" } : { error: "" });
+          result = args.action === "state" ? { key: settings.screen_key, command: window.__fixture.screenCommand || "", ...about(settings.screen_key) }
+            : args.action === "try" ? about(args.key)
+            : args.action === "pick" ? window.__fixture.screenPicked ?? null : true;
           break;
         }
         case "servers_state":

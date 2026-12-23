@@ -1412,6 +1412,9 @@
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
+  // A piece of the screen selected in any program: its key, who looks at it, a screenshot for a message.
+  const screenAsk = ScreenAsk.create({ state, rpc, t, escape, icon, toast, field, changedMark, popover, closePopover: () => closePopover(),
+    addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   // One's own model: the engine and the model downloaded, started and checked (own_model.js).
@@ -5262,7 +5265,7 @@
         html += controls.builtins();
         break;
       case "shortcuts":
-        html += controls.shortcutSettings(accessPage.hands());
+        html += screenAsk.section(state.settingsDraft) + controls.shortcutSettings(accessPage.hands());
         break;
       case "generation":
         html += generationSettings();
@@ -5713,6 +5716,7 @@
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) ||
           await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
+          await screenAsk.handle(action, button.dataset, button) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
@@ -7124,6 +7128,11 @@
       updateSummary(event.payload);
       return;
     }
+    if (event.type === "session_gone") {
+      state.sessions = state.sessions.filter((row) => row.id !== event.payload);
+      renderSidebar();
+      return;
+    }
     if (event.type === "tools" || event.type === "probe" || event.type === "probe_error") {
       controls.toolEvent(event);
       return;
@@ -7216,6 +7225,7 @@
     else if (event.type === "library") projectLibrary.update(event.payload);
     else if (event.type === "phone") phonePage.update(event.payload);
     else if (event.type === "devices") devicesPage.update(event.payload);
+    else if (event.type === "screen") screenAsk.update(event.payload);
   }
 
   /* Desktop notifications (Settings -> Notifications) while the window is not in front: a turn
