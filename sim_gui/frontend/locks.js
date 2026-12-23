@@ -90,7 +90,7 @@ window.LocksPage = (function locksPage() {
     // The settings page --------------------------------------------------------------------------------
     function page(indexing) {
       if (indexing) return `<div class="locks">${index()}${secrets.index()}</div>`;
-      secrets.leave(); // drawn anew: what was shown or half typed is gone
+      secrets.leave(); // drawn anew: what was shown is hidden again
       open();
       return `<div id="locks-root" class="locks">${tabs()}</div>`;
     }
@@ -279,6 +279,24 @@ window.LocksPage = (function locksPage() {
       }
       return false;
     }
+    /* What is typed and not added yet: Settings Save takes it along, closing asks. */
+    const unsaved = () => !!(view.adding.trim() || view.host.trim()) || secrets.unsaved();
+    async function flush() {
+      for (const [field, method, args] of [["adding", "locks_add", { rule: view.adding }], ["host", "locks_home", { on: true, add: view.host }]]) {
+        if (!view[field].trim()) continue;
+        view.tab = "locks";
+        if (!await change(method, args)) return false;
+        view[field] = "";
+        draw();
+      }
+      if (!secrets.unsaved()) return true;
+      view.tab = "secrets";
+      return secrets.flush();
+    }
+    function reset() {
+      Object.assign(view, { adding: "", host: "" });
+      secrets.reset();
+    }
     let typing = 0;
     function typed(target) {
       if (secrets.typed(target)) return true;
@@ -385,6 +403,6 @@ window.LocksPage = (function locksPage() {
       }
       return false;
     }
-    return { page, handle, changed, typed, refresh, closed, badge, chips, menuItem, card, agreed, words, enabled: () => marks.enabled };
+    return { page, handle, changed, typed, unsaved, typedSecret: secrets.unsaved, flush, reset, refresh, closed, badge, chips, menuItem, card, agreed, words, enabled: () => marks.enabled };
   } };
 })();

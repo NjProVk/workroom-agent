@@ -167,6 +167,15 @@ def test_a_renamed_server_is_followed_wherever_its_name_is_kept(app, tmp_path):
     assert [row["list"] for row in look] == ["permission_deny", "hooks"]
 
 
+def test_a_server_that_is_off_stays_off_after_a_change(app):
+    config = {"transport": "stdio", "command": "npx", "args": [], "env": {}}
+    app.ask("mcp_config", action="save", name="github", config=config)
+    assert app.settings.values["mcp_enabled"] == ["github"]  # a new one is on
+    app.settings.save({"mcp_enabled": []})
+    app.ask("mcp_config", action="save", name="github", config={**config, "args": ["-y"]})
+    assert app.settings.values["mcp_enabled"] == [] and app.settings.values["mcp_overrides"]["github"]["args"] == ["-y"]
+
+
 def test_a_server_that_was_off_stays_off_under_its_new_name(app):
     config = {"transport": "stdio", "command": "npx", "args": [], "env": {}}
     app.ask("mcp_config", action="save", name="github", config=config)

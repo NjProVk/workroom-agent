@@ -1813,7 +1813,7 @@ class Bridge(QObject):
                     page = {"look": look}
                     if isinstance(args.get("draft"), dict):  # what the page holds and did not save yet
                         page["draft"], page["look"] = rename.settings({key: args["draft"][key] for key in kept if key in args["draft"]})
-                elif action == "save" and name not in enabled:
+                elif action == "save" and name not in servers and name not in enabled:  # a new one is on; one changed stays as it was
                     enabled = [*enabled, name]
                 self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled, **more})
                 if rename:

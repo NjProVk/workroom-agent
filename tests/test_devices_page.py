@@ -323,6 +323,28 @@ def test_what_a_device_is_called_and_whether_it_asks(tab):
     expect(tab.locator(".settings-modal")).to_have_count(0)
 
 
+def test_what_is_typed_about_a_device_is_kept_by_save(tab):
+    root = tab.show(machines=[machine("web1", labels=["web"])])
+    root.locator('[data-action="devices-edit"]').click()
+    root.locator("#devices-edit-name").fill("web-main")
+    root.locator("#devices-label-edit").fill("prod")
+    tab.locator('.settings-modal .modal-header [data-action="close-modal"]').click()
+    expect(tab.locator(".settings-confirm")).to_contain_text("Изменения не сохранены")
+    tab.locator('[data-action="settings-keep"]').click()
+    tab.locator("#settings-tab-general").click()
+    tab.locator("#save-settings").click()
+    expect(tab.locator(".settings-modal")).to_have_count(0)
+    assert [row["name"] for row in asked(tab, "machine/rename")] == ["web-main"]
+    # One being added is tried, as its own button does, and the window waits to show what comes of it.
+    root = tab.show(machines=[machine("web1")])
+    root.locator('[data-action="devices-new"]').click()
+    root.locator('[data-way="server"]').click()
+    root.locator("#devices-target").fill("maria@web2.example.com")
+    tab.locator("#save-settings").click()
+    expect(tab.locator(".toast").last).to_be_visible()
+    expect(root.locator("#devices-heading")).to_be_visible()
+
+
 def test_a_device_goes_with_the_users_word_and_tidies_up_if_told(tab):
     root = tab.show(machines=[machine("web1"), machine("laptop", "device", online=False)])
     root.locator('[data-action="devices-remove"]').nth(1).click()

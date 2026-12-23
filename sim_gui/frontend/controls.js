@@ -25,7 +25,7 @@ window.DesktopControls = (function desktopControls() {
   return { KEYS, HANDS, create(host) {
     const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask, engineRpc,
       toast, saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, closePopover,
-      formatNumber, refreshDetails, updateSummary } = host;
+      formatNumber, refreshDetails, updateSummary, afterPress } = host;
     const $ = selector => document.querySelector(selector);
     const field = (id, label, value = "", multiline = false, extra = "") => {
       const input = multiline ? `<textarea id="${id}" ${extra}>${escape(value)}</textarea>`
@@ -269,12 +269,12 @@ window.DesktopControls = (function desktopControls() {
     function toolRow(tool) {
       const disabled = state.settingsDraft.disabled_tools || [];
       const tag = tool.read_only ? "toolRead" : tool.destructive ? "toolWrite" : "";
-      return `<div class="catalog-item tool-row" data-name="${escape((tool.name + " " + tool.description).toLowerCase())}">${icon("terminal")}<div><strong>${escape(tool.name)}${tag ? `<em class="tool-tag ${tool.destructive ? "write" : ""}">${escape(t(tag))}</em>` : ""}</strong><small>${escape(tool.description)}</small></div><input class="switch" type="checkbox" data-builtin="${escape(tool.name)}" aria-label="${escape(tool.name)}" ${disabled.includes(tool.name) ? "" : "checked"}></div>`;
+      return `<div class="catalog-item tool-row"${unlike(tool) ? " hidden" : ""} data-name="${escape((tool.name + " " + tool.description).toLowerCase())}">${icon("terminal")}<div><strong>${escape(tool.name)}${tag ? `<em class="tool-tag ${tool.destructive ? "write" : ""}">${escape(t(tag))}</em>` : ""}</strong><small>${escape(tool.description)}</small></div><input class="switch" type="checkbox" data-builtin="${escape(tool.name)}" aria-label="${escape(tool.name)}" ${disabled.includes(tool.name) ? "" : "checked"}></div>`;
     }
     function builtins() {
       const tools = toolList();
       const off = (state.settingsDraft.disabled_tools || []).filter(name => tools.some(tool => tool.name === name)).length;
-      const head = `<p class="settings-description">${escape(t("toolsHint"))}</p><div class="settings-toolbar"><input class="search-input" id="tool-search" placeholder="${escape(t("toolSearch"))}" autocomplete="off"><button class="btn" data-action="tools-refresh" ${state.catalog.probing ? "disabled" : ""}>${icon("refresh")}${escape(t(state.catalog.probing ? "toolsLoading" : "toolsRefresh"))}</button></div>`;
+      const head = `<p class="settings-description">${escape(t("toolsHint"))}</p><div class="settings-toolbar"><input class="search-input" id="tool-search" value="${escape(toolQuery)}" placeholder="${escape(t("toolSearch"))}" autocomplete="off"><button class="btn" data-action="tools-refresh" ${state.catalog.probing ? "disabled" : ""}>${icon("refresh")}${escape(t(state.catalog.probing ? "toolsLoading" : "toolsRefresh"))}</button></div>`;
       if (!tools.length)
         return head + `<div class="panel-empty">${state.catalog.probing ? '<span class="spinner"></span>' : icon("terminal")}<strong>${escape(t(state.catalog.probing ? "toolsLoading" : "toolsEmpty"))}</strong><p>${escape(t("toolsEmptyHelp"))}</p></div>`;
       const groups = [["toolGroupRead", tools.filter(tool => tool.read_only)], ["toolGroupWrite", tools.filter(tool => tool.destructive)],
@@ -286,11 +286,31 @@ window.DesktopControls = (function desktopControls() {
 
     /* MCP ----------------------------------------------------------------------- */
     const mcpForm = McpForm.create({ t, escape, icon });
-    const userRules = Rules.create({ state, rpc, t, escape, icon, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs });
+    const userRules = Rules.create({ state, rpc, t, escape, icon, ask, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs });
+    let json = ""; // servers pasted and not added yet
+    /* The servers in the pasted JSON given to the app; false when it cannot be read, said at its field. */
+    async function importServers(page = () => {}) {
+      const before = state.settings.mcp_enabled || [];
+      try {
+        state.catalog = await rpc("mcp_import", { text: json });
+      } catch (error) {
+        page();
+        formWrong(error);
+        return false;
+      }
+      // Those added are on; the switches moved here and not saved stay as they are.
+      const draft = state.settingsDraft, fresh = (state.settings.mcp_enabled || []).filter(name => !before.includes(name));
+      draft.mcp_enabled = [...new Set([...draft.mcp_enabled, ...fresh])];
+      json = "";
+      if ($("#mcp-json")) $("#mcp-json").value = "";
+      redrawKept();
+      rpc("mcp_live", sessionArgs()).catch(error => toast(error.message, true));
+      return true;
+    }
     function importForm() {
       return `<details class="settings-disclosure settings-add" data-keep="json"><summary>${icon("code")}${escape(t("mcpPaste"))}</summary>
         <p class="settings-description">${escape(t("mcpPasteHelp"))}</p>
-        ${field("mcp-json", "mcpJson", "", true, 'placeholder=\'{"mcpServers": {"name": {"command": "python", "args": ["server.py"]}}}\'')}
+        ${field("mcp-json", "mcpJson", json, true, 'placeholder=\'{"mcpServers": {"name": {"command": "python", "args": ["server.py"]}}}\'')}
         <div class="form-actions">${button("mcp-import", "mcpImport", "", "primary")}</div></details>`;
     }
     function transportChanged() {
@@ -363,13 +383,25 @@ window.DesktopControls = (function desktopControls() {
       for (const node of main.querySelectorAll('details[data-keep]:not([data-keep="editor"])')) node.open = open.has(node.dataset.keep);
       main.scrollTop = top;
     }
-    /* The same when a background result arrives. */
+    /* The same when a background result arrives: at once, or when the user leaves the field they are typing in. */
+    let late = false;
     function refreshToolPages() {
+      late = false;
       if (!state.settingsDraft || !["mcp", "builtins", "permissions", "hooks"].includes(state.settingsTab)) return;
-      if (document.activeElement?.matches("#settings-main input:not([type=checkbox]), #settings-main textarea")) return;
+      const field = document.activeElement, search = field?.id === "tool-search" ? [field.selectionStart, field.selectionEnd] : null;
+      if (!search && field?.matches("#settings-main input:not([type=checkbox]), #settings-main textarea")) {
+        late = true;
+        return;
+      }
       captureSettings();
       redrawKept();
+      if (!search) return;
+      $("#tool-search")?.focus({ preventScroll: true });
+      $("#tool-search")?.setSelectionRange(...search);
     }
+    document.addEventListener("focusout", event => { if (late && event.target.closest?.("#settings-main")) afterPress(refreshToolPages); });
+    let toolQuery = "";
+    const unlike = tool => !(tool.name + " " + tool.description).toLowerCase().includes(toolQuery.trim().toLowerCase());
     function toolEvent(event) {
       if (event.type === "tools") state.catalog.tools = event.payload;
       if (event.type === "probe") state.catalog.probing = event.payload;
@@ -414,7 +446,7 @@ window.DesktopControls = (function desktopControls() {
           userRules.renamed(was, name, renamed.draft);
           look = { was, name, rows: renamed.look, held: renamed.look.length > 0 };
         }
-        else if (!state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
+        else if (!was && !state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
         mcpForm.reset();
         redrawKept();
         if (renamed) $("#mcp-renamed")?.scrollIntoView({ block: "nearest" });
@@ -762,15 +794,7 @@ window.DesktopControls = (function desktopControls() {
           return true;
         case "mcp-import": {
           captureSettings();
-          try {
-            state.catalog = await rpc("mcp_import", { text: value("mcp-json") });
-          } catch (error) {
-            formWrong(error);
-            return true;
-          }
-          state.settingsDraft.mcp_enabled = [...state.settings.mcp_enabled];
-          renderSettings();
-          await rpc("mcp_live", sessionArgs());
+          await importServers();
           return true;
         }
         default:
@@ -783,8 +807,8 @@ window.DesktopControls = (function desktopControls() {
       if (event.target.id === "import-search") importRows(event.target.value);
       if (event.target.id === "note-search") notes(event.target.value).catch(error => toast(error.message, true));
       if (event.target.id === "tool-search") {
-        const query = event.target.value.trim().toLowerCase();
-        for (const row of document.querySelectorAll(".tool-row")) row.hidden = !row.dataset.name.includes(query);
+        toolQuery = event.target.value;
+        for (const row of document.querySelectorAll(".tool-row")) row.hidden = !row.dataset.name.includes(toolQuery.trim().toLowerCase());
       }
     }
     function changed(event) {
@@ -824,14 +848,15 @@ window.DesktopControls = (function desktopControls() {
     function paste(event) {
       if (mcpForm.pasted(event)) redrawKept();
     }
-    const capture = () => mcpForm.capture();
-    const resetForms = () => { mcpForm.reset(); userRules.reset(); look = null; };
+    const capture = () => { mcpForm.capture(); json = $("#mcp-json")?.value ?? json; };
+    const resetForms = () => { mcpForm.reset(); userRules.reset(); look = null; json = toolQuery = ""; };
     // Settings Save takes along what stands in the forms and was not added yet.
-    const flushServer = page => !mcpForm.unsaved() || saveServer(page);
-    const unsaved = () => mcpForm.unsaved() || userRules.unsaved();
+    const flushServer = async page => (!mcpForm.unsaved() || await saveServer(page)) && (!json.trim() || importServers(page));
+    const unsaved = () => mcpForm.unsaved() || userRules.unsaved() || !!json.trim();
+    const typedIn = form => ({ server: mcpForm.unsaved, rule: userRules.touched, mcpRule: userRules.touchedMcp })[form]();
     // Whether a Save has just told of rules to look at: the window waits for it once.
     const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
     return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, updateShortcutLabels, transportChanged, button,
-      permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
+      permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, typedIn, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

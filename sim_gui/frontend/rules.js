@@ -15,7 +15,7 @@ window.Rules = (function rules() {
   // (the same pattern as LOCAL_ADDRESS in the app's settings service).
   const LOCAL_ADDRESS = /^(?:\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]{1,253}(?::\d{1,5})?|[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?)$/;
 
-  return { create({ state, rpc, t, escape, icon, captureSettings, redraw, projectArgs }) {
+  return { create({ state, rpc, t, escape, icon, ask, captureSettings, redraw, projectArgs }) {
     const $ = (selector) => document.querySelector(selector);
     const fresh = (list = "permission_allow") => ({ list, from: list, tool: "run_command", about: "", text: "", byHand: false, open: false, editing: null });
     const freshMcp = () => ({ server: "", tool: "", args: "", byHand: false, open: false });
@@ -160,11 +160,11 @@ window.Rules = (function rules() {
       const input = (id, key) => `<input id="${id}" data-mcp-rule-field="${key}" value="${escape(mcp[key])}" autocomplete="off" spellcheck="false">`;
       const chosen = mcp.tool ? `${mcp.server}/${mcp.tool}` : "";
       return `<h4>${escape(t("mcpRules"))}</h4><p class="settings-description">${escape(t("mcpRulesHelp"))}</p><div class="rule-list" id="mcp-rules" data-last="#mcp-rule-editor > summary">${mcpList()}</div>` +
-        `<details class="settings-disclosure settings-add" id="mcp-rule-editor" data-keep="rule"${$("#mcp-rule-editor")?.open ? " open" : ""}><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>` +
+        `<details class="settings-disclosure settings-add" id="mcp-rule-editor" data-keep="rule"${($("#mcp-rule-editor")?.open ?? touchedMcp()) ? " open" : ""}><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>` +
         (mcp.byHand ? `<div class="field-pair">${field("rule-server", "mcpName", input("rule-server", "server"))}${field("rule-tool", "mcpTool", input("rule-tool", "tool"))}</div>`
           : field("mcp-rule-tool", "mcpTool", chooser("mcp-rule", serverTools(), `${mcp.server} / ${mcp.tool === "*" ? t("mcpRuleAllTools") : mcp.tool}`, chosen, mcp.open))) +
         `<details class="rule-more" data-keep="rule-more"${mcp.args || $(".rule-more")?.open ? " open" : ""}><summary>${escape(t("mcpExact"))}</summary><div class="setting-field"><textarea id="rule-args" class="mono" data-mcp-rule-field="args" aria-label="${escape(t("mcpExact"))}" placeholder='{"path": "docs"}' spellcheck="false">${escape(mcp.args)}</textarea></div></details>` +
-        `<div class="form-actions"><button class="btn primary" data-action="mcp-rule-save">${escape(t("mcpRuleAdd"))}</button><button class="link-button" data-action="mcp-rule-by-hand">${escape(t(mcp.byHand ? "hookFromList" : "ruleByHand"))}</button></div></details>`;
+        `<div class="form-actions"><button class="btn primary" data-action="mcp-rule-save">${escape(t("mcpRuleAdd"))}</button><button class="btn" data-action="mcp-rule-cancel">${escape(t("cancel"))}</button><button class="link-button" data-action="mcp-rule-by-hand">${escape(t(mcp.byHand ? "hookFromList" : "ruleByHand"))}</button></div></details>`;
     }
     /* A tick at a server's tool changes the rules: the list below says the same. */
     const mcpChanged = () => { if ($("#mcp-rules")) $("#mcp-rules").innerHTML = mcpList(); };
@@ -186,7 +186,21 @@ window.Rules = (function rules() {
       redraw();
       return true;
     }
-    const flushMcp = () => !touchedMcp() || saveMcp();
+    /* A whole server let through is never added on the way, as with flush: that takes its own button. */
+    const flushMcp = () => !touchedMcp() || (mcp.tool.trim() === "*" && !mcp.args.trim() ? wrong(mcp.byHand ? "#rule-tool" : "#mcp-rule-tool", t("ruleNotAdded")) : saveMcp());
+    const letGo = () => ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") });
+    // Folded, the form lets go of what was chosen in it, for nothing would show it any more; of what was typed, once the user agrees.
+    document.addEventListener("toggle", async ({ target }) => {
+      if (target.id !== "mcp-rule-editor" || target.open || !target.isConnected || !touchedMcp() || !state.settingsDraft) return;
+      if ((mcp.byHand || mcp.args.trim()) && !await letGo()) {
+        const box = $("#mcp-rule-editor");
+        if (box) box.open = true;
+        return;
+      }
+      mcp = freshMcp();
+      captureSettings();
+      redraw();
+    }, true);
 
     // What the user does --------------------------------------------------------------------------------------
     async function handle(action, data) {
@@ -226,16 +240,26 @@ window.Rules = (function rules() {
           return true;
         }
         case "rule-edit":
+          if (touched() && !await letGo()) return true;
           again(() => edit(data.list, Number(data.index)));
           $("#rule-form")?.scrollIntoView({ block: "nearest" });
           ($("#rule-text") || $("#rule-about") || $("#rule-tool"))?.focus({ preventScroll: true });
           return true;
         case "rule-remove":
-          return again(() => { state.settingsDraft[data.list].splice(Number(data.index), 1); });
+          return again(() => {
+            const [gone] = state.settingsDraft[data.list].splice(Number(data.index), 1);
+            if (rule.editing?.key === data.list && rule.editing.text === gone) rule = fresh(); // or its form would put it back
+          });
         case "rule-file": await choosePath(false); return true;
         case "rule-folder": await choosePath(true); return true;
         case "rule-add": addAddress(); return true;
         case "mcp-rule-save": saveMcp(); return true;
+        case "mcp-rule-cancel":
+          mcp = freshMcp();
+          $("#mcp-rule-editor").open = false;
+          again(() => {});
+          $("#mcp-rule-editor > summary")?.focus({ preventScroll: true });
+          return true;
         case "mcp-rule-remove":
           return again(() => { state.settingsDraft.mcp_approvals.splice(Number(data.index), 1); });
       }
@@ -278,6 +302,6 @@ window.Rules = (function rules() {
       if (mine) open.text = draft[open.key][at];
       else edit(open.key, at);
     }
-    return { flush, flushMcp, unsaved, named, renamed, permissions, mcpRules, mcpChanged, handle, typed, changed, enter, reset: () => { rule = fresh(); mcp = freshMcp(); } };
+    return { flush, flushMcp, unsaved, touched, touchedMcp, named, renamed, permissions, mcpRules, mcpChanged, handle, typed, changed, enter, reset: () => { rule = fresh(); mcp = freshMcp(); } };
   } };
 })();

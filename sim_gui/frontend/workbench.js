@@ -5,7 +5,7 @@
 window.Workbench = (function workbench() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings, applySettings, revealMessage, openSettings } = host;
+    const { state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings, applySettings, unsavedSettings, saveSettings, revealMessage, openSettings } = host;
     const $ = (selector) => document.querySelector(selector);
     const read = (key, fallback) => {
       try {
@@ -147,6 +147,16 @@ window.Workbench = (function workbench() {
     addEventListener("resize", renderOutline);
 
     /* -- Settings profiles --------------------------------------------------------------------- */
+    let typedName = ""; // a new profile's, while its page is not the one shown
+    /* A profile holds what the fields show: what was changed and not saved is saved first, and said. */
+    async function keepProfile(name, id) {
+      const changed = unsavedSettings();
+      if (changed && !await saveSettings()) return;
+      await applySettings(() => rpc("profile_save", { name, ...(id ? { id } : {}) }));
+      typedName = "";
+      renderSettings();
+      toast(t(changed ? "profileSavedChanged" : "profileSaved").replace("{name}", () => name));
+    }
     const profiles = () => state.settings.settings_profiles || [];
     function profilesPage(toggle) {
       const rows = profiles().map((row) => {
@@ -162,7 +172,7 @@ window.Workbench = (function workbench() {
       return `<p class="settings-description">${escape(t("profilesDescription"))}</p>` +
         toggle("profiles_switcher", "profilesSwitcher", "profilesSwitcherHelp") +
         `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
-        `<input id="profile-new-name" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
+        `<input id="profile-new-name" value="${escape(typedName)}" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
         `<small class="field-error" id="profile-name-error" role="alert" hidden></small><small>${escape(t("profileSaveHelp"))}</small></div>` +
         `<div class="profile-list">${rows || `<div class="settings-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
         `<h4 class="settings-subheading">${icon("export")}${escape(t("settingsMoveTitle"))}</h4><p class="settings-description">${escape(t("settingsMoveHelp"))}</p>` +
@@ -180,8 +190,7 @@ window.Workbench = (function workbench() {
       chip.title = active?.changed ? t("profileChangedHint") : t("profileSwitch");
     }
     async function applyProfile(id) {
-      const settings = await rpc("profile_apply", { id });
-      applySettings(settings);
+      await applySettings(() => rpc("profile_apply", { id }));
       const row = profiles().find((item) => item.id === id);
       toast(t("profileApplied").replace("{name}", row?.name || ""));
     }
@@ -227,9 +236,9 @@ window.Workbench = (function workbench() {
           return true;
         }
         case "settings-import": {
-          const taken = await rpc("settings_import", {});
+          let taken = null;
+          await applySettings(async () => (taken = await rpc("settings_import", {}))?.settings);
           if (!taken) return true;
-          applySettings(taken.settings);
           renderSettings();
           toast(t("settingsImported").replace("{count}", taken.count).replace("{schemes}", taken.schemes));
           return true;
@@ -245,9 +254,8 @@ window.Workbench = (function workbench() {
             $("#profile-new-name")?.focus();
             return true;
           }
-          applySettings(await rpc("profile_save", { name }));
-          renderSettings();
-          toast(t("profileSaved").replace("{name}", name));
+          typedName = name;
+          await keepProfile(name);
           return true;
         }
         case "profile-overwrite":
@@ -257,9 +265,7 @@ window.Workbench = (function workbench() {
             button.title = t("profileOverwriteConfirm");
             return true;
           }
-          applySettings(await rpc("profile_save", { name: data.name, id: data.id }));
-          renderSettings();
-          toast(t("profileSaved").replace("{name}", data.name));
+          await keepProfile(data.name, data.id);
           return true;
         case "profile-rename": {
           const row = button.closest(".profile-row");
@@ -272,7 +278,7 @@ window.Workbench = (function workbench() {
             if (input.dataset.done) return;
             input.dataset.done = "1";
             if (save && input.value.trim() && input.value.trim() !== data.name)
-              applySettings(await rpc("profile_rename", { id: data.id, name: input.value.trim() }));
+              await applySettings(() => rpc("profile_rename", { id: data.id, name: input.value.trim() }));
             renderSettings();
           };
           input.addEventListener("keydown", (event) => {
@@ -292,7 +298,7 @@ window.Workbench = (function workbench() {
             button.title = t("profileDeleteConfirm");
             return true;
           }
-          applySettings(await rpc("profile_delete", { id: data.id }));
+          await applySettings(() => rpc("profile_delete", { id: data.id }));
           renderSettings();
           return true;
         default:

@@ -11,21 +11,25 @@ window.SecretsPage = (function secretsPage() {
   });
 
   return { create(host) {
-    const { rpc, t, escape, icon, toast, ask, projectArgs, chooseProject, redraw } = host;
-    const view = { data: null, error: "", form: blank(), shown: {}, found: null, picked: new Set(), path: "", look: null, problem: "", files: [], spot: null, busy: "" };
+    const { rpc, t, escape, icon, toast, ask, projectArgs, chooseProject } = host;
+    const view = { data: null, error: "", form: blank(), begun: "", wrong: "", shown: {}, found: null, picked: new Set(), path: "", look: null, problem: "", files: [], spot: null, busy: "" };
     const ERRORS = new Set(["secretNameEmpty", "secretNameTaken", "secretShort", "secretLong", "secretFromEmpty", "secretTooMany", "secretGone"]);
     const LOOK = new Set(["secretNoProject", "secretLookOutside", "secretLookGone", "secretLookFile"]);
     // Which field of the form a refusal is about.
     const ABOUT = { secretNameEmpty: "secret-name", secretNameTaken: "secret-name", secretShort: "secret-value", secretLong: "secret-value", secretFromEmpty: "secret-value" };
     const report = (error) => toast(ERRORS.has(error.message) ? t(error.message) : error.message, true);
+    // Drawn anew, the field that was refused goes on saying so.
+    const redraw = () => { host.redraw(); if (view.wrong) wrong(view.wrong); };
     /* The notice is gone in a few seconds: the field goes on saying what is wrong with it, to whoever hears the page. */
     function wrong(name) {
       const field = document.getElementById(ABOUT[name]);
-      if (!field) return;
+      view.wrong = name;
+      if (!field || document.getElementById("secret-wrong")) return;
       field.setAttribute("aria-invalid", "true");
       field.setAttribute("aria-describedby", "secret-wrong");
       field.insertAdjacentHTML("afterend", `<span class="sr-only" id="secret-wrong">${escape(t(name))}</span>`);
       field.addEventListener("input", () => {
+        view.wrong = "";
         field.removeAttribute("aria-invalid");
         field.removeAttribute("aria-describedby");
         document.getElementById("secret-wrong")?.remove();
@@ -181,6 +185,7 @@ window.SecretsPage = (function secretsPage() {
     // What the user does ------------------------------------------------------------------------------------
     async function change(method, args = {}) {
       let refused = "";
+      view.wrong = "";
       try {
         view.data = await rpc(method, { ...projectArgs(), ...args });
         if (view.look) await look(true);
@@ -231,31 +236,42 @@ window.SecretsPage = (function secretsPage() {
       return true;
     }
     const entry = (id) => view.data?.rows.find((row) => row.id === id);
+    const typedNow = () => JSON.stringify([view.form.name, view.form.kind, view.form.source, view.form.value]);
+    const unsaved = () => (view.form.secret ? typedNow() !== view.begun : !!(view.form.name.trim() || view.form.value));
+    /* Keeps the form; false when it cannot be kept, and its field says why. */
+    async function save() {
+      const { name, secret } = view.form;
+      if (!await change("secrets_save", { ...view.form })) return false;
+      delete view.shown[secret];
+      view.form = blank();
+      redraw();
+      Access.say(`${t("exportSaved")}: ${name}`);
+      return true;
+    }
     // The form of another one takes the place of the one that is closed: the focus goes to the pencil it was opened by.
     const toRow = (id) => id && document.querySelector(`[data-action="secret-edit"][data-secret="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
 
     async function handle(action, data) {
       switch (action) {
-        case "secret-save":
-          if (await change("secrets_save", { ...view.form })) {
-            const { name, secret } = view.form;
-            delete view.shown[view.form.secret];
-            view.form = blank();
-            redraw();
-            toRow(secret);
-            Access.say(`${t("exportSaved")}: ${name}`);
-          }
+        case "secret-save": {
+          const { secret } = view.form;
+          if (await save()) toRow(secret);
           return true;
+        }
         case "secret-cancel": {
           const { secret } = view.form;
           view.form = blank();
+          view.wrong = "";
           redraw();
           toRow(secret);
           return true;
         }
         case "secret-edit": {
           const row = entry(data.secret);
-          if (row) view.form = { ...blank(), secret: row.id, name: row.name, kind: row.kind, source: row.source, value: row.source === "kept" ? "" : row.from };
+          if (!row || (unsaved() && !await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") }))) return true;
+          view.form = { ...blank(), secret: row.id, name: row.name, kind: row.kind, source: row.source, value: row.source === "kept" ? "" : row.from };
+          view.begun = typedNow();
+          view.wrong = "";
           redraw();
           document.getElementById("secret-name")?.focus();
           return true;
@@ -339,12 +355,16 @@ window.SecretsPage = (function secretsPage() {
       }
       return false;
     }
-    /* Leaving the page: what was shown or typed does not stay. */
+    /* Leaving the page: what was shown does not stay; a form begun waits, and goes with the window (reset). */
     function leave() {
       view.shown = {};
-      view.form = blank();
       view.found = null;
       view.problem = "";
+    }
+    function reset() {
+      leave();
+      view.form = blank();
+      view.wrong = "";
     }
 
     // In the chat --------------------------------------------------------------------------------------------
@@ -354,7 +374,7 @@ window.SecretsPage = (function secretsPage() {
         `<button class="btn${primary ? " primary" : ""}" data-action="answer" data-value="${value}">${escape(t(label))}</button>`;
       return { icon: "key", tone: "", actions: button("y", "secretPut", true) + (question.keep ? button("a", "secretAlways") : "") + button("n", "lockRefuse") };
     }
-    return { body, index, load, handle, changed, typed, card, leave };
+    return { body, index, load, handle, changed, typed, card, leave, reset, unsaved, flush: async () => !unsaved() || save(), draw: redraw };
   } };
 })();
 
