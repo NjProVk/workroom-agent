@@ -61,7 +61,7 @@ You can continue a chat after import. To update sessions imported with an older 
 - **Continue generating.** This button appears on a reply that was interrupted, for example by a lost connection. The reply continues in the same message and keeps the part already received.
 - **Code.** Code blocks have a copy button. You can view rendered `svg` and `html` blocks.
 - **Images.** Paste with Ctrl+V or drag an image into the window. You can add up to six PNG, JPEG, GIF, or WebP files. Large images are resized to 2,048 px. The file is saved in the session folder, the agent views it with `view_image`, and the chat shows a thumbnail. “Vision” turns on automatically if it was off.
-- **Drag and drop files.** Drag or paste files into the window with Ctrl+V, up to eight at 20 MB each. Files can come from any folder, including when the chat uses a temporary folder. The page reads the file and the app copies it into the chat's folder (`runtime/<id>/core/attachments`), leaving the original in place. A text file of up to 200,000 characters goes into the message in full. For larger or binary files, the message includes the path to the copy so the agent can open it with its tools. The “+” button still attaches project files.
+- **Drag and drop files.** Drag or paste files into the window with Ctrl+V, up to eight at 20 MB each. Files can come from any folder, including when the chat uses a temporary folder. The page reads the file and the app copies it into the chat's folder (`runtime/<id>/core/attachments`), leaving the original in place. A text file of up to 200,000 characters goes into the message in full. For larger or binary files, the message includes the path to the copy so the agent can open it with its tools. The “+” button attaches project files and takes a screenshot.
 - **New chat from here.** Use the branch button on a message or the same action in its context menu. Branching from a reply includes all history through that reply. Branching from your own message includes the preceding history and puts that message in the composer for you to edit and send. A branch from the latest reply gets the engine memory as is. A branch from an earlier point rebuilds it from the visible history. Full tool results are copied. The original chat stays as it was, and the new one is named “… · branch.”
 - **Message times.** Your message shows when you sent it. A reply shows when it started and how long it took (“14:32 · 2 min 13 s”). Messages from earlier days also show the date. Times appear in Markdown and HTML exports and in search. You can hide them in **Settings → Appearance**. Messages written before this version have no times.
 - **New answer in another chat.** When a turn finishes in a chat that is offscreen, a dot appears next to it in the chat list. Opening the chat clears the dot. You can turn it off in **Settings → Appearance**.
@@ -148,6 +148,25 @@ You can continue a chat after import. To update sessions imported with an older 
 - **Changes in a tab.** The frame button in the “Changes” panel or on an open file diff opens Changes in a tab above the chat. The left side lists session or Git files with line counts, and the right side shows the selected diff at full width. The list tracks new changes, and the open diff refreshes when the file changes. If “Open changes in a tab” is on (**Settings → Appearance**), “View changes” also opens that tab. It stays open when you switch chats and shows the new chat's changes.
 - **A separate KV cache for each chat** (**Settings → Connection**, “llama.cpp slots,” off). Each chat keeps a server slot (`id_slot` in the request). Subagents take free slots first, then slots from chats that have not been opened recently. When all slots are occupied, the chat opened least recently gives up its slot. Start `llama-server -np 4` for multiple slots. Unless the server is started with `--kv-unified`, each slot gets `ctx-size / np` of the context. The app asks the server how many slots it has (`/props` → `total_slots` or `/slots`), regardless of the provider name. A server that does not report slots, such as Strata, still receives requests as before. “Context breakdown” shows the slot number.
 - **Window size.** The app reopens where you closed it, at the same size. A maximized window reopens maximized. The saved bounds are checked against connected monitors. The window is at least 640×420, no larger than the screen, and fully on it. If its monitor is disconnected, it moves to the center of the main screen.
+
+## Asking about the screen
+
+Press `Ctrl+Alt+S` in any program, or choose “Ask about the screen” in the tray icon's menu. The screen darkens a little:
+
+- **Click** takes the window under the pointer, which is lit up beforehand. The wheel, or the up and down arrows, go from the window to a part of it and back.
+- **Drag** takes a rectangle, **Enter** the whole screen, **Esc** or a right-click cancels. `Tab` goes from window to window without a mouse.
+
+A small card appears beside what you selected. Type a question, or press “What is this?”, “How do I fix it?”, “Translate”, or “Copy the text” (the text also goes to the clipboard). The answer is written right there. “Continue in the chat” opens the conversation in the app; closing the card stops an answer still being written.
+
+- **What is seen.** The screen is looked at only when you press the key. The picture is kept in the chat's folder and nowhere else. If you asked nothing, nothing is kept.
+- **Where it goes.** If the model is not on your own computer or network, the card asks before the first picture goes to that server and remembers a yes. Passwords and keys in a picture are not hidden: placeholders and locks work on text. **Settings → Keyboard shortcuts** lists the servers you agreed to and can ask again.
+- **Who looks.** The model of a new chat. If it cannot see pictures, the model chosen under **Settings → Keyboard shortcuts → Who looks at the screen** does, one of “Other models.”
+- **What it may do.** It is a temporary chat whose tools only read until you open it in the app.
+- **The key.** Change it or turn it off in **Settings → Keyboard shortcuts**. If another program holds it, or it types a letter in one of your keyboard layouts (`Ctrl+Alt` is `AltGr`), the app says so and offers a free one.
+- **Games.** In a game that has the whole screen to itself, the picture is taken at once and the card waits until you leave the game.
+- **Wayland and macOS.** The system asks what to take. It also gives the key: assign one in its keyboard settings to `python main.py --screen`; the command is shown in **Settings → Keyboard shortcuts**.
+
+The “+” beside the message field puts such a picture into the message you are writing.
 
 ## Statistics and panels
 
@@ -422,6 +441,7 @@ agent_sim_gui/
 │   ├── bridge.py           # allowed RPC operations, sessions, stream deltas, and import
 │   ├── terminal_host.py    # app-side chat consoles: page and agent tools
 │   ├── tray.py             # tray icon, its menu, and notifications when the window is closed
+│   ├── screen_ask.py       # asking about the screen: the key, who looks, the chat; screen_layer.py and screen_card.py draw it
 │   ├── engine/
 │   │   ├── process.py      # QProcess, JSONL, stopping, and diagnostics
 │   │   ├── worker.py       # adapter for the existing agent_sim

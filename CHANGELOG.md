@@ -8,6 +8,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Ask about anything on the screen: `Ctrl+Alt+S` in any program darkens the screen a little, a click takes the window
+  under the pointer, a drag a piece, `Enter` the whole screen. A small card beside it takes the question (or one of
+  four ready ones) and writes the answer; “Continue in the chat” opens it as a usual chat. The same from the tray's
+  menu. The screen is looked at only then, the picture is kept in the chat's folder alone, and before it goes to a
+  server for the first time the card asks. The key, and the model that looks when the chat's own cannot see, are in
+  Settings → Keyboard shortcuts. On Wayland and macOS the system asks what to take, and gives the key itself, for
+  the command `main.py --screen`.
+- “+” beside the message field has a menu: a file, as before, or a screenshot for the message.
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,
