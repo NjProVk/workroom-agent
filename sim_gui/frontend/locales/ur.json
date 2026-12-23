@@ -4082,5 +4082,8 @@
   "sayWaiting": "آپ کا جواب درکار ہے",
   "sayDone": "مکمل",
   "sayFailed": "خرابی کی وجہ سے رکا",
-  "sayStopped": "رک گیا"
+  "sayStopped": "رک گیا",
+  "sizeSmaller": "{name}: چھوٹا",
+  "sizeLarger": "{name}: بڑا",
+  "sheetTabs": "ٹیب پر: ساتھ والے ٹیب پر جائیں؛ Delete اسے بند کرتا ہے"
 }

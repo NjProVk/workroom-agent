@@ -4134,5 +4134,8 @@
   "sayWaiting": "Нужен твой ответ",
   "sayDone": "Готово",
   "sayFailed": "Ход остановился с ошибкой",
-  "sayStopped": "Остановлено"
+  "sayStopped": "Остановлено",
+  "sizeSmaller": "{name}: меньше",
+  "sizeLarger": "{name}: больше",
+  "sheetTabs": "На вкладке: перейти к соседней; Delete закрывает её"
 }

@@ -4056,5 +4056,8 @@
   "sayWaiting": "답변이 필요합니다",
   "sayDone": "완료",
   "sayFailed": "오류로 중지됨",
-  "sayStopped": "중지됨"
+  "sayStopped": "중지됨",
+  "sizeSmaller": "{name}: 작게",
+  "sizeLarger": "{name}: 크게",
+  "sheetTabs": "탭에서: 옆 탭으로 이동, Delete로 닫기"
 }

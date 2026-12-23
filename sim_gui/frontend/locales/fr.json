@@ -4103,5 +4103,8 @@
   "sayWaiting": "Votre réponse est attendue",
   "sayDone": "Terminé",
   "sayFailed": "Arrêté par une erreur",
-  "sayStopped": "Arrêté"
+  "sayStopped": "Arrêté",
+  "sizeSmaller": "{name} : plus petit",
+  "sizeLarger": "{name} : plus grand",
+  "sheetTabs": "Sur un onglet : passer au suivant ; Suppr le ferme"
 }

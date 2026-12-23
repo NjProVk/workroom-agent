@@ -4056,5 +4056,8 @@
   "sayWaiting": "需要你的回答",
   "sayDone": "完成",
   "sayFailed": "因错误而停止",
-  "sayStopped": "已停止"
+  "sayStopped": "已停止",
+  "sizeSmaller": "{name}：缩小",
+  "sizeLarger": "{name}：放大",
+  "sheetTabs": "在标签页上：切换到相邻标签页；Delete 关闭它"
 }

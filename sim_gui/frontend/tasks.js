@@ -33,9 +33,9 @@ window.TasksPage = (function tasksPage() {
       view.form = null;
       $("#modal-root").innerHTML =
         `<div class="modal-overlay"><section class="modal tasks-modal" role="dialog" aria-modal="true" aria-label="${escape(t("tasks"))}">` +
-        `<header class="modal-header tasks-head"><h2>${escape(t("tasks"))}</h2><div class="tasks-tabs" role="tablist" id="tasks-tabs"></div>` +
+        `<header class="modal-header tasks-head"><h2>${escape(t("tasks"))}</h2><div class="tasks-tabs" role="tablist" aria-label="${escape(t("tasks"))}" id="tasks-tabs"></div>` +
         `<div class="modal-header-actions"><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
-        `<div class="tasks-body" id="tasks-body"></div></section></div>`;
+        `<div class="tasks-body" role="tabpanel" id="tasks-body"></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".tasks-modal"));
       frame();
       await refresh();
@@ -53,9 +53,10 @@ window.TasksPage = (function tasksPage() {
     function frame() {
       const halves = on();
       const tab = (name, glyph, label) => (halves[name]
-        ? `<button role="tab" class="${view.tab === name ? "active" : ""}" aria-selected="${view.tab === name}" data-action="tasks-tab" data-tab="${name}">${icon(glyph)}${escape(t(label))}</button>` : "");
+        ? `<button role="tab" id="tasks-tab-${name}" aria-controls="tasks-body" tabindex="${view.tab === name ? 0 : -1}" class="${view.tab === name ? "active" : ""}" aria-selected="${view.tab === name}" data-action="tasks-tab" data-tab="${name}">${icon(glyph)}${escape(t(label))}</button>` : "");
       $("#tasks-tabs").innerHTML = tab("board", "board", "tasksBoard") + tab("queue", "list", "tasksQueue");
       view.drawn = {};
+      $("#tasks-body").setAttribute("aria-labelledby", "tasks-tab-" + view.tab);
       $("#tasks-body").innerHTML = view.tab === "board"
         ? `<div class="board" id="board"></div>`
         : `<div class="queue-grid"><section class="tasks-card" id="queue-card"><header class="tasks-card-head" id="queue-head"></header>` +

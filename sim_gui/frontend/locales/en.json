@@ -4013,5 +4013,8 @@
   "sayWaiting": "Your answer is needed",
   "sayDone": "Done",
   "sayFailed": "Stopped by an error",
-  "sayStopped": "Stopped"
+  "sayStopped": "Stopped",
+  "sizeSmaller": "{name}: smaller",
+  "sizeLarger": "{name}: larger",
+  "sheetTabs": "On a tab: go to the next one; Delete closes it"
 }

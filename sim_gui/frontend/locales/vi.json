@@ -4056,5 +4056,8 @@
   "sayWaiting": "Cần câu trả lời của bạn",
   "sayDone": "Xong",
   "sayFailed": "Dừng vì có lỗi",
-  "sayStopped": "Đã dừng"
+  "sayStopped": "Đã dừng",
+  "sizeSmaller": "{name}: nhỏ hơn",
+  "sizeLarger": "{name}: lớn hơn",
+  "sheetTabs": "Trên một thẻ: sang thẻ kế bên; Delete đóng thẻ đó"
 }

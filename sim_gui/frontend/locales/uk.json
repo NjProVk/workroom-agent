@@ -4134,5 +4134,8 @@
   "sayWaiting": "Потрібна ваша відповідь",
   "sayDone": "Готово",
   "sayFailed": "Хід зупинився через помилку",
-  "sayStopped": "Зупинено"
+  "sayStopped": "Зупинено",
+  "sizeSmaller": "{name}: менше",
+  "sizeLarger": "{name}: більше",
+  "sheetTabs": "На вкладці: перейти до сусідньої; Delete закриває її"
 }

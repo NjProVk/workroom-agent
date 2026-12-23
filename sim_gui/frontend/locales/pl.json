@@ -4134,5 +4134,8 @@
   "sayWaiting": "Potrzebna jest Twoja odpowiedź",
   "sayDone": "Gotowe",
   "sayFailed": "Zatrzymano z powodu błędu",
-  "sayStopped": "Zatrzymano"
+  "sayStopped": "Zatrzymano",
+  "sizeSmaller": "{name}: mniejszy",
+  "sizeLarger": "{name}: większy",
+  "sheetTabs": "Na karcie: przejdź do sąsiedniej; Delete ją zamyka"
 }

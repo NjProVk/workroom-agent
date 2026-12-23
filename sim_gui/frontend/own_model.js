@@ -293,8 +293,8 @@ window.OwnModel = (function ownModel() {
       root.dataset.tab = draft.tab;
       root.innerHTML = `<header class="setup-head"><strong id="own-dialog-title">${escape(t("ownDialogTitle"))}</strong>` +
         `<button class="icon-button small" data-action="own-close" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
-        `<div class="own-tabs" role="tablist">${TABS.map((name) => `<button role="tab" aria-selected="${draft.tab === name}" class="${draft.tab === name ? "on" : ""}" data-action="own-tab" data-key="${name}">${escape(t("ownTab_" + name))}</button>`).join("")}</div>` +
-        `<div class="setup-body">${{ engine: engineTab, model: modelTab, where: whereTab, sources: sourcesTab }[draft.tab]()}</div>` +
+        `<div class="own-tabs" role="tablist" aria-label="${escape(t("ownDialogTitle"))}">${TABS.map((name) => `<button role="tab" id="own-tab-${name}" aria-controls="own-panel" tabindex="${draft.tab === name ? 0 : -1}" aria-selected="${draft.tab === name}" class="${draft.tab === name ? "on" : ""}" data-action="own-tab" data-key="${name}">${escape(t("ownTab_" + name))}</button>`).join("")}</div>` +
+        `<div class="setup-body" role="tabpanel" id="own-panel" aria-labelledby="own-tab-${draft.tab}">${{ engine: engineTab, model: modelTab, where: whereTab, sources: sourcesTab }[draft.tab]()}</div>` +
         `<footer class="setup-foot"><small class="own-warn" role="status">${escape(draft.error)}</small><span class="scheme-spacer"></span>` +
         `<button class="btn" data-action="own-close">${escape(t("cancel"))}</button><button class="btn primary" data-action="own-apply"${draft.busy ? " disabled" : ""}>${escape(t("done"))}</button></footer>`;
       if (same) root.querySelector(".setup-body").scrollTop = scrolled;
@@ -388,7 +388,7 @@ window.OwnModel = (function ownModel() {
       const places = view.data.places.map((place) => pick(folders.models.startsWith(place.folder) && folders.engines.startsWith(place.folder), "own-place", place.folder,
         escape(place.folder), escape(put("ownFree", { size: size(place.free) })))).join("");
       const field = (kind) => `<label>${escape(t("ownFolder_" + kind))}<span class="own-pair"><input data-own-input="folder_${kind}" value="${escape(folders[kind])}" spellcheck="false" autocomplete="off">` +
-        `<button class="btn" data-action="own-folder" data-key="${kind}">${escape(t("browse"))}</button></span></label>`;
+        `<button class="btn" data-action="own-folder" data-key="${kind}" aria-label="${escape(`${t("browse")}: ${t("ownFolder_" + kind)}`)}">${escape(t("browse"))}</button></span></label>`;
       return `<div class="own-list" role="radiogroup" aria-label="${escape(t("ownWhere"))}">${places}</div><div class="own-fields wide">${field("models")}${field("engines")}</div>` +
         `<p class="setup-hint">${escape(t("ownWhereHelp"))}</p>`;
     }

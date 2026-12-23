@@ -4082,5 +4082,8 @@
   "sayWaiting": "আপনার উত্তর দরকার",
   "sayDone": "সম্পন্ন",
   "sayFailed": "ত্রুটির কারণে থেমেছে",
-  "sayStopped": "থেমেছে"
+  "sayStopped": "থেমেছে",
+  "sizeSmaller": "{name}: ছোট",
+  "sizeLarger": "{name}: বড়",
+  "sheetTabs": "ট্যাবে: পাশের ট্যাবে যান; Delete সেটি বন্ধ করে"
 }

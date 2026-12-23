@@ -20,7 +20,7 @@ window.Sidebar = (() => {
       // Several chats chosen at once (Ctrl or Shift and a click): each row shows a tick box.
       const choosing = state.selected?.size > 0;
       const chosen = choosing && state.selected.has(session.id);
-      return `<button class="session-row ${session.id === state.current?.id ? "active" : ""}${chosen ? " selected" : ""}" data-action="session" data-id="${escape(session.id)}" title="${escape(session.description || session.title)}"${choosing ? ` aria-pressed="${chosen}"` : ""}>` +
+      return `<button class="session-row ${session.id === state.current?.id ? "active" : ""}${chosen ? " selected" : ""}" data-action="session" data-id="${escape(session.id)}" title="${escape(session.description || session.title)}"${session.id === state.current?.id ? ' aria-current="true"' : ""}${choosing ? ` aria-pressed="${chosen}"` : ""}>` +
         (choosing ? `<span class="row-check" aria-hidden="true">${chosen ? icon("check") : ""}</span>` : "") +
         `<span class="session-row-text"><strong>${session.parent_id ? `<span class="row-child" title="${escape(t("subSession"))}">↳</span>` : ""}${escape(session.title || t("untitled"))}</strong>${place}</span>` +
         `${session.pinned ? `<span class="pin">${icon("pin")}</span>` : ""}${status}` +

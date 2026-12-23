@@ -338,3 +338,31 @@ def test_scheduled_tasks_and_turn_guards_are_set_in_settings(page):  # noqa: F81
     task = saved["schedules"][0]
     assert task["name"] == "Ночная сборка" and task["repeat"] == "weekdays" and task["time"] == "03:30"
     assert task["days"] == [0, 1, 2, 3, 4] and task["target"] == "new"
+
+
+# The card of the changed files, however little room the chat has -----------------------------------------------------------
+@pytest.mark.parametrize("size", [15, 24])
+@pytest.mark.parametrize("room", ["beside", 1440, 640, 480, 380])
+def test_the_changes_card_keeps_its_parts_apart(page, room, size):  # noqa: F811
+    setting(page, font_size=size)
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+    page.evaluate("""() => { const s = window.__fixture.session; s.changes = { count: 12, added: 1240, removed: 388, chars_added: 48211, chars_removed: 9120, files: [] };
+      const last = s.messages.at(-1); last.role = 'assistant'; last.turn_files = [{ path: 'a.py' }, { path: 'b.py' }]; window.__fixture.emit(); }""")
+    if room == "beside":  # the project panel and a second chat, as it was found
+        page.evaluate("""() => { const f = window.__fixture; f.sessions.push({ id: 'other', title: 'Another', project: 'F:/work/atlas', status: 'idle', created: f.session.created, updated: f.session.updated, options: {}, stats: {}, subagents: {}, messages: [] });
+          f.send('session_summary', f.sessions.at(-1)); }""")
+        page.locator('.topbar [data-action="toggle-details"]').click()
+        page.locator('[data-action="session"][data-id="other"]').click(button="right")
+        page.locator('#popover [data-action="split-open"]').click()
+        expect(page.locator("#split-pane")).to_be_visible()
+    else:
+        page.set_viewport_size({"width": room, "height": 800})
+    card = page.locator("#change-card")
+    card.scroll_into_view_if_needed()
+    expect(card).to_be_visible()
+    page.wait_for_timeout(200)
+    told = card.evaluate("""(card) => { const box = (node) => node.getBoundingClientRect(), own = box(card), parts = [...card.children].map(box);
+      const over = parts.some((a, i) => parts.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+      const text = card.querySelector('.change-card-text'), out = [...card.querySelectorAll('*')].some((node) => box(node).width && (box(node).right > own.right + 1 || box(node).left < own.left - 1));
+      return { over, out, spill: text.scrollWidth - text.clientWidth, text: box(text).width, lines: Math.round(box(text.querySelector('strong')).height / parseFloat(getComputedStyle(text.querySelector('strong')).lineHeight) || 1) }; }""")
+    assert not told["over"] and not told["out"] and told["spill"] <= 0 and told["text"] >= 120 and told["lines"] <= 2, told

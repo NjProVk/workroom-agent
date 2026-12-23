@@ -154,7 +154,7 @@ a:hover {
 }
 kbd {
   font:
-    10px SimUI,
+    calc(10px * var(--text-scale, 1)) SimUI,
     sans-serif;
   color: var(--muted);
   white-space: nowrap;
@@ -2377,7 +2377,7 @@ summary::-webkit-details-marker {
 }
 .diff-count {
   font:
-    9px Consolas,
+    calc(9px * var(--text-scale, 1)) Consolas,
     monospace;
   white-space: nowrap;
 }
@@ -2413,7 +2413,7 @@ summary::-webkit-details-marker {
   margin: 0;
   padding: 14px 0;
   font:
-    11px/1.75 "Cascadia Code",
+    calc(11px * var(--text-scale, 1)) / 1.75 "Cascadia Code",
     Consolas,
     monospace;
   tab-size: 4;
@@ -2456,7 +2456,7 @@ summary::-webkit-details-marker {
 }
 .diagnostics {
   font:
-    10px/1.7 Consolas,
+    calc(10px * var(--text-scale, 1)) / 1.7 Consolas,
     monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2597,7 +2597,7 @@ summary::-webkit-details-marker {
 }
 .command-picker button > span {
   font:
-    11px Consolas,
+    calc(11px * var(--text-scale, 1)) Consolas,
     monospace;
   min-width: 80px;
   color: var(--accent);
@@ -3404,7 +3404,7 @@ body.scrollbar-drag iframe {
   align-items: center;
   gap: 9px;
   padding: 12px 14px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   cursor: pointer;
   list-style: none;
   min-height: 43px;
@@ -3429,7 +3429,7 @@ body.scrollbar-drag iframe {
 .sequence-latest {
   color: var(--muted);
   font:
-    10px Consolas,
+    calc(10px * var(--text-scale, 1)) Consolas,
     monospace;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3474,7 +3474,7 @@ body.scrollbar-drag iframe {
   overflow-wrap: anywhere;
 }
 .tool-more {
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--accent);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -3511,7 +3511,7 @@ body.scrollbar-drag iframe {
   align-items: center;
   gap: 5px;
   padding: 7px 10px;
-  font-size: 9px;
+  font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
   border-top: 1px solid var(--line);
 }
@@ -3547,13 +3547,13 @@ body.scrollbar-drag iframe {
   min-width: 0;
 }
 .change-card-text strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   display: block;
   margin-bottom: 6px;
 }
 .change-card-text span {
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -3583,17 +3583,17 @@ body.scrollbar-drag iframe {
 }
 .change-metrics strong {
   font:
-    14px Consolas,
+    calc(14px * var(--text-scale, 1)) Consolas,
     monospace;
   min-width: 40px;
 }
 .change-metrics span {
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
   min-width: 62px;
 }
 .change-hint {
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   line-height: 1.65;
   color: var(--muted);
   padding: 0 17px;
@@ -3605,7 +3605,7 @@ body.scrollbar-drag iframe {
   border-bottom: 1px solid var(--line);
 }
 .change-scope button {
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
   padding: 6px 10px;
   border-radius: 5px;
@@ -3628,7 +3628,7 @@ body.scrollbar-drag iframe {
   display: flex;
   gap: 7px;
   align-items: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   overflow-wrap: anywhere;
 }
 .change-file-name > span {
@@ -3642,25 +3642,25 @@ body.scrollbar-drag iframe {
 }
 .change-file-name b {
   color: var(--accent);
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
 }
 .change-file-stats {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
   margin: 9px 0 5px;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
 }
 .change-file small {
-  font-size: 9px;
+  font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
 }
 .diff-statline {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   padding: 12px 14px;
   background: var(--sidebar);
   border-bottom: 1px solid var(--line);
@@ -3680,7 +3680,7 @@ body.scrollbar-drag iframe {
   padding: 6px 9px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
   max-width: 220px;
 }
@@ -3717,16 +3717,16 @@ body.scrollbar-drag iframe {
   gap: 8px;
 }
 .subagent-header strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale, 1));
 }
 .subagent-header small {
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--accent);
   display: block;
   margin-top: 5px;
 }
 .subagent-header p {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   line-height: 1.7;
   color: var(--muted);
   white-space: pre-wrap;
@@ -3746,7 +3746,7 @@ body.scrollbar-drag iframe {
   flex-wrap: wrap;
   gap: 6px 14px;
   margin-top: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -3802,7 +3802,7 @@ body.scrollbar-drag iframe {
 .question-note {
   margin: 0;
   padding: 12px 15px 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--muted);
 }
 /* What the agent says a command is for: a quiet line above the command it is asked to run. */
@@ -3824,7 +3824,7 @@ body.scrollbar-drag iframe {
   padding: 0 15px 19px;  /* the space above the first row is a spacer (see the rows that stay on top) */
 }
 .subagent-messages .markdown {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
 }
 .subagent-messages .sequence-summary {
   flex-wrap: wrap;
@@ -3841,7 +3841,7 @@ body.scrollbar-drag iframe {
   flex: 0 1 auto;
   min-width: 0;
   max-width: none;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3899,7 +3899,7 @@ body.scrollbar-drag iframe {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 7px 8px;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
 }
 .browser-tabbar {
   display: flex;
@@ -3914,7 +3914,7 @@ body.scrollbar-drag iframe {
   border-radius: 5px;
   background: var(--bg);
   color: var(--ink);
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   padding: 5px;
 }
 .browser-viewport {
@@ -3957,16 +3957,16 @@ body.scrollbar-drag iframe {
   color: var(--subtle);
 }
 .browser-empty strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale, 1));
   color: var(--ink);
 }
 .browser-empty p {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   line-height: 1.75;
   margin: 0 0 8px;
 }
 .browser-status {
-  font-size: 9px;
+  font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
   padding: 9px 12px;
   line-height: 1.7;
@@ -3982,7 +3982,7 @@ body.scrollbar-drag iframe {
 .browser-input input {
   flex: 1;
   min-width: 0;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   padding: 7px;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -4000,10 +4000,10 @@ body.scrollbar-drag iframe {
     margin-left: auto;
   }
   .change-card-text strong {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
   }
   .details-tabs button {
-    font-size: 9px;
+    font-size: calc(9px * var(--text-scale, 1));
   }
   .details-tabs svg {
     width: 12px;
@@ -4100,7 +4100,7 @@ body.scrollbar-drag iframe {
   align-items: center;
   gap: 5px;
   margin-left: auto;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
 }
 .question-agent svg {
   width: 13px;
@@ -5799,6 +5799,27 @@ td.pp-pick {
 .change-card-close {
   flex: none;
   color: var(--muted);
+}
+/* Little room for the card (the project panel and a second chat open, large letters): its button takes a line of its own,
+   and the words keep theirs. In ems: they grow with the text. */
+@container chat (max-width: 40em) {
+  .change-card {
+    flex-wrap: wrap;
+    width: calc(100% - 32px);
+    gap: 10px 12px;
+    padding: 13px;
+  }
+  .change-card > .btn {
+    order: 1;
+    flex: 1 1 100%;
+    justify-content: center;
+    white-space: normal;
+  }
+}
+@container chat (max-width: 20em) {
+  .change-card-icon {
+    display: none;
+  }
 }
 .change-reopen {
   margin: 0 6px 0 auto;
@@ -8238,7 +8259,7 @@ svg.custom-icon {
 }
 .changes-page-file .file-status {
   flex: none;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
 }
 .changes-page-diff {
@@ -8483,7 +8504,7 @@ svg.custom-icon {
 }
 .hunk-file em {
   font-style: normal;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   padding: 1px 6px;
   border-radius: 8px;
   color: var(--green);
@@ -9484,7 +9505,7 @@ button.armed {
   border-radius: 8px;
   background: var(--ink);
   color: var(--bg);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
@@ -10074,7 +10095,7 @@ body.scheme-linking * {
 .scheme-tag {
   padding: 0 5px;
   border-radius: 5px;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
   text-transform: uppercase;
   background: var(--accent-soft);
@@ -10088,7 +10109,7 @@ body.scheme-linking * {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--text-scale, 1));
   color: var(--muted);
 }
 .scheme-chips span,
@@ -11170,7 +11191,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   margin: 8px 0 0;
   color: var(--muted);
   font-family: var(--font-code);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -11714,7 +11735,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   border-radius: 5px;
   background: rgba(10, 12, 16, 0.72);
   color: #fff;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1.4;
@@ -13496,7 +13517,7 @@ button.facts-head:hover {
 .scheme-kind {
   padding: 0 5px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   font-weight: 600;
   white-space: nowrap;
 }
@@ -13539,7 +13560,7 @@ button.facts-head:hover {
   border-radius: 999px;
   background: var(--card);
   color: var(--ink);
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale, 1));
   cursor: pointer;
 }
 .scheme-dot {
@@ -13574,7 +13595,7 @@ button.facts-head:hover {
   border-radius: 999px;
   background: none;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--text-scale, 1));
   cursor: pointer;
 }
 .scheme-helper-add svg {
@@ -13690,7 +13711,7 @@ button.facts-head:hover {
 }
 .question.question-warn .question-header {
   background: color-mix(in srgb, var(--warn) 13%, var(--card));
-  color: var(--warn);
+  color: color-mix(in srgb, var(--warn) 70%, var(--ink));
 }
 .locks code {
   font-family: var(--font-code);

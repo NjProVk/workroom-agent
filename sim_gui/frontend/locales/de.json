@@ -4082,5 +4082,8 @@
   "sayWaiting": "Ihre Antwort wird gebraucht",
   "sayDone": "Fertig",
   "sayFailed": "Durch einen Fehler gestoppt",
-  "sayStopped": "Gestoppt"
+  "sayStopped": "Gestoppt",
+  "sizeSmaller": "{name}: kleiner",
+  "sizeLarger": "{name}: größer",
+  "sheetTabs": "Auf einem Tab: zum nächsten wechseln; Entf schließt ihn"
 }

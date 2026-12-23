@@ -4103,5 +4103,8 @@
   "sayWaiting": "Sua resposta é necessária",
   "sayDone": "Pronto",
   "sayFailed": "Parado por um erro",
-  "sayStopped": "Parado"
+  "sayStopped": "Parado",
+  "sizeSmaller": "{name}: menor",
+  "sizeLarger": "{name}: maior",
+  "sheetTabs": "Em uma aba: ir para a próxima; Delete a fecha"
 }

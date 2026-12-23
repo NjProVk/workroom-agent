@@ -121,11 +121,11 @@ window.SetupWizard = (function setupWizard() {
       const root = document.querySelector(".setup-modal");
       if (!root) return;
       const step = STEPS[view.step];
-      const dots = STEPS.map((name, index) => `<li class="${index === view.step ? "current" : index < view.step ? "done" : ""}">` +
-        `<span>${index < view.step ? icon("check") : index + 1}</span>${escape(t("setupStep_" + name))}</li>`).join("");
+      const dots = STEPS.map((name, index) => `<li class="${index === view.step ? "current" : index < view.step ? "done" : ""}"${index === view.step ? ' aria-current="step"' : ""}>` +
+        `<span>${index < view.step ? icon("check") : index + 1}</span>${escape(t("setupStep_" + name))}${index < view.step ? `<b class="sr-only">, ${escape(t("done"))}</b>` : ""}</li>`).join("");
       const body = { look, model, folder, ready }[step]();
       // The same step drawn again (a choice made) stays where it was scrolled to.
-      const kept = root.dataset.step === step ? root.querySelector(".setup-body")?.scrollTop || 0 : 0;
+      const same = root.dataset.step === step, kept = same ? root.querySelector(".setup-body")?.scrollTop || 0 : 0;
       root.dataset.step = step;
       const back = view.step ? `<button class="btn" data-action="setup-back">${escape(t("setupBack"))}</button>` : "";
       const next = step === "ready"
@@ -135,13 +135,16 @@ window.SetupWizard = (function setupWizard() {
         `<ol class="setup-steps">${dots}</ol><button class="setup-skip" data-action="setup-skip">${escape(t("setupSkip"))}</button></header>` +
         `<div class="setup-body">${body}</div><footer class="setup-foot">${back}<span class="scheme-spacer"></span>${next}</footer>`;
       root.querySelector(".setup-body").scrollTop = kept;
-      root.querySelector("[data-setup-focus]")?.focus();
+      // Another step begins at its heading, for the eye and for a screen reader.
+      const heading = root.querySelector("#setup-title");
+      heading.tabIndex = -1;
+      (root.querySelector("[data-setup-focus]") || (same ? null : heading))?.focus({ preventScroll: true });
     }
     function look() {
       const languages = host.languages().map(([code, name]) =>
-        `<button class="setup-choice${code === state.settings.language ? " chosen" : ""}" data-action="setup-language" data-code="${escape(code)}" lang="${escape(code)}">${escape(name)}</button>`).join("");
+        `<button class="setup-choice${code === state.settings.language ? " chosen" : ""}" aria-pressed="${code === state.settings.language}" data-action="setup-language" data-code="${escape(code)}" lang="${escape(code)}">${escape(name)}</button>`).join("");
       const themes = [["light", "sun"], ["dark", "moon"], ["system", "monitor"]].map(([name, ic]) =>
-        `<button class="setup-theme${state.settings.theme === name ? " chosen" : ""}" data-action="setup-theme" data-theme="${name}">` +
+        `<button class="setup-theme${state.settings.theme === name ? " chosen" : ""}" aria-pressed="${state.settings.theme === name}" data-action="setup-theme" data-theme="${name}">` +
         `<span class="setup-swatch ${name}"></span>${icon(ic)}${escape(t("setupTheme_" + name))}</button>`).join("");
       return `<h2 id="setup-title">${escape(t("setupWelcome"))}</h2><p class="setup-lead">${escape(t("setupWelcomeLead"))}</p>` +
         `<h3>${escape(t("setupLanguage"))}</h3><div class="setup-languages">${languages}</div>` +
@@ -157,9 +160,9 @@ window.SetupWizard = (function setupWizard() {
       const size = SIZES[key], value = Number(state.settings[key]) || size.normal;
       const fill = `--fill:${Math.round((100 * (value - size.low)) / (size.high - size.low))}%`;
       return `<div class="setup-size-row"><span>${escape(t(label))}</span><div class="size-control">` +
-        `<button class="icon-button small" data-action="setup-size" data-key="${key}" data-step="${-size.step}" aria-label="−">${icon("minus")}</button>` +
+        `<button class="icon-button small" data-action="setup-size" data-key="${key}" data-step="${-size.step}" aria-label="${escape(t("sizeSmaller").replace("{name}", t(label)))}">${icon("minus")}</button>` +
         `<input type="range" class="param-range" data-setup="${key}" min="${size.low}" max="${size.high}" step="${size.step}" value="${value}" style="${fill}" aria-label="${escape(t(label))}">` +
-        `<button class="icon-button small" data-action="setup-size" data-key="${key}" data-step="${size.step}" aria-label="+">${icon("plus")}</button>` +
+        `<button class="icon-button small" data-action="setup-size" data-key="${key}" data-step="${size.step}" aria-label="${escape(t("sizeLarger").replace("{name}", t(label)))}">${icon("plus")}</button>` +
         `<output data-setup-value="${key}">${value}${size.unit}</output></div></div>`;
     }
     function model() {
@@ -167,7 +170,7 @@ window.SetupWizard = (function setupWizard() {
         ? `<div class="setup-searching"><span class="setup-spinner"></span>${escape(t("setupSearching"))}</div>`
         : view.found.length
           ? `<div class="setup-servers">${view.found.map((row) =>
-            `<button class="setup-server${view.pick === row.id ? " chosen" : ""}" data-action="setup-server" data-id="${escape(row.id)}">` +
+            `<button class="setup-server${view.pick === row.id ? " chosen" : ""}" aria-pressed="${view.pick === row.id}" data-action="setup-server" data-id="${escape(row.id)}">` +
             `${icon("cpu")}<span><strong>${escape(row.name)}</strong><small>${escape(row.url)} · ${escape(t("setupModels").replace("{count}", row.models.length))}</small></span></button>`).join("")}</div>`
           : `<p class="setup-empty">${escape(t("setupNothingFound"))}</p>`;
       const clouds = view.presets.filter((row) => !row.local);
@@ -184,8 +187,8 @@ window.SetupWizard = (function setupWizard() {
         `<button class="icon-button small" data-action="setup-search" title="${escape(t("setupSearchAgain"))}" aria-label="${escape(t("setupSearchAgain"))}">${icon("refresh")}</button></h3>` +
         found + `</section>` +
         `<section><h3>${icon("globe")}${escape(t("setupCloud"))}</h3><div class="setup-clouds">` +
-        clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
-        `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +
+        clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" aria-pressed="${view.cloud === row.id}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
+        `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" aria-pressed="${view.cloud === "custom"}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +
         models + (view.status ? `<p class="setup-status ${view.status.kind}" role="status">` +
           `${view.status.kind === "checking" ? `<span class="setup-spinner"></span>` : icon(view.status.kind === "connected" ? "check" : "info")}` +
           `<span>${escape(statusText())}</span></p>` : "");

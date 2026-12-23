@@ -3,25 +3,31 @@
    doing said aloud, and the sides of the window (Settings -> Accessibility). */
 window.Access = { again(node, within) {
   /* The same button drawn anew inside that part of the page, by its id or by what its data say. */
-  const own = node.id ? "#" + CSS.escape(node.id)
-    : Object.entries(node.dataset).map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}="${CSS.escape(value)}"]`).join("");
-  return own ? [...within.querySelectorAll(node.localName + own)].find((other) => other.getClientRects().length > 0) || null : null;
+  const data = Object.entries(node.dataset).map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}="${CSS.escape(value)}"]`).join("");
+  const find = (own) => own ? [...within.querySelectorAll(node.localName + own)].find((other) => other.getClientRects().length > 0) || null : null;
+  return find(node.id && "#" + CSS.escape(node.id)) || find(data);
 }, create(host) {
   "use strict";
-  const { t, icon } = host;
+  const { t, icon, roles } = host;
   const $ = (selector) => document.querySelector(selector);
   const shell = $(".app-shell"), root = $("#modal-root"), prompt = $("#prompt");
   const there = (node) => !!node?.isConnected && node.getClientRects().length > 0;
 
   /* Windows ------------------------------------------------------------------------------------------------------- */
-  const WINDOWS = "#modal-root > *, body > .modal-overlay", OVER = "#modal-root, body > .modal-overlay, #popover, .inline-select-menu";
+  const WINDOWS = "#modal-root > *, body > .modal-overlay", OVER = "#modal-root, body > .modal-overlay, body > dialog, #popover, .inline-select-menu";
   // Where the user is in the page, where in a window, and whether the last thing done was done with the mouse.
   let last = null, within = null, mouse = false;
   let opened = null;  // what the open window was opened from: {node, mouse}
   let asked = null;   // where in the window the user was when it asked something: {node}
+  let place = null;   // which of the buttons that do the same it was: {alike, at}
+  const alike = (node) => (node.dataset.action ? `${node.localName}[data-action="${CSS.escape(node.dataset.action)}"]` : "");
   document.addEventListener("focusin", ({ target }) => {
     if (!target.closest(OVER)) last = target;
-    else if (!target.closest("#popover, .inline-select-menu, .settings-confirm")) within = target;
+    else if (!target.closest("#popover, .inline-select-menu, .settings-confirm")) {
+      within = target;
+      const of = alike(target), window_ = of && target.closest(WINDOWS);
+      place = window_ ? { of, at: [...window_.querySelectorAll(of)].indexOf(target) } : null;
+    }
   });
   // Nowhere: a click on an empty place.
   document.addEventListener("focusout", (event) => { if (!event.relatedTarget && event.target === last) last = null; });
@@ -49,6 +55,18 @@ window.Access = { again(node, within) {
     const back = toPrompt || (from.mouse && mouse) || !from.node ? null : there(from.node) ? from.node : window.Access.again(from.node, shell);  // the list it stood in may have been drawn anew
     (there(back) ? back : prompt).focus({ preventScroll: true });
   }
+  /* A window drew a part of itself anew, and what had the focus went with it: the focus is on the same button again, on
+     the one that took its place in a list, or at least in the window. */
+  function hold() {
+    if (!opened || !within || within.isConnected || document.activeElement !== document.body || asked) return;
+    const window_ = [...document.querySelectorAll(WINDOWS)].pop();
+    if (!window_) return;
+    const near = place && [...window_.querySelectorAll(place.of)].filter(there), page = window_.querySelector('[role="tabpanel"], .modal') || window_;
+    const next = window.Access.again(within, window_) || near?.[Math.min(place.at, near.length - 1)] || page;
+    if (next === page) page.tabIndex = -1;
+    next.focus({ preventScroll: true });
+  }
+  let soon = 0;
   /* The words beside a field are its name, also where the markup does not tie them to it. */
   let names = 0;
   function name() {
@@ -59,7 +77,12 @@ window.Access = { again(node, within) {
       field.setAttribute("aria-labelledby", label.id);
     }
   }
-  const watch = new MutationObserver(() => { follow(); name(); });
+  const watch = new MutationObserver(() => {
+    follow();
+    name();
+    hold();
+    soon ||= requestAnimationFrame(() => { soon = 0; roles.belong(root); });
+  });
   watch.observe(root, { childList: true, subtree: true });
   watch.observe(document.body, { childList: true });
 

@@ -104,7 +104,7 @@ window.SecretsPage = (function secretsPage() {
       const piece = (line, part, number) => {
         if (!part.secret) return escape(part.t);
         const how = part.hidden ? (part.doubt ? "masked doubt" : "masked") : "missed";
-        return `<button type="button" class="secret-spot ${how}${view.spot === key(line, number) ? " on" : ""}" data-action="secret-spot" data-spot="${key(line, number)}" title="${escape(t("secretWhy_" + part.why))}">${escape(part.t)}</button>`;
+        return `<button type="button" class="secret-spot ${how}${view.spot === key(line, number) ? " on" : ""}" aria-pressed="${view.spot === key(line, number)}" data-action="secret-spot" data-spot="${key(line, number)}" title="${escape(t("secretWhy_" + part.why))}">${escape(part.t)}</button>`;
       };
       let gap = 0;
       const rows = seen ? seen.lines.map((line) => {

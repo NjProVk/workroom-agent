@@ -4103,5 +4103,8 @@
   "sayWaiting": "Hace falta tu respuesta",
   "sayDone": "Listo",
   "sayFailed": "Detenido por un error",
-  "sayStopped": "Detenido"
+  "sayStopped": "Detenido",
+  "sizeSmaller": "{name}: más pequeño",
+  "sizeLarger": "{name}: más grande",
+  "sheetTabs": "En una pestaña: pasar a la siguiente; Supr la cierra"
 }

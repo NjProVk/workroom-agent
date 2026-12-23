@@ -29,7 +29,7 @@ window.DesktopControls = (function desktopControls() {
 
     function dialog(title, body, footer = "", className = "") {
       closeModal();
-      $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
+      $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true" aria-labelledby="window-title"><header class="modal-header"><h2 id="window-title">${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
       ($("#modal-root input:not([type=checkbox]), #modal-root textarea") || $("#modal-root button"))?.focus();
     }
     // A question before something goes for good, over the window it was asked from (the trash), which
@@ -112,7 +112,7 @@ window.DesktopControls = (function desktopControls() {
         `<article class="note-row"><header><strong>${escape(note.title)}</strong><span class="inline-actions">${iconButton("note-edit", "edit", "messageEdit", attr("title", note.title))}${iconButton("note-delete", "trash", "deleteNote", attr("title", note.title))}</span></header><p>${escape(note.body)}</p></article>`).join("") ||
         `<div class="sidebar-empty">${escape(t(query ? "noResults" : "notebookEmpty"))}</div>`;
       const scopes = [["global", "notebookScopeGlobal"], ["project", "notebookScopeProject"]].map(([scope, label]) =>
-        `<button class="preset-chip small ${scope === noteScope ? "active" : ""}" data-action="note-scope" data-scope="${scope}">${escape(t(label))}</button>`).join("");
+        `<button class="preset-chip small ${scope === noteScope ? "active" : ""}" aria-pressed="${scope === noteScope}" data-action="note-scope" data-scope="${scope}">${escape(t(label))}</button>`).join("");
       if ($("#note-list")) {
         $("#note-list").innerHTML = list;
         $("#note-scopes").innerHTML = scopes;

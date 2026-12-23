@@ -4186,5 +4186,8 @@
   "sayWaiting": "مطلوب ردّك",
   "sayDone": "تم",
   "sayFailed": "توقف بسبب خطأ",
-  "sayStopped": "أُوقف"
+  "sayStopped": "أُوقف",
+  "sizeSmaller": "{name}: أصغر",
+  "sizeLarger": "{name}: أكبر",
+  "sheetTabs": "على علامة تبويب: الانتقال إلى المجاورة؛ يغلقها Delete"
 }

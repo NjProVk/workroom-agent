@@ -99,7 +99,8 @@
   const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
   const dotted = (parts) => parts.filter(Boolean).map(apart).join(" · ");
   // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
-  const access = Access.create({ t, icon: Icons.icon });
+  const roles = Roles.create({ t, close: () => closePopover(), pending: () => !!(state.pendingSend || state.undo) });
+  const access = Access.create({ t, icon: Icons.icon, roles });
   // A string with its {places} filled in; a number is written as the language writes it.
   const filled = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
     text.replaceAll(`{${name}}`, () => typeof value === "number" ? value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: 2 }) : apart(value ?? "")), t(key));
@@ -1979,7 +1980,7 @@
       (surface ? [] : agents)
         .map(
           (item) =>
-            `<button class="agent-chip ${item.id === agent.id ? "active" : ""}" data-action="select-subagent" data-id="${escape(item.id)}">${icon("agents")}${escape(item.name)}</button>`,
+            `<button class="agent-chip ${item.id === agent.id ? "active" : ""}" aria-pressed="${item.id === agent.id}" data-action="select-subagent" data-id="${escape(item.id)}">${icon("agents")}${escape(item.name)}</button>`,
         )
         .join(""),
     );
@@ -2886,8 +2887,8 @@
 
   function closePopover() {
     const target = $("#popover");
-    // A menu that had the keyboard (the model's search field) gives it back to its button.
-    const back = target.contains(document.activeElement) ? target._anchor : null;
+    // A menu that had the keyboard gives it back to its button, or to what it was opened over.
+    const back = roles.closed();
     target.classList.add("hidden");
     target.innerHTML = "";
     target._anchor = null;
@@ -2913,6 +2914,7 @@
     target.style.bottom = above ? high - box.top + 9 + "px" : "auto";
     target.style.maxHeight = (above ? box.top - 9 : high - box.bottom - 9) - 12 + "px";
     placeToasts();
+    roles.opened(anchor, !!point);
   }
 
   /* What the Mode menu chose for the open chat, or for the one the next message makes: its own over
@@ -2951,18 +2953,18 @@
     const toggle = (action, name, label, help, on) =>
       `<button class="menu-item mode-toggle" data-action="${action}" role="menuitemcheckbox" aria-checked="${on}">` +
       `${icon(name)}<span>${escape(label)}<small>${escape(help)}</small></span><i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
-    popover(anchor, `<div class="mode-menu" role="menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
+    popover(anchor, `<div class="mode-menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
       (mode.agent
         ? toggle("toggle-planning", "plan", t("planningOn"), t(mode.plans ? "planningOnHelp" : "planningOffHelp"), mode.plans) +
           toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
           // What the research is for: the profile, chosen here or in Settings -> Deep research.
           (mode.researching
-            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu" role="menuitem">${icon("layers")}` +
+            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
               `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
             : "") +
           `<div class="menu-separator"></div>`
         : "") +
-      `<button class="menu-item mode-prompts" data-action="prompt-menu" role="menuitem">${icon("quote")}` +
+      `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
       `<span>${escape(t("prompts"))}<small>${escape(mode.role ? mode.role.name : t("noSystemPrompt"))}</small></span>${icon("chevron-right")}</button></div>`);
   }
   const modeMenuOpen = () => !!$("#popover:not(.hidden) .mode-menu");
@@ -2988,7 +2990,7 @@
   }
 
   function modelMenu(anchor) {
-    const html = `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" value="${escape(state.model)}"><div class="menu-list" id="model-list"></div><div class="menu-separator"></div><button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`;
+    const html = `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}"><div class="menu-list" id="model-list"></div><div class="menu-separator"></div><button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`;
     popover(anchor, html);
     filterModels();
     $("#model-search").focus();
@@ -3012,7 +3014,7 @@
       models
         .map(
           (model) =>
-            `<button class="menu-item ${model === state.model ? "selected" : ""}" data-action="set-model" data-value="${escape(model)}">${icon("cpu")}<span title="${escape(model)}">${escape(model)}</span>${model === state.model ? icon("check") : ""}</button>`,
+            `<button class="menu-item ${model === state.model ? "selected" : ""}"${model === state.model ? ' aria-current="true"' : ""} data-action="set-model" data-value="${escape(model)}">${icon("cpu")}<span title="${escape(model)}">${escape(model)}</span>${model === state.model ? icon("check") : ""}</button>`,
         )
         .join("") +
       (!models.length && !query
@@ -3307,7 +3309,7 @@
           if (generation !== state.panelGeneration) return;
           $("#changes-count").textContent = changes.count || 0;
           freshDetails().innerHTML =
-            `<div class="change-scope"><button class="active" data-action="changes-session">${escape(t("sessionChanges"))}</button><button data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("session")}</div>` +
+            `<div class="change-scope"><button class="active" aria-pressed="true" data-action="changes-session">${escape(t("sessionChanges"))}</button><button aria-pressed="false" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("session")}</div>` +
             `<div id="session-change-list">${changeRows(changes)}</div>`;
           return;
         }
@@ -3318,7 +3320,7 @@
         $("#git-branch").textContent = git.branch || "—";
         freshDetails().innerHTML =
           (state.current
-            ? `<div class="change-scope"><button data-action="changes-session">${escape(t("sessionChanges"))}</button><button class="active" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("git")}</div>`
+            ? `<div class="change-scope"><button aria-pressed="false" data-action="changes-session">${escape(t("sessionChanges"))}</button><button class="active" aria-pressed="true" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("git")}</div>`
             : "") +
           (!git.available
             ? panelEmpty("git-branch", t("noGit"), t("noGitDesc"))
@@ -3743,7 +3745,7 @@
     closePopover();
     const rows = await rpc("bookmarks", scope === "chat" && state.current ? { id: state.current.id } : {});
     const tabs = (state.current ? [["chat", "bookmarksChat"]] : []).concat([["all", "bookmarksAll"]]).map(([name, label]) =>
-      `<button class="tab-button${scope === name ? " active" : ""}" data-action="bookmarks-open" data-scope="${name}">${escape(t(label))}</button>`).join("");
+      `<button class="tab-button${scope === name ? " active" : ""}" aria-pressed="${scope === name}" data-action="bookmarks-open" data-scope="${name}">${escape(t(label))}</button>`).join("");
     const list = rows.map((row) =>
       `<button class="search-result" data-action="bookmark-hit" data-id="${escape(row.session_id)}" data-message="${escape(row.message_id)}">${icon("bookmark")}` +
       `<span><strong>${escape(row.title || t("untitled"))}<em>${escape(t(row.role === "assistant" ? "searchKind_assistant" : "searchKind_user"))}${row.at && messageTime(row) ? " · " + escape(messageTime(row)) : ""}</em></strong>` +
@@ -3817,9 +3819,10 @@
     paletteRows = paletteCommands();
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal search-modal palette-modal" role="dialog" aria-modal="true" aria-label="${escape(t("palette"))}">` +
-      `<div class="search-header">${icon("command")}<input id="palette-search" placeholder="${escape(t("palettePlaceholder"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
+      `<div class="search-header">${icon("command")}<input id="palette-search" role="combobox" aria-expanded="true" aria-label="${escape(t("palette"))}" placeholder="${escape(t("palettePlaceholder"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
       `<div class="search-results" id="palette-results"></div></section></div>`;
     renderPalette("");
+    roles.listed($("#palette-search"), $("#palette-results"), ".palette-row");
     $("#palette-search").focus();
   }
   function renderPalette(query) {
@@ -3861,7 +3864,7 @@
     const keys = controls.shortcutList().concat([
       ["Shift+Enter", t("sheetNewLine")], ["Esc", t("sheetEscape")], ["↑ / ↓", t("sheetHistory")],
       ["1–9", t("sheetOptions")], ["Ctrl+F", t("sheetSettingsSearch")], [t("sheetClickKeys"), t("sheetChoose")],
-      ["Ctrl+V", t("sheetPaste")],
+      ["Ctrl+V", t("sheetPaste")], ["← / →, Delete", t("sheetTabs")],
     ]);
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal compact-modal shortcut-sheet" role="dialog" aria-modal="true" aria-label="${escape(t("shortcutsSheet"))}">` +
@@ -4025,9 +4028,9 @@
   function sizeField(key, label, help, low, high, step, unit, normal) {
     const value = Number(state.settingsDraft[key]) || Number(state.defaults?.[key]) || normal;
     return `<div class="setting-field size-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>` +
-      `<div class="size-control"><button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${-step}" aria-label="−">${icon("minus")}</button>` +
+      `<div class="size-control"><button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${-step}" aria-label="${escape(t("sizeSmaller").replace("{name}", t(label)))}">${icon("minus")}</button>` +
       `<input type="range" class="param-range" id="setting-${key}" data-setting="${key}" min="${low}" max="${high}" step="${step}" value="${value}" style="${rangeFill(value, low, high)}">` +
-      `<button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${step}" aria-label="+">${icon("plus")}</button>` +
+      `<button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${step}" aria-label="${escape(t("sizeLarger").replace("{name}", t(label)))}">${icon("plus")}</button>` +
       `<output for="setting-${key}" data-size-value="${key}">${value}${unit === "%" ? "%" : ""}</output></div>` +
       `${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
   }
@@ -4150,7 +4153,9 @@
     for (const chip of $$(".preset-chip")) {
       const preset = SAMPLING_PRESETS[chip.dataset.preset];
       const own = PRESET_KEYS.filter((key) => key in values);
-      chip.classList.toggle("active", own.length === Object.keys(preset).length && own.every((key) => preset[key] === values[key]));
+      const on = own.length === Object.keys(preset).length && own.every((key) => preset[key] === values[key]);
+      chip.classList.toggle("active", on);
+      chip.setAttribute("aria-pressed", on);
     }
   }
 
@@ -4309,7 +4314,7 @@
     const layout = state.layout?.settings || {};
     const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
     $("#modal-root").innerHTML =
-      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
+      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs" role="tablist" aria-orientation="vertical" aria-label="${escape(t("settings"))}" data-keys="manual"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main" role="tabpanel"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
     WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
@@ -4595,9 +4600,9 @@
   const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
-    // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
-    const tabButton = ([name, ic]) =>
-      `<button class="${state.settingsTab === name && !settingsQuery() ? "active" : ""}" data-action="settings-tab" data-tab="${name}" tabindex="${state.settingsTab === name ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`;
+    // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
+    const tabButton = ([name, ic]) => { const open = state.settingsTab === name, found = !!settingsQuery();
+      return `<button class="${open && !found ? "active" : ""}" role="tab" id="settings-tab-${name}" aria-controls="settings-main" aria-selected="${open && !found}" data-action="settings-tab" data-tab="${name}" tabindex="${open ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`; };
     // Statistics can be switched off (Settings -> Appearance); its page goes with it.
     const shown = (tabs) => tabs.filter(([name]) => name !== "statistics" || state.settings.stats_page !== false);
     $("#settings-nav-tabs").innerHTML = SETTINGS_GROUPS
@@ -4609,6 +4614,7 @@
     const note = $(".settings-modal .settings-footer > span");
     if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
     $("#settings-main").innerHTML = settingsPage(state.settingsTab);
+    $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
     access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
@@ -4687,7 +4693,7 @@
       const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key].join(" ").toLowerCase();
       return words.every((word) => text.includes(word));
     }).slice(0, 80);
-    $$("#settings-nav-tabs button").forEach((button) => button.classList.remove("active"));
+    $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
     InlineSelect.close();
     $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
       ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape([t(row.tab), row.section].filter(Boolean).join(" · "))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
@@ -5351,6 +5357,7 @@
   /* The list from the keyboard: its first row is chosen as it opens, Up and Down move along it, and
      Enter or Tab puts the chosen command in the field; Enter sends a command already typed whole. */
   let commandIndex = 0;
+  roles.listed($("#prompt"), $("#command-picker"), '[data-action="command-select"]');
   function markCommand() {
     const rows = [...$("#command-picker").querySelectorAll('[data-action="command-select"]')];
     rows.forEach((row, index) => row.classList.toggle("active", index === commandIndex));
@@ -6695,20 +6702,7 @@
       return;
     }
     if (event.key === "Tab" && keepTabInWindow(event)) return;
-    // Settings: the arrow keys go through the list of pages; Enter in the search opens the first
-    // setting found; Enter in a new profile's name saves it.
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && event.target.closest?.("#settings-nav-tabs")) {
-      const pages = [...document.querySelectorAll("#settings-nav-tabs [data-action='settings-tab']")];
-      const at = pages.indexOf(event.target.closest("button"));
-      const next = event.key === "Home" ? 0 : event.key === "End" ? pages.length - 1 : at + (event.key === "ArrowDown" ? 1 : -1);
-      if (pages[next]) {
-        event.preventDefault();
-        pages.forEach((page) => { page.tabIndex = -1; });
-        pages[next].tabIndex = 0;
-        pages[next].focus();
-      }
-      return;
-    }
+    // Settings: Enter in the search opens the first setting found; Enter in a new profile's name saves it.
     if (event.key === "Enter" && event.target.id === "settings-search") {
       const hit = document.querySelector("#settings-main .settings-hit");
       if (hit) {

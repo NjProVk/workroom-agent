@@ -67,6 +67,7 @@
     <script defer src="setup.js"></script>
     <script defer src="voice.js"></script>
     <script defer src="extensions.js"></script>
+    <script defer src="roles.js"></script>
     <script defer src="access.js"></script>
     <script defer src="app.js"></script>
   </head>
@@ -162,7 +163,7 @@
             data-icon="panel-left"
             data-i18n-label="shortcutSidebar"
           ></button>
-          <div class="surface-tabs">
+          <div class="surface-tabs" role="tablist" data-i18n-label="tabsTitle">
             <button class="surface-tab active" data-action="code-tab" id="code-tab"
               ><span data-icon="code"></span> <span data-i18n="codeTab">Code</span></button
             ><span class="local-badge" data-i18n="local">Local</span>
@@ -227,6 +228,7 @@
                 class="icon-button"
                 data-action="session-menu"
                 data-icon="more"
+                aria-haspopup="menu"
                 data-i18n-label="sessionActions"
               ></button>
             </div>
@@ -294,6 +296,7 @@
                       class="composer-project"
                       data-action="folder-menu"
                       id="composer-project"
+                      aria-haspopup="menu"
                     >
                       <span data-icon="folder"></span
                       ><span data-i18n="chooseFolder">Choose folder</span
@@ -302,6 +305,7 @@
                       class="permission-button"
                       data-action="permission-menu"
                       id="permission-button"
+                      aria-haspopup="menu"
                     ></button
                     ><button
                       class="permission-button mode-button"
@@ -323,6 +327,7 @@
                       class="model-button"
                       data-action="model-menu"
                       id="model-button"
+                      aria-haspopup="dialog"
                     ></button
                     ><button
                       class="send-button"
@@ -338,7 +343,7 @@
                 <span id="composer-hint" data-i18n="composerHint"
                   >Enter to send · Shift+Enter for a new line</span
                 ><span class="ext-composer-line" id="ext-composer"></span
-                ><button class="profile-chip hidden" id="profile-chip" data-action="profile-menu"></button
+                ><button class="profile-chip hidden" id="profile-chip" data-action="profile-menu" aria-haspopup="menu"></button
                 ><button class="background-chip hidden" id="background-chip" data-action="background-tasks"></button
                 ><span id="context-meter"
                   ><span data-icon="shield"></span
@@ -353,7 +358,7 @@
           <aside class="pinned-column hidden" id="pinned-right"></aside>
           <div class="resize-handle hidden" id="resize-handle" role="separator" aria-orientation="vertical" aria-controls="details" tabindex="0" data-i18n-title="detailsGrip" data-i18n-label="detailsGrip"></div>
           <aside class="details hidden" id="details">
-            <div class="details-tabs">
+            <div class="details-tabs" role="tablist" data-i18n-label="shortcutDetails">
               <button data-action="details-tab" data-tab="findings" data-i18n-title="findings" hidden>
                 <span data-icon="target"></span
                 ><span data-i18n="findings">Findings</span

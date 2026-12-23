@@ -101,7 +101,7 @@ window.StatsPage = (function statsPage() {
 
     function body() {
       const periods = [7, 30, 90].map((days) =>
-        `<button class="segment${view.days === days ? " active" : ""}" data-action="stats-days" data-days="${days}">${escape(t("statsDays").replace("{days}", days))}</button>`).join("");
+        `<button class="segment${view.days === days ? " active" : ""}" aria-pressed="${view.days === days}" data-action="stats-days" data-days="${days}">${escape(t("statsDays").replace("{days}", days))}</button>`).join("");
       const head = `<div class="stats-head"><div class="segmented">${periods}</div>` +
         `<button class="icon-button" data-action="stats-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button></div>`;
       if (view.error) return head + `<div class="stats-empty">${escape(view.error)}</div>`;
@@ -133,7 +133,7 @@ window.StatsPage = (function statsPage() {
     function chart(data) {
       if (view.metric === "cost" && !data.total.priced) view.metric = "tokens";
       const tabs = metrics(data).map((metric) =>
-        `<button class="segment${view.metric === metric ? " active" : ""}" data-action="stats-metric" data-metric="${metric}">${escape(t("statsMetric_" + metric))}</button>`).join("");
+        `<button class="segment${view.metric === metric ? " active" : ""}" aria-pressed="${view.metric === metric}" data-action="stats-metric" data-metric="${metric}">${escape(t("statsMetric_" + metric))}</button>`).join("");
       const days = data.by_day;
       const value = (day) => view.metric === "tokens" ? day.read + day.written : view.metric === "seconds" ? day.seconds
         : view.metric === "turns" ? day.turns : view.metric === "cost" ? day.cost || 0 : share(day.cached, day.fresh) ?? 0;
